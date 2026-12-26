@@ -49,6 +49,7 @@ from app.services.conversation.reducer import reduce
 from app.services.conversation.screen import handoff_call_id, project_screen
 from app.services.conversation.screen_patches import screen_patches
 from app.services.conversation.step import advance
+from app.services.conversation.tool_timeline import tool_timeline
 from app.utils.errors import ShownReplyRetriedError
 from shared.py.conversation_wire import (
     NEW_MESSAGE_BREAKER,
@@ -56,7 +57,7 @@ from shared.py.conversation_wire import (
     CardsDelta,
     ReplyDeltaFrame,
     ReplyOutcome,
-    ToolDataEntry,
+    ToolTimeline,
 )
 from tests.factories import CONVERSATION_ID
 from tests.helpers import TEST_FILE_LINKS
@@ -437,21 +438,21 @@ def _assert_no_reply_settled_twice(entries: Sequence[LoggedEntry]) -> None:
     assert len(settled) == len(set(settled)), settled
 
 
-def _streamed(deltas: list[ReplyDeltaFrame]) -> tuple[str, tuple[ToolDataEntry, ...]]:
-    """Return the text and cards a client following the deltas shows."""
+def _streamed(deltas: list[ReplyDeltaFrame]) -> tuple[str, ToolTimeline]:
+    """Return the text and card timeline a client following the deltas shows."""
     bubbles: list[str] = []
-    cards: tuple[ToolDataEntry, ...] = ()
+    timeline = ToolTimeline()
     for frame in deltas:
         match frame.payload:
             case BubbleTextDelta(bubble=bubble, text=more):
                 if bubble == len(bubbles):
                     bubbles.append("")
                 bubbles[bubble] += more
-            case CardsDelta(tool_data=now):
-                cards = now
+            case CardsDelta(timeline=now):
+                timeline = now
             case _:
                 pass
-    return NEW_MESSAGE_BREAKER.join(bubbles), cards
+    return NEW_MESSAGE_BREAKER.join(bubbles), timeline
 
 
 def _assert_no_empty_answer(entries: Sequence[LoggedEntry]) -> None:
@@ -479,9 +480,9 @@ def _assert_saved_replies_keep_everything_shown(
             continue
         deltas = sorted(shown[reply.attempt_id], key=lambda frame: frame.index)
         assert [frame.index for frame in deltas] == list(range(len(deltas)))
-        text, cards = _streamed(deltas)
+        text, timeline = _streamed(deltas)
         own = tuple(card for card in reply.tool_data if handoff_call_id(card) is None)
-        assert (reply.text, own) == (text, cards), reply.reply_id
+        assert (reply.text, tool_timeline(own)) == (text, timeline), reply.reply_id
 
 
 def _assert_every_reply_sits_below_what_it_answers(entries: Sequence[LoggedEntry]) -> None:

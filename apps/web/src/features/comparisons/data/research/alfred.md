@@ -21,3 +21,15 @@ alfred_ is "an MCP connector for the AI app you already use". It lets you search
 
 ## Not stated
 - Scheduled or event-triggered runs, self-hosting: not stated on get-alfred.ai as of 2026-12-19.
+
+## Rechecked 2026-12-25
+Status: Live. The page quoted alfred_ prices and gave a GAIA integration count; the rival's features checked out.
+
+- alfred_ is an MCP connector, not a separate app. "alfred_ is an MCP connector for the AI app you already use." (https://get-alfred.ai/faq)
+- It works in Claude, ChatGPT, Gemini, Perplexity and Cursor. "Claude, ChatGPT, Gemini, Perplexity and Cursor." (https://get-alfred.ai/faq)
+- Up to six inboxes including IMAP. "Up to six email accounts: Gmail, Outlook, iCloud, Yahoo or any other IMAP inbox." (https://get-alfred.ai/faq)
+- Nothing sends without a yes. "an email only goes out after you say yes to it" (https://get-alfred.ai/faq)
+- Works with a free Claude plan. "alfred_ works on every Claude plan, Free included." (https://get-alfred.ai/faq)
+- Files from Google Drive, OneDrive and SharePoint. "you can add Google Drive, OneDrive and SharePoint for files" (https://get-alfred.ai/faq)
+- SOC 2 Type II audited. "alfred_ is SOC 2 Type II audited" (https://get-alfred.ai/faq)
+- One plan, monthly or yearly, with a team option at the same rate. "Same price per person—whether it’s just you or your whole team." (https://get-alfred.ai/pricing)

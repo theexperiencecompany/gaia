@@ -30,3 +30,15 @@ Operating. claralabs.com was live on 2026-12-19 with a 2026 copyright ("Clara AI
 - Enterprise: custom; committed credit volume, unlimited members, SSO, account manager, priority support.
 - One credit = one meeting coordinated, moved or cancelled; general correspondence and follow-ups are free. Credit packs: 10 for $25, 50 for $100 (Pro and Team). Pool resets monthly, no rollover.
 - No time-limited trial; the free plan is the trial (FAQ). Cancel anytime, no fees.
+
+## Rechecked 2026-12-25
+Status: Live. Page quoted Clara's prices, gave a GAIA integration count and said no human reads emails, though Clara's privacy policy allows engineer review.
+
+- Clara works by CC on email. "CC Clara once. She reads the thread, proposes times, handles every reply, and confirms the meeting." (https://claralabs.com/)
+- Google and Outlook support. "Clara works natively with both Google Workspace and Microsoft Outlook and Exchange." (https://claralabs.com/)
+- Own domain on custom plans. "On Pro Custom, Team Custom and Enterprise, Clara works as your own assistant on your company's domain" (https://claralabs.com/)
+- Free plan with credits. "8 credits a month per person" (https://claralabs.com/pricing)
+- Priced per organization. "One price for your whole organization, not per seat." (https://claralabs.com/pricing)
+- Engineers may review emails. "Members of the Clara AI engineering team may review emails and other content shared with the Clara assistant for the purposes of debugging technical issues" (https://www.claralabs.com/privacy/)
+- Providers cannot train on API data. "data submitted through their APIs is not used to train or improve their models" (https://www.claralabs.com/privacy/)
+- Still selling. "Start free. No credit card." (https://claralabs.com/pricing)

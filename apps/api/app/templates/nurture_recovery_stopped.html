@@ -1,0 +1,10 @@
+{% extends "_base_email.html" %}
+{% block content %}
+Hey{% if first_name %} {{ first_name }}{% endif %},<br /><br />
+You started setting up GAIA, the personal assistant, and stopped {{ left }} before the end.<br /><br />
+Answer {{ "it" if start else "them" }} and you'll see the price. Then GAIA can
+start{% if start %} on {{ start }}{% endif %}.
+{% endblock %}
+{% block signature %}
+<p style="font-weight: 300; font-size: 14px; line-height: 24px">Aryan, founder of GAIA</p>
+{% endblock %}

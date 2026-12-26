@@ -29,6 +29,7 @@ from app.browser_host.egress_proxy import EgressProxyError
 from app.browser_host.host import BrowserHost, HostSession
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import BrowserEngine
+from tests._harness.waits import until
 from tests.integration.real.browser._stack.stack import required_binary
 from tests.integration.real.browser._stack.tls import issue
 
@@ -39,7 +40,6 @@ _TUNNELED_HOST = "secure.egress.test"
 _PLAIN_TITLE = "answered-by-the-proxy"
 _TUNNELED_TITLE = "reached-through-the-tunnel"
 _LOAD_SECONDS = 15.0
-_LOAD_POLL_SECONDS = 0.1
 
 
 @dataclass
@@ -156,23 +156,19 @@ def _configure(monkeypatch: pytest.MonkeyPatch, engine: str) -> None:
 
 
 async def _title_after_loading(session: HostSession, url: str) -> str:
-    """Navigate, then return the first title the page shows, or "" once the load deadline passes."""
+    """Navigate, then return the first title the page shows."""
     await cdp_call(session.mux, "Page.navigate", {"url": url}, session_id=session.page_session)
-    try:
-        async with asyncio.timeout(_LOAD_SECONDS):
-            while True:
-                result = await cdp_call(
-                    session.mux,
-                    "Runtime.evaluate",
-                    {"expression": "document.title", "returnByValue": True},
-                    session_id=session.page_session,
-                )
-                title = str(result["result"].get("value") or "")
-                if title:
-                    return title
-                await asyncio.sleep(_LOAD_POLL_SECONDS)
-    except TimeoutError:
-        return ""
+
+    async def title() -> str:
+        result = await cdp_call(
+            session.mux,
+            "Runtime.evaluate",
+            {"expression": "document.title", "returnByValue": True},
+            session_id=session.page_session,
+        )
+        return str(result["result"].get("value") or "")
+
+    return await until(title, f"a title on {url}", within=_LOAD_SECONDS)
 
 
 @pytest.mark.parametrize("engine", ["chrome", "obscura", "fortress"])

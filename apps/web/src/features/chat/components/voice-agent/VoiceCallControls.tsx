@@ -24,7 +24,6 @@ export function EndCallButton({
 }>) {
   return (
     <GaiaButton
-      shape="pill"
       isIconOnly
       aria-label="End voice session"
       onPress={onPress}
@@ -32,7 +31,7 @@ export function EndCallButton({
       variant="danger-soft"
       className="h-12 w-14 transition-colors"
     >
-      <CallEnd04Icon className="h-6 w-6 text-danger" />
+      <CallEnd04Icon className="h-6 w-6" />
     </GaiaButton>
   );
 }

@@ -275,7 +275,7 @@ class TestEdit:
             config=CONFIG,
         )
 
-        assert out == "Error: old_string not found in file"
+        assert out.startswith("Error: old_string not found in file. The file reads now:\n")
         canvas.assert_not_awaited()
 
     async def test_edit_ambiguous_old_string_needs_replace_all(self, repo, writers, no_sandbox):
@@ -358,7 +358,8 @@ class TestEdit:
         )
 
         assert "concurrently" in out
-        assert canvas.await_count == 3
+        # One step files both notes and the todo's own update, about eight writes to outlast.
+        assert canvas.await_count == 10
         e.assert_not_called()
 
 

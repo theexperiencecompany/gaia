@@ -192,7 +192,7 @@ describe("landing markup accessibility", () => {
 
   it("gives the landing shell one main, reached by a leading skip link", () => {
     const doc = parse(
-      <LandingLayoutShell selfhost={false}>
+      <LandingLayoutShell>
         <h1>Page</h1>
       </LandingLayoutShell>,
     );

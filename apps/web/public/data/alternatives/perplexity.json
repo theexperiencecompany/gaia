@@ -3,16 +3,16 @@
   "name": "Perplexity",
   "domain": "perplexity.ai",
   "category": "ai-assistant",
-  "tagline": "The best AI search engine — but searching the web is very different from managing your life",
+  "tagline": "A strong AI search engine and agent; GAIA focuses on running your own day",
   "painPoints": [
-    "Perplexity answers questions about the world, not about your personal context — it has no access to your email, tasks, calendar, or meeting history",
-    "Every interaction starts from scratch: Perplexity has no persistent memory of you, your projects, or your preferences",
-    "No task management, no calendar integration, and no email capabilities — it's a research tool, not a productivity assistant",
-    "Perplexity Pro is a paid plan but is limited to web search and AI answers; it doesn't automate or manage anything",
-    "No automation or workflow capabilities — Perplexity surfaces information but never takes action on your behalf"
+    "Computer, the part that acts on your email and apps, is mainly a paid feature",
+    "Saved memories and Brain need a paid plan; the Perplexity Free plan only uses search history",
+    "A todo manager with projects and labels is not listed on its site as of December 2026",
+    "Computer tasks use credits, so heavy automation has to be budgeted",
+    "Automations and agent work live in Perplexity Computer, which is built around work tasks"
   ],
   "metaTitle": "Perplexity Alternative: AI That Knows Your Email and Tasks",
-  "metaDescription": "Perplexity searches the web and forgets you. GAIA remembers your email, tasks, and meetings and acts on them. Use both, or switch. See what each does best.",
+  "metaDescription": "Perplexity now searches, remembers and runs tasks. See how GAIA compares on email, todos, calendar, chat apps and self-hosting, and use both if it helps.",
   "keywords": [
     "perplexity alternative",
     "perplexity alternative reddit",
@@ -21,34 +21,34 @@
     "perplexity ai replacement",
     "perplexity alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Users searching for a Perplexity alternative usually fall into two distinct camps: those who want a different research AI (faster, cheaper, or with different citation sources), and those who realize they need an AI that manages their personal productivity rather than answers web questions. GAIA squarely addresses the second group — users who want an AI that knows their inbox, tracks their tasks, and coordinates their calendar, not one that searches the open web.",
+  "whyPeopleLook": "Users searching for a Perplexity alternative usually fall into two camps: those who want a different research AI, and those who want an assistant built around personal productivity. Perplexity Computer can act on email and apps, so GAIA is for people who want a todo list, chat apps like WhatsApp and Telegram, and code they can self-host.",
   "gaiaFitScore": 2,
   "gaiaReplaces": [
     "Using Perplexity to find context about your own meetings or projects (GAIA holds this in memory)",
     "Manually acting on Perplexity research results in separate tools",
-    "Querying Perplexity for task prioritization advice based on a context it doesn't have"
+    "Asking a research tool to prioritize your own todo list"
   ],
   "gaiaAdvantages": [
-    "Persistent graph-based memory of your email, tasks, calendar, and meetings: Perplexity has no memory of you",
-    "GAIA takes action: creates tasks, drafts emails, updates calendar: Perplexity only provides answers",
-    "Tool integrations connect GAIA to your actual work context vs Perplexity's web-only knowledge",
+    "Editable memory of your people, preferences and context, tied to your todos and calendar",
+    "GAIA manages todos, reminders and your calendar from your chat apps",
+    "Events in Gmail, Google Calendar, Slack, GitHub, Linear and more can start GAIA workflows",
     "Source-available and self-hostable; Perplexity is a closed cloud service",
-    "GAIA Pro at ${{PRO_MONTHLY_PRICE}}/month includes full productivity management vs Perplexity Pro's search-only scope"
+    "GAIA Pro at ${{PRO_MONTHLY_PRICE}}/month is built around daily productivity, not web research"
   ],
   "migrationSteps": [
     "Identify the Perplexity use cases that relate to personal productivity (scheduling help, email drafting, task planning) — these map directly to GAIA",
-    "Connect GAIA to your Gmail, Google Calendar, and task tools so it has the context Perplexity never had access to",
+    "Connect GAIA to your Gmail, Google Calendar, and task tools so it has your daily context",
     "Use GAIA's chat interface for productivity queries — 'What do I have today?', 'Draft a reply to this email', 'Create a task for this meeting follow-up'",
     "Keep Perplexity for external research tasks (GAIA and Perplexity serve different needs and can coexist)"
   ],
   "faqs": [
     {
       "question": "Is GAIA a Perplexity alternative for research?",
-      "answer": "Only partially. GAIA can answer questions using your personal context (email, tasks, calendar, meeting history) and connected tool data. For open-web research with cited sources, Perplexity remains stronger. The fit score of 2/5 reflects very different use cases."
+      "answer": "Only partially. GAIA can answer questions using your personal context (email, tasks, calendar) and connected tool data. For open-web research with cited sources, Perplexity remains stronger. The fit score of 2/5 reflects very different use cases."
     },
     {
-      "question": "What does GAIA do that Perplexity cannot?",
-      "answer": "GAIA manages your email, creates and tracks tasks, coordinates your calendar, runs automations, and maintains persistent memory of your work context. Perplexity searches the web and answers questions — it cannot manage, automate, or remember."
+      "question": "How is GAIA different from Perplexity?",
+      "answer": "Both can act on email and run automations. GAIA is built around your own day, with todos, reminders, a daily brief, chat apps like iMessage and WhatsApp, and code you can self-host. Perplexity is stronger at cited web research and at large agent projects with Computer."
     },
     {
       "question": "Is there a free Perplexity alternative?",
@@ -63,37 +63,38 @@
     {
       "feature": "Core approach",
       "gaia": "Answers plus action: research grounded in your own meetings, mail, and tasks, then executed across tools",
-      "competitor": "AI-powered search engine for research and information discovery"
+      "competitor": "Answer engine plus Computer, an agent on paid plans that does multi-step work across your connected apps"
     },
     {
       "feature": "Primary use case",
       "gaia": "Context about your own projects held in memory, so answers start from what GAIA already knows about you",
-      "competitor": "Research, fact-checking, information synthesis with citations"
+      "competitor": "Research with citations, plus documents, email, apps and scheduled work through Computer"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Briefings and follow-ups arrive unprompted from monitored context, not only when you ask",
-      "competitor": "Responds to search queries when you ask"
+      "competitor": "Computer can run scheduled and triggered work, such as morning briefings and deadline reminders"
     },
     {
       "feature": "Integrations",
-      "gaia": "Deep integrations connect answers to your actual work context, beyond a web-only knowledge base",
-      "competitor": "Limited integrations, primarily a search interface"
+      "gaia": "Deep integrations connect answers to your todos, calendar, mail and work tools",
+      "competitor": "Hundreds of app connectors in Computer, including Gmail, Outlook, Slack, Notion, GitHub and Linear"
     },
     {
       "feature": "Task execution",
       "gaia": "Creates tasks, drafts emails, and updates the calendar from findings, so nothing waits on manual action",
-      "competitor": "Provides information; you take action manually"
+      "competitor": "Computer sends email, browses the web, writes documents and code, and runs multi-step work"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Research routed straight into multi-step workflows across tools, described in words",
-      "competitor": "No workflow automation"
+      "competitor": "Automations run on a schedule or when something happens in a connected app"
     },
     {
       "feature": "Memory",
-      "gaia": "Persistent graph-based memory of your email, tasks, calendar, and meetings, not search history and threads",
-      "competitor": "Search history and basic conversation threads"
+      "gaia": "Persistent graph-based memory of your email, tasks, calendar, and meetings, which you can view, edit and delete",
+      "competitor": "Memory and search history, plus Brain, an editable graph of projects and people on paid plans"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

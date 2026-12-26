@@ -3,7 +3,7 @@
   "name": "LibreChat",
   "domain": "librechat.ai",
   "tagline": "Open-source, self-hosted chat for every major AI provider",
-  "description": "LibreChat is an MIT-licensed, self-hosted chat platform that puts many AI providers, agents, MCP tools and a code interpreter in one interface. GAIA is a proactive assistant that triages your Gmail, manages your calendar and todos and runs workflows on its own.",
+  "description": "LibreChat is an MIT-licensed, self-hosted chat platform, owned by ClickHouse since November 2025, with many AI providers, agents and MCP tools in one place. GAIA is a proactive assistant that triages Gmail, manages your calendar and runs workflows.",
   "metaTitle": "LibreChat Alternative: AI That Acts on Your Inbox",
   "metaDescription": "LibreChat is a self-hosted chat hub for many AI models. GAIA is an assistant that triages Gmail, manages your calendar and runs workflows, self-hostable too.",
   "keywords": [
@@ -17,16 +17,16 @@
     "self-hosted AI workflows",
     "source-available AI assistant"
   ],
-  "intro": "LibreChat is a mature, MIT-licensed chat platform that unifies the major AI providers in one self-hosted interface. It gives you a no-code agent builder, MCP tools, a sandboxed code interpreter, memory, web search, file chat through a RAG API, scheduled agent runs and enterprise sign-in with OAuth, SAML and LDAP. If you want one place for your team to talk to every model, with a permissive licence and a large user base, it is hard to beat. GAIA is built for a different job. Once Gmail is connected, GAIA goes through each new email every day, turns the ones that need you into todos with drafted replies, puts the rest in your morning briefing, and creates and moves events in Google Calendar and Outlook. LibreChat is a hub for talking to models and building agents. GAIA is an assistant that is already working inside your inbox, calendar and todos.",
+  "intro": "LibreChat, acquired by ClickHouse in November 2025, is a mature, MIT-licensed chat platform that unifies the major AI providers in one self-hosted interface. It gives you a no-code agent builder, MCP tools, a sandboxed code interpreter, memory, web search, file chat through a RAG API, scheduled agent runs and enterprise sign-in with OAuth, SAML and LDAP. If you want one place for your team to talk to every model, with a permissive licence and a large user base, it is hard to beat. GAIA is built for a different job. Once Gmail is connected, GAIA goes through each new email every day, turns the ones that need you into todos with drafted replies, puts the rest in your morning briefing, and creates and moves events in Google Calendar and Outlook. LibreChat is a hub for talking to models and building agents. GAIA is an assistant that is already working inside your inbox, calendar and todos.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
-      "competitor": "Self-hosted chat platform that unifies many AI providers, with agents, MCP tools, a code interpreter and artifacts"
+      "competitor": "Self-hosted chat platform, owned by ClickHouse since November 2025, that unifies many AI providers, with agents, MCP tools, a code interpreter and artifacts"
     },
     {
       "feature": "Inbox triage",
-      "gaia": "With Gmail connected, goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk; urgent mail reaches you straight away; never sends mail",
+      "gaia": "With Gmail connected, goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk; urgent mail reaches you straight away; never sends mail on its own",
       "competitor": "Email is not described on librechat.ai; inbox access would have to come from an MCP server or an OpenAPI action you set up"
     },
     {
@@ -37,11 +37,11 @@
     {
       "feature": "Agents and automation",
       "gaia": "Workflows run on a schedule or when something happens in Gmail, Calendar, GitHub, Slack or Linear",
-      "competitor": "No-code agent builder with skills, subagents and handoffs; Scheduled Chats start agent runs on a timer, and the Agents API lets other systems trigger them"
+      "competitor": "No-code agent builder with skills and subagents; Scheduled Chats run agents on a timer, the Agents API takes webhook events, and Slack and Discord channels are in beta"
     },
     {
       "feature": "Tools and integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server; app integrations go through your own Composio project when self-hosted",
+      "gaia": "Built-in connections including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira and more, plus any MCP server; app integrations go through your own Composio project when self-hosted",
       "competitor": "MCP servers, OpenAPI actions, web search, a sandboxed code interpreter and artifacts"
     },
     {
@@ -74,8 +74,8 @@
     "Works on your inbox without being asked: every new Gmail message is sorted into reply, act, FYI or junk before your morning briefing",
     "Creates and moves events in Google Calendar and Outlook, and proposes which overlapping meetings to move",
     "Triggers workflows when something happens in Gmail, Calendar, GitHub, Slack or Linear",
-    "Ready-made connections to 37 apps without writing MCP or OpenAPI setups yourself",
-    "Hosted option with a web app, desktop app and chat on WhatsApp, Telegram and iMessage, so you do not need a server"
+    "Ready-made connections to Gmail, Google Calendar, Slack, Notion and more without writing MCP or OpenAPI setups yourself",
+    "Hosted option with a web app, desktop app and chat on iMessage, WhatsApp, Telegram, Slack and Discord, so you do not need a server"
   ],
   "competitorAdvantages": [
     "MIT licence with no noncommercial restriction, so a company can self-host it freely",
@@ -91,7 +91,7 @@
     },
     {
       "question": "Is LibreChat open source, and is GAIA?",
-      "answer": "LibreChat is MIT licensed. GAIA is source-available under the PolyForm Noncommercial license, which is not open source: self-hosting is free only for personal and other noncommercial use, and a business needs an enterprise license."
+      "answer": "LibreChat is MIT licensed, and stayed so after ClickHouse acquired it in November 2025. GAIA is source-available under the PolyForm Noncommercial license, which is not open source: self-hosting is free only for personal and other noncommercial use, and a business needs an enterprise license."
     },
     {
       "question": "Can LibreChat run scheduled tasks like a workflow?",

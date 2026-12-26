@@ -6,7 +6,6 @@ updates, user isolation) plus the ones only a relational store can make: one sta
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import cast
@@ -108,7 +107,6 @@ class TestGlobalRepository:
     async def test_update_sets_only_the_fields_it_names_and_moves_updated_at(self) -> None:
         repo = PlansRepository()
         created = await repo.create(_plan())
-        await asyncio.sleep(0.01)
 
         updated = await repo.update(created.id, PlanUpdate(amount=4000))
 
@@ -421,6 +419,20 @@ class TestUserScopedRepository:
         assert await repo.count_for_user(other) == 1
         listed = await repo.list_for_user(owner)
         assert sorted(s.session_id for s in listed) == ["mine_1", "mine_2"]
+
+    @pytest.mark.regression
+    async def test_a_read_that_names_no_user_is_refused_not_answered_with_anybodys_row(
+        self, make_user: MakeUser
+    ) -> None:
+        """Found by mutation: a get without a user_id dropped the owner check and found the row."""
+        repo = CheckoutSessionsRepository()
+        session = await repo.create(_session(await make_user(new_object_id())))
+
+        with pytest.raises(RepositoryMisconfiguredError) as refused:
+            await repo._read_entity(session.id, None)
+
+        assert refused.value.message == "CheckoutSessionsRepository read names no user_id"
+        assert refused.value.why == "a user-scoped read must say whose rows it reads"
 
     async def test_a_delete_removes_only_the_owners_named_row(self, make_user: MakeUser) -> None:
         repo = CheckoutSessionsRepository()

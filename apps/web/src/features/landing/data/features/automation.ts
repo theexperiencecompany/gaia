@@ -3,6 +3,7 @@ import type { FeatureData } from "../featuresData";
 export const AUTOMATION_FEATURES: FeatureData[] = [
   {
     slug: "workflows",
+    pose: "list",
     category: "Automation",
     icon: "WorkflowSquare10Icon",
     title: "Workflows",
@@ -94,6 +95,7 @@ export const AUTOMATION_FEATURES: FeatureData[] = [
   },
   {
     slug: "scheduled-automation",
+    pose: "calendar",
     category: "Automation",
     icon: "Clock01Icon",
     title: "Scheduled Automation",
@@ -186,6 +188,7 @@ export const AUTOMATION_FEATURES: FeatureData[] = [
   },
   {
     slug: "event-triggers",
+    pose: "plug",
     category: "Automation",
     icon: "FlashIcon",
     title: "Event Triggers",
@@ -280,6 +283,7 @@ export const AUTOMATION_FEATURES: FeatureData[] = [
   },
   {
     slug: "document-generation",
+    pose: "pen",
     category: "Automation",
     icon: "FileEditIcon",
     title: "Document Generation",
@@ -373,6 +377,7 @@ export const AUTOMATION_FEATURES: FeatureData[] = [
   },
   {
     slug: "skills",
+    pose: "glasses",
     category: "Automation",
     icon: "PackageIcon",
     title: "Skills",

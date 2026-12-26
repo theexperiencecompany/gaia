@@ -98,9 +98,10 @@ class EntitlementMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         user = get_current_user(request)
-        user_id = user.user_id if user else None
-        if not user_id:
+        # An account being deleted is the auth dependency's to refuse: it needs restoring, not a plan.
+        if user is None or user.deletion is not None:
             return await call_next(request)
+        user_id = user.user_id
 
         try:
             with turn_step(TurnStep.ENTITLEMENT):

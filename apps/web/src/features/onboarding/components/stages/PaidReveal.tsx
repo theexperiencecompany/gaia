@@ -63,7 +63,7 @@ export function PaidRevealComposer({
 }>) {
   return (
     <ComposerCTA>
-      <OnboardingCTAButton onClick={() => dispatch({ type: "ackPaidReveal" })}>
+      <OnboardingCTAButton onPress={() => dispatch({ type: "ackPaidReveal" })}>
         Let's go
       </OnboardingCTAButton>
     </ComposerCTA>

@@ -2,7 +2,7 @@
 
 Stdlib only: runner.py, verdict.py and test_impact.py run under a bare python3
 on runners that have no project venv. Timeouts and retry with backoff on 5xx,
-429 and network errors are built in; a call that still fails raises
+429, network errors and an answer cut short are built in; a call that still fails raises
 GitHubError, so an outage is never read as an empty listing. A caller with a
 safe fallback catches GitHubError at its call site and says so.
 
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+import http.client
 import json
 import os
 import re
@@ -193,7 +194,12 @@ class GitHub:
                     )
                 retryable = rate_limited or err.code in RETRYABLE_STATUS
                 status = err.code
-            except (urllib.error.URLError, TimeoutError, ConnectionError) as err:
+            except (
+                urllib.error.URLError,
+                TimeoutError,
+                ConnectionError,
+                http.client.IncompleteRead,
+            ) as err:
                 failure = f"network: {err}"
             if not retryable or attempt == self.attempts:
                 raise GitHubError(

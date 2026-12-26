@@ -50,6 +50,10 @@ class TriggerConfigLike(Protocol):
 STALE_EXECUTING_THRESHOLD = timedelta(hours=1)
 
 
+#: Outcomes that say the owner may not be acted for now, not that the fire broke.
+_WITHHELD = frozenset({TaskOutcome.ENTITLEMENT_BLOCKED, TaskOutcome.OWNER_LEAVING})
+
+
 class BaseSchedulerService(ABC):
     """
     Base scheduler service that handles all scheduling-related functionality.
@@ -135,7 +139,7 @@ class BaseSchedulerService(ABC):
                 outcome=TaskOutcome.FAILED, message=f"Task execution failed: {e!s}"
             )
 
-        if execution_result.outcome is not TaskOutcome.ENTITLEMENT_BLOCKED:
+        if execution_result.outcome not in _WITHHELD:
             observe_scheduled_fire(
                 self.kind,
                 ScheduledTaskOutcome.OK
@@ -152,7 +156,7 @@ class BaseSchedulerService(ABC):
             # a transient error must not silently kill the series (mirrors the workflow
             # executor). max_occurrences / stop_after still terminate the series.
             await self.handle_recurring_task(task, occurrence_count)
-        elif execution_result.success:
+        elif execution_result.success or execution_result.outcome is TaskOutcome.OWNER_LEAVING:
             await self.update_task_status(
                 task_id,
                 ScheduledTaskStatus.COMPLETED,

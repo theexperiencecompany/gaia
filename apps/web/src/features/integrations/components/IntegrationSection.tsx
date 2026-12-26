@@ -1,6 +1,7 @@
 import { Chip } from "@heroui/react";
 import { RedoIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { READ_ISSUE_CHIPS, SIGNED_OUT_CHIP } from "@shared/integrations";
 import { CONNECT_ACTION_LABEL, formatRelativeTime } from "@shared/utils";
 import type React from "react";
 import { Press } from "@/components/card-kit/press";
@@ -9,10 +10,6 @@ import { TruncatedText } from "@/components/shared/TruncatedText";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
-import {
-  READ_ISSUE_CHIPS,
-  SIGNED_OUT_CHIP,
-} from "@/features/integrations/constants/readIssue";
 
 const IntegrationRow: React.FC<{
   integration: MyIntegrationItem;
@@ -96,7 +93,7 @@ const IntegrationRow: React.FC<{
           !isConnected &&
           !integration.instanceSetupRequired && (
             <GaiaButton
-              variant={needsAttention ? "warning-soft" : "accent-soft"}
+              variant={needsAttention ? "warning-soft" : "default-soft"}
               size="sm"
               onPress={() => {
                 onConnect(integration.id);

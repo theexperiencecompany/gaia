@@ -36,7 +36,7 @@ async def settle_seller_overlap(request: SellerOverlap) -> None:
     if Seller.DODO not in active or any(s.cancel_at_next_billing_date for s in active.values()):
         return
     user = await user_repository.get(request.user_id)
-    if user is None:
+    if user is None or user.deletion is not None:
         return
     await send_paying_twice_email(
         user_name=display_first_name(user),
@@ -54,7 +54,7 @@ async def tell_apple_ended(request: AppleEndedEmail) -> None:
     if current and not current.is_test_purchase:
         return
     user = await user_repository.get(request.user_id)
-    if user is None:
+    if user is None or user.deletion is not None:
         return
     plan = await payment_service.get_pro_plan(PlanDuration.MONTHLY)
     await send_apple_ended_email(

@@ -28,3 +28,15 @@ Source: https://howie.com
 ## Notes
 - Testimonials on the page (named executives) were not used as facts.
 - Logo source: https://howie.com/apple-touch-icon.png (apple-touch-icon in the site's HTML).
+
+## Rechecked 2026-12-25
+Status: Renamed or acquired. Page missed that Google bought Howie in November 2026, and quoted Howie's price and a GAIA integration count.
+
+- Howie is now part of Google Labs. "Howie, now part of Google Labs" (https://howie.com/)
+- Google bought Howie, reported November 2026. "Google Labs has bought Howie, an AI scheduling tool" (https://thenextweb.com/news/google-labs-buys-howie-ai-scheduling-agent)
+- Date of report. "November 17, 2026" (https://thenextweb.com/news/google-labs-buys-howie-ai-scheduling-agent)
+- Still open to new users with free credits. "Get started with $25 in free credits." (https://howie.com/)
+- Email, iMessage and SMS. "Talk to Howie via email, iMessage, and SMS." (https://howie.com/)
+- Scheduling work. "Howie reads the thread, checks availability, offers times, handles replies" (https://howie.com/)
+- Team plan has unlimited teammates. "Unlimited teammates" (https://howie.com/)
+- Proactive audits and briefings. "Proactive calendar audits, briefings, followups, and reminders" (https://howie.com/)

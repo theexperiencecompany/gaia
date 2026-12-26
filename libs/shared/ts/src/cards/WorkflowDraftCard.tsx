@@ -81,9 +81,8 @@ export function WorkflowDraftCard({
           </Press>
 
           <Button
-            variant="accent-soft"
+            variant="primary"
             size="sm"
-            shape="md"
             onPress={() => setIsEditorOpen(true)}
             className="mt-1 w-full font-medium"
           >

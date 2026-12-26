@@ -21,3 +21,15 @@ Zapia is an everyday-life AI assistant, "Made in Latin America". Users message i
 - Integrations: WhatsApp, Gmail, Outlook, Google Calendar, Google Drive, Slack, Notion, Splitwise; each turned on separately.
 - Privacy: conversations not used to train models by default; no ads; CASA Tier 2 assessed (site statement).
 - Self-hosting, source license: not stated on zapia.com as of 2026-12-19.
+
+## Rechecked 2026-12-25
+Status: Live. The page quoted Zapia's prices, named a GAIA integration count and missed that Zapia now does web tasks and asks before sending.
+
+- Zapia has a free plan that is not a trial. "The free plan isn’t a trial." (https://zapia.com/planes)
+- Free allows up to 20 scheduled tasks. "Up to 20 scheduled tasks" (https://zapia.com/planes)
+- Writes need explicit confirmation. "Anything that writes —sending, deleting, sharing— always goes through an explicit confirmation." (https://zapia.com/changelog?lang=en)
+- Zapia Max browses the web and finishes tasks. "it browses the web and your apps and finishes the task" (https://zapia.com/changelog?lang=en)
+- Radar builds a daily summary from connected sources. "Radar looks at what’s already connected —calendar, email, files— and builds a single summary of your day." (https://zapia.com/changelog?lang=en)
+- Zapia is not a WhatsApp contact. "Zapia is an app that connects to your WhatsApp. It isn’t a contact you add." (https://zapia.com)
+- Android and iPhone apps. "Android and iPhone App" (https://zapia.com)
+- Zapia can be called. "Call Zapia" (https://zapia.com/planes)

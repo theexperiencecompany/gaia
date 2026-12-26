@@ -1,0 +1,79 @@
+.word {
+  position: relative;
+  display: inline-block;
+  font-weight: 500;
+  color: var(--magic);
+}
+
+.sparkle {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  background-color: var(--magic-gleam);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+/* Around the word, lit from left to right as the light passes over it. */
+.first {
+  composes: sparkle;
+  --size: 9px;
+  --after: 0s;
+  top: -3px;
+  left: -7px;
+}
+.second {
+  composes: sparkle;
+  --size: 7px;
+  --after: 0.5s;
+  top: -7px;
+  left: 38%;
+}
+.third {
+  composes: sparkle;
+  --size: 6px;
+  --after: 0.9s;
+  top: 82%;
+  left: 66%;
+}
+.fourth {
+  composes: sparkle;
+  --size: 11px;
+  --after: 1.3s;
+  top: -5px;
+  left: 98%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .word {
+    color: transparent;
+    background: linear-gradient(100deg, var(--magic) 40%, var(--magic-gleam) 50%, var(--magic) 60%) 100% 0 / 250% 100%;
+    background-clip: text;
+    animation: sweep 3.6s ease-in-out infinite;
+  }
+
+  .sparkle {
+    animation: twinkle 3.6s ease-in-out var(--after) infinite backwards;
+  }
+}
+
+@keyframes sweep {
+  60%,
+  to {
+    background-position: 0 0;
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  40%,
+  to {
+    opacity: 0;
+    scale: 0;
+    rotate: -45deg;
+  }
+  18% {
+    opacity: 1;
+    scale: 1;
+    rotate: 0deg;
+  }
+}

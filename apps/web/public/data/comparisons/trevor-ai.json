@@ -32,7 +32,7 @@
     {
       "feature": "Email",
       "gaia": "With Gmail connected, the inbox desk goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk, ahead of the morning briefing. It never sends mail; drafts wait in Gmail. With Outlook, GAIA reads, searches and drafts on request",
-      "competitor": "The pages I read describe tasks and calendars, not an inbox; email triage is not described on trevorai.com as of 2026-12-19"
+      "competitor": "Built around tasks and calendars; email triage is not listed on its site as of December 2026"
     },
     {
       "feature": "Proactive work and workflows",
@@ -51,7 +51,7 @@
     },
     {
       "feature": "Integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom and Google Meet, plus any MCP server",
+      "gaia": "Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom, Google Meet and more, plus any MCP server",
       "competitor": "Google Calendar, Outlook, iCloud and CalDAV calendars; Todoist, Google Tasks and Microsoft To Do"
     },
     {
@@ -62,7 +62,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
-      "competitor": "Free: $0 with one connected calendar account, smart scheduling suggestions and focus mode. Pro: $5/month billed annually ($60 a year) or $6 monthly; the site says prices may include a signup discount. Checked 2026-12-19"
+      "competitor": "A free Trevor AI plan with one calendar account; the Pro plan adds more accounts, a personal AI model and a scheduling queue"
     }
   ],
   "gaiaAdvantages": [
@@ -73,10 +73,10 @@
   ],
   "competitorAdvantages": [
     "Purpose-built time blocking: drag tasks onto your calendar, and Plan My Day proposes blocks around your meetings",
-    "Low price, with a free plan and a Pro plan at $5/month billed annually",
+    "A free Trevor AI plan, with a low-cost Pro plan for more accounts and scheduling tools",
     "Connects task apps such as Todoist, Google Tasks and Microsoft To Do with Google, Microsoft, iCloud and CalDAV calendars"
   ],
-  "verdict": "Choose Trevor AI if you want a visual planner that fits your tasks around your meetings and lets you time-block your day. Choose GAIA if you want an assistant that sorts your inbox, handles requests in chat, moves meetings and runs workflows on its own, and you do not need tasks auto-placed into time blocks.",
+  "verdict": "Choose Trevor AI if you want a visual planner that fits your tasks around your meetings and lets you time-block your day. Choose GAIA if you want an assistant that sorts your inbox, handles requests in chat, moves meetings on request and runs workflows on its own, and you do not need tasks auto-placed into time blocks.",
   "faqs": [
     {
       "question": "Is Trevor AI better than GAIA for time blocking?",
@@ -88,11 +88,11 @@
     },
     {
       "question": "How much does Trevor AI cost compared with GAIA?",
-      "answer": "As of 2026-12-19, trevorai.com lists a free plan and a Pro plan at $5/month billed annually ($60 a year) or $6 billed monthly, and notes that prices may include a signup discount. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
+      "answer": "trevorai.com lists a free Trevor AI plan with one calendar account and a Pro plan billed monthly or yearly. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
     },
     {
       "question": "Does Trevor AI read my email like GAIA does?",
-      "answer": "The Trevor pages I read describe tasks and calendars, not an inbox, and email triage is not described on trevorai.com as of 2026-12-19. GAIA's inbox desk sorts each new Gmail message into reply, act, FYI or junk ahead of the morning briefing and leaves drafted replies in Gmail without sending anything."
+      "answer": "Trevor AI is built around tasks and calendars, and email triage is not listed on its site as of December 2026. GAIA's inbox desk sorts each new Gmail message into reply, act, FYI or junk ahead of the morning briefing and leaves drafted replies in Gmail without sending anything."
     }
   ],
   "relatedPersonas": [

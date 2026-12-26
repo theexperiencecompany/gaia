@@ -153,7 +153,7 @@ def build_bash_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseT
         # _run_foreground). A local asyncio.timeout context manager can't replace it
         # — it would cancel our coroutine without killing the remote command.
         timeout: Annotated[
-            int, "Seconds before kill"
+            int, f"Seconds before kill, at most {BASH_MAX_TIMEOUT_SECONDS}"
         ] = BASH_DEFAULT_TIMEOUT_SECONDS,  # NOSONAR python:S7483
         background: Annotated[bool, "Run detached; returns pid + log path"] = False,
         run_todo_id: Annotated[

@@ -433,6 +433,7 @@ class TestOwnedCrud:
         await _ran(created.id, status="failed")
         await _ran(created.id, 3, status="skipped")
         await _ran(created.id, status="running")
+        await _ran(created.id, status="stopped")
         await _ran(other.id, 5)
 
         fetched = await _stored(repo, created.id)

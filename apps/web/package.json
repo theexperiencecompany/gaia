@@ -18,6 +18,7 @@
   ],
   "scripts": {
     "extract-icons": "tsx scripts/extract-icon-paths.ts",
+    "render-held-logos": "tsx scripts/render-held-logos.ts",
     "sync-wake-word-runtime": "node scripts/sync-wake-word-runtime.mjs",
     "extract-blog": "node scripts/extract-blog-data.mjs",
     "image-dimensions": "node scripts/generate-image-dimensions.mjs",
@@ -39,7 +40,7 @@
     "write-static-headers": "node scripts/write-static-headers.mjs",
     "verify-prerender": "node scripts/verify-prerender-cache.mjs",
     "verify-page-bundles": "node scripts/verify-page-bundles.mjs",
-    "cf:build": "IMAGE_LOADER=cloudflare opennextjs-cloudflare build && node scripts/wrap-edge-worker.mjs && npm run prune-desktop-assets && npm run write-static-headers",
+    "cf:build": "IMAGE_LOADER=cloudflare opennextjs-cloudflare build && node scripts/wrap-edge-worker.mjs && node scripts/pack-mascot.mjs && npm run prune-desktop-assets && npm run write-static-headers",
     "deploy": "npm run cf:build && opennextjs-cloudflare deploy",
     "preview": "npm run cf:build && opennextjs-cloudflare preview",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
@@ -50,6 +51,7 @@
   },
   "dependencies": {
     "@gaia/artifacts": "workspace:*",
+    "@gaia/mascot-player": "workspace:*",
     "@gaia/shared": "workspace:*",
     "@gaia/wake-word": "workspace:*",
     "@heroui/react": "3.2.7",

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
+import subprocess
 from typing import Any
 
 from doc_shape import job_steps, mapping
@@ -70,6 +71,24 @@ def test_a_web_build_step_presents_the_internal_api_token(step: str, env: dict[s
         f"{step} builds the web app against the production API without {TOKEN}: "
         f"its prerender fetches would share one runner address's anonymous rate limit"
     )
+
+
+def test_a_deploy_without_the_token_fails_instead_of_shipping_a_sampled_marketplace() -> None:
+    (build,) = (
+        step
+        for job in mapping(_load(WORKFLOWS / "web-build.yml")["jobs"]).values()
+        for step in map(mapping, job_steps(mapping(job)))
+        if _builds_web(str(step.get("run", "")))
+    )
+    proc = subprocess.run(
+        ["bash", "-c", build["run"]],
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin", "DEPLOYS": "true", "NEXT_PUBLIC_X": "set", TOKEN: ""},
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert f"Empty in the production environment's variables: {TOKEN}." in proc.stdout
 
 
 def test_the_check_finds_every_web_build() -> None:

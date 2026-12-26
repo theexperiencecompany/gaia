@@ -4,6 +4,7 @@ import asyncio
 
 from app.constants.log_tags import LogTag
 from app.db.tables.devices import DeviceMCPServer
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.device.device_service import (
     get_active_device,
     list_device_servers,
@@ -53,6 +54,8 @@ async def warm_device_servers(
     device = await get_active_device(device_id)
     if device is None:
         return "device inactive"
+    if await is_being_deleted(device.user_id):
+        return "account being deleted"
 
     servers = (await list_device_servers([device_id])).get(device_id, [])
     if server_keys is not None:

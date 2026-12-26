@@ -3,89 +3,85 @@
   "domain": "friend.com",
   "faqs": [
     {
-      "answer": "No. Friend listens and chats over text but does not connect to email, calendar, or tasks. GAIA does the doing across your tools.",
-      "question": "Does Friend do any real work?"
+      "question": "What is a cheaper alternative to the Friend pendant?",
+      "answer": "It depends what you liked. For a wearable that remembers conversations, Bee and Omi cost far less. For an assistant that gets things done by text, GAIA is ${{PRO_MONTHLY_PRICE}}/month with nothing to wear."
     },
     {
-      "answer": "The Friend pendant is paid hardware plus your time doing everything yourself. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, with no hardware to buy.",
-      "question": "What does switching from Friend save me?"
+      "question": "Can GAIA be a companion like Friend?",
+      "answer": "You can talk to GAIA about your day, and it remembers what you tell it. It's an assistant first, though. If you want a companion above all, Friend is built for that."
     },
     {
-      "answer": "GAIA reads your email, manages your calendar, and creates tasks. It turns the context Friend only chats about into completed work.",
-      "question": "What do I gain by switching to GAIA?"
+      "question": "What happens to existing Friend pendants?",
+      "answer": "Friend said existing owners get three months free under the new plans. After that a subscription applies, according to reports from December 2026."
     }
   ],
   "gaiaAdvantages": [
-    "Clears your inbox instead of chatting about your day",
-    "Manages calendar, tasks, and follow-ups end to end",
-    "Deep integrations with tools you already use",
-    "Source-available, no hardware to buy",
-    "Acts proactively instead of waiting for you to ask"
+    "One plan at a fraction of the pendant bundle's price",
+    "Text it on iMessage, WhatsApp, Telegram, Slack or Discord",
+    "Works in your email, calendar and work apps",
+    "No microphone in the room",
+    "Public code, and you can run it on your own server"
   ],
   "gaiaFitScore": 3,
   "gaiaReplaces": [
-    "Remembering everything yourself after Friend chats about it",
-    "Copying plans from texts into your calendar by hand",
-    "Inbox and task work Friend cannot touch",
-    "Paying for companionship without capability"
+    "Errands you'd hand Friend, such as finding and ordering things",
+    "Remembering plans and following up on them",
+    "Someone to message when your head is full",
+    "The list you talk about but never start"
   ],
   "keywords": [
     "friend pendant alternative",
     "friend ai alternative",
     "friend wearable alternative",
     "friend ai replacement",
-    "best friend pendant replacement",
+    "cheaper friend pendant alternative",
     "friend companion alternative"
   ],
-  "metaDescription": "Want more than a paid companion? GAIA is the source-available Friend alternative that clears inbox, calendar, and tasks for you.",
-  "metaTitle": "Best Friend Alternative: Assistant That Acts",
+  "metaDescription": "Looking for a Friend pendant alternative? GAIA costs far less than the new bundle, needs no hardware, and does real jobs by text on the apps you use.",
+  "metaTitle": "Friend AI Alternative: An Assistant That Helps",
   "migrationSteps": [
-    "Keep Friend for company if you like it; GAIA replaces the workload",
-    "Connect Gmail and Calendar so GAIA sees what Friend only hears about",
-    "Tell GAIA your weekly routines once so it can run them",
-    "Check the first morning briefing, then let it run"
+    "Save any Friend chats that matter to you",
+    "Link the chat app you use most to GAIA",
+    "Tell GAIA a little about yourself and what's on your mind",
+    "Hand over one errand and see how it goes"
   ],
   "name": "Friend",
   "painPoints": [
-    "A paid pendant buys companionship, not capability: nothing gets done",
-    "No email, calendar, or task connections at all",
-    "Closed hardware and software with no self-hosted path",
-    "Always-on microphone owned by someone else's cloud",
-    "Context stays in chat instead of becoming completed work"
+    "The pendant is now sold as an expensive monthly bundle",
+    "Only 50 free messages a month on the web",
+    "Companionship comes first, and errands are new",
+    "It records what's around you if you wear it, which not everyone is happy with",
+    "Closed, with no way to run it yourself"
   ],
   "slug": "friend-pendant",
-  "tagline": "Keep the company. Add the capability.",
-  "whyPeopleLook": "Friend is honest about what it is: company. The disappointment arrives around week three, when users realize the pendant knows about their busy day and does nothing about it. People searching for a Friend alternative want the same always-there feeling attached to real follow-through: an assistant that hears about the dentist appointment and books it.",
+  "tagline": "Good company is nice. A shorter list is nicer.",
+  "whyPeopleLook": "Friend's relaunch in December 2026 changed the question. The pendant used to be something you bought once. It's now a monthly bundle that costs more than most people pay for all their other apps together. Some owners want something they can afford. Others liked the idea of an AI that's always there but wanted it to do more than talk.",
   "comparisonRows": [
     {
-      "feature": "Core approach",
-      "gaia": "Companionship upgraded to capability: inbox, calendar, tasks, and follow-ups handled",
-      "competitor": "Paid pendant that listens and texts you back"
+      "feature": "Made for",
+      "gaia": "Getting things done",
+      "competitor": "Company"
     },
     {
-      "feature": "What it does",
-      "gaia": "Inbox triaged, calendar managed, tasks tracked, and workflows run daily",
-      "competitor": "Companionship and conversation over text"
+      "feature": "Chat apps",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "Its own web and Mac app"
     },
     {
-      "feature": "Context",
-      "gaia": "Memory across email, calendar, tasks, and chats that acts, not just remembers",
-      "competitor": "Knows your day because it heard it"
+      "feature": "Hardware",
+      "gaia": "None",
+      "competitor": "Optional pendant"
     },
     {
-      "feature": "Integrations",
-      "gaia": "Gmail, Slack, Notion, Linear, and more doing the doing for you",
-      "competitor": "No tool connections, you do the doing"
+      "feature": "Email and calendar",
+      "gaia": "Yes",
+      "competitor": "Not listed"
     },
     {
-      "feature": "Openness",
-      "gaia": "Source-available and self-hostable for non-commercial use, and nothing to wear or charge",
-      "competitor": "Closed hardware and software"
-    },
-    {
-      "feature": "Setup",
-      "gaia": "Sign up, connect your tools, and delegate your first task in minutes",
-      "competitor": "Buy the pendant, wear it, text it"
+      "feature": "Run it yourself",
+      "gaia": "Yes, with Docker",
+      "competitor": "No"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

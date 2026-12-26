@@ -3,16 +3,16 @@
   "name": "Mem",
   "domain": "mem.ai",
   "category": "notes",
-  "tagline": "AI-powered note-taking that automatically organizes your knowledge",
+  "tagline": "AI note-taking app that is shutting down on January 15, 2027",
   "painPoints": [
-    "Expensive paid plan for a note-taking app",
-    "AI organization is still manual-input-dependent — garbage in, garbage out",
-    "Limited integrations beyond the note-taking context",
-    "No email or calendar integration for automatic knowledge capture",
-    "Slower than simpler note apps for basic note-taking use cases"
+    "Mem shuts down on January 15, 2027",
+    "Notes have been read-only since December 18, 2026",
+    "No new paid subscriptions are offered",
+    "Your library has to be exported as a ZIP and moved somewhere else",
+    "Anything still in Mem after January 15, 2027 will no longer be reachable"
   ],
   "metaTitle": "Best Mem Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Mem alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Mem shuts down on January 15, 2027. GAIA is a source-available assistant for email, tasks and workflows. Export your notes and see how to move.",
   "keywords": [
     "mem ai alternative",
     "best mem alternative",
@@ -27,7 +27,7 @@
     "source-available PKM",
     "self-hosted note taking"
   ],
-  "whyPeopleLook": "Mem promises AI-organized notes where you just dump information and the AI structures it for you. In practice, you still need to write everything into Mem manually. There is no integration with email to capture correspondence context, no calendar awareness to pull in meeting notes automatically, and no proactive surfacing beyond semantic search. As a paid plan, many users feel they are paying a premium for search quality rather than genuine AI assistance.",
+  "whyPeopleLook": "Mem is shutting down on January 15, 2027. Its notes became read-only on December 18, 2026, and it no longer sells paid plans. People who used it need to export their library before that date, find a notes app for the files and decide whether they also want an assistant that follows through on email, calendar and tasks.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Automatic knowledge capture from email threads and calendar events",
@@ -38,79 +38,79 @@
   "gaiaAdvantages": [
     "Knowledge built automatically from existing tools: no manual note entry",
     "Email and calendar context enriches memory without extra effort",
-    "Proactive memory surfacing rather than reactive search",
-    "Source-available and self-hostable unlike Mem",
+    "Surfaces what matters across email, calendar and tasks before you ask",
+    "Source-available and self-hostable, so it does not depend on one hosted service",
     "Broader productivity scope beyond knowledge management"
   ],
   "migrationSteps": [
-    "Export notes from Mem as Markdown",
-    "Import notes into GAIA's memory system",
+    "Export your Mem library as a ZIP from Settings before January 15, 2027",
+    "Keep the files in a notes app, then ask GAIA to remember what matters from them",
     "Connect Gmail and Google Calendar for automatic knowledge enrichment",
     "Use GAIA's conversational interface to query your knowledge base"
   ],
   "faqs": [
     {
-      "question": "Does GAIA organize notes automatically like Mem?",
-      "answer": "GAIA goes further — it captures knowledge automatically from your email and calendar rather than requiring you to write notes. What you learn in meetings, what comes in via email, and what tasks you complete all enrich GAIA's memory without manual input."
+      "question": "Does GAIA organize notes automatically like Mem did?",
+      "answer": "Mem is shutting down on January 15, 2027. GAIA is not a note editor, but it builds memory from your email, calendar and tasks without you writing notes. Keep your exported Mem files in a notes app."
     },
     {
       "question": "Is GAIA cheaper than Mem.ai?",
-      "answer": "Mem.ai is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar, tasks, Deep integrations, and workflow automation alongside knowledge management. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Mem no longer sells paid plans and closes on January 15, 2027. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for email, calendar, tasks, integrations and workflows. Self-hosted GAIA is free for non-commercial use, plus your own model API costs."
     },
     {
       "question": "Does GAIA have semantic search like Mem?",
-      "answer": "Yes. GAIA uses pgvector for vector-based semantic search across your knowledge, conversations, and connected tool data — providing similar search quality to Mem with broader data sources."
+      "answer": "Yes. GAIA uses vector-based semantic search across your knowledge, conversations and connected tool data."
     },
     {
-      "question": "Can GAIA capture meeting notes automatically unlike Mem?",
-      "answer": "GAIA can pull calendar context and connect meeting events to related email threads and tasks, building meeting memory automatically. For real-time transcription during calls, you would still need a dedicated meeting recorder."
+      "question": "Can GAIA capture meeting notes automatically like Mem did?",
+      "answer": "GAIA connects calendar events to related email and tasks. It does not join or record meetings. Mem did record them, but it closes on January 15, 2027, so use a dedicated meeting recorder."
     }
   ],
   "comparisonRows": [
     {
       "feature": "Core approach",
       "gaia": "Knowledge base that fills itself from email and calendar, then acts on what it knows across tools",
-      "competitor": "AI-powered note-taking app that automatically organizes notes, surfaces related content, and enables conversational search over your personal knowledge base"
+      "competitor": "AI notes app with Mem Agent follow-ups and meeting capture. It is shutting down on January 15, 2027"
     },
     {
       "feature": "Note-taking",
       "gaia": "Organization and drafting across your whole footprint, with a copilot that reaches email, tasks, and calendar",
-      "competitor": "Core strength: unlimited notes with AI-driven automatic organization, Smart Write and Smart Edit for AI-assisted drafting, and a Copilot that surfaces relevant notes while you write"
+      "competitor": "Notes with voice capture, AI chat and clean up. Notes became read-only on December 18, 2026"
     },
     {
       "feature": "Email management",
       "gaia": "Inbox triage, reply drafting, and autonomous handling built in, beyond pulling email content into notes",
-      "competitor": "Mem Pro supports connected email accounts for pulling in email content as notes; no inbox triage, reply drafting, or autonomous email management"
+      "competitor": "Email to Mem saved messages as notes. No inbox triage or reply drafting is listed on its site"
     },
     {
       "feature": "Task management",
       "gaia": "Tasks with priorities and deadlines created from email and meetings, in a scope beyond note-side reminders",
-      "competitor": "Basic task and reminder creation inside notes; no dedicated project hierarchy, priority system, or AI-driven task creation from external sources"
+      "competitor": "Mem Agent tracked follow-ups and sent reminders from your notes. It ends with the January 2027 shutdown"
     },
     {
       "feature": "AI memory",
       "gaia": "Memory spanning everything connected, not bounded by what you explicitly wrote down",
-      "competitor": "Vectorized note store with semantic similarity: surfaces related notes and answers questions over your saved content; memory is bounded by what you have explicitly written into Mem"
+      "competitor": "Search, related-note suggestions and chat over what you saved, plus an Agent that learned from notes"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Events created, slots found, and meetings briefed, beyond pre-meeting summary documents",
-      "competitor": "Meeting briefs feature (Mem Pro beta) generates a summary document before a meeting; no calendar event creation, scheduling, or slot-finding capabilities"
+      "competitor": "Connected Google Calendar and Outlook, with meeting capture and Pro briefings before meetings"
     },
     {
       "feature": "Workflow automation",
-      "gaia": "Multi-step actions across tools from conversation, not just saving web content into notes",
-      "competitor": "No native workflow automation engine; Chrome extension saves web content into Mem automatically; no cross-tool multi-step action support"
+      "gaia": "Multi-step workflows across tools that run on a schedule or on events",
+      "competitor": "Mem Agent followed up on notes and calendar. A multi-step workflow builder is not listed on its site"
     },
     {
       "feature": "Proactive behavior",
-      "gaia": "Monitors external context and acts autonomously, beyond surfacing related notes while you write",
-      "competitor": "Copilot proactively surfaces related notes while you write; the app itself does not monitor external contexts or act autonomously on your behalf"
+      "gaia": "Monitors email, calendar and connected tools and acts on what it finds",
+      "competitor": "Heads Up surfaced related notes, and Mem Agent checked in when something needed you"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep bi-directional integrations across mail, calendar, tasks, and chat, beyond extensions and piping",
-      "competitor": "Chrome extension for saving web pages; connected email accounts on Pro; Zapier integration for piping external data into Mem; limited deep bi-directional integrations"
+      "competitor": "Google and Outlook calendars, a Chrome web clipper, and MCP access for Claude and ChatGPT"
     },
     {
       "feature": "Source-available",
@@ -120,7 +120,8 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available."
+      "competitor": "Mem no longer sells paid plans and stops on January 15, 2027"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

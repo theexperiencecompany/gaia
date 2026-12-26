@@ -6,6 +6,7 @@
  * isSettingUpTools and the real heading; the websocket push that re-reads it is not run.
  */
 import type { ConnectorToolEntry } from "@shared/api/generated";
+import { isSettingUpTools } from "@shared/integrations";
 import type { MyIntegrationItem } from "@shared/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -19,7 +20,6 @@ import { describe, expect, it, vi } from "vitest";
 import { ConnectorToolList } from "@/components/layout/sidebar/right-variants/integration-sidebar/ConnectorToolList";
 import { IntegrationToolsHeading } from "@/components/layout/sidebar/right-variants/integration-sidebar/IntegrationToolsHeading";
 import { integrationKeys } from "@/features/integrations/api/queryKeys";
-import { isSettingUpTools } from "@/features/integrations/utils/catalog";
 import { makeMyIntegration } from "./fixtures/integration";
 
 const approvals = vi.hoisted(() => ({

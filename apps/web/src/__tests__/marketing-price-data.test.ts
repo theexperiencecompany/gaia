@@ -3,10 +3,8 @@
  * price token, in every locale, and the loader writes the advertised price in
  * before any page sees it.
  *
- * Competitor prices are being removed from the SEO data (depricing): base
- * files and the English overlay must quote no competitor $20 at all. The six
- * other locale overlays still carry translated competitor-price prose, which
- * is pinned below as known locale debt until translators rework those strings.
+ * Competitor prices go stale, so the pages name a rival's plans instead: no
+ * file in any locale quotes a competitor $20.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -19,8 +17,6 @@ import {
 import { locales } from "@/i18n/config";
 import { loadFeatureTranslations } from "@/i18n/loadFeatureTranslations";
 import { getFeatureEntry, getFeatureSlugs } from "@/lib/feature-data";
-
-import competitorPrices from "./fixtures/competitor-twenty-dollar-prices.json";
 
 const DATA_DIR = path.join(process.cwd(), "public", "data");
 const PRICED_FEATURES = ["alternatives", "comparisons", "personas"] as const;
@@ -62,44 +58,13 @@ function readData(file: string): Json {
 describe("marketing price data", () => {
   // Reads and parses every marketing data file in seven locales; on a loaded CI
   // runner that is well past vitest's 5s default even though it takes ~1s idle.
-  it("quotes no competitor $20 in base files or the English overlay", () => {
-    const remaining = pricedDataFiles()
-      .filter((file) => !file.startsWith("i18n/") || file.endsWith("/en.json"))
-      .flatMap((file) =>
-        [...strings(readData(file))]
-          .map(([at, text]) => ({
-            file,
-            path: at,
-            competitor_prices: text.match(TWENTY_DOLLARS)?.length ?? 0,
-          }))
-          .filter((hit) => hit.competitor_prices > 0),
-      );
-    expect(remaining).toEqual([]);
-  }, 30_000);
-
-  it("pins the remaining translated competitor $20 as locale debt", () => {
-    const remaining = pricedDataFiles()
-      .filter((file) => file.startsWith("i18n/") && !file.endsWith("/en.json"))
-      .flatMap((file) =>
-        [...strings(readData(file))]
-          .map(([at, text]) => ({
-            file,
-            path: at,
-            competitor_prices: text.match(TWENTY_DOLLARS)?.length ?? 0,
-          }))
-          .filter((hit) => hit.competitor_prices > 0),
-      );
-    const byKey = (a: { file: string; path: (string | number)[] }) =>
-      `${a.file}#${JSON.stringify(a.path)}`;
-
-    expect(remaining.map(byKey).toSorted()).toEqual(
-      competitorPrices.map(byKey).toSorted(),
+  it("quotes no competitor $20 in any locale", () => {
+    const quoted = pricedDataFiles().flatMap((file) =>
+      [...strings(readData(file))]
+        .filter(([, text]) => text.match(TWENTY_DOLLARS))
+        .map(([at]) => `${file}#${at.join(".")}`),
     );
-    expect(
-      remaining.toSorted((a, b) => byKey(a).localeCompare(byKey(b))),
-    ).toEqual(
-      competitorPrices.toSorted((a, b) => byKey(a).localeCompare(byKey(b))),
-    );
+    expect(quoted).toEqual([]);
   }, 30_000);
 
   it("quotes GAIA's price through the token in every locale", () => {

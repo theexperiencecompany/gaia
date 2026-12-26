@@ -62,7 +62,7 @@ import contextvars
 from enum import StrEnum
 import sys
 import time
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, NotRequired, TypedDict
 import uuid
 
 from loguru import logger as _loguru
@@ -245,9 +245,8 @@ class ConversationContext(TypedDict, total=False):
     is_new: bool
     is_starred: bool
     message_count: int
-    # The events stream: the wire it wrote, how it answered the client's head,
-    # its opening frame's bytes and the frames it wrote before it closed.
-    wire: Literal[1, 2]
+    # The events stream: how it answered the client's head, its opening frame's
+    # bytes and the frames it wrote before it closed.
     resume: EventsResume
     opening_frame_bytes: int
     frames: int

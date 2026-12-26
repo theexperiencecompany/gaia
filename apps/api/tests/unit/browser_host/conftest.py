@@ -23,6 +23,7 @@ from app.browser_host import context_filter, host as host_mod, storage
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux, sinks_for
 from app.browser_host.engine import ChromiumBinary, Engine
 from app.browser_host.host import BrowserHost, HostSession, LaunchEngine, MemoryProbe
+from app.browser_host.page_questions import PageQuestions
 from app.constants.browser import BrowserEngine, EngineExit
 
 FAKE_ROOT_WS_URL = "ws://127.0.0.1:9222/devtools/browser/fake"
@@ -77,6 +78,7 @@ class FakeMux:
         "Target.createBrowserContext": {"browserContextId": "ctx-low"},
         "Target.createTarget": {"targetId": "t-low"},
         "Target.getTargets": {"targetInfos": []},
+        "Page.createIsolatedWorld": {"executionContextId": 1},
         "Storage.getCookies": {"cookies": []},
         "Runtime.evaluate": {"result": {"value": []}},
     }
@@ -298,7 +300,14 @@ class FakeEngine(FakeMux):
         self._ids += 1
         return f"{prefix}-{self._ids}"
 
-    def open_page(self, context_id: str, *, url: str, storage: dict[str, str] | None = None) -> str:
+    def open_page(
+        self,
+        context_id: str,
+        *,
+        url: str,
+        storage: dict[str, str] | None = None,
+        opener: str | None = None,
+    ) -> str:
         """Put a page the user opened into a context, with its origin's localStorage."""
         target_id = self._next("page")
         self.pages[target_id] = {
@@ -307,6 +316,7 @@ class FakeEngine(FakeMux):
             "title": "",
             "storage": dict(storage or {}),
             "scripts": [],
+            "opener": opener,
         }
         return target_id
 
@@ -395,6 +405,7 @@ class FakeEngine(FakeMux):
                 "url": page["url"],
                 "title": page["title"],
                 "browserContextId": page["context"],
+                "openerId": page.get("opener"),
             }
             for target_id, page in self.pages.items()
         ]
@@ -586,14 +597,16 @@ def make_session(
     engine: StubEngine | None = None,
 ) -> HostSession:
     """Build a HostSession carrying a FakeMux, since a session is a connection."""
+    connection = cast(CdpMux, mux if mux is not None else FakeMux())
     return HostSession(
         session_id=session_id,
         context_id=context_id,
         target_id=target_id,
         page_session="host-page",
-        mux=cast(CdpMux, mux if mux is not None else FakeMux()),
+        mux=connection,
         engine=as_engine(engine if engine is not None else StubEngine()),
         cdp_token="cdp-tok",
         live_token="live-tok",
         focused_target_id=target_id,
+        questions=PageQuestions(connection),
     )

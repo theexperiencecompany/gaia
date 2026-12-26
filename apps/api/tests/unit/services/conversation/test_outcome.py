@@ -9,8 +9,15 @@ from app.models.conversation_frame_models import EntryFrame
 from app.models.conversation_log_models import Entry, LoggedEntry, Reply, WorkOutcome, WorkStarted
 from app.services.conversation import outcome as outcome_module
 from app.services.conversation.event_stream import StreamedFrame, UnreadableFrames
-from app.services.conversation.outcome import STOPPED, EntryOutcome, await_outcome, entry_outcome
+from app.services.conversation.outcome import (
+    STOPPED,
+    EntryOutcome,
+    await_outcome,
+    entry_outcome,
+    said_to,
+)
 from shared.py.conversation_wire import BubbleTextDelta, ReplyDeltaFrame, ReplyOutcome
+from tests._harness.waits import quiet
 from tests.unit.services.conversation.log_helpers import (
     finished,
     fired,
@@ -88,6 +95,61 @@ def test_the_work_reply_that_answers_it_last_is_its_outcome() -> None:
     assert [work.task_id for work in outcome.work] == ["t1"]
 
 
+def test_an_entry_was_told_all_its_attempts_said_and_nothing_said_to_another_message() -> None:
+    entries: list[Entry] = [
+        fired("wf"),
+        Reply(id="o1", reply_id="r1", attempt_id="1.1", text="on it"),
+        settled("s1", ["wf"], 1),
+        Reply(id="o2", reply_id="r2", attempt_id="1.1/1", text="the first half"),
+        settled("s2", [], 0, reply_id="r2", outcome=ReplyOutcome.INTERIM),
+        user("u2"),
+        Reply(id="o3", reply_id="r3", attempt_id="1.2", text="to someone else"),
+        settled("s3", ["u2"], 6, reply_id="r3"),
+        Reply(id="o4", reply_id="r4", attempt_id="1.2/1", text="and more to them"),
+        settled("s4", [], 0, reply_id="r4", outcome=ReplyOutcome.INTERIM),
+    ]
+    outcome = _outcome(entries)
+    assert outcome is not None
+    assert [reply.text for reply in outcome.said] == ["on it", "the first half"]
+
+
+def test_a_reply_one_attempt_gave_another_message_is_not_said_to_this_one() -> None:
+    entries: list[Entry] = [
+        fired("wf"),
+        user("u2"),
+        Reply(id="o1", reply_id="r1", attempt_id="1.1", text="for the second"),
+        settled("s1", ["u2"], 0),
+        Reply(id="o2", reply_id="r2", attempt_id="1.1/1", text="for the first"),
+        settled("s2", ["wf"], 2, reply_id="r2"),
+    ]
+    outcome = _outcome(entries)
+    assert outcome is not None
+    assert [reply.text for reply in outcome.said] == ["for the first"]
+
+
+def test_a_stopped_reply_was_said_to_the_message_it_was_for() -> None:
+    stopped = settled("s1", [], 0, outcome=ReplyOutcome.STOPPED)
+    entries: list[Entry] = [
+        fired("wf"),
+        Reply(id="o1", reply_id="r1", attempt_id="1.1", text="Half an ans"),
+        stop("x"),
+        stopped.model_copy(update={"answered_seqs": (1,)}),
+    ]
+    outcome = _outcome(entries)
+    assert outcome is not None
+    assert [reply.text for reply in outcome.said] == ["Half an ans"]
+
+
+def test_a_reply_still_being_written_is_not_said_yet() -> None:
+    entries: list[Entry] = [
+        _reply("o1", "r1", "on it"),
+        settled("s1", ["wf"], 1),
+        Reply(id="o2", reply_id="r2", attempt_id="a-r1/1", text="D"),
+    ]
+    log = [logged(seq, entry) for seq, entry in enumerate(entries, start=2)]
+    assert [reply.text for reply in said_to("wf", 1, log)] == ["on it"]
+
+
 def test_failed_work_fails_the_entry_even_when_its_reply_answered() -> None:
     entries: list[Entry] = [
         fired("wf"),
@@ -102,6 +164,22 @@ def test_failed_work_fails_the_entry_even_when_its_reply_answered() -> None:
     assert outcome is not None
     assert outcome.failure == "work failed: report"
     assert not outcome.stopped
+
+
+@pytest.mark.regression
+def test_work_a_stop_dropped_is_stopped_before_its_run_logs_its_end() -> None:
+    """Regression: a workflow stopped mid-run sent the user its "on it" as the result, and counted as a success."""
+    entries: list[Entry] = [
+        fired("wf"),
+        _work("w1", "t1", 1, ["wf"]),
+        _reply("o1", "r1", "on it"),
+        settled("s1", ["wf"], 1),
+        stop("s"),
+    ]
+    outcome = _outcome(entries)
+    assert outcome is not None
+    assert outcome.stopped
+    assert outcome.failure == STOPPED
 
 
 def test_a_failed_reply_fails_the_entry() -> None:
@@ -147,6 +225,21 @@ def test_an_entry_whose_work_the_user_cancelled_was_stopped() -> None:
     outcome = _outcome(entries)
     assert outcome is not None
     assert outcome.stopped
+
+
+def test_work_its_server_cut_off_was_not_stopped_by_anyone() -> None:
+    cut_off = finished("f1", "t1", WorkOutcome.CANCELLED).model_copy(update={"interrupted": True})
+    entries: list[Entry] = [
+        fired("wf"),
+        _work("w1", "t1", 1, ["wf"]),
+        _reply("o1", "r1", "on it"),
+        settled("s1", ["wf"], 1),
+        cut_off,
+    ]
+    outcome = _outcome(entries)
+    assert outcome is not None
+    assert not outcome.stopped
+    assert outcome.failure == "work cancelled: report"
 
 
 def test_a_reply_to_another_input_does_not_finish_the_entry() -> None:
@@ -240,7 +333,7 @@ async def test_an_outcome_not_yet_final_is_read_again_only_once_a_frame_says_the
 
     log.pause = count_reads
     waiting = asyncio.create_task(await_outcome(log, CONVERSATION, USER, first.logged, timeout=5))
-    await asyncio.sleep(0.05)
+    await quiet()
     assert (waiting.done(), len(reads)) == (False, 1)
     claim = await log.claim(CONVERSATION, USER)
     assert claim is not None
@@ -250,7 +343,7 @@ async def test_an_outcome_not_yet_final_is_read_again_only_once_a_frame_says_the
             attempt_id="a1", reply_id="r1", index=0, payload=BubbleTextDelta(bubble=0, text="he")
         )
     )
-    await asyncio.sleep(0.05)
+    await quiet()
     assert (waiting.done(), len(reads), stream.reads) == (False, 1, 2)
     await log.append_fenced(claim, _reply("o1", "r1", "hello"))
     answered = await log.append_fenced(claim, settled("s1", ["u1"], 1))

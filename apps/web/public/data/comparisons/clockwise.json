@@ -2,10 +2,10 @@
   "slug": "clockwise",
   "name": "Clockwise",
   "domain": "getclockwise.com",
-  "tagline": "AI-powered calendar optimizer for teams",
-  "description": "Clockwise optimizes team calendars by auto-scheduling focus time and finding the best meeting slots. GAIA is a proactive AI assistant that manages your email, calendar, tasks, and workflows autonomously across your entire digital life.",
-  "metaTitle": "Clockwise vs GAIA: Calendar Plus Inbox AI",
-  "metaDescription": "Clockwise vs GAIA: Clockwise shows your schedule but cannot act on it; GAIA triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "tagline": "Calendar optimizer for teams, shut down in March 2026",
+  "description": "Clockwise optimized team calendars and shut down on March 27, 2026. GAIA is a proactive assistant for your email, calendar, todos and workflows, not a team calendar optimizer.",
+  "metaTitle": "Clockwise Shut Down: GAIA as an Alternative",
+  "metaDescription": "Clockwise shut down on March 27, 2026. See what GAIA can cover: calendar, Gmail triage, todos and workflows from your chat apps, and what it cannot.",
   "keywords": [
     "GAIA vs Clockwise",
     "AI calendar optimization",
@@ -14,80 +14,80 @@
     "proactive AI assistant",
     "AI productivity tool"
   ],
-  "intro": "Clockwise has built a compelling product around one specific problem: helping teams protect their focus time by intelligently rearranging calendars and finding optimal meeting slots. Trusted by over 40,000 organizations including Uber, Netflix, and Atlassian, it does calendar optimization remarkably well. But calendar optimization is one slice of the productivity puzzle. Clockwise does not touch your inbox, does not create tasks from emails, does not automate workflows across tools, and has no mobile app. GAIA takes a fundamentally broader position: it is a proactive AI assistant that monitors your email and calendar, acts on your behalf across your connected tools, and maintains persistent memory of your projects and the people in them — without waiting to be asked.",
+  "intro": "Clockwise shut down on March 27, 2026, after its team joined Salesforce. It had a compelling product for one problem: protecting team focus time by rearranging calendars and finding better meeting slots. Its events were removed from calendars and its scheduling links stopped working. If you are looking for a replacement, note that GAIA is a different kind of tool. It is a personal assistant that sorts your email, manages your Google Calendar, keeps todos and runs workflows across your tools. It does not rearrange a whole team's calendars.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI productivity OS that monitors and acts across email, calendar, tasks, and the rest of your tools on your behalf",
-      "competitor": "AI-powered calendar optimizer that auto-schedules focus time and finds optimal meeting windows for teams"
+      "competitor": "Shut down on March 27, 2026 when its team joined Salesforce; it was a calendar optimizer for focus time and team meetings"
     },
     {
       "feature": "Calendar optimization",
       "gaia": "Creates events, schedules meetings, finds free slots, prepares meeting briefings, and sends invites with Google Meet links",
-      "competitor": "Runs up to one million calendar permutations per team per day to protect focus time, resolve conflicts, and auto-move flexible events"
+      "competitor": "Before shutting down in March 2026, it auto-moved flexible meetings and protected focus time across team calendars"
     },
     {
       "feature": "Email management",
       "gaia": "Full Gmail management: reads inboxes, triages messages, drafts replies, and converts emails into tasks automatically",
-      "competitor": "No email integration or inbox management of any kind"
+      "competitor": "None now; Clockwise is shut down, and it was a calendar tool rather than an inbox tool"
     },
     {
       "feature": "Task management",
       "gaia": "AI-powered todos with priorities, projects, and deadlines: created automatically from emails and conversations",
-      "competitor": "Task-to-calendar conversion that schedules to-do items as flexible holds; no dedicated task management after Asana integration was sunset"
+      "competitor": "Gone with the March 2026 shutdown; its flexible holds and Focus Time blocks were removed from calendars"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step automations described in natural language with triggers, conditions, and actions spanning any connected tool",
-      "competitor": "No workflow automation; scheduling rules are limited to calendar rearrangement logic"
+      "competitor": "None now; while it ran, its automation was limited to rearranging calendars"
     },
     {
       "feature": "Team features",
-      "gaia": "Collaborative scheduling, shared workflows, and team context via persistent memory across projects and people",
-      "competitor": "Team-wide calendar coordination, meeting load analytics, focus time reporting, and round-robin scheduling on Business plan"
+      "gaia": "Built for one person, with team context through Slack, Linear and Notion; no team-wide calendar optimizer",
+      "competitor": "Gone with the shutdown; it used to coordinate team calendars and protect meeting-free time"
     },
     {
       "feature": "Mobile support",
-      "gaia": "Web, desktop, CLI, and bot interfaces for full cross-platform access",
-      "competitor": "No native mobile app: cannot manage schedules, mark events flexible, or use the AI assistant from a phone or tablet"
+      "gaia": "Web, macOS, Windows and Linux desktop apps, iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "Not available on any device since the March 27, 2026 shutdown"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: your data never leaves your infrastructure",
-      "competitor": "Proprietary closed-source SaaS platform; no self-hosting option"
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker for personal use, with the AI model you choose",
+      "competitor": "Closed-source hosted service, now shut down; user data was set to be deleted"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "No longer sold; prepaid subscriptions past March 27, 2026 were refunded pro rata"
     }
   ],
   "gaiaAdvantages": [
     "Manages email, tasks, and workflows in addition to calendar: not just scheduling",
     "Proactively reads your inbox and creates tasks or drafts replies without waiting for input",
     "Natural-language multi-step automations that span your entire connected tool stack",
-    "Full mobile, desktop, CLI, and bot support: Clockwise has no mobile app at all",
-    "Source-available and self-hostable: full data ownership with no per-seat pricing when self-hosted",
+    "Works on web, desktop and chat apps like WhatsApp and Telegram, while Clockwise is no longer available",
+    "Source-available and self-hostable for personal use, running on your own server with the AI model you choose",
     "Graph-based persistent memory that links tasks, meetings, and people for deep contextual understanding"
   ],
   "competitorAdvantages": [
-    "Best-in-class team calendar optimization with up to one million daily schedule permutations",
-    "Dedicated focus time protection and meeting load analytics built specifically for team adoption",
-    "Established track record with 40,000+ organizations including large enterprises"
+    "Before March 2026 it was strong at team-wide calendar optimization, which GAIA does not replicate",
+    "Its focus time protection was built for team adoption, something GAIA does not offer",
+    "Had served large customers such as Uber, Netflix and Atlassian before shutting down"
   ],
-  "verdict": "Choose Clockwise if your primary pain point is team calendar fragmentation — protecting focus time, resolving scheduling conflicts across large groups, and getting visibility into meeting load. It is highly specialized and effective at that narrow problem. Choose GAIA if you need an AI assistant that goes beyond the calendar: reading your email, creating tasks automatically, automating multi-step workflows, supporting you on mobile, and maintaining persistent memory across your entire digital workflow — all from a source-available platform you can self-host.",
+  "verdict": "Clockwise is no longer an option: it shut down on March 27, 2026. Choose GAIA if you want one assistant that reads your email, keeps todos, manages your calendar and runs workflows, from your chat apps. If you need team-wide focus time optimization, look for a dedicated scheduling tool instead.",
   "faqs": [
     {
       "question": "Can GAIA replace Clockwise for calendar management?",
-      "answer": "GAIA integrates with Google Calendar to create events, find free slots, schedule meetings with Google Meet links, and prepare briefing documents before meetings. What GAIA does not replicate is Clockwise's team-wide mass-optimization algorithm that rearranges hundreds of calendars simultaneously. For individual and small-team calendar management combined with email, tasks, and workflow automation, GAIA is a complete replacement. For large organizations whose primary need is enterprise-scale calendar defragmentation, Clockwise remains specialized."
+      "answer": "Clockwise shut down on March 27, 2026. GAIA can create events in Google Calendar, find free slots, schedule meetings with Google Meet links and prepare briefings. It does not replicate Clockwise's team-wide rearranging of calendars. For personal calendar help alongside email and todos, GAIA fits; for team focus time, use a scheduling tool."
     },
     {
       "question": "Does Clockwise manage email or tasks?",
-      "answer": "Clockwise does not manage email at all. For tasks, it previously integrated with Asana to convert to-dos into calendar holds, but that integration was discontinued with no replacement announced. GAIA handles both fully: it reads and triages your Gmail inbox, drafts replies, creates tasks from email threads, and manages todos with priorities, deadlines, and projects."
+      "answer": "Clockwise was a calendar tool and no longer exists since March 27, 2026. GAIA reads and sorts your Gmail inbox, drafts replies, creates todos from email threads and manages them with priorities, deadlines and projects."
     },
     {
       "question": "How does GAIA's pricing compare with Clockwise's for teams?",
-      "answer": "Clockwise's Teams plan charges per seat billed annually. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so each team member needs their own plan. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Clockwise is no longer sold; it shut down on March 27, 2026 and refunded unused prepaid time. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so each team member needs their own plan. Self-hosting GAIA is free for personal, noncommercial use (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

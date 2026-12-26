@@ -27,3 +27,15 @@ Operating; site, pricing and changelog (latest entry 2026-12-14) are live. Offic
 - Super: $9.99/month; unlimited calendars; 100K weekly credits; Proactive Agent.
 - Pro: $19.99/month; unlimited calendars; 200K weekly credits; 24/7 Proactive Agent; dedicated virtual computer.
 - Yearly billing saves 30%. First-time subscribers get a 7-day free trial on Super and Pro.
+
+## Rechecked 2026-12-25
+Status: Live. Only rival prices and a GAIA integration count needed removing; the facts about Toki still hold.
+
+- Toki on WhatsApp ended 15 February 2026. "Toki on WhatsApp ended on 15 February 2026. Use the Toki app." (https://toki.com/llms.txt)
+- Matters connects to Gmail, Outlook, Slack, Teams, Notion, Jira, Calendly. "Matters connects to Google Calendar, Gmail, Outlook, Slack, Microsoft Teams, Notion, Jira, Calendly and more." (https://toki.com/llms.txt)
+- No auto-scheduling. "Toki does not automatically schedule or reschedule your calendar." (https://toki.com/llms.txt)
+- Free plan syncs up to 3 calendars. "Syncs up to 3 calendars." (https://toki.com/llms.txt)
+- 7-day trial on Super and Pro. "Super and Pro come with a 7-day free trial for first-time subscribers." (https://toki.com/llms.txt)
+- Wiki is on Super and Pro. "It's on Toki Super and Pro." (https://toki.com/features/wiki)
+- 24/7 agent and cloud computer on Pro. "A dedicated virtual computer for your Toki to access any tool and take over the entire task execution" (https://toki.com/pricing)
+- Runs on all major platforms. "iPhone and iPad, Android, Mac, Windows, Linux and the web." (https://toki.com/llms.txt)

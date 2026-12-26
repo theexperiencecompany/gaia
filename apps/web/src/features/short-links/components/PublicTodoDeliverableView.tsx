@@ -1,5 +1,6 @@
 import { Chip } from "@heroui/react";
 import { CheckmarkCircle02Icon } from "@icons";
+import { EmptyState } from "@/components/shared/EmptyState";
 
 import { shapeVariants } from "@/components/shared/shape";
 import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
@@ -29,9 +30,11 @@ export function PublicTodoDeliverableView({
       {view.content ? (
         <RichContentRenderer content={view.content} className="text-base" />
       ) : (
-        <p className="py-16 text-center text-sm text-ink-faint">
-          Nothing has been written here yet.
-        </p>
+        <EmptyState
+          pose="pen"
+          title="Nothing written here yet"
+          description="It appears here as soon as there is something to read."
+        />
       )}
     </article>
   );

@@ -6,10 +6,10 @@
   "tagline": "Kanban-style visual task boards for teams and individuals",
   "painPoints": [
     "Boards become cluttered and unmaintained over time",
-    "No AI or proactive features — entirely manual card management",
-    "Limited functionality beyond basic Kanban without Power-Ups",
-    "Power-Ups add cost and complexity to what should be simple",
-    "Lacks email and calendar integration without third-party tools"
+    "AI features need a paid plan and centre on boards and captured items",
+    "Calendar, Timeline and Dashboard views need a Premium plan",
+    "Trello's free plan stops at 10 boards per Workspace",
+    "It captures email and shows calendars, but inbox triage is not listed"
   ],
   "metaTitle": "Trello Alternative in {{CURRENT_YEAR}}: Tasks Without Board Upkeep",
   "metaDescription": "Trello boards need constant card upkeep. GAIA creates and prioritizes tasks from your email and calendar. See who it suits and how to move.",
@@ -26,7 +26,7 @@
     "AI task manager",
     "tasks from email AI"
   ],
-  "whyPeopleLook": "Trello is easy to start but hard to maintain. Cards accumulate in 'Doing' columns indefinitely, boards fall out of sync with actual work, and there is no intelligence to help you prioritize or triage. Many users eventually abandon their Trello boards because the system requires constant manual grooming. A proactive AI assistant like GAIA eliminates this maintenance burden by automatically creating, updating, and prioritizing tasks based on what is happening in your email and calendar.",
+  "whyPeopleLook": "Trello is easy to start but hard to maintain. Cards accumulate in 'Doing' columns indefinitely and boards fall out of sync with actual work. Its AI helps capture and tidy cards, but it does not list prioritizing your day or triaging your inbox for you. Many users eventually abandon their Trello boards because the system requires constant manual grooming. A proactive AI assistant like GAIA eases this maintenance burden by creating, updating, and prioritizing tasks based on what is happening in your email and calendar.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Manual card creation replaced by automatic task generation from email",
@@ -54,7 +54,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Trello's free tier?",
-      "answer": "Trello's free tier limits you to 10 boards. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with no board limit, and it creates and prioritizes tasks for you. For self-hosters, GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Trello's free plan allows up to 10 boards per Workspace. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with no board limit, and it creates and prioritizes tasks for you. For self-hosters, GAIA is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "Can GAIA connect to Trello?",
@@ -69,7 +69,7 @@
     {
       "feature": "Core approach",
       "gaia": "Work tracked and advanced by an assistant, instead of boards you move by hand",
-      "competitor": "Visual kanban boards with lists and cards for manual task tracking"
+      "competitor": "Visual kanban boards with lists and cards, plus an Inbox and Planner for capturing and scheduling to-dos"
     },
     {
       "feature": "Task management",
@@ -78,28 +78,28 @@
     },
     {
       "feature": "AI capabilities",
-      "gaia": "AI that summarizes and then acts across tools, beyond content generation without follow-through",
-      "competitor": "Atlassian Intelligence for card summaries and basic content generation; no autonomous action"
+      "gaia": "AI that acts across your email, calendar and tools, not only on boards and cards",
+      "competitor": "AI quick capture, summaries, checklists and due dates on Standard and up; an official MCP server for outside agents"
     },
     {
       "feature": "Email integration",
-      "gaia": "Inbox triaged with drafts and task conversion built in, not a board email address alone",
-      "competitor": "Email-to-card via dedicated board email address; no triage or drafting"
+      "gaia": "Inbox triaged with drafts and task conversion built in, not capture alone",
+      "competitor": "Inbox captures to-dos from email and Slack, with AI on Standard and up; inbox triage and reply drafting are not listed"
     },
     {
       "feature": "Calendar",
-      "gaia": "Scheduling and meeting intelligence included, beyond due dates shown on a power-up",
-      "competitor": "Calendar power-up shows card due dates; no scheduling or meeting intelligence"
+      "gaia": "Scheduling and meeting intelligence built in, across your whole calendar",
+      "competitor": "Planner connects Google or Outlook calendars; blocking time on the calendar needs Standard or higher"
     },
     {
       "feature": "Automation",
-      "gaia": "Cross-tool automations in plain words, beyond rule-based actions confined to boards",
-      "competitor": "Butler automation for rule-based card actions and scheduled commands within Trello boards"
+      "gaia": "Cross-tool automations in plain words, starting from email, calendar and other tools",
+      "competitor": "Built-in no-code rules and scheduled commands, with actions that reach Slack, Jira and email"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Status surfaced proactively from live context instead of requiring board reviews",
-      "competitor": "Passive board; requires manual input to move or update cards"
+      "competitor": "Rules move and update cards on set triggers; watching your inbox on its own is not listed"
     },
     {
       "feature": "Integrations",
@@ -116,5 +116,6 @@
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
       "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

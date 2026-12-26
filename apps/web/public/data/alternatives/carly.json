@@ -3,9 +3,9 @@
   "name": "Carly",
   "domain": "usecarly.com",
   "category": "ai-assistant",
-  "tagline": "One assistant you can text, with no credits to count.",
+  "tagline": "One assistant you can text, on one monthly plan.",
   "metaTitle": "Carly AI Alternative: A Personal Assistant You Can Text",
-  "metaDescription": "Looking for a Carly AI alternative? GAIA handles email, calendar and tasks from iMessage, WhatsApp, web and desktop, on one plan with no credits to count.",
+  "metaDescription": "Looking for a Carly AI alternative? GAIA handles email, calendar and tasks from iMessage, WhatsApp, web and desktop, on one plan with a monthly allowance.",
   "keywords": [
     "carly ai alternative",
     "usecarly alternative",
@@ -14,12 +14,12 @@
     "apps like carly ai",
     "ai scheduling assistant"
   ],
-  "whyPeopleLook": "Carly made email the interface: CC an agent and it books the meeting or files the invoice. That works well for scheduling and back-office chores. People look for an alternative when they want one assistant rather than several agents to configure, a place to talk to it beyond email and SMS, a full app for longer work, or predictable pricing instead of credits that run out and must be topped up by hand.",
+  "whyPeopleLook": "Carly made email the interface: CC an agent and it books the meeting or files the invoice. That works well for scheduling and back-office chores. People look for an alternative when they want one assistant rather than several agents to configure, a place to talk to it beyond email and SMS, a desktop app for longer work, or predictable pricing instead of credits that run out and pause AI replies.",
   "painPoints": [
     "Several agents to set up, each with its own integrations and permissions",
-    "AI usage metered in credits that you top up by hand",
-    "No web or desktop workspace for longer work beyond the dashboard",
-    "Not reachable from WhatsApp, Telegram, iMessage or Discord",
+    "AI usage is metered in credits, and AI replies pause when they run out unless you add more",
+    "No Carly desktop app is listed on its site as of December 2026",
+    "WhatsApp needs a team plan, and Telegram, iMessage and Discord are not listed",
     "Proprietary, with no way to self-host or read the code"
   ],
   "gaiaReplaces": [
@@ -57,7 +57,7 @@
     },
     {
       "question": "How do I switch from Carly to GAIA?",
-      "answer": "List what your Carly agents do, connect your email, calendar and task tool to GAIA, then rebuild the busiest chore as a workflow. Keep Carly for anything that depends on its phone add-ons or an app GAIA does not connect to."
+      "answer": "List what your Carly agents do, connect your email, calendar and task tool to GAIA, then rebuild the busiest chore as a workflow. Keep Carly for anything that depends on its phone features or an app GAIA does not connect to."
     }
   ],
   "comparisonRows": [
@@ -69,7 +69,7 @@
     {
       "feature": "How you reach it",
       "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord, plus a web app and a desktop app for macOS, Windows and Linux",
-      "competitor": "Email (CC your agent), SMS, Slack, a dashboard chat, a Chrome extension, and Claude or ChatGPT over MCP"
+      "competitor": "Email (CC your agent), SMS, Slack, dashboard chat, Chrome extension, Claude or ChatGPT over MCP, and WhatsApp on team plans"
     },
     {
       "feature": "Scheduling",
@@ -89,7 +89,7 @@
     {
       "feature": "Phone calls",
       "gaia": "No phone calls",
-      "competitor": "Business calling and an AI receptionist as paid add-ons for teams"
+      "competitor": "Business calling and an AI receptionist on Organization plans, paid for with credits"
     },
     {
       "feature": "Memory",
@@ -106,5 +106,6 @@
       "gaia": "Hosted Pro at ${{PRO_MONTHLY_PRICE}}/month per person; GAIA Enterprise priced on request",
       "competitor": "A free tier with MCP access and basic workflows, then a Personal plan and per-seat Organization plans with usage metered in credits; Enterprise on request"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

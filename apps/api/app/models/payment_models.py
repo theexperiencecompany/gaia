@@ -99,6 +99,10 @@ class SubscriptionStatus(str, Enum):
     EXPIRED = "expired"  # Expired subscription
 
 
+#: A checkout that never took money; every other status follows a payment.
+NEVER_CHARGED = frozenset({SubscriptionStatus.PENDING, SubscriptionStatus.FAILED})
+
+
 # Request Models
 class CreateSubscriptionRequest(BaseModel):
     """Simplified request model for creating a subscription - backend handles security."""

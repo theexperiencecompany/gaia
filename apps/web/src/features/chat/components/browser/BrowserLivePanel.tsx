@@ -171,7 +171,6 @@ function TabStrip({
       <div className="ml-auto flex items-center gap-1.5 pb-1.5 pl-4">
         <BrowserStatusChip phase={phase} />
         <GaiaButton
-          shape="pill"
           isIconOnly
           size="sm"
           variant="ghost"
@@ -209,7 +208,6 @@ function Omnibox({
       {pageUrl && (
         <Tooltip delay={400}>
           <LinkButton
-            shape="pill"
             href={pageUrl}
             target="_blank"
             rel="noopener noreferrer"

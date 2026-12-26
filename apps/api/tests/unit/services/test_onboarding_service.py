@@ -33,6 +33,7 @@ from app.constants.onboarding import (
 from app.models.user_models import (
     BioStatus,
     OnboardingAnswers,
+    OnboardingDraft,
     OnboardingNeed,
     OnboardingPhase,
     OnboardingPreferences,
@@ -55,6 +56,7 @@ from app.services.onboarding.onboarding_service import (
     record_onboarding_step,
     reset_onboarding,
     save_onboarding_answers,
+    save_onboarding_draft,
     update_onboarding_preferences,
 )
 from shared.py.analytics import Dedupe, UserId
@@ -1296,6 +1298,33 @@ class TestLocalAuthOnboardingSynthesis:
 
         assert result.completed is False
         assert result.phase is None
+
+
+class TestSaveOnboardingDraft:
+    async def test_only_what_was_answered_is_written_and_nothing_is_stamped(
+        self, sample_user_id: str
+    ) -> None:
+        with (
+            patch(f"{SERVICE}.user_repository") as repo,
+            patch(f"{SERVICE}.record_onboarding_step") as stamp,
+        ):
+            repo.update_onboarding_preferences = AsyncMock(
+                return_value=UserDocument(id=sample_user_id, email="user@example.com")
+            )
+            await save_onboarding_draft(sample_user_id, OnboardingDraft(profession="founder"))
+
+        _, written = last_await(repo.update_onboarding_preferences).args
+        assert written.model_dump(exclude_unset=True) == {"profession": "founder"}
+        stamp.assert_not_called()
+
+    async def test_a_missing_account_is_a_404(self, sample_user_id: str) -> None:
+        with patch(f"{SERVICE}.user_repository") as repo:
+            repo.update_onboarding_preferences = AsyncMock(return_value=None)
+            with pytest.raises(HTTPException) as refused:
+                await save_onboarding_draft(sample_user_id, OnboardingDraft(profession="founder"))
+
+        assert (refused.value.status_code, refused.value.detail) == (404, "User not found")
+        assert last_await(repo.update_onboarding_preferences).args[0] == sample_user_id
 
 
 class TestSaveOnboardingAnswers:

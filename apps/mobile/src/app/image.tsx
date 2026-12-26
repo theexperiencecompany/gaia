@@ -1,5 +1,6 @@
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { Pressable, ScrollView, useWindowDimensions } from "react-native";
 import { fileSource } from "@/lib/api";
 
@@ -16,6 +17,8 @@ export default function ImageScreen() {
       centerContent
       contentInsetAdjustmentBehavior="never"
     >
+      {/* The black stays in both themes. */}
+      <StatusBar style="light" />
       <Pressable accessibilityLabel="Close image" onPress={router.back}>
         <Image
           source={fileSource(url)}

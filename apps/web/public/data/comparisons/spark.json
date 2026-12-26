@@ -3,9 +3,9 @@
   "name": "Spark Email",
   "domain": "sparkmailapp.com",
   "tagline": "Smart email client with AI compose and team collaboration features",
-  "description": "Spark Email is a cross-platform email client with AI-powered composition, Smart Inbox categorization, and team collaboration features like shared drafts and private comments. GAIA is a proactive AI productivity OS that goes far beyond a better inbox — it monitors your email, calendar, tasks, and your other connected tools and acts autonomously on your behalf before you even open the app.",
+  "description": "Spark Email is a cross-platform email client with an AI Assistant, Auto-Drafts, Autopilot inbox rules, a calendar and team features. GAIA is a proactive assistant that works across email, calendar, tasks and your other tools, from your chat apps.",
   "metaTitle": "Spark Email vs GAIA: AI Email Client or AI Assistant",
-  "metaDescription": "Spark Email offers AI compose and team features, but triage is still yours. GAIA sorts Gmail, drafts replies, and turns emails into tasks. See the verdict.",
+  "metaDescription": "Spark Email has AI drafts and Autopilot inbox rules. GAIA works across Gmail, calendar, tasks and your other tools from your chat apps. See the verdict.",
   "keywords": [
     "GAIA vs Spark Email",
     "AI email client comparison",
@@ -18,57 +18,57 @@
     "self-hosted AI email assistant",
     "Spark Email vs GAIA"
   ],
-  "intro": "Spark Email has earned its reputation as one of the most polished email clients available in 2026. Its Smart Inbox automatically sorts messages into Personal, Newsletters, and Notifications categories so the important stuff rises to the top. Spark +AI adds genuine value: AI Compose drafts emails from a short prompt, the My Writing Style feature analyzes your sent history to match your tone, and thread summaries let you catch up without reading an entire chain. For teams, Spark adds shared inboxes, shared drafts, and private in-thread comments — turning email into something closer to a collaborative workspace. It is a beautifully designed product that makes the experience of handling email noticeably better.\n\nThe limitation is that Spark is still fundamentally an email client. It improves how you read, write, and collaborate on email — but the moment you need something to happen because of an email, you are on your own. Spark will not create a task from a client email, auto-schedule a follow-up meeting when a deal closes, or route a message to the right person based on its content. Triage is still manual: you are sorting and responding; the app is just making the interface nicer.\n\nGAIA approaches email differently. Rather than improving how you interact with your inbox, GAIA monitors it and acts on it. When a priority email arrives, GAIA flags it by urgency, drafts a context-aware reply based on your past conversations with that person, and can automatically convert the email into a tracked task or calendar event. When you receive meeting requests, GAIA checks your calendar for open slots and can respond on your behalf. Auto-labeling and routing happen without you touching the inbox at all.\n\nBeyond email, GAIA connects your entire productivity stack. It manages Google Calendar events, syncs with Todoist and its own native task system, and runs natural-language multi-step automations across your integrations via MCP — including Slack, Notion, GitHub, Linear, Asana, and more. The result is an assistant that attends to your inbox, calendar, and task list simultaneously, not an email client you must actively operate.\n\nFor the average knowledge worker receiving 100+ emails per day, the distinction matters enormously. Spark will help you process those emails faster. GAIA will handle a meaningful portion of them before you ever look. Both solve real problems — but they solve different problems at different levels of the stack. Spark is a better email client; GAIA is a replacement for significant chunks of your daily administrative work.",
+  "intro": "Spark Email has earned its reputation as one of the most polished email clients available in 2026. Its Smart Inbox sorts messages so the important ones rise to the top. Spark +AI adds real help: an AI Assistant, drafts in your writing style, Auto-Drafts that prepare replies before you open them, and Autopilot rules you set up by chatting. Spark also has a calendar, meeting notes, shared inboxes, shared drafts and private comments, and Spark CLI lets agents such as Claude work with your mail.\n\nThe difference is scope. Spark is built around the inbox. It can turn an email into an Asana or Notion task and schedule a meeting, but work that runs across many tools usually means bringing your own agent.\n\nGAIA is that assistant out of the box. It sorts Gmail, drafts replies based on past context, turns emails into todos and calendar events, and checks with you before sending anything you did not ask for.\n\nIt also works with Google Calendar, Todoist and its own task system, and runs multi-step automations across Slack, Notion, GitHub, Linear, Asana and more, from iMessage, WhatsApp, Telegram, Slack, Discord, the web or desktop.\n\nIf your main problem is handling email well, especially with a team, Spark is excellent. If you want one assistant for your inbox, calendar and task list together, choose GAIA.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI productivity OS: monitors email, calendar, tasks, and the rest of your tools and acts autonomously before you ask",
-      "competitor": "AI-enhanced email client: improves how you read, write, and collaborate on email with Smart Inbox, AI Compose, and team features"
+      "competitor": "AI email client with Smart Inbox, an AI Assistant, Auto-Drafts, Autopilot rules, calendar, meeting notes and team features"
     },
     {
       "feature": "Email triage",
       "gaia": "Autonomous triage by urgency: flags priority emails, drafts context-aware replies, auto-labels, and routes messages without manual input",
-      "competitor": "Smart Inbox automatically categorizes email into Personal, Newsletters, and Notifications; prioritization is surfacing, not autonomous action"
+      "competitor": "Smart Inbox sorts mail into categories; Autopilot rules (Pro, rolling out) can archive, label, move, snooze or reply to new mail automatically"
     },
     {
       "feature": "AI writing",
       "gaia": "Drafts full replies with context from prior conversations, tasks, and calendar; can send on your behalf when authorized",
-      "competitor": "AI Compose generates emails from a short prompt; My Writing Style adapts output to your tone; strong for drafting, requires your review and send"
+      "competitor": "AI drafting in your tone; Auto-Drafts (Pro) prepares replies for you to review, and Autopilot or connected agents can send if you allow"
     },
     {
       "feature": "Task management",
       "gaia": "AI-powered task creation from emails and conversations; full todo system with projects, priorities, labels, deadlines, and semantic search",
-      "competitor": "No native task management; email-to-task conversion requires a third-party integration such as Todoist, Asana, or Trello via Zapier"
+      "competitor": "Sends emails to Todoist, Asana, Notion or Reminders, sets due dates on emails and lists meeting action items; no full todo system listed"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Creates and edits Google Calendar events, finds open slots, schedules meetings, and auto-generates pre-meeting briefing documents",
-      "competitor": "Calendar integration for viewing events alongside email on iOS and macOS; does not create events, find slots, or run scheduling autonomously"
+      "competitor": "Built-in calendar that creates events; the AI Assistant can see when colleagues are free and schedule meetings"
     },
     {
       "feature": "Team collaboration",
       "gaia": "Designed as a personal AI assistant; multi-user team workflows handled through integrations like Slack, Notion, or Linear",
-      "competitor": "Strong team features: shared inboxes, shared drafts, private thread comments, and collision detection for Premium Teams subscribers"
+      "competitor": "Strong team features: shared inboxes, assignments, delegation, shared drafts and private thread comments"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Natural-language multi-step automations with triggers, conditions, and cross-tool actions across your integrations",
-      "competitor": "No native automation engine; relies on Zapier and third-party integrations for workflows beyond the inbox"
+      "competitor": "Autopilot (Pro, rolling out) builds inbox rules from plain English; Spark CLI lets agents like Claude read mail, and act on it on Pro"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors inbox, calendar, and connected tools; surfaces insights and executes tasks without being asked",
-      "competitor": "Reactive: improves how you handle email when you open the app; does not monitor or act on your behalf while you are away"
+      "competitor": "Proactive inside the inbox: Auto-Drafts prepares replies and Autopilot rules act on new mail on the Pro plan"
     },
     {
       "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker, own your data, never have it used for model training when self-hosted",
-      "competitor": "Closed-source proprietary SaaS; apps available for iOS, Android, macOS, Windows; no self-hosting option"
+      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker for personal use, with the AI model you choose; GAIA never trains AI on your data",
+      "competitor": "Closed-source proprietary SaaS; apps for iOS, Android, macOS and Windows, plus Spark CLI; no self-hosting listed"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing."
+      "competitor": "Spark has a free plan; paid Plus, Pro and Enterprise plans are priced per user"
     }
   ],
   "gaiaAdvantages": [
@@ -76,14 +76,14 @@
     "Connects email to the rest of your digital life: one email can trigger a task, a calendar event, a Slack message, and a Notion entry in a single workflow",
     "Graph-based memory links emails to people, meetings, and outcomes so every reply has full context, not just the current thread",
     "Natural-language multi-step automations spanning your tools that go far beyond what any email client can do alone",
-    "Source-available and self-hostable: complete data ownership with no per-seat cost and no data used for AI model training"
+    "Source-available and self-hostable: runs on your own server with the AI model you choose, with no per-seat cost and no data used for AI model training"
   ],
   "competitorAdvantages": [
     "Best-in-class email client UX: native apps for iOS, Android, macOS, and Windows with automatic cross-device sync and a refined design that makes email genuinely pleasant",
     "My Writing Style AI adapts compose output to your personal tone and phrasing, producing drafts that sound authentically like you",
-    "Superior team collaboration features including shared inboxes, collision detection, shared drafts, and private comments: ideal for small teams running on email"
+    "Superior team collaboration features including shared inboxes, delegation, shared drafts, and private comments: ideal for small teams running on email"
   ],
-  "verdict": "Spark Email is the right choice if you want a beautiful, well-designed email client that makes reading and writing email faster and more collaborative, especially for small teams. GAIA is the right choice if you want an assistant that works your inbox for you — triaging, replying, converting emails to tasks and calendar events, and running cross-tool workflows autonomously. Spark improves the experience of doing email; GAIA reduces how much email you have to do yourself.",
+  "verdict": "Spark Email is the right choice if you want a well-designed email client with AI drafts, inbox rules, meeting notes and strong team features. GAIA is the right choice if you want an assistant that works across email, calendar, tasks and other tools, running multi-step workflows and checking with you before sending anything you did not ask for.",
   "faqs": [
     {
       "question": "Can GAIA replace Spark Email as my daily email client?",
@@ -91,11 +91,11 @@
     },
     {
       "question": "Does GAIA have Spark's team collaboration features?",
-      "answer": "GAIA is primarily a personal AI assistant and does not include Spark's collaborative inbox features like shared drafts, private comments, or collision detection. For team email collaboration, Spark's Teams plan is purpose-built for that workflow. GAIA handles team coordination at the tool layer — routing information to Slack, creating tasks in Linear or Asana, and running cross-team workflows — rather than inside the inbox itself."
+      "answer": "GAIA is primarily a personal AI assistant and does not include Spark's collaborative inbox features like shared drafts, private comments, or assignments. For team email collaboration, Spark for Teams is purpose-built for that workflow. GAIA handles team coordination at the tool layer — routing information to Slack, creating tasks in Linear or Asana, and running cross-team workflows — rather than inside the inbox itself."
     },
     {
       "question": "How does GAIA's AI writing compare to Spark's AI Compose?",
-      "answer": "Spark +AI writes emails from a short prompt and adapts to your writing style by analyzing your sent history — a strong solution for drafting. GAIA drafts replies with access to a broader context: prior email threads, calendar events, task history, and its graph-based memory of your relationships and projects. GAIA can also send on your behalf when you authorize it, whereas Spark always requires your review. For pure drafting quality, Spark is excellent; for contextually intelligent and autonomous email handling, GAIA goes further."
+      "answer": "Spark +AI writes from a short prompt in your style, and Auto-Drafts (Pro) prepares replies for you to review; rules or connected agents can send if you allow it. GAIA drafts with wider context, including email threads, calendar, tasks and its memory, and checks with you before anything you didn't clearly ask for."
     }
   ],
   "relatedPersonas": [

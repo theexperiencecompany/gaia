@@ -82,7 +82,7 @@ export function FeatureProviderPicker({
     credentials = (
       <LinkButton
         href={managedAt.href}
-        variant="secondary"
+        variant="default-soft"
         size="sm"
         className="self-start"
       >

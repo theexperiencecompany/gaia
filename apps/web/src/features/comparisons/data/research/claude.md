@@ -88,3 +88,18 @@ Source: https://support.claude.com/en/articles/12138966-release-notes, https://w
 - Cowork enables scheduled multi-step agentic tasks; memory free for all users since March 2026
 - Best-in-class coding capability (Claude Code); 1M token context window
 - Closed source, cloud-hosted; no self-hosting; Linux desktop support absent
+
+## Rechecked 2026-12-25
+Status: Live. The page said Claude only answers when asked, with no email access, little memory and no automation, all of which is out of date.
+
+- Claude Duet is a proactive agent that comes to you first. "Claude Duet comes to you first and picks up tasks before you ask." (https://claude.com/product/claude-duet)
+- Duet is on Pro, Max, Ultra and Team. "Included with Pro, Max, Ultra, and Team plans." (https://claude.com/product/claude-duet)
+- Duet sends a morning brief. "Each morning, Claude sends a brief with priorities, quick decisions, and prep for each meeting" (https://claude.com/product/claude-duet)
+- Google connectors are available to all users. "Google Workspace connectors (Gmail, Google Calendar, and Google Drive) are available for all users on Claude and Claude Desktop." (https://support.claude.com/en/articles/10166901-use-google-workspace-connectors)
+- Claude can send, reply to and forward Gmail with approval. "Send, reply to, and forward emails from Gmail. By default, outside Auto mode, Claude asks for your approval before each of these actions." (https://support.claude.com/en/articles/10166901-use-google-workspace-connectors)
+- Claude can create, update and delete calendar events. "Create, update, and delete events with full customization" (https://support.claude.com/en/articles/10166901-use-google-workspace-connectors)
+- Free plan has memory and app connections. "Memory across conversations" (https://claude.com/pricing)
+- Duet works with 15,000+ tools through plugins. "Works with 15,000+ tools" (https://claude.com/product/claude-duet)
+- Cowork runs scheduled tasks. "Schedule a task for any cadence, and it runs unattended." (https://claude.com/product/cowork)
+- Duet keeps persistent memory. "With persistent memory, Claude remembers it from one conversation to the next" (https://claude.com/product/claude-duet)
+- Duet checks before important actions. "Claude Duet is designed to check with you before actions like sending a sensitive message or making a payment." (https://claude.com/product/claude-duet)

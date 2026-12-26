@@ -60,6 +60,11 @@ class BriefingStateDocument(OwnedDocument):
     day_zero_hello: DayZeroHello | None = None
     shuffle_bags: dict[BriefingBag, ShuffleBag] = Field(default_factory=dict)
 
+    @property
+    def has_chosen_schedule(self) -> bool:
+        """Whether the user ever set when their briefs come, even to what the default already was."""
+        return bool(self.schedule.model_fields_set)
+
 
 class BriefingStateUpdate(BaseModel):
     """The settings a user replaces whole; the engine's own state has named writers."""

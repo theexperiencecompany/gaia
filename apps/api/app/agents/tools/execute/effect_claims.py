@@ -11,7 +11,7 @@ of the call it was taken for, so a key reused for another call is refused, never
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 import hashlib
 import json
@@ -71,6 +71,16 @@ def app_scope(grant_id: str, user_id: str | None) -> str:
     return f"app:{grant_id}:{user_id}"
 
 
+def _claim_key(scope: str, call_id: str) -> str:
+    return f"{EFFECT_CLAIM_KEY_PREFIX}{scope}:{call_id}"
+
+
+async def forget_claims(scope: str, call_ids: Collection[str]) -> None:
+    """Drop the claims these calls left; only for calls that will never be made again."""
+    if call_ids:
+        await redis_cache.client.delete(*(_claim_key(scope, call_id) for call_id in call_ids))
+
+
 @dataclass(frozen=True)
 class EffectClaim:
     """One call's claim on its (scope, call id): a run's thread, or an outside app's grant.
@@ -84,7 +94,7 @@ class EffectClaim:
 
     @property
     def _key(self) -> str:
-        return f"{EFFECT_CLAIM_KEY_PREFIX}{self.scope}:{self.call_id}"
+        return _claim_key(self.scope, self.call_id)
 
     async def take(self) -> StoredEffect | None:
         """Claim the call; None when this is its first run, else what the earlier run left.

@@ -92,7 +92,7 @@ rules:
 
   - id: desktop.signed_out_selfhost_to_signin
     rule: "A signed-out self-hosted user is sent to that server's sign-in page, and a valid session goes straight to the app."
-    source: "apps/web/src/__tests__/desktop-login-session.test.tsx:50"
+    source: "apps/web/src/__tests__/desktop-login-session.test.tsx:79"
     code: "apps/desktop/src/main/server-config.ts:47"
     kind: permission
     tool: unit-level

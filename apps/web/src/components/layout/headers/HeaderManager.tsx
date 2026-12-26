@@ -17,7 +17,7 @@ export default function HeaderManager() {
     if (pathname.startsWith("/c")) return <ChatHeader />;
     if (pathname.startsWith("/todos"))
       return (
-        <Suspense fallback={<SuspenseLoader />}>
+        <Suspense fallback={<SuspenseLoader size="inline" />}>
           <TodosHeader />
         </Suspense>
       );

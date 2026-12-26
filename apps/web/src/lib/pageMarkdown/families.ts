@@ -22,6 +22,7 @@ import {
   type GlossaryTerm,
   getAllGlossaryTermSlugs,
   getGlossaryTerm,
+  isComparedProduct,
 } from "@/features/glossary/data/glossaryData";
 import { getAllGuideSlugs, getGuide } from "@/features/guides/data/guidesData";
 import type { GuideData } from "@/features/guides/data/guidesData.types";
@@ -169,7 +170,9 @@ const learn = markdownFamily<GlossaryTermWithGuide>({
       data.definition,
       `## ${t("glossary.understanding")} ${data.term}`,
       data.extendedDescription,
-      `## ${t("glossary.how_gaia_uses")} ${data.term}`,
+      isComparedProduct(data)
+        ? `## ${t("glossary.gaia_vs", { name: data.term })}`
+        : `## ${t("glossary.how_gaia_uses")} ${data.term}`,
       data.howGaiaUsesIt,
       ...(data.guide && data.relatedGuide
         ? [

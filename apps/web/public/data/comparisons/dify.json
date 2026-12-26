@@ -25,7 +25,7 @@
     },
     {
       "feature": "Email and inbox",
-      "gaia": "With Gmail connected, the inbox desk sorts each new email every day into reply (a todo plus a drafted reply), act (a todo due on the deadline), FYI or junk. It never sends mail; drafts wait in Gmail",
+      "gaia": "With Gmail connected, the inbox desk sorts each new email every day into reply (a todo plus a drafted reply), act (a todo due on the deadline), FYI or junk. It never sends on its own; drafts wait in Gmail",
       "competitor": "No ready-made inbox assistant is described on dify.ai; you would build one from workflows, agents and plugins"
     },
     {
@@ -45,12 +45,12 @@
     },
     {
       "feature": "Integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server",
+      "gaia": "Built-in connections including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira and more, plus any MCP server",
       "competitor": "Model providers, tools, data sources and MCP integrations from a plugin Marketplace, plus your own APIs; publish as a web app, API or MCP tool"
     },
     {
       "feature": "Where it runs and self-hosting",
-      "gaia": "Hosted web and desktop apps (macOS, Windows, Linux) with chat on WhatsApp, Telegram and iMessage. Self-host with Docker (8 GB RAM, 2+ cores) on OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama",
+      "gaia": "Hosted web and desktop apps (macOS, Windows, Linux) with chat on iMessage, WhatsApp, Telegram, Slack and Discord. Self-host with Docker (8 GB RAM, 2+ cores) on OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama",
       "competitor": "Dify Cloud (managed), Dify Enterprise (self-host or VPC) and a Community edition you run with Docker (at least 2 CPU cores and 4 GiB RAM)"
     },
     {
@@ -61,7 +61,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
-      "competitor": "Cloud Sandbox is free; Professional is $590 per workspace per year and Team $1590 per workspace per year; Enterprise is custom; Community is free (dify.ai/pricing, 2026-12-19)"
+      "competitor": "Dify Cloud has a free Sandbox plan, paid Professional and Team plans per workspace, and custom Enterprise; the Community edition is free"
     }
   ],
   "gaiaAdvantages": [
@@ -95,7 +95,7 @@
     },
     {
       "question": "How do Dify and GAIA pricing compare?",
-      "answer": "On dify.ai/pricing as of 2026-12-19, Cloud has a free Sandbox, Professional at $590 per workspace per year and Team at $1590, with Enterprise on request. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, plus Enterprise for teams. Self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
+      "answer": "Dify Cloud has a free Sandbox plan, paid Professional and Team plans priced per workspace, and Enterprise on request. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, plus Enterprise for teams. Self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
     }
   ],
   "relatedPersonas": [

@@ -1,5 +1,6 @@
 """Tests for app.override.langgraph_bigtool.create_agent."""
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from inspect import iscoroutinefunction
@@ -7,7 +8,7 @@ import math
 import re
 from types import SimpleNamespace
 from typing import Any, ClassVar, Protocol, cast, runtime_checkable
-from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, call, patch
 
 import fakeredis
 import httpx
@@ -17,6 +18,7 @@ from langchain_core.messages import (
     AnyMessage,
     BaseMessage,
     HumanMessage,
+    SystemMessage,
     ToolCall,
     ToolMessage,
 )
@@ -29,6 +31,7 @@ from langgraph._internal._config import DEFAULT_RECURSION_LIMIT
 from langgraph._internal._runnable import RunnableCallable
 from langgraph.graph import END, StateGraph
 from langgraph.store.base import BaseStore
+from langgraph.store.memory import InMemoryStore
 from langgraph.types import Send
 from openai import RateLimitError
 from pydantic import SecretStr, ValidationError
@@ -48,10 +51,12 @@ from app.constants.comms import REACT_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
+    FINISH_BESIDE_OTHER_CALLS,
     FINISH_GATE_REFUSAL,
     LANE_FIELD_ID,
     LLM_LABEL_METADATA_KEY,
     LLM_RETRY_MAX_ATTEMPTS,
+    OPENAI_AGENT_MODEL_NAME,
     OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
@@ -60,14 +65,18 @@ from app.constants.llm import (
 )
 from app.models.agent_models import AgentConfigurable
 from app.models.workflow_execution_models import RecordedCall
+from app.override.langgraph_bigtool import create_agent as create_agent_module
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
     ToolRetrievalConfig,
+    TurnEnding,
 )
 from app.override.langgraph_bigtool.create_agent import (
+    FINISH_AFTER_ACTIONS_NODE,
     REJECT_UNBOUND_TOOLS_NODE,
     FinishTaskInput,
+    _after_finish_task,
     _after_model_result,
     _after_tools,
     _agent_sticky_key,
@@ -81,6 +90,7 @@ from app.override.langgraph_bigtool.create_agent import (
     _last_tool_calling_message,
     _log_message_preview,
     _maybe_inject_wrapup,
+    _place_loaded_tools,
     _prepare_fallback,
     _resolve_retrieval_result,
     _retrieval_call_kwargs,
@@ -97,6 +107,7 @@ from app.override.langgraph_bigtool.create_agent import (
 )
 from app.override.langgraph_bigtool.utils import RetrieveToolsResult, State
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
+from tests._harness.openai_responses import RecordedResponsesApi
 from tests.helpers import last_await, present
 
 # ---------------------------------------------------------------------------
@@ -117,6 +128,18 @@ def dummy_tool_a(query: str) -> str:
 def dummy_tool_b(query: str) -> str:
     """Return a second fixed result for registry tests."""
     return "result_b"
+
+
+@tool
+def late_tool(query: str) -> str:
+    """Return a fixed result; loaded mid-run."""
+    return f"late {query}"
+
+
+@tool
+def later_tool(query: str) -> str:
+    """Return a fixed result; loaded after late_tool."""
+    return f"later {query}"
 
 
 # A model call binds tools only when the agent has some: an empty tools array is a 400.
@@ -971,6 +994,136 @@ class TestShouldContinue:
 # ---------------------------------------------------------------------------
 
 
+class TestAFinishBesideOtherCalls:
+    """Regression: a finish in the same step as other calls ended the run, and they never ran."""
+
+    @staticmethod
+    def _route(*names: str, turn_ending: TurnEnding | None = None) -> Any:
+        builder = create_agent(
+            _make_llm(),
+            _make_tool_registry(dummy_tool_a),
+            tools_config=_BINDS_TOOL_A,
+            hooks_config=HookConfig(turn_ending=turn_ending),
+        )
+        calls = [ToolCall(name=name, args={}, id=name) for name in names]
+        route = builder.branches["agent"]["should_continue"].path
+        assert isinstance(route, RunnableCallable) and route.func is not None
+        state = _make_state(messages=[HumanMessage(content="go"), AIMessage("", tool_calls=calls)])
+        return route.func(state, _make_config(), store=MagicMock())
+
+    def test_the_other_calls_run_first_and_the_finish_waits_for_them(self) -> None:
+        (tool_run,) = self._route(FINISH_TASK_NAME, "dummy_tool_a")
+
+        assert (tool_run.node, tool_run.arg["tool_call"]["name"]) == ("tools", "dummy_tool_a")
+
+    def test_an_unknown_tool_beside_a_finish_is_answered_too(self) -> None:
+        finish, rejected = self._route(FINISH_TASK_NAME, "ghost_tool")
+
+        assert finish.arg["refusal"] == FINISH_BESIDE_OTHER_CALLS
+        assert (rejected.node, [call["name"] for call in rejected.arg]) == (
+            REJECT_UNBOUND_TOOLS_NODE,
+            ["ghost_tool"],
+        )
+
+    def test_a_finish_alone_ends_the_run(self) -> None:
+        finish = self._route(FINISH_TASK_NAME)
+
+        assert (finish.node, finish.arg["refusal"]) == (FINISH_TASK_NAME, None)
+
+    def test_a_question_beside_it_ends_the_turn_so_the_finish_is_refused_at_once(self) -> None:
+        """Whether a call is a question can depend on the run, so the check gets the run's config."""
+        read_with: list[RunnableConfig] = []
+
+        def ends(_message: AIMessage, config: RunnableConfig) -> str:
+            read_with.append(config)
+            return "asked"
+
+        finish, asks = self._route(FINISH_TASK_NAME, "dummy_tool_a", turn_ending=ends)
+
+        assert finish.arg["refusal"] == FINISH_BESIDE_OTHER_CALLS
+        assert asks.node == "tools"
+        assert read_with == [_make_config()]
+
+
+class TestTheNodeThatEndsARunAfterItsActions:
+    """A finish_task beside actions is answered once they ran, by the node the tools route to."""
+
+    STEP = AIMessage(
+        "",
+        tool_calls=[
+            ToolCall(name="dummy_tool_a", args={}, id="a"),
+            ToolCall(name=FINISH_TASK_NAME, args={"result": "Added."}, id="f"),
+        ],
+    )
+    STATE = _make_state([HumanMessage("go"), STEP, ToolMessage("Saved t-7.", tool_call_id="a")])
+    ENDED = "Added.\n\nWhat the last actions returned:\n- dummy_tool_a: Saved t-7."
+
+    @staticmethod
+    async def _answer(state: State, *, gated: bool = False, **configurable: object) -> ToolMessage:
+        builder = create_agent(
+            _make_llm(),
+            _make_tool_registry(dummy_tool_a),
+            tools_config=_BINDS_TOOL_A,
+            hooks_config=HookConfig(require_finish_to_end=gated),
+        )
+        node = builder.nodes[FINISH_AFTER_ACTIONS_NODE].runnable
+        assert isinstance(node, RunnableCallable)
+        update = await present(node.afunc)(state, _make_config(**configurable))
+        (answer,) = cast("dict[str, list[ToolMessage]]", update)["messages"]
+        assert (answer.name, answer.tool_call_id) == (FINISH_TASK_NAME, "f")
+        return answer
+
+    async def test_it_ends_with_the_result_and_what_the_actions_returned(self) -> None:
+        with patch.object(create_agent_module, "beside_problem", AsyncMock(return_value=None)) as b:
+            answer = await self._answer(self.STATE, user_id="u1")
+
+        assert (answer.status, answer.content) == ("success", self.ENDED)
+        b.assert_awaited_once_with(self.STEP, self.STATE["messages"], "u1")
+
+    async def test_a_problem_beside_it_is_the_answer(self) -> None:
+        failed = AsyncMock(return_value="it failed")
+        with patch.object(create_agent_module, "beside_problem", failed):
+            answer = await self._answer(self.STATE)
+
+        assert (answer.status, answer.content) == (
+            "error",
+            FINISH_GATE_REFUSAL.format(problem="it failed"),
+        )
+
+    @pytest.mark.parametrize(
+        ("gated", "winding_down", "refused"),
+        [(True, False, True), (True, True, False), (False, False, False)],
+        ids=["worker", "told-to-stop", "no-gate"],
+    )
+    async def test_the_outcome_is_checked_where_every_ending_is(
+        self, gated: bool, winding_down: bool, refused: bool
+    ) -> None:
+        with (
+            patch.object(create_agent_module, "beside_problem", AsyncMock(return_value=None)),
+            patch.object(create_agent_module, "finish_gate", return_value="no proof") as gate,
+        ):
+            answer = await self._answer(self.STATE, gated=gated, winding_down=winding_down)
+
+        assert answer.content == (
+            FINISH_GATE_REFUSAL.format(problem="no proof") if refused else self.ENDED
+        )
+        assert gate.call_args_list == ([call(self.STATE)] if refused else [])
+
+    async def test_the_problem_beside_it_is_named_before_the_outcomes(self) -> None:
+        failed = AsyncMock(return_value="it failed")
+        with (
+            patch.object(create_agent_module, "beside_problem", failed),
+            patch.object(create_agent_module, "finish_gate", return_value="no proof"),
+        ):
+            answer = await self._answer(self.STATE, gated=True)
+
+        assert answer.content == FINISH_GATE_REFUSAL.format(problem="it failed")
+
+    async def test_reaching_it_with_nothing_to_finish_is_a_bug_that_says_so(self) -> None:
+        with pytest.raises(ValueError, match=r"^finish_after_actions ran with no step to finish$"):
+            await self._answer(_make_state([HumanMessage("go")]))
+
+
 class TestRejectUnboundTools:
     def test_the_node_is_registered_under_the_name_every_route_binds_to(self) -> None:
         """REJECT_UNBOUND_TOOLS_NODE holds the registered name and the router/edges in step; a rename that broke it fails here first."""
@@ -1526,7 +1679,7 @@ class TestFallbackPreparation:
     """
 
     def test_a_run_with_no_lane_has_no_fallback_to_prepare(self) -> None:
-        assert _prepare_fallback(_make_llm(), [dummy_tool_a], {}) is None
+        assert _prepare_fallback(_make_llm(), [dummy_tool_a], {}, {}) is None
 
     def test_no_other_configured_provider_means_no_fallback(self) -> None:
         configurable = cast(
@@ -1534,7 +1687,7 @@ class TestFallbackPreparation:
         )
 
         with patch.object(lane_module, "chat_route", lambda _current: None):
-            assert _prepare_fallback(_make_llm(), [dummy_tool_a], configurable) is None
+            assert _prepare_fallback(_make_llm(), [dummy_tool_a], configurable, {}) is None
 
     def test_the_fallback_targets_the_next_provider_with_the_same_tools(self) -> None:
         llm = MagicMock()
@@ -1547,7 +1700,7 @@ class TestFallbackPreparation:
         )
 
         with _next_is_gemini():
-            prepared = _prepare_fallback(llm, [dummy_tool_a], configurable)
+            prepared = _prepare_fallback(llm, [dummy_tool_a], configurable, {})
 
         assert prepared is not None
         factory, fallback_lane = prepared
@@ -1579,7 +1732,7 @@ class TestFallbackPreparation:
 
         with _next_is_gemini():
             prepared = _prepare_fallback(
-                llm, [dummy_tool_a], cast(AgentConfigurable, config["configurable"])
+                llm, [dummy_tool_a], cast(AgentConfigurable, config["configurable"]), {}
             )
 
         assert prepared is not None
@@ -2005,6 +2158,151 @@ class TestToolsToBindOrdering:
         assert bound[0] is dummy_tool_b
 
 
+class TestLoadedToolPlacement:
+    """A tool loaded mid-run is offered after the message that ended the thread when it was first offered."""
+
+    THREAD: ClassVar[list[AnyMessage]] = [
+        HumanMessage(content="go", id="ask"),
+        AIMessage(content="on it", id="reply"),
+        ToolMessage(content="loaded", tool_call_id="c1", id="result"),
+    ]
+
+    @staticmethod
+    def _deps() -> _AgentDeps:
+        return replace(
+            _make_deps(retrieve_tools=dummy_tool_b),
+            tool_registry=_make_tool_registry(dummy_tool_a, dummy_tool_b, late_tool, later_tool),
+        )
+
+    def _placed(
+        self, selected: list[str], earlier: dict[str, str], thread: list[AnyMessage] | None = None
+    ) -> dict[str, str]:
+        state = _make_state(
+            messages=self.THREAD if thread is None else thread, selected_tool_ids=selected
+        )
+        return _place_loaded_tools(self._deps(), {**state, "tool_placements": earlier})
+
+    def test_a_tool_is_placed_at_the_end_of_the_thread_when_it_is_first_offered(self) -> None:
+        assert self._placed(["late_tool"], {}) == {"late_tool": "result"}
+
+    def test_a_placed_tool_stays_where_it_was_as_the_thread_grows(self) -> None:
+        assert self._placed(["late_tool", "later_tool"], {"late_tool": "ask"}) == {
+            "late_tool": "ask",
+            "later_tool": "result",
+        }
+
+    def test_a_tool_whose_message_was_folded_away_is_placed_at_the_end_again(self) -> None:
+        assert self._placed(["late_tool"], {"late_tool": "gone"}) == {"late_tool": "result"}
+
+    def test_a_fixed_tool_or_a_stale_id_is_never_placed(self) -> None:
+        assert self._placed(["dummy_tool_a", "dummy_tool_b", "ghost_id"], {}) == {}
+
+    def test_a_message_without_an_id_is_never_a_place(self) -> None:
+        notice = HumanMessage(content="wrap up")
+
+        assert self._placed(["late_tool"], {}, [*self.THREAD, notice]) == {"late_tool": "result"}
+        assert self._placed(["late_tool"], {}, [notice]) == {}
+
+    def test_a_thread_checkpointed_before_placements_existed_places_its_tools(self) -> None:
+        state = _make_state(messages=self.THREAD, selected_tool_ids=["late_tool"])
+
+        assert _place_loaded_tools(self._deps(), state) == {"late_tool": "result"}
+
+
+def _loading_step() -> list[AnyMessage]:
+    """Return a thread whose second step loaded late_tool, as the checkpoint holds it."""
+    call = AIMessage(
+        content="",
+        id="call",
+        tool_calls=[{"name": "retrieve_tools", "args": {}, "id": "c1"}],
+    )
+    return [
+        SystemMessage(content="static rules", id="static"),
+        HumanMessage(content="go", id="ask"),
+        call,
+        ToolMessage(content="Bound late_tool", tool_call_id="c1", id="result"),
+    ]
+
+
+def _offered(body: Mapping[str, Any]) -> tuple[list[str], list[tuple[int, list[str]]]]:
+    """Return the tools a request opens with, and those it offers mid-thread with their place in the input."""
+    placed = [
+        (place, [tool["name"] for tool in item["tools"]])
+        for place, item in enumerate(body["input"])
+        if item.get("type") == "additional_tools"
+    ]
+    return [tool["name"] for tool in body["tools"]], placed
+
+
+class TestALoadedToolIsSentWhereItWasLoaded:
+    """The request the model node really sends, through the direct OpenAI client."""
+
+    REGISTRY: ClassVar[dict[str, BaseTool]] = _make_tool_registry(
+        dummy_tool_a, late_tool, later_tool
+    )
+
+    def _node(self, api: RecordedResponsesApi) -> _ModelNode:
+        return _agent_runnable(
+            create_agent(
+                api.model(),
+                self.REGISTRY,
+                tools_config=_BINDS_TOOL_A,
+            )
+        )
+
+    async def test_the_opening_tools_never_change_and_the_place_is_checkpointed(self) -> None:
+        api = RecordedResponsesApi(["Done."])
+        state = _make_state(messages=_loading_step(), selected_tool_ids=["late_tool"])
+        node = self._node(api)
+
+        update = await node.afunc(state, _make_config(), store=InMemoryStore())
+
+        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
+        assert update["tool_placements"] == {"late_tool": "result"}
+
+    def test_the_sync_node_places_and_checkpoints_a_loaded_tool_alike(self) -> None:
+        api = RecordedResponsesApi(["Done."])
+        state = _make_state(messages=_loading_step(), selected_tool_ids=["late_tool"])
+
+        with patch.object(
+            create_agent_module, "invoke_llm", return_value=AIMessage(content="ok")
+        ) as called:
+            update = self._node(api).func(state, _make_config(), store=InMemoryStore())
+        asyncio.run(called.call_args.args[0].ainvoke(state["messages"]))
+
+        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
+        assert update["tool_placements"] == {"late_tool": "result"}
+
+    @pytest.mark.parametrize("entry", ["sync", "async"])
+    async def test_a_fallback_onto_openai_is_told_the_same_places(self, entry: str) -> None:
+        """The primary cannot take a placed tool; the lane it falls back to can."""
+        api = RecordedResponsesApi(["Done."])
+        state = _make_state(messages=_loading_step(), selected_tool_ids=["late_tool"])
+        node, store = self._node(api), InMemoryStore()
+        config = _make_config(**{LANE_FIELD_ID: _openrouter_lane().to_configurable()})
+        reply = AIMessage(content="ok")
+        with (
+            patch.object(
+                lane_module,
+                "chat_route",
+                lambda _current: (LLMProviderName.OPENAI, OPENAI_AGENT_MODEL_NAME),
+            ),
+            patch.object(create_agent_module, "invoke_llm", return_value=reply) as called,
+            patch.object(
+                create_agent_module, "ainvoke_llm", AsyncMock(return_value=reply)
+            ) as acalled,
+        ):
+            if entry == "sync":
+                node.func(state, config, store=store)
+            else:
+                await node.afunc(state, config, store=store)
+
+        call = called.call_args if entry == "sync" else acalled.await_args
+        assert call is not None
+        await call.kwargs["fallback"]().ainvoke(state["messages"])
+        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
+
+
 class TestLogMessagePreviewDirect:
     @patch(f"{_CREATE_AGENT_MODULE}.log")
     def test_entries_carry_the_role_and_length_and_never_the_words(
@@ -2101,7 +2399,6 @@ class TestFinishTaskNodeDirect:
                 calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id="call-1")],
                 refusal=None,
             ),
-            store=MagicMock(),
         )
 
         (msg,) = result["messages"]
@@ -2117,7 +2414,6 @@ class TestFinishTaskNodeDirect:
                 calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id="call-1")],
                 refusal="no work call succeeded",
             ),
-            store=MagicMock(),
         )
 
         (msg,) = result["messages"]
@@ -2129,7 +2425,6 @@ class TestFinishTaskNodeDirect:
             FinishTaskInput(
                 calls=[ToolCall(name=FINISH_TASK_NAME, args={}, id="call-2")], refusal=None
             ),
-            store=MagicMock(),
         )
 
         assert result["messages"][0].content == ""
@@ -2140,7 +2435,6 @@ class TestFinishTaskNodeDirect:
                 calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": 7}, id="call-3")],
                 refusal=None,
             ),
-            store=MagicMock(),
         )
 
         assert result["messages"][0].content == "7"
@@ -2587,23 +2881,11 @@ class TestFinishTaskNodeMissingId:
                 calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id=None)],
                 refusal=None,
             ),
-            store=MagicMock(),
         )
 
         (msg,) = result["messages"]
         assert msg.tool_call_id == ""
         assert msg.content == "done"
-
-    async def test_async_finish_delegates_with_the_store_it_was_given(self) -> None:
-        store = MagicMock()
-        finish = FinishTaskInput(
-            calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": 7}, id="c1")], refusal=None
-        )
-
-        with patch(f"{_CREATE_AGENT_MODULE}.finish_task_node") as sync_finish:
-            await afinish_task_node(finish, store=store)
-
-        sync_finish.assert_called_once_with(finish, store=store)
 
 
 class TestExtractMiddlewareDirect:
@@ -2639,6 +2921,16 @@ class TestToolNodeWiring:
         assert node is dynamic_node.return_value
 
 
+def _finish_path_map(builder: MagicMock) -> list[str]:
+    """Return where the one branch out of the finish node may go."""
+    (branch,) = [
+        call
+        for call in builder.add_conditional_edges.call_args_list
+        if call.args[0] == FINISH_TASK_NAME
+    ]
+    return branch.kwargs["path_map"]
+
+
 class TestWireEdgesPinning:
     def test_end_graph_hooks_node_is_registered_under_its_name_and_edge_label(self) -> None:
         hook = MagicMock(name="end_hook")
@@ -2657,7 +2949,7 @@ class TestWireEdgesPinning:
         edges = [c.args for c in builder.add_edge.call_args_list]
         assert ("end_graph_hooks", END) in edges
         # The finish task routes THROUGH the hooks node before ending.
-        assert (FINISH_TASK_NAME, "end_graph_hooks") in edges
+        assert _finish_path_map(builder) == ["agent", "end_graph_hooks"]
         path_map = builder.add_conditional_edges.call_args.kwargs["path_map"]
         assert "end_graph_hooks" in path_map
 
@@ -2668,13 +2960,7 @@ class TestWireEdgesPinning:
 
         _wire_edges(builder, deps)
 
-        finish_branches = [
-            call
-            for call in builder.add_conditional_edges.call_args_list
-            if call.args[0] == FINISH_TASK_NAME
-        ]
-        assert len(finish_branches) == 1
-        assert finish_branches[0].kwargs["path_map"] == ["agent", "nudge_continue", END]
+        assert _finish_path_map(builder) == ["agent", "nudge_continue", END]
 
     def test_the_finish_branch_exits_through_the_hooks_node_when_there_is_one(self) -> None:
         """The exit half of that path_map is the hooks node, not END, when end-graph hooks are configured — the run's last writes happen there."""
@@ -2685,31 +2971,20 @@ class TestWireEdgesPinning:
 
         _wire_edges(builder, deps)
 
-        finish_branches = [
-            call
-            for call in builder.add_conditional_edges.call_args_list
-            if call.args[0] == FINISH_TASK_NAME
-        ]
-        assert len(finish_branches) == 1
-        assert finish_branches[0].kwargs["path_map"] == [
-            "agent",
-            "nudge_continue",
-            "end_graph_hooks",
-        ]
+        assert _finish_path_map(builder) == ["agent", "nudge_continue", "end_graph_hooks"]
 
-    def test_without_hooks_the_finish_edge_goes_straight_to_end(self) -> None:
+    def test_without_hooks_an_accepted_finish_goes_straight_to_end(self) -> None:
         builder = MagicMock()
 
         _wire_edges(builder, _make_deps())
 
         registered = [c.args for c in builder.add_node.call_args_list]
         assert all(name != "end_graph_hooks" for name, *_r in registered)
-        edges = [c.args for c in builder.add_edge.call_args_list]
-        assert (FINISH_TASK_NAME, END) in edges
+        assert _finish_path_map(builder) == ["agent", END]
 
 
 def _ends_on_react(message: AIMessage, _config: RunnableConfig) -> str | None:
-    return "ended" if message.tool_calls[-1]["name"] == "react" else None
+    return "ended" if any(call["name"] == "react" for call in message.tool_calls) else None
 
 
 def _after_calls(*names: str) -> State:
@@ -2725,12 +3000,18 @@ def _after_calls(*names: str) -> State:
     )
 
 
+def _finish_refused_beside(name: str) -> State:
+    [step, ran, _finished] = _after_calls(name, "finish_task")["messages"]
+    refused = ToolMessage(content="no", tool_call_id="c1", name="finish_task", status="error")
+    return _make_state(messages=[step, ran, refused])
+
+
 class TestTheToolsNodeEndsATurnOnlyAfterACallThatEndsIt:
-    def _tools_branch(self, deps: _AgentDeps) -> tuple[Any, list[str]]:
+    def _branch(self, deps: _AgentDeps, after: str) -> tuple[Any, list[str]]:
         builder = MagicMock()
         _wire_edges(builder, deps)
         (branch,) = [
-            call for call in builder.add_conditional_edges.call_args_list if call.args[0] == "tools"
+            call for call in builder.add_conditional_edges.call_args_list if call.args[0] == after
         ]
         return branch.args[1], branch.kwargs["path_map"]
 
@@ -2742,20 +3023,91 @@ class TestTheToolsNodeEndsATurnOnlyAfterACallThatEndsIt:
     ) -> None:
         deps = replace(_make_deps(), turn_ending=_ends_on_react, end_graph_hooks=hooks)
 
-        route, path_map = self._tools_branch(deps)
+        route, path_map = self._branch(deps, "tools")
 
-        assert path_map == ["agent", exit_node]
+        assert path_map == ["agent", FINISH_AFTER_ACTIONS_NODE, exit_node]
         assert route(_after_calls("react"), {}) == exit_node
         assert route(_after_calls("web_search"), {}) == "agent"
         assert route(_make_state(messages=[HumanMessage(content="hi")]), {}) == "agent"
 
-    def test_without_turn_endings_the_tools_node_always_returns_to_the_model(self) -> None:
-        builder = MagicMock()
+    @pytest.mark.parametrize(
+        ("beside", "goes_to"), [("react", "end_turn"), ("web_search", "agent")]
+    )
+    def test_a_finish_refused_beside_a_question_leaves_the_ending_to_the_question(
+        self, beside: str, goes_to: str
+    ) -> None:
+        """Regression: the run went back to work over its own question, then reported done."""
+        config: RunnableConfig = {"configurable": {"thread_id": "t1"}}
+        read_with: list[RunnableConfig] = []
 
-        _wire_edges(builder, _make_deps())
+        def ends(message: AIMessage, config: RunnableConfig) -> str | None:
+            read_with.append(config)
+            return _ends_on_react(message, config)
 
-        assert ("tools", "agent") in [c.args for c in builder.add_edge.call_args_list]
-        assert all(c.args[0] != "tools" for c in builder.add_conditional_edges.call_args_list)
+        state = _finish_refused_beside(beside)
+
+        assert _after_finish_task("end_turn", nudges=False, turn_ending=ends)(state, config) == (
+            goes_to
+        )
+        assert read_with == [config]
+
+    def test_the_graphs_finish_node_ends_on_the_question_beside_it(self) -> None:
+        route, path_map = self._branch(
+            replace(_make_deps(), turn_ending=_ends_on_react), "finish_task"
+        )
+
+        assert path_map == ["agent", END]
+        assert route(_finish_refused_beside("react"), {}) == END
+
+    def test_a_refused_finish_goes_back_to_work_where_nothing_ends_a_turn(self) -> None:
+        state = _finish_refused_beside("react")
+        alone = _make_state(messages=state["messages"][-1:])
+
+        assert _after_finish_task("end_turn", nudges=False, turn_ending=None)(state, {}) == "agent"
+        assert (
+            _after_finish_task("end_turn", nudges=False, turn_ending=_ends_on_react)(alone, {})
+            == "agent"
+        )
+
+    def test_without_turn_endings_the_tools_node_returns_to_the_model_or_a_finish_beside_it(
+        self,
+    ) -> None:
+        route, _path_map = self._branch(_make_deps(), "tools")
+
+        assert route(_after_calls("web_search"), {}) == "agent"
+
+    @pytest.mark.parametrize(
+        ("called", "goes_to"),
+        [
+            (["dummy_tool_a", "finish_task"], FINISH_AFTER_ACTIONS_NODE),
+            (["dummy_tool_a", "dummy_tool_b"], "agent"),
+            (["dummy_tool_a"], "agent"),
+            (["finish_task"], "agent"),
+            (["dummy_tool_a", "ghost_tool", "finish_task"], "agent"),
+        ],
+        ids=["beside-an-action", "actions-only", "one-action", "alone", "beside-an-unknown-tool"],
+    )
+    def test_only_a_finish_beside_actions_that_all_run_is_settled_after_them(
+        self, called: list[str], goes_to: str
+    ) -> None:
+        asked: list[tuple[AIMessage, RunnableConfig]] = []
+
+        def ends(message: AIMessage, config: RunnableConfig) -> None:
+            asked.append((message, config))
+
+        config: RunnableConfig = {"configurable": {"thread_id": "t1"}}
+        state = _after_calls(*called)
+        route, _path_map = self._branch(replace(_make_deps(), turn_ending=ends), "tools")
+
+        assert route(state, config) == goes_to
+        assert asked == [(state["messages"][0], config)]
+
+    def test_a_question_beside_a_finish_ends_the_turn_itself(self) -> None:
+        def ends(_message: AIMessage, _config: RunnableConfig) -> str:
+            return "asked"
+
+        route, _path_map = self._branch(replace(_make_deps(), turn_ending=ends), "tools")
+        assert route(_after_calls("dummy_tool_a", "finish_task"), {}) == END
 
 
 class TestCreateAgentWiring:
@@ -2988,7 +3340,8 @@ class TestAfterTools:
     @staticmethod
     def route(state: State, config: RunnableConfig) -> str:
         # Built per call: a route made at import would outlive the mutant under test.
-        return _after_tools(turn_ending, "end_turn")(state, config)
+        deps = replace(_make_deps(), turn_ending=turn_ending)
+        return _after_tools(deps, "end_turn")(state, config)
 
     @staticmethod
     def _reacted(emoji: str, status: str) -> State:

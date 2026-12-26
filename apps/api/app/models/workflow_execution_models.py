@@ -286,10 +286,9 @@ def largest_list_len(value: object) -> int | None:
     return best
 
 
-# Run-states an execution record may hold (Type Safety items 3, 5): created as
-# running, then exactly one terminal write. skipped means another run of the
-# same workflow was already in flight and delivered the result — not a failure.
-WorkflowExecutionStatus = Literal["running", "success", "failed", "skipped"]
+# An execution is created running, then written once when it ends. Neither skipped (it never
+# ran) nor stopped (the user's own Stop) is a failure.
+WorkflowExecutionStatus = Literal["running", "success", "failed", "skipped", "stopped"]
 
 
 class RunEndReason(StrEnum):
@@ -307,6 +306,7 @@ class RunEndReason(StrEnum):
     INTERRUPTED = "interrupted"
     AGENT_ERROR = "agent_error"
     PLAYBOOK_FALLBACK_FAILED = "playbook_fallback_failed"
+    STOPPED_BY_USER = "stopped_by_user"
 
 
 #: The reasons a fire was refused before it ran: exactly what a skipped run may carry.
@@ -405,7 +405,7 @@ class WorkflowExecution(ResponseModel):
     )
     end_reason: RunEndReason | None = Field(
         default=None,
-        description="Why the run failed or was skipped; None while it runs or succeeded",
+        description="Why the run failed, was skipped or was stopped; None while it runs or succeeded",
     )
     run_mode: RunMode = Field(
         default=RunMode.AGENT, description="Which path carried the run; agent until one is chosen"
@@ -459,6 +459,8 @@ class WorkflowExecutionDocument(WorkflowExecution, Document):
             self.end_reason in SKIP_END_REASONS
         ):
             raise ValueError("a skip reason belongs to a skipped run, and only to one")
+        if (self.status == "stopped") != (self.end_reason is RunEndReason.STOPPED_BY_USER):
+            raise ValueError("a run is stopped exactly when the user stopped it")
         if self.status == "skipped" and self.completed_at != self.started_at:
             raise ValueError("a skipped run never ran, so it ends when it started")
         return self

@@ -44,9 +44,7 @@ export function MarketplaceDirectory({
 }: MarketplaceDirectoryProps) {
   return (
     <section className="mt-24">
-      <h2 className="mb-8 text-2xl font-medium text-ink-strong">
-        All integrations
-      </h2>
+      <h2 className="title-part mb-8">All integrations</h2>
       <div className="mb-12 grid gap-12 md:grid-cols-2">
         {hubPage.sections.map((section) => (
           <DirectoryColumn key={section.id} section={section} />

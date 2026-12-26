@@ -81,7 +81,6 @@ function BriefsOffChoices({
           <GaiaButton
             size="sm"
             variant="default-soft"
-            shape="md"
             onPress={setAllToNow}
             isDisabled={saving}
           >
@@ -124,17 +123,11 @@ function BriefsOffChoices({
             {unchosen} left to choose
           </span>
         )}
-        <GaiaButton
-          variant="ghost"
-          shape="md"
-          onPress={onCancel}
-          isDisabled={saving}
-        >
+        <GaiaButton variant="ghost" onPress={onCancel} isDisabled={saving}>
           Cancel
         </GaiaButton>
         <GaiaButton
           variant="primary"
-          shape="md"
           isDisabled={unchosen > 0}
           isPending={saving}
           onPress={() => onTurnOff(choices)}

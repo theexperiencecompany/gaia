@@ -8,8 +8,6 @@ import {
 } from "@shared/utils";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
-import { RaisedButton } from "@/components/ui/raised-button";
-
 /** The primary connect action; its state picks Connect, Retry or Reconnect. */
 interface ConnectAction {
   state: IntegrationConnectionState;
@@ -57,11 +55,11 @@ export function NotConnectedActions({
 
   if (!remove) {
     return (
-      <RaisedButton
-        tone={connect.state === "pending" ? "warning" : "accent"}
+      <GaiaButton
+        variant={connect.state === "pending" ? "warning-soft" : "primary"}
         className="font-medium"
-        onClick={connect.onConnect}
-        disabled={connect.isPending}
+        onPress={connect.onConnect}
+        isDisabled={connect.isPending}
       >
         {connect.isPending ? (
           <>
@@ -74,7 +72,7 @@ export function NotConnectedActions({
             {label}
           </>
         )}
-      </RaisedButton>
+      </GaiaButton>
     );
   }
 

@@ -3,9 +3,9 @@
   "name": "ClickUp",
   "domain": "clickup.com",
   "tagline": "All-in-one project management platform",
-  "description": "ClickUp is a feature-rich project management tool. GAIA adds AI intelligence to automate work proactively rather than requiring manual project management.",
+  "description": "ClickUp is a feature-rich project management tool with its own AI agents. GAIA is a personal assistant that works across your email, calendar and tools.",
   "metaTitle": "ClickUp vs GAIA: Tasks Created From Email",
-  "metaDescription": "ClickUp vs GAIA: ClickUp tracks work you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "ClickUp vs GAIA: ClickUp runs team projects with its own AI agents; GAIA is a personal assistant that triages email, tasks and workflows.",
   "keywords": [
     "GAIA vs ClickUp",
     "ClickUp AI comparison",
@@ -13,7 +13,7 @@
     "AI vs project management tool",
     "ClickUp vs GAIA"
   ],
-  "intro": "ClickUp has built one of the most feature-dense project management platforms available. It combines tasks, docs, goals, whiteboards, dashboards, and time tracking into a single product. It even has its own AI assistant for writing and summarization. But ClickUp is still a tool you manage. You create tasks, update statuses, and move things through workflows manually. GAIA flips this model: instead of you managing a tool, an AI assistant manages your work for you.",
+  "intro": "ClickUp has built one of the most feature-dense project management platforms available. It combines tasks, docs, goals, whiteboards, dashboards, and time tracking into a single product. It also has ClickUp Brain² and Super Agents that can act in the background. But it is still a workspace you set up and run, built around team work. GAIA takes a different angle: a personal assistant that works from your own email, calendar and tools.",
   "rows": [
     {
       "feature": "Core approach",
@@ -23,27 +23,27 @@
     {
       "feature": "Task management",
       "gaia": "AI creates tasks from emails and messages, prioritizes by context, and automates follow-ups",
-      "competitor": "Manual task creation with custom fields, statuses, views, and dependencies"
+      "competitor": "Tasks with custom fields, statuses, views and dependencies, created by hand, from email, or by AI agents"
     },
     {
       "feature": "Automation",
       "gaia": "AI-powered workflows that understand content and make context-aware decisions",
-      "competitor": "Rule-based automations within ClickUp (status changes, assignments, notifications)"
+      "competitor": "Rule-based automations plus Super Agents, with new Gmail or Outlook mail able to trigger them"
     },
     {
       "feature": "Email management",
       "gaia": "Full email automation: reads, triages, drafts replies, creates tasks",
-      "competitor": "Email integration for sending updates; ClickUp Email add-on available"
+      "competitor": "Email in ClickUp sends and receives mail on paid plans; new Gmail or Outlook mail can trigger automations or Super Agents"
     },
     {
       "feature": "AI capabilities",
-      "gaia": "Proactive AI that monitors your tools and acts autonomously",
-      "competitor": "ClickUp AI for writing, summarizing, and generating content within the platform"
+      "gaia": "Proactive AI that monitors your tools and acts on what you ask, checking with you before other risky steps",
+      "competitor": "ClickUp Brain² and Super Agents that write, summarize, remember and act in the background"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations with AI-powered cross-tool orchestration",
-      "competitor": "1,000+ integrations focused on syncing data into ClickUp"
+      "competitor": "1,000+ integrations, plus an MCP server on all plans"
     },
     {
       "feature": "Team features",
@@ -61,7 +61,7 @@
     "Proactive email management that feeds into task execution",
     "Cross-tool orchestration rather than centralizing everything in one app",
     "Natural language workflow creation without manual configuration",
-    "Source-available with self-hosting for complete data control"
+    "Source-available, with self-hosting on your own server and the AI model you choose"
   ],
   "competitorAdvantages": [
     "Comprehensive project management with every view type (list, board, gantt, timeline, calendar)",
@@ -82,7 +82,7 @@
     },
     {
       "question": "How does GAIA AI compare to ClickUp AI?",
-      "answer": "ClickUp AI helps with writing and summarization within the ClickUp platform. GAIA AI is a proactive assistant that works across your entire digital life: managing email, creating tasks from messages, automating multi-tool workflows, and acting autonomously."
+      "answer": "ClickUp Brain² and Super Agents work from your ClickUp workspace and can act on their own. GAIA AI is a personal assistant across your own apps: managing email, creating tasks from messages and running multi-tool workflows."
     }
   ],
   "relatedPersonas": [

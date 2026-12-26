@@ -175,13 +175,21 @@ export class ReplyDelivery {
     const replyTo = this.opened || this.skip > 0 ? null : this.replyTo;
     this.messages.set(
       slot,
-      await this.surface.send(this.config.render(text), replyTo),
+      await this.surface.send(this.render(slot, text), replyTo),
     );
     logger.info("bubble_delivered", {
       slot,
       chars: text.length,
       quoted: replyTo !== null,
     });
+  }
+
+  /** A message's platform text; the reply's first one opens with the surface's prefix. */
+  private render(slot: MessageSlot, text: string): string {
+    const rendered = this.config.render(text);
+    return slot === 0 && this.skip === 0
+      ? `${this.surface.replyPrefix ?? ""}${rendered}`
+      : rendered;
   }
 
   /**
@@ -196,7 +204,7 @@ export class ReplyDelivery {
       await this.post(slot, text);
       return;
     }
-    const rendered = this.config.render(text);
+    const rendered = this.render(slot, text);
     try {
       await retryTransientPlatformCall(() => message.edit(rendered));
     } catch (err) {

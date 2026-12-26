@@ -97,8 +97,7 @@ async def _burst(chromium: FakeChromium, waiting_allowed: int, extra: int) -> tu
 
 @pytest.fixture
 def one_turn_two_waiting(monkeypatch: pytest.MonkeyPatch, chromium: FakeChromium) -> FakeChromium:
-    monkeypatch.setattr(chromium_module, "CHROMIUM_MAX_CONCURRENT_RENDERS", 1)
-    monkeypatch.setattr(chromium_module, "_slots", chromium_module._RenderSlots())
+    monkeypatch.setattr(chromium_module, "_slots", chromium_module._RenderSlots(1))
     monkeypatch.setattr(pdf_module, "PDF_RENDER_MAX_WAITING", 2)
     return chromium
 

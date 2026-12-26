@@ -5,7 +5,7 @@ routing, status codes, response bodies, auth, and validation.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import get_type_hints
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -17,7 +17,9 @@ from app.api.v1.endpoints.user import get_me
 from app.config.settings import settings
 from app.config.workos import workos_signing_keys
 from app.constants.auth import SESSION_HINT_COOKIE
+from app.constants.mascot import MascotEyeStyle, MascotSkin
 from app.models.briefing_state_models import BriefingStateDocument
+from app.models.mascot_models import Mascot
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import (
     AuthenticatedUser,
@@ -206,6 +208,30 @@ class TestQuietHours:
 
 class TestGetMe:
     """GET /api/v1/user/me."""
+
+    @pytest.fixture(autouse=True)
+    def stored_mascot(self) -> Iterator[AsyncMock]:
+        """Stand in for the stored GAIA: none until a test saves one."""
+        with patch("app.api.v1.endpoints.user.get_mascot", AsyncMock(return_value=None)) as stored:
+            yield stored
+
+    @patch(
+        "app.api.v1.endpoints.user.get_user_onboarding_status",
+        new_callable=AsyncMock,
+        return_value=ONBOARDING_STATUS,
+    )
+    async def test_the_users_gaia_comes_with_them_once_they_have_met_it(
+        self, mock_onboarding: AsyncMock, client: AsyncClient, stored_mascot: AsyncMock
+    ):
+        assert "mascot" not in (await client.get(f"{USER_BASE}/me")).json()
+
+        stored_mascot.return_value = Mascot(
+            name="Momo", skin=MascotSkin.KOI_POND, eye_style=MascotEyeStyle.PIXEL
+        )
+        body = (await client.get(f"{USER_BASE}/me")).json()
+
+        assert body["mascot"] == {"name": "Momo", "skin": "koi-pond", "eye_style": "pixel"}
+        stored_mascot.assert_awaited_with(FAKE_USER_ID)
 
     @patch(
         "app.api.v1.endpoints.user.get_user_onboarding_status",

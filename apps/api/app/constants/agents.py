@@ -14,8 +14,11 @@ and the site that strips one (app/services/conversation/reply_text.py) can never
 disagree.
 """
 
+from collections.abc import Mapping
 from enum import StrEnum
 import re
+from types import MappingProxyType
+from typing import Final
 
 from app.constants.browser import BROWSER_SESSION_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
@@ -37,6 +40,8 @@ class AgentTag(StrEnum):
     EXECUTOR_INTERRUPTED = "executor_interrupted"
     #: A ledger approval decision, told to the run that owns the conversation.
     HIL_DECISION = "hil_decision"
+    #: What opens a run started to read work already in its inbox; the entries say what the work is.
+    CARRIED_WORK = "carried_work"
     #: The executor steering a subagent run that is already in flight.
     SUBAGENT_INTERJECTION = "subagent_interjection"
     #: A subagent the executor force-stopped, told in its returned result.
@@ -48,6 +53,9 @@ class AgentTag(StrEnum):
     #: A turn-budget check-in: the run is asked about progress, not given new work.
     RUN_CHECKIN = "run_checkin"
 
+
+#: Entries that would have started a run of their own had none been live: the user speaking or deciding.
+TURN_TAGS: frozenset[AgentTag] = frozenset({AgentTag.USER_INTERJECTION, AgentTag.HIL_DECISION})
 
 #: Entries that only inform: they wait for the next run's drain and never start one.
 NON_WAKING_TAGS: frozenset[AgentTag] = frozenset({AgentTag.EXECUTOR_INTERRUPTED})
@@ -68,6 +76,11 @@ def wrap_agent_payload(tag: AgentTag, body: str, agent: str | None = None) -> st
 #: be mistaken for the request the turn is working on.
 REQUEST_AGENT_TAGS: frozenset[AgentTag] = frozenset(
     {AgentTag.USER_INTERJECTION, AgentTag.SUBAGENT_INTERJECTION}
+)
+
+#: Tags that open a later run of the same request: what its earlier run declared does not describe this one.
+CONTINUING_AGENT_TAGS: frozenset[AgentTag] = frozenset(
+    {AgentTag.HIL_DECISION, AgentTag.CARRIED_WORK}
 )
 
 #: Every internal tag name as one regex alternation, for the patterns that find them.
@@ -100,14 +113,29 @@ PLAYBOOK_UNPICKABLE_TOOLS = frozenset(
     }
 )
 
-#: Executor tools a spawn never gets: subagent steering, global instructions (a spawn
-#: mines untrusted output) and the executor's own browser, which a spawn would inherit.
+#: What reads a workflow run's record and decides on its playbook. Bookkeeping about a run,
+#: never the run itself: left out of the record the next run reads, or the model copies them.
+PLAYBOOK_TOOL_NAMES: Final = (
+    "read_run_record",
+    "read_playbook",
+    "write_playbook",
+    "decline_playbook",
+    "disable_playbook",
+)
+#: What the executor steers its running background subagents with.
+SUBAGENT_STEERING_TOOL_NAMES: Final = (
+    "list_running_subagents",
+    "message_subagent",
+    "cancel_subagent",
+)
+
+#: Executor tools a spawn never gets: subagent steering, the briefed run's playbook decision,
+#: global instructions (a spawn mines untrusted output) and the executor's own browser.
 #: activate_integration stays: a spawn loads the integration its own slice needs.
 EXECUTOR_SPAWN_EXCLUDED_TOOLS = frozenset(
     {
-        "list_running_subagents",
-        "message_subagent",
-        "cancel_subagent",
+        *SUBAGENT_STEERING_TOOL_NAMES,
+        *PLAYBOOK_TOOL_NAMES,
         "update_user_instructions",
         *BROWSER_SESSION_TOOLS,
         # Only the executor's run can wait on the user; a spawn reports back to it.
@@ -150,6 +178,10 @@ DONE_EVIDENCE_RULE = (
 )
 
 
+#: Closes a brief's definition of done: read right before acting, it is what makes the model use then=finish.
+LAST_ACTION_RULE = "On the call that completes this, set then=finish and write ends_run_with."
+
+
 class TimeHorizon(StrEnum):
     """How long a delegated request needs attention; comms sets it on call_executor."""
 
@@ -164,6 +196,21 @@ class OutcomeState(StrEnum):
     DONE = "done"
     SCHEDULE = "schedule"
     SUBSCRIBE = "subscribe"
+
+
+#: When each outcome is the true one: what finish_task tells the model, and its refusal repeats.
+OUTCOME_MEANS: Mapping[OutcomeState, str] = MappingProxyType(
+    {
+        OutcomeState.DONE: "the outcome is met by tool calls in this run",
+        OutcomeState.SCHEDULE: (
+            "a tracked todo with a schedule or recurrence set in this run, or the todo whose "
+            "brief says it wakes you again, or a browser task started in this run, will wake "
+            "GAIA to pick it up later (a reminder only pings the user and does not count)"
+        ),
+        OutcomeState.SUBSCRIBE: "a trigger watch set in this run will wake GAIA",
+    }
+)
+OUTCOMES_EXPLAINED = " ".join(f"{outcome}: {means}." for outcome, means in OUTCOME_MEANS.items())
 
 
 #: The calls whose success backs a declared outcome (outcome_review.review_outcome).
@@ -231,9 +278,3 @@ PLAYBOOK_DECISION_NUDGE_MESSAGE = (
     "write_playbook is not a decision: fix it or decline.]"
 )
 MAX_PLAYBOOK_DECISION_NUDGES = 1
-
-#: The playbook tools. Bookkeeping about a run, never the run itself: left out
-#: of the record the next run reads, or the model copies them as steps.
-PLAYBOOK_TOOL_NAMES = frozenset(
-    {"read_run_record", "write_playbook", "read_playbook", "decline_playbook", "disable_playbook"}
-)

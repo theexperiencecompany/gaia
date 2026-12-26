@@ -17,11 +17,7 @@ const CopyButton: React.FC<CopyButtonProps> = ({ copied, onPress }) => (
     variant="ghost"
     onPress={onPress}
   >
-    {copied ? (
-      <TaskDone01Icon color="foreground" width={21} />
-    ) : (
-      <Task01Icon color="foreground" width={21} />
-    )}
+    {copied ? <TaskDone01Icon width={21} /> : <Task01Icon width={21} />}
   </GaiaButton>
 );
 

@@ -5,7 +5,7 @@
   "tagline": "The system for product development",
   "description": "Linear is a fast, opinionated issue tracker built for engineering teams. GAIA integrates with Linear while also managing your email, meetings, and entire personal workflow as a proactive AI assistant.",
   "metaTitle": "Linear Alternative? Linear vs GAIA, and Issues From Email",
-  "metaDescription": "Linear tracks engineering issues you file by hand. GAIA creates Linear issues from your Gmail and runs your own tasks and calendar. See what each does best.",
+  "metaDescription": "Linear tracks product work with its own AI agents. GAIA creates Linear issues from your Gmail and runs your own tasks and calendar.",
   "keywords": [
     "GAIA vs Linear",
     "AI issue tracking",
@@ -16,7 +16,7 @@
     "issue tracker comparison",
     "Linear vs GAIA"
   ],
-  "intro": "Linear has set the bar for developer-focused issue tracking. Its speed, keyboard-driven interface, and tight GitHub integration have made it the go-to choice for engineering teams that care about craft. But Linear solves one specific problem: tracking work inside your team. It does not read your emails, manage your calendar, remind you about the PR that is blocking a colleague, or surface what needs your attention across every tool you use. GAIA works alongside Linear, integrating directly with it through MCP, while also handling the broader personal productivity layer that no issue tracker can replace.",
+  "intro": "Linear has set the bar for developer-focused issue tracking. Its speed, keyboard-driven interface, and tight GitHub integration have made it the go-to choice for engineering teams that care about craft. But Linear solves one specific problem: tracking work inside your team. It has its own AI agents and can turn email sent to a team address into issues, but it does not run your inbox or calendar, or gather what needs your attention across every tool you use, as far as its site lists. GAIA works alongside Linear, integrating directly with it through MCP, while also handling the broader personal productivity layer that no issue tracker can replace.",
   "rows": [
     {
       "feature": "Core approach",
@@ -31,12 +31,12 @@
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: triages inbox, drafts replies, and automatically creates Linear issues or tasks from emails",
-      "competitor": "No email integration or inbox management"
+      "competitor": "Creates issues from email sent to a team intake address (Linear Asks adds more); no personal inbox management listed"
     },
     {
       "feature": "AI features",
       "gaia": "Proactive AI that monitors GitHub, Linear, and email to surface what needs attention; natural language task and workflow creation",
-      "competitor": "AI triage suggestions, duplicate detection, issue summarization, and Linear AI for drafting issue descriptions"
+      "competitor": "Linear Agent, agent automations for triage, Triage Intelligence and a cloud coding agent that works on issues"
     },
     {
       "feature": "Workflow automation",
@@ -55,20 +55,20 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable with Docker for complete data ownership",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable with Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS platform"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Linear has a free plan with unlimited members; paid per-seat plans above it, including enterprise"
     }
   ],
   "gaiaAdvantages": [
     "Integrates with Linear rather than replacing it: you keep its superior issue tracking while gaining a full personal productivity layer on top",
     "Proactively monitors GitHub and Linear to surface blocked issues, stale tickets, and pending reviews without you having to check",
     "Manages email, calendar, and personal todos that Linear does not touch, unifying your entire workflow in one AI assistant",
-    "Source-available and self-hostable, giving you full data ownership with no per-seat lock-in for personal use",
+    "Source-available and self-hostable: runs on your own server, free for personal, noncommercial use",
     "Graph-based persistent memory connects Linear tickets to meetings, emails, PRs, and people for deep context across tools"
   ],
   "competitorAdvantages": [

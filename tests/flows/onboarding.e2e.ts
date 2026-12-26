@@ -4,6 +4,7 @@ import { completeOnboardingWizard } from "../support/flows/onboarding";
 import { test } from "../support/flows/payments";
 
 interface MeOnboarding {
+  mascot?: { name?: string; skin?: string };
   onboarding?: {
     preferences?: {
       profession?: string;
@@ -25,14 +26,19 @@ test.describe("onboarding", () => {
 
     await completeOnboardingWizard(agent);
 
-    // The plan step follows the questions: reaching it confirms the wizard ran.
+    const sunshine = screen.getByRole("button", "Sunshine");
+    await sunshine.waitFor({ timeout: 60_000 });
+    await sunshine.tap();
+    await screen.getByRole("button", "Save").tap();
+
+    // The plans come last: reaching them confirms both steps before were saved.
     await screen.getByRole("tab", "Monthly").waitFor({ timeout: 60_000 });
     const me = await request.get(apiUrl("/api/v1/user/me"), {
       headers: { cookie: `dev_bypass_user=${freshAccount.email}` },
     });
-    expect(
-      (await me.json<MeOnboarding>()).onboarding?.preferences,
-    ).toMatchObject({
+    const { onboarding, mascot } = await me.json<MeOnboarding>();
+    expect(mascot).toMatchObject({ name: "GAIA", skin: "sunshine" });
+    expect(onboarding?.preferences).toMatchObject({
       profession: "engineering",
       needs: ["inbox"],
       heard_from: "friend",

@@ -1,8 +1,7 @@
 "use client";
 
 import { useOverlayState } from "@heroui/react";
-import { type IconProps, RedoIcon } from "@icons";
-import { surfaceVariants } from "@shared/cards/surface";
+import type { IconProps } from "@icons";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, {
   type ReactElement,
@@ -15,7 +14,9 @@ import React, {
   useState,
 } from "react";
 import WorkflowsHeader from "@/components/layout/headers/WorkflowsHeader";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LoadError } from "@/components/shared/LoadError";
 import UseCaseSection from "@/features/use-cases/components/UseCaseSection";
 import { useWorkflows } from "@/features/workflows/hooks/useWorkflows";
 import { useHeader } from "@/hooks/layout/useHeader";
@@ -81,34 +82,19 @@ function renderGrid<T extends { id: string }>({
   if (isLoading) return <WorkflowListSkeleton />;
 
   if (error) {
-    return (
-      <div className="flex flex-col items-center justify-center space-y-4 py-1">
-        <p className="text-ink-faint">{error}</p>
-        <GaiaButton size="sm" variant="default-soft" onPress={onRefetch}>
-          <RedoIcon className="h-4 w-4" />
-          Try Again
-        </GaiaButton>
-      </div>
-    );
+    return <LoadError title={error} onRetry={onRefetch} />;
   }
 
   if (items.length === 0) {
     return (
-      <div
-        className={surfaceVariants({
-          tone: "panel",
-          size: "lg",
-          pad: "none",
-          className:
-            "flex flex-col items-center justify-center space-y-4 border-dashed border-2 border-line py-16",
-        })}
+      <EmptyState
+        pose="machine"
+        title={empty.title}
+        description={empty.description}
+        surface="panel"
       >
-        <div className="text-center">
-          <h3 className="text-lg font-medium text-ink-body">{empty.title}</h3>
-          <p className="mt-2 text-sm text-ink-faint">{empty.description}</p>
-        </div>
         {empty.action}
-      </div>
+      </EmptyState>
     );
   }
 
@@ -313,7 +299,10 @@ export default function WorkflowPage() {
           error: error ? "Failed to load workflows" : null,
           empty: {
             title: "No workflows yet",
-            description: "Create your first workflow to get started",
+            description: "Tell GAIA what to do every week, and it does it.",
+            action: (
+              <GaiaButton onPress={onCreateOpen}>Create a workflow</GaiaButton>
+            ),
           },
           onRefetch: refetch,
           renderItem: (workflow) => (

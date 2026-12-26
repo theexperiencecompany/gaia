@@ -10,6 +10,7 @@ import { Avatar } from "@/components/card-kit/media";
 import { FormSheet } from "@/components/card-kit/sheet";
 import { Logout02Icon } from "@/components/icons";
 import { confirmSignOut } from "@/features/auth/confirm-sign-out";
+import { DeleteAccountGroup } from "@/features/settings/components/DeleteAccountGroup";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -108,19 +109,21 @@ export default function AccountRoute() {
       <SettingsGroup>
         <SettingsRow
           label="Name"
-          trailing={<Text className="text-zinc-400">{user.name}</Text>}
+          trailing={<Text className="text-ink-muted">{user.name}</Text>}
           pushes
           onPress={() => setName(user.name)}
         />
         <SettingsRow
           label="Email"
-          trailing={<Text className="text-sm text-zinc-400">{user.email}</Text>}
+          trailing={
+            <Text className="text-sm text-ink-muted">{user.email}</Text>
+          }
         />
         <SettingsRow
           label="Timezone"
           detail="Follows this phone"
           trailing={
-            <Text className="text-zinc-400">
+            <Text className="text-ink-muted">
               {account?.timezone?.split("/").at(-1)?.replaceAll("_", " ")}
             </Text>
           }
@@ -144,6 +147,7 @@ export default function AccountRoute() {
           }
         />
       </SettingsGroup>
+      <DeleteAccountGroup />
       <FormSheet
         title="Name"
         saveLabel="Save"

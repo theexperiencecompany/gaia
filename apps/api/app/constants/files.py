@@ -94,6 +94,11 @@ BLOB_ROUTE_RESPONSE_HEADERS = {
 BLOB_ROUTE_INLINE_TYPE_PREFIXES = ("image/", "audio/", "video/", "application/pdf", "text/plain")
 
 
+#: Where Cloudinary serves every asset from, and the resource type whose public id keeps its extension.
+CLOUDINARY_DELIVERY_HOST = "res.cloudinary.com"
+CLOUDINARY_RAW = "raw"
+
+
 class BlobKind(StrEnum):
     """What a stored blob is; its kind decides who may read it (BLOB_AUDIENCE)."""
 

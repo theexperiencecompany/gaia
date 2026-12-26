@@ -7,6 +7,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 import pytest
+import tenacity
 
 from app.config.settings import settings
 
@@ -19,6 +20,12 @@ def stored_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     """Boot as development with local auth: stored credentials outrank env and the dev tools stay on."""
     monkeypatch.setattr(settings, "ENV", "development")
     monkeypatch.setattr(settings, "AUTH_MODE", "local")
+
+
+@pytest.fixture
+def no_retry_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Retry at once: the backoff is tenacity's, and real sleeps only slow these tests down."""
+    monkeypatch.setattr(tenacity.wait_exponential_jitter, "__call__", lambda *_: 0.0)
 
 
 @pytest.fixture

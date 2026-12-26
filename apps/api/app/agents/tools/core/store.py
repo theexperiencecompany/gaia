@@ -1,7 +1,9 @@
+from collections.abc import Sequence
 from typing import override
 
 from google.genai.errors import APIError
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_google_genai.embeddings import _DEFAULT_BATCH_SIZE
 
 from app.agents.tools.core.hosted_embeddings import HostedEmbeddings
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
@@ -13,8 +15,11 @@ from app.constants.catalog import (
     GEMINI_EMBED_QUERY_RETRY_MIN_SECONDS,
     GEMINI_EMBEDDING_MODEL,
 )
+from app.constants.llm_ledger import EMBEDDING_LABEL, LlmJob
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider
+from app.services.llm_attribution import CallSubject
+from app.services.llm_metering import CallOwner, TokenUsage, recorded_call
 from shared.py.retry import RetryPolicy, is_retryable_status, retrying
 from shared.py.wide_events import log
 
@@ -40,8 +45,48 @@ def _log_embed_retry(attempt: int, error: BaseException) -> None:
     )
 
 
+#: Gemini reports no usage for an embedding; its own guide puts a token at about four characters.
+_CHARS_PER_TOKEN = 4
+
+
+def _estimated_usage(texts: Sequence[str]) -> TokenUsage:
+    return TokenUsage(
+        input_tokens=max(1, sum(map(len, texts)) // _CHARS_PER_TOKEN),
+        output_tokens=0,
+        cached_tokens=0,
+        reasoning_tokens=0,
+    )
+
+
 class RetryingGeminiEmbeddings(GoogleGenerativeAIEmbeddings):
-    """Gemini embeddings whose query embed survives a rate-limit or server blip."""
+    """Gemini embeddings that write a ledger row per call, on token counts estimated from the text.
+
+    The query embed survives a rate-limit or server blip.
+    """
+
+    @override
+    async def aembed_documents(
+        self,
+        texts: list[str],
+        *,
+        batch_size: int = _DEFAULT_BATCH_SIZE,
+        task_type: str | None = None,
+        titles: list[str] | None = None,
+        output_dimensionality: int | None = None,
+    ) -> list[list[float]]:
+        """Embed the catalog's texts: indexing work, for no one user."""
+        async with recorded_call(
+            self.model, CallSubject(EMBEDDING_LABEL), owner=CallOwner(job=LlmJob.INDEXING)
+        ) as answer:
+            vectors = await super().aembed_documents(
+                texts,
+                batch_size=batch_size,
+                task_type=task_type,
+                titles=titles,
+                output_dimensionality=output_dimensionality,
+            )
+            answer.usage, answer.estimated = _estimated_usage(texts), True
+        return vectors
 
     @override
     async def aembed_query(
@@ -53,13 +98,21 @@ class RetryingGeminiEmbeddings(GoogleGenerativeAIEmbeddings):
         output_dimensionality: int | None = None,
     ) -> list[float]:
         """Embed text, resending a transient failure under the embed-query retry policy."""
-        embed = super().aembed_query
+        embed_once = super().aembed_query
+
+        async def embed() -> list[float]:
+            async with recorded_call(self.model, CallSubject(EMBEDDING_LABEL)) as answer:
+                vector = await embed_once(
+                    text,
+                    task_type=task_type,
+                    title=title,
+                    output_dimensionality=output_dimensionality,
+                )
+                answer.usage, answer.estimated = _estimated_usage([text]), True
+            return vector
+
         return await retrying(_EMBED_QUERY_RETRY, _is_transient_embed_error, _log_embed_retry)(
-            embed,
-            text,
-            task_type=task_type,
-            title=title,
-            output_dimensionality=output_dimensionality,
+            embed
         )
 
 

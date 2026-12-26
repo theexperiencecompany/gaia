@@ -32,6 +32,10 @@ class FilesRepository(UserScopedPostgresRepository[FileDocument, FileUpdate]):
             return []
         return await self._find(FileRow.file_id.in_(file_ids), FileRow.user_id == user_id)
 
+    async def urls_for_user(self, user_id: str) -> list[str]:
+        """Return where every file the user uploaded is stored."""
+        return await self._distinct("url", FileRow.user_id == user_id)
+
     async def page_lacking_vectors(
         self, after_id: str | None, *, limit: int, user_id: str | None, model: str
     ) -> list[FileDocument]:

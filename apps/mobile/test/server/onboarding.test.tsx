@@ -1,4 +1,3 @@
-import { usePaceStore } from "@gaia/shared/onboarding/state/paceStore";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -18,7 +17,6 @@ import { keychain, settings } from "../phone";
 import { useRoute } from "../router";
 import { type Account, createAccount, ORIGIN } from "./gaia";
 
-/** GAIA types for a few seconds before each question's answers are there. */
 const SOON = { timeout: 15_000 };
 
 function App() {
@@ -36,7 +34,6 @@ function App() {
 async function openApp() {
   cleanup();
   queryClient.clear();
-  usePaceStore.getState().reset();
   useSessionStore.getState().setLoading();
   useRoute.getState().go("/");
   render(<App />);
@@ -59,7 +56,7 @@ async function tap(testID: string) {
 }
 
 async function answerTheFirstTwo() {
-  await tap("onboarding-intro");
+  await tap("onboarding-hello");
   await tap("option-founder");
   await tap("option-founder_team_updates");
   await tap("option-inbox");
@@ -74,6 +71,15 @@ describe("onboarding on the phone, against a server", () => {
     await useNewPhone(account);
     await openApp();
   };
+  /** The answers go out behind the next step, so the server has them a moment later. */
+  const savedAnswers = (answers: Record<string, unknown>) =>
+    waitFor(
+      async () =>
+        expect((await account?.me())?.onboarding.preferences).toMatchObject(
+          answers,
+        ),
+      SOON,
+    );
   beforeEach(() => useRoute.getState().go("/"));
   afterEach(async () => {
     cleanup();
@@ -85,24 +91,25 @@ describe("onboarding on the phone, against a server", () => {
     await answerTheFirstTwo();
     expect((await account.me()).onboarding.completed).toBe(false);
     await tap("option-friend");
-    await screen.findByTestId("onboarding-finish", undefined, SOON);
+    await screen.findByTestId("onboarding-keep-default", undefined, SOON);
 
-    // Saved before they are asked to start, so a phone lost here loses nothing.
-    const saved = (await account.me()).onboarding;
-    expect(saved.completed).toBe(false);
-    expect(saved.preferences).toMatchObject({
+    // Saved while they go on, so a phone lost here loses nothing.
+    await savedAnswers({
       profession: "founder",
       needs: ["founder_team_updates", "inbox"],
       heard_from: "friend",
     });
+    expect((await account.me()).onboarding.completed).toBe(false);
 
-    await tap("onboarding-finish");
+    await tap("onboarding-keep-default");
+    await tap("onboarding-inbox-later");
     const chat = await screen.findByTestId("chat-screen", undefined, SOON);
     expect((await account.me()).onboarding.completed).toBe(true);
     const conversations = await account.conversations();
     expect(conversations).toHaveLength(1);
     expect(chat.dataset.conversation).toBe(conversations[0]);
     expect(currentSession()?.onboarded).toBe(true);
+    expect((await account.me()).mascot).toMatchObject({ name: "GAIA" });
 
     await openApp();
     await screen.findByTestId("chat-screen", undefined, SOON);
@@ -114,13 +121,10 @@ describe("onboarding on the phone, against a server", () => {
 
     await openApp();
     await screen.findByTestId("option-friend", undefined, SOON);
-    expect(screen.queryByTestId("onboarding-intro")).toBeNull();
-    screen.getByText("Founder / CEO");
-    screen.getByText("Team updates I chase, Inbox out of control");
+    expect(screen.queryByTestId("onboarding-hello")).toBeNull();
 
     await tap("option-friend");
-    await screen.findByTestId("onboarding-finish", undefined, SOON);
-    expect((await account.me()).onboarding.preferences).toMatchObject({
+    await savedAnswers({
       profession: "founder",
       needs: ["founder_team_updates", "inbox"],
       heard_from: "friend",
@@ -131,17 +135,17 @@ describe("onboarding on the phone, against a server", () => {
     await signIn({});
     await answerTheFirstTwo();
     await tap("option-friend");
-    await screen.findByTestId("onboarding-finish", undefined, SOON);
+    await savedAnswers({ heard_from: "friend" });
 
     await useNewPhone(account);
     await openApp();
-    await screen.findByTestId("onboarding-finish", undefined, SOON);
+    await screen.findByTestId("onboarding-keep-default", undefined, SOON);
     expect(screen.queryByTestId("option-founder")).toBeNull();
   });
 
   it("keeps an answer in their own words", async () => {
     await signIn({});
-    await tap("onboarding-intro");
+    await tap("onboarding-hello");
     await tap("option-other");
     const box = screen.getByTestId("onboarding-own-words");
     fireEvent.change(box, { target: { value: "I keep bees" } });
@@ -151,8 +155,7 @@ describe("onboarding on the phone, against a server", () => {
     await tap("onboarding-own-words-send");
     await tap("onboarding-continue");
     await tap("option-friend");
-    await screen.findByTestId("onboarding-finish", undefined, SOON);
-    expect((await account.me()).onboarding.preferences).toMatchObject({
+    await savedAnswers({
       profession: "I keep bees",
       other_need: "Honey orders",
     });

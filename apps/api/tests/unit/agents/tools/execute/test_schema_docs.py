@@ -128,7 +128,7 @@ class TestRenderToolDoc:
     async def test_an_observed_shape_renders_with_its_confidence(self) -> None:
         observed = _observed({"type": "object", "properties": {"ok": {"type": "boolean"}}}, 17)
         doc = await _doc(_tool(), observed=observed)
-        assert "Returns: {ok?:bool}\n(shape observed from 17 real calls)\n" in doc
+        assert "Returns: {ok?:bool}\n(shape observed from real calls)\n" in doc
 
     async def test_the_provider_shape_wins_and_needs_no_confidence_note(self) -> None:
         observed = _observed({"type": "object", "properties": {"ok": {"type": "boolean"}}}, 17)

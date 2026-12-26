@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Snapshot Composio tools and verify builtin skill tool references.
 
-This script does three things:
+This script does four things:
 1. Fetches real Composio tools per integration toolkit.
 2. Scans source files for custom tools registered via
    @composio.tools.custom_tool(...).
 3. Verifies tool names used in app/agents/skills/builtin/*/SKILL.md
    are present in the fetched inventory.
+4. On a scan of every toolkit, rewrites tests/fixtures/composio_catalogue.json, the names
+   each pinned toolkit version has. Tests hold our tool lists to it, so run this
+   whenever a toolkit_version in app/config/oauth_config.py changes.
 
 Usage:
     cd apps/api
@@ -32,11 +35,12 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Any
+from typing import Any, TypedDict, cast
 
 import yaml
 
 BACKEND_DIR = Path(__file__).parent.parent
+PINNED_CATALOGUE = BACKEND_DIR / "tests" / "fixtures" / "composio_catalogue.json"
 DEFAULT_OUTPUT_DIR = BACKEND_DIR.parent.parent / ".agents" / "plans" / "composio_tools_output"
 sys.path.insert(0, str(BACKEND_DIR))
 
@@ -52,7 +56,7 @@ from app.config.settings import settings
 
 TOOL_NAME_PATTERN = re.compile(r"\b([A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+)\b")
 CUSTOM_TOOL_FILE_PATTERNS = [
-    "app/agents/tools/*_tool.py",
+    "app/agents/tools/integrations/*_tool.py",
     "app/services/composio/custom_tools/*.py",
 ]
 
@@ -441,6 +445,45 @@ def _fetch_inventory(
     return composio_tools_by_toolkit, fetch_errors
 
 
+def write_pinned_catalogue(
+    composio_tools_by_toolkit: dict[str, list[dict[str, str]]], versions: dict[str, str]
+) -> None:
+    """Record which tools each toolkit has at the version we pin it to, and which of them are new."""
+    before = cast("dict[str, PinnedToolkit]", json.loads(PINNED_CATALOGUE.read_text()))
+    pinned = {
+        toolkit: pinned_toolkit(
+            before.get(toolkit), versions.get(toolkit.lower()), [tool["slug"] for tool in tools]
+        )
+        for toolkit, tools in composio_tools_by_toolkit.items()
+    }
+    write_json(PINNED_CATALOGUE, pinned)
+    print(f"Pinned catalogue written: {PINNED_CATALOGUE}")
+    for toolkit, now in pinned.items():
+        if new := now["unreviewed"]:
+            print(f"{toolkit}: put on its ask-first list or not, then clear unreviewed: {new}")
+
+
+class PinnedToolkit(TypedDict):
+    """What one app has at the version we pin it to."""
+
+    version: str | None
+    tools: list[str]
+    #: Tools nobody has weighed for the ask-first list; a test fails while there are any.
+    unreviewed: list[str]
+
+
+def pinned_toolkit(
+    before: PinnedToolkit | None, version: str | None, tools: list[str]
+) -> PinnedToolkit:
+    """Return an app's entry: a tool it did not have, or that still waits for a review, is unreviewed."""
+    reviewed = set() if before is None else set(before["tools"]) - set(before["unreviewed"])
+    return {
+        "version": version,
+        "tools": tools,
+        "unreviewed": [tool for tool in tools if tool not in reviewed],
+    }
+
+
 @dataclass(frozen=True)
 class ToolInventory:
     composio: dict[str, list[dict[str, str]]]
@@ -560,6 +603,13 @@ def main() -> int:
     custom_tools_by_toolkit, custom_scan_errors = scan_custom_tools()
 
     selected_set = set(selected_toolkits)
+    cut_off = [
+        name for name, tools in composio_tools_by_toolkit.items() if len(tools) >= args.limit
+    ]
+    if cut_off:
+        print(f"Pinned catalogue left as it was: --limit {args.limit} cut off {cut_off}")
+    elif not (args.toolkit or args.integration or fetch_errors):
+        write_pinned_catalogue(composio_tools_by_toolkit, toolkit_versions)
     if args.toolkit or args.integration:
         custom_tools_by_toolkit = {
             toolkit: records

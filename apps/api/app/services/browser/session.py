@@ -10,7 +10,6 @@ from __future__ import annotations
 from playwright.sync_api import StorageState
 from pydantic import BaseModel, Field
 
-from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS,
     BrowserEngine,
@@ -32,11 +31,6 @@ from app.services.browser.storage_persistence import (
 )
 from app.utils.sites import host_of
 from shared.py.wide_events import log
-
-
-def chrome_host_url() -> str:
-    """Return the Chrome host every browser opens on: BROWSER_CHROME_HOST_URL, or BROWSER_HOST_URL when it runs Chrome itself."""
-    return settings.BROWSER_CHROME_HOST_URL or settings.BROWSER_HOST_URL
 
 
 class BrowserHostSession(BaseModel):

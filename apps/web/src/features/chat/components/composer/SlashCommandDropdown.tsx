@@ -396,7 +396,6 @@ const SlashCommandDropdown: React.FC<SlashCommandDropdownProps> = ({
               {/* Close Button */}
               <GaiaButton
                 aria-label="Close"
-                shape="pill"
                 onPress={onClose}
                 isIconOnly
                 size="sm"

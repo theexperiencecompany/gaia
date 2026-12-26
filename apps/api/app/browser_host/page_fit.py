@@ -50,6 +50,8 @@ class PageFit:
         #: One change of holder or size at a time: a resize never lands on a page GAIA took back meanwhile.
         self._changing = asyncio.Lock()
         self._user_holds = False  # pragma: no mutate — None reads the same
+        #: Set (and replaced) whenever the browser changes hands.
+        self.changed_hands = asyncio.Event()
         #: The size each viewer asked for, by the page session it streams on.
         self._asked: dict[str, Viewport] = {}
         #: The size each page is held at right now.
@@ -63,16 +65,23 @@ class PageFit:
     async def give_to_user(self) -> None:
         """Let the user hold the browser: every size already asked for is applied."""
         async with self._changing:
-            self._user_holds = True
+            self._hand_to(user=True)
             for page_session, viewport in list(self._asked.items()):
                 await self._apply(page_session, viewport)
 
     async def give_to_agent(self) -> None:
         """Take the browser back for GAIA: every page returns to its own size before this returns."""
         async with self._changing:
-            self._user_holds = False  # pragma: no mutate — None reads the same
+            self._hand_to(user=False)
             for page_session in list(self._fitted):
                 await self._clear(page_session)
+
+    def _hand_to(self, *, user: bool) -> None:
+        if self._user_holds is user:
+            return
+        self._user_holds = user
+        changed, self.changed_hands = self.changed_hands, asyncio.Event()
+        changed.set()
 
     async def ask(self, page_session: str, viewport: Viewport) -> None:
         """Remember the size a viewer shows the page at, applying it now if the user holds the browser."""

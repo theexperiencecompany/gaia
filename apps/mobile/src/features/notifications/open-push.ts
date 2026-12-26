@@ -44,7 +44,7 @@ async function openChat(conversationId: string): Promise<boolean> {
 export async function openPush(push: PushData): Promise<boolean> {
   switch (push.opens) {
     case "connected_apps":
-      router.push("/settings/connected-apps");
+      router.push("/integrations");
       return false;
     case "usage":
       router.push("/settings/usage");

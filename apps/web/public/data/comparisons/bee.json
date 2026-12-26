@@ -9,7 +9,7 @@
   "domain": "bee.computer",
   "faqs": [
     {
-      "answer": "No. Bee listens through a paid wearable you wear on your wrist or clothing, with 7 days of battery. GAIA is pure software: it works with the phone and laptop you already own across web, desktop, mobile, and messaging apps.",
+      "answer": "No. Bee listens through a paid wearable you wear on your wrist or clothing, with 7 days of battery. GAIA is pure software: it works with the phone and laptop you already own in the browser, the desktop app and your messaging apps.",
       "question": "Do I need Bee hardware to use GAIA?"
     },
     {
@@ -66,7 +66,7 @@
     {
       "competitor": "Requires wearing and charging the paid Frontier hardware",
       "feature": "Hardware",
-      "gaia": "No hardware: web, desktop, mobile, and messaging apps"
+      "gaia": "No hardware: web, desktop and messaging apps"
     },
     {
       "competitor": "Mail, calendar, and Alexa integrations; select features need Bee Pro",

@@ -5,6 +5,7 @@ import { fileSource } from "@/lib/api";
 import { BUILT_IN_IMAGES } from "@/lib/channel-images";
 import { webUrl } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { useLogoLook } from "@/ui/logo-look";
 import { Box } from "./elements";
 
 interface PictureProps {
@@ -29,6 +30,7 @@ export function Picture({
   onError,
 }: PictureProps) {
   const style = useResolveClassNames(className ?? "");
+  const { tintColor, edge } = useLogoLook(src);
   const isWebAsset = src.startsWith("/") && !src.startsWith("/api/");
   const hasSize = style.width !== undefined && style.height !== undefined;
   return (
@@ -42,7 +44,9 @@ export function Picture({
         style.width === undefined && style.height === undefined && { width },
         !hasSize && { aspectRatio: width / height },
         style,
+        edge,
       ]}
+      tintColor={tintColor}
       onLoad={onLoad}
       onError={onError}
     />

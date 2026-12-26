@@ -58,6 +58,24 @@ def test_a_plain_403_is_a_refusal_and_not_retried(api: FakeGitHub, waits: list[f
     assert waits == []
 
 
+def test_an_answer_cut_short_is_asked_for_again(api: FakeGitHub, waits: list[float]) -> None:
+    """A watch of a PR died on one, 450 s in, with every check still green (2026-12-25)."""
+    api.on(
+        "GET", "/check-runs$", Reply(200, {"total": 1}, cut_short=True), Reply(200, {"total": 1})
+    )
+
+    assert GitHub.from_env().get("repos/o/r/check-runs") == {"total": 1}
+    assert len(api.requests) == 2
+
+
+def test_an_answer_always_cut_short_is_an_outage(api: FakeGitHub, waits: list[float]) -> None:
+    api.on("GET", "/check-runs$", Reply(200, {"total": 1}, cut_short=True))
+
+    with pytest.raises(GitHubError, match="network: IncompleteRead") as outage:
+        GitHub.from_env().get("repos/o/r/check-runs")
+    assert outage.value.transient
+
+
 def test_a_download_redirect_does_not_carry_the_token(api: FakeGitHub) -> None:
     """Blob storage answers a forwarded GitHub token with 401 (artifact 13967725027, 2026-11-12)."""
     blob = api.url.replace("127.0.0.1", "localhost") + "/blob/zip"

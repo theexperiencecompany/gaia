@@ -5,14 +5,14 @@
   "category": "calendar",
   "tagline": "Smart scheduling for habits, tasks, and meeting preferences",
   "painPoints": [
-    "Focus on calendar optimization but no email or task management",
+    "Focused on calendar and task scheduling, with no inbox management listed",
     "Habit tracking and smart scheduling require manual setup",
-    "Limited AI beyond calendar block management",
-    "Cannot read email or create tasks from communication",
+    "AI stays focused on your calendar, meetings and tasks",
+    "No inbox integration listed, so email tasks need another tool",
     "Scheduling links and calendar buffers don't replace a full AI assistant"
   ],
   "metaTitle": "Reclaim AI Alternative: Calendar, Email and Tasks in One",
-  "metaDescription": "Reclaim optimizes calendar blocks but cannot read email. GAIA closes the loop from inbox to calendar to task. Compare focus time and pricing.",
+  "metaDescription": "Reclaim optimizes calendar blocks. GAIA also works from your inbox, closing the loop from email to calendar to task. Compare focus time and pricing.",
   "keywords": [
     "reclaim ai alternative",
     "best reclaim alternative",
@@ -26,7 +26,7 @@
     "AI calendar management",
     "smart scheduling AI"
   ],
-  "whyPeopleLook": "Reclaim.ai does a good job of protecting focus time and scheduling habits, but it is fundamentally a calendar optimization tool. It has no visibility into your email, no task creation from communication, and no proactive intelligence beyond protecting calendar blocks. Users searching for Reclaim alternatives typically want a more complete productivity assistant — one that manages the full loop from email to task to calendar without manual input at each step.",
+  "whyPeopleLook": "Reclaim.ai does a good job of protecting focus time and scheduling habits, but it is fundamentally a calendar optimization tool. Its site lists no inbox integration, and its proactive help centres on your calendar and tasks. Users searching for Reclaim alternatives typically want a more complete productivity assistant, one that manages the full loop from email to task to calendar without manual input at each step.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Calendar conflict detection and proactive scheduling suggestions",
@@ -39,7 +39,7 @@
     "Proactive intelligence surfaces issues before they become conflicts",
     "Tool integrations beyond calendar management",
     "Source-available with self-hosting option",
-    "No per-seat enterprise pricing"
+    "One hosted plan, or self-host free for noncommercial use"
   ],
   "migrationSteps": [
     "Disconnect Reclaim from Google Calendar",
@@ -58,15 +58,15 @@
     },
     {
       "question": "Is GAIA better than Reclaim for someone who uses Gmail?",
-      "answer": "Yes. GAIA's deep Gmail integration makes it far more useful for email-heavy workflows. Reclaim has no email visibility, while GAIA can turn emails into calendar events and tasks automatically."
+      "answer": "Yes. GAIA's deep Gmail integration makes it far more useful for email-heavy workflows. Reclaim lists no inbox integration, while GAIA can turn emails into calendar events and tasks automatically."
     },
     {
       "question": "How does GAIA's pricing compare to Reclaim?",
-      "answer": "Reclaim Pro is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, Deep integrations, memory, and workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Reclaim has a free Lite plan and paid per-seat plans such as Starter and Business. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month and includes email management, deep integrations, memory, and workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "What are the main Reclaim AI competitors?",
-      "answer": "Reclaim's main competitors are other AI calendar tools: Motion, Sunsama, Akiflow and Morgen, which all plan time on your calendar. GAIA covers the same calendar work and adds the inbox, so tasks and meetings that start in email reach your calendar without you copying them over."
+      "answer": "Reclaim's main competitors are other AI calendar tools: Motion, Sunsama, Akiflow and Morgen, which all plan time on your calendar. GAIA creates events and time blocks when you ask, without their continuous auto-scheduling, and adds the inbox, so work that starts in email can reach your calendar."
     }
   ],
   "comparisonRows": [
@@ -77,8 +77,8 @@
     },
     {
       "feature": "Email management",
-      "gaia": "Scheduling threads in Gmail become booked events with follow-ups, closing the loop Reclaim never sees",
-      "competitor": "No email management capabilities"
+      "gaia": "Scheduling threads in Gmail become booked events with follow-ups, closing the loop from inbox to calendar",
+      "competitor": "No inbox management listed; works on your calendar and tasks"
     },
     {
       "feature": "Task management",
@@ -88,12 +88,12 @@
     {
       "feature": "Workflow automation",
       "gaia": "Habits and routines plus real workflow automation across tools, described in words",
-      "competitor": "Habit and routine scheduling, no workflow automation"
+      "competitor": "Habits and scheduling AI agents; no cross-tool workflow builder listed"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations beyond calendar management, tying scheduling to mail, chat, and task tools",
-      "competitor": "Google Calendar, Todoist, Asana, Jira, Linear, Slack"
+      "competitor": "Google and Outlook calendars, Slack, Todoist, Asana, Jira, Linear, ClickUp and MCP"
     },
     {
       "feature": "Proactive actions",
@@ -102,13 +102,14 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available with a self-hosting option for full data control",
+      "gaia": "Source-available with a self-hosting option on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source platform"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available."
+      "competitor": "Reclaim has a free Lite plan and paid plans."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

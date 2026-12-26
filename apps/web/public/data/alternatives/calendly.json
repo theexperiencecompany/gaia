@@ -5,10 +5,10 @@
   "category": "calendar",
   "tagline": "Scheduling automation for sharing booking links with others",
   "painPoints": [
-    "One-directional: great for inbound scheduling, not personal calendar management",
-    "No AI assistance for your own calendar or task management",
+    "Callie, which coordinates meetings by email, is still in beta",
+    "AI features sit on Plus plans or an add-on",
     "Paid plans needed for most professional features like round-robin",
-    "Cannot manage your inbox, tasks, or workflows beyond scheduling links",
+    "Inbox triage and task management are not listed as features",
     "Branded Calendly links can feel impersonal to high-value contacts"
   ],
   "metaTitle": "Calendly Alternative for Your Own Calendar: AI That Runs It",
@@ -26,7 +26,7 @@
     "AI calendar management",
     "smart scheduling AI"
   ],
-  "whyPeopleLook": "Calendly solves one specific problem: letting others book time on your calendar without email back-and-forth. But many users find they need more than inbound scheduling — they need help managing their existing calendar, triaging email, creating tasks from meetings, and proactively organizing their day. Calendly is a piece of the puzzle; GAIA is the puzzle itself.",
+  "whyPeopleLook": "Calendly is very good at letting others book time on your calendar, and its Callie assistant and Notetaker now help before and after meetings. Some people still want help beyond meetings: sorting email, keeping todos and running workflows across tools. That is where GAIA fits, often alongside Calendly.",
   "gaiaFitScore": 3,
   "gaiaReplaces": [
     "Outbound scheduling via email drafting and calendar coordination",
@@ -69,12 +69,12 @@
     {
       "feature": "Core approach",
       "gaia": "Assistant that manages your whole calendar proactively, not just a booking page for inbound meetings",
-      "competitor": "External booking-link tool that lets other people self-schedule meetings on your calendar based on availability rules you configure"
+      "competitor": "Scheduling platform with booking links, plus the Callie assistant (beta) and Notetaker for the work before and after meetings"
     },
     {
       "feature": "Meeting scheduling",
       "gaia": "Coordinates scheduling outbound too: drafts the email, proposes slots from real availability, and books it",
-      "competitor": "Generates shareable booking pages with configurable availability; invitees pick a slot and the event is added to your calendar automatically"
+      "competitor": "Booking pages where invitees pick a slot; Callie (beta) also arranges meetings from an email thread when you add it"
     },
     {
       "feature": "Inbound booking pages",
@@ -83,28 +83,28 @@
     },
     {
       "feature": "Email management",
-      "gaia": "Reads your inbox and connects scheduling threads to the calendar, closing the loop booking links leave open",
-      "competitor": "Sends automated confirmation, reminder, and follow-up emails tied to booked events; cannot read or triage your inbox"
+      "gaia": "Sorts your inbox and connects scheduling threads to your calendar and todos",
+      "competitor": "Sends confirmations and reminders, and Callie (beta) schedules in email threads you add it to; inbox triage is not listed on its site"
     },
     {
       "feature": "Meeting briefings",
       "gaia": "Synthesizes context from email, tasks, and past meetings into a briefing before every call",
-      "competitor": "No meeting briefing capability; shows event details and invitee answers to intake questions, but does not synthesize context from your other tools"
+      "competitor": "Callie helps you prep using contact history and past meeting recaps; briefings from your other work tools are not listed as of December 2026"
     },
     {
       "feature": "Task management",
       "gaia": "Creates tasks automatically from meetings and follow-ups, so booked events turn into owned work",
-      "competitor": "No task management; workflow automation on Teams and Enterprise plans can trigger actions in connected tools like Salesforce or HubSpot after a booking"
+      "competitor": "Notetaker gives action items and drafts follow-ups; a task manager is not listed on its site as of December 2026"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Scheduling workflows you describe in words, spanning inbox, calendar, and task tools",
-      "competitor": "Event-triggered workflows for reminders, follow-up emails, and webhook notifications; no natural-language automation builder"
+      "competitor": "Automated reminders and follow-ups, Zapier and webhooks, and AI follow-up drafts from Notetaker; you can also ask Callie to act in plain words"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations tie scheduling to Gmail, Slack, CRMs, and task tools in one flow",
-      "competitor": "Integrates with Google, Outlook, and Office 365 calendars; connects to Zoom, Salesforce, HubSpot, Stripe, Zapier, and others for post-booking actions"
+      "competitor": "150+ tools including Google Calendar, Outlook, Zoom, Teams, HubSpot, Salesforce and Stripe, plus Zapier and an MCP server for AI assistants"
     },
     {
       "feature": "Source-available",
@@ -114,7 +114,8 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Calendly has a free plan; paid Standard, Teams and Enterprise plans, with AI features on Plus plans or as an add-on"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

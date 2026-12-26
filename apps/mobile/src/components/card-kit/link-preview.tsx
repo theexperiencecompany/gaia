@@ -20,7 +20,7 @@ export function LinkPreview({ href }: { href: string }) {
   return (
     <RNText
       accessibilityRole="link"
-      className="text-white underline decoration-zinc-500"
+      className="text-ink-strong underline decoration-ink-faint"
       onPress={() => void Linking.openURL(href)}
     >
       {data?.title?.trim() || href}

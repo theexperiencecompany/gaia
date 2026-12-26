@@ -3,16 +3,16 @@
   "name": "Granola",
   "domain": "granola.so",
   "category": "notes",
-  "tagline": "Meeting notes that stay notes unless you act on them",
+  "tagline": "Meeting notes are only one part of the work",
   "painPoints": [
-    "Mac only: no Windows, web, or mobile path for mixed teams",
-    "Notes hold action items but do not push them to task tools on their own",
-    "No pre-meeting briefings from inbox and calendar context",
-    "No email triage, drafting, or follow-up automation",
-    "Closed-source app with no self-hosted option for regulated teams"
+    "Built around meetings: work that starts elsewhere gets little help",
+    "Sending action items to task tools runs through Zapier on paid plans",
+    "Pre-meeting briefs need a Business or Enterprise plan",
+    "Follow-up drafts from Gmail, but no inbox triage listed",
+    "Closed-source cloud app with no self-hosted option listed"
   ],
-  "metaTitle": "Granola Alternative: Windows Support and Follow-Ups",
-  "metaDescription": "Granola alternative for mixed teams: Granola is Mac only; GAIA runs on web, Mac, Windows and mobile, and turns meeting notes into tasks. Hosted GAIA is paid.",
+  "metaTitle": "Granola Alternative: Tasks, Inbox and Follow-Ups",
+  "metaDescription": "Looking past meeting notes? GAIA sorts your inbox, files tasks and drafts follow-ups from the notes you share. Web, desktop and chat apps. Hosted GAIA is paid.",
   "keywords": [
     "granola alternative",
     "best granola alternative",
@@ -23,7 +23,7 @@
     "self-hosted granola alternative",
     "granola alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Granola makes the meeting note better. You still take notes, Granola structures them, and then the work stops at the note. Action items sit in the note until you copy them out, follow-ups wait until you write them, and the calendar never hears about any of it. People looking for a Granola alternative want the meeting to trigger the work: tasks filed, emails drafted, and briefings ready before the next call.",
+  "whyPeopleLook": "Granola makes the meeting note better, and can draft follow-ups, briefs and calendar events around it. Its focus stays on meetings. People looking for a Granola alternative want one assistant for the rest of the day too: inbox triage, tasks across their tools, and scheduled workflows, with the option to self-host.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Turning meeting outcomes into tasks in Todoist, Linear, or Jira",
@@ -33,8 +33,8 @@
   ],
   "gaiaAdvantages": [
     "Converts meeting outcomes into tasks, emails, and docs automatically",
-    "Works on web, desktop, and mobile, not Mac only",
-    "Self-hostable source-available for full data control",
+    "Works on web, desktop and chat apps, including Linux and iMessage",
+    "Source-available and self-hostable on your own server",
     "Connects meetings to Gmail, calendar, and the rest of your tools",
     "Self-hosting is free for non-commercial use (plus your own model API costs)"
   ],
@@ -50,12 +50,12 @@
       "answer": "GAIA takes a different path. Instead of polishing notes taken during the call, GAIA prepares briefings before the call and files tasks and follow-up emails after it. You can paste Granola notes into GAIA and it will act on their content."
     },
     {
-      "question": "Is GAIA private like Granola local processing?",
-      "answer": "Granola processes audio on your Mac by default. GAIA self-hosted keeps all data on your own infrastructure, which gives a comparable privacy guarantee with broader automation. Hosted GAIA processes data in the cloud like other SaaS tools."
+      "question": "Is GAIA as private as Granola?",
+      "answer": "Granola processes audio with cloud providers and keeps notes in a US cloud. Hosted GAIA also processes data in the cloud. Self-hosted GAIA runs on your own server, with the AI model you choose, so a local model is possible."
     },
     {
       "question": "Does GAIA work on Windows?",
-      "answer": "Yes. GAIA runs on web, desktop for Mac and Windows, and mobile. Granola is Mac only, which blocks mixed OS teams."
+      "answer": "Yes. GAIA runs in the web app and as a desktop app for Mac, Windows and Linux. There is no GAIA phone app yet; use a phone browser or chat apps. Granola also has a Windows app, plus iPhone and Android apps."
     },
     {
       "question": "How much does GAIA cost?",
@@ -66,52 +66,52 @@
     {
       "feature": "Core approach",
       "gaia": "Switch to an assistant that turns meetings into completed work: tasks filed, emails drafted, calendar updated",
-      "competitor": "Local Mac notepad that enhances your own meeting notes with AI, running on-device for privacy"
+      "competitor": "AI notepad that turns your meetings into notes without a bot, with chat, briefs and follow-ups"
     },
     {
       "feature": "Privacy model",
-      "gaia": "Self-host the whole stack on your infrastructure when local-only is not enough control",
-      "competitor": "On-device processing on Mac; audio and meeting content stays local by default"
+      "gaia": "Self-host the whole stack on your own server, with the AI model you choose",
+      "competitor": "Cloud transcription and AI; audio is not stored on Mac or Windows, notes sit in a US cloud"
     },
     {
       "feature": "Meeting note approach",
       "gaia": "Meeting outcomes extracted into workflows automatically, so notes become action without copying",
-      "competitor": "Augments your personal handwritten notes during the meeting with AI structure and gap-filling"
+      "competitor": "Combines the notes you type with the meeting transcript into clear, personal notes"
     },
     {
       "feature": "Platform availability",
-      "gaia": "Work from web, desktop, and mobile on any OS, not just the Mac on your desk",
-      "competitor": "Mac only; no Windows, iOS, or Android app"
+      "gaia": "Work from web, desktop, a phone browser, and chat apps like iMessage and WhatsApp",
+      "competitor": "macOS, Windows, iPhone, Android and Apple Watch apps"
     },
     {
       "feature": "Task creation from meetings",
-      "gaia": "Outcomes land in Todoist, Linear, Asana, Jira, or ClickUp by themselves after every meeting",
-      "competitor": "Notes contain action items; no automated push to external task managers"
+      "gaia": "Outcomes from the notes you share land in Todoist, Linear, Asana, Jira, or ClickUp",
+      "competitor": "Action items can go to Linear, Asana, Jira and more, using Zapier on paid plans"
     },
     {
       "feature": "Pre-meeting briefings",
       "gaia": "Walk in briefed: auto-generated prep from inbox history and connected tools before each call",
-      "competitor": "No pre-meeting preparation features"
+      "competitor": "Pre-meeting briefs on Business and Enterprise plans, with Google Calendar connected"
     },
     {
       "feature": "Follow-up email automation",
-      "gaia": "Follow-ups drafted and sent from Gmail with meeting context attached",
-      "competitor": "No email automation"
+      "gaia": "Follow-ups drafted in Gmail with meeting context, sent when you say so",
+      "competitor": "Drafts follow-up emails in Gmail on paid plans; you review and send"
     },
     {
       "feature": "Email management",
       "gaia": "Inbox handled too: triage, drafts, and email-to-task in the same place as meeting work",
-      "competitor": "No email management"
+      "competitor": "Gmail used for follow-ups and brief context; no inbox triage listed as of December 2026"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Meeting triggers run multi-step workflows across your tools from plain-words descriptions",
-      "competitor": "No workflow automation engine"
+      "competitor": "Folder auto-posting, webhooks and Zapier; no workflow builder of its own is listed"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Calendar fully managed: events, slots, briefings, and triggers, not just a meeting list",
-      "competitor": "Syncs with calendar to show upcoming meetings; no autonomous calendar management"
+      "competitor": "Google and Outlook calendars show meetings; Chat can create Google Calendar events you confirm"
     },
     {
       "feature": "Source-available",
@@ -121,7 +121,8 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available."
+      "competitor": "Granola has a free Basic plan, plus Business and Enterprise plans"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

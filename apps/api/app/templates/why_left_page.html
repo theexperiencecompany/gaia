@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <title>GAIA</title>
+  </head>
+  <body
+    style="
+      color-scheme: light dark;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      max-width: 420px;
+      margin: 0 auto;
+      padding: 64px 24px;
+      text-align: center;
+      font-size: 15px;
+      line-height: 24px;
+    "
+  >
+    {% if invalid %}
+    <p>This link is not valid. Reply to my email instead, I read every one.</p>
+    {% elif confirm %}
+    <p>Want me to stop emailing you?</p>
+    <form method="post">
+      <button
+        type="submit"
+        style="
+          display: inline-block;
+          background-color: #00bbff;
+          color: #ffffff;
+          padding: 10px 20px;
+          border: none;
+          border-radius: 4px;
+          font-size: 15px;
+          text-decoration: none;
+          cursor: pointer;
+        "
+      >
+        Stop emailing me
+      </button>
+    </form>
+    {% else %}
+    <p>{{ message }}</p>
+    {% if note %}
+    <p>{{ note }}</p>
+    {% endif %}
+    {% if contact_email %}
+    <p>
+      <a
+        href="mailto:{{ contact_email }}{% if mail_subject %}?subject={{ mail_subject | urlencode }}{% endif %}"
+        >{{ contact_email }}</a
+      >
+    </p>
+    {% endif %}
+    {% if link_url %}
+    <p>
+      <a
+        href="{{ link_url }}"
+        style="
+          display: inline-block;
+          background-color: #00bbff;
+          color: #ffffff;
+          padding: 10px 20px;
+          border: none;
+          border-radius: 4px;
+          font-size: 15px;
+          text-decoration: none;
+          cursor: pointer;
+        "
+        >{{ link_label }}</a
+      >
+    </p>
+    {% endif %}
+    {% endif %}
+    {% if record %}
+    <script>
+      // Run by a browser, not by a scanner that only fetches the link.
+      // An empty URL is this page, query included.
+      fetch("", { method: "POST", keepalive: true });
+    </script>
+    {% endif %}
+  </body>
+</html>

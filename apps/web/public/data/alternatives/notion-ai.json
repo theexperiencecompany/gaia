@@ -3,16 +3,16 @@
   "name": "Notion AI",
   "domain": "notion.so",
   "category": "ai-assistant",
-  "tagline": "AI writing and Q&A add-on built into the Notion workspace",
+  "tagline": "AI agents and writing tools built into the Notion workspace",
   "painPoints": [
-    "Requires a paid Business plan to get unlimited AI access",
-    "AI is confined to Notion — it cannot read your email, calendar, or external tools",
-    "AI features are writing-assistance and Q&A focused, not proactive or action-taking",
-    "Every AI action still starts with you — nothing happens automatically",
-    "No task automation, scheduling, or workflow execution across apps"
+    "Full AI access needs a Business or Enterprise plan, with monthly usage credits",
+    "AI is built around a Notion workspace, with each inbox, calendar, or tool connected to it",
+    "Proactive work means setting up Custom Agents, which sit on the Business and Enterprise plans",
+    "Custom Agents act only after someone builds them and grants access",
+    "Custom Agent runs use Notion credits, which adds a cost to track"
   ],
   "metaTitle": "Notion AI Alternative: AI Beyond One Workspace",
-  "metaDescription": "Notion AI only sees Notion and needs a paid plan. GAIA works across Gmail, Google Calendar, Todoist, and more, and acts without prompting. Compare pricing.",
+  "metaDescription": "Notion AI's full agents need a Business or Enterprise plan. GAIA is a personal assistant in your chat apps for Gmail, Calendar, Todoist and more.",
   "keywords": [
     "notion ai alternative",
     "best notion ai alternative",
@@ -24,11 +24,11 @@
     "self-hosted notion ai alternative",
     "notion ai alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Notion AI brought AI writing, summarization, and Q&A into the Notion workspace, but it remains siloed there. It cannot see your unread emails, does not know about your upcoming meetings, and cannot create tasks or schedule events on your behalf. To get unlimited Notion AI, you now need the paid Business plan — and you still end up with an AI that only works inside one app. Users looking for a Notion AI alternative typically want an assistant that is genuinely proactive and connected across their entire digital workflow, not just one workspace.",
+  "whyPeopleLook": "Notion AI brought agents, writing help, and search into Notion, and it now reaches connected apps such as Gmail and calendars. Full access needs a Business or Enterprise plan with usage credits, and it is built around a workspace someone has to set up. People looking for a Notion AI alternative often want a personal assistant they can simply message, without moving their work into one app.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "AI-powered Q&A over your notes and knowledge base via semantic memory",
-    "Automatic meeting note capture linked to calendar events",
+    "Meeting prep and follow-ups linked to calendar events",
     "Email triage and drafting with full Gmail context",
     "Cross-tool task creation without manual Notion database entry",
     "Workflow automation beyond Notion's database triggers"
@@ -41,7 +41,7 @@
     "Graph-based memory connects context across all your tools automatically"
   ],
   "migrationSteps": [
-    "Export key Notion pages as Markdown and ingest into GAIA's memory system",
+    "Export key Notion pages as Markdown and ask GAIA to remember the key points",
     "Connect GAIA to Gmail and Google Calendar via OAuth",
     "Set up GAIA's proactive inbox monitoring to replace manual Notion AI queries",
     "Use GAIA's conversational interface for Q&A instead of Notion AI search"
@@ -49,11 +49,11 @@
   "faqs": [
     {
       "question": "Can GAIA answer questions about my notes like Notion AI?",
-      "answer": "Yes. GAIA uses semantic search over its graph-based memory to answer questions about your notes, emails, meetings, and tasks. You can import Notion exports into GAIA's memory for full Q&A capability."
+      "answer": "Yes. GAIA uses semantic search over its graph-based memory to answer questions about your notes, emails, meetings, and tasks. It can also read your Notion pages through its Notion connection."
     },
     {
       "question": "Is GAIA cheaper than getting Notion AI via the Business plan?",
-      "answer": "Notion's Business plan, which includes unlimited AI, is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual but includes email management, calendar integration, tool connections, and workflow automation — not just AI writing inside one app. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Notion's Business plan, which includes Notion AI with monthly credits, is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual and covers email, calendar, tool connections, and workflows with a monthly allowance. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "Does GAIA write content and summarize documents like Notion AI?",
@@ -61,44 +61,44 @@
     },
     {
       "question": "Does GAIA work outside of a single workspace like Notion AI does?",
-      "answer": "Yes. GAIA's intelligence spans Gmail, Google Calendar, Todoist, and dozens of other tools simultaneously. It is not limited to one workspace or one application."
+      "answer": "Yes. GAIA works with Gmail, Google Calendar, Todoist, and more, and you can message it from iMessage, WhatsApp, Telegram, Slack, Discord, or the web. It does not need a workspace. Notion AI can also connect to outside apps, but it is built around Notion."
     }
   ],
   "comparisonRows": [
     {
       "feature": "Core approach",
       "gaia": "Assistant across Gmail, Calendar, Todoist, and the rest of your tools, not intelligence confined to one workspace",
-      "competitor": "In-workspace AI assistant embedded in the Notion editor: writes, summarises, translates, and autofills databases on demand"
+      "competitor": "AI built into Notion: Notion Agent and Custom Agents write, edit databases, search connected apps, and handle Gmail and calendar tasks"
     },
     {
       "feature": "Email management",
-      "gaia": "Email triage and drafting with full Gmail context, where Notion AI has no inbox visibility at all",
-      "competitor": "No email integration: Notion AI has no visibility into your inbox and cannot read, triage, or act on emails"
+      "gaia": "Email triage and drafting with full Gmail context, from the chat apps you already use",
+      "competitor": "Notion Agent can search, draft, and send Gmail, and Custom Agents can triage Gmail or Outlook on triggers (Business and Enterprise)"
     },
     {
       "feature": "Calendar intelligence",
-      "gaia": "Calendar read, managed, and briefed automatically, beyond a workspace with no calendar awareness",
-      "competitor": "No calendar integration: Notion AI cannot read your Google Calendar, create events, or prepare meeting context automatically"
+      "gaia": "Calendar read, managed, and briefed automatically, with no workspace to set up",
+      "competitor": "Agents can connect Google, Apple, or Outlook calendars to create events and prepare meetings (Custom Agents: Business and Enterprise)"
     },
     {
       "feature": "AI agents",
-      "gaia": "Agents that execute across external tools from email to tasks, not only across pages in one app",
-      "competitor": "Autonomous agents (since Notion 3.0) that execute multi-step tasks across Notion pages: powerful there but isolated to the workspace"
+      "gaia": "Agents that execute across external tools from email to tasks, without needing a workspace",
+      "competitor": "Notion Agent runs multi-step tasks, and Custom Agents run on schedules and triggers across Notion, Slack, mail, and calendar"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Surfaces what needs attention without prompting by monitoring external context continuously",
-      "competitor": "Reactive: Notion AI acts when you invoke it inside the editor; it does not monitor external context or act without being asked"
+      "competitor": "Custom Agents act on their own on schedules and mail, calendar, Slack, or Notion triggers once set up (Business and Enterprise)"
     },
     {
       "feature": "Integrations",
-      "gaia": "AI features extend across every connected tool, not fenced inside one ecosystem",
-      "competitor": "Operates within Notion's ecosystem; external integrations exist, but AI features do not extend across those tools"
+      "gaia": "Connects across your tools, and is reachable from your chat apps",
+      "competitor": "Connectors for Gmail, Calendar, Slack, Google Drive, GitHub, and more, plus MCP connections for agents (most on Business and Enterprise)"
     },
     {
       "feature": "Task management",
       "gaia": "Tasks created from external sources automatically with priorities, no database entry required",
-      "competitor": "Notion databases serve as task systems; AI can autofill properties and suggest priorities but does not create tasks from external sources automatically"
+      "competitor": "Notion databases serve as task systems; agents can turn emails into database entries and route incoming tasks"
     },
     {
       "feature": "Source-available",
@@ -108,12 +108,13 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; trial available; per-seat pricing."
+      "competitor": "Full AI is on Business and Enterprise plans, with monthly usage credits; Free and Plus get a limited trial."
     },
     {
       "feature": "Memory and context",
-      "gaia": "Graph-based memory connecting context across all tools automatically, beyond one workspace",
-      "competitor": "AI context is scoped to your Notion workspace: deep knowledge of its content but no awareness of external emails, calendar, or tool activity"
+      "gaia": "Graph-based memory of people, preferences, and context that you can view, edit, and delete",
+      "competitor": "Agents use your workspace and connected apps as context, and Custom Agents keep their own memories"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

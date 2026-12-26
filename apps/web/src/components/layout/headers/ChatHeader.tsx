@@ -2,9 +2,11 @@
 
 import { Kbd } from "@heroui/react";
 import { BubbleChatAddIcon, PinIcon, SearchIcon } from "@icons";
-import Link from "next/link";
 import ModelSelectorDevControls from "@/components/layout/headers/ModelSelectorDevControls";
-import { SidebarHeaderButton } from "@/components/layout/headers/SidebarHeaderButton";
+import {
+  SidebarHeaderButton,
+  SidebarHeaderLink,
+} from "@/components/layout/headers/SidebarHeaderButton";
 import { prepareNewChat } from "@/features/chat/utils/newChatNavigation";
 import { NotificationCenter } from "@/features/notification/components/NotificationCenter";
 import { TodoChatBackLink } from "@/features/todo/components/TodoChatBackLink";
@@ -38,8 +40,8 @@ export default function ChatHeader() {
       <div className="relative ml-auto flex items-center">
         <ModelSelectorDevControls />
         <SidebarHeaderButton
-          onClick={handleSearchClick}
-          onMouseEnter={preloadCommandMenu}
+          onPress={handleSearchClick}
+          onHoverStart={preloadCommandMenu}
           onFocus={preloadCommandMenu}
           aria-label="Search"
           tooltip={
@@ -51,24 +53,23 @@ export default function ChatHeader() {
             </div>
           }
         >
-          <SearchIcon className="max-h-5 min-h-5 max-w-5 min-w-5 text-ink-muted group-hover:text-accent" />
+          <SearchIcon className="max-h-5 min-h-5 max-w-5 min-w-5" />
         </SidebarHeaderButton>
-        <Link href={"/pins"}>
-          <SidebarHeaderButton
-            aria-label="Pinned Messages"
-            tooltip="Pinned Messages"
-          >
-            <PinIcon className="min-h-5 min-w-5 text-ink-muted transition-colors group-hover:text-accent" />
-          </SidebarHeaderButton>
-        </Link>
-        <Link href={"/c"} onClick={prepareNewChat}>
-          <SidebarHeaderButton
-            aria-label="Create new chat"
-            tooltip="Create new chat"
-          >
-            <BubbleChatAddIcon className="min-h-5 min-w-5 text-ink-muted transition-colors group-hover:text-accent" />
-          </SidebarHeaderButton>
-        </Link>
+        <SidebarHeaderLink
+          href="/pins"
+          aria-label="Pinned Messages"
+          tooltip="Pinned Messages"
+        >
+          <PinIcon className="min-h-5 min-w-5" />
+        </SidebarHeaderLink>
+        <SidebarHeaderLink
+          href="/c"
+          onClick={prepareNewChat}
+          aria-label="Create new chat"
+          tooltip="Create new chat"
+        >
+          <BubbleChatAddIcon className="min-h-5 min-w-5" />
+        </SidebarHeaderLink>
         <NotificationCenter />
       </div>
     </div>

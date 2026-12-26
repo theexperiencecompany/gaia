@@ -25,8 +25,11 @@ export default defineConfig(({ mode }) => ({
       enforce: "pre",
       transform: async (code, id) => {
         if (!id.startsWith(here("src")) || /\.test\.tsx?$/.test(id)) return;
-        // Metro turns a picture into a number; here any number will do.
-        const drawn = code.replaceAll(/require\("[^"]+\.(?:png|jpg)"\)/g, "1");
+        // Metro turns a picture, a sound or a font into a number; here any number will do.
+        const drawn = code.replaceAll(
+          /require\("[^"]+\.(?:png|jpg|webp|m4a|otf)"\)/g,
+          "1",
+        );
         const compiled = await babel.transformAsync(drawn, {
           filename: id,
           babelrc: false,

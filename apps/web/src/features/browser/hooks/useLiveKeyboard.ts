@@ -3,7 +3,8 @@ import type {
   BrowserLiveInputMessage,
   BrowserTypingField,
 } from "@/types/features/browserTaskTypes";
-import { type LivePoint, toModifiers } from "./useLiveInput";
+import { toModifiers } from "./pageKeys";
+import type { LivePoint } from "./useLiveInput";
 
 // The hidden keyboard input holds this one character, so whatever it gains or
 // loses after an edit is exactly what the user typed or erased.
@@ -66,15 +67,16 @@ function pressKey(
   send({ type: "key", event: "keyUp", ...fields });
 }
 
-/** Forward one edit of the hidden input: an erased character, typed text, or an autofill. */
-function forwardEdit(send: Send, value: string): void {
+/** Forward one edit of the hidden input: an erased character, typed or pasted text, or an autofill. */
+function forwardEdit(send: Send, value: string, pasted: boolean): void {
   if (!value) {
     pressKey(send, "Backspace", 8);
   } else if (!value.startsWith(KEYBOARD_PLACEHOLDER)) {
     // Autofill overwrites the input, placeholder included.
     send({ type: "text", text: value, replace: true });
   } else if (value.length > KEYBOARD_PLACEHOLDER.length) {
-    send({ type: "text", text: value.slice(KEYBOARD_PLACEHOLDER.length) });
+    const text = value.slice(KEYBOARD_PLACEHOLDER.length);
+    send(pasted ? { type: "text", text, paste: true } : { type: "text", text });
   }
 }
 
@@ -130,8 +132,8 @@ export function useLiveKeyboard({
     const kb = keyboard;
     if (!enabled || !kb) return undefined;
     let composing = false;
-    const read = () => {
-      forwardEdit(send, kb.value);
+    const read = (pasted = false) => {
+      forwardEdit(send, kb.value, pasted);
       resetKeyboard(kb);
     };
     const onCompositionStart = () => {
@@ -142,8 +144,9 @@ export function useLiveKeyboard({
       composing = false;
       read();
     };
-    const onInput = () => {
-      if (!composing) read();
+    const onInput = (e: Event) => {
+      if (composing) return;
+      read((e as InputEvent).inputType === "insertFromPaste");
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Enter") {

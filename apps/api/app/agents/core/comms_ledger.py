@@ -1,14 +1,15 @@
-"""What one comms attempt still owes: the user messages it was given that nothing has closed yet.
+"""What one comms attempt still owes: the user messages and finished results it was given that nothing has closed yet.
 
 The conversation runner opens a ledger per attempt under the run's comms_run key. A message
 closes only when a tool names it: answered, react, stay_silent or call_executor; or, when it is
 the only one open, when the run ends on words. Each records its closure here; the step drains
-closures and settles replies from them.
+closures and settles replies from them. A result closes when the reply that settles it has
+words, or by stay_silent: no other call may leave the user unaware that their work ended.
 A run without that key (every run the runner did not start) has no ledger and closes nothing; nor
 does a run given no message (a workflow fire's turn), whose work answers what woke it.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -52,22 +53,25 @@ class _Ledger:
     closed: list[Closure] = field(default_factory=list)
     # Paths the model attached to its reply since the step last settled one.
     attached: list[str] = field(default_factory=list)
+    # Seqs of the finished results given that the model has not chosen to keep silent about.
+    results: set[int] = field(default_factory=set)
 
 
 # In-process like the attempt feed: the attempt and its graph run share one event loop.
 _LEDGERS: dict[str, _Ledger] = {}
 
 
-def open_ledger(run_id: str, messages: Mapping[int, str]) -> None:
-    """Start the attempt's ledger owing messages, log seq -> message id."""
-    _LEDGERS[run_id] = _Ledger(given=dict(messages), open=set(messages))
+def open_ledger(run_id: str, messages: Mapping[int, str], results: Iterable[int] = ()) -> None:
+    """Start the attempt's ledger owing messages, log seq -> message id, and the results at these seqs."""
+    _LEDGERS[run_id] = _Ledger(given=dict(messages), open=set(messages), results=set(results))
 
 
-def owe(run_id: str, messages: Mapping[int, str]) -> None:
-    """Add messages handed to the running attempt."""
+def owe(run_id: str, messages: Mapping[int, str], results: Iterable[int] = ()) -> None:
+    """Add messages and results handed to the running attempt."""
     ledger = _LEDGERS[run_id]
     ledger.given.update(messages)
     ledger.open.update(messages)
+    ledger.results.update(results)
 
 
 def close_ledger(run_id: str) -> None:
@@ -100,6 +104,18 @@ def still_open(run_id: str) -> dict[int, str]:
     """Return the messages the attempt still owes, log seq -> message id, in seq order."""
     ledger = _LEDGERS[run_id]
     return {seq: ledger.given[seq] for seq in sorted(ledger.open)}
+
+
+def owed_results(run_id: str) -> frozenset[int]:
+    """Return the seqs of the results given that the user must hear of in words."""
+    return frozenset(_LEDGERS[run_id].results)
+
+
+def keep_silent(config: RunnableConfig) -> None:
+    """Record that the model chose to say nothing about the results it was given so far."""
+    ledger = _run_ledger(config)
+    if ledger is not None:
+        ledger.results.clear()
 
 
 def answer_sole(run_id: str) -> bool:

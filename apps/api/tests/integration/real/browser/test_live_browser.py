@@ -11,7 +11,6 @@ user, and a secret stays out of what a reattached process reads.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 import time
@@ -37,6 +36,7 @@ from app.services.browser.registry import get_session_entry
 from app.services.browser.store import load_record
 from app.services.hil.preferences import update_hil_preferences
 from app.utils.sites import host_of
+from tests._harness.waits import outlast
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, Refusal
 from tests.integration.real.browser._stack.fixture_site import BYPASS_HIT, BYPASS_PAGES
 from tests.integration.real.browser._stack.scenario import READ, cell, click
@@ -314,8 +314,7 @@ async def test_a_browser_waiting_on_the_user_outlives_the_process_that_opened_it
     await stack.settled(reply.conversation_id)
 
     await stack.restart_api()
-    # Past the lease the host gives a session nobody renews.
-    await asyncio.sleep(BROWSER_SESSION_LEASE_SECONDS + 20)
+    await outlast(BROWSER_SESSION_LEASE_SECONDS + 20, of="the lease of a session nobody renews")
     answered = _marker()
     stack.models.script_executor(answered, [cell("Reading the page", READ), "Pune is in."])
     await stack.say(user, f"Pune [[tool:browser_python {{}}]] {answered}")

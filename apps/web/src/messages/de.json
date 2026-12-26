@@ -11,7 +11,10 @@
     "view_comparisons": "Vergleiche ansehen",
     "get_started": "Loslegen",
     "docs_guides": "Anleitungen in der Dokumentation",
-    "section_nav_label": "Zu einem Abschnitt springen"
+    "section_nav_label": "Zu einem Abschnitt springen",
+    "connect_tool_heading": "{name} mit GAIA verbinden",
+    "connect_tool_desc": "Nutzen Sie {name} mit Ihrem KI-Assistenten: in unter zwei Minuten verbunden, danach automatisieren Sie Abläufe in {name} in Ihren eigenen Worten.",
+    "connect_tool": "{name} verbinden"
   },
   "alternatives": {
     "breadcrumb": "Alternativen",

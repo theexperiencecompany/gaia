@@ -88,7 +88,7 @@ ${fibres("ap-fd", lerp(rng, 10, 40), "#4a2e10", 0.13)}${fibres("ap-fd", lerp(rng
 <g fill="#000">${plane}
 ${city.air ? `<text x="${(W + 45) / 2}" y="24" text-anchor="middle" font-size="11.5" font-weight="600" style="font-family:'TeX Gyre Heros',sans-serif">${esc(city.air)}</text>` : ""}
 <text x="${(W + 45) / 2}" y="${top + 34}" text-anchor="middle" font-size="22" font-weight="700" letter-spacing=".9" style="font-family:'Source Serif 4',serif">PAR AVION</text>
-<text x="${(W + 45) / 2}" y="${top + 49}" text-anchor="middle" font-size="8.6" font-weight="600" letter-spacing="2.1" style="font-family:'Aeonik Extended','TeX Gyre Heros',sans-serif">BY AIR MAIL</text></g>
+<text x="${(W + 45) / 2}" y="${top + 49}" text-anchor="middle" font-size="8.6" font-weight="600" letter-spacing="2.1" style="font-family:'GAIA Soft','TeX Gyre Heros',sans-serif">BY AIR MAIL</text></g>
 <rect x="-4" y="-4" width="${W + 8}" height="${H + 8}" fill="url(#ap-rubg)" filter="url(#ap-rubn)"/></mask>
 <filter id="ap-rubn" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".35" numOctaves="2" seed="${seedOf(rng)}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 2.2 -.7" result="na"/><feComposite in="SourceGraphic" in2="na" operator="in"/></filter>
 <filter id="ap-plate" x="-2%" y="-4%" width="104%" height="108%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="${seedOf(rng)}" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale=".7" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".3 .5" numOctaves="2" seed="${seedOf(rng)}" result="p"/><feColorMatrix in="p" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.5 0 0 0 1.2" result="pm"/><feComposite in="d" in2="pm" operator="in"/></filter>
@@ -127,7 +127,7 @@ ${city.air ? `<text x="${(W + 45) / 2}" y="24" text-anchor="middle" font-size="1
 <circle cx="32" cy="41" r="9.6" fill="#f7f3e8" stroke-width=".7"/>
 </g>
 <g fill="var(--defin)" style="font-family:'Source Serif 4',serif"><text x="32" y="46.2" text-anchor="middle" font-size="14.5" font-weight="700">25</text></g>
-<g fill="#f7f3e8" style="font-family:'Aeonik Extended','TeX Gyre Heros',sans-serif" font-weight="600" text-anchor="middle"><text x="32" y="21.2" font-size="6.4" letter-spacing="1.4">GAIA</text><text x="32" y="63.4" font-size="4.6" letter-spacing="1.1">AIR MAIL</text></g>
+<g fill="#f7f3e8" style="font-family:'GAIA Soft','TeX Gyre Heros',sans-serif" font-weight="600" text-anchor="middle"><text x="32" y="21.2" font-size="6.4" letter-spacing="1.4">GAIA</text><text x="32" y="63.4" font-size="4.6" letter-spacing="1.1">AIR MAIL</text></g>
 </g></svg>`;
   }
 
@@ -148,7 +148,7 @@ ${city.air ? `<text x="${(W + 45) / 2}" y="24" text-anchor="middle" font-size="1
       })
       .join("");
     const star = (x) => `<path transform="translate(${x} ${cy}) scale(2.7)" d="M0 -1 L.24 -.32 L.95 -.31 L.38 .12 L.59 .81 L0 .4 L-.59 .81 L-.38 .12 L-.95 -.31 L-.24 -.32Z"/>`;
-    const font = `font-family="'Aeonik Extended','TeX Gyre Heros',sans-serif" font-weight="600"`;
+    const font = `font-family="'GAIA Soft','TeX Gyre Heros',sans-serif" font-weight="600"`;
     const angle = lerp(rng, 0, 1) < 0.5 ? lerp(rng, -150, -100) : lerp(rng, 20, 70);
     const mark = `<g fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round">${waves}</g>
 <circle cx="${cx}" cy="${cy}" r="57" fill="none" stroke="currentColor" stroke-width="2.6"/>

@@ -128,7 +128,7 @@ function ProfessionInput({
           }}
         />
       )}
-      <OnboardingCTAButton disabled={!draftChoice} onClick={onContinue}>
+      <OnboardingCTAButton isDisabled={!draftChoice} onPress={onContinue}>
         Continue
       </OnboardingCTAButton>
     </div>
@@ -148,7 +148,7 @@ function HeardFromInput({
         isSelected={(value) => value === draftChoice}
         onSelect={onSelect}
       />
-      <OnboardingCTAButton disabled={!draftChoice} onClick={onContinue}>
+      <OnboardingCTAButton isDisabled={!draftChoice} onPress={onContinue}>
         Continue
       </OnboardingCTAButton>
     </div>
@@ -209,7 +209,7 @@ function NeedsInput({
           }}
         />
       )}
-      <OnboardingCTAButton disabled={!canContinue} onClick={onContinue}>
+      <OnboardingCTAButton isDisabled={!canContinue} onPress={onContinue}>
         Continue
       </OnboardingCTAButton>
     </div>

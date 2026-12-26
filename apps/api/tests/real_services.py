@@ -2,7 +2,7 @@
 
 A test marked real_services runs when USE_REAL_SERVICES=1 and Postgres + Redis answer,
 fails at setup naming the dead service when opted in but unreachable, and otherwise
-skips, with a single terminal-summary line saying why.
+skips, with a single terminal-summary line saying why. Asking for a store's fixture marks a test.
 """
 
 from __future__ import annotations
@@ -20,12 +20,26 @@ _SKIP_REASON = f"requires {_OPT_IN}=1 with real Postgres + Redis up"
 _PROBE_TIMEOUT_SECONDS = 2.0
 _SERVICES = (("Postgres", "DATABASE_URL", 5432), ("Redis", "REDIS_URL", 6379))
 _PROBE_RESULT = pytest.StashKey[str | None]()
+#: The fixtures that hand out a store (tests/integration/real/db_fixtures.py).
+_STORE_FIXTURES = frozenset({"postgres_url", "redis_url"})
 
 
 def mark_real_services(items: Iterable[pytest.Item]) -> None:
     """Put the items behind the real-services gate."""
     for item in items:
         item.add_marker(REAL_SERVICES_MARK)
+
+
+def real_services_opted_in() -> bool:
+    return os.environ.get(_OPT_IN, "0") == "1"
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    mark_real_services(
+        item
+        for item in items
+        if isinstance(item, pytest.Function) and not _STORE_FIXTURES.isdisjoint(item.fixturenames)
+    )
 
 
 def _seed_addresses(url: str, default_port: int) -> list[tuple[str, int]]:
@@ -63,7 +77,7 @@ def unreachable_services(env: Mapping[str, str]) -> str | None:
 def pytest_runtest_setup(item: pytest.Item) -> None:
     if item.get_closest_marker(REAL_SERVICES_MARK) is None:
         return
-    if os.environ.get(_OPT_IN, "0") != "1":
+    if not real_services_opted_in():
         pytest.skip(_SKIP_REASON)
     stash = item.config.stash
     if _PROBE_RESULT not in stash:

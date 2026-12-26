@@ -6,7 +6,7 @@ prove they are wired in.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from urllib.parse import urlsplit, urlunsplit
 
 from alembic.runtime.migration import MigrationContext
@@ -18,7 +18,7 @@ from scripts.schema_db import plpgsql_check, splinter, violations
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import NullPool
-from tests.helpers import ensure_migrated_database, worker_database_url
+from tests.helpers import database_at_revision, worker_database_url
 
 from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import alembic_config, upgrade_to_head, validate_constraints
@@ -64,11 +64,10 @@ def _rule_violations(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
 
 
 @pytest.fixture
-async def migrated_url() -> str:
-    """Return a database only the migrations wrote: the deploy tests add LangGraph's tables to pgrepo."""
-    url = worker_database_url("schemamigrated")
-    await ensure_migrated_database(url)
-    return url
+async def migrated_url() -> AsyncIterator[str]:
+    """Yield a database only the app's migrations wrote: LangGraph's own tables follow no rule here."""
+    async with database_at_revision("schemamigrated", "head") as url:
+        yield url
 
 
 async def test_the_migrated_schema_breaks_no_rule(migrated_url: str) -> None:

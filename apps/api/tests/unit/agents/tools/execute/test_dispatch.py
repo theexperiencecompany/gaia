@@ -51,6 +51,7 @@ from app.models.integration_models import IntegrationAccount, UserIntegrationDoc
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
+from tests._harness.waits import never
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 from tests.helpers import captured_wide_event
 from tests.integration_account_factories import EXPIRED_AT
@@ -835,13 +836,7 @@ class TestDispatchOutcomeReporting:
         """The sandbox route had no bound of its own, so its client gave up first and the script's retry re-applied a mutation still in flight."""
         tool = _tool()
 
-        async def _never_returns(*_args: object, **_kwargs: object) -> None:
-            # Long enough that only the bound can end it, short enough that
-            # losing the bound fails this test in seconds rather than hanging
-            # until the suite-wide timeout.
-            await asyncio.sleep(5)
-
-        tool.ainvoke = AsyncMock(side_effect=_never_returns)
+        tool.ainvoke = AsyncMock(side_effect=never)
         with (
             patch(
                 f"{MODULE}.resolve_tool",
@@ -1019,8 +1014,8 @@ REFUSALS = {
             kind=DispatchErrorKind.INVALID_ARGS,
             detail="subject: Field required",
             hint=(
-                "Fix `data` to match the GMAIL_SEND_EMAIL schema shown by retrieve_tools, "
-                "then retry."
+                "Nothing ran. Fix `data` and retry once. GMAIL_SEND_EMAIL takes (? = optional):\n"
+                "recipient: str  # [minLength: 1]\nsubject: str  # [minLength: 1]\nmax_results?: int  # [default: 25]"
             ),
         ),
         warning="execute: args failed schema validation",

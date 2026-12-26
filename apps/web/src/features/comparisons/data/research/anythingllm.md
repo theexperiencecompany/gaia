@@ -33,3 +33,15 @@ Source: https://anythingllm.com/cloud
 - Multi-user Docker with permissioning, custom roles, embeddable chat widget (README).
 - Built-in local LLM engine on CPU or GPU (README).
 - Unknown: whether any email trigger starts an agent without a user or schedule prompt. Not stated; the page says only that jobs run on a schedule.
+
+## Rechecked 2026-12-25
+Status: Live. Cloud prices were quoted, the new Desktop Pro subscription and Telegram bot were missing, and GAIA cells named an integration count.
+
+- Gmail Agent needs approval for changes. "any actions that could potentially modify your inbox in any way will ask for approval" (https://docs.anythingllm.com/agent/usage/gmail-agent)
+- Calendar skill is single-user only. "This skill is only available in single-user mode. It will not be visible in multi-user mode." (https://docs.anythingllm.com/agent/usage/google-calendar-agent)
+- Scheduled Jobs are single-user only. "Note: It is also only available in single-user mode" (https://docs.anythingllm.com/scheduled-jobs/overview)
+- Telegram bot connector exists. "Connect your AnythingLLM instance to Telegram so you can chat with your workspaces from any device." (https://docs.anythingllm.com/channels/telegram)
+- MIT licence. "MIT Licensed. Open Source." (https://anythingllm.com)
+- Cloud has Basic, Pro and Enterprise plans. "Premium service package, customization, and on-premise support." (https://anythingllm.com/pricing)
+- Desktop stays free; Pro is optional. "AnythingLLM Desktop will and forever will be free to use for 99% of our features." (https://docs.anythingllm.com/pro/overview)
+- Android app. "AnythingLLM Mobile (Android) is open source!" (https://raw.githubusercontent.com/Mintplex-Labs/anything-llm/master/README.md)

@@ -85,7 +85,7 @@ export default function SidebarTopButtons() {
       <LinkButton
         href="/c"
         size="sm"
-        variant="ghost"
+        variant="nav"
         tone="muted"
         hoverTone="body"
         className="w-full justify-start gap-2 text-sm"
@@ -128,7 +128,7 @@ export default function SidebarTopButtons() {
                 <LinkButton
                   href={route}
                   size="sm"
-                  variant={isRouteActive(route) ? "default-soft" : "ghost"}
+                  variant={isRouteActive(route) ? "nav-active" : "nav"}
                   tone={isRouteActive(route) ? "body" : "muted"}
                   hoverTone={isRouteActive(route) ? "none" : "body"}
                   className="w-full justify-start text-sm"

@@ -9,13 +9,17 @@ Selection is therefore pinned here, against a real journal on disk.
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from scripts.evals.core.journal import RunJournal
+from scripts.evals.core.providers import load_config
 from scripts.evals.core.runner import RunOptions, select_cases
 from scripts.evals.core.types import Case
+from scripts.evals.suites.smoke import SmokeSuite
 
 
 def _cases(*ids: str) -> list[Case]:
@@ -44,6 +48,18 @@ def test_only_failed_does_not_silently_select_nothing(tmp_path: Path) -> None:
     journal = _journal(tmp_path, {"a": "passed", "b": "failed"})
     opts = RunOptions(suite="demo", resume="run-1", only_failed=True)
     assert select_cases(_cases("a", "b"), opts, journal)
+
+
+def test_a_repeated_case_runs_under_its_own_id_each_time(tmp_path: Path) -> None:
+    given = _cases("a", "b")
+
+    chosen = select_cases(
+        given, RunOptions(suite="demo", only=["a"], repeat=3), RunJournal(tmp_path, "r")
+    )
+
+    assert _ids(chosen) == ["a", "a#2", "a#3"]
+    assert {c.written_as for c in chosen} == {"a"}
+    assert _ids(given) == ["a", "b"]
 
 
 def test_only_failed_ignores_errored_cases(tmp_path: Path) -> None:
@@ -93,3 +109,13 @@ def test_the_journal_on_disk_is_what_is_read(tmp_path: Path) -> None:
     assert json.loads((tmp_path / "run-1" / "journal.jsonl").read_text().splitlines()[0])
     opts = RunOptions(suite="demo", resume="run-1", only_failed=True)
     assert _ids(select_cases(_cases("a", "b"), opts, reopened)) == ["a"]
+
+
+async def test_a_repeated_smoke_case_runs_as_the_case_it_repeats() -> None:
+    """Regression: --repeat asked the suite for "smoke-1#2", which its table does not hold."""
+    suite = SmokeSuite(load_config())
+    case = replace(suite.load_cases(load_config())[0], id="smoke-1#2")
+
+    run = await suite.transport(case, load_config(), MagicMock(), MagicMock())
+
+    assert (run.case_id, run.text) == ("smoke-1#2", "The capital of France is Paris.")

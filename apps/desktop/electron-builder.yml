@@ -34,7 +34,6 @@ afterSign: scripts/mac-sign.cjs
 
 files:
   - out/**/*
-  - "!out/renderer/**/*"
   - node_modules/**/*
   - "!node_modules/**/{test,tests,__tests__,testing}/**/*"
   - "!node_modules/**/*.{md,map,ts}"
@@ -52,6 +51,12 @@ extraResources:
   # Window icon accessible at runtime via process.resourcesPath
   - from: resources/icons/256x256.png
     to: icons/256x256.png
+  # Tray icons: macOS turns its own black or white to suit the menu bar
+  - from: resources/icons
+    to: icons
+    filter:
+      - trayTemplate*.png
+      - 24x24.png
   # Default dock icon + the switchable Arc-style icon set (settings page)
   - from: resources/icons/512x512.png
     to: icons/512x512.png
@@ -60,7 +65,9 @@ extraResources:
 
 mac:
   category: public.app-category.productivity
-  icon: resources/icons/icon.icns
+  # Icon Composer file: macOS 26 draws it in glass, dark and tinted; older
+  # versions get the .icns electron-builder makes from it. Needs Xcode 26.
+  icon: resources/icons/gaia.icon
   artifactName: "${productName}-${arch}.${ext}"
   target:
     - target: dmg
@@ -94,18 +101,19 @@ mac:
     NSNetworkVolumesUsageDescription: "GAIA runs commands you ask for on this Mac, which may read or write files on network volumes."
 
 dmg:
-  # Bands-gradient brand wallpaper; background@2x.png alongside it is
-  # picked up automatically for a retina TIFF.
+  title: ${productName}
+  # The window takes the picture's size, title bar included, so the last 28 px
+  # (32 from macOS 26) are never seen. background@2x.png is picked up for retina.
+  # The arrows run between the two icons below: move them together. Finder
+  # writes the names in black, so the art is light where they fall.
   background: resources/dmg/background.png
-  window:
-    width: 540
-    height: 380
-  iconSize: 100
+  iconSize: 104
+  iconTextSize: 13
   contents:
-    - x: 130
-      y: 220
-    - x: 410
-      y: 220
+    - x: 112
+      y: 208
+    - x: 548
+      y: 208
       type: link
       path: /Applications
 

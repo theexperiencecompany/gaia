@@ -5,7 +5,7 @@
   "tagline": "Collaborative design tool with Figma AI for UI generation",
   "description": "Figma is the industry-standard collaborative design tool featuring Figma AI for UI generation and design suggestions. GAIA is a proactive AI productivity assistant that manages the project workflows, tasks, and communications surrounding design work.",
   "metaTitle": "Figma vs GAIA: Proactive AI That Acts",
-  "metaDescription": "Figma vs GAIA: Figma tracks work you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available and self-hostable.",
+  "metaDescription": "Figma vs GAIA: Figma is where teams design, with its own AI agent; GAIA triages email, manages tasks and runs workflows across your tools.",
   "keywords": [
     "figma alternative",
     "gaia vs figma",
@@ -17,27 +17,27 @@
     "design workflow automation",
     "source-available figma alternative"
   ],
-  "intro": "Figma is the dominant collaborative design tool used by product and design teams worldwide. Its move to introduce Figma AI — including AI-powered UI component generation, design suggestions, and the ability to describe a layout and have it rendered — marks a significant evolution in how that work gets done. For designers who spend time creating wireframes, exploring layout variations, or generating UI prototypes, Figma AI represents a meaningful acceleration of the creative process.\n\nThe reality of the job, however, extends far beyond the canvas. Projects involve complex coordination between designers, product managers, and engineers. Feedback cycles happen across email threads, Slack messages, and Linear or Jira tickets. Handoffs between design and engineering require clear task assignment and version tracking. Stakeholder reviews generate action items that need to be tracked somewhere. Sprints require calendar coordination. And throughout all of this, important context gets scattered across multiple tools.\n\nGAIA manages this coordination layer — the project management, communication, and workflow automation that surrounds design work but is not the work itself. When a design review generates action items, GAIA creates the corresponding Linear issues or Jira tickets. When a stakeholder emails feedback, GAIA triages that message and creates a task for the designer. When a sprint requires scheduling multiple review meetings, GAIA coordinates calendar availability and sends invites. When a project update needs to flow to the team's Notion page, GAIA handles the update.\n\nThese tools serve fundamentally different jobs. Figma AI accelerates the creation of design artifacts — layouts, components, and prototypes. GAIA accelerates the coordination work that makes design projects succeed: managing the tasks, communications, and cross-team handoffs that connect design decisions to product outcomes. For teams that use Figma for their creative work and find themselves overwhelmed by the coordination overhead around it, GAIA addresses the productivity problem that Figma AI was never built to solve.",
+  "intro": "Figma is the dominant collaborative design tool used by product and design teams worldwide. Its move to introduce Figma AI, including AI-powered UI component generation, design suggestions, and the ability to describe a layout and have it rendered, marks a significant evolution in how that work gets done. In 2026 it added a Figma agent that works on the canvas and in Slack. For designers who spend time creating wireframes, exploring layout variations, or generating UI prototypes, Figma AI represents a meaningful acceleration of the creative process.\n\nThe reality of the job, however, extends far beyond the canvas. Projects involve complex coordination between designers, product managers, and engineers. Feedback cycles happen across email threads, Slack messages, and Linear or Jira tickets. Handoffs between design and engineering require clear task assignment and version tracking. Stakeholder reviews generate action items that need to be tracked somewhere. Sprints require calendar coordination. And throughout all of this, important context gets scattered across multiple tools.\n\nGAIA manages this coordination layer, the project management, communication, and workflow automation that surrounds design work but is not the work itself. When a design review generates action items, GAIA creates the corresponding Linear issues or Jira tickets. When a stakeholder emails feedback, GAIA triages that message and creates a task for the designer. When a sprint requires scheduling multiple review meetings, GAIA coordinates calendar availability and sends invites. When a project update needs to flow to the team's Notion page, GAIA handles the update.\n\nThese tools serve fundamentally different jobs. Figma AI accelerates the creation of design artifacts, layouts, components, and prototypes. GAIA accelerates the coordination work that makes design projects succeed: managing the tasks, communications, and cross-team handoffs that connect design decisions to product outcomes. For teams that use Figma for their creative work and find themselves overwhelmed by the coordination overhead around it, GAIA covers what sits outside the file: Figma's agent can reach tools like Jira, Linear and Slack, but email and calendar are not among its listed connectors.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI managing tasks, email, calendar, and workflows for the coordination surrounding design and product work",
-      "competitor": "Collaborative design tool with AI for UI generation, design suggestions, and prototype creation"
+      "competitor": "Collaborative design tool with an AI agent on the canvas, prototyping and prompt-to-app building in Figma Make"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Task management, email triage, workflow automation, and cross-tool coordination across your integrations",
-      "competitor": "Figma AI: UI layout generation from text prompts, design component suggestions, and auto-layout assistance"
+      "competitor": "Figma agent generates and remixes designs, automates busywork and gives feedback; Figma Make builds apps from prompts"
     },
     {
       "feature": "Task management",
-      "gaia": "Native AI todo management with priorities, deadlines, and automatic task creation from email and meetings",
-      "competitor": "No native task management; integrates with Jira and Linear for developer handoff tracking"
+      "gaia": "Native AI todo management with priorities, deadlines, and automatic task creation from email and calendar events",
+      "competitor": "No native task manager listed; the Figma agent can connect to Jira, Linear, Asana and monday.com"
     },
     {
       "feature": "Project coordination",
       "gaia": "Creates and updates tasks across Linear, Jira, Asana, and Todoist; manages deadlines and cross-team assignments",
-      "competitor": "FigJam for collaborative planning; design-centric workflow without broader project automation"
+      "competitor": "FigJam for planning, and agent connectors to project trackers, centred on design work"
     },
     {
       "feature": "Email management",
@@ -52,12 +52,12 @@
     {
       "feature": "Engineering handoff",
       "gaia": "Creates Jira or Linear tickets from design review outcomes; tracks handoff tasks with proper context",
-      "competitor": "Dev Mode for developer inspection; Jira and Linear integration for handoff comments"
+      "competitor": "Dev Mode for inspection and an MCP server for coding agents, plus Jira and Linear links"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step automations connecting design review outcomes to tasks, Slack notifications, and document updates",
-      "competitor": "No workflow automation engine; relies on Zapier for basic integrations"
+      "competitor": "The Figma agent automates busywork in files and Slack, with connectors such as Zapier; no workflow builder for your inbox"
     },
     {
       "feature": "Collaboration context",
@@ -66,13 +66,13 @@
     },
     {
       "feature": "Source-available / self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: complete data ownership",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: run it on your own server, with the AI model you choose",
       "competitor": "Proprietary SaaS; design assets stored on Figma's servers"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available."
+      "competitor": "Figma's Starter plan is free; paid plans include Professional, Organization and Enterprise"
     }
   ],
   "gaiaAdvantages": [
@@ -108,7 +108,7 @@
     },
     {
       "question": "Does GAIA offer privacy protection for design IP?",
-      "answer": "Companies can fully self-host GAIA on their own infrastructure under an enterprise license (contact the GAIA team), meaning your task data, email content, and workflow configurations never leave your servers. For design teams working on sensitive or unreleased products, self-hosted GAIA provides strong data governance without the vendor risk of cloud-only tools."
+      "answer": "Companies can self-host GAIA on their own infrastructure under an enterprise license (contact the GAIA team). Task data then stays on your server, while what a task needs is sent to the AI model you choose, which can be a local one. That gives teams working on unreleased products more control than a hosted-only tool."
     }
   ],
   "relatedPersonas": [

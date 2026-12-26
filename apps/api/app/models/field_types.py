@@ -45,6 +45,8 @@ StoredEmail = Annotated[
 ClassifierFingerprint = Annotated[str, StringConstraints(pattern=CLASSIFIER_FINGERPRINT_SHAPE)]
 #: A float JSON can carry: Postgres refuses NaN and infinity in a JSONB value.
 FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
+#: Dollars, kept to a ten-billionth: one embedded query costs well under a millionth.
+UsdCost = Annotated[FiniteFloat, AfterValidator(lambda amount: round(amount, 10))]
 #: A probability; NaN and infinity are not probabilities and not JSON.
 Probability = Annotated[float, Field(ge=0, le=1)]
 #: An integer a Postgres integer column holds.
@@ -62,6 +64,17 @@ def is_iso_day(value: str) -> str:
 
 #: A calendar day as an ISO string (2026-12-09), which a date column reads.
 IsoDay = Annotated[str, AfterValidator(is_iso_day)]
+
+
+def is_month_start(value: date) -> date:
+    """Return value when it is the first day of its month."""
+    if value.day != 1:
+        raise ValueError("a month is stored as its first day")
+    return value
+
+
+#: A month as its first day, so the date never gives the day away.
+MonthStart = Annotated[date, AfterValidator(is_month_start)]
 
 
 _IdT = TypeVar("_IdT", bound=Hashable)

@@ -1,16 +1,15 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { Download01Icon, File01Icon, LinkSquare02Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { formatFileSize } from "@shared/utils";
 import Image from "next/image";
 import type { ReactNode } from "react";
-
 import { AgentHtmlFrame } from "@/components/shared/AgentHtmlFrame";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { FileContentRenderer } from "@/features/chat/components/artifacts/FileViewerBody";
 import { PREVIEWABLE_CONTENT_TYPES } from "@/features/chat/constants/files";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import type {
   LinkContent,
   PublicWorkspaceFile,
@@ -41,7 +40,7 @@ function FramedContent({
   if (!url) {
     return (
       <div className="flex h-[75dvh] items-center justify-center">
-        <Spinner size="lg" />
+        <MascotSpinner />
       </div>
     );
   }

@@ -1,0 +1,60 @@
+@font-face {
+  font-family: "Gaia Soft";
+  src: url("../../../web/src/app/fonts/gaia-soft/GaiaSoftExtended.woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+/* As small as it can be and still be hit. */
+#hush {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+  position: fixed;
+  right: 10px;
+  bottom: 9px;
+  height: 30px;
+  opacity: 0.5;
+  transition: opacity 0.4s;
+  width: 30px;
+  display: grid;
+  place-items: center;
+}
+
+#hush svg {
+  width: 14px;
+  height: 14px;
+}
+
+#hush:hover {
+  opacity: 1;
+}
+
+.window #hush {
+  display: none;
+}
+
+/* The window has no title bar to be moved by. */
+.window::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 44px;
+  -webkit-app-region: drag;
+}
+
+.leaving #hush {
+  opacity: 0;
+  pointer-events: none;
+}
+

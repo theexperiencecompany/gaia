@@ -30,3 +30,17 @@ Inbox Zero describes itself as an open-source AI email assistant for Gmail and O
 
 ## Not stated
 - Calendar event management, scheduled or event-triggered workflows across other apps, voice: not stated on the pages fetched.
+
+## Rechecked 2026-12-25
+Status: Live. The page quoted Inbox Zero prices, missed its Android app, MCP server and API, and gave a GAIA integration count.
+
+- Native iPhone app and an Android app due an update. "We also have an Android app, which is due for an update." (https://www.getinboxzero.com/)
+- Desktop apps for Mac and Windows. "On Mac, Windows, and iPhone." (https://www.getinboxzero.com/download)
+- Inbox Zero has a mailbox MCP server. "Streamable HTTP with OAuth; search and read mail, create drafts, manage rules, and read statistics." (https://www.getinboxzero.com/llms.txt)
+- Public HTTP API. "use the public HTTP API for scripts and HTTP clients when enabled" (https://www.getinboxzero.com/llms.txt)
+- Chat from Slack, Telegram and Teams. "Read emails, draft replies, and manage your inbox from Slack, Telegram, Microsoft Teams, mobile, or the web" (https://www.getinboxzero.com/)
+- Seven-day trial on every plan. "Every plan includes a 7-day free trial of the email app and the AI." (https://www.getinboxzero.com/pricing)
+- Plus adds notetaker and Slack and app integrations. "AI meeting notetaker" (https://www.getinboxzero.com/pricing)
+- Every plan has pre-meeting briefings. "Pre-meeting briefings" (https://www.getinboxzero.com/pricing)
+- Enterprise licence for five or more. "If you are an organization with five (5) or more employees, contractors, or" (https://raw.githubusercontent.com/elie222/inbox-zero/main/LICENSE)
+- Self-hosting needs Docker and Node 24. "Docker and Node.js v24+" (https://github.com/elie222/inbox-zero)

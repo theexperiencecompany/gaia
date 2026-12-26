@@ -34,7 +34,7 @@ from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.services.browser import host_client
 from app.services.browser.exceptions import BrowserSessionGone
-from app.services.browser.session import chrome_host_url
+from app.services.browser.host_provider import chrome_host_url
 from app.services.conversation.work_log import logged_request
 from app.services.hil.ledger_decide import cancel_ledger_approvals
 from app.utils.redis_utils import RedisPoolManager

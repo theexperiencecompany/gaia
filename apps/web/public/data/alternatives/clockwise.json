@@ -3,16 +3,16 @@
   "name": "Clockwise",
   "domain": "getclockwise.com",
   "category": "calendar",
-  "tagline": "AI calendar optimization for teams and focus time scheduling",
+  "tagline": "Calendar optimizer for teams, shut down in March 2026",
   "painPoints": [
-    "Team scheduling features require paid plans",
-    "No email integration or task creation capabilities",
-    "AI is limited to calendar defragmentation, not full productivity",
-    "Requires team adoption to see the full benefit",
-    "Does not manage communication or tasks outside of calendar"
+    "Clockwise shut down on March 27, 2026",
+    "Focus Time blocks and other Clockwise events were removed from calendars",
+    "Clockwise scheduling links stopped working",
+    "User data was set to be deleted after the shutdown",
+    "Former users need a new way to protect focus time and schedule meetings"
   ],
-  "metaTitle": "Clockwise Alternatives: AI Scheduling Without Team Buy-In",
-  "metaDescription": "Clockwise needs your whole team to adopt it. GAIA works for you alone, managing calendar, email, and tasks with daily briefings. Compare pricing.",
+  "metaTitle": "Clockwise Shut Down: Alternatives for Your Calendar",
+  "metaDescription": "Clockwise shut down on March 27, 2026. GAIA manages your calendar, email and todos with daily briefings, though it does not optimize team calendars.",
   "keywords": [
     "clockwise alternative",
     "best clockwise alternative",
@@ -26,7 +26,7 @@
     "AI calendar management",
     "smart scheduling AI"
   ],
-  "whyPeopleLook": "Clockwise is excellent at defragmenting team calendars and creating focus time windows, but its intelligence ends at the calendar. It has no awareness of your email, no ability to create tasks from communication, and no proactive workflow assistance. For individuals who want a broader AI assistant — one that manages their entire productivity stack, not just their calendar — Clockwise falls short.",
+  "whyPeopleLook": "Clockwise shut down on March 27, 2026, when its team joined Salesforce, so former users need a replacement. Some want another team scheduling tool. Others want a broader assistant for their own calendar, email and todos, which is where GAIA fits. GAIA does not rearrange a team's calendars.",
   "gaiaFitScore": 3,
   "gaiaReplaces": [
     "Focus time protection through calendar-aware scheduling",
@@ -42,7 +42,7 @@
     "One individual plan, not per-seat billing"
   ],
   "migrationSteps": [
-    "Disconnect Clockwise from Google Calendar",
+    "Check your Google account and remove any leftover Clockwise access",
     "Connect GAIA to Gmail and Google Calendar via OAuth",
     "Set scheduling preferences via GAIA's conversational interface",
     "Enable email-to-task creation for complete inbox-to-calendar automation"
@@ -50,11 +50,11 @@
   "faqs": [
     {
       "question": "Does GAIA defragment my calendar like Clockwise?",
-      "answer": "GAIA provides scheduling intelligence and conflict detection but does not auto-defragment team calendars. It is stronger at personal proactive assistance than team-wide schedule optimization."
+      "answer": "No. Clockwise shut down on March 27, 2026, and GAIA does not auto-defragment team calendars. It gives scheduling help and conflict detection for one person."
     },
     {
       "question": "Is GAIA better for individuals than Clockwise?",
-      "answer": "Yes. Clockwise's core value is team calendar optimization, which requires team-wide adoption. GAIA is powerful for individual users even without team rollout, because it connects to your personal email and tasks."
+      "answer": "Clockwise is no longer available since March 27, 2026. GAIA works well for individuals without any team rollout, because it connects to your own email, calendar and todos."
     },
     {
       "question": "Does GAIA require my team to use it for scheduling benefits?",
@@ -62,54 +62,55 @@
     },
     {
       "question": "How does GAIA compare to Clockwise on pricing?",
-      "answer": "Clockwise's paid plans charge per seat. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual with email, task, and workflow management included. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Clockwise is no longer sold, having shut down on March 27, 2026. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one person, with email, todo and workflow management. Self-hosted GAIA is free for personal, noncommercial use (plus your own model API costs)."
     }
   ],
   "comparisonRows": [
     {
       "feature": "Core approach",
-      "gaia": "Protects focus time as part of managing your whole workload, not just rearranging calendar blocks",
-      "competitor": "AI-powered calendar optimizer that auto-schedules focus time and finds optimal meeting windows for teams"
+      "gaia": "Blocks focus time when you ask, as part of managing your whole workload",
+      "competitor": "Shut down on March 27, 2026 when its team joined Salesforce; it was a calendar optimizer for focus time and team meetings"
     },
     {
       "feature": "Calendar optimization",
       "gaia": "Optimizes the day around tasks and email urgency too, so rescheduling reflects real priorities",
-      "competitor": "Runs up to one million calendar permutations per team per day to protect focus time, resolve conflicts, and auto-move flexible events"
+      "competitor": "Before shutting down in March 2026, it auto-moved flexible meetings and protected focus time across team calendars"
     },
     {
       "feature": "Email management",
-      "gaia": "Reads the inbox alongside the calendar, turning scheduling threads into booked events automatically",
-      "competitor": "No email integration or inbox management of any kind"
+      "gaia": "Reads the inbox alongside the calendar and turns scheduling threads into calendar events",
+      "competitor": "None now; Clockwise is shut down, and it was a calendar tool rather than an inbox tool"
     },
     {
       "feature": "Task management",
       "gaia": "Tasks and email feed the same plan, so focus blocks protect what actually matters that day",
-      "competitor": "Task-to-calendar conversion that schedules to-do items as flexible holds; no dedicated task management after Asana integration was sunset"
+      "competitor": "Gone with the March 2026 shutdown; its flexible holds and Focus Time blocks were removed from calendars"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Scheduling logic you describe in words across calendar, email, and tasks, not rearrangement rules alone",
-      "competitor": "No workflow automation; scheduling rules are limited to calendar rearrangement logic"
+      "competitor": "None now; while it ran, its automation was limited to rearranging calendars"
     },
     {
       "feature": "Team features",
       "gaia": "Individuals get full value without team-wide adoption: briefings, triage, and scheduling from personal context",
-      "competitor": "Team-wide calendar coordination, meeting load analytics, focus time reporting, and round-robin scheduling on Business plan"
+      "competitor": "Gone with the shutdown; it used to coordinate team calendars and protect meeting-free time"
     },
     {
       "feature": "Mobile support",
-      "gaia": "Works from your phone as well as desktop and web, with briefings and triage on the go",
-      "competitor": "No native mobile app: cannot manage schedules, mark events flexible, or use the AI assistant from a phone or tablet"
+      "gaia": "Works from your phone's browser and chat apps as well as desktop and web",
+      "competitor": "Not available on any device since the March 27, 2026 shutdown"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, with data under your control",
-      "competitor": "Proprietary closed-source SaaS platform; no self-hosting option"
+      "gaia": "Source-available and self-hostable, on your own server with the AI model you choose",
+      "competitor": "Closed-source hosted service, now shut down; user data was set to be deleted"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "No longer sold; prepaid subscriptions past March 27, 2026 were refunded pro rata"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

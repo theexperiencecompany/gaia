@@ -1,4 +1,5 @@
 import { surfaceVariants } from "@shared/cards/surface";
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../../styles/content.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -19,6 +20,7 @@ import {
 import {
   getAllGlossaryTermSlugs,
   getAllGlossaryTerms,
+  isComparedProduct,
 } from "@/features/glossary/data/glossaryData";
 import { getGuide } from "@/features/guides/data/guidesData";
 import { getTranslatedCombo } from "@/features/integrations/data/getTranslatedCombo";
@@ -68,6 +70,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/learn/${term}`,
+    card: { title: data.term, pose: "research" },
     markdown: true,
     keywords: data.keywords,
     locale,
@@ -128,6 +131,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
   });
 
   const docsGuides = LEARN_DOCS_LINKS[term] ?? [];
+  const isProduct = isComparedProduct(data);
 
   const [relatedTerms, relatedAutomations, relatedGuide] = await Promise.all([
     Promise.all(
@@ -167,10 +171,14 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* Definition Hero */}
         <header className="mb-16">
-          <h1 className="mb-6 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
-            {data.term}
-          </h1>
-          <div className={surfaceVariants({ size: "lg" })}>
+          <PageGaia pose="research" isLeft />
+          <h1 className="title-page mb-6">{data.term}</h1>
+          <div
+            className={surfaceVariants({
+              size: "lg",
+              className: "rounded-4xl",
+            })}
+          >
             <p className="text-xl leading-relaxed text-ink">
               {data.definition}
             </p>
@@ -179,7 +187,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* Extended Description */}
         <section className="mb-16">
-          <h2 className="mb-4 text-3xl font-semibold text-ink-strong">
+          <h2 className="title-section mb-4">
             {t("glossary.understanding")} {data.term}
           </h2>
           <ProseParagraphs
@@ -188,12 +196,17 @@ export default async function GlossaryTermPage({ params }: PageProps) {
           />
         </section>
 
-        {/* How GAIA Uses It */}
+        {/* How GAIA uses it, or how GAIA compares when the term is a rival product */}
         <section
-          className={surfaceVariants({ size: "lg", className: "mb-16" })}
+          className={surfaceVariants({
+            size: "lg",
+            className: "rounded-4xl mb-16",
+          })}
         >
-          <h2 className="mb-4 text-2xl font-semibold text-success">
-            {t("glossary.how_gaia_uses")} {data.term}
+          <h2 className="title-part mb-4">
+            {isProduct
+              ? t("glossary.gaia_vs", { name: data.term })
+              : `${t("glossary.how_gaia_uses")} ${data.term}`}
           </h2>
           <ProseParagraphs
             text={data.howGaiaUsesIt}
@@ -213,7 +226,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
         {/* Related Terms */}
         {relatedTerms.length > 0 && (
           <section className="mb-16">
-            <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
+            <h2 className="title-section mb-6">
               {t("glossary.related_concepts")}
             </h2>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -232,15 +245,16 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* FAQ */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-            {t("common.faq")}
-          </h2>
+          <h2 className="title-section mb-6">{t("common.faq")}</h2>
           <FAQAccordion faqs={data.faqs} />
         </section>
 
-        {/* Tools That Use This Term */}
         <RelatedComparisonsGrid
-          heading={t("glossary.tools_that_use", { term: data.term })}
+          heading={
+            isProduct
+              ? t("glossary.compare_alternatives")
+              : t("glossary.tools_that_use", { term: data.term })
+          }
           slugs={data.relatedComparisons ?? []}
         />
 
@@ -256,9 +270,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* Explore More */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-            {t("common.explore_more")}
-          </h2>
+          <h2 className="title-section mb-6">{t("common.explore_more")}</h2>
           <div className="grid gap-4 sm:grid-cols-3">
             <LinkCard
               href={hubHref}

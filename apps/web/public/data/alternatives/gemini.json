@@ -6,13 +6,13 @@
   "tagline": "Google's AI assistant with Workspace integration and web access",
   "painPoints": [
     "Google Workspace integration is improving but still inconsistent",
-    "No proactive behavior — Gemini waits for you to ask questions",
-    "Advanced Workspace features require the paid Google One AI Premium plan",
-    "Cannot manage tasks, set reminders, or take multi-step actions autonomously",
-    "Memory and context retention across sessions is limited"
+    "The proactive Gemini agent is limited to certain countries and languages",
+    "Higher usage limits and top models need a paid Google AI plan",
+    "Tasks in Gemini is not available in the EEA, UK, Switzerland or Nigeria",
+    "Personal Intelligence features are only rolling out to eligible users"
   ],
   "metaTitle": "Gemini Alternative for Gmail: Proactive AI That Acts",
-  "metaDescription": "Gemini waits for your questions. GAIA surfaces what matters in Gmail first, manages tasks, and reaches tools beyond Google. Compare with Google One AI Premium.",
+  "metaDescription": "Gemini now has an agent and Tasks. See how GAIA compares as an alternative for Gmail, todos, workflows, tools beyond Google and self-hosting.",
   "keywords": [
     "google gemini alternative",
     "gemini alternative",
@@ -27,7 +27,7 @@
     "AI that reads email",
     "self-hosted AI assistant"
   ],
-  "whyPeopleLook": "Google Gemini has the advantage of being tightly integrated with Gmail, Drive, and Calendar via Google Workspace. But Gemini is still fundamentally a reactive assistant — it answers questions and generates content when you ask. It does not proactively monitor your inbox, alert you to scheduling conflicts, or automatically create tasks from emails. Users who want an AI that runs in the background and manages their digital life without constant prompting find that Gemini does not go far enough.",
+  "whyPeopleLook": "Google Gemini is tightly integrated with Gmail, Drive, and Calendar, and its agent and Tasks now work on your behalf. People still look for alternatives when those features are not offered where they live, when they want one assistant across non-Google tools and chat apps like WhatsApp and Telegram, or when they want code they can self-host.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Proactive Gmail management including triage, drafting, and follow-up tracking",
@@ -39,24 +39,24 @@
   "gaiaAdvantages": [
     "Proactive by default: surfaces important information without prompting",
     "Graph-based memory retains context across months, not just sessions",
-    "Source-available with no Google data retention concerns",
+    "Source-available, and self-hosted installs use the AI model you choose",
     "Extends beyond Google tools to your third-party integrations via MCP",
-    "Self-hostable for complete data control"
+    "Self-hostable on your own server"
   ],
   "migrationSteps": [
     "Create a GAIA account and connect Gmail via OAuth",
     "Link Google Calendar for full scheduling intelligence",
     "Set up GAIA's proactive inbox monitoring rules",
-    "Use GAIA's daily briefing to replace manual Gemini check-ins"
+    "Use GAIA's daily briefing for your morning check-in"
   ],
   "faqs": [
     {
       "question": "Is GAIA better than Gemini for Gmail management?",
-      "answer": "GAIA is more proactive and action-oriented for Gmail. It can triage your inbox, draft replies with full context, create tasks from emails, and monitor threads for follow-ups — all without you having to open a chat window."
+      "answer": "It depends. Gemini can now sort and reply to email and runs Tasks where available. GAIA is built around your inbox: it triages, drafts replies with context, turns emails into todos, and runs workflows on new mail, from the chat apps you already use."
     },
     {
       "question": "Does GAIA integrate with Google services like Gemini does?",
-      "answer": "Yes. GAIA integrates natively with Gmail and Google Calendar. It extends beyond Google's ecosystem with additional tool integrations that Gemini does not support."
+      "answer": "Yes. GAIA integrates with Gmail and Google Calendar, and with other tools such as Slack, Notion, GitHub and Linear. Gemini also links 50+ third-party apps, so check the ones you use."
     },
     {
       "question": "Is GAIA source-available while Gemini is not?",
@@ -64,49 +64,50 @@
     },
     {
       "question": "Does GAIA cost more than Google One AI Premium?",
-      "answer": "Google One AI Premium with Gemini Advanced is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month. For self-hosters, GAIA is free for non-commercial use (plus your own model API costs). GAIA offers more agentic capabilities."
+      "answer": "Gemini has paid Google AI Plus, Pro and Ultra plans, and Tasks is free where offered. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month. For self-hosters, GAIA is free for noncommercial use (plus your own model API costs)."
     }
   ],
   "comparisonRows": [
     {
       "feature": "Core approach",
       "gaia": "Assistant that manages Gmail, Calendar, tasks, and the rest of your tools as one proactive workload",
-      "competitor": "AI layer that enhances Google Workspace products with AI capabilities"
+      "competitor": "AI assistant and agent in Google and connected apps, with Tasks that work on your behalf"
     },
     {
       "feature": "Scope",
       "gaia": "Reaches beyond Google tools to Slack, Notion, GitHub, and more through integrations",
-      "competitor": "Primarily Google Workspace (Gmail, Docs, Sheets, Slides, Meet)"
+      "competitor": "Google apps like Gmail, Calendar and Docs, plus 50+ third-party apps you can link"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Surfaces what matters without prompting: triage, briefings, and nudges from continuous monitoring",
-      "competitor": "Provides suggestions and summaries when you interact with it"
+      "competitor": "The Gemini agent gives a morning brief and nudges on urgent items; free in the US, Canada and Australia, among others"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step workflows across Google and non-Google tools, described in plain words",
-      "competitor": "No workflow automation; AI assistance within individual apps"
+      "competitor": "Tasks with schedules and conditional triggers run multi-step work across connected apps, where available"
     },
     {
       "feature": "Memory",
       "gaia": "Graph-based memory retains people, projects, and conversations across months, not just sessions",
-      "competitor": "Context within individual Google products, limited cross-app memory"
+      "competitor": "Personal Intelligence draws on past chats and Google apps such as Gmail, for eligible users"
     },
     {
       "feature": "Task management",
       "gaia": "Tasks created and prioritized from email and calendar context, then tracked autonomously",
-      "competitor": "Basic integration with Google Tasks, no autonomous management"
+      "competitor": "Manages Google Tasks and reminders, and can turn emails into a prioritized to-do list"
     },
     {
       "feature": "Third-party tools",
-      "gaia": "Third-party tools are first-class through MCP, not limited to select extensions",
-      "competitor": "Limited to Google ecosystem and select extensions"
+      "gaia": "Third-party tools connect through built-in integrations or their own MCP servers",
+      "competitor": "50+ third-party apps such as OpenTable and Instacart, with availability varying by region"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available with self-hosting, so no Google data retention concerns",
+      "gaia": "Source-available with self-hosting, on your own server with the AI model you choose",
       "competitor": "Proprietary Google product"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

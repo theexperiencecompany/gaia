@@ -2,10 +2,10 @@
   "slug": "fantastical",
   "name": "Fantastical",
   "domain": "flexibits.com/fantastical",
-  "tagline": "The best calendar app you've ever seen",
-  "description": "Fantastical is a premium Apple-ecosystem calendar and tasks app known for its natural language event creation and polished design. GAIA goes far beyond calendar management to orchestrate your entire digital workflow across email, tasks, integrations, and more.",
+  "tagline": "Calendar and tasks app with natural language input",
+  "description": "Fantastical is a polished calendar and tasks app for Apple devices and Windows, with natural language events and booking links. GAIA goes beyond calendar management to work across email, todos, integrations and more.",
   "metaTitle": "Fantastical vs GAIA: Cross-Platform AI Calendar",
-  "metaDescription": "Fantastical vs GAIA: Fantastical shows your schedule but cannot act on it; GAIA manages email, calendar, and tasks for you. Source-available and self-hostable.",
+  "metaDescription": "Fantastical is a polished calendar with AI event creation. GAIA also sorts Gmail, keeps todos and runs workflows across tools from your chat apps.",
   "keywords": [
     "GAIA vs Fantastical",
     "AI calendar app",
@@ -14,7 +14,7 @@
     "natural language calendar",
     "cross-platform calendar"
   ],
-  "intro": "Fantastical has long been regarded as the finest calendar app for Apple devices. Its natural language parsing, unified calendar and task view, and beautifully crafted interface set a high bar for what a calendar app can be. But Fantastical is, fundamentally, a calendar app, and the modern productivity challenge extends well beyond scheduling. GAIA approaches the problem differently: rather than perfecting one tool, it acts as a proactive AI layer that spans your email, calendar, tasks, workflows, and the rest of your tools, taking action on your behalf so you spend less time managing and more time doing.",
+  "intro": "Fantastical has long been regarded as one of the finest calendar apps, and it now runs on Windows as well as Apple devices. Its natural language input, unified calendar and task view, booking links and polished design set a high bar. It can turn a forwarded email into an event and connects to AI apps through an MCP server. But it is, at heart, a calendar app. GAIA approaches the problem differently: it is a proactive assistant across your email, calendar, todos, workflows and other tools, so you spend less time managing and more time doing.",
   "rows": [
     {
       "feature": "Core approach",
@@ -23,18 +23,18 @@
     },
     {
       "feature": "Platform",
-      "gaia": "Web, desktop (macOS, Windows, Linux), mobile (iOS, Android), CLI, and bots",
-      "competitor": "Apple ecosystem only: macOS, iOS, iPadOS, and Apple Watch; no Windows or Android support"
+      "gaia": "Web, desktop (macOS, Windows, Linux), phone browsers, and iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "Mac, iPhone, iPad, Apple Watch, Vision Pro, Windows and Googlebook; Android phone support is listed as coming in 2027"
     },
     {
       "feature": "Calendar features",
-      "gaia": "Google Calendar and iCal integration, natural language scheduling, meeting prep briefings, and event creation via AI",
+      "gaia": "Google Calendar and Outlook connections, natural language scheduling, meeting prep briefings, and event creation via AI",
       "competitor": "Best-in-class natural language parsing, unified multi-calendar view, DayTicker, CalDAV, iCloud, Exchange, and Google Calendar support"
     },
     {
       "feature": "Email management",
       "gaia": "Reads, triages, drafts replies, and creates tasks from emails automatically via full Gmail integration",
-      "competitor": "No email management or inbox integration"
+      "competitor": "No inbox management; forward an email and its built-in AI extracts the event"
     },
     {
       "feature": "Task management",
@@ -44,35 +44,35 @@
     {
       "feature": "AI capabilities",
       "gaia": "LangGraph-powered agents that understand context, act proactively, and orchestrate multi-step workflows across your tools",
-      "competitor": "Natural language event and task creation with smart suggestions; no autonomous AI agents"
+      "competitor": "Natural language events, AI event extraction from forwarded emails, and an MCP server for ChatGPT or Claude; its own agent is not listed"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Natural language automations spanning email, calendar, tasks, and your other integrated services",
-      "competitor": "No workflow automation capabilities"
+      "competitor": "Zapier and webhooks for Openings, Proposals and RSVPs; its own automation builder is not listed as of December 2026"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations including Gmail, Google Calendar, Slack, Notion, GitHub, and more",
-      "competitor": "Calendar providers (Google, iCloud, Exchange, CalDAV) and Apple Reminders; no third-party app integrations"
+      "competitor": "Google, iCloud, Exchange, CalDAV, Todoist, Google Tasks, Zoom, Teams and Zapier, plus an MCP server for AI apps"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable for complete data control",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable on your own server with the AI model you choose",
       "competitor": "Proprietary closed-source application"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans only, no free tier; trial available."
+      "competitor": "Fantastical has a free plan; Individual, Family and Team Premium plans unlock more, with a 14-day trial"
     }
   ],
   "gaiaAdvantages": [
-    "Works on every platform: Windows and Android users are not left out",
+    "Works on Linux as well as Mac and Windows, and in phone browsers and chat apps",
     "Manages email, tasks, and workflows, not just calendar events",
     "Proactive AI agents act on your behalf without waiting to be asked",
     "Deep integrations connect your entire digital workflow in one place",
-    "Source-available and self-hostable for full data ownership and privacy",
+    "Source-available and self-hostable for personal use, running on your own server with the AI model you choose",
     "Graph-based persistent memory learns your patterns over time"
   ],
   "competitorAdvantages": [
@@ -81,19 +81,19 @@
     "Polished, native experience on macOS, iOS, and iPadOS",
     "Unified calendar and reminders view with DayTicker and DayMap layouts"
   ],
-  "verdict": "Choose Fantastical if you use only Apple devices and want the most refined, beautifully designed calendar app available. Choose GAIA if you need an AI assistant that goes beyond scheduling: managing your email, automating workflows, integrating tools, and working across every platform including Windows, Android, and the web.",
+  "verdict": "Choose Fantastical if you want the most refined calendar app, especially on Apple devices, with booking links and natural language entry. Choose GAIA if you need an assistant that goes beyond the calendar: sorting your email, running workflows across tools and working from Linux, phone browsers and chat apps.",
   "faqs": [
     {
       "question": "Can GAIA replace Fantastical for calendar management?",
-      "answer": "Yes. GAIA integrates with Google Calendar and iCal to create events using natural language, find available times, prepare meeting briefings, and manage your schedule. If you rely on Fantastical primarily for calendar and reminders, GAIA covers that ground while also handling email, tasks, and workflow automation that Fantastical does not."
+      "answer": "Partly. GAIA creates events in Google Calendar and Outlook from plain language, finds free times and prepares meeting briefings. It does not replace Fantastical's calendar views or booking links. If you mostly want email, todos and workflows handled along with your calendar, GAIA covers that."
     },
     {
       "question": "Does GAIA work on macOS and iOS like Fantastical?",
-      "answer": "GAIA supports macOS, Windows, and Linux desktops, a web app, and CLI and bot interfaces. Unlike Fantastical, GAIA is not limited to the Apple ecosystem, making it a practical choice for users who work across multiple platforms or operating systems."
+      "answer": "GAIA runs on macOS, Windows and Linux desktops, the web and chat apps. It has no iPhone app; use it in a phone browser or chat. Fantastical covers Apple devices, Windows and Googlebook, and has a native iPhone app. GAIA's extra reach is Linux and chat."
     },
     {
       "question": "Is Fantastical better than GAIA at calendar features specifically?",
-      "answer": "Fantastical is a dedicated calendar app with a decade of refinement, deep Apple system integrations, and a UI purpose-built for scheduling. GAIA's calendar capabilities are broad and AI-powered but not a direct replacement for Fantastical's native Apple experience. If calendar UI polish is your top priority and you are fully in the Apple ecosystem, Fantastical excels. If you want a single system that also manages your email, tasks, and automations, GAIA is the stronger choice."
+      "answer": "Yes. Fantastical is a dedicated calendar app with years of refinement, strong Apple integration and purpose-built views. GAIA's calendar features are broad and AI-powered but not a replacement for that interface. If calendar polish comes first, choose Fantastical. If you want email, todos and automations handled too, choose GAIA."
     }
   ],
   "relatedPersonas": [

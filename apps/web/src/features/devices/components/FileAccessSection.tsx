@@ -54,7 +54,7 @@ export function FileAccessSection() {
               ) : (
                 <GaiaButton
                   size="sm"
-                  variant="tertiary"
+                  variant="default-soft"
                   isPending={busy === folder}
                   onPress={() => void requestFolder(folder)}
                 >

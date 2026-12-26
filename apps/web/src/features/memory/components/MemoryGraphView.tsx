@@ -1,14 +1,13 @@
 "use client";
 
-import { NeuralNetworkIcon } from "@icons";
 import {
   type GraphApiDocument,
   type GraphThemeColors,
   MemoryGraph,
 } from "@supermemory/memory-graph";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { memoryApi } from "@/features/memory/api/memoryApi";
-import { MemoryEmptyState } from "@/features/memory/components/MemoryEmptyState";
 import { MEMORY_GRAPH_ROLES } from "@/features/memory/constants";
 import { adaptGraphResponse } from "@/features/memory/utils/graphAdapter";
 import { roleColor } from "@/lib/theme/roleColor";
@@ -118,10 +117,10 @@ export function MemoryGraphView() {
         variant="consumer"
         colors={colors}
       >
-        <MemoryEmptyState
-          icon={NeuralNetworkIcon}
+        <EmptyState
+          pose="team"
           title="No connections yet"
-          description="People, places, and projects GAIA learns about will appear here"
+          description="The people, places and projects GAIA learns about join up here."
         />
       </MemoryGraph>
     </div>

@@ -5,7 +5,7 @@
   "tagline": "Minimalist markdown writing with focus mode",
   "description": "iA Writer is a minimalist markdown writing app focused on pure distraction-free writing with a distinctive Focus Mode that highlights only the sentence or paragraph you're currently writing. GAIA is a proactive AI assistant that connects writing tasks to email, calendar, and the rest of your tools.",
   "metaTitle": "iA Writer vs GAIA: Notes That Turn Into Action",
-  "metaDescription": "iA Writer vs GAIA: iA Writer stores notes but never acts on them; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "iA Writer vs GAIA: iA Writer is a focused writing app; GAIA triages email, manages tasks, and runs workflows around your writing from your chat apps.",
   "keywords": [
     "ia writer alternative",
     "gaia vs ia writer",
@@ -17,7 +17,7 @@
     "minimalist writing app alternative",
     "ia writer for productivity alternative"
   ],
-  "intro": "iA Writer has earned its reputation as one of the most thoughtfully designed writing applications ever made. Created by the Swiss design studio Information Architects, it embodies a philosophy that the best writing tools get out of the way: no toolbar, no sidebar, no decorative chrome — just a clean white canvas, a carefully chosen typeface, and your words. Its signature Focus Mode dims everything except the sentence or paragraph you are writing, creating a remarkable sense of presence in the work. Writers who use iA Writer describe it as the app that actually helps them write, rather than managing the writing process.\n\niA Writer is available across Mac, iPad, iPhone, Windows, and Android — one of the few dedicated writing apps with genuine cross-platform reach. It supports Markdown with a clean rendering system, exports to Microsoft Word, PDF, and HTML, and offers WordPress and Medium publishing. The recent addition of the AI Authoring feature tracks which parts of a document were written by AI versus the author — a thoughtful response to the AI writing assistance trend that preserves authorial clarity.\n\nBut iA Writer is, by deliberate design, a tool for writing. It does not have a task manager, an email integration, or an awareness of your calendar. The app's philosophy is about removing everything except writing, which means the surrounding infrastructure of a professional's work — the emails requesting content, the deadlines in the calendar, the project context in GitHub or Jira — is entirely invisible to it.\n\nGAIA complements this kind of focused writing tool by managing the surrounding workflow. It reads your Gmail inbox and creates tasks and reminders from editorial requests. It monitors your calendar and surfaces upcoming content deadlines. It integrates with Notion, GitHub, Slack, and other tools to keep project context connected to your work. Where iA Writer helps you write better during the writing session, GAIA helps you manage everything before and after — so you can get to the writing in the first place.",
+  "intro": "iA Writer has earned its reputation as one of the most thoughtfully designed writing applications ever made. Created by the Swiss design studio Information Architects, it embodies a philosophy that the best writing tools get out of the way: no toolbar, no sidebar, no decorative chrome, just a clean white canvas, a carefully chosen typeface, and your words. Its signature Focus Mode dims everything except the sentence or paragraph you are writing, creating a remarkable sense of presence in the work. Writers who use iA Writer describe it as the app that actually helps them write, rather than managing the writing process.\n\niA Writer is available on Mac, iPad, iPhone, and Windows, with new Android and Linux versions in beta. It supports Markdown with a clean rendering system, exports to Microsoft Word, PDF, and HTML, and publishes to WordPress, Ghost, and Micro.blog. Its Authorship feature tracks which parts of a document were written by AI versus the author, a thoughtful response to AI writing assistants that preserves authorial clarity.\n\nBut iA Writer is, by deliberate design, a tool for writing. It does not have a task manager, an email integration, or an awareness of your calendar. The app's philosophy is about removing everything except writing, which means the surrounding infrastructure of a professional's work, the emails requesting content, the deadlines in the calendar, the project context in GitHub or Jira, is entirely invisible to it.\n\nGAIA complements this kind of focused writing tool by managing the surrounding workflow. It reads your Gmail inbox and creates tasks and reminders from editorial requests. It monitors your calendar and surfaces upcoming content deadlines. It integrates with Notion, GitHub, Slack, and other tools to keep project context connected to your work. Where iA Writer helps you write better during the writing session, GAIA helps you manage everything before and after, so you can get to the writing in the first place.",
   "rows": [
     {
       "feature": "Core approach",
@@ -26,23 +26,23 @@
     },
     {
       "feature": "Platform availability",
-      "gaia": "Web, desktop (Electron), and mobile: works on Windows, macOS, Linux, iOS, and Android",
-      "competitor": "macOS, iOS, iPadOS, Windows, and Android: broad cross-platform availability"
+      "gaia": "Web and phone browsers, desktop apps for Windows, macOS, and Linux, plus iMessage, WhatsApp, Telegram, Slack, and Discord",
+      "competitor": "macOS, iOS, iPadOS, and Windows; new Android and Linux versions are in beta"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Proactive AI reads email, prepares briefs, drafts content, creates tasks, and orchestrates cross-tool workflows",
-      "competitor": "AI Authoring feature tracks AI vs. human-written text; limited proactive AI assistance for workflow automation"
+      "competitor": "No built-in AI writing listed; Authorship marks which text came from you, AI, or others"
     },
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: reads, triages, drafts replies, and creates tasks or notes from emails automatically",
-      "competitor": "No email integration; writing workflow is fully standalone"
+      "competitor": "No email integration listed; a writing app that works on your text files"
     },
     {
       "feature": "Task management",
       "gaia": "AI-powered tasks with priorities, deadlines, and auto-creation from emails and conversations",
-      "competitor": "No task management system; focuses purely on document creation"
+      "competitor": "Markdown task lists with a count in Stats; not a task manager"
     },
     {
       "feature": "Focus and writing experience",
@@ -52,46 +52,46 @@
     {
       "feature": "Publishing integration",
       "gaia": "Connects to Notion, GitHub, and content tools via MCP; no direct blog publishing",
-      "competitor": "Direct WordPress and Medium publishing with Markdown formatting preserved"
+      "competitor": "Publishes drafts to WordPress, Ghost, and Micro.blog from Mac, iPhone, and iPad"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Full Google Calendar integration: reads, creates, and updates events; generates pre-meeting briefings automatically",
-      "competitor": "No calendar integration"
+      "competitor": "Calendar integration is not listed on its site as of December 2026"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations including Gmail, Slack, GitHub, Notion, Todoist, Linear, Jira, and more via MCP",
-      "competitor": "iCloud sync; WordPress and Medium publishing; Working Copy for GitHub on iOS; limited ecosystem"
+      "competitor": "Cloud storage sync, blog publishing, Apple Shortcuts, URL commands, and a command line"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors email, calendar, and tools to surface insights and act before you ask",
-      "competitor": "Passive writing app: no autonomous monitoring or actions outside the editor"
+      "competitor": "A writing app: acting on its own outside the editor is not listed on its site"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: data in your own infrastructure",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source app; texts stored locally or via iCloud"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; one-time purchase options."
+      "competitor": "One-time payment per platform, with a 7-day free trial on Mac and Windows."
     }
   ],
   "gaiaAdvantages": [
     "Manages the email, task, and calendar workflow surrounding writing automatically",
     "Deep integrations connect writing projects to the broader tool ecosystem",
     "Proactively surfaces writing-related action items from email without manual checking",
-    "Source-available and self-hostable: complete data ownership",
+    "Source-available and self-hostable: your own server, with the AI model you choose",
     "AI-driven workflow automation beyond the writing session itself",
     "Self-hostable free for non-commercial use: no upfront purchase required"
   ],
   "competitorAdvantages": [
     "One of the most refined distraction-free writing experiences available: minimalist design philosophy executed with exceptional care",
-    "Genuine cross-platform support including Windows and Android at a one-time purchase price",
-    "Thoughtful AI Authoring feature for tracking AI vs. human contributions in documents: useful for editorial transparency"
+    "Apps for Mac, iPhone, iPad, and Windows at a one-time price, with Android and Linux in beta",
+    "Thoughtful Authorship feature for tracking AI vs. human contributions in documents: useful for editorial transparency"
   ],
   "verdict": "Choose iA Writer if you want a beautifully minimalist writing environment that helps you focus entirely on prose, with genuine cross-platform availability and a one-time purchase model. Choose GAIA if you need the surrounding workflow managed automatically — email, calendar deadlines, task tracking, and tool integrations — so you can get to the focused writing session iA Writer enables.",
   "faqs": [
@@ -109,7 +109,7 @@
     },
     {
       "question": "Is iA Writer available on all the same platforms as GAIA?",
-      "answer": "iA Writer is available on Mac, Windows, iOS, and Android, which covers most platforms. GAIA adds a Linux desktop option and web access as well. Both tools cover Windows and Android, which sets iA Writer apart from Apple-only writing apps like Bear and Ulysses."
+      "answer": "Not quite. iA Writer is available on Mac, Windows, iPhone, and iPad, with new Android and Linux versions in beta. GAIA has desktop apps for macOS, Windows, and Linux, works in web and phone browsers, and runs in chat apps. It has no phone app."
     },
     {
       "question": "How does GAIA's subscription compare to iA Writer's one-time purchase?",

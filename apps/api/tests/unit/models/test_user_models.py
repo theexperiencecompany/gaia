@@ -5,7 +5,9 @@ from datetime import UTC, datetime
 from pydantic import ValidationError
 import pytest
 
+from app.constants.email import EmailTopic
 from app.models.user_models import (
+    AuthenticatedUser,
     BioStatus,
     OnboardingNeed,
     OnboardingPhase,
@@ -13,6 +15,7 @@ from app.models.user_models import (
     OnboardingRequest,
     UserDocument,
 )
+from app.services.notification.channel_preferences import wants_email
 
 # ---------------------------------------------------------------------------
 # OnboardingRequest.validate_timezone
@@ -205,3 +208,20 @@ class TestOnboardingPreferencesLanguage:
     @pytest.mark.parametrize("raw", ["", "  ", "123", "x", "deutsch", "*-DE"])
     def test_anything_that_is_not_a_language_tag_is_unset(self, raw: str) -> None:
         assert OnboardingPreferences(language=raw).language is None
+
+
+@pytest.mark.regression
+def test_an_account_loads_with_a_choice_only_a_newer_build_knows_and_keeps_it() -> None:
+    topics = {"tips": False, "a_later_topic": False}
+    stored = UserDocument.model_validate(
+        {
+            "id": "c6c289e49e9c05b214586038",
+            "email": "user@example.com",
+            "email_topic_prefs": topics,
+        }
+    )
+    signed_in = AuthenticatedUser(user_id=stored.id, email_topic_prefs=stored.email_topic_prefs)
+
+    assert stored.email_topic_prefs == signed_in.email_topic_prefs == topics
+    assert not wants_email(stored, EmailTopic.TIPS)
+    assert wants_email(stored, EmailTopic.UPDATES)

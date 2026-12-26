@@ -16,6 +16,7 @@ import uuid
 
 from e2b import AsyncSandbox, NotFoundException, SandboxState
 import pytest
+from tests._harness.waits import never
 from tests.helpers import captured_wide_event
 
 from app.config.settings import settings
@@ -276,12 +277,9 @@ async def test_a_dead_sandbox_is_dropped_even_when_the_control_plane_cannot_be_a
 async def test_a_hung_control_plane_is_bounded_in_the_liveness_check() -> None:
     entry = _healthy_entry()
 
-    async def hang(*_args: object, **_kwargs: object) -> None:
-        await asyncio.sleep(3600)
-
     with (
         patch.object(lifecycle, "_health_probe", AsyncMock(side_effect=[False, True])),
-        patch.object(AsyncSandbox, "get_info", hang),
+        patch.object(AsyncSandbox, "get_info", never),
         patch.object(lifecycle, "SANDBOX_CONNECT_TIMEOUT_SECONDS", 0.05),
         patch.object(lifecycle, "_ensure_mounted", AsyncMock()),
         patch.object(lifecycle, "_verify_canary_or_die", AsyncMock(return_value=True)),

@@ -23,6 +23,7 @@ from app.config.sentry import init_sentry
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.core.lazy_loader import providers
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
@@ -38,6 +39,15 @@ from tests.helpers import (
 )
 from tests.unit.services.conversation.runtime_doubles import Runtime
 from tests.workflow_run_ledger import RunLedger, stubbed_run_ledger
+
+
+@pytest.fixture(autouse=True)
+def account_owner() -> Iterator[AsyncMock]:
+    """Stand in for the read every entry point asks "is this account being deleted?" with; by default none is."""
+    with patch(
+        "app.services.account_deletion.lock.user_repository.get", AsyncMock(return_value=None)
+    ) as owner:
+        yield owner
 
 
 @pytest.fixture
@@ -114,6 +124,7 @@ def conversation_runtime(monkeypatch: pytest.MonkeyPatch) -> Runtime:
     """Install an in-memory conversation runtime for code that reads the log, restored after the test."""
     runtime = Runtime()
     monkeypatch.setattr(conversation_runtime_module._Installed, "ports", runtime.ports)
+    monkeypatch.setattr(conversation_log_repository, "read_log", runtime.read_log)
     return runtime
 
 

@@ -32,7 +32,7 @@ export function displayNameFor(user: {
 export function toProfile(
   user: Pick<
     AuthenticatedUserResponse,
-    "user_id" | "email" | "name" | "picture"
+    "user_id" | "email" | "name" | "picture" | "deletion"
   >,
 ): UserProfile {
   const email = user.email ?? "";
@@ -41,17 +41,20 @@ export function toProfile(
     email,
     name: displayNameFor({ name: user.name, email }),
     picture: user.picture ?? null,
+    eraseAfter: user.deletion?.erase_after ?? null,
   };
 }
 
 export async function fetchMe(
   origin: string,
   credentials: Credentials,
+  timeoutMs?: number,
 ): Promise<UserProfile> {
   const data = await apiRequest<AuthenticatedUserResponse>("/user/me", {
     origin,
     credentials,
     skipAuthFailure: true,
+    timeoutMs,
   });
   return toProfile(data);
 }

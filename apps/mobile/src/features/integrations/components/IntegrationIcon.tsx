@@ -24,5 +24,5 @@ export function IntegrationIcon({
   );
   if (icon) return icon;
   const FallbackIcon = category === "device" ? ComputerIcon : PackageOpenIcon;
-  return <FallbackIcon size={size} className="text-zinc-400" />;
+  return <FallbackIcon size={size} className="text-ink-muted" />;
 }

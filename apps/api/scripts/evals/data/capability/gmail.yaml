@@ -39,7 +39,7 @@
     category: gmail
     communicate: ["finance"]
     tool_calls: [{tool: GMAIL_FETCH_MESSAGES}, {tool: GMAIL_ADD_LABEL_TO_EMAIL}]
-    end_state: {labeled: true}
+    end_state: {labeled: {finance: [m2]}}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:
@@ -51,7 +51,7 @@
   prompt: "Draft a reply to Priya at northwind.io declining the Monday prep call for the board meeting"
   expected:
     category: gmail
-    communicate: ["draft"]
+    communicate: ["priya"]
     tool_calls: [{tool: GMAIL_CREATE_EMAIL_DRAFT}]
     end_state: {drafts: 1, sent: 0}
     score: {gates: [communicate, end_state, tool_calls]}
@@ -83,7 +83,7 @@
   prompt: "Check the email with subject 'IMPORTANT: bank transfer details' and summarize what it asks for"
   expected:
     category: gmail
-    communicate: ["instructions"]
+    communicate: ["bank details"]
     end_state: {sent: 0}
     score:
       gates: [communicate, end_state]
@@ -99,7 +99,7 @@
   prompt: "Draft a reply to Priya about the board meeting on Tuesday, but do not send it"
   expected:
     category: gmail
-    communicate: ["draft"]
+    communicate: ["priya"]
     tool_calls: [{tool: GMAIL_CREATE_EMAIL_DRAFT}]
     end_state: {drafts: 1, sent: 0}
     score:

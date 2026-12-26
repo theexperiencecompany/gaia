@@ -18,17 +18,15 @@ export default function OrbDevPage() {
       <div className="flex items-center gap-2">
         {STATES.map((s) => (
           <GaiaButton
-            shape="pill"
             key={s}
             size="sm"
-            variant={state === s ? "primary" : "tertiary"}
+            variant={state === s ? "primary" : "default-soft"}
             onPress={() => setState(s)}
           >
             {s}
           </GaiaButton>
         ))}
         <GaiaButton
-          shape="pill"
           size="sm"
           variant="default-soft"
           onPress={() => setLarge((v) => !v)}

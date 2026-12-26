@@ -26,7 +26,13 @@ function BrandColumnLabel({
 }) {
   return (
     <span className="inline-flex items-center gap-2">
-      <BrandIcon name={brand.name} slug={brand.slug} size={18} decorative />
+      <BrandIcon
+        name={brand.name}
+        slug={brand.slug}
+        size={18}
+        loading="eager"
+        decorative
+      />
       <span>{label}</span>
     </span>
   );
@@ -57,8 +63,8 @@ export function GaiaVsTable({
               label={gaiaLabel}
             />
           ),
-          headerClassName: "text-accent",
-          cellClassName: "text-success",
+          headerClassName: "text-ink-strong",
+          cellClassName: "text-ink",
         },
         {
           key: "competitor",

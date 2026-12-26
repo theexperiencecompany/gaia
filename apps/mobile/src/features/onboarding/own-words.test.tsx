@@ -1,5 +1,4 @@
 import { FIELD_NAMES } from "@gaia/shared/onboarding/questions";
-import { usePaceStore } from "@gaia/shared/onboarding/state/paceStore";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,14 +40,14 @@ async function pass(ms: number) {
     await act(() => vi.advanceTimersByTimeAsync(100));
 }
 
-/** Until GAIA has asked the question and the answers are there. */
+/** Opens onboarding at a question. */
 async function ask(preview: OnboardingPreview) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Onboarding preview={preview} />
     </QueryClientProvider>,
   );
-  await pass(5_000);
+  await pass(100);
 }
 const isBoxShown = () =>
   screen.getByTestId("onboarding-own-words").closest("[aria-hidden=true]") ===
@@ -69,7 +68,6 @@ const QUESTIONS = [
 describe("an answer in their own words", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    usePaceStore.getState().reset();
   });
 
   it.each(QUESTIONS)(
@@ -141,7 +139,7 @@ describe("an answer in their own words", () => {
     await ask(Q1);
     await tap("option-other");
     await act(async () => {
-      fireEvent.click(screen.getByText(/what do you do for work/));
+      fireEvent.click(screen.getByText("What do you do?"));
     });
     await pass(1_000);
     expect(isBoxShown()).toBe(false);
@@ -156,9 +154,20 @@ describe("an answer in their own words", () => {
       target: { value: "I keep bees" },
     });
     await act(async () => {
-      fireEvent.click(screen.getByText(/what do you do for work/));
+      fireEvent.click(screen.getByText("What do you do?"));
     });
     await pass(1_000);
     expect(isBoxShown()).toBe(true);
+  });
+
+  it("becomes their answer when they send it, and the next question comes", async () => {
+    await ask(Q1);
+    await tap("option-other");
+    fireEvent.change(screen.getByTestId("onboarding-own-words"), {
+      target: { value: "I keep bees" },
+    });
+    await tap("onboarding-own-words-send");
+    expect(isBoxShown()).toBe(false);
+    expect(screen.queryByTestId("option-inbox")).not.toBeNull();
   });
 });

@@ -5,7 +5,7 @@
   "tagline": "Enterprise work management and project collaboration platform",
   "description": "Wrike is a powerful enterprise project management platform with advanced workflow customization, resource management, and reporting. GAIA complements structured project management with proactive AI that manages email, automates workflows, and surfaces what matters most.",
   "metaTitle": "Wrike vs GAIA: Proactive AI That Acts",
-  "metaDescription": "Wrike vs GAIA: Wrike tracks work you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available and self-hostable.",
+  "metaDescription": "Wrike vs GAIA: Wrike runs enterprise projects with AI agents; GAIA is a personal assistant that triages email, tasks and workflows.",
   "keywords": [
     "wrike alternative",
     "gaia vs wrike",
@@ -17,7 +17,7 @@
     "source-available wrike alternative",
     "wrike replacement {{CURRENT_YEAR}}"
   ],
-  "intro": "Wrike is a serious enterprise work management platform trusted by marketing teams, creative agencies, and operations groups at large organizations. Its strength lies in structured project visibility: Gantt charts, custom workflows, resource management, time tracking, and executive-level dashboards that let managers see the health of dozens of projects at a glance. For teams that need rigorous process discipline and compliance-ready audit trails, Wrike delivers.\n\nThe gap emerges in day-to-day knowledge work. Wrike is excellent at tracking projects but it does not read your inbox to surface action items, automatically prepare briefings before your meetings, monitor Slack conversations for blocking issues, or run autonomous workflows that move work forward without a manager's intervention. Users must actively update Wrike for it to reflect reality, which creates overhead that compounds as teams grow.\n\nGAIA takes the complementary angle. Rather than replacing structured project management, it adds a proactive intelligence layer on top of your existing tools. GAIA reads your email, syncs with your calendar, monitors your GitHub and Linear activity, and takes autonomous action — creating tasks, routing notifications, and automating handoffs — so that your project data stays current with less manual work. It is source-available, for-profit organizations can self-host it under an enterprise license (contact the GAIA team), and GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person.",
+  "intro": "Wrike is a serious enterprise work management platform trusted by marketing teams, creative agencies, and operations groups at large organizations. Its strength lies in structured project visibility: Gantt charts, custom workflows, resource management, time tracking, and executive-level dashboards that let managers see the health of dozens of projects at a glance. For teams that need rigorous process discipline and compliance-ready audit trails, Wrike delivers.\n\nThe gap emerges in day-to-day knowledge work. Wrike is excellent at tracking projects and it now has AI agents, Copilot and Workmates that act on work inside it. They are built around team projects, not your own inbox and calendar, so triaging your email and preparing your meetings is still on you.\n\nGAIA takes the complementary angle. Rather than replacing structured project management, it adds a proactive intelligence layer on top of your existing tools. GAIA reads your email, syncs with your calendar, monitors your GitHub and Linear activity, and acts on it, creating tasks, routing notifications, and automating handoffs, so that your project data stays current with less manual work. It is source-available, for-profit organizations can self-host it under an enterprise license (contact the GAIA team), and GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person.",
   "rows": [
     {
       "feature": "Core approach",
@@ -32,7 +32,7 @@
     {
       "feature": "Email integration",
       "gaia": "Reads inbox, creates tasks, drafts replies, and triages automatically",
-      "competitor": "Email-to-task forwarding; no AI email management"
+      "competitor": "Email-to-task by emailing Wrike, plus a Gmail add-on; no AI inbox triage listed on its site"
     },
     {
       "feature": "Resource management",
@@ -42,7 +42,7 @@
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step AI-driven workflows across your tools with triggers and conditions",
-      "competitor": "Custom workflow automation with approval chains and request forms"
+      "competitor": "Custom workflows with approvals and request forms, plus AI agents that triage and route work"
     },
     {
       "feature": "Reporting",
@@ -52,36 +52,36 @@
     {
       "feature": "Integrations",
       "gaia": "Deep integrations including Gmail, Slack, GitHub, Notion, Jira, and more via MCP",
-      "competitor": "400+ integrations with enterprise SSO, SAML, and compliance tools"
+      "competitor": "App integrations, an MCP server, and a two-way sync add-on covering 21 systems such as Jira and GitHub"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Monitors tools and initiates actions: surfaces blockers, creates tasks, sends alerts",
-      "competitor": "Automated notifications and status updates; no autonomous action"
+      "competitor": "AI agents that act on triggers, flag risks and route work, plus notifications and status updates"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable for complete data control",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable on your own server",
       "competitor": "Proprietary closed-source enterprise platform"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Wrike has a free plan; paid per-user plans above it, including enterprise tiers"
     }
   ],
   "gaiaAdvantages": [
     "Proactively creates tasks from emails and tool activity: no manual updates required",
     "AI monitors your workflow and surfaces blockers before they escalate",
-    "Deep integrations with autonomous cross-tool orchestration",
+    "Deep integrations with proactive cross-tool orchestration",
     "Source-available and self-hostable for privacy and cost control",
     "Unified inbox, calendar, and task management without enterprise complexity",
-    "Flat ${{PRO_MONTHLY_PRICE}}/month pricing with no per-seat cost"
+    "One ${{PRO_MONTHLY_PRICE}}/month plan per person, or free self-hosting for personal use"
   ],
   "competitorAdvantages": [
     "Enterprise-grade project visibility with Gantt charts and resource planning",
     "Advanced approval workflows and compliance-ready audit trails",
-    "400+ integrations with deep enterprise tool support"
+    "A broad app catalog, a two-way sync add-on for 21 systems, and an MCP server for AI tools"
   ],
   "verdict": "Choose Wrike if your team needs enterprise-scale project management with resource planning, executive dashboards, and compliance workflows. Choose GAIA if you want a proactive AI assistant that reduces the manual overhead of keeping those projects current — managing email, automating task creation, and orchestrating work across tools.",
   "faqs": [
@@ -91,15 +91,15 @@
     },
     {
       "question": "Does GAIA integrate with Wrike?",
-      "answer": "GAIA connects to Jira, Linear, GitHub, Slack, Gmail, and many other tools in the project management ecosystem. While a direct Wrike connector is not currently listed, GAIA can complement Wrike by managing the email and communication workflows that feed into your Wrike projects."
+      "answer": "GAIA connects to Jira, Linear, GitHub, Slack, Gmail and more. Wrike is not a built-in connection, but it has its own MCP server, which GAIA can connect to, so you can work with Wrike tasks from GAIA."
     },
     {
       "question": "Is GAIA cheaper than Wrike?",
-      "answer": "Yes. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for non-commercial use (plus your own model API costs). Wrike's paid plans charge per seat with enterprise features costing significantly more. For smaller teams or individuals, GAIA offers more proactive AI capability at a lower cost."
+      "answer": "Not necessarily. Wrike has a free plan and per-user paid plans. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, and self-hosting is free for non-commercial use (plus your own model API costs). The better fit depends on whether you need team projects or a personal assistant."
     },
     {
       "question": "Is GAIA source-available unlike Wrike?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure, free for non-commercial use (plus your own model API costs). Wrike is a proprietary enterprise SaaS platform with no self-hosting option."
+      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure, free for non-commercial use (plus your own model API costs). Wrike is a proprietary enterprise SaaS platform with no self-hosting option listed on its site."
     },
     {
       "question": "What types of teams benefit most from switching to GAIA?",

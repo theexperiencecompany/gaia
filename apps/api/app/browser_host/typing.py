@@ -13,12 +13,14 @@ from urllib.parse import urlsplit
 from app.browser_host.cdp_mux import cdp_call
 from app.browser_host.focused_page import focused_page
 from app.browser_host.host import BrowserHost, HostSession
-from app.browser_host.page_inspector import PageInspector
+from app.browser_host.page_inspector import FOCUSED_ELEMENT_SCRIPT, PageInspector
+from app.browser_host.sandbox_wire import EVALUATE_METHOD
 from app.browser_host.user_only import typed_by_gaia_only
 from app.utils.sites import on_site
 
 _TYPING_TIMEOUT_SECONDS = 10.0
 _SECURE_SCHEME = "https"
+_SELECT_FOCUSED_SCRIPT = f"{FOCUSED_ELEMENT_SCRIPT}.select()"
 NOT_A_SECRET_FIELD = "the focused field is not a password or code field"  # nosec B105 -- an error message, not a credential
 
 
@@ -48,6 +50,14 @@ async def type_into_focus(host: BrowserHost, session: HostSession, text: str, si
                 raise not_on_site
             if typed_by_gaia_only(located.element) is None:
                 raise FieldNotForSecretError(NOT_A_SECRET_FIELD)
+            # Replace what an earlier try left there: typed after it, a right password is refused.
+            await cdp_call(
+                session.mux,
+                EVALUATE_METHOD,
+                {"expression": _SELECT_FOCUSED_SCRIPT},
+                session_id=located.cdp_session,
+                timeout=_TYPING_TIMEOUT_SECONDS,
+            )
             await cdp_call(
                 session.mux,
                 "Input.insertText",

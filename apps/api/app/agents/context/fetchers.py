@@ -14,6 +14,7 @@ a body of its own next to the table.
 
 import asyncio
 from datetime import UTC, datetime
+from enum import StrEnum
 import functools
 import re
 from typing import cast
@@ -25,17 +26,26 @@ from app.agents.context.text import (
     BUILTIN_OVERLAP_LINE,
     CORE_MEMORY_HEADER,
     GAIA_KNOWLEDGE_HEADER,
+    MASCOT_LOOK_NOTE,
+    MASCOT_NAME_LINE,
+    MASCOT_SHELL_LINE,
+    MASCOT_WORN_LINE,
     MEMORY_IS_PAST_NOTE,
     MEMORY_RECALL_HEADER,
     MULTI_ACCOUNT_INSTRUCTION,
     SAID_BEFORE_HEADER,
 )
 from app.agents.context.tiers import AgentTier
-from app.agents.prompts.new_user_prompts import NewUserFacts, build_new_user_guidance
+from app.agents.prompts.new_user_prompts import (
+    NewUserFacts,
+    build_new_user_guidance,
+    build_signup_background,
+)
 from app.agents.workspace.paths import session_dir
 from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import OPEN_ITEMS_SHOWN
 from app.constants.log_tags import LogTag
+from app.constants.mascot import MASCOT_DEFAULT_NAME, MascotSkin
 from app.constants.memory import MEMORY_RECALL_BLOCK_LIMIT, SAID_BEFORE_MAX_CHARS
 from app.constants.tool_labels import humanize_tool_name
 from app.db.repositories.conversations import conversation_repository
@@ -71,6 +81,7 @@ from app.services.onboarding.first_question import seeded_chips
 from app.services.storage._vfs_common import folder_name
 from app.services.tools.tools_service import get_integration_tool_list
 from app.services.tracked_todo_service import tracked_todo_service
+from app.services.user_mascot import get_mascot
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.request_coalescing import coalesce_request
 from app.utils.user_preferences_utils import OnboardingPreferencesRecord
@@ -360,7 +371,7 @@ def _mail_facts(onboarding: OnboardingSubdocument | None) -> tuple[str | None, s
 
 
 async def build_new_user_guidance_block(ctx: SectionContext) -> str:
-    """Per-need first-conversation playbooks, while the user is still new.
+    """Per-need guidance while the user is still new, then one line of what they came for.
 
     The needs check runs BEFORE the conversation count, so users who predate
     the persona questions never pay for the lookup at all.
@@ -387,7 +398,7 @@ async def build_new_user_guidance_block(ctx: SectionContext) -> str:
         )
         return ""
     if conversations > NEW_USER_CONVERSATION_LIMIT:
-        return ""
+        return build_signup_background(needs, other_need)
     profession = preferences.get("profession")
     inbox_summary, mail_portrait = _mail_facts(ctx.onboarding)
     return build_new_user_guidance(
@@ -426,6 +437,7 @@ async def build_workspace_session_banner(ctx: SectionContext) -> str:
 
 
 def format_active_todo_banner(todo: TodoDocument) -> str:
+    """Return the banner that binds a run to todo and names the files it writes to."""
     folder = f"/workspace/gaia-tasks/{folder_name(todo.id, todo.title)}"
     files = f"{folder}/canvas.md, {folder}/activity.md"
     if todo.observations_content:
@@ -523,10 +535,10 @@ async def build_connected_integrations_manifest(
 
 
 async def _manifest_row(item: ConnectedIntegration, accounts: dict[str, str]) -> str:
-    """One manifest line: the integration, its accounts on record, and its tool summary."""
+    """One manifest line: the integration, its accounts on record, and what it can do."""
     iid, name = item["id"], item["name"]
     row = f"- {name} ({iid})" if name and name != iid else f"- {iid}"
-    return f"{row}{accounts.get(iid, '')}{await _tool_summary(iid)}"
+    return f"{row}{accounts.get(iid, '')}{await _what_it_does(iid)}"
 
 
 async def _account_rows(user_id: str) -> dict[str, str]:
@@ -549,19 +561,24 @@ async def _account_rows(user_id: str) -> dict[str, str]:
     }
 
 
-#: How many tool names a manifest row shows. Enough for the model to see what an
-#: integration is for ("create issue, list pull requests, ..."), few enough that
+#: How many tool names the row of an app we wrote no description of shows. Enough for the
+#: model to see what it is for ("create issue, list pull requests, ..."), few enough that
 #: ten connected integrations stay a screen, not a catalogue.
 MANIFEST_TOOL_SAMPLE_SIZE = 5
 
 
-async def _tool_summary(integration_id: str) -> str:
-    """Return ": N tools, e.g. a, b, c" for a connected integration, or "" when it has none.
+async def _what_it_does(integration_id: str) -> str:
+    """Return ": " and what a connected integration can do: what we wrote about it, else a tool sample.
 
-    Read from the registry (the same catalogue retrieve_tools searches). A
-    listing failure keeps the bare row: the connection is real even when
-    its tool list isn't readable right now.
+    Never how many tools: the registry grows when a run activates the integration, and a changed
+    count moved every later request of the conversation off its cached prefix. A listing failure
+    keeps the bare row, since the connection is real.
     """
+    integration = get_integration_by_id(integration_id)
+    # A toolkit an admin or a user added carries its provider's own text, which may be empty.
+    is_ours = integration is not None and integration.origin == "code"
+    if is_ours and integration.subagent_config is not None:
+        return f": {integration.subagent_config.capabilities}"
     try:
         tools = await get_integration_tool_list(integration_id)
     except Exception as e:
@@ -578,7 +595,7 @@ async def _tool_summary(integration_id: str) -> str:
         humanize_tool_name(tool.name, integration_id).lower()
         for tool in tools[:MANIFEST_TOOL_SAMPLE_SIZE]
     )
-    return f": {len(tools)} tools, e.g. {sample}"
+    return f": e.g. {sample}"
 
 
 async def build_connected_devices_manifest(user_id: str, header: str) -> str:
@@ -610,6 +627,45 @@ async def build_connected_devices_manifest(user_id: str, header: str) -> str:
         # fails the ownership check.
         lines.append(f"- {entry.name} ({entry.platform}, id: {entry.id}){exposing}")
     return "\n".join(lines)
+
+
+async def build_mascot_look_block(ctx: SectionContext) -> str:
+    """Return the name and look the user gave their GAIA, or "" when they have not met it."""
+    if not ctx.user_id:
+        return ""
+    try:
+        mascot = await get_mascot(ctx.user_id)
+    except Exception as e:
+        log.warning(
+            "Error building mascot look",
+            error=str(e),
+            error_type=type(e).__name__,
+            user_id=ctx.user_id,
+        )
+        return ""
+    if mascot is None:
+        return ""
+    worn = (
+        mascot.headwear,
+        mascot.eyewear,
+        mascot.earwear,
+        mascot.neckwear,
+        mascot.companion,
+        mascot.gag,
+    )
+    lines: list[str] = []
+    if mascot.name != MASCOT_DEFAULT_NAME:
+        lines.append(MASCOT_NAME_LINE.format(name=mascot.name))
+    if mascot.skin is not MascotSkin.GAIA:
+        lines.append(MASCOT_SHELL_LINE.format(skin=_look_words(mascot.skin)))
+    if mascot.accessory_count:
+        items = ", ".join(_look_words(item) for item in worn if item is not None)
+        lines.append(MASCOT_WORN_LINE.format(worn=items))
+    return " ".join([*lines, MASCOT_LOOK_NOTE]) if lines else ""
+
+
+def _look_words(item: StrEnum) -> str:
+    return item.value.replace("-", " ")
 
 
 async def build_provider_metadata_block(integration_id: str, user_id: str) -> str:

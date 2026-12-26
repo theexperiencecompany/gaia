@@ -23,7 +23,7 @@ export default function SkillsRoute() {
         <SettingsGroup>
           <View className="items-center gap-1 px-6 py-8">
             <Text className="font-medium">No skills yet</Text>
-            <Text className="text-center text-sm text-zinc-400">
+            <Text className="text-center text-sm text-ink-muted">
               Skills you add on the web show up here, ready to switch on or off.
             </Text>
           </View>

@@ -16,6 +16,7 @@ and are matched whole.
 
 from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
+from app.constants.nurture import WHY_LEFT_PATH
 
 # The health router also answers on these two; as prefixes they would free every path,
 # so they are compared for equality. The OAuth endpoints run before any session exists,
@@ -42,10 +43,12 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     "/api/v1/user/timezone",  # the wall and receipts render in the user's zone
     "/api/v1/user/holo-card",  # public card lookup by id, plus the owner's colour
     #                             pick: a profile chore like name and timezone
+    "/api/v1/user/mascot",  # the phone has people dress their GAIA before the plans
     "/api/v1/user/first-steps",  # activation checklist state, refetched on every route
     #                               change — a 402 during the cache window would show a
     #                               just-paid user the paywall
     "/api/v1/user/logout",  # a lapsed user must be able to leave
+    "/api/v1/user/deletion",  # and to delete their account, or take that back
     "/api/v1/oauth",  # login redirects + provider callbacks (no session yet)
     "/api/v1/mobile-auth",  # linking a phone is signing in, and the plans are sold there;
     #                         a lapsed user must also be able to unlink one they lost
@@ -69,6 +72,7 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     "/api/v1/webhook",  # Composio provider webhook, signature-authenticated
     "/api/v1/platform-auth",  # Discord/Slack OAuth callbacks, no session
     "/api/v1/notifications/unsubscribe",  # HMAC-signed one-click unsubscribe
+    f"{WHY_LEFT_PATH}/",  # "What stopped you?" answers: by definition from someone who did not pay
     "/api/v1/notifications/unregister-device",  # logout must always drop the push
     #                                              token, or a lapsed user keeps
     #                                              getting pushed after signing out

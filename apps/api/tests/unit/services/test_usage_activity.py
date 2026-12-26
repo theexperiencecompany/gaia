@@ -5,7 +5,7 @@ tests/contracts/postgres/test_llm_calls_usage.py; everything inside usage_activi
 """
 
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 import time
 from unittest.mock import AsyncMock, patch
 
@@ -15,10 +15,18 @@ import time_machine
 from app.db.redis import redis_cache
 from app.db.repositories.llm_calls import DailyUsage, llm_calls_repository
 from app.db.repositories.users import user_repository
+from app.models.user_models import AccountDeletionState, UserDocument
 from app.schemas.usage import BadgeTier
-from app.services.usage_activity import _record_tier, get_activity
+from app.services.usage_activity import (
+    _TIER_META,
+    _TIER_RANK_FRACTIONS,
+    _record_tier,
+    get_activity,
+    sync_activity_tiers,
+)
 from app.utils.timezone import Timezone
 from tests.helpers import last_await
+from tests.user_document_factories import user_document_sample_values
 
 USER = "user-activity-1"
 TODAY = date(2026, 3, 4)
@@ -254,3 +262,70 @@ async def test_a_tier_promotion_may_only_replace_a_weaker_stored_tier(
         assert await _record_tier(USER, tier) is None
 
     promote.assert_awaited_once_with(USER, tier, replaceable)
+
+
+@pytest.mark.parametrize(
+    ("can_email", "left_on", "emailed", "asked"),
+    [(True, True, 2, 2), (True, False, 0, 2), (False, True, 0, 0)],
+    ids=["tips on", "tips off", "no email here"],
+)
+async def test_a_badge_counts_as_emailed_only_when_its_email_went(
+    can_email: bool, left_on: bool, emailed: int, asked: int
+) -> None:
+    module = "app.services.usage_activity"
+    promoted = UserDocument(id="507f1f77bcf86cd799439011", email="a@example.com", name="Alice")
+    with (
+        patch(
+            f"{module}._percentile_thresholds",
+            new=AsyncMock(return_value=dict.fromkeys(_TIER_RANK_FRACTIONS, 1.0)),
+        ),
+        patch.object(
+            llm_calls_repository,
+            "user_window_totals",
+            new=AsyncMock(return_value=[(USER, 5), ("user-2", 5)]),
+        ),
+        patch.object(
+            user_repository,
+            "record_activity_tier_promotion",
+            new=AsyncMock(return_value=promoted),
+        ),
+        patch(f"{module}.can_email_users", new=AsyncMock(return_value=can_email)),
+        patch(f"{module}.send_badge_earned_email", new=AsyncMock(return_value=left_on)) as send,
+    ):
+        stats = await sync_activity_tiers()
+
+    assert stats == {"scanned": 2, "promoted": 2, "emailed": emailed}
+    assert send.await_count == asked
+
+
+@pytest.mark.parametrize(
+    ("send_emails", "is_leaving", "emailed"),
+    [(True, False, 1), (False, False, 0), (True, True, 0)],
+)
+async def test_a_new_badge_is_emailed_unless_seeding_or_the_account_is_being_deleted(
+    rollups: AsyncMock, send_emails: bool, is_leaving: bool, emailed: int
+) -> None:
+    deletion = AccountDeletionState(erase_after=datetime(2026, 3, 18, tzinfo=UTC))
+    promoted = UserDocument.model_validate(user_document_sample_values()).model_copy(
+        update={"deletion": deletion if is_leaving else None}
+    )
+    everyone_qualifies = {meta.threshold_key: 1.0 for meta in _TIER_META.values()}
+    with (
+        patch.object(
+            llm_calls_repository, "rank_thresholds", AsyncMock(return_value=everyone_qualifies)
+        ),
+        patch.object(
+            llm_calls_repository, "user_window_totals", AsyncMock(return_value=[(USER, 5)])
+        ),
+        patch.object(
+            user_repository, "record_activity_tier_promotion", AsyncMock(return_value=promoted)
+        ),
+        patch("app.services.usage_activity.can_email_users", AsyncMock(return_value=True)),
+        patch(
+            "app.services.usage_activity.send_badge_earned_email", AsyncMock(return_value=True)
+        ) as send,
+    ):
+        stats = await sync_activity_tiers(send_emails=send_emails)
+
+    assert stats == {"scanned": 1, "promoted": 1, "emailed": emailed}
+    assert send.await_count == emailed

@@ -43,7 +43,6 @@ from langgraph.graph import END, START
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import StreamMode
 import pytest
-from redis.asyncio import Redis
 from typing_extensions import TypedDict
 
 from app.agents.core.graph_builder.build_graph import (
@@ -69,6 +68,7 @@ from app.services.composio.custom_tools.registry import CustomToolsRegistry
 from app.services.composio.langchain_composio_service import ComposioClient
 from app.utils.concurrency import capture_running_loop
 from app.utils.errors import AppError
+from tests._harness.worker_redis import worker_redis
 from tests.helpers import BindableToolsFakeModel, state_graph
 from tests.integration_account_factories import EXPIRED_AT
 
@@ -157,7 +157,7 @@ def server_loop(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     try:
         run(capture())
         if os.environ.get("USE_REAL_SERVICES") == "1":
-            client = Redis.from_url(redis_cache.redis_url, decode_responses=True)
+            client = worker_redis()
             monkeypatch.setattr(redis_cache, "redis", client)
         yield
     finally:
@@ -563,6 +563,7 @@ class TestGmailFetchThroughTheExecutor:
             return {"tools_to_bind": [], "response": []}
 
         build = "app.agents.core.graph_builder.build_graph"
+        served = AsyncMock(return_value=_composio_tool("GMAIL_FETCH_MESSAGES"))
         with (
             stub_auth(tools["GMAIL_FETCH_MESSAGES"]),
             patch(PROXY_SEAM, return_value=fake_composio(large_inbox_proxy)),
@@ -574,10 +575,8 @@ class TestGmailFetchThroughTheExecutor:
             patch(f"{build}.get_retrieve_tools_function", return_value=no_retrieval),
             patch(f"{build}.get_checkpointer_manager", AsyncMock(return_value=None)),
             # The gate reads the live tool behind the slug, which Composio's catalog would serve.
-            patch(
-                "app.services.hil.policy.resolve_tool",
-                AsyncMock(return_value=_composio_tool("GMAIL_FETCH_MESSAGES")),
-            ),
+            patch("app.services.hil.policy.resolve_tool", served),
+            patch("app.services.hil.stamps.resolve_tool", served),
             # The classifier needs Postgres and an LLM; reading the inbox is not destructive.
             patch("app.services.hil.policy.is_tool_destructive", AsyncMock(return_value=False)),
         ):
@@ -757,23 +756,31 @@ class TestCalendarDaySummary:
         assert result["date"] == "2026-08-10"
         assert result["timezone"] == HOME_TZ
         assert result["busy_hours"] == 1.2  # 30 + 45 minutes
+        standup = {
+            "summary": "Standup",
+            "start_time": "2026-08-10T09:00:00+05:30",
+            "end_time": "2026-08-10T09:30:00+05:30",
+            "calendar_name": "Work",
+        }
+        review = {
+            "summary": "Review",
+            "start_time": "2026-08-10T23:00:00+05:30",
+            "end_time": "2026-08-10T23:45:00+05:30",
+            "calendar_name": "Work",
+        }
+        # The agent gets the ids to act on an event with, the card only its colour.
         assert result["events"] == [
-            {
-                "summary": "Standup",
-                "start_time": "2026-08-10T09:00:00+05:30",
-                "end_time": "2026-08-10T09:30:00+05:30",
-                "calendar_name": "Work",
-                "background_color": "#0b8043",
-            },
-            {
-                "summary": "Review",
-                "start_time": "2026-08-10T23:00:00+05:30",
-                "end_time": "2026-08-10T23:45:00+05:30",
-                "calendar_name": "Work",
-                "background_color": "#0b8043",
-            },
+            {**standup, "id": "standup", "calendar_id": "primary"},
+            {**review, "id": "review", "calendar_id": "primary"},
         ]
-        assert streamed == [{"calendar_fetch_data": result["events"]}]
+        assert streamed == [
+            {
+                "calendar_fetch_data": [
+                    {**standup, "background_color": "#0b8043"},
+                    {**review, "background_color": "#0b8043"},
+                ]
+            }
+        ]
 
     def test_the_next_event_is_one_that_has_not_happened_yet(self, tools):
         tool = tools["GOOGLECALENDAR_CUSTOM_GET_DAY_SUMMARY"]

@@ -5,14 +5,14 @@
   "category": "notes",
   "tagline": "Elegant Markdown note-taking app for Mac and iOS",
   "painPoints": [
-    "Apple-only: no Android, Windows, or Linux support",
+    "No native Windows, Linux, or Android app; Bear Web needs Pro and an Apple device",
     "Sync between devices requires the paid Bear Pro plan",
-    "No proactive AI features; note-taking is entirely manual",
-    "No email, calendar, or task integration",
-    "Beautiful but passive — Bear never helps you do anything automatically"
+    "AI comes from outside tools over MCP; acting on its own is not listed",
+    "Email and calendar integrations are not listed on its site",
+    "A writing app first: automation comes from scripts and AI tools you set up yourself"
   ],
   "metaTitle": "Bear App Alternative for Windows and Linux: Notes With AI",
-  "metaDescription": "Bear is Apple-only and charges for sync. GAIA works in any browser and on Windows and Linux, and captures knowledge from your email. See how to move your notes.",
+  "metaDescription": "Bear's apps are Apple-only; Windows and Linux use Bear Web on Pro. GAIA works in any browser and desktop, and learns from your email. See how to switch.",
   "keywords": [
     "bear app alternative",
     "best bear notes alternative",
@@ -25,26 +25,26 @@
     "self-hosted bear alternative",
     "bear alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Bear is celebrated as one of the most elegant note-taking apps on Apple platforms, with its clean Markdown editor, nested tags, and beautiful themes. But it is entirely passive — you write in Bear, and Bear stores what you write. It cannot read your email to capture correspondence context, does not know about your calendar, and has no AI that surfaces relevant notes when you need them. Users who leave Apple's ecosystem or who want their notes tool to be more active in their workflow consistently look for alternatives.",
+  "whyPeopleLook": "Bear is celebrated as one of the most elegant note-taking apps on Apple platforms, with its clean Markdown editor, nested tags, and beautiful themes. It now has Bear Web on Pro and lets AI tools reach notes through MCP, but it is still a writing app: email and calendar connections are not listed. Users who leave Apple's ecosystem, or who want their notes tool to take a more active part in their workflow, look for alternatives.",
   "gaiaFitScore": 3,
   "gaiaReplaces": [
-    "Cross-platform note access on Android, Windows, and Linux",
+    "Access on Windows, Linux, and Android browsers and chat apps",
     "Automatic knowledge capture from email and calendar events",
     "Proactive retrieval of relevant past notes based on current context",
     "Meeting context memory without writing notes manually"
   ],
   "gaiaAdvantages": [
-    "Works on every platform including Android, Windows, Linux, and web",
+    "Works on web, Windows, macOS, Linux, and chat apps",
     "Knowledge is captured automatically from your digital activity",
-    "No sync add-on: every platform included in one plan",
+    "No sync add-on: web, desktop, and chat apps in one plan",
     "Source-available and self-hostable unlike Bear's closed app",
     "Proactive assistant that connects notes to email, tasks, and calendar"
   ],
   "migrationSteps": [
     "Export Bear notes as Markdown via File > Export Notes",
-    "Import Markdown files into GAIA's memory system for semantic search",
+    "Give the Markdown files to GAIA and ask it to remember what matters",
     "Connect Gmail and Google Calendar for automatic knowledge enrichment",
-    "Access notes and knowledge from any device via GAIA's cross-platform apps"
+    "Access notes and knowledge from the web, desktop apps, or chat apps"
   ],
   "faqs": [
     {
@@ -53,7 +53,7 @@
     },
     {
       "question": "Can GAIA work on Android and Windows unlike Bear?",
-      "answer": "Yes. GAIA has apps for Android, iOS, web, desktop (Windows and macOS), and bot interfaces. Bear is limited to Mac, iPhone, and iPad."
+      "answer": "GAIA works on Android through a phone browser or chat apps like Telegram and WhatsApp, and has desktop apps for Windows, macOS, and Linux. There is no GAIA phone app yet. Bear has apps for Apple devices, plus Bear Web on Pro for Windows and Linux browsers."
     },
     {
       "question": "How does GAIA's pricing compare to Bear's sync subscription?",
@@ -61,7 +61,7 @@
     },
     {
       "question": "Can GAIA ingest my existing Bear notes?",
-      "answer": "Yes. Export your Bear notes as Markdown and import them into GAIA's memory system. GAIA will index the content for semantic retrieval and surface relevant notes proactively."
+      "answer": "Yes. Export your Bear notes as Markdown, give the files to GAIA, and ask it to remember what matters. It can use that in later conversations. Keep Bear if you want to browse every note as before."
     }
   ],
   "comparisonRows": [
@@ -72,18 +72,18 @@
     },
     {
       "feature": "Platform availability",
-      "gaia": "Runs on every platform including Android, Windows, Linux, and web, with no Apple-only lock-in",
-      "competitor": "Apple devices only: macOS, iOS, and iPadOS: no web, Windows, or Android version"
+      "gaia": "Web, phone browsers, desktop apps for Windows, macOS, and Linux, plus chat apps; no Apple device needed",
+      "competitor": "Native apps for Mac, iPad, iPhone, and Apple Watch; Bear Web (Pro) works on Windows and Linux; no Windows or Android app"
     },
     {
       "feature": "AI capabilities",
       "gaia": "AI built in that summarizes, retrieves, and acts on your knowledge across tools, not a manual editor",
-      "competitor": "No built-in AI features; relies on the system writing tools or third-party integrations"
+      "competitor": "No built-in chat AI listed; the Mac app has an MCP server, Claude Connector, and CLI so AI tools can read and edit notes"
     },
     {
       "feature": "Email integration",
       "gaia": "Pulls context from Gmail automatically: threads become searchable knowledge and spawn tasks without manual capture",
-      "competitor": "No email integration; notes must be created manually"
+      "competitor": "No email integration listed; notes come from you, the web clipper, or AI tools you connect"
     },
     {
       "feature": "Task management",
@@ -93,17 +93,17 @@
     {
       "feature": "Calendar integration",
       "gaia": "Meeting context remembered without writing notes: events link to email, tasks, and people automatically",
-      "competitor": "No calendar integration"
+      "competitor": "Calendar integration is not listed on its site as of December 2026"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations connect notes to Gmail, Calendar, Slack, and task tools, not just sync and URL schemes",
-      "competitor": "Limited external integrations; syncs with iCloud, supports x-callback URLs, and Bear-specific API for automation"
+      "competitor": "iCloud sync (Bear Pro), x-callback URLs, a web clipper, and a CLI and MCP server on Mac for scripts and AI tools"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Surfaces relevant past notes based on current context instead of waiting to be searched",
-      "competitor": "Passive app: displays and organizes what you write; takes no autonomous actions"
+      "competitor": "A writing app: it organizes what you write; acting on its own is not listed on its site"
     },
     {
       "feature": "Organization",
@@ -112,18 +112,19 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available and self-hostable, unlike a closed app with notes locked to one ecosystem",
+      "gaia": "Source-available and self-hostable, unlike Bear, which is a closed app",
       "competitor": "Proprietary closed-source app; notes stored in iCloud or locally"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available."
+      "competitor": "Bear has a Free plan; Bear Pro adds sync, Bear Web and more."
     },
     {
       "feature": "Collaboration",
       "gaia": "Shares context across email, tasks, and calendar with your tools, not a personal-only notebook",
-      "competitor": "No real-time collaboration; notes are personal and not shareable for editing"
+      "competitor": "Real-time collaboration is not listed on its site as of December 2026"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

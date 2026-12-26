@@ -1,8 +1,8 @@
 "use client";
 
 import { type HilMode, toolAsks } from "@shared/chat";
+import type { IntegrationToolEntry } from "@shared/integrations";
 import { useCallback, useMemo, useState } from "react";
-import type { IntegrationToolEntry } from "@/features/integrations/hooks/useIntegrationTools";
 import { useHilPreferences } from "@/features/settings/hooks/useHilPreferences";
 import { toast } from "@/lib/toast";
 

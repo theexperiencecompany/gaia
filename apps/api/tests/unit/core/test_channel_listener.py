@@ -166,7 +166,7 @@ async def test_it_waits_five_seconds_before_subscribing_again() -> None:
 async def test_a_second_start_keeps_the_one_subscription_and_stop_ends_it(
     fake_redis: fakeredis.aioredis.FakeRedis,
 ) -> None:
-    ready = asyncio.Event()
+    ready, spoken = asyncio.Event(), asyncio.Event()
     heard: list[str] = []
 
     async def catch_up() -> None:
@@ -174,22 +174,25 @@ async def test_a_second_start_keeps_the_one_subscription_and_stop_ends_it(
 
     async def hear(message: str) -> None:
         heard.append(message)
+        spoken.set()
 
     listener = ChannelListener("test_subscription", CHANNEL, hear, catch_up=catch_up)
     listener.start()
     await _until(ready)
     listener.start()
-    await fake_redis.publish(CHANNEL, "once")
-    await asyncio.sleep(0.05)
+    assert await fake_redis.publish(CHANNEL, "once") == 1
+    await _until(spoken)
     await listener.stop()
     await fake_redis.publish(CHANNEL, "after the stop")
-    await asyncio.sleep(0.05)
-    assert heard == ["once"]
 
     ready.clear()
+    spoken.clear()
     listener.start()
     await _until(ready)
+    await fake_redis.publish(CHANNEL, "again")
+    await _until(spoken)
     await listener.stop()
+    assert heard == ["once", "again"]
 
 
 async def test_stop_without_start_does_nothing() -> None:

@@ -22,3 +22,15 @@ LICENSE file: "Dify is licensed under a modified version of the Apache License 2
 - Team: $1590 per workspace per year (jsonLd $159/month); 10,000 AI credits/month, 50 team members, 200 apps.
 - Enterprise: custom (self-host/VPC, SSO, commercial licence authorization).
 - Community (self-hosted): free; "for open-source enthusiasts, individual developers, and non-commercial projects"; single workspace.
+
+## Rechecked 2026-12-25
+Status: Live. Rival prices were quoted and GAIA cells named an integration count and missed Slack and Discord.
+
+- License is modified Apache 2.0. "Dify is licensed under a modified version of the Apache License 2.0" (https://raw.githubusercontent.com/langgenius/dify/main/LICENSE)
+- Multi-tenant use needs a commercial license. "you may not use the Dify source code to operate a multi-tenant environment." (https://raw.githubusercontent.com/langgenius/dify/main/LICENSE)
+- Community edition is called source-available. "Source-available. Self-host with Docker." (https://dify.ai)
+- Free Sandbox cloud plan. "500 app runs / month" (https://dify.ai/pricing)
+- Self-host needs 2 cores and 4 GiB. "You need at least 2 CPU cores and 4 GiB of RAM" (https://raw.githubusercontent.com/langgenius/dify/main/README.md)
+- Schedules, webhooks and human review. "Run workflows on a schedule or trigger them with a webhook." (https://raw.githubusercontent.com/langgenius/dify/main/README.md)
+- Agents connect MCP servers. "Give it skills and connect MCP servers or your own APIs." (https://raw.githubusercontent.com/langgenius/dify/main/README.md)
+- Agent memory is per conversation. "a new conversation starts fresh." (https://docs.dify.ai/en/self-host/use-dify/build/new-agent/overview)

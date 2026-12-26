@@ -519,9 +519,8 @@ async def recall_chats(
     all of it, and any other chat with the messages that come close. The replies are long and
     mostly beside the point: only the closest are shown.
     """
-    embedding = await _embed_query_interactive(query)
-    if embedding is None:
-        return []
+    # Not degraded to an empty result: that would tell the user they never said it.
+    embedding = await embed_query(query, interactive=True)
     model, words = active_model().name, sorted(set(tokenize(query)))
     best, messages, exchanges = await asyncio.gather(
         memory_chats.nearest_chats(

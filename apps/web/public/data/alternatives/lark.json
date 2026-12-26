@@ -6,8 +6,8 @@
   "tagline": "One suite for chat, docs, and video that still waits for you to run it",
   "painPoints": [
     "Value depends on full team adoption: if only part of the team uses Lark, the cross-product linking breaks down",
-    "Automations need manual rule setup and ongoing maintenance: nothing acts until you define triggers",
-    "No Gmail inbox management: external email stays outside Lark messenger",
+    "Built-in automations need rule setup; AI agents come in through Lark's CLI or MCP server",
+    "Email means Lark Mail; managing your personal Gmail inbox is not listed",
     "ByteDance ownership raises data residency questions for regulated teams",
     "Consolidation means migration: chat, docs, calendar, and video must all move to Lark to get the benefit"
   ],
@@ -34,9 +34,9 @@
   "gaiaAdvantages": [
     "Works across your existing tools with no suite migration required",
     "Acts proactively on email and calendar without manual trigger configuration",
-    "Source-available and self-hostable for full data control",
+    "Source-available and self-hostable on your own server, with the AI model you choose",
     "Natural language workflows across your integrations",
-    "Self-hosting is free for non-commercial use (plus your own model API costs) with no per-seat cost"
+    "Self-hosting is free for personal, noncommercial use (plus your own model API costs)"
   ],
   "migrationSteps": [
     "Keep Lark for team chat and video while you evaluate",
@@ -55,7 +55,7 @@
     },
     {
       "question": "Is GAIA a good Lark alternative for privacy sensitive teams?",
-      "answer": "GAIA is source-available and self-hostable, so data stays on your own infrastructure. Lark is owned by ByteDance, which raises data residency questions for some regulated teams. Regulated businesses can self-host GAIA under an enterprise license (contact the GAIA team) for full control over where data lives."
+      "answer": "GAIA is source-available and self-hostable, so it runs on your own server with the AI model you choose. Lark is owned by ByteDance, which raises data residency questions for some regulated teams. Regulated businesses can self-host GAIA under an enterprise license (contact the GAIA team)."
     },
     {
       "question": "How much does GAIA cost compared to Lark?",
@@ -71,12 +71,12 @@
     {
       "feature": "AI capabilities",
       "gaia": "Get briefings, drafts, tasks, and cross-tool execution without configuring a single rule",
-      "competitor": "Lark AI assists with writing, summarizing docs, and generating content within the platform; workflow automation requires explicit rule configuration"
+      "competitor": "Lark AI writes, summarizes and takes meeting notes; outside AI agents can act in Lark via CLI and MCP"
     },
     {
       "feature": "Email integration",
       "gaia": "Keep your Gmail: full management of your real inbox with tasks and notes created automatically",
-      "competitor": "No inbox management for external email; internal messaging handled through Lark's own messenger"
+      "competitor": "Lark Mail is built-in business email that AI agents can triage via Lark CLI; personal Gmail management is not listed"
     },
     {
       "feature": "Task management",
@@ -90,13 +90,13 @@
     },
     {
       "feature": "Proactive behavior",
-      "gaia": "Insights and actions arrive before you ask, from monitoring that never needs a trigger",
-      "competitor": "Reactive platform: automations run on triggers you configure; no ambient monitoring of external workflow context"
+      "gaia": "Insights and next steps arrive before you ask, without you building a rule for each case",
+      "competitor": "Automations run on triggers you configure; no built-in assistant that watches your outside tools is listed"
     },
     {
       "feature": "Integrations",
       "gaia": "Gmail, Slack, GitHub, Notion, Todoist, Linear, Jira, and more via MCP, bi-directional and deep",
-      "competitor": "250+ app integrations within the Lark ecosystem; strong within its own suite but external integrations require configuration"
+      "competitor": "Connects outside apps through AnyCross and APIs, with an official MCP server and CLI for AI agents"
     },
     {
       "feature": "Workflow automation",
@@ -105,23 +105,24 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Audit the code and self-host via Docker, keeping data in your own infrastructure",
-      "competitor": "Proprietary closed-source SaaS owned by ByteDance; no self-hosting option; data subject to ByteDance's data practices"
+      "gaia": "Audit the code and self-host via Docker, on your own server with the AI model you choose",
+      "competitor": "Proprietary SaaS from ByteDance; no self-hosting option listed; data subject to Lark's data practices"
     },
     {
       "feature": "Data residency",
-      "gaia": "Choose exactly where data lives by self-hosting, with no third-party exposure at all",
-      "competitor": "Data centers in US, Europe, and Asia; ByteDance ownership raises data sovereignty concerns for some organizations"
+      "gaia": "Choose where GAIA runs by self-hosting, with the AI model you choose",
+      "competitor": "Data centers in the US, Japan and Singapore; ByteDance ownership raises data sovereignty concerns for some organizations"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Free Lark Starter plan for up to 20 users; per-seat Pro and custom Enterprise plans above it"
     },
     {
       "feature": "Platform availability",
-      "gaia": "Windows, macOS, Linux, iOS, and Android covered from web, desktop, and mobile",
+      "gaia": "Windows, macOS and Linux desktop apps, the web and phone browsers, and chat apps",
       "competitor": "Web, desktop apps for macOS and Windows, and mobile apps for iOS and Android"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

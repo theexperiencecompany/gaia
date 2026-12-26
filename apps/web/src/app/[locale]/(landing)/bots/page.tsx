@@ -17,6 +17,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Chat with GAIA on Discord, Telegram, Slack, WhatsApp, and iMessage. Delegate tasks, get answers, and run workflows, without leaving the apps you already use.",
   path: "/bots",
+  card: { title: "Text GAIA like a friend", pose: "chats" },
   keywords: [
     "GAIA bots",
     "Discord bot",

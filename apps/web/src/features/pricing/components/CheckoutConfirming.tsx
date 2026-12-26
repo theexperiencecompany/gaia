@@ -1,7 +1,7 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { surfaceVariants } from "@shared/cards/surface";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
 interface CheckoutConfirmingProps {
   /** Past the visible budget: the webhook is late, so say so rather than
@@ -22,7 +22,7 @@ export function CheckoutConfirming({
         className: "flex flex-col items-center gap-3 text-center",
       })}
     >
-      <Spinner size="sm" />
+      <MascotSpinner size="inline" />
       <p className="text-sm font-normal">Confirming your payment…</p>
       {isLate && (
         <p className="text-balance text-xs font-light text-ink-muted">

@@ -20,6 +20,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
+from langchain_core.runnables.config import set_config_context
 from langgraph.types import Command
 import pytest
 
@@ -51,7 +52,8 @@ from app.constants.summarization import (
     MIN_COMPACTION_SIZE,
 )
 from app.services.storage import JuiceFSUnavailable
-from tests.helpers import last_await, present, state_graph
+from tests._harness.waits import never
+from tests.helpers import create_fake_llm, last_await, present, state_graph
 
 
 class _StubLog:
@@ -76,7 +78,7 @@ class _StubLog:
         pass
 
 
-from tests.helpers import create_fake_llm, tool_call_request
+from tests.helpers import tool_call_request
 
 WROTE = (
     "/mnt/jfs/users/u1/sessions/conv1/tool_outputs/x.json",
@@ -522,15 +524,10 @@ class _BrokenModel(BaseChatModel):
         raise RuntimeError("endpoint down")
 
 
-class _SlowModel:
-    """Stands in for an endpoint that answers after the compaction timeout."""
+class _SilentModel:
+    """Stands in for an endpoint that never answers."""
 
-    def __init__(self, delay: float) -> None:
-        self.delay = delay
-
-    async def ainvoke(self, _messages: object, config: object = None) -> object:
-        await asyncio.sleep(self.delay)
-        return AIMessage(content="too late")
+    ainvoke = staticmethod(never)
 
 
 _DIGEST_CAPTURE: dict = {"messages": None}
@@ -719,7 +716,7 @@ class TestLLMSummary:
         monkeypatch.setattr(
             "app.agents.middleware.compaction.COMPACTION_SUMMARY_TIMEOUT_SECONDS", 0.05
         )
-        mw = self._mw(_SlowModel(delay=1.0))
+        mw = self._mw(_SilentModel())
         big = "x" * 200_000
 
         async def handler(_req):
@@ -1083,26 +1080,16 @@ class TestLLMSummarizeInternals:
         assert "Tool: my_tool" in human.content
         assert "HEAD" in human.content and "TAIL" in human.content
 
-    async def test_unusable_payload_logs_and_falls_back(self) -> None:
-        from app.agents.middleware import compaction as cm
-
+    async def _digest_of(self, reply: object) -> tuple[str | None, _StubLog]:
         log = _StubLog()
+        with (
+            patch.object(cm, "ainvoke_llm", AsyncMock(return_value=reply)),
+            patch.object(cm, "log", log),
+        ):
+            return await cm._llm_summarize_output(create_fake_llm([]), "content", "my_tool"), log
 
-        async def swapping_wait_for(coro, timeout):
-            _ = await coro
-            from types import SimpleNamespace
-
-            return SimpleNamespace(content=12345, junk="x")
-
-        monkeypatch = pytest.MonkeyPatch()
-        monkeypatch.setattr(asyncio, "wait_for", swapping_wait_for)
-        monkeypatch.setattr(cm, "log", log)
-        try:
-            from tests.helpers import create_fake_llm
-
-            out = await cm._llm_summarize_output(create_fake_llm(["fine"]), "content", "my_tool")
-        finally:
-            monkeypatch.undo()
+    async def test_unusable_payload_logs_and_falls_back(self) -> None:
+        out, log = await self._digest_of(SimpleNamespace(content=12345, junk="x"))
 
         assert out is None
         matches = [(m, k) for m, k in log.records if "returned an unusable payload" in m]
@@ -1110,26 +1097,7 @@ class TestLLMSummarizeInternals:
 
     async def test_missing_content_attr_uses_empty_default(self) -> None:
         """A message without .content yields an empty digest -> 'was empty' warning, not a crash."""
-        from app.agents.middleware import compaction as cm
-
-        log = _StubLog()
-
-        async def swapping_wait_for(coro, timeout):
-            message = await coro
-            from types import SimpleNamespace
-
-            print("[SPY2] content:", repr(getattr(message, "content", "NO_ATTR"))[:50])
-            return SimpleNamespace(no_content_attr=True)
-
-        monkeypatch = pytest.MonkeyPatch()
-        monkeypatch.setattr(asyncio, "wait_for", swapping_wait_for)
-        monkeypatch.setattr(cm, "log", log)
-        try:
-            from tests.helpers import create_fake_llm
-
-            out = await cm._llm_summarize_output(create_fake_llm(["fine"]), "content", "my_tool")
-        finally:
-            monkeypatch.undo()
+        out, log = await self._digest_of(SimpleNamespace(no_content_attr=True))
 
         assert out is None
         matches = [(m, k) for m, k in log.records if "was empty" in m]
@@ -1198,17 +1166,25 @@ class TestLLMSummarizeInternals:
         assert head.endswith("aaaa")  # rstrip removed the spaces after the a's
         assert not head.endswith(" ")
 
-    async def test_timeout_is_enforced_per_call(self) -> None:
-        timeouts: list = []
-        real_wait = asyncio.wait_for
+    async def test_the_digest_is_one_bounded_call_booked_to_the_run_s_user(self) -> None:
+        """Regression: the digest called the model directly, so no ledger row ever named its cost."""
+        with (
+            patch.object(cm, "ainvoke_llm", AsyncMock(return_value=AIMessage("fast"))) as call,
+            set_config_context(
+                {"configurable": {"user_id": "u1"}, "metadata": {"source_channel": "web"}}
+            ) as context,
+        ):
+            await context.run(
+                asyncio.create_task, cm._llm_summarize_output(_InstantDigestModel(), "small", "t")
+            )
 
-        async def spy_wait_for(coro, timeout):
-            timeouts.append(timeout)
-            return await real_wait(coro, timeout)
-
-        with patch.object(asyncio, "wait_for", side_effect=spy_wait_for):
-            await cm._llm_summarize_output(_InstantDigestModel(), "small", "tool")
-        assert timeouts == [COMPACTION_SUMMARY_TIMEOUT_SECONDS]
+        sent = last_await(call).kwargs
+        assert sent["label"] == "tool_digest"
+        assert sent["config"]["configurable"]["user_id"] == "u1"
+        assert sent["config"]["metadata"]["silent"] is True
+        assert sent["config"]["metadata"]["source_channel"] == "web"
+        assert sent["options"].timeout == COMPACTION_SUMMARY_TIMEOUT_SECONDS
+        assert sent["options"].max_attempts == 1
 
 
 class TestDigestWarningPayloads:

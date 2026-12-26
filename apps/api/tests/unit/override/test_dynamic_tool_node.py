@@ -7,7 +7,6 @@ or returns.
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 from typing import Annotated, Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -16,7 +15,7 @@ from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import InjectedToolCallId, tool
+from langchain_core.tools import BaseTool, InjectedToolCallId, tool
 from langgraph.errors import GraphInterrupt
 from langgraph.prebuilt import InjectedState, InjectedStore
 from langgraph.runtime import Runtime
@@ -45,6 +44,8 @@ from shared.py.analytics.context import (
     current_analytics_context,
     worker_context,
 )
+from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import never, quiet
 from tests.helpers import BindableToolsFakeModel
 
 NODE = "app.override.langgraph_bigtool.dynamic_tool_node"
@@ -62,8 +63,7 @@ class _Passthrough(AgentMiddleware):
 @tool
 async def hangs(query: str) -> str:
     """Never answer."""
-    await asyncio.sleep(5)
-    return query
+    return await never()
 
 
 @tool
@@ -72,11 +72,17 @@ async def breaks(query: str) -> str:
     raise ValueError(f"bad {query}")
 
 
-@tool("execute")
-async def proxy(tool_name: str, data: dict[str, Any]) -> str:
-    """Stand in for the execute proxy: slow enough to outlive a shrunk bound."""
-    await asyncio.sleep(0.1)
-    return f"ran {tool_name}"
+def _slow_proxy(clock: LoopClock) -> BaseTool:
+    """Stand in for the execute proxy: any bound on it passes while it runs."""
+
+    @tool("execute")
+    async def proxy(tool_name: str, data: dict[str, Any]) -> str:
+        """Run a tool by name."""
+        clock.move(60)
+        await quiet()
+        return f"ran {tool_name}"
+
+    return proxy
 
 
 @tool
@@ -261,9 +267,13 @@ class TestRealMiddlewarePath:
         )
 
     @pytest.mark.usefixtures("shrunk_bounds")
-    async def test_a_proxied_timeout_names_the_real_tool_at_the_backstop_bound(self) -> None:
+    async def test_a_proxied_timeout_names_the_real_tool_at_the_backstop_bound(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         message = await _run(
-            _real_node(proxy), "execute", {"tool_name": "GMAIL_SEND_EMAIL", "data": {}}
+            _real_node(_slow_proxy(LoopClock(monkeypatch))),
+            "execute",
+            {"tool_name": "GMAIL_SEND_EMAIL", "data": {}},
         )
         assert message.name == "execute"
         assert message.text.startswith(
@@ -271,9 +281,13 @@ class TestRealMiddlewarePath:
         )
 
     @pytest.mark.usefixtures("shrunk_bounds")
-    async def test_a_proxied_exempt_tool_runs_unbounded(self) -> None:
+    async def test_a_proxied_exempt_tool_runs_unbounded(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         message = await _run(
-            _real_node(proxy), "execute", {"tool_name": "deep_research", "data": {}}
+            _real_node(_slow_proxy(LoopClock(monkeypatch))),
+            "execute",
+            {"tool_name": "deep_research", "data": {}},
         )
         assert message.content == "ran deep_research"
         assert message.tool_call_id == "call_1"

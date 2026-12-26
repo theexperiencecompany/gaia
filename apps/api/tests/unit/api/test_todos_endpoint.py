@@ -7,7 +7,7 @@ happy path with the service faked, and analytics captures on mutations.
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, time
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 from zoneinfo import ZoneInfo
 
 from httpx import AsyncClient
@@ -43,7 +43,11 @@ from app.models.trigger_subscription_models import (
     SubscriptionResolution,
     TriggerSubscription,
 )
-from app.services.todos.errors import ExternalRefTakenError, TrackedTodoWorkflowError
+from app.services.todos.errors import (
+    ExternalRefTakenError,
+    TodoNotFoundError,
+    TrackedTodoWorkflowError,
+)
 from app.utils.log_identifiers import user_text_shape
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
@@ -305,15 +309,13 @@ class TestTodoAnalytics:
             updated_at=datetime(2025, 1, 1, tzinfo=UTC),
             subtasks=[other],
         )
-        # A delete that removed nothing hands back the subtask it was asked to remove.
-        kept = doc.model_copy(update={"subtasks": [other.model_copy(update={"id": "gone"})]})
         url = f"/api/v1/todos/{todo_id}/subtasks/gone"
         with (
             patch(f"{TODOS_ENDPOINT}.todo_repository.get", AsyncMock(return_value=doc)),
             patch(
                 f"{TODOS_ENDPOINT}.todo_repository.set_subtask_fields", AsyncMock(return_value=doc)
             ),
-            patch(f"{TODOS_ENDPOINT}.todo_repository.remove_subtask", AsyncMock(return_value=kept)),
+            patch(f"{TODOS_ENDPOINT}.todo_repository.remove_subtask", AsyncMock(return_value=None)),
         ):
             if action == "update":
                 resp = await client.put(url, json={"title": "New"})
@@ -324,6 +326,41 @@ class TestTodoAnalytics:
 
         assert resp.status_code == 404
         assert resp.json()["message"] == "Subtask not found"
+
+    @pytest.mark.parametrize(
+        ("write", "request_line", "body", "named"),
+        [
+            (
+                "add_subtask",
+                ("POST", ""),
+                {"title": "Buy milk"},
+                call("t1", "Buy milk", FAKE_USER.user_id),
+            ),
+            (
+                "edit_subtask",
+                ("PUT", "/s1"),
+                {"title": "Oat", "completed": True},
+                call("t1", "s1", FAKE_USER.user_id, title="Oat", completed=True),
+            ),
+            ("remove_subtask", ("DELETE", "/s1"), None, call("t1", "s1", FAKE_USER.user_id)),
+        ],
+    )
+    async def test_a_subtask_write_names_whose_it_is_and_a_missing_todo_is_a_404(
+        self,
+        client: AsyncClient,
+        write: str,
+        request_line: tuple[str, str],
+        body: dict[str, object] | None,
+        named: object,
+    ) -> None:
+        method, path = request_line
+        with patch(
+            f"{TODOS_ENDPOINT}.{write}", AsyncMock(side_effect=TodoNotFoundError("t1"))
+        ) as written:
+            resp = await client.request(method, f"/api/v1/todos/t1/subtasks{path}", json=body)
+
+        assert written.await_args_list == [named]
+        assert (resp.status_code, resp.json()["message"]) == (404, "Todo t1 not found")
 
     async def test_toggle_subtask_captures_todo_completed(self, client: AsyncClient) -> None:
         doc = TodoDocument(

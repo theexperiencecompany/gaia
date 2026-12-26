@@ -2,8 +2,8 @@
   "slug": "make",
   "name": "Make",
   "domain": "make.com",
-  "tagline": "Visual no-code automation platform connecting 2,000+ apps",
-  "description": "Make (formerly Integromat) is a powerful visual automation platform where you build workflows by dragging and connecting modules on a canvas — with routers, iterators, aggregators, and error handlers for complex data pipelines. GAIA is a proactive AI assistant that manages your email, calendar, tasks, and integrations through natural language and autonomous action, requiring no scenario-building or technical configuration to get started.",
+  "tagline": "Visual no-code automation platform connecting 3,000+ apps",
+  "description": "Make (formerly Integromat) is a powerful visual automation platform where you build workflows by chatting with Maia (in beta) or connecting modules on a canvas, with routers, iterators, aggregators, and error handlers for complex data pipelines. GAIA is a proactive AI assistant that manages your email, calendar, tasks, and integrations through natural language and autonomous action, with no scenarios to build before you start.",
   "metaTitle": "Make vs GAIA: Automate in Plain Words",
   "metaDescription": "Make vs GAIA: Make pairs visual scenarios with first-class AI Agents; GAIA triages email, manages tasks, and runs workflows across your tools.",
   "keywords": [
@@ -16,32 +16,32 @@
     "proactive AI vs workflow builder",
     "Make vs GAIA"
   ],
-  "intro": "Make (formerly Integromat) has earned its place as one of the most capable visual automation platforms available. Where Zapier offers simplicity, Make offers control: you build scenarios on a visual canvas, connecting modules with precise data mapping, branching with routers, processing arrays with iterators, and handling errors gracefully with built-in error handlers. The 2026 platform supports 2,000+ app integrations, rollover operations on paid plans, minute-level scheduling, and Make Grid — a visual map of your entire automation landscape. For technical users and operations teams who need granular control over complex data flows, Make delivers genuine power that simple trigger-action tools cannot match.\n\nThe core trade-off with Make is that every automation must be explicitly designed. You identify the trigger, map each data field, handle edge cases, and test the scenario before it runs in production. This investment pays off for stable, repeatable business processes — syncing CRM records, generating weekly reports, routing form submissions. It does not pay off for the fluid, context-dependent decisions that make up a knowledge worker's daily life: 'draft a reply to this email based on my relationship with the sender,' or 'find me a free slot for a one-hour meeting this week that doesn't conflict with my focus blocks.'\n\nGAIA is built for those judgment-heavy tasks. Rather than requiring you to build a scenario, GAIA accepts natural language: 'whenever I get an email from a client marked urgent, create a task, add it to my Todoist project, and send me a Slack message.' The AI understands intent, maintains context across your email, calendar, task list, and conversation history, and can act proactively — without a trigger you defined in advance. Its graph-based memory means GAIA's responses improve over time as it learns your relationships, projects, and preferences.\n\nThe two products are also aimed at different types of work. Make is at its best as infrastructure — background automations that run invisibly to sync data between business systems. GAIA is at its best as a foreground AI chief of staff — one you interact with directly to manage your day, inbox, calendar, and projects. For teams already investing in no-code automation, Make and GAIA can coexist: Make handles structured, high-volume data pipelines while GAIA handles the personal productivity and intelligent decision layer on top.\n\nFor individuals or small teams who have been considering Make primarily to manage their own productivity workflows — email triage, task capture, calendar coordination — GAIA offers a more direct solution that requires zero scenario-building and delivers AI-driven context that Make's module-based approach cannot replicate.",
+  "intro": "Make (formerly Integromat) has earned its place as one of the most capable visual automation platforms available. Where Zapier offers simplicity, Make offers control: you build scenarios on a visual canvas, connecting modules with precise data mapping, branching with routers, processing arrays with iterators, and handling errors gracefully with built-in error handlers. The 2026 platform supports 3,000+ app integrations, AI Agents, the Maia assistant (in public beta), an MCP server, and Make Grid, a visual map of your entire automation landscape. For technical users and operations teams who need granular control over complex data flows, Make delivers genuine power that simple trigger-action tools cannot match.\n\nThe core trade-off with Make is that every automation is still a scenario you own. Maia can draft it, but you check the trigger and data fields, handle edge cases, and test before it runs in production. This investment pays off for stable, repeatable business processes, syncing CRM records, generating weekly reports, routing form submissions. It does not pay off for the fluid, context-dependent decisions that make up a knowledge worker's daily life: 'draft a reply to this email based on my relationship with the sender,' or 'find me a free slot for a one-hour meeting this week that doesn't conflict with my focus blocks.'\n\nGAIA is built for those judgment-heavy tasks. Rather than requiring you to build a scenario, GAIA accepts natural language: 'whenever I get an email from a client marked urgent, create a task, add it to my Todoist project, and send me a Slack message.' The AI understands intent, maintains context across your email, calendar, task list, and conversation history, and can act proactively, without a trigger you defined in advance. Its graph-based memory means GAIA's responses improve over time as it learns your relationships, projects, and preferences.\n\nThe two products are also aimed at different types of work. Make is at its best as infrastructure, background automations that run invisibly to sync data between business systems. GAIA is at its best as a foreground AI chief of staff, one you interact with directly to manage your day, inbox, calendar, and projects. For teams already investing in no-code automation, Make and GAIA can coexist: Make handles structured, high-volume data pipelines while GAIA handles the personal productivity and intelligent decision layer on top.\n\nFor individuals or small teams who have been considering Make primarily to manage their own productivity workflows, email triage, task capture, calendar coordination, GAIA offers a more direct solution that requires zero scenario-building and delivers AI-driven context that Make's module-based approach cannot replicate.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI assistant: understands natural language, maintains context across email/calendar/tasks, and acts autonomously on your behalf",
-      "competitor": "Visual no-code automation platform: build scenarios by connecting modules on a canvas with explicit data mapping, routing, and error handling"
+      "competitor": "Visual automation platform: build scenarios and AI Agents on a canvas or by chatting with Maia (public beta), with routing and error handling"
     },
     {
       "feature": "Setup complexity",
       "gaia": "Natural language setup: describe what you want in plain English; no scenario-building, data mapping, or module configuration required",
-      "competitor": "Requires explicit scenario design: choose trigger, connect modules, map data fields, configure routers and filters, and test before deploying"
+      "competitor": "Describe it to Maia (public beta) or build it on the canvas, then connect apps, check the data mapping and test before deploying"
     },
     {
       "feature": "AI & intelligence",
       "gaia": "Full AI reasoning layer: reads email content, understands context, makes judgment calls, and adapts based on graph-based memory of your work history",
-      "competitor": "First-class AI Agents in the visual Scenario Builder on paid plans, plus AI modules; logic is designed on canvas rather than inferred from inbox context"
+      "competitor": "AI Agents with knowledge files and a reasoning view, plus AI modules; agents run inside scenarios you set up"
     },
     {
       "feature": "Email management",
       "gaia": "Full Gmail automation: triages inbox by urgency, drafts context-aware replies, auto-labels, and converts emails to tasks without manual setup",
-      "competitor": "Gmail module for reading, sending, searching, and labeling email; can build triage flows but requires manual scenario design for each use case"
+      "competitor": "Gmail modules and email-triggered AI Agents that can reply, set up as a scenario for each use case"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Creates and edits Google Calendar events, finds open slots, schedules meetings, and auto-generates pre-meeting briefing documents",
-      "competitor": "Google Calendar module for creating and reading events; scheduling logic must be hand-built in scenarios with explicit conditions"
+      "competitor": "Google Calendar modules for events; scheduling logic is set up in a scenario or agent"
     },
     {
       "feature": "Task management",
@@ -51,22 +51,22 @@
     {
       "feature": "Workflow automation",
       "gaia": "Natural-language automations with triggers, conditions, and cross-tool actions; MCP integrations with AI-interpreted intent",
-      "competitor": "Core strength: 2,000+ app integrations with routers, iterators, aggregators, and error handlers for complex, high-volume, and branching data pipelines"
+      "competitor": "Core strength: 3,000+ app integrations with routers, iterators, aggregators, and error handlers for complex, high-volume, and branching data pipelines"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors inbox, calendar, and connected tools; surfaces insights and executes tasks before you ask",
-      "competitor": "Scenarios run on defined schedules or triggers; no proactive intelligence layer that monitors context and acts based on changing circumstances"
+      "competitor": "Scenarios and agents run on the schedules and triggers you set up"
     },
     {
       "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker, own your data entirely, no data used for model training when self-hosted",
-      "competitor": "Closed-source SaaS; no self-hosting option; data subject to Make's privacy policy"
+      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker for personal use, with the AI model you choose",
+      "competitor": "Closed-source cloud service; no self-hosted version is listed; data falls under Make's privacy policy"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; usage-based tiers."
+      "competitor": "Make has a free plan and paid plans, counted in credits."
     }
   ],
   "gaiaAdvantages": [
@@ -74,11 +74,11 @@
     "AI reasoning layer understands email content, calendar context, and task relationships to make judgment calls that rule-based scenario automation cannot replicate",
     "Proactively monitors your inbox, calendar, and tools: acts on changing circumstances without requiring a predefined trigger",
     "Graph-based memory improves every action over time by connecting emails to people, tasks to projects, and meetings to outcomes",
-    "Source-available and self-hostable: complete data ownership with no operations-based billing when self-hosted"
+    "Source-available and self-hostable for personal, noncommercial use, on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Unmatched control over complex data flows: routers, iterators, aggregators, and error handlers enable production-grade automations that simple trigger-action tools cannot achieve",
-    "2,000+ app integrations with deep module coverage makes Make the most capable no-code platform for connecting business systems at scale",
+    "3,000+ app integrations with deep module coverage makes Make the most capable no-code platform for connecting business systems at scale",
     "Make Grid provides a visual map of your entire automation landscape, giving operations teams the visibility to audit, debug, and manage complex scenario dependencies"
   ],
   "verdict": "Make is the right choice for teams building structured, high-volume, production-grade automations between business systems — CRM syncs, data pipelines, and multi-branch workflows that require explicit control and precise data mapping. GAIA is the right choice for individuals and teams who want an AI to manage their email, calendar, tasks, and cross-tool workflows through natural language, without investing time in scenario-building. Make and GAIA solve different layers of the automation stack and can often complement each other.",
@@ -89,11 +89,11 @@
     },
     {
       "question": "Does GAIA support as many integrations as Make?",
-      "answer": "Make supports 2,000+ app integrations, which is significantly broader than GAIA's current integrations via MCP. Make's advantage is breadth and control over data mapping. GAIA's advantage is depth — its integrations are bi-directional and AI-interpreted, meaning GAIA can decide which integration to use and how to use it based on context, rather than requiring you to define every step. For specialized niche-app connections, Make is likely to have a module; for intelligent multi-tool workflows, GAIA handles the reasoning layer."
+      "answer": "Make supports 3,000+ app integrations, which is significantly broader than GAIA's current integrations via MCP. Make's advantage is breadth and control over data mapping. GAIA's advantage is depth, its integrations are bi-directional and AI-interpreted, meaning GAIA can decide which integration to use and how to use it based on context, without you building a scenario first. For specialized niche-app connections, Make is likely to have a module; for intelligent multi-tool workflows, GAIA handles the reasoning layer."
     },
     {
       "question": "How does GAIA's pricing compare to Make for an individual user?",
-      "answer": "Make's Free plan offers 1,000 operations/month, which is enough for light automation but quickly runs out with active email or calendar workflows. The Core plan is paid. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no operation-based billing — all features included. Additionally, GAIA can be self-hosted free for non-commercial use (plus your own model API costs), an option Make does not offer. For individuals who want AI-powered productivity automation without metering every action, GAIA is typically more cost-effective."
+      "answer": "Make's Free plan offers 1,000 credits/month, which is enough for light automation but can run out with active email or calendar workflows. The Core plan is paid. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance and no per-step billing. GAIA can also be self-hosted free for non-commercial use (plus your own model API costs), which Make does not list. For individuals who want AI help without metering every step, GAIA may cost less."
     }
   ],
   "relatedPersonas": [

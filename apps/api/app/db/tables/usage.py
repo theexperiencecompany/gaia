@@ -16,6 +16,7 @@ from sqlalchemy.orm import Mapped
 
 from app.constants.chat import ConversationSource
 from app.constants.llm import BackgroundCostChannel
+from app.constants.llm_ledger import CacheBreak, LlmJob, LlmStep
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import (
     IdIssuer,
@@ -28,6 +29,7 @@ from app.db.tables.columns import (
     USERS_ID,
     AwareDateTime,
     OnDelete,
+    UsdAmount,
     created_at_column,
     jsonb,
     literal_members,
@@ -51,6 +53,9 @@ class LLMCallRow(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     created_at: Mapped[datetime] = created_at_column()
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"))
+    # What the call was for; NULL only on rows older than the two labels.
+    job: Mapped[str | None] = mapped_column(Text)
+    step: Mapped[str | None] = mapped_column(Text)
     agent_name: Mapped[str] = mapped_column(Text, nullable=False)
     background: Mapped[bool] = mapped_column(Boolean, nullable=False)
     charge_to_budget: Mapped[bool] = mapped_column(Boolean, nullable=False)
@@ -61,15 +66,19 @@ class LLMCallRow(Base):
     )
     input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     cached_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     reasoning_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    # What input_tokens is made of; the remainder is history. NULL where a call has no such parts.
+    tool_schema_tokens: Mapped[int | None] = mapped_column(Integer)
+    static_prompt_tokens: Mapped[int | None] = mapped_column(Integer)
+    new_content_tokens: Mapped[int | None] = mapped_column(Integer)
+    cache_break: Mapped[str | None] = mapped_column(Text)
     audio_seconds: Mapped[float] = mapped_column(
         Numeric(asdecimal=False), nullable=False, server_default="0"
     )
     # Exact in the database so a sum over a month never drifts; read back as a float.
-    cost_usd: Mapped[float] = mapped_column(
-        Numeric(asdecimal=False), nullable=False, server_default="0"
-    )
+    cost_usd: Mapped[float] = mapped_column(UsdAmount(), nullable=False, server_default="0")
     cost_source: Mapped[str] = mapped_column(Text, nullable=False)
     generation_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.MODEL_PROVIDER))
     finish_reason: Mapped[str | None] = mapped_column(
@@ -78,6 +87,8 @@ class LLMCallRow(Base):
     error_family: Mapped[str | None] = mapped_column(Text)
     conversation_id: Mapped[str | None] = mapped_column(Text)
     lane_thread: Mapped[str | None] = mapped_column(Text)
+    # The message, to-do wake or fire the call was spent on, as conversation:log entry, through the
+    # reply that delivers its work; the newest one's, when a reply delivers several.
     root_request_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.HTTP_REQUEST))
     workflow_id: Mapped[str | None] = mapped_column(Text)
     workflow_execution_id: Mapped[str | None] = mapped_column(Text)
@@ -107,6 +118,9 @@ class LLMCallRow(Base):
             "user_id IS NOT NULL OR num_nulls(conversation_id, workflow_id, workflow_execution_id) = 3",
             name="run_ids_need_owner",
         ),
+        one_of("job", members(LlmJob)),
+        one_of("step", members(LlmStep)),
+        one_of("cache_break", members(CacheBreak)),
         one_of("cost_source", literal_members(LLMCallDocument, "cost_source")),
         one_of("error_family", literal_members(LLMCallDocument, "error_family")),
         one_of("channel", (*members(ConversationSource), *members(BackgroundCostChannel))),

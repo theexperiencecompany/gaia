@@ -48,6 +48,8 @@ async def refresh_scouts_task(_ctx: ArqJobContext, workflow_id: str, scheduled_f
     if user is None:
         raise LookupError(f"no user {workflow.user_id} to refresh scouts for")
     log.set(user_id=user.id)
+    if user.deletion is not None:
+        return f"refresh_scouts {workflow_id}: account being deleted"
     await refresh_scouts(user)
     log.set_ns("scouts", refresh="kept")
     return f"refresh_scouts {workflow_id}: kept"

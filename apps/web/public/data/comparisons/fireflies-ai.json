@@ -2,10 +2,10 @@
   "slug": "fireflies-ai",
   "name": "Fireflies.ai",
   "domain": "fireflies.ai",
-  "tagline": "AI meeting recorder with search and CRM sync",
-  "description": "Fireflies.ai automatically records, transcribes, and indexes meetings with AI-powered search and CRM integrations. GAIA is a proactive AI assistant that manages your full productivity workflow — not just what happened in calls.",
+  "tagline": "AI teammate for meetings, email and Slack",
+  "description": "Fireflies.ai records and transcribes meetings, and now handles email, prep and tasks too. GAIA is a proactive AI assistant for your whole workflow, whether or not there was a call.",
   "metaTitle": "Fireflies.ai vs GAIA: Notes That Turn Into Action",
-  "metaDescription": "Fireflies.ai vs GAIA: Fireflies.ai stores notes but never acts on them; GAIA triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Fireflies.ai records meetings, sorts email and pushes tasks. GAIA is a wider assistant for email, tasks and calendar, meeting or not. Self-hostable. Compare.",
   "keywords": [
     "fireflies ai alternative",
     "gaia vs fireflies ai",
@@ -17,16 +17,16 @@
     "meeting recorder alternative",
     "source-available fireflies alternative"
   ],
-  "intro": "Fireflies.ai built a loyal following by solving a specific and real problem: making meeting content searchable and shareable. Its Notetaker bot joins video calls automatically, records and transcribes everything, and then makes the full transcript searchable with AI-powered queries. Teams can search across all their meetings to find when a specific decision was made or what a customer said in a discovery call. For sales teams and managers who rely on call intelligence, this is genuinely valuable.\n\nFireflies also added CRM sync capabilities, pushing meeting notes to Salesforce and HubSpot automatically — a meaningful step toward connecting meeting content to the broader workflow. But the integration is primarily one-directional and narrow: notes flow into CRM fields, but meeting content does not trigger broader task creation, email follow-ups, or document updates in the full tool ecosystem that most teams use.\n\nGAIA approaches meeting productivity from a different angle. Rather than positioning as a recorder and archive tool, GAIA treats meetings as workflow triggers. When a meeting ends, GAIA can create tasks in Todoist, Linear, Asana, or Jira — properly formatted with deadlines, priorities, and assignees. It can draft and send follow-up emails. It can update Notion pages with decisions made. These are the actual follow-through steps that most professionals skip or execute slowly because they require manually switching between applications.\n\nGAIA also adds a dimension that Fireflies lacks entirely: pre-meeting intelligence. Before each calendar event, GAIA proactively surfaces relevant email threads, prior meeting context, outstanding action items, and related documents — everything you need to walk into a meeting prepared. This preparation layer is where significant time is typically wasted by knowledge workers.\n\nFor teams that specifically need a searchable archive of all meeting recordings with call analytics, Fireflies is a specialized and capable choice. For professionals who want AI that manages the full meeting workflow — preparation, action items, follow-ups, and cross-tool automation — GAIA provides a more complete system.",
+  "intro": "Fireflies.ai built a loyal following by solving a specific and real problem: making meeting content searchable and shareable. Its Notetaker joins video calls, records and transcribes them, and makes the transcripts searchable with AI. You can also record without the bot using its Chrome extension. For sales teams and managers who rely on call intelligence, this is genuinely valuable.\n\nFireflies has since grown well past notes. It now calls its assistant Fred and describes it as a teammate for meetings, email, and messages. It sorts Gmail or Outlook and drafts replies, sends meeting prep and daily briefs, turns action items into tasks in tools such as Jira and Asana, syncs CRMs, and connects with 240+ apps. It also has an MCP server.\n\nGAIA comes at the same day from the other side. It is a general assistant rather than a recorder, and it does not join or record meetings. Give it notes or a transcript and it can create tasks in Todoist, Linear, Asana, or Jira with deadlines and priorities, draft the follow-up email, and update Notion pages with the decisions made.\n\nGAIA also does work that starts nowhere near a call. It keeps todos and reminders, manages your calendar, browses the web, does research, writes documents, slides and spreadsheets, and runs workflows on a schedule or on events. You can reach it from iMessage, WhatsApp, Telegram, Slack, Discord, the web, or desktop apps, and it checks before doing anything others would see that you didn't clearly ask for.\n\nFor teams that need recorded meetings with call analytics, Fireflies is a specialized and capable choice. For professionals who want one assistant across their whole day, with the option to self-host, GAIA is the broader system.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Full meeting lifecycle AI: pre-meeting prep, post-meeting automation, task creation, and cross-tool workflow orchestration",
-      "competitor": "Meeting recorder and intelligence platform: record, transcribe, search, and share meeting content"
+      "competitor": "AI teammate for meetings, email and Slack: records, searches, briefs you and follows up"
     },
     {
       "feature": "Meeting recording",
-      "gaia": "Processes meeting transcripts and recordings to extract actions; connects to meeting platforms via integrations",
+      "gaia": "Works from transcripts or notes you give it; does not record or transcribe meetings",
       "competitor": "Notetaker bot auto-joins Zoom, Teams, and Meet; records audio/video with speaker-identified transcripts"
     },
     {
@@ -37,12 +37,12 @@
     {
       "feature": "Pre-meeting briefings",
       "gaia": "Auto-generates briefing documents from email history, prior meeting notes, and connected tool context",
-      "competitor": "No pre-meeting preparation; focused on post-call intelligence"
+      "competitor": "Sends meeting prep on people and past discussions before your call"
     },
     {
       "feature": "Task creation from meetings",
-      "gaia": "Creates tasks directly in Todoist, Linear, Asana, Jira, or ClickUp from meeting outcomes automatically",
-      "competitor": "Identifies action items within Fireflies; limited push to external task tools"
+      "gaia": "Creates tasks directly in Todoist, Linear, Asana, Jira, or ClickUp from the notes or transcript you give it",
+      "competitor": "Turns action items into tasks in 15+ tools, including Jira, Asana and Trello"
     },
     {
       "feature": "CRM integration",
@@ -51,36 +51,36 @@
     },
     {
       "feature": "Follow-up email automation",
-      "gaia": "Drafts and sends follow-up emails in Gmail based on meeting context and agreed outcomes",
-      "competitor": "No email drafting or sending capability"
+      "gaia": "Drafts follow-up emails in Gmail from meeting context and agreed outcomes, and sends when you say so",
+      "competitor": "Email Assistant drafts replies and follow-ups in Gmail or Outlook for you to send"
     },
     {
       "feature": "Workflow automation",
-      "gaia": "Multi-step automations triggered by meetings, emails, or task events across your integrations",
-      "competitor": "Zapier and Make integrations; no native automation engine"
+      "gaia": "Multi-step automations triggered by calendar events, emails, or task events across your integrations",
+      "competitor": "AI Skills, rules, Zapier and Make; scheduled FredBots listed as coming soon"
     },
     {
       "feature": "Email management",
       "gaia": "Full Gmail automation: proactive triage, reply drafting, task creation from email",
-      "competitor": "No email management; focused entirely on meeting content"
+      "competitor": "Email Assistant sorts Gmail or Outlook, drafts replies and tracks follow-ups"
     },
     {
       "feature": "Source-available / self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: meeting data stays on your infrastructure",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary SaaS; recordings and transcripts stored on Fireflies servers"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing."
+      "competitor": "Fireflies.ai has a free plan and paid plans, billed per seat."
     }
   ],
   "gaiaAdvantages": [
-    "Creates real tasks in Todoist, Linear, Jira, and Asana from meetings: no manual transfer",
+    "Creates real tasks in Todoist, Linear, Jira, and Asana from the meeting notes you give it",
     "Pre-meeting briefing generation saves manual research before every call",
     "Full email management and follow-up automation beyond meeting boundaries",
     "Cross-tool integrations for complete workflow orchestration",
-    "Source-available and self-hostable for teams with recording privacy requirements",
+    "Source-available and self-hostable for people who want to run it on their own server",
     "Manages the full productivity workflow: tasks, calendar, email, and meetings together"
   ],
   "competitorAdvantages": [
@@ -88,27 +88,27 @@
     "Strong call analytics and speaker insights for sales and customer success teams",
     "Native CRM sync to Salesforce and HubSpot with automatic note population"
   ],
-  "verdict": "Fireflies.ai is an excellent meeting intelligence platform for teams that need searchable call archives and sales call analytics. GAIA is the better choice for knowledge workers who want AI that doesn't just record meetings but actively manages the preparation, follow-through, and cross-tool automation that surrounds every call.",
+  "verdict": "Fireflies.ai is an excellent choice for teams that need recorded calls, searchable archives and sales analytics, and it now follows up too. GAIA is the better choice for people who want one assistant for work beyond meetings, or want to self-host. GAIA does not record, so many can use both.",
   "faqs": [
     {
       "question": "Can GAIA replace Fireflies.ai for meeting transcription?",
-      "answer": "GAIA and Fireflies serve different primary functions. Fireflies excels at building a searchable archive of all your meetings with speaker analytics. GAIA excels at managing the workflow before and after meetings — prep briefings, task creation, follow-up emails, and cross-tool automation. Many teams benefit from using both."
+      "answer": "No, not for recording or transcription: GAIA does not join or record meetings. Fireflies records, transcribes and searches them. GAIA works from notes or transcripts you give it, plus your email, calendar and tasks. Many teams can use both."
     },
     {
       "question": "Does GAIA integrate with CRM tools like Fireflies does?",
-      "answer": "GAIA's workflow automation engine can push data to CRM tools and create follow-up tasks based on meeting outcomes. While GAIA's CRM integration is broader and more flexible than Fireflies, Fireflies has more mature native Salesforce and HubSpot connectors for sales-specific meeting note workflows."
+      "answer": "GAIA connects to HubSpot and can create follow-up tasks from notes you give it, and other CRMs need their own MCP server. Fireflies has the more mature meeting-to-CRM sync, with HubSpot, Salesforce and 25+ CRMs."
     },
     {
       "question": "How does GAIA handle action items compared to Fireflies.ai?",
-      "answer": "Fireflies identifies action items and stores them within the Fireflies platform. GAIA creates actual tasks directly in your task management tools — Todoist, Linear, Asana, Jira — with proper priorities, deadlines, and assignees, so action items immediately become part of your existing workflow."
+      "answer": "Fireflies captures action items and can turn them into tasks in 15+ tools, including Jira, Asana and Trello. GAIA creates tasks in Todoist, Linear, Asana or Jira from the notes or transcript you give it, with priorities, deadlines and assignees."
     },
     {
       "question": "Is GAIA's meeting data more private than Fireflies?",
-      "answer": "Companies can fully self-host GAIA under an enterprise license (contact the GAIA team), meaning your meeting content, transcripts, and all associated data can stay on your own infrastructure. Fireflies processes and stores all recordings in its cloud, which may be a concern for teams in regulated industries or with strict data governance policies."
+      "answer": "Companies can fully self-host GAIA under an enterprise license (contact the GAIA team), so it runs on your own server with the AI model you choose. Hosted GAIA processes data in the cloud. Fireflies is a cloud service, with private storage on its Enterprise plan."
     },
     {
       "question": "What makes GAIA different from meeting AI tools like Fireflies?",
-      "answer": "GAIA is a full-stack productivity AI — it manages your email, calendar, tasks, and workflows in addition to meeting context. Fireflies is a specialized meeting intelligence tool. The key difference: GAIA treats meetings as one part of your work; Fireflies treats meetings as the entire product."
+      "answer": "GAIA is a general assistant for email, calendar, tasks, research, documents and workflows, and does not record meetings. Fireflies starts from meetings and has added email and task help around them."
     }
   ],
   "relatedPersonas": [

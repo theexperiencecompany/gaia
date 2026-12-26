@@ -2,6 +2,7 @@
 
 import { RemoveCircleIcon, Unlink04Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { type DialogCopy, getDisconnectDialogCopy } from "@shared/integrations";
 import { useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { useIntegrationOwnership } from "@/features/integrations/hooks/useIntegrationOwnership";
@@ -19,45 +20,6 @@ async function shareMarketplaceLink(slug: string): Promise<void> {
   } catch {
     toast.error("Failed to copy link to clipboard");
   }
-}
-
-/** Title / message / confirm-label copy for a confirmation dialog. */
-interface DialogCopy {
-  title: string;
-  message: string;
-  confirmText: string;
-}
-
-// Custom integrations are removed (permanently deleted if owned); native
-// integrations are disconnected (revoke access) or removed if not yet
-// connected. The confirm text doubles as the action button label.
-function getDisconnectDialogCopy(
-  name: string,
-  isCustom: boolean,
-  isOwnIntegration: boolean,
-  isConnected: boolean,
-  noLongerPublished: boolean,
-): DialogCopy {
-  if (isCustom) {
-    let message = `Remove ${name} from your workspace? You can add it again from the marketplace later.`;
-    if (noLongerPublished)
-      message = `Remove ${name} from your workspace? Its creator no longer publishes it, so you can't add it again.`;
-    if (isOwnIntegration)
-      message = `Remove ${name}? This permanently deletes the integration and its tools, and can't be undone.`;
-    return { title: "Remove Integration", message, confirmText: "Remove" };
-  }
-  if (!isConnected) {
-    return {
-      title: "Remove Integration",
-      message: `Remove ${name} from your workspace? You can add it again anytime.`,
-      confirmText: "Remove",
-    };
-  }
-  return {
-    title: "Disconnect Integration",
-    message: `Are you sure you want to disconnect ${name}? This will revoke access and you'll need to reconnect to use this integration again.`,
-    confirmText: "Disconnect",
-  };
 }
 
 // Delete/remove copy for a not-yet-connected custom integration: own ones are

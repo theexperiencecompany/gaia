@@ -81,7 +81,7 @@ class TestAnAnswerInANewerChat:
             is_dm=True,
         )
         executor = [
-            call("ask_user", {"question": ASKED, "about": "AI"}, call_id="tc_ask"),
+            call("ask_user", {"so_far": "", "question": ASKED, "about": "AI"}, call_id="tc_ask"),
             call("retrieve_tools", {"exact_tool_names": ["create_todo"]}, call_id="tc_find"),
             STANDUP_DONE,
         ]

@@ -1,36 +1,44 @@
 {
   "category": "productivity",
-  "definition": "Dots is OpenAI's always-on agent for ongoing work. It learns your preferences and goals, keeps running proactively on its own cloud computer, and connects to 4,000+ apps through ChatGPT, Slack, and Teams.",
-  "extendedDescription": "The idea behind Dots is simple: an agent that stays on the job after the chat ends. It keeps your goals, learns from feedback, and keeps working in the background.\n\nAs of 2026 the surface is still evolving, so exact capabilities are moving. Treat anything you read about Dots as a snapshot, not a spec sheet.\n\nDots shares one limit with every closed agent: it runs on OpenAI's cloud, so you cannot inspect the code or host it yourself. That control gap is what a source-available assistant fills.",
+  "definition": "Dots are OpenAI's proactive assistants in ChatGPT. Your dot learns what matters to you, works on its own computer in the cloud, and comes back with finished work or a question, in ChatGPT, Slack or Teams.",
+  "extendedDescription": "A dot differs from a normal chat in one way: it doesn't stop when the conversation does. You tell it what you care about and connect your apps. It then watches for things to do, works on them, and brings you the result.\n\nWhat it does: OpenAI's own examples are catching a bill that went up, asking for a price match, chasing follow-ups, and building a small website. It has its own browser and can use more than 4,000 apps. You can let it use your computer too.\n\nWho gets one: people aged 18 and over on ChatGPT Plus, Pro, Business and Enterprise. Since December 14, 2026 that includes the EEA, the UK and Switzerland. ChatGPT Free and Go don't have it.\n\nWhere it stops: there's a daily limit on deeper work. Actions that could share information or affect your accounts are checked against your rules, and some need your approval. Texting your dot is a beta for some Pro users in the US, Canada and Mexico, one to one.",
   "faqs": [
     {
-      "answer": "Dots is a persistent agent that keeps working after the chat ends. It is the always-on lane, not the source-available one.",
-      "question": "What is OpenAI Dots?"
+      "question": "Are ChatGPT dots free?",
+      "answer": "No. They come with ChatGPT Plus, Pro, Business and Enterprise at no extra cost, and ChatGPT Free and Go don't include them."
     },
     {
-      "answer": "Both remember and act. The difference is control: Dots runs closed on OpenAI's cloud, while GAIA is source-available and self-hostable with memory under your control.",
-      "question": "How is Dots different from a full AI assistant?"
+      "question": "How do I text my dot?",
+      "answer": "If you're in the beta, you set it up in ChatGPT and then use iMessage, or RCS on Android. As of December 2026 it's limited to some Pro users in the US, Canada and Mexico, and a dot can't join group texts."
+    },
+    {
+      "question": "What is the difference between ChatGPT and a dot?",
+      "answer": "ChatGPT answers when you ask. A dot keeps responsibilities: it looks for things to do in the background, works on its own computer, and comes to you when something is ready or needs a decision."
     }
   ],
-  "howGaiaUsesIt": "GAIA is the source-available assistant for work that spans tools and time. It connects to your tools, builds graph-based memory of how you work, and runs on code you can inspect and host yourself.",
+  "howGaiaUsesIt": "GAIA works on the same idea outside ChatGPT. You text it on iMessage, WhatsApp, Telegram, Slack or Discord, it gets on with the job, and it checks with you when something isn't covered by what you asked. The code is public, so you can host it yourself.",
   "keywords": [
     "openai dots",
-    "what is openai dots",
-    "dots ai agent",
-    "openai dots explained",
-    "dots assistant"
+    "what are openai dots",
+    "chatgpt dot",
+    "chatgpt dots explained",
+    "text your dot",
+    "dots ai agent"
   ],
-  "metaDescription": "Dots is OpenAI's always-on agent that runs on its own cloud computer. Learn what it covers, how it differs from a full assistant, and when GAIA fits better.",
-  "metaTitle": "What Is OpenAI Dots? How It Differs from a Full AI Assistant",
+  "metaDescription": "A dot is OpenAI's proactive assistant in ChatGPT, with its own cloud computer. See which plans include it, how to text it, what it does and where it stops.",
+  "metaTitle": "What Are OpenAI Dots in ChatGPT? Plans and Limits",
   "relatedComparisons": [
-    "chatgpt"
+    "openai-dots",
+    "chatgpt",
+    "claude-duet"
   ],
   "relatedTerms": [
-    "ai-assistant",
+    "meta-muse",
+    "claude-duet",
+    "grok-bot",
+    "instinct",
     "ai-agent",
-    "agentic-ai",
-    "context-awareness",
-    "chatgpt-atlas"
+    "agentic-ai"
   ],
   "slug": "openai-dots",
   "term": "OpenAI Dots"

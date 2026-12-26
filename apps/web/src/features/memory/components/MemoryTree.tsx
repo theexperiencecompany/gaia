@@ -7,6 +7,7 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { useCallback, useEffect, useState } from "react";
 import { Press } from "@/components/card-kit/press";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ChevronRight } from "@/components/shared/icons";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { EditMemoryModal } from "@/features/memory/components/EditMemoryModal";
@@ -56,13 +57,11 @@ export function MemoryTree({ onChanged }: MemoryTreeProps) {
 
   if (tree.length === 0) {
     return (
-      <div className="flex h-48 flex-col items-center justify-center gap-1 text-ink-faint">
-        <Folder01Icon className="mb-2 size-8" />
-        <p className="text-sm">No memories filed yet</p>
-        <p className="text-xs">
-          GAIA organizes what it learns about you into folders as you talk
-        </p>
-      </div>
+      <EmptyState
+        pose="folder"
+        title="No memories filed yet"
+        description="GAIA sorts what it learns about you into folders as you talk."
+      />
     );
   }
 
@@ -190,12 +189,13 @@ function TreeFolder({ node, depth, actions }: TreeFolderProps) {
           {memories?.length === 0 &&
             node.children.length === 0 &&
             !loadingMemories && (
-              <p
-                className="py-2 text-xs text-ink-faint"
-                style={{ paddingLeft: `${40 + depth * 24}px` }}
-              >
-                Nothing here yet
-              </p>
+              <div style={{ paddingLeft: `${40 + depth * 24}px` }}>
+                <EmptyState
+                  size="line"
+                  title="Nothing here yet"
+                  align="start"
+                />
+              </div>
             )}
         </div>
       )}

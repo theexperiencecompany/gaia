@@ -3,16 +3,16 @@
   "name": "Lindy AI",
   "domain": "lindy.ai",
   "category": "ai-assistant",
-  "tagline": "Capable AI agent builder — but closed-source and cloud-only with usage-based pricing",
+  "tagline": "Capable AI employee for work, but proprietary, cloud-run and priced per seat with credits",
   "painPoints": [
     "Lindy is closed-source and cloud-only — no self-hosted option for teams with data privacy requirements or infrastructure preferences",
-    "Pricing scales with usage and agent runs, making costs unpredictable as you automate more workflows",
-    "Building effective Lindies requires meaningful prompt engineering and workflow configuration — not truly zero-setup",
-    "Email and calendar integrations exist but the primary use case is general-purpose agent building, not deep inbox or scheduling intelligence",
-    "No source-available community, no public roadmap transparency, and no ability to audit or extend the core platform"
+    "Every seat is paid and comes with monthly credits, and bigger jobs use more of them",
+    "Its team features, meetings and calls can be more than one person needs",
+    "No permanent free Lindy plan is listed: new workspaces get a 7-day trial",
+    "The code is not public, so you cannot audit or extend the core platform"
   ],
   "metaTitle": "Lindy AI Alternative: Self-Hostable With Flat Pricing",
-  "metaDescription": "Lindy AI is cloud-only with usage-based pricing. GAIA is source-available, self-hostable, and Pro is a flat ${{PRO_MONTHLY_PRICE}}/month. Compare agents and pricing.",
+  "metaDescription": "Lindy AI is cloud-run with per-seat credits. GAIA is source-available, self-hostable, and Pro is ${{PRO_MONTHLY_PRICE}}/month. Compare features and pricing.",
   "keywords": [
     "lindy ai alternative",
     "lindy ai source-available alternative",
@@ -22,26 +22,26 @@
     "lindy alternative",
     "lindy ai alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Lindy AI is a polished AI agent platform, but users seeking alternatives typically cite three concerns: the closed-source nature prevents self-hosting or auditing, usage-based pricing creates budget uncertainty as automation scales, and Lindy's general-purpose agent approach means email and calendar integrations are broad rather than deeply specialized. Users who want a Lindy-style AI with source-available transparency and predictable pricing land on GAIA.",
+  "whyPeopleLook": "Lindy AI is a polished AI employee, but people looking for alternatives usually want one of three things: code they can self-host or audit, a price that does not depend on seats and credits, or an assistant built for one person rather than a team. People who want those land on GAIA.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
-    "Lindy agents built for email triage and response drafting",
+    "Lindy routines for email sorting and response drafting",
     "Lindy workflows for task creation from emails",
-    "Lindy calendar automation agents",
-    "General-purpose Lindy agents for personal productivity orchestration"
+    "Lindy meeting prep and scheduling routines",
+    "Lindy daily briefs for personal productivity"
   ],
   "gaiaAdvantages": [
     "Source-available (PolyForm Noncommercial): audit the code, fork it, extend it, or contribute",
-    "Self-hostable via Docker with no usage-based metering on self-hosted instances",
-    "Flat ${{PRO_MONTHLY_PRICE}}/month Pro pricing vs Lindy's usage-scaled costs",
-    "Deeper email and calendar specialization: GAIA is purpose-built for personal productivity, not general agent building",
+    "Self-hostable via Docker, with the AI model you choose",
+    "${{PRO_MONTHLY_PRICE}}/month Pro with a monthly allowance, instead of Lindy's per-seat credits",
+    "Built for one person's email and calendar, with chat apps like WhatsApp and Telegram",
     "Graph-based memory that learns from your email, calendar, and task history without manual configuration"
   ],
   "migrationSteps": [
-    "List the Lindy agents you rely on most and identify their core actions (email triage, task creation, calendar scheduling)",
-    "Connect GAIA to the same tools your Lindies use — Gmail, Google Calendar, Slack, and others via MCP integrations",
-    "Configure GAIA's proactive workflows to replicate your most-used Lindy automation patterns",
-    "Run both in parallel for one week to verify GAIA covers your critical automations before deprecating your Lindies"
+    "List the Lindy routines you rely on most and note their core actions (email sorting, task creation, calendar scheduling)",
+    "Connect GAIA to the same tools your routines use, Gmail, Google Calendar, Slack, and others via MCP integrations",
+    "Configure GAIA's proactive workflows to replicate your most-used Lindy routines",
+    "Run both in parallel for one week to verify GAIA covers your critical automations before deprecating your Lindy routines"
   ],
   "faqs": [
     {
@@ -50,61 +50,62 @@
     },
     {
       "question": "How does GAIA's pricing compare to Lindy AI?",
-      "answer": "Lindy charges based on usage and agent runs, which scales unpredictably. GAIA Pro is a flat ${{PRO_MONTHLY_PRICE}}/month regardless of how many automations you run. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Lindy bills each active user monthly, with credits that bigger jobs use faster. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "Can GAIA build custom agents like Lindy?",
-      "answer": "GAIA provides a proactive AI assistant with configurable workflows and your other tool integrations via MCP — covering the personal productivity use cases most Lindies are built for. It does not offer Lindy's visual agent builder for arbitrary enterprise workflow automation."
+      "answer": "GAIA provides a proactive AI assistant with configurable workflows and other tool integrations via MCP, covering most personal productivity needs. It does not record meetings or make phone calls, which Lindy does."
     },
     {
       "question": "Who should choose GAIA over Lindy AI?",
-      "answer": "GAIA is the better fit for individuals and small teams who want source-available transparency, self-hosting control (free for personal use; for-profit organizations self-host under an enterprise license from the GAIA team), predictable pricing, and deeper email + calendar intelligence. Lindy is better for teams needing a no-code visual builder for complex multi-system enterprise automations."
+      "answer": "GAIA is the better fit for individuals and small teams who want source-available transparency, self-hosting control (free for personal use; for-profit organizations self-host under an enterprise license from the GAIA team), predictable pricing, and a personal assistant in their chat apps. Lindy is better for teams that need meeting recording, phone calls and thousands of integrations."
     },
     {
       "question": "Who are Lindy AI's main competitors?",
-      "answer": "Lindy AI's main competitors are AI agent and automation platforms such as Zapier Agents, Make, n8n and Relevance AI, and AI assistants such as GAIA. The platforms suit teams that want to build agents step by step. GAIA suits people who want one assistant that already works across email, calendar and tasks and acts on its own."
+      "answer": "Lindy AI's main competitors are AI agent and automation platforms such as Zapier Agents, Make, n8n and Relevance AI, and AI assistants such as GAIA. The platforms suit teams that want to automate work across many apps. GAIA suits people who want one assistant that already works across email, calendar and tasks and acts on its own."
     }
   ],
   "comparisonRows": [
     {
       "feature": "Core approach",
-      "gaia": "One assistant orchestrating email, calendar, and tasks together, not a collection of per-workflow agents",
-      "competitor": "Collection of task-specific AI agents (Lindies) for individual workflows"
+      "gaia": "A personal assistant focused on your own email, calendar and tasks together",
+      "competitor": "One AI employee that works across your tools, with routines, meetings, phone calls and computer use"
     },
     {
       "feature": "Architecture",
-      "gaia": "Single system with shared memory across everything, instead of separately configured agents per task type",
-      "competitor": "Separate agents per task type, each configured independently"
+      "gaia": "One system built for one person's day, with shared memory across everything",
+      "competitor": "One assistant with personal and team workspaces, reusable skills and routines"
     },
     {
       "feature": "Email management",
-      "gaia": "Email triage and drafting as part of a purpose-built productivity core, not one agent among many",
-      "competitor": "Dedicated email agent for triage and drafting"
+      "gaia": "Email sorting and drafting as part of a core built around your own day",
+      "competitor": "Built-in routines label email, draft replies in your voice, flag urgent mail and bump follow-ups"
     },
     {
       "feature": "Memory",
-      "gaia": "Graph-based memory that learns from email, calendar, and task history with no manual configuration",
-      "competitor": "Agent-specific context within individual Lindy configurations"
+      "gaia": "Memory of people, preferences and context that you can view, edit and delete",
+      "competitor": "Memory as versioned files you can see, add to and edit, with personal and team scopes"
     },
     {
       "feature": "Workflow automation",
-      "gaia": "General productivity orchestration in plain words, beyond chains where one agent triggers the next",
-      "competitor": "Agent chains where one Lindy triggers another in sequence"
+      "gaia": "Workflows described in plain words that run on a schedule or on events",
+      "competitor": "Routines that run on a schedule or when something happens, plus ready-made templates"
     },
     {
       "feature": "Integrations",
-      "gaia": "Deep integrations with deeper email and calendar specialization for personal work",
-      "competitor": "Growing integration list focused on common business tools"
+      "gaia": "Deep integrations plus MCP, focused on email and calendar for personal work",
+      "competitor": "3,000+ integrations plus MCP servers"
     },
     {
       "feature": "Multi-platform",
-      "gaia": "Web, desktop, mobile, and messaging bots, reaching you wherever the work happens",
-      "competitor": "Web interface and Chrome extension"
+      "gaia": "Web, desktop, phone browsers and chat apps, reaching you wherever the work happens",
+      "competitor": "Web app, iMessage, email, Slack, Microsoft Teams, phone calls and a Chrome extension"
     },
     {
       "feature": "Source-available",
       "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker, auditable down to the code you run",
       "competitor": "Proprietary cloud platform"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

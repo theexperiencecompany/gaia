@@ -53,7 +53,7 @@ from app.db.repositories.conversation_entries import (
 )
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
-from app.db.tables.conversations import ConversationRow
+from app.db.tables.conversations import SWEEP_DUE, ConversationEntryRow, ConversationRow
 from app.db.unit_of_work import AfterCommit, current_unit, unit_of_work
 from app.models.artifact_models import ArtifactRegistryEntry
 from app.models.chat_models import (
@@ -132,6 +132,14 @@ class StoredRow:
 
     conversation_id: str
     logged: LoggedEntry
+
+
+#: The entries a chat's turns are read from: a reply is one only once it is settled.
+_TURN_KINDS = (
+    EntryKind.USER_MESSAGE.value,
+    EntryKind.REPLY.value,
+    EntryKind.REPLY_SETTLED.value,
+)
 
 
 def head_is(conversation_id: str, user_id: str) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
@@ -226,6 +234,24 @@ class ConversationRepository(
     async def ids_for_user(self, user_id: str) -> list[str]:
         """Every conversation id the user owns."""
         return await self._distinct("conversation_id", _Head.user_id == user_id)
+
+    async def working_ids_for_user(self, user_id: str) -> list[str]:
+        """Every conversation of the user's with an unanswered message or work still running."""
+        return await self._distinct("conversation_id", _Head.user_id == user_id, SWEEP_DUE)
+
+    async def image_urls_for_user(self, user_id: str) -> list[str]:
+        """Return where every image GAIA made in the user's conversations is stored."""
+        url = func.jsonb_extract_path_text(ConversationEntryRow.body, "image", "url")
+        rows = await self._scalars(
+            select(url)
+            .where(
+                ConversationEntryRow.user_id == user_id,
+                ConversationEntryRow.kind.in_((EntryKind.REPLY, EntryKind.WORK_FINISHED)),
+                url.is_not(None),
+            )
+            .distinct()
+        )
+        return [str(found) for found in rows]
 
     async def chat_ids_for_user(self, user_id: str) -> list[str]:
         """Every conversation id the user owns that is not a tracked todo's own chat."""
@@ -356,6 +382,13 @@ class ConversationRepository(
         found = await self._scalars(select(_Head.source).where(*head_is(conversation_id, user_id)))
         return ConversationSource(str(found[0])) if found else None
 
+    async def log_head(self, conversation_id: str, *, user_id: str) -> int:
+        """Return the number of the conversation's last log entry; 0 when it has none or doesn't exist."""
+        found = await self._scalars(
+            select(_Head.log_head).where(*head_is(conversation_id, user_id))
+        )
+        return int(str(found[0])) if found and found[0] is not None else 0
+
     async def connected_app_grant_id(self, conversation_id: str, *, user_id: str) -> str | None:
         """Return the grant of the connected app that opened the conversation; None when none did or it doesn't exist."""
         found = await self._scalars(
@@ -445,6 +478,23 @@ class ConversationRepository(
         # pragma: no mutate end
         entry = found[0].logged.entry if found else None
         return entry if isinstance(entry, UserMessage) else None
+
+    async def turns_through(
+        self, user_id: str, conversation_id: str, *, through: int, limit: int
+    ) -> list[LoggedEntry]:
+        """Return the last user messages and replies of their conversation up to the entry numbered through, in order."""
+        last_few = (
+            select(*ENTRY_COLUMNS)
+            .where(
+                ENTRIES.user_id == user_id,
+                ENTRIES.conversation_id == conversation_id,
+                ENTRIES.kind.in_(_TURN_KINDS),
+                ENTRIES.seq <= through,
+            )
+            .order_by(ENTRIES.seq.desc())
+            .limit(limit)
+        )
+        return [logged_from_row(row) for row in reversed(await self._rows(last_few))]
 
     async def find_workflow_conversation_id(self, user_id: str, workflow_id: str) -> str | None:
         """Return the id of the system-generated conversation a workflow's runs execute in."""

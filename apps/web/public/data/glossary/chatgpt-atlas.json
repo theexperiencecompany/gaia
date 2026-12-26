@@ -1,14 +1,14 @@
 {
   "category": "productivity",
   "definition": "ChatGPT Atlas was an AI product that shut down in August 2026. Former users looking for a deeper assistant often land on source-available tools like GAIA.",
-  "extendedDescription": "Atlas had its moment and then it was gone. The shutdown in August 2026 left users with habits built around a product that no longer opens.\n\nShutdowns follow a pattern: export what you can, find the closest living equivalent, and rebuild the workflow. The users who recover fastest pick tools that cannot be taken away.\n\nThat last point favors source-available. A self-hosted assistant keeps working regardless of any company's roadmap, which is exactly the guarantee Atlas users just learned to want.",
+  "extendedDescription": "Atlas had its moment and then it was gone. OpenAI announced the retirement in July 2026, and the browser stopped working in August 2026, leaving users with habits built around a product that no longer opens.\n\nOpenAI points to the ChatGPT desktop app and Chrome extension. Others use the change to pick a new tool: keep what you exported, find the closest living equivalent, and rebuild the workflow.\n\nSome prefer source-available tools. A self-hosted assistant keeps running whatever a company decides about its roadmap.",
   "faqs": [
     {
-      "answer": "ChatGPT Atlas shut down in August 2026. Users need to export their data and move to a living product.",
+      "answer": "ChatGPT Atlas shut down in August 2026. Tabs and history did not transfer automatically; OpenAI explains how to import bookmarks and passwords you exported earlier.",
       "question": "What happened to ChatGPT Atlas?"
     },
     {
-      "answer": "GAIA is source-available (PolyForm Noncommercial) and self-hostable, so no shutdown can take it from you. It covers email, calendar, tasks, and memory across your tools.",
+      "answer": "OpenAI points users to the ChatGPT desktop app and Chrome extension. GAIA is another option: source-available (PolyForm Noncommercial) and self-hostable for personal use, covering email, calendar, tasks, and memory.",
       "question": "What replaces ChatGPT Atlas?"
     }
   ],

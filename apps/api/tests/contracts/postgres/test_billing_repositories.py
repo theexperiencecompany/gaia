@@ -9,7 +9,7 @@ from pydantic import ValidationError
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeUser, await_lock_wait
 
 from app.constants.payments import CLAIMED_STATUS
 from app.db.repositories.checkout_sessions import CheckoutSessionsRepository
@@ -292,7 +292,9 @@ class TestProcessedWebhooks:
         assert sorted(outcomes) == [False, False, False, False, True]
         assert await webhooks.count() == 1
 
-    async def test_a_claim_waits_for_a_racing_unit_and_wins_when_it_rolls_back(self) -> None:
+    async def test_a_claim_waits_for_a_racing_unit_and_wins_when_it_rolls_back(
+        self, pg_engine: AsyncEngine
+    ) -> None:
         holding = asyncio.Event()
         rolled_back = asyncio.Event()
 
@@ -301,7 +303,7 @@ class TestProcessedWebhooks:
             uow = current_unit()
             assert await webhooks.claim("contended", event_type="e") is True
             holding.set()
-            await asyncio.sleep(0.2)
+            await await_lock_wait(pg_engine)
             uow.discard()
             rolled_back.set()
 

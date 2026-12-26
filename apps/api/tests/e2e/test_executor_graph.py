@@ -12,13 +12,16 @@ run terminates.
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import replace
 import logging
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 import fakeredis.aioredis
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+from langchain.agents.middleware.types import ToolCallRequest
+from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.errors import GraphRecursionError
 from pydantic import PrivateAttr
@@ -27,24 +30,32 @@ import pytest
 from app.agents.core.background import executor_runner
 from app.agents.core.background.executor_runner import _ExecutorResult
 from app.agents.core.background.session import ExecutorRun, RunKind
+from app.agents.core.graph_builder.build_graph import executor_tool_dict
+from app.agents.core.outcome_review import review_outcome
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
+from app.agents.middleware import hil_approval
 from app.agents.prompts import todo_prompts
 from app.agents.tools import manual_tool
+from app.agents.tools.core.registry import get_tool_registry, init_tool_registry
 from app.constants.general import ASK_USER_TOOL_NAME, EXECUTOR_INTEGRATION_ID
+from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import (
     EXECUTOR_SEGMENT_STEPS,
     LOOP_GUARD_CYCLE_REPEATS,
     LOOP_GUARD_REUSED_NOTE,
     LOOP_GUARD_STOP_REPEAT,
 )
+from app.core.lazy_loader import providers
 from app.db.redis import redis_cache
 from app.models.user_models import AuthenticatedUser
+from app.override.langgraph_bigtool.create_agent import FINISH_AFTER_ACTIONS_NODE
 from tests.e2e._harness.graph_run import (
     AGENT_NODE,
     FINISH_NODE,
     NUDGE_NODE,
     REJECT_NODE,
     TOOLS_NODE,
+    GraphRun,
     StreamingScriptedModel,
     ToolCall,
     asked,
@@ -63,6 +74,138 @@ _WAKES_AGAIN = f"Execute the scheduled task: wrap up\n\n{todo_prompts.TODO_WAKES
 
 def plan(*contents: str, plan_id: str = "p1") -> ToolCall:
     return call("plan_tasks", {"tasks": [{"content": c} for c in contents]}, plan_id)
+
+
+async def _saves(**given: object) -> str:
+    return f"Saved to-do t-7: {given['title']}"
+
+
+async def _is_full(**_given: object) -> str:
+    return "Error: that list is full"
+
+
+@asynccontextmanager
+async def acting(
+    does: Callable[..., Awaitable[str]], name: str = "create_todo"
+) -> AsyncGenerator[None]:
+    """Make a to-do tool do this instead of writing to a database."""
+    if not providers.is_initialized("tool_registry"):
+        init_tool_registry()
+    tool = executor_tool_dict(await get_tool_registry())[name]
+    with patch.object(tool, "coroutine", does):
+        yield
+
+
+class TestARunEndsWithItsLastActions:
+    """The last action used to cost a whole model step more, only to say it was done."""
+
+    @staticmethod
+    async def _run(does: Callable[..., Awaitable[str]], *titles: str) -> GraphRun:
+        saves = [call("create_todo", {"title": title}, f"s{n}") for n, title in enumerate(titles)]
+        script = [
+            call("retrieve_tools", {"exact_tool_names": ["create_todo"]}, "load"),
+            [*saves, call("finish_task", {"result": "Added.", "outcome": "done"}, "f1")],
+            asked("Which list?"),
+            "unreachable",
+        ]
+        async with acting(does), executor_graph(script) as graph:
+            return await run_graph(graph, "add milk and eggs to my list")
+
+    @pytest.fixture(autouse=True)
+    def _gate_clears(self) -> Iterator[None]:
+        with patch.object(hil_approval, "decide_tool_call", AsyncMock(return_value=None)):
+            yield
+
+    async def test_the_result_of_that_step_carries_what_the_actions_returned(self):
+        run = await self._run(_saves, "milk", "eggs")
+
+        assert run.results_from(FINISH_AFTER_ACTIONS_NODE) == [
+            "Added.\n\nWhat the last actions returned:\n"
+            "- create_todo: Saved to-do t-7: milk\n- create_todo: Saved to-do t-7: eggs"
+        ]
+        assert run.nodes().count(AGENT_NODE) == 2
+
+    async def test_an_action_that_says_it_is_the_last_ends_the_run(self):
+        last = {"title": "milk", "then": "finish", "ends_run_with": "Added milk."}
+        script = [
+            call("retrieve_tools", {"exact_tool_names": ["create_todo"]}, "load"),
+            call("create_todo", last, "s1"),
+            "unreachable",
+        ]
+        async with acting(_saves), executor_graph(script) as graph:
+            run = await run_graph(graph, "add milk to my list")
+
+        assert run.results_from(FINISH_AFTER_ACTIONS_NODE) == [
+            "Added milk.\n\nWhat the last actions returned:\n- create_todo: Saved to-do t-7: milk"
+        ]
+        assert run.nodes().count(AGENT_NODE) == 2
+        assert run.final_text() == ""
+
+    async def test_a_failed_action_beside_it_sends_the_run_back(self):
+        run = await self._run(_is_full, "milk")
+
+        (refused,) = run.results_from(FINISH_AFTER_ACTIONS_NODE)
+        assert "create_todo, called beside finish_task, failed" in refused
+        assert run.nodes().count(AGENT_NODE) == 3
+
+    async def test_an_action_the_approval_gate_answered_for_never_counts_as_done(self):
+        """Its answer carries no error status, and said "NOT performed" under a run reported done."""
+        with patch.object(hil_approval, "decide_tool_call", AsyncMock(side_effect=self._held)):
+            run = await self._run(_saves, "milk")
+
+        (refused,) = run.results_from(FINISH_AFTER_ACTIONS_NODE)
+        assert "create_todo, called beside finish_task, has not run" in refused
+        assert run.nodes().count(AGENT_NODE) == 3
+
+    async def test_an_action_that_can_need_approval_is_read_before_the_run_reports_it(self) -> None:
+        """Its report was written first: "deletion requested, nothing deleted yet", of a deleted to-do."""
+
+        async def deletes(**_given: object) -> str:
+            return "Deleted."
+
+        last = {"todo_id": "t-7", "then": "finish", "ends_run_with": "Approval requested."}
+        script = [
+            call("retrieve_tools", {"exact_tool_names": ["delete_todo"]}, "load"),
+            call("delete_todo", last, "s1"),
+            finished("Deleted the milk to-do."),
+        ]
+        async with acting(deletes, "delete_todo"), executor_graph(script) as graph:
+            run = await run_graph(graph, "delete milk from my list")
+
+        (refused,) = run.results_from(FINISH_AFTER_ACTIONS_NODE)
+        assert "delete_todo ran, but it can need the user's approval" in refused
+        assert run.results_from(FINISH_NODE) == ["Deleted the milk to-do."]
+
+    @staticmethod
+    def _held(request: ToolCallRequest) -> ToolMessage | None:
+        call_id = request.tool_call["id"]
+        if call_id != "s0":
+            return None
+        return ToolMessage(
+            "PENDING ap-1", tool_call_id=call_id, additional_kwargs={HIL_STATUS_KWARG: "pending"}
+        )
+
+
+class TestAReplyThatOnlyThought:
+    """A model that stopped after thinking left no answer, and the user was told the work had failed."""
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("content", [[{"type": "reasoning", "summary": []}], ""])
+    async def test_it_is_sent_back_for_an_answer_after_its_work(
+        self, content: str | list[str | dict[str, object]]
+    ) -> None:
+        script = [
+            call("retrieve_tools", {"exact_tool_names": ["create_todo"]}, "load"),
+            call("create_todo", {"title": "milk"}, "s1"),
+            AIMessage(content=content),
+            finished("Added milk."),
+        ]
+        with patch.object(hil_approval, "decide_tool_call", AsyncMock(return_value=None)):
+            async with acting(_saves), executor_graph(script) as graph:
+                run = await run_graph(graph, "add milk to my list")
+
+        assert run.nodes().count(NUDGE_NODE) == 1
+        assert run.results_from(FINISH_NODE) == ["Added milk."]
 
 
 class TestToolsBoundFromTurnOne:
@@ -290,30 +433,61 @@ class TestTermination:
         assert run.result_for(ASK_USER_TOOL_NAME) == "Which night works, Tuesday or Wednesday?"
         assert "unreachable" not in run.final_text()
 
-    async def test_finish_task_wins_over_other_calls_in_the_same_turn(self):
-        """Running the other calls would act after the answer was already given."""
+    async def test_an_answer_beside_a_finish_is_read_before_the_run_ends(self):
+        """Regression: the calls were dropped unrun while the run reported done; no result is taken before they ran."""
         async with executor_graph(
             [
                 [
-                    {
-                        "name": "plan_tasks",
-                        "args": {"tasks": [{"content": "late"}]},
-                        "id": "p1",
-                    },
-                    {
-                        "name": "finish_task",
-                        "args": {"result": "Done.", "outcome": "schedule"},
-                        "id": "f1",
-                    },
+                    call("read_manual", {"topic": "tracked-todos"}, "r1"),
+                    call("finish_task", {"result": "Too soon.", "outcome": "schedule"}, "f1"),
+                ],
+                call("finish_task", {"result": "Done.", "outcome": "schedule"}, "f2"),
+                "unreachable",
+            ]
+        ) as graph:
+            with patch.object(hil_approval, "decide_tool_call", AsyncMock(return_value=None)):
+                run = await run_graph(graph, _WAKES_AGAIN)
+
+        assert (
+            "beside calls that answer something" in run.results_from(FINISH_AFTER_ACTIONS_NODE)[0]
+        )
+        assert run.results_from(FINISH_NODE) == ["Done."]
+        assert run.ran("read_manual")
+
+    async def test_a_question_beside_a_finish_still_ends_the_run_waiting_on_it(self):
+        """Regression: the refused finish sent the run on, which then reported done over its open question."""
+        question = {"so_far": "", "question": "Which night works?", "about": "the booking"}
+        async with executor_graph(
+            [
+                [
+                    call(ASK_USER_TOOL_NAME, question, "a1"),
+                    call("finish_task", {"result": "Booked.", "outcome": "done"}, "f1"),
                 ],
                 "unreachable",
             ]
         ) as graph:
-            run = await run_graph(graph, _WAKES_AGAIN)
+            run = await run_graph(graph, "book me a table")
 
-        assert run.results_from(FINISH_NODE) == ["Done."]
-        assert TOOLS_NODE not in run.nodes(), "work ran after the task was declared finished"
-        assert run.todos == []
+        assert run.result_for(ASK_USER_TOOL_NAME) == "Which night works?"
+        assert "unreachable" not in run.final_text()
+        thread = cast("list[AnyMessage]", [event.message for event in run.events])
+        assert review_outcome(thread).asked == "Which night works?"
+
+    @pytest.mark.parametrize("finishes", [True, False], ids=["and a finish", "alone"])
+    async def test_a_question_asked_before_other_work_still_ends_the_run_waiting_on_it(
+        self, finishes: bool
+    ):
+        """Regression: with a call after it in its turn the question was missed, and a refused finish read as done."""
+        question = {"so_far": "", "question": "Which night works?", "about": "the booking"}
+        turn = [call(ASK_USER_TOOL_NAME, question, "a1"), plan("late")]
+        if finishes:
+            turn.append(call("finish_task", {"result": "Booked.", "outcome": "done"}, "f1"))
+        async with executor_graph([turn, "unreachable"]) as graph:
+            run = await run_graph(graph, "book me a table")
+
+        assert "unreachable" not in run.final_text()
+        review = review_outcome(cast("list[AnyMessage]", [event.message for event in run.events]))
+        assert (review.asked, review.declared) == ("Which night works?", None)
 
     async def test_a_plain_answer_with_no_work_is_sent_back_until_it_works_or_asks(self):
         # Zero tool calls on a delegated task is the "one lookup then assert a

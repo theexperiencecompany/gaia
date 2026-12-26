@@ -18,7 +18,7 @@ describe("Choosing a tool", () => {
     await device.clearKeychain();
     await app.clearState();
     await app.open();
-    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+    await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
     const code = await createQrCode(request, account);
     await device.openLink(qrDeepLink(code));
     await screen

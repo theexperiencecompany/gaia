@@ -9,6 +9,7 @@ from PIL import Image, ImageChops, ImageStat
 from playwright.async_api import FloatRect, Page
 
 from app.constants.log_tags import LogTag
+from app.constants.render import IMAGE_VIEWPORT_HEIGHT_PX
 from app.services.render.chromium import chromium_page
 from shared.py.wide_events import log
 
@@ -116,7 +117,7 @@ async def render_html_to_image(
 ) -> RenderedImage:
     """Render an HTML string to a full-page PNG via headless Chromium; a script that threw fails it."""
     async with chromium_page(
-        {"width": options.width, "height": 1}, options.device_scale_factor
+        {"width": options.width, "height": IMAGE_VIEWPORT_HEIGHT_PX}, options.device_scale_factor
     ) as rendering:
         page = rendering.page
         await page.set_content(html, wait_until="networkidle", timeout=_SET_CONTENT_TIMEOUT_MS)

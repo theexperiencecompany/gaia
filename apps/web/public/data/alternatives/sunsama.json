@@ -7,8 +7,8 @@
   "painPoints": [
     "No permanent free tier — only a 14-day trial before a paid plan kicks in",
     "Daily planning ritual is intentional but time-consuming each morning",
-    "AI features assist planning but do not take autonomous action",
-    "Email integration imports tasks but does not auto-prioritize or act on them",
+    "Its AI centres on planning your day rather than handling your inbox",
+    "Email is answered by hand inside tasks; the built-in AI only reads Gmail",
     "Focused on the planning ritual rather than proactive background intelligence"
   ],
   "metaTitle": "Sunsama Alternative: Free Planner or AI That Plans",
@@ -24,7 +24,7 @@
     "self-hosted sunsama alternative",
     "sunsama alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "People look for a Sunsama alternative for three reasons: there is no free plan (only a trial), the guided planning ritual takes time every morning, and its AI helps you plan but does not act for you. Sunsama is a daily planner built around that ritual. Each morning you pull tasks from tools like Asana, Trello, Jira, Notion and Gmail into today, estimate how long each will take and drag them onto your calendar; in the evening a shutdown ritual closes the day. If that ritual is what keeps you focused, Sunsama does it well. If you want the plan built for you, a different tool fits better.\n\nThe right alternative depends on which part you want to keep. For software that places tasks into free calendar time and reshuffles them when meetings move, look at Motion or Reclaim.ai. For a similar ritual with one inbox for tasks from many apps, Akiflow is the closest match. For a free daily planner, Todoist's Today view next to Google Calendar covers the basics. For an assistant that does the planning, GAIA reads your Gmail and Google Calendar, turns emails that ask for something into todos, sends you a briefing of what matters today and runs workflows in the background. GAIA does not drag tasks onto your calendar by itself the way Motion does; ask it to block time and it creates the event.\n\nIf you searched for a free or open-source Sunsama alternative: hosted GAIA is a paid plan, but its code is source-available under the PolyForm Noncommercial license, so you can self-host it for noncommercial use with Docker and your own OpenAI or Gemini API key. That is not an open-source license in the OSI sense, but you can read and run the code.",
+  "whyPeopleLook": "People look for a Sunsama alternative for three reasons: there is no free plan (only a trial), the guided planning ritual takes time every morning, and its AI centres on planning your day, not on handling your inbox. Sunsama is a daily planner built around that ritual. Each morning you pull tasks from tools like Asana, Trello, Jira, Notion and Gmail into today (or let AI Autoplan draft it), estimate how long each will take and timebox them; in the evening a shutdown ritual closes the day. If that ritual is what keeps you focused, Sunsama does it well. If you want less of a daily ritual, a different tool fits better.\n\nThe right alternative depends on which part you want to keep. For software that places tasks into free calendar time and reshuffles them when meetings move, look at Motion or Reclaim.ai. For a similar ritual with one inbox for tasks from many apps, Akiflow is the closest match. For a free daily planner, Todoist's Today view next to Google Calendar covers the basics. For an assistant that does the planning, GAIA reads your Gmail and Google Calendar, turns emails that ask for something into todos, sends you a briefing of what matters today and runs workflows in the background. GAIA does not drag tasks onto your calendar by itself the way Motion does; ask it to block time and it creates the event.\n\nIf you searched for a free or open-source Sunsama alternative: hosted GAIA is a paid plan, but its code is source-available under the PolyForm Noncommercial license, so you can self-host it for noncommercial use with Docker and your own OpenAI or Gemini API key. That is not an open-source license in the OSI sense, but you can read and run the code.",
   "gaiaFitScore": 5,
   "gaiaReplaces": [
     "Automatic daily briefing covering email, calendar, and task priorities",
@@ -53,7 +53,7 @@
     },
     {
       "question": "Is GAIA better than Sunsama for email-heavy workflows?",
-      "answer": "Yes. GAIA's deep Gmail integration means tasks are created from emails automatically. Sunsama can import from email tools, but you still need to manually select which emails become tasks during your daily ritual."
+      "answer": "Yes. GAIA's deep Gmail integration means tasks are created from emails automatically. Sunsama can import and answer emails, and Autoplan suggests some, but you choose what becomes a task."
     },
     {
       "question": "Does GAIA cost the same as Sunsama?",
@@ -80,22 +80,22 @@
     {
       "feature": "Core approach",
       "gaia": "Planning done for you continuously in the background, not a ritual you perform each morning",
-      "competitor": "Mindful daily planning tool: guided morning ritual to pull tasks from connected apps, estimate time, and time-block your calendar intentionally"
+      "competitor": "Daily planner with a guided ritual: AI Autoplan drafts your day, you estimate, adjust and timebox it on your calendar"
     },
     {
       "feature": "Email management",
       "gaia": "Emails triaged with tasks and drafts created natively, ending manual pull-into-today",
-      "competitor": "No email management; email tasks can be manually added to Sunsama's daily plan; no triage, drafting, or inbox automation"
+      "competitor": "Emails become tasks; you read, triage and reply inside them. The built-in AI reads Gmail but cannot change it"
     },
     {
       "feature": "Task creation",
       "gaia": "Tasks arrive from connected apps and email on their own, with no morning import session",
-      "competitor": "Tasks pulled from connected apps (Jira, Notion, Asana, Trello) via integrations; new tasks added manually or imported during morning ritual"
+      "competitor": "Tasks pulled from Jira, Notion, Asana, Gmail, Slack and more; Autoplan suggests what to plan"
     },
     {
       "feature": "Calendar integration",
-      "gaia": "Events created with slots found autonomously, while tasks replan around the real calendar",
-      "competitor": "Calendar displayed alongside task board for time-blocking; views Google Calendar and Outlook events; does not create events or find scheduling slots autonomously"
+      "gaia": "Events created from chat, with open time slots found for you",
+      "competitor": "Creates calendar events, auto-schedules tasks into free time and moves work sessions on conflicts"
     },
     {
       "feature": "Planning rituals",
@@ -104,18 +104,18 @@
     },
     {
       "feature": "AI capabilities",
-      "gaia": "AI automation of tasks and email itself, beyond ritual and UX design intelligence",
-      "competitor": "Limited native AI; the intelligence is in the planning ritual and UX design rather than AI automation of tasks and email"
+      "gaia": "AI that sorts Gmail, drafts replies and acts across your connected tools",
+      "competitor": "Sunny assistant and Autoplan plan and timebox your day; any app with an MCP server can connect"
     },
     {
       "feature": "Workflow automation",
-      "gaia": "Recurring planning steps handled as cross-tool write actions, not read-only pulls",
-      "competitor": "No native automation engine; integrations are read-only pulls for surfacing tasks in the daily plan; no cross-tool write actions"
+      "gaia": "Recurring steps run as scheduled or event-driven workflows across your tools",
+      "competitor": "Zapier, Gmail automations and MCP; Sunny can change connected apps after you approve"
     },
     {
       "feature": "Proactive behavior",
-      "gaia": "Day adjusted as meetings and email shift, with no deliberate review required to stay current",
-      "competitor": "Intentionally reactive by design: surfaces tasks and calendar for your deliberate review during morning ritual; no background autonomous action"
+      "gaia": "Watches email and calendar and flags changes without waiting for a review session",
+      "competitor": "Reschedules work sessions when they clash; AI planning centres on your daily plan"
     },
     {
       "feature": "Source-available & self-hosting",
@@ -127,5 +127,6 @@
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
       "competitor": "Paid plans only, no free tier; trial available; single tier with all features."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

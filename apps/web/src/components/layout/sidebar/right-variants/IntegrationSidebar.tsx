@@ -3,6 +3,7 @@
 import { Skeleton } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
+import { isSettingUpTools } from "@shared/integrations";
 import nextDynamic from "next/dynamic";
 import { useState } from "react";
 import { SidebarContent, SidebarHeader } from "@/components/ui/sidebar";
@@ -18,7 +19,6 @@ import type {
   ConnectIntegrationOutcome,
   IntegrationConnectOptions,
 } from "@/features/integrations/types";
-import { isSettingUpTools } from "@/features/integrations/utils/catalog";
 import { ConnectorDetails } from "./integration-sidebar/ConnectorDetails";
 import { ConnectorToolList } from "./integration-sidebar/ConnectorToolList";
 import { IntegrationAccounts } from "./integration-sidebar/IntegrationAccounts";

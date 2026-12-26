@@ -2,10 +2,10 @@
   "slug": "superhuman",
   "name": "Superhuman",
   "domain": "superhuman.com",
-  "tagline": "The fastest email client in the world",
-  "description": "Superhuman is a premium, keyboard-driven email client that helps power users move through Gmail and Outlook faster. GAIA is a proactive AI productivity OS that actually manages your email — triaging urgency, drafting replies, creating tasks, and automating workflows — rather than just displaying it more quickly.",
+  "tagline": "AI-native email app, now part of the Superhuman suite",
+  "description": "Superhuman is an AI-native, keyboard-driven email app for Gmail and Outlook, owned since July 2025 by Grammarly, now named Superhuman. GAIA is a proactive assistant that works across email, calendar, todos and workflows from your chat apps, rather than inside one email app.",
   "metaTitle": "Superhuman Alternative: AI Email Assistant for Gmail",
-  "metaDescription": "Superhuman makes email fast, but you still triage every message. GAIA triages Gmail, drafts replies, and turns emails into tasks. Compare pricing and features.",
+  "metaDescription": "Superhuman now sorts and drafts email with AI. GAIA works across Gmail, calendar, todos and your other tools from your chat apps. Compare features.",
   "keywords": [
     "GAIA vs Superhuman",
     "AI email management",
@@ -14,62 +14,62 @@
     "email automation tool",
     "Superhuman vs GAIA"
   ],
-  "intro": "Superhuman built its reputation on speed. With 100+ keyboard shortcuts, split-inbox views, and a polished interface, it genuinely helps high-volume email users move faster — reaching inbox zero through disciplined manual processing. As a paid premium client it is the most expensive email client on the market, and its value proposition is squarely about human speed, not AI autonomy. GAIA approaches email from a fundamentally different angle: instead of helping you process email faster, it handles email on your behalf. GAIA reads your inbox continuously, triages messages by urgency, drafts context-aware replies, converts emails into tasks, applies labels automatically, and runs inbox-zero workflows — without you having to open a client at all. The core distinction is not speed but agency: Superhuman makes you faster at a manual process; GAIA removes the manual process.",
+  "intro": "Superhuman built its reputation on speed, and it is now much more than shortcuts. Grammarly bought the email app in July 2025 and took the Superhuman name. Mail auto labels, archives and drafts, Ask AI searches your inbox, calendar and web, and Superhuman Go adds proactive agents. GAIA approaches the job from the assistant side: it sorts Gmail, drafts context-aware replies, turns emails into todos and runs multi-step workflows across your other tools, and you can message it from iMessage, WhatsApp, Telegram, Slack or Discord. It checks with you before sending anything you did not ask for. The difference is where each one lives: Superhuman is built around a fast email app and its suite, while GAIA is one assistant across your tools.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI productivity OS that manages email, calendar, tasks, and your other connected tools autonomously on your behalf",
-      "competitor": "Premium keyboard-driven email client focused on helping you personally process email faster through shortcuts, split inboxes, and polished UX"
+      "competitor": "AI-native email app, bought by Grammarly in July 2025 (the company is now Superhuman), with Superhuman Go as a proactive assistant beside it"
     },
     {
       "feature": "Email management",
       "gaia": "Full Gmail automation: reads and triages by urgency, drafts context-aware replies, auto-labels, creates tasks from emails, and drives inbox-zero workflows proactively",
-      "competitor": "Displays Gmail and Outlook with speed-optimized UX, keyboard shortcuts, and split inbox; email actions (triage, archive, reply) are still performed manually by the user"
+      "competitor": "Splits, auto labels, auto archives and auto drafts incoming Gmail and Outlook mail, with shortcuts for the rest"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Ambient AI that acts without prompting: monitors inbox 24/7, detects urgency, summarizes threads, writes drafts, routes messages to tasks, and executes cross-tool workflows",
-      "competitor": "AI features including Auto Drafts for suggested reply text, Auto Labels for inbox categorization, and Ask AI for writing assistance; AI assists rather than acts autonomously"
+      "competitor": "Auto Drafts, Auto Archive, Auto Summarize and Ask AI across inbox, calendar and web; it can send drafted emails on your behalf if you want"
     },
     {
       "feature": "Task creation from email",
       "gaia": "Automatically extracts action items from emails and converts them into structured tasks with priorities, deadlines, and project assignments: no manual intervention required",
-      "competitor": "No native task management; relies on keyboard shortcuts to forward emails to external tools like Asana or Todoist; no AI-powered extraction of action items"
+      "competitor": "Auto reminders for follow-ups, and Go can assign action items after meetings; a task manager in Mail is not listed on its site as of December 2026"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Creates and edits Google Calendar events, finds free slots, schedules meetings, and auto-generates meeting briefings from email context",
-      "competitor": "Integrates with scheduling tools for link-based meeting booking; no native AI calendar management or autonomous event creation"
+      "competitor": "Turns an email into a calendar event in one tap, finds times with your team and shares availability; Go can brief you for meetings"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step automations described in natural language with email-triggered actions spanning inbox, calendar, Slack, Notion, GitHub, Linear, and other tools",
-      "competitor": "No workflow automation engine; email processing remains a manual, user-driven activity even with AI writing assistance"
+      "competitor": "Superhuman AI can run email workflows, and Go custom agents (beta) run on a schedule or after events such as a new email"
     },
     {
       "feature": "Memory and context",
       "gaia": "Graph-based persistent memory that links emails to the tasks they created, the people involved, the meetings where they were discussed, and the projects they belong to",
-      "competitor": "Conversation history and read receipts provide thread context; no cross-email, cross-tool, or persistent relational memory"
+      "competitor": "Drafts in your voice, and Go grounds answers in your connected apps; an editable memory is not listed on its site as of December 2026"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations including Gmail, Google Calendar, Slack, Notion, GitHub, Linear, Todoist, Asana, ClickUp, and Jira with deep bi-directional actions",
-      "competitor": "Connects to Gmail and Outlook for email; integrates with HubSpot and Salesforce CRM on Business plan; no broad third-party integration ecosystem"
+      "competitor": "Gmail and Outlook; HubSpot, Salesforce and Pipedrive on Business; Mail MCP server; Go adds pre-built and custom MCP connectors"
     },
     {
       "feature": "Platforms",
-      "gaia": "Web, desktop (Electron), CLI, and bot interfaces for Discord, Slack, and Telegram",
-      "competitor": "Web app, macOS desktop app, iOS and Android mobile apps; no CLI or bot interfaces"
+      "gaia": "Web, macOS, Windows and Linux desktop apps, iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "Web, Mac, Windows, iOS and Android apps, and Go in Slack; a Linux app or CLI is not listed on its site as of December 2026"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: your email data never passes through GAIA's servers when self-hosted",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker for personal use, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option; data processed through Superhuman's infrastructure"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans with per-seat pricing and no free tier beyond a trial; guided onboarding included; enterprise tiers available."
+      "competitor": "Superhuman Mail is included in the paid Business and Enterprise plans; the suite's free plan is for Go and writing help"
     }
   ],
   "gaiaAdvantages": [
@@ -77,30 +77,30 @@
     "Automatically converts emails into structured tasks with priorities and deadlines, eliminating manual transfer between inbox and task manager",
     "Natural-language multi-step workflow automation triggered by email events, spanning your entire tool stack beyond the inbox",
     "Graph-based memory connects emails, tasks, meetings, and people so every action is informed by the full context of your work",
-    "Source-available and self-hostable: full data sovereignty, free for non-commercial use (plus your own model API costs), with a hosted Pro plan that undercuts Superhuman’s per-seat pricing"
+    "Source-available and self-hostable: runs on your own server with the AI model you choose, free for personal, noncommercial use (plus your own model API costs)"
   ],
   "competitorAdvantages": [
-    "Best-in-class email speed UX: 100+ keyboard shortcuts and a streamlined interface that genuinely cuts manual email processing time in half for disciplined users",
+    "Fast, keyboard-driven email experience with native Mac, Windows, iOS and Android apps, which suits people who live in their inbox",
     "Polished, distraction-free design with features like read receipts, follow-up reminders, and shared team threads purpose-built for high-volume email communication",
-    "CRM integrations with HubSpot and Salesforce on the Business plan make it a strong fit for sales teams tracking pipeline activity through email"
+    "CRM integrations with HubSpot, Salesforce and Pipedrive on the Business plan make it a strong fit for sales teams working through email"
   ],
-  "verdict": "Superhuman is the right choice if you want to be personally faster at email — a beautifully designed client that rewards keyboard discipline and helps committed users reach inbox zero through manual speed. GAIA is the right choice if you want email handled for you — an AI that reads, triages, replies, and acts on your inbox autonomously, then connects those actions to your tasks, calendar, and other tools. If you are paying a premium to process email faster yourself, GAIA offers a fundamentally different outcome.",
+  "verdict": "Superhuman is the right choice if you want a very fast, polished email app with AI labels, drafts and archiving, especially for teams or sales. GAIA is the right choice if you want one assistant that works across email, todos, calendar and your other tools, reachable from chat apps, that checks with you before anything you didn't clearly ask for.",
   "faqs": [
     {
       "question": "Is GAIA a direct replacement for Superhuman?",
-      "answer": "GAIA replaces the need for a premium email client by managing email on your behalf rather than optimizing how you manage it yourself. If you value Superhuman's keyboard shortcuts and polished manual UX above all else, you may still prefer it as a reading interface. But if your goal is inbox zero with minimal personal effort, GAIA's autonomous triage, auto-labeling, and task-creation capabilities eliminate the manual workflow that Superhuman is designed to speed up."
+      "answer": "Not as an email app. GAIA has no inbox screen of its own; it works on Gmail for you. If you value Superhuman's speed and polish, keep it for reading and writing. Superhuman now automates much of its inbox too, so choose GAIA for todos, calendar and workflows across other tools."
     },
     {
       "question": "Does GAIA work with Gmail the way Superhuman does?",
-      "answer": "Yes — GAIA integrates directly with Gmail. Unlike Superhuman, which connects to Gmail to display and organize it faster, GAIA actively reads your inbox, classifies messages by urgency, drafts context-aware replies, applies labels, and converts action items into tasks. The integration is read-write and autonomous rather than display-oriented."
+      "answer": "Yes, GAIA connects directly to Gmail. Superhuman also sorts, archives and drafts in Gmail and Outlook. GAIA reads your inbox, sorts by urgency, drafts context-aware replies, applies labels and turns action items into todos, and checks with you before anything you didn't clearly ask for."
     },
     {
       "question": "How does GAIA's pricing compare to Superhuman?",
-      "answer": "Superhuman is a paid plan with per-seat pricing and no free tier beyond a trial, with guided onboarding included. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month. If you self-host GAIA, it is free for non-commercial use (plus your own model API costs). Companies that want GAIA on their own infrastructure can self-host it under an enterprise license (contact the GAIA team)."
+      "answer": "Superhuman Mail is included in its paid Business and Enterprise plans. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month. If you self-host GAIA, it is free for personal, noncommercial use (plus your own model API costs). Businesses that self-host need an enterprise license."
     },
     {
-      "question": "Can GAIA automate email workflows that Superhuman cannot?",
-      "answer": "Yes. Superhuman has no workflow automation engine — email actions remain user-initiated even with AI writing assistance. GAIA supports natural-language multi-step automations triggered by email events: for example, 'when I receive an email from a client marked urgent, create a high-priority task, add a calendar block tomorrow morning, and send a Slack message to my team.' These cross-tool workflows run automatically without any manual steps."
+      "question": "Can GAIA automate email workflows?",
+      "answer": "Yes, and Superhuman can too: its custom Go agents (beta) run on a schedule or after events. GAIA lets you describe multi-step automations in plain words, for example: when a client email is urgent, create a high-priority todo, block time tomorrow and draft a Slack note to your team."
     }
   ],
   "relatedPersonas": [

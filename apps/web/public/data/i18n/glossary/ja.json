@@ -825,7 +825,7 @@
     "metaTitle": "Inbox Zeroとは？全メールに返信しなくていい理由",
     "metaDescription": "Inbox Zeroは、すべてのメールに返信するのではなく処理し切る考え方です。手作業で続かない理由と、GAIAが仕分け・下書き・アーカイブを担う方法を解説します。",
     "definition": "Inbox Zero is an email management approach where the goal is to keep your inbox empty or near-empty at all times by processing every message through a system of actions: reply, delegate, defer, archive, or delete.",
-    "extendedDescription": "Coined by productivity expert Merlin Mann, Inbox Zero is not about having zero emails. It is about having zero unprocessed emails. Every message in your inbox should be acted on: replied to, turned into a task, delegated, scheduled for later, or archived. The challenge is that processing 50 to 100 emails daily is exhausting and time-consuming. Most people abandon Inbox Zero within weeks because the manual effort is unsustainable. AI changes this equation by automating the processing step. An AI system can triage, categorize, draft replies, extract tasks, and archive messages, making Inbox Zero achievable without the daily grind.",
+    "extendedDescription": "生産性の専門家Merlin Mannが生み出したInbox Zeroは、メールをゼロ通にすることではありません。未処理のメールをゼロにすることです。受信トレイのすべてのメッセージには、返信する、タスクにする、任せる、後で対応する予定にする、アーカイブするなど、何らかの対応が必要です。問題は、毎日50〜100通のメールを処理するのは疲れるうえに時間がかかることです。手作業の負担が続かないため、ほとんどの人は数週間でInbox Zeroをやめてしまいます。AIは処理の工程を自動化することで、この状況を変えます。AIシステムがメールの仕分け、分類、返信の下書き、タスクの抽出、アーカイブを行えるため、日々の苦労なしにInbox Zeroを実現できます。",
     "keywords": [
       "Inbox Zero",
       "inbox zero method",
@@ -834,15 +834,15 @@
       "inbox zero AI",
       "email productivity"
     ],
-    "howGaiaUsesIt": "GAIA makes Inbox Zero sustainable by automating the processing step. It reads every incoming email, categorizes it by urgency and topic, drafts replies for your review, extracts action items into tasks, schedules follow-ups on your calendar, and archives processed messages. You start each day with a triaged inbox where every message has been processed. Instead of spending an hour clearing your inbox, you spend minutes reviewing GAIA's work and approving actions.",
+    "howGaiaUsesIt": "GAIAは処理の工程を自動化することで、Inbox Zeroを続けられるものにします。すべての受信メールを読み、緊急度と話題で分類し、確認用の返信を下書きし、アクションアイテムをタスクに抽出し、フォローアップをカレンダーに予定し、処理済みのメッセージをアーカイブします。",
     "faqs": [
       {
         "question": "Is Inbox Zero realistic?",
-        "answer": "With manual effort alone, most people find Inbox Zero unsustainable. With AI assistance from GAIA, it becomes practical. GAIA processes every email automatically: triaging, drafting replies, creating tasks, and archiving. You review and approve rather than doing everything manually."
+        "answer": "手作業だけでは、ほとんどの人にとってInbox Zeroは続きません。GAIAのAI支援があれば、現実的になります。GAIAは仕分け、返信の下書き、タスク作成、アーカイブと、すべてのメールを自動で処理します。すべてを手作業で行うのではなく、確認して承認するだけです。"
       },
       {
         "question": "How does GAIA help achieve Inbox Zero?",
-        "answer": "GAIA processes every incoming email by categorizing it, drafting a reply or flagging it for your attention, extracting action items into tasks, and archiving messages that need no response. This automated processing is what makes Inbox Zero achievable day after day."
+        "answer": "GAIAは、すべての受信メールを分類し、返信を下書きするか注意が必要なものとして印を付け、アクションアイテムをタスクに抽出し、返信が不要なメッセージをアーカイブして処理します。この自動処理により、Inbox Zeroを毎日達成できるようになります。"
       },
       {
         "question": "Does Inbox Zero mean I have to respond to every email?",
@@ -4851,51 +4851,171 @@
   },
   "instinct": {
     "term": "Instinct",
-    "metaTitle": "Instinctとは？SMSエージェントの機能と利用条件",
-    "metaDescription": "InstinctはSpear Streetのエージェントで、旅行の手配や用事をテキストで引き受けます。できることと、メールと予定の管理でGAIAが合う場面を解説します。",
-    "definition": "InstinctはSpear StreetのAI代理で、文面か通話で旅行の予約と毎日の用事を引き受けます。WhatsAppかiMessageかメールで届き、つないだ道具と機械をまたいで動きます。",
-    "extendedDescription": "Instinctは普段書く所で動きます。覚える道具も見る画面も要りません。飛行機や予約や用事を文で送ると、代理が代わりに進めます。\n\nこの品は順番待ちから育ち、広げる前に旅行と用事を固めました。その狭さが考えです。Instinctは文で仕事を渡す一番速い道をねらいます。\n\n文面の代理は開かれ方より手軽さを取ります。Instinctはメールと文面と予定と機械につながり、好みをためます。引き換えはコントロールです。招きだけの閉じた品で、中身を見て自分で回すことはできません。",
+    "metaTitle": "Instinct AIとは？仕組み、アプリ、WhatsApp対応を解説",
+    "metaDescription": "Instinctは、テキストや電話で頼んで予約、購入、計画を任せるAIアシスタントです。仕組み、無料かどうか、12月のWhatsAppでの変化を解説します。",
+    "definition": "Instinctは、Spear StreetのパーソナルAIアシスタントで、テキストや電話で頼めます。メール、カレンダー、ドキュメントに接続し、電話とコンピュータを使って、予約、購入、計画を代行します。",
+    "extendedDescription": "仕組み：「金曜の席を予約して」や「今月の請求を払って」といったメッセージをInstinctに送ります。接続されたアカウントに加え、専用の電話とブラウザを使い、何かを買う前には確認します。フライトが遅れたときのように、自分から先に動くこともあります。\n\n使える場所：iMessage、SMS、米国のAndroidのRCS、Telegram、Signal、メール、電話。iPhoneとAndroidのアプリもあります。友人が使っていなくても、グループチャットに追加できます。\n\nWhatsAppで起きたこと：Metaは2026年12月14日から、他社のアシスタントを制限しました。Instinctは、規制当局が介入したヨーロッパ、ブラジル、トルコでは今もWhatsAppで使えます。英国の規制当局は、調査の間は競合アシスタントを戻すようMetaに指示しています。\n\n料金：Instinctは今のところ無料です。規約では今後の有料化が可能で、12月初めの時点ではまだ招待制でした。",
     "keywords": [
       "instinct ai",
       "instinct ai とは",
-      "instinct sms 代理",
-      "spear street instinct",
-      "instinct 順番待ち"
+      "instinct 仕組み",
+      "instinct whatsapp",
+      "instinct android",
+      "instinct ai 無料",
+      "spear street instinct"
     ],
-    "howGaiaUsesIt": "GAIAは同じ所で会えます。ウェブだけでなくWhatsAppとTelegramで動きます。違いはコントロールです。GAIAはソースコード公開型でセルフホストでき、多数の連携を持つので、取った旅行が予定と受信箱と仕事につながります。中身を見られる仕組みです。",
+    "howGaiaUsesIt": "GAIAは同じ種類のアシスタントで、生活のもっと多くの面を担います。用事に加えて、調べもの、書類、フォローアップ、仕事で使うツールも対象です。iMessage、WhatsApp、Telegram、Slack、Discordでテキストを送れます。コードは公開されていて、自分でホストできます。",
     "faqs": [
       {
-        "question": "Instinctは何をしますか。",
-        "answer": "InstinctはSMSとWhatsAppで旅行の予約と毎日の用事を引き受けます。必要なことを文で書くと、代理が手配します。"
+        "question": "Instinct AIは無料ですか？",
+        "answer": "はい、Instinctは今のところ無料です。2026年12月時点のInstinctの規約では、利用は無料で、予告のうえ料金を導入できるとされています。代わりに買うものの代金は別です。"
       },
       {
-        "question": "Instinctは誰でも使えますか。",
-        "answer": "Instinctは旅行と用事に絞る間に順番待ちで育ちました。使える広さは時とともに増えたので、今の案内は公式の場所で確かめてください。"
+        "question": "WhatsAppでまだInstinctを使えますか？",
+        "answer": "ヨーロッパ、ブラジル、トルコでのみ使えます。それ以外の地域では、Metaが他社アシスタントを制限した2026年12月14日に使えなくなりました。アカウントは、テキストメッセージ、Telegram、Signal、Instinctアプリに引き継がれます。"
+      },
+      {
+        "question": "AndroidやiPhone向けのInstinctアプリはありますか？",
+        "answer": "はい、両方あります。Androidでは、米国からGoogleメッセージのRCSでも使えます。"
+      },
+      {
+        "question": "Instinctは安全に使えますか？",
+        "answer": "Instinctによると、接続したものだけを参照し、購入前には確認します。設定でオプトアウトしないと、一部の情報がAIの学習に使われることがあります。Google Workspaceのデータはその対象外です。"
       }
     ]
   },
   "openai-dots": {
     "term": "OpenAI Dots",
-    "metaTitle": "OpenAI Dotsとは？本格的なAIアシスタントとの違い",
-    "metaDescription": "DotsはOpenAIの常時稼働エージェントで、専用のクラウドコンピューターで動きます。できることと本格的なアシスタントとの違い、GAIAが合う場面を解説します。",
-    "definition": "Dotsは続く仕事のためのOpenAIの持続型エージェントです。好みと目標を学び、自分のクラウドコンピューターで動き、ChatGPTとSlackとTeamsを通じて数千のアプリにつながります。",
-    "extendedDescription": "Dotsの考えは素直です。会話が終わった後も仕事に残るエージェントです。目標を持ち、声から学び、後ろで働き続けます。\n\n2026年時点でこの面はまだ育つ途中なので、Dotsについて読む話は仕様ではなく今の写しと見てください。\n\nDotsは閉じたエージェントと同じ限りを持ちます。OpenAIのクラウドで動くので、中身を見て自分で持つことはできません。そのコントロールの差を全体の助手が埋めます。",
+    "metaTitle": "ChatGPTのOpenAI Dotsとは？対応プランと利用の制限",
+    "metaDescription": "dotは、専用のクラウドコンピュータを持つ、ChatGPTのプロアクティブなアシスタントです。対応プラン、テキストの送り方、できることと限界を解説します。",
+    "definition": "Dotsは、ChatGPTに含まれるOpenAIのプロアクティブなアシスタントです。あなたのdotはあなたにとって大事なことを学び、クラウド上の専用コンピュータで作業して、仕上げた成果か質問を持って、ChatGPT、Slack、Teamsに戻ってきます。",
+    "extendedDescription": "dotが普通のチャットと違うのは1点です。会話が終わっても動きが止まりません。関心のあることを伝えてアプリを接続すると、やるべきことを見張り、取り組んで、結果を持ってきます。\n\nできること：OpenAI自身の例は、値上がりした請求に気づく、価格の一致を求める、フォローアップを進める、小さなWebサイトを作る、といったものです。専用のブラウザがあり、4,000以上のアプリを使えます。あなたのコンピュータを使わせることもできます。\n\n使える人：ChatGPT Plus、Pro、Business、Enterpriseを利用する18歳以上の人です。2026年12月14日からは、EEA、英国、スイスも含まれます。ChatGPT FreeとGoにはありません。\n\n限界：高度な作業には1日の上限があります。情報を共有したりアカウントに影響したりする可能性のある操作はあなたのルールに照らして確認され、一部は承認が必要です。dotへのテキストメッセージは、米国・カナダ・メキシコの一部のProユーザー向けの1対1のベータ版です。",
     "keywords": [
       "openai dots",
       "openai dots とは",
-      "dots ai 代理",
-      "openai dots 解説",
-      "dots 助手"
+      "chatgpt dot",
+      "chatgpt dots 解説",
+      "dot テキストメッセージ",
+      "dots ai エージェント"
     ],
-    "howGaiaUsesIt": "GAIAは道具と時をまたぐ仕事の開けた助手です。多数の道具につながり、働き方を図の記憶にため、見てセルフホストできるコードで動きます。",
+    "howGaiaUsesIt": "GAIAは同じ考え方を、ChatGPTの外で実現します。iMessage、WhatsApp、Telegram、Slack、Discordでテキストを送ると仕事を進め、依頼した範囲に含まれないことがあれば確認します。コードは公開されているので、自分でホストできます。",
     "faqs": [
       {
-        "question": "OpenAI Dotsとは何ですか。",
-        "answer": "Dotsは会話が終わっても働き続ける持続型エージェントです。常時稼働の筋であり、開けた助手ではありません。"
+        "question": "ChatGPTのdotは無料ですか？",
+        "answer": "いいえ。ChatGPT Plus、Pro、Business、Enterpriseに追加料金なしで含まれ、ChatGPT FreeとGoには含まれません。"
       },
       {
-        "question": "Dotsは全体のAI助手とどう違いますか。",
-        "answer": "どちらも覚えて動きます。違いはコントロールです。DotsはOpenAIのクラウドで閉じて動き、GAIAはソースコード公開型でセルフホストでき、記憶はあなたの管理下にあります。"
+        "question": "dotにテキストメッセージを送るには？",
+        "answer": "ベータ版の対象なら、ChatGPTで設定してから、iMessage、AndroidではRCSを使います。2026年12月時点では米国・カナダ・メキシコの一部のProユーザーに限られ、dotはグループチャットに参加できません。"
+      },
+      {
+        "question": "ChatGPTとdotの違いは何ですか？",
+        "answer": "ChatGPTは聞かれたら答えます。dotは役割を持ち続け、裏側でやることを探し、専用のコンピュータで作業し、何かが仕上がったときや判断が必要なときにあなたのところへ来ます。"
+      }
+    ]
+  },
+  "meta-muse": {
+    "term": "Meta Muse",
+    "metaTitle": "Meta Museとは？料金、対応国、WhatsAppでの使い方",
+    "metaDescription": "Meta Museは予約や買い物、メール送信を代わりに行うパーソナルAIエージェントです。できること、料金、使える国、WhatsAppでの使い方を紹介します。",
+    "definition": "Museは、MetaのパーソナルAIエージェントです。専用アプリ、Web、またはWhatsAppでやってほしいことを伝えると、クラウド上の専用コンピュータで作業します。メールの送信や購入の前には確認します。",
+    "extendedDescription": "Museは2026年9月8日に米国で公開されました。その後、シンガポール、ブラジル、オーストラリア、韓国、湾岸諸国などへ広がり、12月7日にEU、12月中旬にインドでも利用できるようになりました。対象は18歳以上で、インドではiPhoneとWhatsAppから始まり、Androidは後から対応する予定です。\n\nできること：ブラウザを開き、フォームに入力し、旅行を予約し、メールを送り、買い物をします。お金を貯める、旅行を計画するといった長期の目標にも取り組みます。アプリを閉じても作業は続きます。家族の予定表や貯金の記録ツールなど、「スペース」と呼ばれる小さなツールを作ることもできます。12月21日からは、Muse Networkで自分のMuseが友人のMuseと予定を調整できます。\n\n料金：Metaによると、一般的な使い方の大半は無料です。PowerとMaximumという2つの有料プランでは、利用できる量が増えます。\n\n安全の仕組み：各ユーザーのMuseは専用の仮想マシンで動きます。外部に影響する操作はすべて、Sentinelという別のエージェントの承認が必要で、慎重さが必要な操作の前にはMuseがあなたに確認します。Metaは、パスワードやカード情報は見えず、チャットが広告システムに共有されることもないとしています。チャットをMetaのAI学習に使わせないようオプトアウトもできます。",
+    "keywords": [
+      "meta muse",
+      "meta museとは",
+      "muse ai meta",
+      "muse エージェント",
+      "meta muse 料金",
+      "meta muse インド",
+      "muse whatsapp"
+    ],
+    "howGaiaUsesIt": "MuseとGAIAは同じ種類のものです。作業を実行し、必要なときはあなたに確認するパーソナルアシスタントです。GAIAは別の会社が作っていて、WhatsAppに加えてiMessage、Telegram、Slack、Discordなど、より多くの場所で使えます。コードは公開されているので、自分のサーバーで動かせます。",
+    "faqs": [
+      {
+        "question": "Meta Museは無料ですか？",
+        "answer": "Metaによると、一般的な使い方の大半は無料です。PowerとMaximumの2つの有料プランで利用量を増やせます。TechCrunchの報道では、米国での公開時には、使い始めるのに支払いカードの登録を求められました。"
+      },
+      {
+        "question": "Meta Museはインドで使えますか？",
+        "answer": "はい。2026年12月中旬から、18歳以上の人が使えます。iPhoneとWhatsAppから始まり、MetaはAndroidにもまもなく対応するとしています。Zomato、Swiggy、Blinkit、MakeMyTripなどのインドのサービスと連携します。"
+      },
+      {
+        "question": "WhatsAppでMuseを使うにはどうすればいいですか？",
+        "answer": "別のアプリをダウンロードしなくても、WhatsApp内で登録してチャットできます。ほかのチャットと並んで表示され、Metaによると、Museが見るのはそのチャットであなたが共有した内容だけです。"
+      },
+      {
+        "question": "Meta AIとMuseの違いは何ですか？",
+        "answer": "Meta AIは、Facebook、Instagram、WhatsApp内で質問に答えるアシスタントです。Museは専用のコンピュータとブラウザを持つエージェントなので、作業を最初から最後まで実行できます。"
+      }
+    ]
+  },
+  "claude-duet": {
+    "term": "Claude Duet",
+    "metaTitle": "Claude Duetとは？対応プラン、利用できる国、利用の制限",
+    "metaDescription": "Claude Duetは、頼む前に作業を始めるAnthropicのエージェントです。含まれるClaudeのプラン、使える地域、できることと、できないことを紹介します。",
+    "definition": "Claude Duetは、Anthropicの仕事向けの先回り型エージェントです。連携アプリを確認し、毎朝まとめを送り、クラウド上の専用コンピュータとブラウザを使って、頼まれる前に作業を始めます。",
+    "extendedDescription": "DuetはClaudeとは別のアプリで、アカウント、記憶、連携は共通です。Claudeではあなたがチャットを開いて質問しますが、Duetは向こうから先にメッセージを送ります。2026年10月に研究プレビューとして始まり、12月10日に正式版となって、ウェイトリストもなくなりました。\n\nできること：毎朝、その日の予定と優先事項をまとめます。数時間ごとに連携アプリを確認し、返信を下書きし、止まっているやり取りにはフォローアップします。調査レポート、財務モデル、スライド資料などの大きな仕事も任せられ、作業中はアプリを閉じてもかまいません。\n\n利用できる人：153か国のClaudeのPro、Max、Ultra、Teamプランのユーザーです。EEA、英国、スイスはまだ対象外です。iPhone、Android、Appleシリコン搭載Mac、Webで使えます。\n\nできないこと・制限：プランの利用上限を共有し、週間の上限に達すると朝のまとめと定期チェックは一時停止します。電話をかけたり、ほかの人にメッセージを送ったりはしません。メールの送信や支払いの前に確認する設計ですが、予約したタスクでは必ず事前に確認するとは限りません。",
+    "keywords": [
+      "claude duet",
+      "claude duetとは",
+      "claude duet 料金",
+      "claude duet ウェイトリスト",
+      "claude duet windows",
+      "claude duet アプリ",
+      "claude duet claude 違い"
+    ],
+    "howGaiaUsesIt": "GAIAも同じ考え方で動きます。必要なことに気づいて作業を進め、頼んでいないものを外に出す前にはあなたに確認します。iMessage、WhatsApp、Telegram、Slack、Discordから使え、仕事と同じくらい生活のためにも作られています。コードは公開されていて、自分でホストできます。",
+    "faqs": [
+      {
+        "question": "Claude Duetの料金はいくらですか？",
+        "answer": "追加料金はありません。Pro、Max、Ultra、Teamの各プランに含まれ、ほかの機能と利用上限を共有します。無料プランには含まれません。Enterpriseの顧客は、プライベートベータへの参加を申し込めます。"
+      },
+      {
+        "question": "Claude Duetにはまだウェイトリストがありますか？",
+        "answer": "対応国では不要です。2026年12月10日に廃止されました。EEA、英国、スイスで請求されるプランの場合は、Anthropicが提供に向けて準備している間、ウェイトリストに登録できます。"
+      },
+      {
+        "question": "Claude DuetはWindowsで使えますか？",
+        "answer": "claude.ai/duetから、ブラウザでのみ使えます。デスクトップアプリは、macOS 26.5以降を搭載したAppleシリコンのMac向けです。iPhoneとAndroidのアプリもあります。"
+      },
+      {
+        "question": "ClaudeとClaude Duetの違いは何ですか？",
+        "answer": "Claudeは、あなたがチャットを開いて一緒に考えるのを待ちます。Duetは、まとめ、フォローアップ、仕上げた下書きを持って向こうから来て、バックグラウンドで作業を続けます。記憶、スキル、プラグインは両方で共通です。"
+      }
+    ]
+  },
+  "grok-bot": {
+    "term": "Grok Bot",
+    "metaTitle": "Grok Botとは？プラン、iMessage対応、Grokとの違い",
+    "metaDescription": "Grok BotはGrokとは別のアプリで、AIチームメイトがクラウド上の専用コンピュータで働きます。含まれるプラン、使える場所、違いを紹介します。",
+    "definition": "Grok Botは、Grokの開発元によるアプリで、「ボット」と呼ばれるAIチームメイトを持てます。ボットはそれぞれ担当があり、ノートパソコンを閉じていても、あなたのアプリとクラウド上の共有コンピュータで働きます。",
+    "extendedDescription": "Grok Botは、2026年8月11日にベータ版として公開されました。チャットボットのGrokとは別のアプリですが、開発会社は同じで、現在はサブスクリプションも共通です。\n\nできること：ボットを追加して担当を1つ与え、どんなときに確認するかを伝えます。あるボットは受信トレイを整理し、別のボットは営業の見込み客を調べ、また別のボットは週次レポートを作る、といった使い方ができます。ボット同士で仕事を引き継ぎ、一度やって見せれば作業を覚え、ビデオ会議に参加し、スケジュールに沿って仕事を繰り返します。\n\n使える場所：macOS、Windows、Linux向けのデスクトップアプリと、iPhone、Androidです。Slack、Microsoft Teams、X Chat、そして2026年12月22日からはグループチャットを含むiMessageでも、ボットと話せます。\n\n安全の仕組み：Auto Reviewという機能が、各操作を実行前に確認します。ほとんどはそのまま実行され、一部は承認を求めるカードが表示されます。必ず承認を待つ操作は、自分でルールを追加できます。すべてのボットは同じクラウドコンピュータ、ファイル、ログイン情報を共有するため、ボットを分けても情報が互いに隔離されるわけではありません。",
+    "keywords": [
+      "grok bot",
+      "grok botとは",
+      "grok bot 料金",
+      "grok bot grok 違い",
+      "grok と grok bot の違い",
+      "grok bot imessage",
+      "grok bot プラン"
+    ],
+    "howGaiaUsesIt": "GAIAは同じような仕事を、チームではなく1つのアシスタントでこなします。必要なことを伝えれば手順を組み立てて複数の仕事を並行して進め、はっきり頼まれていないことは実行前に確認します。iMessageとSlackで使え、WhatsApp、Telegram、Discordにも対応しています。",
+    "faqs": [
+      {
+        "question": "GrokとGrok Botの違いは何ですか？",
+        "answer": "Grokはチャットで質問に答えます。Grok Botは仕事を実行します。Webサイトにサインインし、あなたのアプリで作業し、仕上げた成果を持って戻ってきます。2つは別々のアプリです。"
+      },
+      {
+        "question": "Grok Botはどのプランに含まれていますか？",
+        "answer": "XのサブスクリプションのPremium、Super、Ultraで、個人でもチームの席でも使えます。FreeとPlusには含まれません。SuperGrokや有料のGrok Buildプランなど、一部の旧プランにも含まれます。Enterpriseの顧客は担当のアカウントチームを通じて利用します。"
+      },
+      {
+        "question": "Grok BotはiMessageで使えますか？",
+        "answer": "はい、2026年12月22日から使えます。Appleのメッセージアプリでボットにメッセージを送ったり、グループチャットに追加したりできます。iPhone版アプリの最新バージョンが必要です。"
+      },
+      {
+        "question": "Grok BotはAndroidやWindowsで使えますか？",
+        "answer": "はい。Android 9以降とiPhone向けのアプリ、Windows、macOS、Linux向けのデスクトップアプリがあります。どれからでも同じボットとチャットを利用できます。"
       }
     ]
   },
@@ -4925,102 +5045,122 @@
     ]
   },
   "friend-pendant": {
-    "term": "Friend Pendant",
-    "metaTitle": "Friendペンダントとは？価格とできること・できないこと",
-    "metaDescription": "Friendは首から下げるAIペンダントで、一日の会話を聞き、友人のようにメッセージを送ります。価格とできること、GAIAとの違いを解説します。",
-    "definition": "Friendは首にかける249ドル(v2)のAI首かけです。一日を聞いて話し相手のように文を送りますが、メールも予定も整えません。",
-    "extendedDescription": "Friendはいつもそばにあり、それが売りの全部です。首かけは聞くことを聞き、気づきと念押しと話を文で返します。付き合いであり、道具ではありません。\n\n引き換えは届く広さです。Friendは聞いたので一日を知ります。受信箱は読まず、予定は見ず、道具の中の仕事は終わらせません。やることがあれば、あなたがやります。\n\n身につける話し相手と全体の助手は別の要りに答えます。一つは一日を通してそばにいます。もう一つは仕事を片づけ、楽しめるようにします。",
+    "term": "Friend",
+    "metaTitle": "Friend AIペンダントとは？できることと主な変更点を解説",
+    "metaDescription": "Friendは、オンラインでチャットするかペンダントとして身に着けるAIコンパニオンです。2026年12月の変化（用事の代行、Webチャット、新しい月額セット）を解説。",
+    "definition": "FriendはAIコンパニオンです。Webでチャットするか、あなたの一日を聞き取って話しかけるペンダントとして身に着けます。2026年12月からは、買い物などの用事もこなせます。",
+    "extendedDescription": "Friendは、一度買えば使えるネックレスとして登場しました。あなたが聞いたことを聞き、一緒にいた友人のようにそれについてメッセージを送ってきました。\n\n変わったこと：2026年12月22日に会社はリニューアルしました。ハードウェア不要のWebチャットができ、Friendは月50件のメッセージが無料で、その後はサブスクリプションです。電池が長持ちする新しいペンダントは月額セットで提供され、AI製品の中でも特に高額な部類です。創業者によると、アクティブなユーザー1人の運用には月に数百ドルかかります。\n\n今できること：これまでどおり話し相手になり、承認すればWebを閲覧して買い物もします。\n\n考えておきたいこと：聞き取るペンダントは、周りの人も録音します。Friendは接続できるメール、カレンダー、仕事用アプリの一覧を公開していないので、受信トレイの対応は期待しないでください。",
     "keywords": [
       "friend ペンダント",
       "friend ai とは",
-      "friend 首かけ ai",
+      "friend ai ペンダント",
+      "friend ペンダント 価格",
       "friend ウェアラブル",
-      "friend 話し相手 ai"
+      "friend aiコンパニオン"
     ],
-    "howGaiaUsesIt": "GAIAはFriendがねらわないやり切りです。メールを読み、予定を整え、仕事を作り、多数の道具で動きます。正直に言えば両方ほしい人が多いはずです。付き合いには首かけ、仕事にはGAIAです。一つだけ選ぶなら、皿を空ける方を選んでください。",
+    "howGaiaUsesIt": "Friendは、用事もこなし始めたコンパニオンです。GAIAは、話しかけやすいアシスタントです。メール、カレンダー、書類、Webをまたいで仕事を片づけたいなら、GAIAは身に着けるものなしで、テキストだけで対応します。",
     "faqs": [
       {
-        "question": "Friendはいくらですか。",
-        "answer": "Friendペンダントは249ドル(v2)です。一日を通して聞き、話し相手のように文で話します。"
+        "question": "Friendは無料ですか？",
+        "answer": "FriendのWebチャットは月50件まで無料で、その後はサブスクリプションが必要です。ペンダントは、別のはるかに高額な月額セットで提供されます。"
       },
       {
-        "question": "Friendはメールや仕事を整えますか。",
-        "answer": "いいえ。Friendは聞いて話しますが、メールにも予定にも仕事の道具にもつながりません。それはGAIAのような全体の助手の仕事です。"
+        "question": "Friendはメールやカレンダーを管理できますか？",
+        "answer": "そうは公表されていません。2026年12月時点では、会話し、Webを閲覧し、承認したものを購入します。メールとカレンダーには、GAIAのようにそれらに接続するアシスタントが必要です。"
+      },
+      {
+        "question": "Friendのペンダントはすべてを録音しますか？",
+        "answer": "身に着けている間は聞き取っていて、それで一日のことがわかります。同意が必要な地域もあるので、一緒にいる人に伝えてください。"
       }
     ]
   },
   "omi": {
-    "term": "OMI",
+    "term": "Omi",
     "metaTitle": "OMIとは？会話を記録して後から探せるAIペンダントとGAIAの違い",
-    "metaDescription": "OMIは一日の会話を記録し、後から検索できるようにする身につけるAIペンダントです。仕組みと価格、手頃なハードウェアの特徴、文脈をもとにGAIAが行動へつなげる違いを解説します。",
-    "definition": "OMIは話を聞いて後から探せるようにする開けたAI首かけです。機械は手頃なオープン品です。",
-    "extendedDescription": "OMIは身につける物の開けた道を取ります。機械は一日を通して聞き、開けた作りの仕組みがその話を探せる記録に変え、あなたが握ります。\n\n開かれているので、音をどう扱うか確かめられ、一部は自分で回せます。その透け方は、いつも働く耳でできた仲間では珍しいことです。\n\n拾うのは仕事の半分です。OMIは言われたことを覚えます。後のメールの下書きも仕事作りも予定の直しもしません。思い出すだけで動かなければ、やることは残ります。",
+    "metaDescription": "Omiは、一日の会話を聞き取って要約し、ToDoを一覧にするオープンソースのAIペンダントです。仕組み、料金、自分でやる必要があることを解説します。",
+    "definition": "Omiは、あなたの会話を聞き取って覚えるオープンソースのAIペンダントです。要約を書き、約束したことを一覧にし、聞いたことについての質問に答えます。",
+    "extendedDescription": "Omiは首にかけて使うか、ペンダントなしでスマートフォンアプリやデスクトップアプリから使います。会話をその場で文字起こしし、決定事項と次のステップをまとめた要約を渡します。数週間後に「Sarahは予算について何と言っていた？」と聞けば、答えが返ってきます。\n\n接続先：OmiはToDoをタスクアプリに送り、カレンダーを最新に保ちます。アドオンのストアもあります。MCPサーバーにより、Claude、ChatGPT、Cursorがあなたの記憶を検索できます。デスクトップアプリは画面の内容も取り込めます。\n\n料金：ペンダントは買い切りです。Omiには無料プランが含まれ、有料プランでさらに使えます。アプリ、サーバー、ファームウェア、ハードウェア設計は、MITライセンスのオープンソースです。\n\nできないこと：Omiは覚えて思い出させるために作られています。提案書を書く、旅行を手配するといった長めの作業は、自分か別のアシスタントがすることになります。周りの人を録音するので、同意についても考える必要があります。",
     "keywords": [
       "omi ai",
       "omi とは",
       "omi ペンダント",
+      "omi ai ペンダント",
       "omi ウェアラブル",
-      "開けた ai 首かけ"
+      "オープンソース aiペンダント"
     ],
-    "howGaiaUsesIt": "GAIAは開けた考えを尊び、分かち合います。GAIAは全体が開かれ、Dockerで自分持ちできます。OMIが思い出す所で止まる先へ、GAIAは行動へ進みます。拾った文脈を書いたメールと作った仕事と入れた予定に変え、多数のつながりで回します。",
+    "howGaiaUsesIt": "Omiは話された内容を覚え、GAIAはその次の作業をします。約束したことをGAIAに伝えるか、Omiが書き込むタスクアプリを接続すれば、メールを下書きし、書類を作り、返事を催促します。身に着けるものはなく、部屋を録音することもありません。",
     "faqs": [
       {
-        "question": "OMIはいくらですか。",
-        "answer": "OMIは手頃な開けたハードウェアで、仕組みは点検とセルフホストのために開かれています。"
+        "question": "Omiはオープンソースですか？",
+        "answer": "はい。スマートフォンアプリとデスクトップアプリ、サーバー、ファームウェア、ハードウェア設計はMITライセンスで公開されています。ホスト型のクラウドサービスとその有料プランは、Omi自身が運営するものです。"
       },
       {
-        "question": "OMIは本当に開けていますか。",
-        "answer": "はい。OMIは開かれているので、中身を確かめて一部を自分持ちできます。閉じた品に対する本当のプライバシーの優れです。"
+        "question": "Omiにサブスクリプションは必要ですか？",
+        "answer": "いいえ。Omiのペンダントには無料プランが付いています。有料プランでは、高性能なAIモデルをより多く使えます。"
+      },
+      {
+        "question": "Omiはペンダントなしでも使えますか？",
+        "answer": "はい。スマートフォンアプリとデスクトップアプリは単体でも聞き取れます。ペンダントは、アプリを起動し忘れないためのものです。"
       }
     ]
   },
   "gemini-assistant": {
     "term": "Gemini Assistant",
     "metaTitle": "Gemini Assistantとは？できることとGAIAとの違い",
-    "metaDescription": "Gemini AssistantはAndroidスマホに入っている音声操作のAIです。できることと、GAIAのような本格的なアシスタントが引き継ぐ場面を解説します。",
-    "definition": "Gemini AssistantはAndroid電話に入るAIです。問いかけに答え、タイマーをかけ、声で道具を動かします。",
-    "extendedDescription": "今どきのAndroid電話で電源の長押しに出るのがGemini Assistantです。電話の昔からの仕事を受け持ちます。かけること、目覚まし、音楽、速い問いかけへの答え、道具の切り替えです。\n\n道具の助手であり、仕事の助手ではありません。受信箱の仕分けも打ち合わせの事前資料も、道具をまたぐ仕事回しもしません。電話がポケットに戻れば、手助けは止まります。\n\nこのページは電話の助手の話です。GoogleのGeminiチャットボットと昔のGoogleアシスタントは別のページで扱います。",
+    "metaDescription": "AndroidスマートフォンではGeminiがGoogleアシスタントに代わりました。できること、GeminiのTasksとは何か、使える場所、AIエージェントとの違いを解説します。",
+    "definition": "Gemini Assistantは、Androidスマートフォンで使えるGoogleのAIアシスタントです。2026年9月にGoogleアシスタントに代わりました。声でスマートフォンを操作し、質問に答え、今ではアプリやWeb上のタスクも引き受けます。",
+    "extendedDescription": "Androidスマートフォンの電源ボタンを長押しすると、Geminiが開きます。電話をかけ、アラームをセットし、音楽を流し、設定を変えるのは、Googleアシスタントと同じです。スマートフォンでは、もう元に戻す切り替えボタンはありません。Googleのスマートスピーカーとディスプレイは、今のところアシスタントを使っています。\n\n新しいのはTasksです。GeminiアプリをChatからTasksに切り替え、メールマガジンの配信停止やホテル料金の見張りといった仕事を説明します。GeminiはGoogleのアプリ、連携できる50以上のその他のアプリ、そしてブラウザを使います。タスクはスケジュール実行もできます。\n\n限界：GeminiのTasksは190の国と地域の18歳以上が無料で使えます。EEA、英国、スイス、ナイジェリア、職場や学校のアカウントでは提供されていません。\n\nこのページは、スマートフォンのアシスタントについての解説です。GoogleのGeminiチャットボットと従来のGoogleアシスタントには、それぞれ専用のページがあります。",
     "keywords": [
       "gemini assistant",
       "gemini assistant とは",
-      "gemini android 助手",
-      "gemini 電話 助手",
-      "gemini 声 android"
+      "gemini android アシスタント",
+      "gemini tasks",
+      "gemini googleアシスタント 置き換え",
+      "gemini スマホ アシスタント"
     ],
-    "howGaiaUsesIt": "GAIAは電話の助手が止まる所から引き継ぎます。Gmailを読み、打ち合わせの前に事前資料を作り、話から仕事を作り、何週もの文脈を覚えます。タイマーと電話は声に任せ、一つの道具を越えることはGAIAに任せてください。",
+    "howGaiaUsesIt": "Geminiは、AndroidスマートフォンとGoogleのアプリの中で最も力を発揮します。GAIAはテキストで、複数の会社のツールをまたいで力を発揮し、ヨーロッパや職場のアカウントでも使えます。両方を併用でき、スマートフォンはGemini、仕事はGAIAに任せられます。",
     "faqs": [
       {
-        "question": "Gemini Assistantとは何ですか。",
-        "answer": "Gemini AssistantはAndroid電話に入る声の助手です。かけること、タイマー、道具の切り替え、速い問いかけを声で受けます。"
+        "question": "GeminiはGoogleアシスタントと同じですか？",
+        "answer": "いいえ。2026年9月から、AndroidスマートフォンとタブレットではGeminiがアシスタントに代わりました。ほとんど同じことができ、長めの会話やタスクの実行もできます。一部の簡単なコマンドは動き方が違います。"
       },
       {
-        "question": "Gemini AssistantはGAIAとどう違いますか。",
-        "answer": "Gemini Assistantは電話を回します。GAIAは仕事を回します。受信箱の仕分け、予定の整え、仕事のやり切り、道具をまたぐ記憶です。"
+        "question": "Gemini Assistantは無料ですか？",
+        "answer": "はい。Gemini AssistantとTasksは、提供されている地域では無料で使えます。有料のGoogle AIプランでは、さらに多くのことができます。"
+      },
+      {
+        "question": "GeminiにTasksが表示されないのはなぜですか？",
+        "answer": "お住まいの地域で提供されていない可能性があります。EEA、英国、スイス、ナイジェリアにはありません。また、18歳以上で、個人のGoogleアカウントでログインしている必要があります。"
       }
     ]
   },
   "siri": {
     "term": "Siri",
-    "metaTitle": "Siriとは？使えるコマンドと、できること・できないこと",
-    "metaDescription": "SiriはiPhone、iPad、Macに入っているAppleの音声アシスタントです。得意なことと、GAIAのように先回りして動くアシスタントが補える部分を解説します。",
-    "definition": "SiriはiPhoneとiPadとMacのどれにも入る声の助手です。タイマーや電話や易しい問いかけのような速い頼みごとを受けます。",
-    "extendedDescription": "Siriは初めて広がった声の助手で、今もAppleの道具の速い頼みごとの層を持ちます。タイマー、電話、道案内、天気を頼めば一秒で答えます。\n\n天井は知られています。手順の多い頼みは崩れ、話をまたぐ記憶はなく、メールや仕事の道具の中では働けません。使い込む人ほど速くその天井に着きます。\n\nSiriは道具を回します。仕事の日を回すためには作られず、その開きを先回りの助手が埋めます。",
+    "metaTitle": "Siri AIとは？iOS 27で何が変わったのかを解説します",
+    "metaDescription": "SiriはiOS 27でSiri AIとして作り直されたAppleのアシスタントです。できること、対応する端末と国、そして今も自分でやる必要がある仕事を解説します。",
+    "definition": "Siriは、Apple端末に組み込まれたアシスタントです。AppleはiOS 27でSiri AIとして作り直し、会話を続け、メッセージ、メール、写真から情報を探し、アプリで操作できるようになりました。",
+    "extendedDescription": "Siriは長年、タイマーや通話は得意でも、それより長いことは苦手でした。2026年9月にiOS 27とともに登場したSiri AIは、同じ名前の別の製品です。\n\n新しいこと：自然に入力したり話したりして、続けて質問できます。あいまいな説明からメールや写真を見つけ、画面の内容を使い、メッセージ、メール、ミュージックなどのアプリで操作します。会話を保存する専用アプリがあり、iOS 27.2からは会話を覚えます。\n\n使える人：Apple Intelligence対応端末を持ち、対応言語を使う人です。EUのiPhoneとiPad、中国本土では使えず、Appleは今もベータ版としています。\n\n限界：Siriは端末上で依頼に答えます。1時間かかる仕事、毎週の仕事、仕事用ツールをまたぐ仕事は、今もあなたが管理する必要があります。",
     "keywords": [
       "siri",
-      "siri とは",
-      "apple siri 助手",
-      "siri 声 助手",
-      "siri 限り"
+      "siri ai とは",
+      "siri ai ios 27",
+      "新しいsiri 機能",
+      "siri できないこと",
+      "siri ai ヨーロッパ"
     ],
-    "howGaiaUsesIt": "GAIAはSiriの届かない仕事をします。起きる前に受信箱を仕分け、打ち合わせごとに事前資料を作り、メールと文から仕事を作り、道具をまたぐ癖を覚えます。タイマーはSiriに任せ、仕事の日はGAIAに渡してください。",
+    "howGaiaUsesIt": "Siriはスマートフォンを動かします。GAIAはあなたのやることリストから仕事を引き受けます。調べもの、フォーム入力、返事の催促をして、翌週も繰り返します。同じiPhoneのiMessageでGAIAにテキストを送れるので、両方使う人も多いです。",
     "faqs": [
       {
-        "question": "Siriは何が得意ですか。",
-        "answer": "SiriはAppleの道具の速い声の頼みごとが得意です。タイマー、電話、文、道案内、易しい問いかけです。手順の多い難しい仕事は向きません。"
+        "question": "新しいSiriは何ができますか？",
+        "answer": "会話を続け、Webから質問に答え、メッセージ、メール、写真、メモの中から情報を探し、画面の内容を使い、多くのアプリで操作できます。タイマーや通話も引き続き使えます。"
       },
       {
-        "question": "SiriはGAIAとどう違いますか。",
-        "answer": "Siriは声で道具を回します。GAIAは仕事を回します。受信箱の仕分け、予定の整え、仕事、多数の道具をまたぐ記憶です。争うより補い合います。"
+        "question": "Siri AIはどのiPhoneで使えますか？",
+        "answer": "Apple Intelligenceに対応し、iOS 27で対応言語を使っている機種です。2026年12月時点で、EUと中国本土のiPhoneでは使えません。"
+      },
+      {
+        "question": "SiriとAIエージェントの違いは何ですか？",
+        "answer": "Siriは、端末上で頼まれたときに手伝います。エージェントは目標を受け取り、自分で手順を進めて、結果を持って戻ります。GAIAはエージェントです。"
       }
     ]
   },
@@ -5029,7 +5169,7 @@
     "metaTitle": "ChatGPT Atlasとは？終了の経緯と代わりの選択肢",
     "metaDescription": "ChatGPT Atlasはすでに終了したAI製品です。終了の経緯と機能、元ユーザーが乗り換えているGAIAなどのアシスタントを解説します。",
     "definition": "ChatGPT Atlasは2026年8月に終わったAIの品です。深い助手を探す元利用者はGAIAのような開けた道具に行き着くことが多くあります。",
-    "extendedDescription": "Atlasは時を得て、それから消えました。2026年8月の終わりは、開かなくなった品の上に積んだ習慣を使い手に残しました。\n\n終わりは型をたどります。出せる物を出し、一番近い生きる写しを見つけ、流れを作り直します。速く立ち直る使い手は、取り上げられない道具を選びます。\n\n最後の点が開かれた作りを後押しします。自分持ちの助手は会社の道筋にかかわらず動き続けます。その約束こそ、Atlasの使い手が欲しがると学んだものです。",
+    "extendedDescription": "Atlasには一時代があり、そして消えました。OpenAIは2026年7月に終了を発表し、ブラウザは2026年8月に使えなくなりました。利用者には、もう開かない製品を中心にした習慣が残りました。\n\nOpenAIはChatGPTのデスクトップアプリとChrome拡張機能を案内しています。これを機に新しいツールを選ぶ人もいます。書き出したものを手元に残し、いちばん近い現役のツールを見つけ、ワークフローを作り直します。\n\nソース公開型のツールを好む人もいます。セルフホストしたアシスタントは、企業がロードマップをどう決めても動き続けます。",
     "keywords": [
       "chatgpt atlas",
       "chatgpt atlas とは",
@@ -5041,11 +5181,11 @@
     "faqs": [
       {
         "question": "ChatGPT Atlasに何がありましたか。",
-        "answer": "ChatGPT Atlasは2026年8月に終わりました。使い手は出せる物を出して、生きる品へ移る必要があります。"
+        "answer": "ChatGPT Atlasは2026年8月に終了しました。タブと履歴は自動では移行されませんでした。以前に書き出したブックマークとパスワードの取り込み方は、OpenAIが説明しています。"
       },
       {
         "question": "ChatGPT Atlasの代わりは何ですか。",
-        "answer": "GAIAは全体が開かれ自分持ちできるので、終わりで取り上げられません。メールと予定と仕事と記憶を多数の道具で受け持ちます。"
+        "answer": "OpenAIは、ChatGPTのデスクトップアプリとChrome拡張機能を案内しています。GAIAも選択肢の一つで、ソース公開型（PolyForm Noncommercial）で個人利用はセルフホストでき、メール、カレンダー、タスク、メモリをカバーします。"
       }
     ]
   },

@@ -211,6 +211,24 @@ class SnoozeReminderRequest(BaseModel):
     )
 
 
+def parse_local_datetime(
+    raw: str, offset: str | None, home_tz: Timezone, field_name: str
+) -> datetime:
+    """Parse an absolute clock time, localizing to ``offset`` or the home zone.
+
+    A value carrying its own offset is converted to that zone; a naive value
+    is stamped with the explicit offset if given, else the user's home zone.
+    """
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError as e:
+        raise ValueError(
+            f"Invalid {field_name} format: {raw}. Use YYYY-MM-DD HH:MM:SS format. Error: {e}"
+        ) from e
+    tzinfo = Timezone.parse_strict(offset).tzinfo if offset else home_tz.tzinfo
+    return dt.astimezone(tzinfo) if dt.tzinfo is not None else dt.replace(tzinfo=tzinfo)
+
+
 class CreateReminderToolRequest(BaseModel):
     """Request model for create_reminder_tool with timezone handling and validation."""
 
@@ -280,24 +298,6 @@ class CreateReminderToolRequest(BaseModel):
             raise ValueError("Timezone offset must be in (+|-)HH:MM format")
         return v
 
-    @staticmethod
-    def _parse_local_datetime(
-        raw: str, offset: str | None, home_tz: Timezone, field_name: str
-    ) -> datetime:
-        """Parse an absolute clock time, localizing to ``offset`` or the home zone.
-
-        A value carrying its own offset is converted to that zone; a naive value
-        is stamped with the explicit offset if given, else the user's home zone.
-        """
-        try:
-            dt = datetime.fromisoformat(raw.replace(" ", "T"))
-        except ValueError as e:
-            raise ValueError(
-                f"Invalid {field_name} format: {raw}. Use YYYY-MM-DD HH:MM:SS format. Error: {e}"
-            ) from e
-        tzinfo = Timezone.parse_strict(offset).tzinfo if offset else home_tz.tzinfo
-        return dt.astimezone(tzinfo) if dt.tzinfo is not None else dt.replace(tzinfo=tzinfo)
-
     def to_create_reminder_request(self) -> "CreateReminderRequest":
         """Convert to CreateReminderRequest with proper datetime handling.
 
@@ -313,13 +313,13 @@ class CreateReminderToolRequest(BaseModel):
             # simply now + delay, independent of any zone.
             processed_scheduled_at = datetime.now(UTC) + timedelta(seconds=self.delay_seconds)
         elif self.scheduled_at:
-            processed_scheduled_at = self._parse_local_datetime(
+            processed_scheduled_at = parse_local_datetime(
                 self.scheduled_at, self.timezone_offset, home_tz, "scheduled_at"
             )
 
         processed_stop_after = None
         if self.stop_after:
-            processed_stop_after = self._parse_local_datetime(
+            processed_stop_after = parse_local_datetime(
                 self.stop_after, self.stop_after_timezone_offset, home_tz, "stop_after"
             )
 

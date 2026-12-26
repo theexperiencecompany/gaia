@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCal
 import pytest
 
 from app.agents.core.outcome_review import (
+    NOT_REVIEWED,
     OutcomeReview,
     SavedResult,
     WorkRecord,
@@ -23,10 +24,10 @@ from app.agents.prompts import todo_prompts
 from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
 from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.todo_tools import Todo
-from app.constants.agents import OutcomeState
+from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.hil import HIL_STATUS_KWARG
-from app.constants.llm import LOOP_GUARD_POINTER_KWARG
+from app.constants.llm import LOOP_GUARD_POINTER_KWARG, OPENING_STEP_METADATA_KEY
 from app.override.langgraph_bigtool.utils import State
 
 pytestmark = pytest.mark.unit
@@ -98,7 +99,7 @@ class TestWorkCalls:
             '{"id": "e1"}',
         )
 
-    @pytest.mark.parametrize("status", ["pending", "denied"])
+    @pytest.mark.parametrize("status", ["pending", "denied", "error"])
     def test_a_call_the_gate_answered_is_not_listed(self, status: str) -> None:
         thread = [_task(), *self._gated(status)]
 
@@ -114,11 +115,6 @@ class TestWorkCalls:
         calls = work_calls(State(messages=thread))
 
         assert [call["id"] for call, _ in calls] == ["c2"]
-
-    def test_a_call_with_some_other_status_note_is_listed(self) -> None:
-        thread = [_task(), *self._gated("error")]
-
-        assert [call["id"] for call, _ in work_calls(State(messages=thread))] == ["g1"]
 
 
 class TestReviewOutcome:
@@ -224,6 +220,58 @@ class TestReviewOutcome:
 
         assert review.verified
 
+    def test_an_integration_the_run_was_handed_is_no_work_of_its_own(self) -> None:
+        chosen = _call("activate_integration", {"integration_id": "gmail"}, "c1")
+        step, result = chosen
+        opening = [
+            step.model_copy(update={"response_metadata": {OPENING_STEP_METADATA_KEY: True}}),
+            result.model_copy(update={"artifact": {"activated_integration": "gmail"}}),
+        ]
+
+        assert review_outcome([_task(), *opening, *_finish("done")]) == OutcomeReview(
+            OutcomeState.DONE, "done was declared but no work call succeeded"
+        )
+        assert review_outcome([_task(), *chosen, *_finish("done")]).verified
+
+    def test_a_handed_app_that_asked_the_user_to_connect_it_is_the_whole_job(self) -> None:
+        """Regression: "connect my Notion" showed its card, then no way of finishing was accepted."""
+        step, prompt = _call("activate_integration", {"integration_id": "notion"}, "c1")
+        assert isinstance(prompt, ToolMessage)
+        opening = [
+            step.model_copy(update={"response_metadata": {OPENING_STEP_METADATA_KEY: True}}),
+            prompt.model_copy(update={"artifact": None}),
+        ]
+
+        assert review_outcome([_task(), *opening, *_finish("done")]).verified
+
+    @pytest.mark.parametrize("first", ["unanswered", "handed"])
+    def test_a_call_that_is_no_work_does_not_hide_the_one_beside_it(self, first: str) -> None:
+        handed, connected = _call("activate_integration", {"integration_id": "gmail"}, "c1")
+        asked, prompt = _call("activate_integration", {"integration_id": "notion"}, "c2")
+        assert isinstance(handed, AIMessage)
+        assert isinstance(asked, AIMessage)
+        step = handed.model_copy(
+            update={
+                "tool_calls": [*handed.tool_calls, *asked.tool_calls],
+                "response_metadata": {OPENING_STEP_METADATA_KEY: True},
+            }
+        )
+        activated = connected.model_copy(update={"artifact": {"activated_integration": "gmail"}})
+        results = [prompt] if first == "unanswered" else [activated, prompt]
+
+        assert review_outcome([_task(), step, *results, *_finish("done")]).verified
+
+    def test_a_finish_called_beside_other_work_declares_nothing(self) -> None:
+        """It was refused unread; a run cut short right after it must not be reported as done."""
+        [step, read] = _call("read", {"path": "canvas.md"}, "c1")
+        assert isinstance(step, AIMessage)
+        finish = {"name": FINISH_TASK_NAME, "args": {"outcome": "done"}, "id": "f1"}
+        beside = step.model_copy(update={"tool_calls": [*step.tool_calls, finish]})
+        refused = ToolMessage(content="no", tool_call_id="f1", name="finish_task", status="error")
+
+        for before in ([], _finish("done")):
+            assert review_outcome([_task(), *before, beside, read, refused]).declared is None
+
     def test_subscribe_needs_a_trigger_watch(self) -> None:
         unbacked = review_outcome(
             [_task(), *_call("create_tracked_todo", {}, "c1"), *_finish("subscribe")]
@@ -293,6 +341,25 @@ class TestTheRunSaysItFoundNothingForTheUser:
         nudged = [_task(), *_finish_saying(True, "first"), *_finish_saying(False, "second")]
 
         assert review_outcome(nudged).nothing_for_user is False
+
+    @pytest.mark.parametrize("tag", [AgentTag.HIL_DECISION, AgentTag.CARRIED_WORK])
+    def test_an_earlier_runs_finish_does_not_speak_for_the_run_that_continues_it(
+        self, tag: AgentTag
+    ) -> None:
+        continued = [
+            _task(),
+            *_finish_saying(True),
+            HumanMessage(content=wrap_agent_payload(tag, "DECISION ap_1=DENIED")),
+            AIMessage(content="Skipped it, as you said."),
+        ]
+
+        assert review_outcome(continued) == NOT_REVIEWED
+
+    def test_a_finish_the_gate_sent_back_still_speaks_for_its_own_run(self) -> None:
+        refusal = HumanMessage(content=wrap_agent_payload(AgentTag.FINISH_GATE, "Not finished"))
+        sent_back = [_task(), *_finish_saying(True), refusal, AIMessage(content="Nothing new.")]
+
+        assert review_outcome(sent_back).declared is OutcomeState.SCHEDULE
 
     def test_an_unbacked_outcome_does_not_take_the_declaration_away(self) -> None:
         args = {"result": "nothing new", "outcome": "done", "nothing_for_user": True}
@@ -722,3 +789,50 @@ class TestAnEarlierResult:
         assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
             "the thread", folded=False, later_tools=frozenset()
         )
+
+
+class TestAReplyThatSaysNothing:
+    """A run that stopped on one had no answer, and the user heard that the work failed."""
+
+    EMPTY = "the reply is empty, so the user would hear that the work failed"
+
+    @staticmethod
+    def _stopped_on(content: str | list[str | dict[str, object]]) -> State:
+        return State(messages=[_task(), *_call("create_todo", {}, "c1"), AIMessage(content)])
+
+    @pytest.mark.parametrize(
+        "content", ["", "  ", "Empty response from model.", [{"type": "reasoning", "summary": []}]]
+    )
+    def test_it_does_not_end_the_run(self, content: str | list[str | dict[str, object]]) -> None:
+        assert finish_gate(self._stopped_on(content)) == self.EMPTY
+
+    def test_words_beside_the_thinking_do(self) -> None:
+        said: list[str | dict[str, object]] = [
+            {"type": "reasoning", "summary": []},
+            {"type": "text", "text": "Added milk."},
+        ]
+        assert finish_gate(self._stopped_on(said)) is None
+
+    def test_a_run_with_no_reply_yet_is_judged_by_its_work(self) -> None:
+        assert finish_gate(State(messages=[_task()])) == "no work call succeeded"
+
+
+def _refused_finish(*beside: str) -> list[AnyMessage]:
+    calls = [ToolCall(name=n, args={}, id=n) for n in beside]
+    finish = ToolCall(name=FINISH_TASK_NAME, args={"result": "r", "outcome": "done"}, id="f")
+    return [
+        AIMessage("", tool_calls=[*calls, finish]),
+        *(ToolMessage("ok", tool_call_id=n, name=n) for n in beside),
+        ToolMessage("refused", tool_call_id="f", name=FINISH_TASK_NAME, status="error"),
+    ]
+
+
+@pytest.mark.parametrize(("beside", "declared"), [([], OutcomeState.DONE), (["edit"], None)])
+def test_a_refused_finish_still_declares_its_outcome_only_when_it_was_alone(
+    beside: list[str], declared: OutcomeState | None
+) -> None:
+    """Beside other calls its result was written before theirs, so it declares nothing."""
+    review = review_outcome(
+        [_task(), *_call("search", {}, "c1"), *_refused_finish(*beside)], [], []
+    )
+    assert review.declared is declared

@@ -354,14 +354,6 @@
         "docsUrl": "https://resend.com/docs/api-reference/api-keys"
       },
       {
-        "name": "RESEND_AUDIENCE_ID",
-        "required": false,
-        "category": "Resend Email Service",
-        "description": "Resend email delivery service",
-        "affectedFeatures": "Email notifications and communication",
-        "docsUrl": "https://resend.com/docs/api-reference/api-keys"
-      },
-      {
         "name": "EMAIL_UNSUBSCRIBE_SECRET",
         "required": false,
         "category": "Resend Email Service",
@@ -576,6 +568,34 @@
         "description": "Posthog analytics and event tracking",
         "affectedFeatures": "User behavior analytics and event tracking",
         "docsUrl": "https://posthog.com/docs/api"
+      }
+    ]
+  },
+  {
+    "name": "Posthog Erasure",
+    "description": "Deleting a person's analytics when their account is erased",
+    "affectedFeatures": "Account deletion: no account is erased until this is set",
+    "requiredInProd": false,
+    "allRequired": true,
+    "docsUrl": "https://posthog.com/docs/privacy/data-deletion",
+    "alternativeGroup": null,
+    "selfhostSetup": false,
+    "variables": [
+      {
+        "name": "POSTHOG_PERSONAL_API_KEY",
+        "required": false,
+        "category": "Posthog Erasure",
+        "description": "Deleting a person's analytics when their account is erased",
+        "affectedFeatures": "Account deletion: no account is erased until this is set",
+        "docsUrl": "https://posthog.com/docs/privacy/data-deletion"
+      },
+      {
+        "name": "POSTHOG_PROJECT_ID",
+        "required": false,
+        "category": "Posthog Erasure",
+        "description": "Deleting a person's analytics when their account is erased",
+        "affectedFeatures": "Account deletion: no account is erased until this is set",
+        "docsUrl": "https://posthog.com/docs/privacy/data-deletion"
       }
     ]
   }

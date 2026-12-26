@@ -3,8 +3,8 @@
 Downloads each approved face from a pinned source (verified by SHA-256), instances
 the variable ones at the cuts the edition templates print, subsets them to Latin
 and writes WOFF2 files, their licences and fonts.json (the faces explorer_render.py
-embeds, with each source's URL, version and hash). Aeonik is copied as-is from the
-web app. Rerunning it reproduces the checked-in files byte for byte.
+embeds, with each source's URL, version and hash). GAIA Soft is cut from the web
+app's own file. Rerunning it reproduces the checked-in files byte for byte.
 
 Usage (from apps/api)::
 
@@ -28,7 +28,6 @@ import httpx
 
 REPO = Path(__file__).resolve().parents[3]
 OUT = REPO / "apps/api/app/services/briefing/editions/fonts"
-AEONIK = REPO / "apps/web/src/app/fonts/aeonik"
 
 GF = "https://raw.githubusercontent.com/google/fonts/5bb28733cec313b63fbd415b574b5ae35c8aa8b8/"
 CTAN = "https://mirrors.ctan.org/fonts/tex-gyre/"
@@ -345,9 +344,13 @@ FACES: tuple[Face, ...] = (
     ),
 )
 
-# Aeonik Extended, copied byte for byte from the web app's own files.
-AEONIK_FAMILY = "Aeonik Extended"
-AEONIK_CUTS = {600: "AeonikExtendedProTRIAL-SemiBold.woff2", 700: "AeonikExtendedPro-Bold.woff2"}
+# GAIA's own face, cut from the web app's variable file at its full width and usual softness.
+GAIA_SOFT_FAMILY = "GAIA Soft"
+GAIA_SOFT_DIR = "apps/web/src/app/fonts/gaia-soft"
+GAIA_SOFT_CUTS = tuple(
+    Cut(weight, ROMAN, f"{GAIA_SOFT_DIR}/GaiaSoftExtended.woff2", {"EXTD": 100, "SOFT": 100})
+    for weight in (600, 700)
+)
 
 # Latin: Basic Latin, Latin-1, Latin Extended-A, and the punctuation and signs a brief prints.
 TEXT = (
@@ -417,9 +420,9 @@ def unmark_spacing_glyphs(font: TTFont) -> None:
             classes[glyph] = BASE_CLASS
 
 
-def build_cut(cut: Cut, cache: Path) -> tuple[bytes, str]:
+def build_cut(cut: Cut, source: Path) -> tuple[bytes, str]:
     """Return the cut's subset WOFF2 bytes and its source's version string."""
-    font = TTFont(fetch(cut.url, cache))
+    font = TTFont(source)
     version = str(font["name"].getDebugName(5))
     if "fvar" in font:
         axes = {axis.axisTag for axis in font["fvar"].axes}
@@ -466,7 +469,7 @@ def main() -> None:
         cache = Path(tmp)
         for face in FACES:
             for cut in face.cuts:
-                data, version = build_cut(cut, cache)
+                data, version = build_cut(cut, fetch(cut.url, cache))
                 name = file_name(face.family, cut.weight, cut.italic)
                 (OUT / name).write_bytes(data)
                 faces.append(
@@ -484,11 +487,22 @@ def main() -> None:
                 print(f"{name:40} {len(data) / 1024:6.1f} KB  {version}")
             for label, url in face.licences.items():
                 shutil.copyfile(fetch(url, cache), OUT / f"{label}.txt")
-    for weight, source_name in AEONIK_CUTS.items():
-        name = file_name(AEONIK_FAMILY, weight, False)
-        shutil.copyfile(AEONIK / source_name, OUT / name)
-        faces.append(face_entry(AEONIK_FAMILY, name, weight, False, None))
-        sources.append({"file": name, "url": f"apps/web/src/app/fonts/aeonik/{source_name}"})
+    for cut in GAIA_SOFT_CUTS:
+        source = REPO / cut.url
+        data, version = build_cut(cut, source)
+        name = file_name(GAIA_SOFT_FAMILY, cut.weight, cut.italic)
+        (OUT / name).write_bytes(data)
+        faces.append(face_entry(GAIA_SOFT_FAMILY, name, cut.weight, cut.italic, None))
+        sources.append(
+            {
+                "file": name,
+                "url": cut.url,
+                "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                "version": version,
+                "pins": {**cut.pins, "wght": cut.weight},
+            }
+        )
+    shutil.copyfile(REPO / GAIA_SOFT_DIR / "LICENSE", OUT / "MIT-GAIA-Soft.txt")
     manifest = {"faces": faces, "sources": sources}
     (OUT / "fonts.json").write_text(json.dumps(manifest, indent=1) + "\n")
     total = sum(path.stat().st_size for path in OUT.glob("*.woff2"))

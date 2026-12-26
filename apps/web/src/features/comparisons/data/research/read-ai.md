@@ -26,3 +26,15 @@ Operating; site live 2026-12-19 with current pricing and a 2026 copyright (Read 
 - Enterprise: $22.50 billed annually ($29.75 monthly); audio and video playback, video highlights.
 - Enterprise+: $29.75 billed annually ($39.75 monthly).
 - A "requires 5+ licenses" label appears on the page between the Enterprise and Enterprise+ cards; which plan it belongs to is ambiguous, so it is not used on the page.
+
+## Rechecked 2026-12-25
+Status: Live. Quoted Read AI prices and a GAIA integration count.
+
+- Read AI has a free plan with 5 meetings a month. "For individuals starting out, with 5 meetings per month" (https://www.read.ai/pricing)
+- Paid plans give unlimited meeting transcripts. "Unlimited meeting transcripts" (https://www.read.ai/pricing)
+- Ada is offered for free. "works for you - for free." (https://www.read.ai/ada)
+- Ada resolves calendar conflicts and schedules next steps. "After a meeting, Ada schedules next steps, sends invites, and keeps momentum moving." (https://www.read.ai/ada)
+- Ada is reached by email. "Just email ada@read.ai" (https://www.read.ai/ada)
+- Ada asks for consent before acting. "Ada only takes actions with your explicit consent" (https://www.read.ai/ada)
+- Read AI pushes action items to Asana. "Push action items to Asana" (https://www.read.ai/integrations)
+- Read AI has Windows, macOS, Android and iOS apps. "Windows, MacOS, Android, and iOS apps" (https://www.read.ai/pricing)

@@ -80,3 +80,15 @@ export async function copyFieldText(
   field.select();
   return document.execCommand("copy") ? "copied" : "selected";
 }
+
+/** Read the clipboard's text on a user's press; null when the browser or the user refuses, or has none to read. */
+export async function readClipboardText(): Promise<string | null> {
+  // Absent on plain http, and in some chat apps' own browsers.
+  if (!navigator.clipboard?.readText) return null;
+  try {
+    return await navigator.clipboard.readText();
+  } catch {
+    // Refused: the caller offers a box to paste into instead.
+    return null;
+  }
+}

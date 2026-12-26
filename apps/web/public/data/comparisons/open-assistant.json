@@ -16,7 +16,7 @@
     "self-hosted AI assistant",
     "open source chat assistant alternative"
   ],
-  "intro": "Open Assistant was a LAION project that set out to give everyone access to a great chat-based language model, built with crowd-sourced data collection. It was released publicly in April 2023, and on October 25, 2023 its co-founder announced \"OpenAssistant is Completed!\" The repository README now says the project is finished, the online demonstration is no longer available, and the final oasst2 dataset and models remain downloadable from Hugging Face. So if you are looking for Open Assistant today, the hosted chat is gone and there is no active development to follow. GAIA is a different kind of product, and it is worth being clear about what it does and does not replace. It is not a downloadable open model. It is a maintained assistant that works inside your Gmail or Outlook, calendar, todos and 30+ other tools, runs workflows on a schedule or when something happens in a connected app, keeps a memory you can view, edit and delete, and can be self-hosted with your choice of model, including a local Ollama model, for noncommercial use.",
+  "intro": "Open Assistant was a LAION project that set out to give everyone access to a great chat-based language model, built with crowd-sourced data collection. It was released publicly in April 2023, and on October 25, 2023 its co-founder announced \"OpenAssistant is Completed!\" The repository README now says the project is finished, the online demonstration is no longer available, and the final oasst2 dataset and models remain downloadable from Hugging Face. So if you are looking for Open Assistant today, the hosted chat is gone and there is no active development to follow. GAIA is a different kind of product, and it is worth being clear about what it does and does not replace. It is not a downloadable open model. It is a maintained assistant that works inside your Gmail or Outlook, calendar, todos and other tools, runs workflows on a schedule or when something happens in a connected app, keeps a memory you can view, edit and delete, and can be self-hosted with your choice of model, including a local Ollama model, for noncommercial use.",
   "rows": [
     {
       "feature": "Status",
@@ -40,7 +40,7 @@
     },
     {
       "feature": "Email",
-      "gaia": "With Gmail connected, the inbox desk sorts each new email into reply, act, FYI or junk, adds todos, and leaves drafted replies in Gmail. It never sends mail",
+      "gaia": "With Gmail connected, the inbox desk sorts each new email into reply, act, FYI or junk, adds todos, and leaves drafted replies in Gmail. It never sends on its own",
       "competitor": "Not an email product. Nothing on the project pages describes inbox handling"
     },
     {
@@ -55,7 +55,7 @@
     },
     {
       "feature": "Integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira and any MCP server",
+      "gaia": "Built-in connections including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira and more, plus any MCP server",
       "competitor": "Not available as a maintained set of integrations"
     },
     {
@@ -66,7 +66,7 @@
     {
       "feature": "Pricing",
       "gaia": "One paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams. No free hosted plan and no free trial",
-      "competitor": "No hosted service to buy. Models and data can be downloaded from Hugging Face; license terms are not stated on the pages we reviewed"
+      "competitor": "No hosted service to buy. Models and data can be downloaded from Hugging Face; the code and the oasst2 dataset are Apache 2.0"
     }
   ],
   "gaiaAdvantages": [

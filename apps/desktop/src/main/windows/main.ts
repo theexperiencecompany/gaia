@@ -9,7 +9,8 @@
  */
 
 import { join } from "node:path";
-import { BrowserWindow, nativeTheme, screen, session } from "electron";
+import { DESKTOP_SERVER_FORM_PARAM } from "@gaia/shared/desktop-tools";
+import { BrowserWindow, nativeTheme, net, session } from "electron";
 import { getApiOrigin } from "../api-origin";
 import { resourcePath } from "../resources";
 import { takeResumeRoute } from "../resume-route";
@@ -20,10 +21,10 @@ import {
 } from "../server-config";
 import { loadServerForm } from "../server-switch";
 import { getDesktopSettings } from "../settings";
+import { appFrame } from "./app-frame";
 import { loadAppRoute } from "./load-url";
 import { installNavigationGuards } from "./navigation-guard";
 import { classifyNavigation } from "./navigation-policy";
-import { resolveNormalBounds } from "./window-geometry";
 
 /** Chromium's net::ERR_ABORTED: a load superseded by another navigation, not a failure. */
 const ERR_ABORTED = -3;
@@ -35,12 +36,40 @@ const ERR_ABORTED = -3;
  */
 async function initialRoute(): Promise<string> {
   const resumeRoute = takeResumeRoute();
+  if (!(await hasSession())) return "/desktop-login";
+  return resumeRoute ?? "/c";
+}
+
+/** Whether a session cookie for the loaded server is stored. */
+export async function hasSession(): Promise<boolean> {
   const cookies = await session.defaultSession.cookies.get({
     url: getApiOrigin(),
     name: getSessionCookieName(),
   });
-  if (cookies.length === 0) return "/desktop-login";
-  return resumeRoute ?? "/c";
+  return cookies.length > 0;
+}
+
+/** Whether GAIA Cloud would turn the stored session away. A server that cannot be reached would not. */
+async function isSignedOut(): Promise<boolean> {
+  if (!(await hasSession())) return true;
+  const response = await net.fetch(`${getApiOrigin()}/api/v1/user/me`, {
+    credentials: "include",
+  });
+  return response.status === 401;
+}
+
+/**
+ * Whether the web app went to its desktop login, where every sign-out leads. The server form is
+ * the same address with a reason, and stays on the web.
+ */
+function isDesktopLogin(url: string): boolean {
+  if (getDesktopSettings().selfHostOrigin) return false;
+  const { origin, pathname, searchParams } = new URL(url);
+  return (
+    origin === getCloudOrigin() &&
+    pathname.endsWith("/desktop-login") &&
+    !searchParams.has(DESKTOP_SERVER_FORM_PARAM)
+  );
 }
 
 /** Reference to the current main window (if any). */
@@ -70,6 +99,10 @@ export function setPendingDeepLink(url: string | null): void {
   pendingDeepLink = url;
 }
 
+export function hasPendingDeepLink(): boolean {
+  return pendingDeepLink !== null;
+}
+
 /**
  * Retrieve and clear the pending deep-link URL (if any).
  *
@@ -84,18 +117,13 @@ export function consumePendingDeepLink(): string | null {
 /**
  * Create the main application window, show it at once maximised, and load
  * the app into it. Restoring lands on the centered normal frame.
+ *
+ * @param onSignedOut - Called when the web app asks somebody signed out to sign in.
  */
-export async function createMainWindow(): Promise<void> {
+export async function createMainWindow(onSignedOut: () => void): Promise<void> {
   mainWindow = new BrowserWindow({
-    ...resolveNormalBounds(screen.getPrimaryDisplay().workArea),
-    minWidth: 1024,
-    minHeight: 700,
-    show: true,
-    autoHideMenuBar: true,
-    titleBarStyle: "hiddenInset",
-    trafficLightPosition: { x: 16, y: 16 },
+    ...appFrame(),
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#000000" : "#f6f6f8",
-    icon: resourcePath("icons/256x256.png"),
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.js"),
       sandbox: true,
@@ -116,10 +144,23 @@ export async function createMainWindow(): Promise<void> {
   // popups/webviews: any of them would inherit the privileged preload bridge.
   installNavigationGuards(mainWindow);
 
+  const win = mainWindow;
+  const watchForSignOut = (url: string): void => {
+    if (!isDesktopLogin(url)) return;
+    isSignedOut()
+      .then((isOut) => {
+        if (isOut && !win.isDestroyed()) onSignedOut();
+      })
+      .catch(console.error);
+  };
+  win.webContents.on("did-navigate", (_event, url) => watchForSignOut(url));
+  win.webContents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
+    if (isMainFrame) watchForSignOut(url);
+  });
+
   // A failed page load would leave a blank window. A self-hosted server that
   // is down gets the server form (on GAIA Cloud) so the user can switch;
   // anything else, GAIA Cloud included, gets the bundled offline page.
-  const win = mainWindow;
   win.webContents.on(
     "did-fail-load",
     (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {

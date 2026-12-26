@@ -3,6 +3,7 @@ import {
   accordionVariants,
   Box,
   IntegrationIcon,
+  PopIn,
   Text,
 } from "@card-kit";
 import { useMemo, useState } from "react";
@@ -16,6 +17,7 @@ import { cardData } from "../../conversation/selectors";
 import { ChevronDown } from "../brand-icons";
 import { StepRow } from "./StepRow";
 import { SubagentRow } from "./SubagentRow";
+import { STEP_ICON_PX } from "./step-icon";
 import type {
   ApprovalReceipt,
   EnrichedSubagentGroup,
@@ -32,8 +34,11 @@ type TimelineItem =
 
 function StackedIcons({
   icons,
+  dropIn,
 }: Readonly<{
   icons: { category: string; iconUrl?: string }[];
+  /** Each one pops in as it joins the row. */
+  dropIn: boolean;
 }>) {
   const display = icons.slice(0, SHOW_ICONS);
   if (display.length === 0) return null;
@@ -45,7 +50,7 @@ function StackedIcons({
           <IntegrationIcon
             integrationId={d.category}
             iconUrl={d.iconUrl}
-            size={21}
+            size={STEP_ICON_PX}
             showBackground
           />
         );
@@ -53,10 +58,10 @@ function StackedIcons({
         return (
           <Box
             key={d.category}
-            className={`relative flex min-w-8 items-center justify-center ${display.length > 1 ? tilt : ""}`}
+            className={`pile-icon relative flex min-w-7 items-center justify-center ${display.length > 1 ? tilt : ""}`}
             style={{ zIndex: i }}
           >
-            {icon}
+            {dropIn ? <PopIn index={0}>{icon}</PopIn> : icon}
           </Box>
         );
       })}
@@ -98,16 +103,41 @@ interface ToolThreadProps {
   timeline: ToolTimeline;
   /** Whether the message is still streaming: a subagent whose end never arrived must not spin forever. */
   isStreaming: boolean;
+  /**
+   * For a screen that shows the call under way by itself, above which this row fills up: it counts
+   * what is done while running, and keeps its icons from the first one on.
+   */
+  progress?: "running" | "finished";
+  /** Held by its screen when set: then the icons are on the pile only while the list is closed. */
+  expansion?: { isExpanded: boolean; onChange: (isExpanded: boolean) => void };
+}
+
+function threadLabel(
+  count: number,
+  progress: ToolThreadProps["progress"],
+): string {
+  // A turn can be thinking-only (comms reasoning with no tool call), and
+  // "Used 0 tools" is a nonsense label for it.
+  if (count === 0) return "Thinking";
+  if (progress === "running") return `${count} done`;
+  const word = count === 1 ? "tool" : "tools";
+  return `Used ${count} ${word}`;
 }
 
 /** What GAIA did for a message: "Used N tools", opening to every step in order. */
 export function ToolThread({
   timeline,
   isStreaming,
+  progress,
+  expansion,
 }: Readonly<ToolThreadProps>) {
   const steps = timeline.steps as readonly TimelineItem[];
   const approvals = useMemo(() => approvalsByCall(timeline), [timeline]);
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isOpened, setIsOpened] = useState(false);
+  const isExpanded = expansion?.isExpanded ?? isOpened;
+  const setIsExpanded = expansion?.onChange ?? setIsOpened;
+  // Kept for good: a row that was filled live must not draw its icons again once it is done.
+  const [filledLive] = useState(progress === "running");
   // Total tool count (root-level + all nested subagent tool calls)
   const totalToolCount = useMemo(() => {
     // Thinking steps (entries carrying `reasoning`) are not tools — exclude them
@@ -131,7 +161,6 @@ export function ToolThread({
     }
     return count;
   }, [steps]);
-  const toolWord = totalToolCount === 1 ? "tool" : "tools";
 
   // Stacked icons — deduplicated by category across all items. Data only; the
   // JSX subtree lives in <StackedIcons>, rendered after the early return.
@@ -159,6 +188,8 @@ export function ToolThread({
   }, [steps]);
 
   if (steps.length === 0) return null;
+  const hasIcons =
+    totalToolCount > (progress ? 0 : 1) && !(expansion && isExpanded);
 
   return (
     <Box className="w-full max-w-140 sm:w-fit">
@@ -175,16 +206,14 @@ export function ToolThread({
                 className: "cursor-pointer",
               })}
             >
-              <Box className="flex items-center hover:text-ink-strong text-ink-faint">
-                {totalToolCount > 1 && <StackedIcons icons={uniqueIcons} />}
+              <Box className="flex min-h-8 items-center hover:text-ink-strong text-ink-faint">
+                {hasIcons && (
+                  <StackedIcons icons={uniqueIcons} dropIn={filledLive} />
+                )}
                 <Text
-                  className={`text-xs font-medium transition-colors duration-200 ${totalToolCount > 1 ? "ml-2" : ""}`}
+                  className={`text-xs font-medium transition-colors duration-200 ${hasIcons ? "ml-2" : ""}`}
                 >
-                  {/* A turn can be thinking-only (comms reasoning with no tool
-                      call), and "Used 0 tools" is a nonsense label for it. */}
-                  {totalToolCount === 0
-                    ? "Thinking"
-                    : `Used ${totalToolCount} ${toolWord}`}
+                  {threadLabel(totalToolCount, progress)}
                 </Text>
                 <ChevronDown
                   className={`${isExpanded ? "rotate-180" : ""} ml-2 transition-transform duration-200`}
@@ -196,7 +225,7 @@ export function ToolThread({
           </Accordion.Heading>
           <Accordion.Panel>
             <Box className={accordionStyles.content()}>
-              <Box className="py-2">
+              <Box className="pb-1">
                 {steps.map((item, idx) => {
                   const isLast = idx === steps.length - 1;
 

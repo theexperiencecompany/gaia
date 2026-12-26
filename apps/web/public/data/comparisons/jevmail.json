@@ -43,7 +43,7 @@
     },
     {
       "feature": "Integrations and surfaces",
-      "gaia": "37 integrations including Gmail, Outlook, Slack, Notion, GitHub and Linear, plus any MCP server. Web, desktop, WhatsApp, Telegram, iMessage, Discord and Slack",
+      "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear and more, plus any MCP server. Web, desktop, WhatsApp, Telegram, iMessage, Discord and Slack",
       "competitor": "Gmail only, in a local Next.js web app with keyboard shortcuts. No chat apps are described"
     },
     {

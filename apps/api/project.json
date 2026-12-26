@@ -23,6 +23,7 @@
       "{projectRoot}/app/agents/__init__.py",
       "{projectRoot}/app/agents/prompts/__init__.py",
       "{projectRoot}/app/agents/prompts/memory_prompts.py",
+      "{projectRoot}/app/agents/prompts/reminder_prompts.py",
       "{projectRoot}/app/agents/prompts/subagent_prompts.py",
       "{projectRoot}/app/agents/prompts/todo_prompts.py",
       "{projectRoot}/app/agents/prompts/workflow_prompts.py",
@@ -41,6 +42,7 @@
       "{projectRoot}/app/services/workflow/playbook/__init__.py",
       "{projectRoot}/app/services/workflow/playbook/placeholders.py",
       "{projectRoot}/app/utils/__init__.py",
+      "{projectRoot}/app/utils/background_tasks.py",
       "{projectRoot}/app/utils/callables.py",
       "{projectRoot}/app/utils/cron_utils.py",
       "{projectRoot}/app/utils/email_utils.py",
@@ -78,9 +80,11 @@
       "{workspaceRoot}/libs/shared/py/conversation_wire.py",
       "{workspaceRoot}/libs/shared/py/ids.py",
       "{workspaceRoot}/libs/shared/py/logging.py",
+      "{workspaceRoot}/libs/shared/py/onboarding_needs.py",
       "{workspaceRoot}/libs/shared/py/secrets.py",
       "{workspaceRoot}/libs/shared/py/wide_events.py",
       "{workspaceRoot}/libs/shared/bot-identity.json",
+      "{workspaceRoot}/libs/shared/onboarding-needs.json",
       "python"
     ]
   },

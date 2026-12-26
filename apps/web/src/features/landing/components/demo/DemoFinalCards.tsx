@@ -67,6 +67,7 @@ function SocialContentCard() {
     {
       platform: "twitter",
       platformColor: "#1d9bf0",
+      initialColor: "text-on-bright",
       handle: "@gaiaapp",
       name: "GAIA App",
       verified: true,
@@ -79,6 +80,7 @@ function SocialContentCard() {
     {
       platform: "linkedin",
       platformColor: "#0a66c2",
+      initialColor: "text-on-dark",
       handle: "gaia-app",
       name: "GAIA App",
       verified: false,
@@ -106,7 +108,7 @@ function SocialContentCard() {
           {/* Author row */}
           <div className="flex items-center gap-2.5">
             <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-2xs font-bold text-ink-strong bg-picked"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-2xs font-bold bg-picked ${p.initialColor}`}
               style={{ "--picked": p.platformColor }}
             >
               G

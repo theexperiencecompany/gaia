@@ -25,7 +25,7 @@
     },
     {
       "feature": "Email and inbox",
-      "gaia": "With Gmail connected, the inbox desk sorts each new email every day into reply (a todo plus a drafted reply), act (a todo due on the deadline), FYI or junk. It never sends mail; drafts wait in Gmail",
+      "gaia": "With Gmail connected, the inbox desk sorts each new email every day into reply (a todo plus a drafted reply), act (a todo due on the deadline), FYI or junk. It never sends on its own; drafts wait in Gmail",
       "competitor": "Inbox triage is not described on jan.ai as of 2026-12-19"
     },
     {
@@ -41,16 +41,16 @@
     {
       "feature": "Memory",
       "gaia": "Long-term memory of preferences, people and plans across chats; you can view, edit and delete each memory",
-      "competitor": "Not described as long-term memory of people and plans on the pages read as of 2026-12-19"
+      "competitor": "Cowork and Jan Agent save memories such as preferences and project decisions; memory across the chat app is marked coming soon on jan.ai"
     },
     {
       "feature": "Integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server",
+      "gaia": "Built-in connections including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira and more, plus any MCP server",
       "competitor": "MCP servers, cloud providers (OpenAI, Anthropic, Mistral, Groq, MiniMax and others) and an OpenAI-compatible local server; docs mention actions via WhatsApp, Discord or Slack"
     },
     {
       "feature": "Where it runs and self-hosting",
-      "gaia": "Hosted web and desktop apps (macOS, Windows, Linux) with chat on WhatsApp, Telegram and iMessage. Self-host with Docker (8 GB RAM, 2+ cores) on OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama",
+      "gaia": "Hosted web and desktop apps (macOS, Windows, Linux) with chat on iMessage, WhatsApp, Telegram, Slack and Discord. Self-host with Docker (8 GB RAM, 2+ cores) on OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama",
       "competitor": "Desktop apps for macOS 13.6+, Windows 10+ and Linux, plus Jan Web in the browser. Everything can run locally; no account is needed to start"
     },
     {
@@ -61,7 +61,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
-      "competitor": "No price is stated on jan.ai as of 2026-12-19; cloud models are billed by your own provider accounts"
+      "competitor": "Jan is free and open source; cloud models are billed by your own provider accounts"
     }
   ],
   "gaiaAdvantages": [
@@ -95,7 +95,7 @@
     },
     {
       "question": "How much does Jan cost compared with GAIA?",
-      "answer": "jan.ai states no price on the pages read as of 2026-12-19, and local use needs no account. Cloud models are billed by your own providers. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan; self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
+      "answer": "Jan is free and open source, and local use needs no account. Cloud models are billed by your own providers. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan; self-hosting GAIA is free for noncommercial use under PolyForm Noncommercial."
     }
   ],
   "relatedPersonas": [

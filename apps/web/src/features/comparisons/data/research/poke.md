@@ -95,3 +95,16 @@ Source: https://techcrunch.com/2026/04/08/poke-makes-ai-agents-as-easy-as-sendin
 - Proactive monitoring of inbox and calendar with one-tap action nudges
 - ~20+ integrations via MCP; recipe marketplace with creator monetization
 - No web app, no unified view, no desktop-native app, no formal memory layer, closed source
+
+## Rechecked 2026-12-25
+Status: Live. The page listed WhatsApp as available everywhere for Poke, which it is only in some markets.
+
+- Poke is on Apple Messages, Telegram, WhatsApp and RCS. "Poke is your AI assistant that lives in Apple Messages, Telegram, WhatsApp, and RCS." (https://poke.com/docs)
+- WhatsApp is only in some markets. "whether that’s iMessage, SMS, Telegram, or, in some markets, WhatsApp." (https://techcrunch.com/2026/07/24/why-cognition-bought-poke-ai-personality-is-becoming-a-competitive-advantage/)
+- Poke joined Cognition in July 2026. "The Interaction Company of California, the makers of Poke, is joining Cognition" (https://poke.com/docs/release-notes)
+- Poke is verified on Apple Messages. "Poke is now available on Apple Messages as the first and only AI product to be verified on the platform." (https://poke.com/docs/release-notes)
+- Recipes set up automations. "All new and existing users can use Poke Recipes to easily set up automations and integrations" (https://poke.com/docs/release-notes)
+- Poke has a web app settings page. "the settings page of our web app" (https://poke.com/docs/release-notes)
+- Custom MCP servers are supported. "connect any MCP-compatible server directly" (https://poke.com/docs/managing-integrations)
+- Poke Human handles real tasks on Ultra. "Poke Human is included with Poke Ultra" (https://poke.com/faq)
+- Pro adds background automations. "Real-time automations running in the background" (https://poke.com)

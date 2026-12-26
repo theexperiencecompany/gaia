@@ -2,9 +2,9 @@
 
 import { Modal } from "@heroui/react";
 import { toneVariants } from "@shared/cards/tone";
+import type { IntegrationToolEntry } from "@shared/integrations";
 import { modalVariants } from "@/components/shared/controlVariants";
 import type { IntegrationPermissions } from "@/features/integrations/hooks/useIntegrationPermissions";
-import type { IntegrationToolEntry } from "@/features/integrations/hooks/useIntegrationTools";
 import { PermissionModeDecision } from "./PermissionModeDecision";
 import { PermissionToolList } from "./PermissionToolList";
 
@@ -49,7 +49,7 @@ export const IntegrationPermissionsModal = ({
               first.
             </span>
           </Modal.Header>
-          <Modal.Body className="gap-6">
+          <Modal.Body className="flex flex-col gap-6">
             <PermissionModeDecision
               integrationName={name}
               permissions={permissions}

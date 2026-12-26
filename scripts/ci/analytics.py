@@ -37,16 +37,18 @@ Subcommands:
   page-speed              Post to Slack when real visitors' pages load slower than
                           they did before, app and website apart (lib/page_speed.py).
                           Exits 1 then, and when no load time reached PostHog.
+  why-left                Post yesterday's "What stopped you?" answer totals to
+                          Slack (lib/why_left.py). Nothing on a day with none.
 
 Env contract:
   POSTHOG_PERSONAL_API_KEY  A personal API key. `check` needs the READ_SCOPES
                             below; `sync-actions --apply` also needs action:write,
                             `sync-loop-alert --apply` insight:write and alert:write,
-                            `csp-soak` and `page-speed` query:read.
+                            `csp-soak`, `page-speed` and `why-left` query:read.
                             Missing, the subcommands fail and say how to make one.
   GITHUB_ACTIONS            On a runner, each failure is also an ::error annotation.
   CSP_SITE_URL              csp-soak: the page whose headers it reads (https://heygaia.io/).
-  SLACK_WEBHOOK             csp-soak, page-speed: where the report goes (required).
+  SLACK_WEBHOOK             csp-soak, page-speed, why-left: where the report goes (required).
   GITHUB_REPOSITORY, GH_TOKEN or GITHUB_TOKEN
                             csp-soak, once enforced: disables CSP_SOAK_WORKFLOW
                             (needs actions:write).
@@ -73,7 +75,7 @@ import time
 from urllib.parse import urlsplit
 import urllib.request
 
-from lib import csp_soak, page_speed, slack
+from lib import csp_soak, page_speed, slack, why_left
 from lib.github import GitHub
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -1035,7 +1037,7 @@ def cmd_check(args: list[str]) -> int:
     client = client_from_env(READ_SCOPES)
     if client is None:
         return 1
-    catalog = Catalog.load()
+    catalog = Catalog.load(CATALOG_JSON)
     live_catalog = Catalog.load(opts.live_catalog or CATALOG_JSON)
     tag, expected = _read_actions(opts.live_actions or ACTIONS_JSON)
 
@@ -1057,7 +1059,8 @@ def cmd_check(args: list[str]) -> int:
     _report("the test-account filter keeps real events", probe_failures)
 
     action_failures = action_diff(expected, client.actions(), tag)
-    action_failures += coverage_gaps(live_catalog, expected)
+    # The branch's own files: held to master's, the PR that forgets a rename passes and its fix fails.
+    action_failures += coverage_gaps(catalog, _read_actions(ACTIONS_JSON)[1])
     _report(
         "canonical actions match config/posthog/actions.json and cover every rename",
         action_failures,
@@ -1217,12 +1220,29 @@ def cmd_page_speed(args: list[str]) -> int:
     return 1
 
 
+def cmd_why_left(args: list[str]) -> int:
+    """Post yesterday's "What stopped you?" totals; nothing on a day with no answers."""
+    argparse.ArgumentParser(prog="analytics.py why-left").parse_args(args)
+    webhook = slack.webhook_from_env("why-left")
+    client = client_from_env(QUERY_SCOPES)
+    if webhook is None or client is None:
+        return 1
+    message = why_left.digest(client.hogql(why_left.QUERY, {"event": why_left.EVENT}))
+    if message is None:
+        print("why-left: no answers yesterday")
+        return 0
+    # The repository is public, so the totals go to Slack and not into the run's log.
+    slack.post(webhook, message, echo=False)
+    return 0
+
+
 COMMANDS = {
     "check": cmd_check,
     "sync-actions": cmd_sync_actions,
     "sync-loop-alert": cmd_sync_loop_alert,
     "csp-soak": cmd_csp_soak,
     "page-speed": cmd_page_speed,
+    "why-left": cmd_why_left,
 }
 
 

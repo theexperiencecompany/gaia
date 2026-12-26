@@ -5,14 +5,14 @@
   "category": "task-manager",
   "tagline": "Popular cross-platform task manager with projects and labels",
   "painPoints": [
-    "All task entry is still manual — no email or calendar intelligence",
-    "AI features limited to task breakdown suggestions, not proactive management",
-    "No email integration to automatically create tasks from inbox",
-    "Pro plan required for reminders, filters, and advanced features",
-    "Does not manage your broader workflow beyond task lists"
+    "Tasks mostly start with you: you speak, type or forward them in",
+    "Proactive day-to-day management is not listed on its site as of December 2026",
+    "Email has to be forwarded or added by you; inbox triage is not listed",
+    "Custom reminders and task capture from email need a paid plan",
+    "Its automations are still in beta and need Pro or Business"
   ],
   "metaTitle": "Best Todoist Alternative in {{CURRENT_YEAR}}: Tasks From Your Email",
-  "metaDescription": "Todoist task entry is still manual. GAIA creates tasks from email, sets deadlines from your calendar, and can work alongside Todoist. Replace it, or pair them?",
+  "metaDescription": "Todoist captures tasks by voice or forwarded email. GAIA reads your inbox, sets deadlines from your calendar and works with Todoist. Replace it, or pair them?",
   "keywords": [
     "todoist alternative",
     "best todoist alternative",
@@ -27,7 +27,7 @@
     "AI-powered project management",
     "tasks from email AI"
   ],
-  "whyPeopleLook": "Todoist is one of the most polished task managers available, with great design and cross-platform support. But at its core, it is a sophisticated list-maker — you still need to manually add every task, set every due date, and decide every priority. GAIA can actually integrate with Todoist as a backend while adding the proactive AI layer on top: automatically creating tasks from email, prioritizing based on calendar context, and nudging you before deadlines slip.",
+  "whyPeopleLook": "Todoist is one of the most polished task managers available, with great design and cross-platform support. But at its core it is a list: you bring tasks in by voice, typing or forwarding, and you mostly decide the priorities. GAIA can integrate with Todoist as a backend while adding the proactive AI layer on top: creating tasks from your inbox, prioritizing based on calendar context, and nudging you before deadlines slip.",
   "gaiaFitScore": 5,
   "gaiaReplaces": [
     "Automatic task creation from Gmail without manual entry",
@@ -71,32 +71,33 @@
     {
       "feature": "Task creation",
       "gaia": "Automatic task creation from Gmail emails: reads threads and creates tasks with deadlines and priorities without any manual input",
-      "competitor": "Manual task entry via natural language, quick-add bar, or email forwarding: every task requires explicit capture"
+      "competitor": "Quick Add, Ramble voice capture, or forwarded email and files turned into tasks: you choose what to send in"
     },
     {
       "feature": "AI intelligence",
       "gaia": "AI proactively prioritizes, reschedules, and nudges tasks based on email context, calendar load, and deadlines",
-      "competitor": "AI task breakdown suggestions on demand; no proactive prioritization or context-aware scheduling"
+      "competitor": "AI capture through Todoist Assist and beta automations; AI-led prioritization is not listed on its site as of December 2026"
     },
     {
       "feature": "Email integration",
       "gaia": "Deep Gmail integration: reads emails, creates tasks from action items, and tracks follow-ups automatically",
-      "competitor": "Email forwarding to Todoist creates tasks, but no inbox reading, triage, or follow-up tracking"
+      "competitor": "Forwarded emails become tasks with AI on paid plans, plus Gmail and Outlook add-ons; inbox triage is not listed"
     },
     {
       "feature": "Calendar sync",
       "gaia": "Full Google Calendar integration: task deadlines are set with awareness of your meeting schedule and available time",
-      "competitor": "Task due dates appear in calendar view, but no intelligent scheduling based on calendar availability"
+      "competitor": "Google and Outlook events show beside tasks, and time-blocked tasks sync back; AI scheduling is not listed"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing."
+      "competitor": "Todoist has a free Beginner plan; Pro and per-user Business are paid plans"
     },
     {
       "feature": "Source-available",
       "gaia": "Source-available and self-hostable, with Todoist connected as one of deep integrations so GAIA enhances rather than replaces",
       "competitor": "Proprietary closed-source platform"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

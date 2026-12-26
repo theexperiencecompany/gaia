@@ -6,7 +6,7 @@ What a run needs of the previous ones is supplied from durable records instead
 (the workflow's run trace, the todo's canvas and activity), so the threads are
 disposable.
 
-Distinct from conversation_service._delete_checkpoint_threads, which deletes
+Distinct from conversation_service.delete_checkpoint_threads, which deletes
 everything containing the conversation id because the conversation itself is
 going away. A live reset must be conservative: only the two threads this
 conversation owns by name, and never one with pending writes on its head — that

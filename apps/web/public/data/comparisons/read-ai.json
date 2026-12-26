@@ -50,7 +50,7 @@
     },
     {
       "feature": "Integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom and Google Meet, plus any MCP server",
+      "gaia": "Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom, Google Meet and more, plus any MCP server",
       "competitor": "Google Meet, Zoom, Teams, Gmail, Outlook, Slack, Google Calendar, Salesforce, HubSpot, Notion, Asana, Linear, Jira, Zapier; a Claude connector, a ChatGPT app and an MCP server"
     },
     {
@@ -61,7 +61,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
-      "competitor": "Free: $0 for 5 meetings a month. Pro $15 per user per month billed annually ($19.75 monthly); Enterprise $22.50 ($29.75 monthly); Enterprise+ $29.75 ($39.75 monthly). Ada pricing is not stated on read.ai as of 2026-12-19. Checked 2026-12-19"
+      "competitor": "Read AI has a free plan with 5 meetings a month, plus Pro, Enterprise and Enterprise+ plans. Ada is described as free"
     }
   ],
   "gaiaAdvantages": [
@@ -73,7 +73,7 @@
   "competitorAdvantages": [
     "Captures meetings on Google Meet, Zoom, Teams and in person, with summaries, transcripts and action items, which GAIA does not do",
     "Ada brings scheduling, follow-ups and CRM updates into an assistant you email, built on what Read hears in your meetings",
-    "A free plan with 5 meetings a month, paid plans from $15 per user per month billed annually, and a Claude connector, ChatGPT app and MCP server"
+    "A Read AI free plan with 5 meetings a month, paid plans, and a Claude connector, ChatGPT app and MCP server"
   ],
   "verdict": "Choose Read AI if you want meetings recorded, summarized and searchable, with an email assistant for scheduling and follow-ups built on that meeting context. Choose GAIA if you want help with the rest of the work: sorting your Gmail inbox each day, moving events from chat and running workflows when something happens in your tools.",
   "faqs": [
@@ -87,7 +87,7 @@
     },
     {
       "question": "How much does Read AI cost compared with GAIA?",
-      "answer": "As of 2026-12-19, read.ai lists a free plan with 5 meetings a month, Pro at $15 per user per month billed annually ($19.75 monthly), Enterprise at $22.50 ($29.75 monthly) and Enterprise+ at $29.75 ($39.75 monthly). GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
+      "answer": "Read AI has a free plan with 5 meetings a month, plus Pro, Enterprise and Enterprise+ plans with unlimited transcripts. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
     },
     {
       "question": "Can Ada replace an assistant like GAIA?",

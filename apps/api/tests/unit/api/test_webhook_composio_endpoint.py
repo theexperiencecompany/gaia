@@ -26,6 +26,7 @@ from app.services.composio.webhook_metrics import (
     create_composio_webhook_series,
 )
 from app.services.integrations.integration_expiry import AccountExpired
+from tests._harness.waits import never
 from tests.helpers import captured_wide_event, last_await, series_labels
 from tests.integration_account_factories import EXPIRED_AT
 
@@ -410,12 +411,9 @@ class TestTheBackgroundExpiry:
         assert event["webhook"] == {"integration_id": "gmail"}
 
     async def test_a_stall_is_logged_rather_than_disappearing_with_the_task(self) -> None:
-        async def _never_finishes(*_a: object, **_k: object) -> None:
-            await asyncio.sleep(10)
-
         with (
             patch(f"{TASKS}.WEBHOOK_TASK_TIMEOUT", 0.01),
-            patch(f"{TASKS}.expire_account", _never_finishes),
+            patch(f"{TASKS}.expire_account", never),
             patch(f"{TASKS}.announce_account_expiry", AsyncMock()) as announce,
             patch(f"{TASKS}.log") as mock_log,
         ):
@@ -812,13 +810,10 @@ class TestBackgroundTriggerProcessing:
         }
 
     async def test_a_handler_that_hangs_is_cut_off_and_counted_failed(self) -> None:
-        async def hang(**_event: object) -> None:
-            await asyncio.sleep(5)
-
         before = _webhook_count("gaia_trigger_webhook_total", "failed")
         with (
             patch(f"{TASKS}.WEBHOOK_TASK_TIMEOUT", 0.01),
-            patch(f"{TASKS}.get_handler_by_event", return_value=MagicMock(process_event=hang)),
+            patch(f"{TASKS}.get_handler_by_event", return_value=MagicMock(process_event=never)),
         ):
             await _tasks().dispatch_trigger_event({}, _trigger_delivery())
 

@@ -1,7 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
-import Navbar from "@/components/navigation/Navbar";
 import {
   MAIN_CONTENT_ID,
   SkipToContentLink,
@@ -13,6 +12,8 @@ import { usePathname } from "@/i18n/navigation";
 import LandingProvidersLayout from "@/layouts/LandingProvidersLayout";
 import { showsMarketingChrome } from "./marketingChrome";
 
+// Loaded only where it shows: the sign-in pages use this shell without it.
+const Navbar = dynamic(() => import("@/components/navigation/Navbar"));
 // Footer is always below the fold on landing pages — defer it so it doesn't
 // compete with hero-above-the-fold rendering for main-thread time.
 const Footer = dynamic(() => import("@/components/navigation/Footer"), {
@@ -33,28 +34,26 @@ const BLUR_CONFIG: BlurLayer[] = [
 
 export default function LandingLayoutShell({
   children,
-  selfhost,
-}: Readonly<{
-  children: ReactNode;
-  /** Whether this web server fronts a self-hosted instance. */
-  selfhost: boolean;
-}>) {
+}: Readonly<{ children: ReactNode }>) {
   const pathname = usePathname();
-  const chrome = showsMarketingChrome(pathname, selfhost);
+  const chrome = showsMarketingChrome(pathname);
 
   return (
     <LandingProvidersLayout>
       <div className="relative ">
         <SkipToContentLink />
-        <div
-          id="navbar-backdrop"
-          className="pointer-events-none fixed inset-0 z-40 bg-scrim/20 opacity-0 backdrop-blur-sm transition-opacity duration-300 ease-in-out"
-        />
-
-        <BlurStack
-          className="fixed h-25 w-screen z-10 bottom-0 pointer-events-none"
-          config={BLUR_CONFIG}
-        />
+        {chrome && (
+          <>
+            <div
+              id="navbar-backdrop"
+              className="pointer-events-none fixed inset-0 z-40 bg-scrim/20 opacity-0 backdrop-blur-sm transition-opacity duration-300 ease-in-out"
+            />
+            <BlurStack
+              className="fixed h-25 w-screen z-10 bottom-0 pointer-events-none"
+              config={BLUR_CONFIG}
+            />
+          </>
+        )}
 
         <LazyMotionProvider>
           {chrome && <Navbar />}

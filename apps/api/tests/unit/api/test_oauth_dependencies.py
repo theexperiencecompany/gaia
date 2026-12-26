@@ -15,6 +15,7 @@ import pytest
 
 from app.api.v1.dependencies import oauth_dependencies
 from app.api.v1.dependencies.oauth_dependencies import (
+    get_account_holder,
     get_current_user,
     get_current_user_ws,
     get_user_timezone_from_preferences,
@@ -135,7 +136,7 @@ class TestGetCurrentUser:
         request = MagicMock()
         request.state = MagicMock(spec=[])
         with pytest.raises(HTTPException) as exc:
-            await get_current_user(request)
+            await get_current_user(await get_account_holder(request))
         assert exc.value.status_code == 401
         assert exc.value.detail == {"code": NOT_AUTHENTICATED, "message": "Authentication required"}
 
@@ -144,7 +145,7 @@ class TestGetCurrentUser:
         request.state.authenticated = True
         request.state.user = None
         with pytest.raises(HTTPException) as exc:
-            await get_current_user(request)
+            await get_current_user(await get_account_holder(request))
         assert exc.value.status_code == 401
         assert exc.value.detail == {"code": NOT_AUTHENTICATED, "message": "User data missing"}
 
@@ -161,7 +162,7 @@ class TestGetCurrentUser:
         request.state.authenticated = True
         request.state.user = user
         with patch(_LOG) as mock_log:
-            assert await get_current_user(request) is user
+            assert await get_current_user(await get_account_holder(request)) is user
         mock_log.set.assert_called_once_with(
             auth={"user_id": "u1", "email": "a@b.c", "method": method, "is_agent_token": True}
         )

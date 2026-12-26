@@ -15,6 +15,7 @@
     "dist",
     "src/**/*.test.ts",
     "src/cards/**",
+    "src/sign-in/**",
     "src/**/__fixtures__/**"
   ]
 }

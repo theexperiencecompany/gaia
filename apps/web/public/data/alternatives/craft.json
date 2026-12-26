@@ -5,14 +5,14 @@
   "category": "notes",
   "tagline": "Beautiful document editor for notes, docs, and wikis",
   "painPoints": [
-    "Primarily a document creation tool; no proactive AI or workflow automation",
-    "Paid Plus plan is needed for unlimited documents and advanced sharing",
-    "No email or calendar integration for automatic context capture",
-    "AI features focus on writing assistance inside documents, not cross-tool intelligence",
-    "Collaboration features require paid plans; free tier is restrictive"
+    "AI works when you ask; event-based automation is not listed",
+    "Craft's Free plan is capped at 1,500 blocks and about 20 AI sessions",
+    "Email is forward-to-save, and calendar events show only on Apple devices",
+    "AI works on your Craft space; outside tools need MCP or API setup",
+    "Shared spaces need a paid plan, and Free storage is 1 GB"
   ],
   "metaTitle": "Craft Alternatives: Docs App vs AI That Builds Notes",
-  "metaDescription": "Craft is a visual editor for notes and wikis you write by hand; GAIA builds knowledge from your email and calendar. Compare pricing, features and using both.",
+  "metaDescription": "Craft is a visual editor for notes and wikis with AI help; GAIA builds knowledge from your email and calendar. Compare features and see how to use both.",
   "keywords": [
     "craft docs alternative",
     "best craft alternative",
@@ -25,11 +25,11 @@
     "self-hosted craft alternative",
     "craft alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Craft earns rave reviews for its visual design, block-based editing, and smooth performance on Apple devices. It is a genuinely excellent document creation tool. But document creation is still a manual, time-consuming activity — you have to write everything, organize everything, and search for everything yourself. Craft's AI writing features help you write faster, but they do not connect to your email, calendar, or tasks to build context automatically. Users who want a tool that manages their knowledge proactively rather than requiring them to author it find Craft insufficient.",
+  "whyPeopleLook": "Craft earns rave reviews for its visual design and block-based editing, and it now runs on Apple, Windows, Android, and web with an AI assistant that works across your space. It is an excellent document tool. But it is still centred on documents: email has to be forwarded in, calendar events show only on Apple devices, and the assistant works when you ask. Users who want work picked up from their inbox and calendar look for something else.",
   "gaiaFitScore": 3,
   "gaiaReplaces": [
     "Knowledge retrieval via semantic search without manual document organization",
-    "Meeting notes captured automatically from calendar events",
+    "Meeting prep built from your calendar events",
     "Email correspondence context stored and retrievable by project",
     "Task creation from document content without manual entry"
   ],
@@ -38,11 +38,11 @@
     "Proactive surfacing of relevant knowledge based on current work context",
     "Source-available and self-hostable; Craft is closed-source SaaS",
     "Full productivity assistant including email, tasks, and calendar",
-    "No document creation limits"
+    "One assistant for email, tasks, and calendar in your chat apps"
   ],
   "migrationSteps": [
     "Export Craft documents as Markdown or PDF",
-    "Import key documents into GAIA's memory system for semantic retrieval",
+    "Give key documents to GAIA and ask it to remember what matters",
     "Connect Gmail and Google Calendar to enrich GAIA's knowledge automatically",
     "Use GAIA for day-to-day knowledge retrieval while keeping Craft for polished documents"
   ],
@@ -68,32 +68,32 @@
     {
       "feature": "Core approach",
       "gaia": "Knowledge that accumulates passively from email and calendar, with an assistant that acts on it",
-      "competitor": "Beautiful block-based document and note-taking app with AI writing assistance, optimised for the Apple ecosystem with deep iOS and macOS integration"
+      "competitor": "Beautiful block-based documents, notes, and tasks with an AI assistant, on Apple, Windows, Android, and web"
     },
     {
       "feature": "Email integration",
       "gaia": "Inbox becomes searchable project context automatically: threads stored, linked, and retrievable by project",
-      "competitor": "No native email integration: Craft does not read your inbox; content must be manually captured or shared into Craft documents"
+      "competitor": "You can forward emails into Craft as tasks or documents; reading your inbox or drafting replies is not listed"
     },
     {
       "feature": "Calendar integration",
-      "gaia": "Meeting notes captured from calendar events themselves, with briefings before and tasks after",
-      "competitor": "Tasks with due dates appear in iOS/macOS Calendar view; no Google Calendar management or proactive meeting preparation"
+      "gaia": "Briefings before meetings and follow-up tasks after, based on your calendar events",
+      "competitor": "Shows Google and Outlook events through Apple Calendar on Apple devices, with event notes; not on Windows or web"
     },
     {
       "feature": "AI capabilities",
-      "gaia": "AI that drafts emails, schedules events, and creates tasks from knowledge, not an editor-scoped writing aid",
-      "competitor": "Built-in AI writing assistant for drafting, summarising, rewriting, and editing within the Craft document editor: reactive and editor-scoped"
+      "gaia": "AI that drafts emails, schedules events, and creates tasks from what it knows",
+      "competitor": "Craft Assistant searches and writes across your space, and MCP connects tools like ChatGPT and Claude; it works when you ask"
     },
     {
       "feature": "Platform support",
-      "gaia": "Every platform including Android and Windows plus web and bots, beyond an Apple-optimized lineup",
-      "competitor": "Native apps for iOS, iPadOS, and macOS with a web app available; no native Android or Windows desktop application"
+      "gaia": "Web, phone browsers, desktop apps including Linux, and chat apps",
+      "competitor": "Native apps for macOS, iOS, Windows, and Android, plus a web app for other systems"
     },
     {
       "feature": "Task management",
       "gaia": "Tasks created from document content and email without manual entry, tracked with deadlines",
-      "competitor": "Built-in task system integrated with documents and calendar visibility; tasks created manually within the Craft editor"
+      "competitor": "Tasks with schedules, deadlines, reminders, and repeats; forwarded emails can become tasks"
     },
     {
       "feature": "Source-available",
@@ -102,18 +102,19 @@
     },
     {
       "feature": "Integrations",
-      "gaia": "Deep integrations tie knowledge to the tools where work happens, wider than an export-and-API ecosystem",
-      "competitor": "Integrations with Slack, Jira, Linear, and export to Notion; API available; integration ecosystem narrower than productivity-focused platforms"
+      "gaia": "Built-in connections tie knowledge to the tools where work happens, plus MCP for more",
+      "competitor": "API, MCP, web clipper, email forwarding, Readwise, and Apple Calendar, plus import from Notion"
     },
     {
       "feature": "Proactive behavior",
-      "gaia": "Relevant knowledge surfaced from current work context, not notifications about mentions and comments",
-      "competitor": "Passive tool: notifies of document mentions and comments; does not monitor external context or act proactively on your behalf"
+      "gaia": "Relevant knowledge surfaced from your current email and calendar context",
+      "competitor": "Works when you ask or through tools you connect; acting on its own is not listed on its site"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; flat-rate option."
+      "competitor": "Craft has a Free plan capped at 1,500 blocks, plus Plus, Family, Team, and Enterprise plans."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

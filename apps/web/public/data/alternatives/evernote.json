@@ -6,10 +6,10 @@
   "tagline": "Classic note-taking app with web clipper and document scanning",
   "painPoints": [
     "Pricing restructured to paid Starter and Advanced tiers — expensive for a note app",
-    "No proactive AI; all capture and organization is manual",
+    "The AI Assistant works when you ask; acting on its own is not listed on its site",
     "Frequent pricing changes and plan restructuring erode user trust",
-    "No email, calendar, or task integration for automatic knowledge capture",
-    "Performance has degraded over the years; app feels slow on mobile"
+    "Email and calendar links feed your notes; automatic inbox triage is not listed",
+    "The Free plan is limited to 50 notes, 1 notebook, and 1 device"
   ],
   "metaTitle": "Best Evernote Alternative in {{CURRENT_YEAR}}: Pricing and Migration",
   "metaDescription": "Evernote keeps changing its paid plans. GAIA builds knowledge from your email and calendar automatically. Compare pricing and see how to move.",
@@ -24,14 +24,14 @@
     "self-hosted evernote alternative",
     "evernote alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Evernote was the undisputed king of note-taking for over a decade, but years of ownership changes, feature stagnation, and aggressive pricing restructuring have pushed millions of users to look elsewhere. In 2026, Evernote's paid Starter and Advanced plans — steep prices for an app that still requires you to manually clip, write, and organize everything yourself. There is no proactive AI, no email integration, and no workflow automation. Users want a tool that captures knowledge automatically from their email and meetings, not one that charges a premium for the privilege of doing it manually.",
+  "whyPeopleLook": "Evernote was the best-known note app for over a decade, but ownership and plan changes have led many users to look around. Its Free plan allows 50 notes, 1 notebook, and 1 device, and more needs a Starter or Advanced plan. Evernote now has an AI Assistant, calendar links, and meeting notes, but it is still centred on your notes. Some users want an assistant that picks up work from their email and calendar and acts on it, rather than another place to file things.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Knowledge capture from email threads and calendar events automatically",
     "Semantic search over your notes and correspondence",
     "Meeting context memory without manual journaling",
     "Task creation from notes and email without manual entry",
-    "Cross-platform note access on web, desktop, mobile, and bots"
+    "Access on web, desktop, phone browsers, and chat apps"
   ],
   "gaiaAdvantages": [
     "Knowledge is built automatically from your email and calendar: no manual clipping",
@@ -42,14 +42,14 @@
   ],
   "migrationSteps": [
     "Export your Evernote notes via File > Export as ENEX or HTML",
-    "Convert exports to Markdown and import into GAIA's memory system",
+    "Give the exported files to GAIA and ask it to remember what matters",
     "Connect Gmail and Google Calendar to enrich GAIA's knowledge base automatically",
     "Use GAIA's semantic search to retrieve knowledge instead of Evernote notebooks"
   ],
   "faqs": [
     {
       "question": "Can GAIA replace Evernote's web clipper?",
-      "answer": "GAIA does not include a browser-based web clipper. It builds knowledge automatically from your email, calendar, and connected tools. For web clipping, you can continue using a lightweight clipper tool and import saved content into GAIA's memory."
+      "answer": "GAIA does not include a browser-based web clipper. It builds knowledge automatically from your email, calendar, and connected tools. For web clipping, you can continue using a lightweight clipper tool and ask GAIA to remember what you saved."
     },
     {
       "question": "Is GAIA cheaper than Evernote in 2026?",
@@ -61,7 +61,7 @@
     },
     {
       "question": "Can I import my existing Evernote notes into GAIA?",
-      "answer": "Yes. Export your Evernote notes as ENEX or Markdown, then import them into GAIA's memory system. GAIA will index the content for semantic search and can surface relevant notes during conversations."
+      "answer": "Export your Evernote notes as ENEX, then give the files to GAIA and ask it to remember what matters. It can use that in later conversations. Keep your Evernote archive if you want to browse every note as before."
     }
   ],
   "comparisonRows": [
@@ -73,32 +73,32 @@
     {
       "feature": "Information capture",
       "gaia": "Capture happens automatically from email threads and calendar events, not only by typing, clipping, or scanning",
-      "competitor": "Manual capture: notes typed or dictated by user; web clipper for saving web pages; document scanning; audio and video transcription on paid plans"
+      "competitor": "Notes typed or dictated, web clipper, document scanning, and AI meeting notes with transcripts"
     },
     {
       "feature": "AI capabilities",
-      "gaia": "AI that triages, drafts, schedules, and follows up across tools, beyond enhancing note content",
-      "competitor": "AI Edit and Transcribe on Starter and Advanced plans; AI features enhance note content; no autonomous monitoring, triage, or action outside the note editor"
+      "gaia": "AI that triages, drafts, schedules, and follows up across your email, calendar, and tools",
+      "competitor": "AI Assistant searches, organizes, and acts on notes and tasks from a chat, plus Semantic Search and meeting notes; usage limits apply"
     },
     {
       "feature": "Email management",
       "gaia": "Full inbox management: triage, reply drafting, and email-to-task, instead of forwarding emails into notes",
-      "competitor": "Email forwarding to Evernote to save email content as notes; no inbox triage, reply drafting, or email management capabilities"
+      "competitor": "Connects to Gmail and Outlook and takes emailed content into notes; inbox triage and reply drafting are not listed on its site"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Calendar synced and managed with meeting memory attached, so events carry their context",
-      "competitor": "No native calendar integration or scheduling; meeting notes can be created manually; calendar events are not synced or managed"
+      "competitor": "Evernote Calendar creates events and connects Google and Microsoft calendars, with notes linked to meetings"
     },
     {
       "feature": "Task management",
       "gaia": "Tasks created from notes and email with priorities and deadlines, in a real hierarchy",
-      "competitor": "Basic task and reminder functionality inside notes; no AI-driven task creation from external sources; no dedicated project hierarchy"
+      "competitor": "Tasks with due dates, recurrence, reminders, and assignment; AI Assistant can help manage them"
     },
     {
       "feature": "Workflow automation",
-      "gaia": "Multi-step automations across tools described in words, replacing a passive store plus Zapier piping",
-      "competitor": "No native workflow automation; Zapier integration for piping external data into Evernote; primarily a passive content store"
+      "gaia": "Multi-step automations across tools described in words, started on a schedule or by an event",
+      "competitor": "Connects with Google, Outlook, and Slack, and has an MCP server in beta; event-triggered automations are not listed on its site"
     },
     {
       "feature": "Search & retrieval",
@@ -107,13 +107,14 @@
     },
     {
       "feature": "Source-available & self-hosting",
-      "gaia": "Source-available and self-hostable, with no acquisition-driven data concerns",
-      "competitor": "Closed-source SaaS; no self-hosting; data subject to Evernote's privacy policy; ownership history (Bending Spoons acquisition) has raised user data concerns"
+      "gaia": "Source-available and self-hostable: runs on your own server with the AI model you choose",
+      "competitor": "Hosted service from Bending Spoons; no self-hosted option listed; data handled under Evernote's privacy policy"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; paid hardware required."
+      "competitor": "Evernote has a limited Free plan (50 notes, 1 notebook, 1 device), plus Starter and Advanced paid plans"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

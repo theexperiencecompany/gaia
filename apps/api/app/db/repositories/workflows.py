@@ -90,7 +90,7 @@ _NEWEST_FIRST = [("created_at", DESCENDING)]
 _TOTAL_EXECUTIONS = "total_executions"
 _SUCCESSFUL_EXECUTIONS = "successful_executions"
 _LAST_EXECUTED_AT = "last_executed_at"
-#: What the run statistics count: a run that finished, not one in flight or skipped.
+#: What the run statistics count: a run that finished, not one in flight, skipped or stopped by the user.
 _FINISHED_RUNS = ("success", "failed")
 _MOST_RUN_FIRST = [(_TOTAL_EXECUTIONS, DESCENDING), ("updated_at", DESCENDING)]
 _CREATOR_ID = "creator_id"
@@ -905,6 +905,8 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             {
                 "title": definition.title,
                 "description": definition.description,
+                "worded_through_seq": None,
+                "titled_by_gaia": False,
                 "prompt": definition.prompt,
                 **_trigger_values(trigger),
             },

@@ -187,7 +187,7 @@ def format_open_state_refusal(
     local_now = datetime.now(Timezone.parse(user_tz_name).tzinfo)
     listed = "\n".join(f"- {problem}" for problem in problems)
     return (
-        f"Not {refused}: an open tracked todo needs a next step, so it can never be forgotten.\n"
+        f"Error: not {refused}: an open tracked todo needs a next step, so it can never be forgotten.\n"
         f"{listed}\n"
         f"Now: {local_now.strftime('%a %d %b %Y, %H:%M %Z')}. Nothing was saved."
     )
@@ -205,19 +205,19 @@ def format_refused_create_output(
         return format_ref_taken_output(refused.existing, datetime.now(UTC))
     if isinstance(refused, UnwatchedTodoKeptError):
         return (
-            f"Not fully created: {refused.message} Complete it with complete_tracked_todo "
+            f"Error: not fully created: {refused.message} Complete it with complete_tracked_todo "
             f"(todo_id={refused.todo_id}) before creating this todo again."
         )
     if isinstance(refused, SubTodoParentError | CanvasShapeError):
-        return f"Not created: {refused.message} Nothing was saved."
-    return f"Not created: the thread could not be watched ({refused}). Nothing was saved."
+        return f"Error: not created: {refused.message} Nothing was saved."
+    return f"Error: not created: the thread could not be watched ({refused}). Nothing was saved."
 
 
 def format_ref_taken_output(existing: TodoDocument, now: datetime) -> str:
     """Point the model at the open todo that already owns the thread, instead of a new one."""
     state = section_body(existing.canvas_content, CANVAS_CURRENT_STATE_SECTION)
     return (
-        "Not created: this thread already has an open tracked todo. Update it with "
+        "Error: not created: this thread already has an open tracked todo. Update it with "
         "update_tracked_todo and its canvas.md instead of creating another.\n"
         f"{format_tracked_todo_full(existing, now)}\n"
         f"  Current State: {clip_text(state or '(empty)', EXISTING_TODO_STATE_EXCERPT_CHARS)}"

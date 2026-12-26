@@ -108,6 +108,13 @@ class UnwatchedTodoKeptError(AppError):
         self.todo_id = todo_id
 
 
+class SubtaskNotFoundError(ValueError):
+    """Raised when a todo has no subtask with the id."""
+
+    def __init__(self, subtask_id: str) -> None:
+        super().__init__(f"Checklist item {subtask_id} not found")
+
+
 class TodoNotFoundError(ValueError):
     """Raised when no todo of this user has the id; carries the id so a caller can point at the one meant.
 

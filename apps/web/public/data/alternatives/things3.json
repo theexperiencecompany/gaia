@@ -6,13 +6,13 @@
   "tagline": "Premium GTD-inspired task manager exclusive to Apple devices",
   "painPoints": [
     "Apple-only: no Android, Windows, or Linux support",
-    "One-time purchase model means no ongoing updates without buying new versions",
-    "No AI features or automation of any kind",
-    "No email or calendar integration beyond basic system calendar sync",
-    "Beautiful but entirely manual — you manage your tasks, not an AI"
+    "Each platform (Mac, iPhone, iPad) is a separate purchase",
+    "No AI agent of its own; AI comes through Siri or apps you connect",
+    "Email and calendar stop at Mail to Things and showing events",
+    "Beautiful, but it acts only when you or your AI app tell it to"
   ],
   "metaTitle": "Things 3 Alternative for Windows and Linux: AI Task Manager",
-  "metaDescription": "Things 3 is Apple-only with no AI. GAIA runs on Windows, Linux, macOS, and the web, and turns your inbox into tasks. See how to move.",
+  "metaDescription": "Things 3 is Apple-only. GAIA runs on Windows, Linux, macOS and the web, and turns your inbox into tasks. See how the two compare and how to move.",
   "keywords": [
     "things 3 alternative",
     "best things 3 alternative",
@@ -27,7 +27,7 @@
     "AI-powered project management",
     "tasks from email AI"
   ],
-  "whyPeopleLook": "Things 3 is a masterclass in task manager design — clean, fast, and opinionated in the best way. But it is stuck in a manual, Apple-only world. There is no AI, no email integration, no cross-platform access, and no automation. Users who switch to Android, move to Windows, or simply want their task manager to do more than store GTD-style lists consistently look for alternatives that combine the simplicity of Things with the intelligence of modern AI.",
+  "whyPeopleLook": "Things 3 is a masterclass in task manager design: clean, fast, and opinionated in the best way. But it is Apple-only, and it now opens to AI apps over MCP without acting on its own. Inbox triage and built-in scheduled workflows are not listed on its site. Users who switch to Android, move to Windows, or simply want their task manager to do more than store GTD-style lists look for alternatives that combine the simplicity of Things with the intelligence of modern AI.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Cross-platform task management on any device or OS",
@@ -36,17 +36,17 @@
     "AI-driven prioritization replacing GTD-style manual area sorting"
   ],
   "gaiaAdvantages": [
-    "Works on Windows, Linux, Android, and web: not Apple-only",
+    "Works on Windows, Linux, the web and chat apps: not Apple-only",
     "Proactive AI eliminates manual task triage and entry",
     "Email integration connects inbox to task list automatically",
     "Source-available and self-hostable for data privacy",
     "No Apple-ecosystem purchase required"
   ],
   "migrationSteps": [
-    "Export tasks from Things 3 via the File > Export menu",
-    "Import tasks into GAIA's task manager or connected Todoist account",
+    "Print your Things 3 lists to PDF on a Mac (File > Print)",
+    "Ask GAIA to add the tasks from that file, or use a connected Todoist account",
     "Connect Gmail for automatic task creation from email",
-    "Download GAIA apps on your non-Apple devices"
+    "Install the GAIA desktop app on your Windows or Linux computers"
   ],
   "faqs": [
     {
@@ -55,7 +55,7 @@
     },
     {
       "question": "Can GAIA work on Android and Windows like Things 3 cannot?",
-      "answer": "Yes. GAIA has cross-platform apps including Android, web, desktop (Windows and macOS), and bot interfaces. Things 3 is limited to Mac, iPhone, and iPad."
+      "answer": "Yes. GAIA works through desktop apps for Windows, macOS and Linux, in the web app (also in phone browsers), and in chat apps. It has no Android app yet. Things 3 is limited to Apple devices."
     },
     {
       "question": "Does GAIA support GTD methodology like Things 3?",
@@ -70,47 +70,48 @@
     {
       "feature": "Core approach",
       "gaia": "GTD outcomes without the overhead: capture, organization, and review assisted by AI across tools",
-      "competitor": "Beautifully designed GTD task manager for manual capture, organization, and review"
+      "competitor": "Beautifully designed GTD task manager for capturing, organizing and reviewing work, now open to AI apps over MCP"
     },
     {
       "feature": "Platform",
-      "gaia": "Windows, Linux, Android, and web alongside Apple devices, so no platform switch breaks the system",
+      "gaia": "Windows, Linux and phone browsers alongside Apple devices, so no platform switch breaks the system",
       "competitor": "Apple ecosystem only: Mac, iPhone, and iPad. No web, Windows, Android, or Linux version"
     },
     {
       "feature": "AI capabilities",
-      "gaia": "Creation, organization, and review handled with AI across email and calendar, ending all-manual everything",
-      "competitor": "No built-in AI. Task creation, organization, and review are entirely manual"
+      "gaia": "Creation, organization, and review handled with AI across email and calendar, without being asked",
+      "competitor": "Siri AI integration, and MCP (public beta) so ChatGPT or Claude can work with to-dos; no AI agent of its own is listed"
     },
     {
       "feature": "Email integration",
       "gaia": "Inbox processed into triage, drafts, and tasks automatically, beyond a mail-to capture feature",
-      "competitor": "No email integration. Tasks from emails must be created manually via the Things mail-to feature"
+      "competitor": "Mail to Things turns emails you send it into to-dos; inbox triage and reply drafting are not listed on its site"
     },
     {
       "feature": "Automation",
-      "gaia": "Autonomous, AI-driven automation across tools, not scripted URL schemes and Shortcuts",
-      "competitor": "URL scheme and Shortcuts support for scripted workflows, but no autonomous or AI-driven automation"
+      "gaia": "AI-driven automation across tools set up in plain words, not scripted URL schemes and Shortcuts",
+      "competitor": "Shortcuts, a URL scheme and MCP for AI apps; scheduled or event-triggered workflows are not listed on its site"
     },
     {
       "feature": "Cross-tool integrations",
-      "gaia": "Inbox, calendar, tasks, and chat connected natively, beyond Reminders, Calendar import, and mail-to",
-      "competitor": "Limited to Apple Reminders, Calendar import, mail-to capture, and community-built Shortcuts"
+      "gaia": "Inbox, calendar, tasks, and chat connected natively, beyond capturing tasks",
+      "competitor": "Calendar display, Apple Reminders and Microsoft To Do import, Mail to Things, Shortcuts, and MCP for AI apps"
     },
     {
       "feature": "Calendar integration",
-      "gaia": "Two-way calendar management with scheduling actions, not a read-only event display",
-      "competitor": "Read-only display of calendar events alongside tasks in Today view. No two-way sync or scheduling actions"
+      "gaia": "Reads and creates calendar events as part of managing your tasks",
+      "competitor": "Shows calendar events with to-dos in Today and Upcoming; two-way calendar editing is not listed on its site"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available and self-hostable for full data privacy",
+      "gaia": "Source-available and self-hostable on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source application"
     },
     {
       "feature": "Pricing model",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans only, no free tier; one-time purchase options."
+      "competitor": "One-time purchase for each platform, no subscription; Things offers a 15-day free trial"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

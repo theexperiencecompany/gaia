@@ -25,6 +25,7 @@ from app.agents.context.fetchers import (
     build_core_memory_block,
     build_fast_recall_block,
     build_gaia_knowledge_block,
+    build_mascot_look_block,
     build_memory_recall_block,
     build_new_user_guidance_block,
     build_open_items_block,
@@ -32,7 +33,7 @@ from app.agents.context.fetchers import (
     build_tracked_todos_block,
     build_workspace_session_banner,
 )
-from app.agents.context.live_work import build_executor_status_block
+from app.agents.context.live_work import build_executor_status_block, build_running_elsewhere_block
 from app.agents.context.section_context import SectionContext
 from app.agents.context.slots import PromptSlot
 from app.agents.context.text import (
@@ -45,12 +46,17 @@ from app.agents.context.text import (
     MULTI_ACCOUNT_INSTRUCTION,
 )
 from app.agents.context.tiers import ALL_TIERS, WORKER_TIERS, AgentTier
+from app.agents.prompts.comms_prompts import COMMS_VOICE_REMINDER
 from app.agents.prompts.user_instructions_prompts import render_user_instructions
 from app.agents.skills.discovery import get_available_skills_text
 from app.agents.workspace.skill_loader import target_to_subagent
 from app.agents.workspace.system_docs import integration_skills_block
 from app.constants.chat import USER_CHAT_SOURCES
-from app.constants.context import CONTEXT_SECTION_BUDGET_SECONDS, CONTEXT_SECTION_MAX_CHARS
+from app.constants.context import (
+    CONTEXT_SECTION_BUDGET_SECONDS,
+    CONTEXT_SECTION_MAX_CHARS,
+    NEEDED_SECTION_BUDGET_SECONDS,
+)
 from app.constants.log_tags import LogTag
 from app.constants.memory import (
     FAST_RECALL_BUDGET_SECONDS,
@@ -72,6 +78,7 @@ class SectionId(StrEnum):
 
     PLATFORM_BANNER = "platform_banner"
     EXECUTOR_PLATFORM = "executor_platform"
+    MASCOT_LOOK = "mascot_look"
     USER_IDENTITY = "user_identity"
     USER_PREFS = "user_prefs"
     GLOBAL_INSTRUCTIONS = "global_instructions"
@@ -90,6 +97,8 @@ class SectionId(StrEnum):
     GAIA_KNOWLEDGE = "gaia_knowledge"
     TRACKED_TODOS = "tracked_todos"
     EXECUTOR_STATUS = "executor_status"
+    RUNNING_ELSEWHERE = "running_elsewhere"
+    VOICE_REMINDER = "voice_reminder"
     BG_BANNER = "bg_banner"
     ACTIVE_TODO_BANNER = "active_todo_banner"
 
@@ -271,6 +280,13 @@ async def _skills(ctx: SectionContext) -> str:
 # --- volatile sections: retrieved against this turn, churn turn to turn -------
 
 
+async def _voice_reminder(ctx: SectionContext) -> str:
+    """Return GAIA's voice for a reply the user reads; an outside app's model or a background run gets none."""
+    if ctx.source == ConversationSource.MCP or ctx.execution_mode == "background":
+        return ""
+    return COMMS_VOICE_REMINDER
+
+
 #: The section × tier table. Ordering within a slot is by ``order``; the two
 #: run banners deliberately sort last so their directives land with recency,
 #: immediately before the conversation begins.
@@ -289,6 +305,14 @@ SECTIONS: tuple[Section, ...] = (
         5,
         _executor_platform,
     ),
+    # The name and outfit the user gave their GAIA, so it can answer to them.
+    Section(
+        SectionId.MASCOT_LOOK,
+        PromptSlot.DYNAMIC_STABLE,
+        frozenset({AgentTier.COMMS}),
+        7,
+        build_mascot_look_block,
+    ),
     Section(SectionId.USER_IDENTITY, PromptSlot.DYNAMIC_STABLE, ALL_TIERS, 10, _user_identity),
     Section(SectionId.USER_PREFS, PromptSlot.DYNAMIC_STABLE, ALL_TIERS, 20, _user_prefs),
     Section(
@@ -297,6 +321,7 @@ SECTIONS: tuple[Section, ...] = (
         ALL_TIERS,
         22,
         _global_instructions,
+        budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
     ),
     # Only the tiers that call write tools can act on this; comms delegates and
     # the approval gate is the one confirmation.
@@ -318,18 +343,12 @@ SECTIONS: tuple[Section, ...] = (
         build_new_user_guidance_block,
     ),
     Section(
-        SectionId.WORKSPACE_SESSION,
-        PromptSlot.DYNAMIC_STABLE,
-        WORKER_TIERS,
-        30,
-        build_workspace_session_banner,
-    ),
-    Section(
         SectionId.INTEGRATIONS_MANIFEST,
         PromptSlot.DYNAMIC_STABLE,
         frozenset({AgentTier.COMMS, AgentTier.EXECUTOR}),
         40,
         _integrations_manifest,
+        budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
     ),
     Section(
         SectionId.CONNECTED_DEVICES,
@@ -337,6 +356,7 @@ SECTIONS: tuple[Section, ...] = (
         frozenset({AgentTier.COMMS, AgentTier.EXECUTOR}),
         45,
         _connected_devices,
+        budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
     ),
     # Capability info, not retrieval: pure function of user + agent, Redis-
     # cached 12h (was re-read every worker call in the volatile slot). Same
@@ -351,6 +371,15 @@ SECTIONS: tuple[Section, ...] = (
         frozenset({AgentTier.COMMS, *WORKER_TIERS}),
         75,
         build_open_items_block,
+        budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
+    ),
+    # Names this run's own folder, so it stays out of the block a user's runs share.
+    Section(
+        SectionId.WORKSPACE_SESSION,
+        PromptSlot.MEMORY_RECALL,
+        WORKER_TIERS,
+        2,
+        build_workspace_session_banner,
     ),
     # The memory core's documents, not the whole core: the agenda and the
     # activity journal are split off into their own volatile section, because
@@ -414,6 +443,22 @@ SECTIONS: tuple[Section, ...] = (
         frozenset({AgentTier.COMMS}),
         54,
         build_executor_status_block,
+    ),
+    # Nothing at all while nothing runs elsewhere, so an ordinary turn pays no tokens for it.
+    Section(
+        SectionId.RUNNING_ELSEWHERE,
+        PromptSlot.MEMORY_RECALL,
+        frozenset({AgentTier.COMMS}),
+        55,
+        build_running_elsewhere_block,
+    ),
+    # After everything recalled, so the voice is the last thing read before the user's message.
+    Section(
+        SectionId.VOICE_REMINDER,
+        PromptSlot.MEMORY_RECALL,
+        frozenset({AgentTier.COMMS}),
+        58,
+        _voice_reminder,
     ),
     Section(SectionId.BG_BANNER, PromptSlot.MEMORY_RECALL, ALL_TIERS, 60, build_background_banner),
     Section(

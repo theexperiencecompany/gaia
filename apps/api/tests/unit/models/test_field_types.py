@@ -5,7 +5,7 @@ table then rejected (a blank key, an out-of-range integer, a malformed address),
 failed in the database instead of at the model.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from pydantic import BaseModel, ValidationError
 import pytest
@@ -19,6 +19,7 @@ from app.models.field_types import (
     Int64,
     IsoDay,
     MediaType,
+    MonthStart,
     NonBlankStr,
     ObjectIdStr,
     StoredEmail,
@@ -40,6 +41,7 @@ class _Fields(BaseModel):
     object_id: ObjectIdStr = "6b186d3621a7b3e563cbd586"
     email: StoredEmail = "a@b.co"
     day: IsoDay = "2026-01-01"
+    month: MonthStart = date(2026, 1, 1)
     trigger: TriggerName = next(iter(TRIGGER_CONFIG_CLASSES))
 
 
@@ -47,6 +49,7 @@ class _Fields(BaseModel):
     ("field", "value"),
     [
         ("blank", ""),
+        ("month", date(2026, 1, 2)),
         ("int32", 2**31),
         ("int32", -(2**31) - 1),
         ("int64", 2**63),
@@ -95,3 +98,10 @@ def test_a_stored_document_refuses_a_time_without_a_zone() -> None:
     ):
         Stamped(at=datetime(2026, 1, 1))
     assert Stamped(at=datetime(2026, 1, 1, tzinfo=UTC)).at.tzinfo is not None
+
+
+def test_a_day_inside_a_month_is_refused_with_the_rule() -> None:
+    with pytest.raises(
+        ValidationError, match=value_error_match("a month is stored as its first day")
+    ):
+        _Fields(month=date(2026, 1, 2))

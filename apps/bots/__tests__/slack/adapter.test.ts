@@ -69,6 +69,7 @@ vi.mock("@gaia/shared/bots", async () => {
     recordBotFailure: actual.recordBotFailure,
     // The real file mapping and capped download, so the inbound-file tests
     // pin what production sends the pipeline and how it fetches.
+    slackMention: actual.slackMention,
     mediaKindFromMime: actual.mediaKindFromMime,
     fetchBytesCapped: actual.fetchBytesCapped,
     unfetchableMediaMessage: actual.unfetchableMediaMessage,
@@ -402,6 +403,24 @@ describe("SlackAdapter - postSlackMessage", () => {
       expect.any(Function),
     );
   });
+
+  it.each([
+    { channelId: "C789", isDm: false, replyPrefix: "<@U456> " },
+    { channelId: "D123", isDm: true, replyPrefix: undefined },
+  ])(
+    "names the asker in replies to $channelId only outside a DM",
+    async ({ channelId, isDm, replyPrefix }) => {
+      await adapter.postSlackMessage(eventClient, {
+        channelId,
+        userId: "U456",
+        message: "hi",
+        isDm,
+        receivedAt: RECEIVED_AT,
+      });
+
+      expect(lastSurface().replyPrefix).toBe(replyPrefix);
+    },
+  );
 
   it("posts an unquoted message without threading it", async () => {
     await adapter.postSlackMessage(eventClient, {
@@ -830,7 +849,7 @@ describe("SlackAdapter - app_mention event handling", () => {
 
     expect(client.chat.postMessage).toHaveBeenCalledWith({
       channel: "C111",
-      text: "How can I help you?",
+      text: "<@U999> How can I help you?",
     });
     expect(postAndFollowSpy).not.toHaveBeenCalled();
   });

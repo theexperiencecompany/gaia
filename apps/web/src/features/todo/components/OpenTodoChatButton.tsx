@@ -17,7 +17,7 @@ export function OpenTodoChatButton({
   return (
     <GaiaButton
       size="sm"
-      variant="secondary"
+      variant="default-soft"
       onPress={openChat}
       isPending={isOpening}
     >

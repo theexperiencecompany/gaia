@@ -24,3 +24,16 @@ Boomerang for Gmail is a browser extension that adds scheduling and email manage
 
 ## Not stated
 - Self-hosting, Outlook support, inbox triage or drafting of replies: not stated on the pages fetched.
+
+## Rechecked 2026-12-25
+Status: Live. The page said Boomerang did not support Outlook, quoted its prices, missed its iPhone AI voice assistant, and gave GAIA integration counts.
+
+- Boomerang has a version for Outlook. "Add to Outlook for free" (https://www.boomerangoutlook.com/)
+- It works in Gmail and Google Workspace. "Works with Gmail and Google Workspace email." (https://www.boomeranggmail.com/)
+- iPhone app has an AI voice assistant. "Our email app also features a powerful voice assistant to let you quickly clear your schedule, retrieve important information from your Inbox, and more." (https://www.boomeranggmail.com/iphone/)
+- Mobile apps on iOS and Android. "Take effortless email productivity and powerful meeting scheduling wherever you go, on iOS and Android." (https://boomerangapp.com/)
+- A free Basic plan remains after the 30-day trial. "you can continue to use the free Basic plan as long as you'd like!" (https://www.boomeranggmail.com/subscriptions.html)
+- Basic has 10 message credits a month. "10 per Month" (https://www.boomeranggmail.com/subscriptions.html)
+- Boomerang acquired the GQueues task manager. "Boomerang has acquired GQueues" (https://blog.boomerangapp.com/)
+- Meeting Poll came to Outlook. "Meeting Poll, is now available in Boomerang for Outlook!" (https://blog.boomerangapp.com/)
+- Respondable is AI writing help. "Add an assistant that uses artificial intelligence to help you write better, more actionable emails in real time." (https://www.boomeranggmail.com/)

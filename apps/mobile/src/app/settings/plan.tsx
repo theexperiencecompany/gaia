@@ -1,8 +1,10 @@
+import { type PlanAction, planFacts } from "@gaia/shared/settings";
 import { View } from "react-native";
 import { Text } from "@/components/card-kit/elements";
+import { PlanFeatures } from "@/features/billing/PlanFeatures";
 import { useOpenPlans } from "@/features/billing/useOpenPlans";
 import { usePlan, usePlanActions } from "@/features/billing/usePlan";
-import { useSellsPro } from "@/features/billing/usePlanOptions";
+import { useProFeatures, useSellsPro } from "@/features/billing/usePlanOptions";
 import { useRestore } from "@/features/billing/useRestore";
 import { ThinkingDots } from "@/features/chat/components/chat/ThinkingRow";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
@@ -13,9 +15,17 @@ import {
   SettingsSkeleton,
 } from "@/features/settings/components/SettingsStates";
 
+/** Where the rest of the billing is looked after, for whoever the buttons lead to. */
+function manageNote(actions: readonly PlanAction[]): string | undefined {
+  return actions.some(({ kind }) => kind === "apple")
+    ? "Your payment method and receipts are in your Apple Account."
+    : undefined;
+}
+
 export default function PlanRoute() {
-  const { plan, status, isError, refetch } = usePlan();
+  const { plan, status, isError, error, refetch } = usePlan();
   const sellsPro = useSellsPro();
+  const soldFeatures = useProFeatures();
   const openPlans = useOpenPlans();
   const { restore, isRestoring } = useRestore();
   const { run, isCancelling } = usePlanActions();
@@ -23,10 +33,12 @@ export default function PlanRoute() {
   const renderPlan = () => {
     if (!plan)
       return isError ? (
-        <SettingsError onRetry={() => void refetch()} />
+        <SettingsError error={error} onRetry={() => void refetch()} />
       ) : (
-        <SettingsSkeleton rows={2} />
+        <SettingsSkeleton rows={6} />
       );
+    const facts = status ? planFacts(status) : [];
+    const features = status?.current_plan?.features ?? soldFeatures;
     return (
       <>
         <SettingsGroup>
@@ -36,14 +48,26 @@ export default function PlanRoute() {
               <Text className="text-base text-warning">{plan.problem}</Text>
             ) : null}
             {plan.lines.map((line) => (
-              <Text key={line} className="text-base text-zinc-400">
+              <Text key={line} className="text-base text-ink-muted">
                 {line}
               </Text>
             ))}
           </View>
         </SettingsGroup>
+        {facts.length > 0 && (
+          <SettingsGroup title="Billing">
+            {facts.map(({ label, value, detail }) => (
+              <SettingsRow
+                key={label}
+                label={label}
+                detail={detail}
+                trailing={<Text className="text-ink-muted">{value}</Text>}
+              />
+            ))}
+          </SettingsGroup>
+        )}
         {plan.actions.length > 0 && (
-          <SettingsGroup>
+          <SettingsGroup footer={manageNote(plan.actions)}>
             {plan.actions.map((action) => {
               const isBusy = action.kind === "cancel-web" && isCancelling;
               return (
@@ -74,6 +98,13 @@ export default function PlanRoute() {
               trailing={isRestoring ? <ThinkingDots /> : undefined}
               onPress={restore}
             />
+          </SettingsGroup>
+        )}
+        {features.length > 0 && (
+          <SettingsGroup title="What Pro includes">
+            <View className="px-4 py-3">
+              <PlanFeatures features={features} />
+            </View>
           </SettingsGroup>
         )}
       </>

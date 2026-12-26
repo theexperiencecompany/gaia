@@ -21,11 +21,11 @@ const POSTHOG_INITIAL_PAGEVIEW_DELAY_MS = 1;
 vi.mock("posthog-js", () => ({ default: { init: initMock } }));
 vi.mock("@sentry/nextjs", () => ({ init: vi.fn() }));
 
-async function runIdleLoader(): Promise<void> {
+async function runIdleLoader(search = ""): Promise<void> {
   // instrumentation-client.ts only arms itself when `window` exists and
   // schedules loading via the bare `requestIdleCallback` global.
   let idleCallback: (() => Promise<void>) | undefined;
-  vi.stubGlobal("window", { requestIdleCallback: true });
+  vi.stubGlobal("window", { requestIdleCallback: true, location: { search } });
   vi.stubGlobal("requestIdleCallback", (callback: () => Promise<void>) => {
     idleCallback = callback;
   });
@@ -99,6 +99,29 @@ describe("instrumentation-client posthog init", () => {
     expect(sdkOrder.indexOf("connect_posthog")).toBeLessThan(
       sdkOrder.indexOf("initial_pageview"),
     );
+  });
+
+  it("counts a visit from an email once PostHog is connected", async () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key),
+    });
+    const track = vi.fn(() => sdkOrder.push("track"));
+    vi.doMock("@/lib/analytics", () => ({
+      connectPostHog: () => sdkOrder.push("connect_posthog"),
+      track,
+    }));
+
+    await runIdleLoader("?utm_medium=email&utm_campaign=welcome");
+    await vi.waitFor(() => {
+      expect(sdkOrder).toEqual(["connect_posthog", "track"]);
+    });
+
+    expect(track).toHaveBeenCalledWith("platform_email:visited", {
+      kind: "welcome",
+    });
   });
 
   it("logs an error when a production build has no project token", async () => {

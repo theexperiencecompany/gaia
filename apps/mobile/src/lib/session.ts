@@ -5,6 +5,8 @@ export interface UserProfile {
   email: string;
   name: string;
   picture?: string | null;
+  /** When the account is erased, once its owner deleted it; until then only restore is open. */
+  eraseAfter?: string | null;
 }
 
 /**

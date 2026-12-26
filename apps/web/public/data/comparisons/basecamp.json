@@ -5,7 +5,7 @@
   "tagline": "All-in-one team project management and communication",
   "description": "Basecamp is an opinionated all-in-one platform for team project management, combining to-do lists, message boards, group chats, file storage, and schedules into a single calm workspace. GAIA is a proactive AI assistant that manages your email, meetings, and tasks across your integrations — bringing intelligent automation to the coordination that Basecamp handles manually.",
   "metaTitle": "Basecamp vs GAIA: Proactive AI That Acts",
-  "metaDescription": "Basecamp vs GAIA: Basecamp tracks work you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "Basecamp vs GAIA: Basecamp organizes team projects and works with your AI agents; GAIA itself triages email, manages tasks and runs workflows.",
   "keywords": [
     "GAIA vs Basecamp",
     "AI productivity vs team collaboration",
@@ -16,7 +16,7 @@
     "Basecamp flat rate comparison",
     "team collaboration AI tool"
   ],
-  "intro": "Basecamp has been a fixture in team collaboration software for over two decades. Its philosophy has always been to give teams one calm, organised place to work instead of fragmenting communication across many tools. A Basecamp project brings together message boards, to-do lists, a group chat (Campfire), file storage, a schedule view, and automatic check-ins into a single space. The pricing model — flat-rate or per-user plans — is deliberately transparent and predictable, which many teams appreciate after dealing with per-seat pricing that balloons as headcount grows.\n\nWhat Basecamp does not do is participate in the work on your behalf. It is a well-designed place to organise and communicate about work, but the work of keeping it current falls entirely on the people using it. To-do items do not appear because an email arrived — someone has to create them. Meeting schedules are not automatically populated from Google Calendar — someone has to enter them. When an email thread with a client produces three action items, someone has to open Basecamp and type them in. For teams whose work primarily flows through email and external tools, this manual overhead compounds over time.\n\nGAIA addresses this gap directly. It monitors your Gmail inbox continuously and can convert email threads into tasks, calendar events, or structured notes without manual entry. It integrates with Google Calendar to read your schedule and prepare proactive briefings before meetings begin. It connects to your tools via MCP and can orchestrate multi-step workflows in natural language — so when you receive an important client email, GAIA can draft a reply, create a follow-up task, and log the relevant context, all without you switching to a separate app.\n\nBasecamp's commitment to simplicity is also a deliberate trade-off. It has no native AI features beyond what's been added through third-party integrations. It does not offer advanced automation, real-time AI assistance, or proactive alerts based on external context. Teams that have outgrown the manual coordination model — or that work heavily through email and want AI to manage that flow — often find they need to layer additional tools on top of Basecamp to fill the gaps.\n\nFor teams that love Basecamp's calm, structured philosophy, GAIA can act as the intelligent intake layer that feeds information into Basecamp automatically: creating to-do items from emails, surfacing scheduling conflicts from calendar data, and reducing the manual data entry that slows down even the best-organised teams. The two tools are not competitors in the traditional sense — they operate at different layers of the productivity stack.",
+  "intro": "Basecamp has been a fixture in team collaboration software for over two decades. Its philosophy has always been to give teams one calm, organised place to work instead of fragmenting communication across many tools. A Basecamp project brings together message boards, to-do lists, a group chat (Campfire), file storage, a schedule view, and automatic check-ins into a single space. The pricing model, flat monthly plans with no per-user fees, is deliberately predictable, which many teams appreciate after dealing with per-seat pricing that balloons as headcount grows.\n\nWhat Basecamp does not do is participate in the work on your behalf. It is a well-designed place to organise and communicate about work, but the work of keeping it current falls entirely on the people using it. To-do items do not appear because an email arrived, someone has to create them. Meeting schedules are not automatically populated from Google Calendar, someone has to enter them. When an email thread with a client produces three action items, someone has to type them in or ask a connected AI agent to do it. For teams whose work primarily flows through email and external tools, this manual overhead compounds over time.\n\nGAIA addresses this gap directly. It monitors your Gmail inbox continuously and can convert email threads into tasks, calendar events, or structured notes without manual entry. It integrates with Google Calendar to read your schedule and prepare proactive briefings before meetings begin. It connects to your tools via MCP and can orchestrate multi-step workflows in natural language, so when you receive an important client email, GAIA can draft a reply, create a follow-up task, and log the relevant context, all without you switching to a separate app.\n\nBasecamp's commitment to simplicity is also a deliberate trade-off. It lets you connect ChatGPT, Claude and other agents through MCP, but no built-in assistant, rules engine or proactive alerts based on external context are listed on its site as of December 2026. Teams that have outgrown the manual coordination model, or that work heavily through email and want AI to manage that flow, often find they need to layer additional tools on top of Basecamp to fill the gaps.\n\nFor teams that love Basecamp's calm, structured philosophy, GAIA can act as the intelligent intake layer that feeds information into Basecamp automatically: creating to-do items from emails, surfacing scheduling conflicts from calendar data, and reducing the manual data entry that slows down even the best-organised teams. The two tools are not competitors in the traditional sense, they operate at different layers of the productivity stack.",
   "rows": [
     {
       "feature": "Core approach",
@@ -26,12 +26,12 @@
     {
       "feature": "AI and automation",
       "gaia": "Ambient AI agent with natural language multi-step workflows, proactive email triage, meeting briefings, and cross-tool orchestration",
-      "competitor": "No native AI features or automation engine; limited integration with third-party automation tools via API; relies on manual team coordination"
+      "competitor": "Works with outside AI agents through ChatGPT and Claude connectors, MCP and a CLI; no built-in rules engine listed on its site"
     },
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: reads inbox proactively, triages threads, drafts replies, and converts emails into tasks or calendar events automatically",
-      "competitor": "Email forwarding can create Basecamp messages; no inbox management, triage, or proactive email-to-task conversion"
+      "competitor": "Email Forwards saves forwarded emails into a project; no inbox triage or automatic email-to-task conversion listed on its site"
     },
     {
       "feature": "Calendar integration",
@@ -41,7 +41,7 @@
     {
       "feature": "Task management",
       "gaia": "AI-powered tasks with priorities, deadlines, and projects: created automatically from emails and conversations without manual input",
-      "competitor": "To-do lists within projects with assignees, due dates, and completion tracking: tasks created and updated manually by team members"
+      "competitor": "To-do lists with assignees, due dates and subtasks, updated by team members or by an AI agent you connect"
     },
     {
       "feature": "Communication",
@@ -51,22 +51,22 @@
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors email, calendar, and connected tools to surface insights and take action before you ask",
-      "competitor": "Automatic check-in questions sent on schedule; notifications for to-do assignments and message mentions; no proactive monitoring of external context"
+      "competitor": "Automatic check-ins and notifications; no proactive monitoring of your inbox or outside tools is listed on its site"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: complete data ownership, free for non-commercial use",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, free for non-commercial use",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option available"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations including Gmail, Google Calendar, Slack, GitHub, Linear, Jira, Todoist, and more",
-      "competitor": "Limited native integrations; works with Zapier and Make for third-party connections; API available for custom integrations"
+      "competitor": "Third-party add-ons including Zapier, official ChatGPT and Claude connectors, an MCP server, CLI and API"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; per-seat pricing; flat-rate option."
+      "competitor": "Flat monthly plans with no per-user fees; Basecamp's free plan covers one project for up to 3 people"
     }
   ],
   "gaiaAdvantages": [
@@ -85,11 +85,11 @@
   "faqs": [
     {
       "question": "Does GAIA integrate with Basecamp?",
-      "answer": "GAIA can interact with Basecamp via its API through MCP integrations. For teams that use Basecamp as their primary project hub, GAIA can surface Basecamp context in conversation, create to-do items from email content, and route information captured from email or calendar into Basecamp projects — reducing the manual entry burden that Basecamp's model currently requires from team members."
+      "answer": "Basecamp is not a built-in GAIA connection, but it has its own MCP server that GAIA can connect to. For teams that use Basecamp as their primary project hub, GAIA can surface Basecamp context in conversation, create to-do items from email content, and route information captured from email or calendar into Basecamp projects, reducing the manual entry burden on team members."
     },
     {
       "question": "How does GAIA's pricing compare with Basecamp's for small teams?",
-      "answer": "Basecamp charges per user, and GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, so both cost more as a team grows. GAIA is a personal AI assistant rather than a shared project hub, so the choice comes down to what you need, not price. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Basecamp charges flat plan fees with no per-user fees and has a free plan for one project, while GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person. GAIA is a personal AI assistant rather than a shared project hub, so for a larger team Basecamp is usually the more predictable cost. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "Can GAIA replace Basecamp for team collaboration?",

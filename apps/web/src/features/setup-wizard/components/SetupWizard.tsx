@@ -10,10 +10,10 @@
 
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { Alert01Icon } from "@icons";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { useProviderCatalog } from "@/features/settings/hooks/useProviderCatalog";
 import { useSetupStatus } from "@/features/settings/hooks/useSetupStatus";
 import { ACCOUNT_STEP, WIZARD_STEPS } from "../constants";
@@ -34,7 +34,7 @@ export function SetupWizard() {
   ) {
     return (
       <div className="fixed inset-0 z-nav flex items-center justify-center bg-page">
-        <Spinner size="lg" />
+        <MascotSpinner />
       </div>
     );
   }

@@ -2,10 +2,10 @@
   "slug": "toggl",
   "name": "Toggl Track",
   "domain": "toggl.com",
-  "tagline": "Manual time tracking and reporting for teams",
-  "description": "Toggl Track is a popular manual time tracker used by freelancers and teams to log billable hours and generate reports. GAIA replaces the need to track time manually by proactively managing your workflow from start to finish.",
+  "tagline": "Time tracking, reporting and planning for teams",
+  "description": "Toggl Track is a popular time tracker; since September 2026 the newer Toggl adds tasks and planning. GAIA does not log billable hours; it works across your email, calendar and tasks.",
   "metaTitle": "Toggl Track vs GAIA: AI That Creates Its Own Tasks",
-  "metaDescription": "Toggl Track vs GAIA: Toggl Track stores tasks you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "Toggl Track vs GAIA: Toggl tracks time and plans capacity; GAIA triages email, manages tasks and runs workflows across your tools. Source-available.",
   "keywords": [
     "toggl alternative",
     "gaia vs toggl",
@@ -17,37 +17,37 @@
     "source-available toggl alternative",
     "toggl replacement {{CURRENT_YEAR}}"
   ],
-  "intro": "Toggl Track has become a staple for freelancers, consultants, and agencies who need to bill clients accurately and prove where every hour went. Its one-click timer, clean reports, and frictionless mobile apps make it easy to capture billable time without disrupting your workflow. For anyone sending invoices based on hours worked, Toggl remains one of the best tools available.\n\nThe challenge is that Toggl Track only records time — it does not help you decide what to work on, create tasks from your inbox, schedule work intelligently on your calendar, or automate repetitive actions between tools. Every entry is manual, which means the discipline to track consistently rests entirely on you. When projects get busy, tracking is often the first habit to slip.\n\nGAIA approaches productivity from the other direction. Rather than asking you to record what you did, GAIA proactively orchestrates what you should do next. It reads your emails and turns action items into tasks, schedules work blocks on your calendar, monitors project activity across GitHub, Linear, and Jira, and automates handoffs between tools. For knowledge workers who want to spend less time managing their tools and more time doing meaningful work, GAIA offers a fundamentally more active alternative — and it is source-available, so you can self-host it free for non-commercial use.",
+  "intro": "Toggl Track has long been a staple for freelancers, consultants, and agencies who need to bill clients accurately and prove where every hour went. In September 2026 Toggl made a new product, simply called Toggl, its flagship; Track stays supported for existing users. For anyone sending invoices based on hours worked, Toggl remains one of the best tools available.\n\nThe new Toggl adds tasks, planning, automated time drafts and an AI assistant. It is still built around time data: inbox triage and email drafting are not listed on its site as of December 2026.\n\nGAIA approaches productivity from the other direction. Rather than starting from the hours you log, GAIA works on what you should do next. It reads your emails and turns action items into tasks, creates work blocks on your calendar when you ask, follows activity in GitHub and Linear, and automates handoffs between tools. For knowledge workers who want to spend less time managing tools, GAIA is a more active alternative, and it is source-available, so you can self-host it free for non-commercial use.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI assistant that manages tasks, calendar, email, and workflows",
-      "competitor": "Manual time tracker with one-click timers and billable hour reports"
+      "competitor": "Time tracker, since September 2026 succeeded by Toggl, which adds tasks and planning; Track stays for existing users"
     },
     {
       "feature": "Time entry",
       "gaia": "Focuses on task execution and workflow automation rather than time logging",
-      "competitor": "One-click timer with manual project and client tagging"
+      "competitor": "One-click timers, plus desktop Auto mode that drafts time logs from calendar, apps and files"
     },
     {
       "feature": "Task management",
       "gaia": "Creates, prioritizes, and executes tasks from emails and tool activity",
-      "competitor": "No built-in task management; time entries link to projects"
+      "competitor": "The new Toggl has tasks on boards and timelines, and Toggl AI can create tasks"
     },
     {
       "feature": "Email integration",
       "gaia": "Reads and triages inbox, auto-creates tasks, drafts replies",
-      "competitor": "No email integration"
+      "competitor": "No inbox triage listed; a browser extension adds a timer button to Gmail"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Full Google Calendar sync: schedules tasks, creates events, prepares briefings",
-      "competitor": "Calendar view for time entries; no scheduling intelligence"
+      "competitor": "Google and Outlook events show as planned time and can be logged as time entries"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step workflows with triggers across your connected tools",
-      "competitor": "Integrations via Zapier for basic time-entry triggers"
+      "competitor": "Zapier triggers and actions for projects, tasks, time entries and timers, in beta"
     },
     {
       "feature": "Reporting",
@@ -57,7 +57,7 @@
     {
       "feature": "Integrations",
       "gaia": "Deep integrations including Gmail, Slack, GitHub, Notion, Todoist, and more",
-      "competitor": "100+ integrations focused on syncing time entries with PM tools"
+      "competitor": "Syncs with Jira, Asana, ClickUp, Notion, Linear, GitHub and more (several in beta), plus Zapier and an MCP server"
     },
     {
       "feature": "Source-available",
@@ -67,15 +67,15 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; per-seat pricing."
+      "competitor": "A free Toggl plan for up to 3 members, then per-user Starter, Premium and Enterprise plans"
     }
   ],
   "gaiaAdvantages": [
-    "Proactively creates and routes tasks instead of just recording time",
+    "Creates and routes tasks from your email and tool activity",
     "Manages email, calendar, and workflows in one unified assistant",
     "Deep integrations with AI-powered orchestration",
     "No manual data entry required: AI works from your existing tools",
-    "Source-available with self-hosting for complete data ownership",
+    "Source-available with self-hosting on your own server with the AI model you choose",
     "Self-hostable free for non-commercial use"
   ],
   "competitorAdvantages": [
@@ -87,15 +87,15 @@
   "faqs": [
     {
       "question": "Can GAIA replace Toggl Track for time tracking?",
-      "answer": "GAIA is not designed as a billable hour tracker. If client invoicing based on logged time is critical, Toggl Track remains the better tool for that specific job. GAIA excels at proactive workflow management — automating task creation, scheduling, and cross-tool orchestration that Toggl does not offer."
+      "answer": "GAIA is not designed as a billable hour tracker. If client invoicing based on logged time is critical, Toggl remains the better tool for that job. Since September 2026 Toggl also has tasks, planning and an AI assistant; GAIA's strength is email, scheduling and cross-tool workflows."
     },
     {
       "question": "Does GAIA integrate with Toggl?",
-      "answer": "GAIA connects to the project management and communication tools where your work actually happens — GitHub, Linear, Jira, Slack, Gmail, and more. A direct Toggl sync is not currently in the integration list, but GAIA can reduce the need for manual time entry by automating the workflow Toggl records."
+      "answer": "GAIA connects to GitHub, Linear, Jira, Slack, Gmail and more. A direct Toggl sync is not built in, but Toggl offers its own MCP server, which you can add to GAIA."
     },
     {
       "question": "How does GAIA's pricing compare to Toggl?",
-      "answer": "Toggl offers a free plan for teams up to 5 users, with paid per-seat plans. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. You can also self-host GAIA free for non-commercial use (plus your own model API costs) with full data ownership."
+      "answer": "Toggl has a free Toggl plan for up to 3 members, with paid per-seat plans above it. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. You can also self-host GAIA free for non-commercial use (plus your own model API costs) on your own server with the AI model you choose."
     },
     {
       "question": "Which is better for freelancers — Toggl or GAIA?",

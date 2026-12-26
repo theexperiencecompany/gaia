@@ -124,7 +124,7 @@ def entry(seq: int, kind: str, reply_id: str, outcome: ReplyOutcome = ReplyOutco
 
 
 def patched(reply_id: str, base: int, head: int, **fields: str) -> str:
-    """Return a wire 2 patch that sets fields on a reply the connection already sent."""
+    """Return a patch that sets fields on a reply the connection already sent."""
     frame = ScreenPatchFrame(
         id=reply_id,
         base=base,

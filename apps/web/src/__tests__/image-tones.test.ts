@@ -1,19 +1,14 @@
 import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   renderImageTones,
   treatment,
 } from "../../scripts/generate-image-tones.mjs";
 
-const SHEET = path.resolve(
-  __dirname,
-  "../app/styles/generated/image-tones.css",
-);
-
 describe("logos on a light page", () => {
   it("covers every logo file as it is today", async () => {
-    expect(readFileSync(SHEET, "utf8")).toBe(await renderImageTones());
+    for (const [file, content] of Object.entries(await renderImageTones()))
+      expect(readFileSync(file, "utf8")).toBe(content);
   }, 30_000);
 
   it("inverts a white single-colour logo, like GitHub's", () => {

@@ -6,9 +6,9 @@
   "tagline": "Doc-database hybrid that combines documents, tables, and automations",
   "painPoints": [
     "Steep learning curve to build functional Coda docs with tables and formulas",
-    "Paid Pro plan per doc maker for full features",
-    "No proactive AI assistant — Coda AI helps with writing and formulas, not workflow management",
-    "Email and calendar integrations require custom pack setup",
+    "Unlimited doc size and unlimited automations need paid plans",
+    "Docs AI works inside docs; inbox and calendar help sits in other Superhuman products",
+    "Inside docs, email and calendar come in through Packs you set up",
     "Overkill for users who want an AI assistant rather than a document builder"
   ],
   "metaTitle": "Coda Alternatives in {{CURRENT_YEAR}}: AI That Works Without Formulas",
@@ -25,7 +25,7 @@
     "self-hosted coda alternative",
     "coda alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Coda's fusion of documents and databases is genuinely powerful — buttons that run automations, tables that act as databases, and packs that connect to external apps. But this power demands significant investment. Building a useful Coda doc takes hours of formula writing and table design. Coda AI helps with text and formula generation, but it does not proactively monitor your email, manage your calendar, or surface what you should work on today. Users who want an intelligent assistant rather than a powerful document builder consistently look for Coda alternatives.",
+  "whyPeopleLook": "Coda, now Superhuman Docs, fuses documents and databases: buttons that run automations, tables that act as databases and integrations with other apps. Docs AI can now build much of it, but your team still has to shape and maintain the docs, and help with your own inbox lives in other Superhuman products. People who want a personal assistant rather than a team document builder look for alternatives.",
   "gaiaFitScore": 3,
   "gaiaReplaces": [
     "Workflow automation without building tables, formulas, and buttons",
@@ -38,11 +38,11 @@
     "Proactive AI surfaces what matters without you building a system",
     "Email and calendar integrated natively, not via packs that need maintenance",
     "Source-available and self-hostable unlike Coda's closed SaaS",
-    "Flat pricing without maker-seat billing complexity"
+    "One price per person, with no doc maker roles to manage"
   ],
   "migrationSteps": [
     "Export Coda tables and docs as CSV or Markdown",
-    "Import task-related data into GAIA's task manager or connected Todoist",
+    "Ask GAIA to add tasks from your exported files, or keep them in a connected Todoist",
     "Connect Gmail and Google Calendar for automatic task and event creation",
     "Replace Coda automations with GAIA workflows built via natural language"
   ],
@@ -61,29 +61,29 @@
     },
     {
       "question": "Is GAIA cheaper than Coda Pro?",
-      "answer": "Coda Pro is a paid per-maker plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual with full email, task, calendar, memory, and automation features. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Coda is now Superhuman Docs, and its Pro plan is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual with full email, task, calendar, memory, and automation features. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
     }
   ],
   "comparisonRows": [
     {
       "feature": "Core approach",
       "gaia": "Assistant that works immediately with your existing tools, instead of a doc system you must build before it helps",
-      "competitor": "All-in-one doc platform combining documents, spreadsheets, and app builder into configurable team tools"
+      "competitor": "Superhuman Docs (Coda's name since July 2026): documents, tables, automations and AI in one collaborative workspace"
     },
     {
       "feature": "AI capabilities",
       "gaia": "AI that monitors and acts across tools on its own, not an on-demand helper inside docs",
-      "competitor": "Coda AI assists with writing, summarizing, and data extraction within docs on demand; requires manual triggering"
+      "competitor": "Docs AI summarizes, drafts and builds trackers and workflows inside your doc, and AI columns fill in data at scale"
     },
     {
       "feature": "Email integration",
       "gaia": "Gmail integrated natively: triage, drafts, and email-to-task with no packs to install or maintain",
-      "competitor": "Gmail Pack available to pull email data into Coda tables; no inbox management or automated triaging"
+      "competitor": "Gmail Pack brings email into docs; inbox triage and reply drafts come from Superhuman's separate Mail and Email Assistant"
     },
     {
       "feature": "Automation",
       "gaia": "Automations in plain words across any connected tool, with no formula knowledge required",
-      "competitor": "Rule-based automations within docs (e.g., send Slack message on row change); requires formula knowledge for complex flows"
+      "competitor": "Automations and buttons inside docs, with formulas for deeper logic; Docs AI can build a workflow from a description"
     },
     {
       "feature": "App building",
@@ -93,22 +93,22 @@
     {
       "feature": "Calendar integration",
       "gaia": "Proactive calendar management and meeting prep, not events synced into tables for display",
-      "competitor": "Google Calendar Pack syncs events into Coda tables; no proactive calendar management or meeting preparation"
+      "competitor": "Google Calendar Pack brings events into docs; meeting preparation is not listed on the Docs pages"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations connected conversationally, with no per-pack configuration to keep working",
-      "competitor": "600+ Packs for connecting external services to Coda docs; strong ecosystem but requires configuration per Pack"
+      "competitor": "800+ integrations with two-way sync for tools like Jira and Salesforce, plus an MCP server for Claude and ChatGPT"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Ambient monitoring of external context surfaces what matters without a system you built yourself",
-      "competitor": "Passive doc platform: automations run on explicit triggers you set up; no ambient monitoring of external context"
+      "competitor": "Docs automations run on triggers you set up; Superhuman Go is the suite's separate AI assistant"
     },
     {
       "feature": "Learning curve",
       "gaia": "Zero learning curve: describe the outcome in words and GAIA handles email, calendar, tasks, and follow-through",
-      "competitor": "Significant learning curve; full power requires mastery of Coda's formula language, tables, views, and Packs system"
+      "competitor": "Formulas, tables and Packs take time to master, though Docs AI can now build much of it from a description"
     },
     {
       "feature": "Source-available",
@@ -118,12 +118,13 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Superhuman Docs has a Free plan; paid plans available; per-seat pricing; enterprise tiers available."
     },
     {
       "feature": "Memory and context",
       "gaia": "Memory built automatically across tools, with no docs to structure or references to wire up",
-      "competitor": "Information lives in tables and docs you build; cross-doc references possible but require explicit setup"
+      "competitor": "Information lives in docs and tables your team builds; Docs AI and MCP tools can search across them"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

@@ -33,3 +33,15 @@ MIT (README badge and LICENSE file, "Copyright (c) 2025 Nous Research").
 ## Capabilities relevant to GAIA's angle
 - Gmail inbox triage, Google Calendar management, todos app integrations, daily briefing (as a built-in feature): not stated on the pages read as of 2026-12-19. Cron-scheduled "daily reports ... briefings" are described generically. Integrations can be added through MCP and skills.
 - Approval model for actions: not read.
+
+## Rechecked 2026-12-25
+Status: Live. The page said Hermes had no calendar or email support; it now has Gmail and Calendar connectors, a morning brief, cloud hosting and phone apps, and rival prices were quoted.
+
+- Hosted Gmail and Calendar connectors exist. "The hosted Gmail, Google Calendar, Drive, Docs, Sheets, Slides and Tasks connectors cover the same ground" (https://hermes-agent.nousresearch.com/docs/user-guide/skills/bundled/productivity/productivity-google-workspace)
+- A daily brief procedure covers urgent mail. "daily/morning brief procedure: schedule + conflicts + meeting prep + urgent mail from Gmail and Calendar." (https://hermes-agent.nousresearch.com/docs/user-guide/skills/bundled/productivity/productivity-google-workspace)
+- It confirms before sending. "Never send email, create/delete calendar events, delete Drive files, share files, or modify Docs/Sheets without confirming with the user first." (https://hermes-agent.nousresearch.com/docs/user-guide/skills/bundled/productivity/productivity-google-workspace)
+- Jobs can fire on external events. "fire on external events" (https://hermes-agent.nousresearch.com/docs/user-guide/features/cron)
+- Mobile apps on iOS and Android. "Hermes Mobile is now live on iOS and Android" (https://hermes-agent.nousresearch.com)
+- Cloud agent is offered. "An always-on Hermes in the cloud. It keeps working when your laptop is closed" (https://hermes-agent.nousresearch.com)
+- Plans and MIT. "Prefer to run it yourself? Hermes Agent is free and open source under the MIT license." (https://hermes-agent.nousresearch.com)
+- 60+ built-in tools. "60+ built-in tools and how to configure them" (https://hermes-agent.nousresearch.com/docs)

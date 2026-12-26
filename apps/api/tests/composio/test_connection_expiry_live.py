@@ -23,7 +23,6 @@ from dataclasses import dataclass
 import json
 import os
 import secrets
-import time
 from typing import TypedDict, cast
 
 from composio import Composio
@@ -44,6 +43,8 @@ from app.services.composio.langchain_composio_service import StructuredTool
 from app.services.integrations.integration_connection_service import (
     connect_composio_integration,
 )
+from app.utils.background_tasks import drain_background_tasks
+from tests._harness.waits import until
 from tests.helpers import at, present, state_graph
 
 # Live configuration — read once at collection time so the skip reasons are
@@ -63,11 +64,8 @@ REAL_SERVICES = os.environ.get("USE_REAL_SERVICES", "0") == "1"
 _REVOKE_PATH = "/api/v3.1/connected_accounts/{nanoid}/revoke"
 
 # The expiry transition is dispatched fire-and-forget from the tool's
-# executor thread, so a state assertion has to poll; L5 waits out the same
-# window before it can claim nothing happened.
+# executor thread, so a state assertion has to poll.
 _EXPIRY_TIMEOUT_S = 30.0
-_NO_EXPIRY_SETTLE_S = 15.0
-_POLL_INTERVAL_S = 1.0
 
 # Composio queues connection-lifecycle webhooks; delivery is not instant.
 _WEBHOOK_TIMEOUT_S = 240.0
@@ -272,17 +270,21 @@ def _revoke_connected_account(composio: Composio, nanoid: str) -> object:
 
 
 async def _poll_record(
-    matches: Callable[[UserIntegrationDocument], bool], *, timeout: float
-) -> UserIntegrationDocument | None:
-    """Poll the live user_integrations document until it matches, else None."""
-    deadline = time.monotonic() + timeout
-    while True:
-        record = await user_integration_repository.get_for_user(LIVE_USER_ID, LIVE_INTEGRATION_ID)
-        if record is not None and matches(record):
-            return record
-        if time.monotonic() >= deadline:
-            return None
-        await asyncio.sleep(_POLL_INTERVAL_S)
+    matches: Callable[[UserIntegrationDocument], bool], what: str, *, timeout: float
+) -> UserIntegrationDocument:
+    """Return the live user_integrations document once it matches; what the wait means when it never does."""
+    last: UserIntegrationDocument | None = None
+
+    async def matching() -> UserIntegrationDocument | None:
+        nonlocal last
+        last = await user_integration_repository.get_for_user(LIVE_USER_ID, LIVE_INTEGRATION_ID)
+        return last if last is not None and matches(last) else None
+
+    record = await until(
+        matching, what, within=timeout, every=1.0, seen=lambda: last and last.status
+    )
+    assert record is not None
+    return record
 
 
 async def _require_connected_record() -> UserIntegrationDocument:
@@ -371,9 +373,8 @@ async def test_l5_healthy_connected_account_is_left_alone(
         f"a healthy {integration.name} account was handed a connect card: {run.custom_events}"
     )
 
-    # The expiry is fire-and-forget, so "it did not happen" needs the same window
-    # the positive case is allowed to take before it can be claimed.
-    await asyncio.sleep(_NO_EXPIRY_SETTLE_S)
+    # Whatever the call left running in the background may still expire the integration.
+    assert await drain_background_tasks(_EXPIRY_TIMEOUT_S) == 0
 
     after = await user_integration_repository.get_for_user(LIVE_USER_ID, LIVE_INTEGRATION_ID)
     assert after is not None
@@ -437,11 +438,8 @@ async def test_l2_revoked_account_expires_the_integration_at_tool_execution(
 
         expired = await _poll_record(
             lambda record: record.status == IntegrationStatus.EXPIRED,
+            "the integration expired after the dead-account tool failure",
             timeout=_EXPIRY_TIMEOUT_S,
-        )
-        assert expired is not None, (
-            f"user_integrations never reached 'expired' within {_EXPIRY_TIMEOUT_S}s after the "
-            "dead-account tool failure"
         )
         assert expired.expired_at is not None
         assert expired.expired_reason, "the expiry recorded no reason for the user-facing copy"
@@ -476,12 +474,10 @@ async def test_l3_expired_webhook_delivery_expires_the_integration(
 
         expired = await _poll_record(
             lambda record: record.status == IntegrationStatus.EXPIRED,
-            timeout=_WEBHOOK_TIMEOUT_S,
-        )
-        assert expired is not None, (
-            f"no webhook-driven expiry within {_WEBHOOK_TIMEOUT_S}s of revoking {account_id}. "
+            f"a webhook-driven expiry after revoking {account_id}. "
             "Check: the tunnel is up, the Composio webhook subscription points at "
-            "<public-host>/api/v1/webhook/composio, and COMPOSIO_WEBHOOK_SECRET matches the API's"
+            "<public-host>/api/v1/webhook/composio, and COMPOSIO_WEBHOOK_SECRET matches the API's",
+            timeout=_WEBHOOK_TIMEOUT_S,
         )
         assert expired.expired_at is not None
         dead = expired.find_account(account_id)
@@ -532,12 +528,10 @@ async def test_l4_reconnecting_clears_the_expiry_and_records_the_new_account(
 
     restored = await _poll_record(
         lambda doc: doc.status == IntegrationStatus.CONNECTED,
-        timeout=_RECONNECT_TIMEOUT_S,
-    )
-    assert restored is not None, (
-        f"the integration never returned to 'connected' within {_RECONNECT_TIMEOUT_S}s. "
+        "the integration connected again. "
         "Check the GAIA API is running, reachable at settings.HOST from the browser, and shares "
-        "this Redis (the OAuth state token) and Postgres"
+        "this Redis (the OAuth state token) and Postgres",
+        timeout=_RECONNECT_TIMEOUT_S,
     )
     assert restored.expired_at is None, "reconnecting left a stale expired_at behind"
     assert restored.expired_reason is None, "reconnecting left a stale expired_reason behind"

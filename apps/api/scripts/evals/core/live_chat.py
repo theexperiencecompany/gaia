@@ -14,13 +14,14 @@ The differences between harnesses are TurnOptions fields rather than forks.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from dataclasses import dataclass
 import json
 import time
 from uuid import uuid4
 
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue, TypeAdapter
 
 from app.constants.chat import ConversationSource
 from app.models.conversation_frame_models import RetractFrame, StateFrame
@@ -36,6 +37,7 @@ from app.models.conversation_screen_models import (
     WorkStatus,
 )
 from app.models.conversation_send_models import ConversationEvent, MessageAccepted
+from shared.py.conversation_patch import with_changes
 from shared.py.conversation_wire import (
     NEW_MESSAGE_BREAKER,
     BubbleTextDelta,
@@ -45,8 +47,11 @@ from shared.py.conversation_wire import (
     ReplyDeltaFrame,
     ReplyItem,
     ReplyOutcome,
+    ScreenPatchFrame,
     TimelineDelta,
+    TimelineStepKind,
     ToolDataEntry,
+    ToolTimeline,
 )
 
 #: A turn that produced no prose at all. Scripts test replies against this
@@ -60,6 +65,9 @@ DELIVERY_WAIT_SECONDS = 75.0
 TOOL_CALLS_CARD = "tool_calls_data"
 APPROVAL_CARD = "approval_request"
 SSE_DATA_PREFIX = "data:"
+_ITEM: TypeAdapter[ScreenItem] = TypeAdapter(ScreenItem)
+#: The call that opened a subagent group, which the timeline folds into the group.
+_GROUP_OPENERS = {"handoff": "handoff", "spawned": "spawn_subagent"}
 
 #: How the eval names an approval no outcome has ended yet.
 PENDING = "pending"
@@ -185,6 +193,7 @@ class TurnReader:
         self._attempt_reply: dict[str, str] = {}
         self._attempt_text: dict[str, list[str]] = {}
         self._delta_cards: dict[str, ToolDataEntry] = {}
+        self._timelines: dict[str, JsonValue] = {}
         self._state: StateFrame | None = None
 
     @property
@@ -226,6 +235,9 @@ class TurnReader:
                     self._take(item)
             case ScreenInsertFrame(item=item) | ScreenUpdateFrame(item=item):
                 self._take(item)
+            case ScreenPatchFrame(id=item_id, changes=changes):
+                held = self._items[item_id].model_dump(mode="json")
+                self._take(_ITEM.validate_python(with_changes(held, changes)))
             case ReplyDeltaFrame():
                 self._kind(f"{frame.kind.value}:{frame.payload.type}")
                 if frame.reply_id is not None:
@@ -233,6 +245,7 @@ class TurnReader:
                 self._reply_delta(frame.attempt_id, frame.payload)
             case RetractFrame():
                 self._attempt_text.pop(frame.attempt_id, None)
+                self._timelines.pop(frame.attempt_id, None)
             case StateFrame():
                 self._state = frame
             case _:
@@ -256,13 +269,16 @@ class TurnReader:
                 if bubble == len(bubbles):
                     bubbles.append("")
                 bubbles[bubble] += text
-            case CardsDelta(tool_data=cards):
-                for card in cards:
-                    self._delta_cards.setdefault(_card_key(card), card)
             case FollowUpsDelta(follow_up_actions=actions):
                 self._turn.follow_up_actions = list(actions)
-            case TimelineDelta():
-                pass
+            case TimelineDelta(changes=changes):
+                held = self._timelines.get(attempt_id, ToolTimeline().model_dump(mode="json"))
+                timeline = with_changes(held, changes)
+                self._timelines[attempt_id] = timeline
+                for card in _timeline_cards(ToolTimeline.model_validate(timeline)):
+                    self._delta_cards.setdefault(_card_key(card), card)
+            case CardsDelta():
+                raise TypeError("a connection is sent a TimelineDelta, never a step's CardsDelta")
 
     def _work_approvals(self, item: WorkItem) -> None:
         for asked in item.asking:
@@ -328,11 +344,18 @@ class TurnReader:
         cards = dict(self._delta_cards)
         for item in self._turn_items():
             if isinstance(item, ReplyItem | WorkItem):
-                for card in item.tool_data:
-                    cards.setdefault(_card_key(card), card)
+                # A work item's thread opens on the hand-off that started it, which is not a tool the work ran.
+                handoff = item.handoff if isinstance(item, WorkItem) else None
+                for card in _timeline_cards(item.timeline):
+                    if handoff is None or _call_id(card) != _call_id(handoff):
+                        cards.setdefault(_card_key(card), card)
         for card in cards.values():
-            data = card["data"]
-            if card["tool_name"] == APPROVAL_CARD and isinstance(data, dict):
+            if card["tool_name"] != APPROVAL_CARD:
+                continue
+            # A timeline's approval card is grouped: its data lists every approval.
+            for data in card["data"] if isinstance(card["data"], list) else [card["data"]]:
+                if not isinstance(data, dict):
+                    continue
                 approval_id, outcome = data.get("approval_id"), data.get("outcome") or PENDING
                 decider = data.get("decider")
                 if isinstance(approval_id, str) and isinstance(outcome, str):
@@ -373,6 +396,37 @@ class TurnReader:
                 "frame_kinds": sorted(self._kinds),
             }
         )
+
+
+def _timeline_cards(timeline: ToolTimeline) -> Iterator[ToolDataEntry]:
+    """Yield a timeline's cards, its thread rows as the run's own tool_calls_data cards.
+
+    A subagent group stands for the call that opened it; the calls inside it are the subagent's.
+    """
+    for step in timeline.steps:
+        data = step.data
+        if step.kind is TimelineStepKind.SUBAGENT:
+            data = _opening_call(data)
+        yield {"tool_name": TOOL_CALLS_CARD, "data": data}
+    for shown in timeline.cards:
+        yield shown.card
+
+
+def _opening_call(group: JsonValue) -> JsonValue:
+    """Return the call the timeline folded into group, rebuilt from what the group keeps of it."""
+    if not isinstance(group, dict):
+        raise TypeError(f"a subagent step holds a group, not {type(group).__name__}")
+    return {
+        "tool_name": _GROUP_OPENERS[str(group["agent_type"])],
+        "tool_call_id": group["subagent_id"],
+        "inputs": {"task": group.get("handoff_input")},
+        "output": group.get("handoff_output"),
+    }
+
+
+def _call_id(card: ToolDataEntry) -> object:
+    data = card["data"]
+    return data.get("tool_call_id") if isinstance(data, dict) else None
 
 
 def _card_key(card: ToolDataEntry) -> str:

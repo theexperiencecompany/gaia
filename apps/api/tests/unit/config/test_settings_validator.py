@@ -21,7 +21,12 @@ from tests.helpers import captured_wide_event
 POSTHOG_GROUP = "Posthog Analytics"
 INTERNAL_API_TOKEN_GROUP = "Web server rate-limit token"
 SHARE_GROUP = "File Sharing"
-POSTHOG_FIELDS = {name for name in Settings.model_fields if name.startswith("POSTHOG_")}
+#: Every PostHog setting with no default of its own, across the two PostHog groups.
+POSTHOG_FIELDS = {
+    name
+    for name, field in Settings.model_fields.items()
+    if name.startswith("POSTHOG_") and not field.default
+}
 
 
 class _ExpectedGroup(NamedTuple):
@@ -191,7 +196,7 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
     ),
     _ExpectedGroup(
         "Resend Email Service",
-        ["RESEND_API_KEY", "RESEND_AUDIENCE_ID", "EMAIL_UNSUBSCRIBE_SECRET", "EMAIL_FROM"],
+        ["RESEND_API_KEY", "EMAIL_UNSUBSCRIBE_SECRET", "EMAIL_FROM"],
         "Resend email delivery service",
         "Email notifications and communication",
         True,
@@ -286,6 +291,17 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
         None,
         False,
     ),
+    _ExpectedGroup(
+        "Posthog Erasure",
+        ["POSTHOG_PERSONAL_API_KEY", "POSTHOG_PROJECT_ID"],
+        "Deleting a person's analytics when their account is erased",
+        "Account deletion: no account is erased until this is set",
+        False,
+        True,
+        "https://posthog.com/docs/privacy/data-deletion",
+        None,
+        False,
+    ),
 ]
 
 
@@ -337,7 +353,9 @@ def test_a_configured_posthog_is_not_reported_missing() -> None:
 def test_an_unconfigured_posthog_reports_every_posthog_setting() -> None:
     missing = SettingsValidator().validate_settings(SimpleNamespace())
 
-    assert set(_missing_keys(missing, POSTHOG_GROUP) or []) == POSTHOG_FIELDS
+    capturing = _missing_keys(missing, POSTHOG_GROUP) or []
+    erasing = _missing_keys(missing, "Posthog Erasure") or []
+    assert {*capturing, *erasing} == POSTHOG_FIELDS
 
 
 async def test_missing_posthog_is_not_warned_about_in_production() -> None:
@@ -382,7 +400,9 @@ async def test_missing_posthog_is_warned_about_outside_production() -> None:
         validator.log_validation_results()
 
     posthog_warnings = [w for w in event["warnings"] if w["group_name"] == POSTHOG_GROUP]
-    assert [set(w["missing_keys"]) for w in posthog_warnings] == [POSTHOG_FIELDS]
+    assert [set(w["missing_keys"]) for w in posthog_warnings] == [
+        {"POSTHOG_PROJECT_TOKEN", "POSTHOG_HOST"}
+    ]
     # Off GAIA Cloud nothing is CRITICAL, required groups included.
     assert "PostgreSQL Connection" in {w["group_name"] for w in event["warnings"]}
     assert {w["severity"] for w in event["warnings"]} == {"WARNING"}

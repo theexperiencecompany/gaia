@@ -15,11 +15,7 @@ from app.services.triggers.batching import (
     forget_trigger_batch_returns,
     give_back_trigger_batch,
 )
-from app.services.workflow.execution_service import (
-    PlaybookFallbackFailed,
-    WorkflowRunFailed,
-    WorkflowTurnFailed,
-)
+from app.services.workflow.execution_service import WorkflowRunFailed, stopped_by_user
 from shared.py.wide_events import log
 
 
@@ -42,7 +38,7 @@ async def give_back_unhandled_events(
     it twice. Best-effort: the run's own failure is what gets raised.
     """
     events = batch.events
-    if not events or _stopped(failure):
+    if not events or stopped_by_user(failure):
         return
     try:
         calls = [
@@ -88,11 +84,6 @@ async def note_events_handled(batch_key: str | None) -> None:
             error=str(error),
             error_type=type(error).__name__,
         )
-
-
-def _stopped(failure: Exception) -> bool:
-    cause = failure.cause if isinstance(failure, PlaybookFallbackFailed) else failure
-    return isinstance(cause, WorkflowTurnFailed) and cause.stopped
 
 
 async def _acted(user_id: str, calls: Sequence[RecordedCall]) -> bool:

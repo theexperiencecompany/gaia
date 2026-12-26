@@ -56,7 +56,6 @@ describe("whether a GAIA row draws anything, read from its timeline", () => {
         nextIndex: 1,
         content: {
           bubbles: [],
-          tool_data: [],
           timeline: CARD,
           follow_up_actions: [],
         },

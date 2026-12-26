@@ -30,6 +30,7 @@ from app.models.notification.notification_models import (
 )
 from app.models.tell_models import Tell, TodoAttention, TodoState
 from app.models.todo_models import TodoDocument, TodoUpdate
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.canvas_markdown import bounded_canvas
 from app.services.conversation.tell_queue import tell_user
 from app.services.todo_activity import record_todo_activity
@@ -85,7 +86,11 @@ async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
         ActivityStatus.DORMANT, among={todo.user_id for todo in todos}
     )
     away_ids = {user.id for user in away}
-    todos = [todo for todo in todos if todo.user_id not in away_ids]
+    todos = [
+        todo
+        for todo in todos
+        if todo.user_id not in away_ids and not await is_being_deleted(todo.user_id)
+    ]
     migrated = await _normalize_recent_canvases(now - CANVAS_REPAIR_LOOKBACK)
     threads_expired, closing = await _expire_quiet_threads(now)
     # A thread past its week only because a reply is pending is neither closed nor health-checked.

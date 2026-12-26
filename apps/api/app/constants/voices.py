@@ -1,18 +1,14 @@
 """Curated ElevenLabs voice catalog for voice mode.
 
-The catalog is owned by GAIA (not fetched from ElevenLabs at request time) so
-the voice picker is stable, fast, and works without an upstream call. Preview
-URLs are the only upstream-sourced field — resolved lazily from the ElevenLabs
-voices API and cached (see voice_service.get_elevenlabs_voices).
-
-All IDs are stable ElevenLabs premade voices available to every API key.
+GAIA owns the catalog, so the picker lists without an upstream call. The ids are Voice Library
+"Infinity" voices: synthesized by id, but the API refuses them on ElevenLabs' free plan.
 """
 
 from typing import TypedDict
 
 
 class VoiceCatalogEntry(TypedDict):
-    """Static catalog row describing one ElevenLabs premade voice."""
+    """Static catalog row describing one ElevenLabs library voice."""
 
     voice_id: str
     name: str
@@ -25,210 +21,183 @@ class VoiceCatalogEntry(TypedDict):
 
 VOICE_CATALOG: list[VoiceCatalogEntry] = [
     {
-        "voice_id": "21m00Tcm4TlvDq8ikWAM",
-        "name": "Rachel",
+        "voice_id": "OZ0L6eISlOejga3XjDFt",
+        "name": "Talia",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Female",
-        "description": "Calm and composed, a steady narrator",
+        "description": "Warm soft guide",
     },
     {
-        "voice_id": "EXAVITQu4vr4xnSDxMaL",
-        "name": "Sarah",
+        "voice_id": "WQP7cQUF5aAS6Axh5yaa",
+        "name": "Elara",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Female",
-        "description": "Soft and warm, with a reassuring tone",
+        "description": "Crisp pro narrator",
     },
     {
-        "voice_id": "FGY2WhTYpPnrIDTdsKH5",
-        "name": "Laura",
+        "voice_id": "g7LVvkPWALzPxOQbF6OE",
+        "name": "Jade",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Female",
-        "description": "Upbeat and sunny, energetic delivery",
+        "description": "Upbeat and natural",
     },
     {
-        "voice_id": "cgSgspJ2msm6clMCkdW9",
-        "name": "Jessica",
+        "voice_id": "QtY3JBOUKEB5xzrRfOKc",
+        "name": "Maisie",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Female",
-        "description": "Expressive and playful, conversational",
+        "description": "Friendly casual neighbor",
     },
     {
-        "voice_id": "XrExE9yKIg1WjnnlVkGX",
-        "name": "Matilda",
-        "language": "English",
-        "accent": "American",
-        "country_code": "US",
-        "gender": "Female",
-        "description": "Friendly professional with a bright edge",
-    },
-    {
-        "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
-        "name": "Alice",
+        "voice_id": "BFd5oBc2DDna33pSi4Gf",
+        "name": "Alicia",
         "language": "English",
         "accent": "British",
         "country_code": "GB",
         "gender": "Female",
-        "description": "Confident and crisp British clarity",
+        "description": "Polished global anchor",
     },
     {
-        "voice_id": "pFZP5JQG7iQjIQuC4Bku",
-        "name": "Lily",
+        "voice_id": "22N9cF8z0o7y23njdyaY",
+        "name": "Florence",
         "language": "English",
         "accent": "British",
         "country_code": "GB",
         "gender": "Female",
-        "description": "Warm and velvety, gentle pace",
+        "description": "Atmospheric storyteller",
     },
     {
-        "voice_id": "XB0fDUnXU5powFXDhCwa",
-        "name": "Charlotte",
-        "language": "English",
-        "accent": "Swedish",
-        "country_code": "SE",
-        "gender": "Female",
-        "description": "Seductive Scandinavian lilt",
-    },
-    {
-        "voice_id": "pNInz6obpgDQGcFmaJgB",
-        "name": "Adam",
+        "voice_id": "7QN34D2r3hCNwbOYIeK0",
+        "name": "Warren",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Male",
-        "description": "Deep and resonant, classic narration",
+        "description": "Effortless and cool",
     },
     {
-        "voice_id": "TxGEqnHWrfWFTfGW9XjX",
-        "name": "Josh",
+        "voice_id": "l7kNoIfnJKPg7779LI2t",
+        "name": "Eddie",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Male",
-        "description": "Deep, young, and grounded",
+        "description": "Natural and helpful",
     },
     {
-        "voice_id": "ErXwobaYiN019PkySvjV",
-        "name": "Antoni",
+        "voice_id": "AaOhDHYJ1XLZk74lXhdE",
+        "name": "Caleb",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Male",
-        "description": "Well-rounded and easygoing",
+        "description": "Trusted guide",
     },
     {
-        "voice_id": "bIHbv24MWmeRgasZH58o",
-        "name": "Will",
+        "voice_id": "8dEUmyPMdDdK91vboYih",
+        "name": "Sawyer",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Male",
-        "description": "Friendly and relaxed, like a good neighbor",
+        "description": "Midnight storyteller",
     },
     {
-        "voice_id": "cjVigY5qzO86Huf0OWal",
-        "name": "Eric",
+        "voice_id": "FrS6cKLB1wg4WYgPa9GW",
+        "name": "Wyatt",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Male",
-        "description": "Approachable mid-register everyman",
+        "description": "Seasoned mentor",
     },
     {
-        "voice_id": "iP95p4xoKVk53GoZ742B",
-        "name": "Chris",
+        "voice_id": "ktkP7Nsj67dw2zcplQYt",
+        "name": "Lawrence",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Male",
-        "description": "Casual and natural, coffee-chat energy",
+        "description": "Bright and informative",
     },
     {
-        "voice_id": "nPczCjzI2devNBz1zQrb",
-        "name": "Brian",
+        "voice_id": "gOupLcAkjEnguROwi4oS",
+        "name": "Darian",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Male",
-        "description": "Deep broadcast-grade authority",
+        "description": "Warm grounded storyteller",
     },
     {
-        "voice_id": "pqHfZKP75CvOlQylNhV4",
-        "name": "Bill",
+        "voice_id": "10NkTYmU7tSz3Kkl3Lex",
+        "name": "Kaelen",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Male",
-        "description": "Trustworthy and seasoned",
+        "description": "Amateur warrior",
     },
     {
-        "voice_id": "TX3LPaxmHKxFdv7VOQHJ",
-        "name": "Liam",
-        "language": "English",
-        "accent": "American",
-        "country_code": "US",
-        "gender": "Male",
-        "description": "Articulate and energetic",
-    },
-    {
-        "voice_id": "JBFqnCBsd6RMkjVDRZzb",
-        "name": "George",
+        "voice_id": "6WwXjDDEMyNmFG95zycZ",
+        "name": "Eldrin",
         "language": "English",
         "accent": "British",
         "country_code": "GB",
         "gender": "Male",
-        "description": "Warm British storyteller",
+        "description": "Crisp British baritone",
     },
     {
-        "voice_id": "onwK4e9ZLuTAKqWW03F9",
-        "name": "Daniel",
+        "voice_id": "fnYMz3F5gMEDGMWcH1ex",
+        "name": "Finley",
         "language": "English",
         "accent": "British",
         "country_code": "GB",
         "gender": "Male",
-        "description": "Authoritative and polished presenter",
+        "description": "Articulate anchor",
     },
     {
-        "voice_id": "IKne3meq5aSn9XLyUdCD",
-        "name": "Charlie",
+        "voice_id": "jSuBIjxMKhqIfb0wCK1F",
+        "name": "Baxter",
         "language": "English",
         "accent": "Australian",
         "country_code": "AU",
         "gender": "Male",
-        "description": "Laid-back Aussie confidence",
+        "description": "Dry calm Aussie",
     },
     {
-        "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+        "voice_id": "5OSluWlAJntR1KG2pWaB",
         "name": "Callum",
         "language": "English",
         "accent": "Transatlantic",
         "country_code": "US",
         "gender": "Male",
-        "description": "Intense with a hint of mystery",
+        "description": "Husky trickster",
     },
     {
-        "voice_id": "SAz9YHcvj6GT2YYXdXww",
-        "name": "River",
+        "voice_id": "dvbL7qkNGZY1IqPGZAjM",
+        "name": "Elowen",
         "language": "English",
         "accent": "American",
         "country_code": "US",
         "gender": "Neutral",
-        "description": "Calm and neutral, relaxed presence",
+        "description": "Upbeat modern narrator",
     },
 ]
 
 VOICE_IDS: frozenset[str] = frozenset(v["voice_id"] for v in VOICE_CATALOG)
 
-# Product default — Jessica. Used when a user has never picked a voice:
+# Product default: Jade. Used when a user has never picked a voice:
 # embedded in the session token and shown as selected in settings.
-DEFAULT_VOICE_ID = "cgSgspJ2msm6clMCkdW9"
+DEFAULT_VOICE_ID = "g7LVvkPWALzPxOQbF6OE"
 
 # Users collection field holding the user's chosen ElevenLabs voice id.
 SELECTED_VOICE_FIELD = "selected_voice_id"
@@ -236,10 +205,10 @@ SELECTED_VOICE_FIELD = "selected_voice_id"
 # Users collection field holding the user's starred voice ids.
 STARRED_VOICES_FIELD = "starred_voice_ids"
 
-# Starred out of the box (until the user edits their stars): Eva, Jessica, Lucy.
+# Starred out of the box (until the user edits their stars): Eva, Jade, Lucy.
 DEFAULT_STARRED_VOICE_IDS: list[str] = [
     "weA4Q36twV5kwSaTEL0Q",  # Eva - Futuristic Robot Helper
-    "cgSgspJ2msm6clMCkdW9",  # Jessica
+    "g7LVvkPWALzPxOQbF6OE",  # Jade
     "lcMyyd2HUfFzxdCaC4Ta",  # Lucy - Fresh & Casual
 ]
 
@@ -304,6 +273,9 @@ ELEVENLABS_REQUEST_TIMEOUT_S = 10.0
 # One page of featured library voices is plenty for the picker without
 # ballooning the table; previews come straight off the library response.
 SHARED_VOICES_PAGE_SIZE = 100
+
+# The API category of ElevenLabs' Default voices, all of which expire on 2026-12-31.
+ELEVENLABS_DEFAULT_VOICE_CATEGORY = "premade"
 
 # Human names for ElevenLabs ISO-639 language labels.
 LANGUAGE_NAMES: dict[str, str] = {

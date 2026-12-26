@@ -52,7 +52,7 @@ export function ComposioAuthConfigRow({
       <div className="flex w-96 items-center justify-end gap-2">
         {!isSetUp && onSetUp && (
           <GaiaButton
-            variant="accent-soft"
+            variant="default-soft"
             size="sm"
             className="shrink-0"
             onPress={() => onSetUp(row.toolkit.toLowerCase())}

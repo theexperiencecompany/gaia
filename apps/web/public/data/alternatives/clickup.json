@@ -6,10 +6,10 @@
   "tagline": "All-in-one project management with docs, goals, and time tracking",
   "painPoints": [
     "Feature overload makes onboarding difficult and overwhelming",
-    "Performance is sluggish, especially with large workspaces",
-    "AI features are bolt-ons rather than core to the workflow",
-    "Frequent bugs and UI inconsistencies frustrate daily users",
-    "Mobile app lags significantly behind the desktop experience"
+    "Large workspaces come with many views, fields and settings to keep in order",
+    "AI agents are built around the ClickUp workspace, not your personal inbox",
+    "AI use is metered in credits on paid plans",
+    "ClickUp's Free Forever plan includes only 60 MB of storage"
   ],
   "metaTitle": "ClickUp Alternative in {{CURRENT_YEAR}}: Zero Setup, Proactive AI",
   "metaDescription": "ClickUp's feature overload makes onboarding hard. GAIA works out of the box with your tools and tells you what needs attention. Compare views and team use.",
@@ -27,7 +27,7 @@
     "AI-powered project management",
     "tasks from email AI"
   ],
-  "whyPeopleLook": "ClickUp's promise of being the 'one app to replace them all' has attracted millions of users, but the reality often falls short. The sheer number of features — views, docs, goals, time tracking, whiteboards, sprints — creates a steep learning curve that derails adoption. Users frequently report that they spend more time configuring ClickUp than completing tasks. The AI layer added in ClickUp AI 2.0 helps with text generation but does not fundamentally change the manual nature of project management. People searching for ClickUp alternatives usually want something that reduces cognitive overhead rather than adding to it.",
+  "whyPeopleLook": "ClickUp's promise of being the 'one app to replace them all' has attracted millions of users, but the reality often falls short. The sheer number of features, views, docs, goals, time tracking, whiteboards, sprints, creates a steep learning curve that derails adoption. It is easy to spend more time configuring ClickUp than completing tasks. ClickUp Brain² and Super Agents can now act on their own, but you still have a full workspace to set up and run. People searching for ClickUp alternatives usually want something that reduces cognitive overhead rather than adding to it.",
   "gaiaFitScore": 3,
   "gaiaReplaces": [
     "Personal task management without view configuration overhead",
@@ -37,14 +37,14 @@
   ],
   "gaiaAdvantages": [
     "Zero configuration: GAIA works out of the box with your existing tools",
-    "Proactive intelligence instead of passive task storage",
-    "Faster on all devices including mobile, web, desktop, and CLI",
+    "Proactive help across your own email and calendar, not just one workspace",
+    "Works on the web, phone browsers, desktop and chat apps",
     "Source-available codebase; audit and extend GAIA's capabilities yourself",
-    "Single flat pricing instead of per-feature or per-seat tiers"
+    "One paid hosted plan instead of a ladder of tiers"
   ],
   "migrationSteps": [
     "Export your ClickUp tasks and lists via the built-in export feature",
-    "Import tasks into GAIA's task engine or connected Todoist",
+    "Ask GAIA to add the tasks from your exported file, or use connected Todoist",
     "Set GAIA to monitor Gmail for new action items to replace manual task entry",
     "Recreate key automations using GAIA's workflow builder"
   ],
@@ -75,27 +75,27 @@
     {
       "feature": "Task management",
       "gaia": "Tasks created and prioritized from email and calendar automatically, with no views to configure",
-      "competitor": "Manual task creation with custom fields, statuses, views, and dependencies"
+      "competitor": "Tasks with custom fields, statuses, views and dependencies, created by hand, from email, or by AI agents"
     },
     {
       "feature": "Automation",
       "gaia": "Automations described conversationally across tools, not rules confined to one workspace",
-      "competitor": "Rule-based automations within ClickUp (status changes, assignments, notifications)"
+      "competitor": "Rule-based automations plus Super Agents, with new Gmail or Outlook mail able to trigger them"
     },
     {
       "feature": "Email management",
-      "gaia": "Lives in Gmail: triages, drafts, and converts emails into tracked work without an add-on",
-      "competitor": "Email integration for sending updates; ClickUp Email add-on available"
+      "gaia": "Lives in Gmail: triages, drafts, and converts emails into tracked work in your own inbox",
+      "competitor": "Email in ClickUp sends and receives mail on paid plans; new Gmail or Outlook mail can trigger automations or Super Agents"
     },
     {
       "feature": "AI capabilities",
-      "gaia": "Proactive intelligence that briefs, prioritizes, and executes, instead of passive content generation",
-      "competitor": "ClickUp AI for writing, summarizing, and generating content within the platform"
+      "gaia": "Proactive help in your own inbox and calendar: briefs, prioritizes, and drafts for you",
+      "competitor": "ClickUp Brain² and Super Agents that write, summarize, remember and act in the background"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations, and ClickUp tasks join the same briefing as email and calendar",
-      "competitor": "1,000+ integrations focused on syncing data into ClickUp"
+      "competitor": "1,000+ integrations, plus an MCP server on all plans"
     },
     {
       "feature": "Team features",
@@ -107,5 +107,6 @@
       "gaia": "Open codebase you can audit and extend yourself, free to self-host for non-commercial use",
       "competitor": "Proprietary cloud platform"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

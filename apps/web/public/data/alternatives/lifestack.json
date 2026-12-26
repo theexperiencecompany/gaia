@@ -17,9 +17,9 @@
   "whyPeopleLook": "Lifestack is good at something few apps attempt: pacing your day around how rested you are, using data from your wearable. People look for an alternative when planning is no longer the bottleneck. The plan is fine, but the inbox still needs replies, meetings still need booking and the same chores repeat every week, and a planner does not do that work for them.",
   "painPoints": [
     "A plan for the day, but no help with the email and meetings inside it",
-    "No email integration at all",
-    "Few work integrations beyond calendars, Todoist and Trello",
-    "No automation for recurring chores",
+    "No email integration listed",
+    "Work integrations are mostly calendars and to-do tools",
+    "No automation for recurring chores across tools listed",
     "Proprietary, with no way to self-host or read the code"
   ],
   "gaiaReplaces": [
@@ -79,17 +79,17 @@
     {
       "feature": "Email",
       "gaia": "Triages Gmail and Outlook, drafts replies and turns threads into tasks",
-      "competitor": "No email handling"
+      "competitor": "No email handling listed"
     },
     {
       "feature": "Integrations",
       "gaia": "Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Todoist, Asana, HubSpot and more, plus custom MCP servers",
-      "competitor": "Google Calendar, Outlook, Todoist and Trello, plus wearables"
+      "competitor": "Google, Outlook and Apple calendars, Todoist, Trello, TickTick, GitHub, Notion and wearables"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step workflows on a schedule or triggered by Gmail, Google Calendar, Slack, GitHub and more",
-      "competitor": "No workflow automation beyond planning your day"
+      "competitor": "No cross-tool workflow automation listed"
     },
     {
       "feature": "Where you use it",
@@ -106,5 +106,6 @@
       "gaia": "Hosted Pro at ${{PRO_MONTHLY_PRICE}}/month per person; GAIA Enterprise priced on request",
       "competitor": "Monthly and yearly memberships, with a free trial on the yearly plan, plus a one-time lifetime plan"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

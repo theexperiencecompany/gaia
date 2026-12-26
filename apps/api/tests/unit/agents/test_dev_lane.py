@@ -5,7 +5,6 @@ LangChain's Responses parsing and the app's structured-reply parse all run for
 real; only the server is simulated.
 """
 
-import asyncio
 from collections.abc import Iterator
 import json
 from typing import Any
@@ -433,18 +432,7 @@ def _answer(_: LanguageModelInput) -> AIMessage:
     return AIMessage(content="fallback answered")
 
 
-@pytest.fixture
-def no_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Skip with_llm_retry's real backoff sleeps; the attempts themselves still run."""
-    real_sleep = asyncio.sleep
-
-    async def _no_wait(_seconds: float, result: object = None) -> object:
-        return await real_sleep(0, result)
-
-    monkeypatch.setattr(asyncio, "sleep", _no_wait)
-
-
-@pytest.mark.usefixtures("forced", "no_backoff")
+@pytest.mark.usefixtures("forced", "no_retry_backoff")
 class TestAFailedAttemptOnTheEndpoint:
     """gpt-6-luna stalls now and then (measured: 4 of 48 raw-SDK calls hung past 40 s).
 
@@ -526,18 +514,8 @@ class TestTheEndpointsHttpClients:
 
         assert route.call_count == 1
 
-    def test_a_sync_request_carries_a_browser_user_agent(self) -> None:
+    async def test_a_request_carries_a_browser_user_agent(self) -> None:
         """Discounted lanes sit behind Cloudflare, which 403s a programmatic user agent."""
-        llm = resolve_model()
-        with respx.mock() as router:
-            route = router.post(f"{_BASE_URL}/responses").mock(return_value=_CLOUDFLARE_BLOCK)
-
-            with pytest.raises(openai.PermissionDeniedError):
-                llm.invoke("hi")
-
-        assert route.calls.last.request.headers["user-agent"] == _BROWSER_USER_AGENT
-
-    async def test_an_async_request_carries_a_browser_user_agent(self) -> None:
         llm = resolve_model()
         with respx.mock() as router:
             route = router.post(f"{_BASE_URL}/responses").mock(return_value=_CLOUDFLARE_BLOCK)

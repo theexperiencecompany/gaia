@@ -20,12 +20,12 @@ import json
 import threading
 from typing import Any, override
 
-from langchain_openrouter import ChatOpenRouter
 from pydantic import SecretStr
 import pytest
 
 from app.agents.llm.client import _openrouter_wire_configurables, without_sdk_retry
 from app.agents.llm.lane import ModelLane
+from app.agents.llm.recorded import ChatOpenRouter
 from app.constants.llm import (
     DEFAULT_MODEL_NAME,
     PAID_MODEL_NAME,

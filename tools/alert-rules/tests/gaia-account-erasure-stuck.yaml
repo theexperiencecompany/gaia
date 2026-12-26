@@ -1,0 +1,38 @@
+# gaia-account-erasure-stuck — fires when an account's erasure failed its third hourly run or a later one.
+#
+# gaia_account_erasure_total{outcome} counts each run on each account; every series exists at 0
+# from process start. A first or second failure is outcome="retrying" and does not count.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-account-erasure-stuck fires on one account that failed three runs
+    interval: 1m
+    input_series:
+      - series: 'gaia_account_erasure_total{outcome="stuck"}'
+        values: '0x20 1x40'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: gaia-account-erasure-stuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: api
+            exp_annotations:
+              description: >-
+                Someone deleted their account, their 14 days are over, and GAIA still holds some of their data. account_deletions.last_error names every step that failed; the "Account erasure keeps failing" log line carries the same. The usual cause is a missing or refused key (POSTHOG_PERSONAL_API_KEY) or a store that is away. Fix that and the next hourly run finishes the account: every step is safe to repeat.
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-account-erasure-stuck
+
+  - name: gaia-account-erasure-stuck stays quiet while accounts are erased or tried again
+    interval: 1m
+    input_series:
+      - series: 'gaia_account_erasure_total{outcome="stuck"}'
+        values: '0x60'
+      - series: 'gaia_account_erasure_total{outcome="retrying"}'
+        values: '0x20 2x40'
+      - series: 'gaia_account_erasure_total{outcome="erased"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: gaia-account-erasure-stuck
+        exp_alerts: []

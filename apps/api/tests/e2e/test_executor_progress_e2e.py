@@ -172,5 +172,5 @@ async def test_once_the_run_ends_its_progress_is_gone(
     assert await fake_redis.get(LOCK_KEY) is None
     assert await fake_redis.exists(progress_key(CONV, HOLDER)) == 0
     frame = await _comms_status()
-    assert "No background work is running right now" in frame
+    assert "No background work is running in this chat right now" in frame
     assert "get_tool_schema" not in frame

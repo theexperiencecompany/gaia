@@ -28,6 +28,15 @@ export default {
       }),
       app: { url: baseURL },
     },
+    {
+      // Safari's engine: smoke-worker.sh gives it only what the two are known to do differently.
+      name: "safari",
+      engine: web({
+        browser: "webkit",
+        viewport: { width: 1280, height: 720 },
+      }),
+      app: { url: baseURL },
+    },
   ],
   timeout: 30_000,
   actionTimeout: 10_000,

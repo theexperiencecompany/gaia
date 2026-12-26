@@ -11,9 +11,9 @@ import os
 from pathlib import Path
 
 import pytest
-from redis.asyncio import Redis
 
 from app.constants.browser import BrowserEngine
+from tests._harness.worker_redis import worker_redis
 from tests.integration.real.browser._stack.processes import StackProcess, browser_host
 from tests.integration.real.browser._stack.progress import Progress
 from tests.integration.real.browser._stack.stack import CLAIM_KEY, BrowserStack
@@ -71,7 +71,7 @@ async def test_a_stack_refused_the_claim_leaves_the_holders_database_alone(
     tmp_path: Path, progress: Progress
 ) -> None:
     stack = BrowserStack(tmp_path / "refused", progress, sandbox_venv=tmp_path / "venv")
-    holder = Redis.from_url(stack.redis_url, decode_responses=True)
+    holder = worker_redis(stack.redis_url)
     try:
         await holder.set(CLAIM_KEY, "another-host:1")
         await holder.set("its-queued-job", "1")

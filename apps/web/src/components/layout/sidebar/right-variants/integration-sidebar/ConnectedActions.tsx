@@ -44,13 +44,13 @@ const PUBLISH_TOGGLE = {
     label: "Unpublish",
     tooltip: "Unpublish from Marketplace",
     Icon: RemoveCircleIcon,
-    variant: "danger-soft",
+    variant: "warning-soft",
   },
   publish: {
     label: "Publish",
     tooltip: "Publish to Community Marketplace",
     Icon: GlobalIcon,
-    variant: "accent-soft",
+    variant: "default-soft",
   },
 } as const;
 
@@ -110,7 +110,7 @@ export function ConnectedActions({
       {publicSlug && (
         <Tooltip>
           <LinkButton
-            variant="accent-soft"
+            variant="default-soft"
             isIconOnly={useIconOnly}
             className="flex-1"
             href={marketplacePath(publicSlug)}

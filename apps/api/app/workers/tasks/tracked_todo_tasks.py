@@ -77,14 +77,17 @@ from app.models.tell_models import RunAfter, RunBlock, RunNotDone, RunSubject, T
 from app.models.todo_models import ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.todo_wake_models import TodoRunWake
 from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument
 from app.models.workflow_models import TriggerType
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import capture
 from app.services.conversation.tell_queue import tell_user
 from app.services.conversation.work_log import logged_decision
 from app.services.conversation_service import get_or_create_todo_conversation
 from app.services.hil.errors import ApprovalRequestNotFoundError
+from app.services.hil.their_words import words_for_todo
 from app.services.hil.ticket import approval_ticket
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.question_service import open_question_of
@@ -120,6 +123,7 @@ from app.utils.errors import OwnerNotFoundError
 from app.utils.occurrence import occurrence_stamp, parse_occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone
+from app.utils.trigger_utils import get_integration_for_trigger
 from app.workers.queue import enqueue_worker_job
 from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks.todo_run_context import collect_run_context
@@ -605,7 +609,7 @@ async def _owner_ready_to_run(
             "tracked_todo.owner_not_a_user", todo_id=doc.id, user_id=doc.user_id, error=str(missing)
         )
         return await _retire_ownerless_todo(doc)
-    if withheld := await _withheld_result(doc, origin, coalesced):
+    if withheld := await _withheld_result(doc, user_tz, origin, coalesced):
         return withheld
     if paused := await _paused_result(doc, user_tz, origin, coalesced):
         return paused
@@ -617,13 +621,23 @@ async def _owner_ready_to_run(
 
 
 async def _withheld_result(
-    doc: TodoDocument, origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]
+    doc: TodoDocument,
+    user_tz: Timezone,
+    origin: TriggerOrigin | None,
+    coalesced: Sequence[TriggerOrigin],
 ) -> str | None:
-    """Return the result of a fire the todo's pause, its owner's lapsed plan or absence withholds, or None."""
+    """Return the result of a fire the todo's pause, or its owner's deletion, lapsed plan or absence withholds, or None."""
     if doc.pause_reason is not None:
         log.info("tracked_todo.execute_paused", todo_id=doc.id, pause_reason=doc.pause_reason)
         await _hold_events_while_paused(doc.id, origin, coalesced)
         return f"paused:{doc.id}"
+    if await is_being_deleted(doc.user_id):
+        # Not paused: a restore touches no schedule, so the next occurrence just runs again.
+        if origin is None:
+            await _advance_schedule(
+                doc, user_tz.value, one_time_rerun_at=datetime.now(UTC) + PAUSED_RUN_RECHECK
+            )
+        return f"skipped:{doc.id} (account being deleted)"
     if not await is_paid(doc.user_id):
         log.warning(
             "tracked_todo.paused_subscription_required", todo_id=doc.id, user_id=doc.user_id
@@ -798,10 +812,13 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
 _GMAIL_REF_SOURCES = frozenset({ExternalRefSource.INBOX_DESK, ExternalRefSource.GMAIL_THREAD})
 
 
+def _reads_gmail(doc: TodoDocument) -> bool:
+    return doc.external_ref is not None and doc.external_ref.source in _GMAIL_REF_SOURCES
+
+
 async def _app_missing(doc: TodoDocument) -> bool:
     """Whether the todo cannot run right now: Gmail work without Gmail connected."""
-    needs_gmail = doc.external_ref is not None and doc.external_ref.source in _GMAIL_REF_SOURCES
-    return needs_gmail and GMAIL_INTEGRATION_ID not in await get_connected_integration_ids(
+    return _reads_gmail(doc) and GMAIL_INTEGRATION_ID not in await get_connected_integration_ids(
         doc.user_id
     )
 
@@ -944,6 +961,18 @@ def _todo_run(
     )
 
 
+def _integrations_of(doc: TodoDocument) -> list[str]:
+    """Return the integrations the todo is about: its mail thread's or mailbox's, then those it watches.
+
+    Its run opens holding them: 237 of 287 such runs in prod activated Gmail themselves.
+    """
+    named = [
+        GMAIL_INTEGRATION_ID if _reads_gmail(doc) else None,
+        *(get_integration_for_trigger(watch.trigger_name) for watch in doc.trigger_subscriptions),
+    ]
+    return list(dict.fromkeys(name for name in named if name))
+
+
 def _trigger_type(origin: TriggerOrigin | None) -> TriggerType:
     """Name what woke this run: its own schedule, or a watch that fired."""
     return TriggerType.SCHEDULED_TODO if origin is None else TriggerType.TODO_TRIGGER
@@ -996,7 +1025,12 @@ async def _execute_on_executor(
                 task=task,
                 conversation_id=conversation_id,
                 fresh_thread=answered is None,
+                their_words=await words_for_todo(doc),
+                answered=TypedAnswer(question=answered.question, words=answered.typed)
+                if answered is not None and answered.typed
+                else None,
                 apps_read_only=doc.reads_only_from_apps,
+                integration_ids=_integrations_of(doc),
                 on_started=partial(
                     record_todo_activity,
                     todo_id,
@@ -1088,21 +1122,28 @@ async def resume_tracked_todo(
     if not acquired:
         return await _defer_resume(pool, job, attempt, reason="lock held")
 
+    has_ended = True
     try:
         return await _resume_holding_lock(todo_id, conversation_id, approval_id, receipt)
     except ExecutorBusyError as busy:
         # Another run holds the todo's chat (a follow-up turn, a denial's verdict
         # run): the resume waits its turn, as for the todo's lock.
+        has_ended = False
         log.set_ns("tracked_todo", resume_deferred_by=type(busy).__name__)
         return await _defer_resume(pool, job, attempt, reason="executor busy")
     finally:
-        await _release_run_lock(pool, todo_id)
+        try:
+            await _release_run_lock(pool, todo_id)
+        finally:
+            if has_ended:
+                await approval_ledger_repository.forget_answer(approval_id)
 
 
 async def _defer_resume(pool: ArqRedis, job: _ResumeJob, attempt: int, *, reason: str) -> str:
     """Re-enqueue the resume one backoff step later, or drop it loudly past the last step."""
     if attempt >= len(LOCK_DEFER_BACKOFF):
         log.warning("tracked_todo.resume_dropped", todo_id=job.todo_id, reason=reason)
+        await approval_ledger_repository.forget_answer(job.approval_id)
         # The grant entry said the run continues; the todo's log must say it did not.
         if doc := await todo_repository.get_by_id(job.todo_id):
             await record_todo_activity(
@@ -1112,13 +1153,18 @@ async def _defer_resume(pool: ArqRedis, job: _ResumeJob, attempt: int, *, reason
                 {"reason": RunSkipReason.RESUME_DROPPED, "approval": job.approval_id},
             )
         return f"resume_dropped:{job.todo_id} ({reason})"
-    await enqueue_worker_job(
-        pool,
-        "resume_tracked_todo",
-        *job,
-        attempt + 1,
-        _defer_until=datetime.now(UTC) + LOCK_DEFER_BACKOFF[attempt],
-    )
+    try:
+        await enqueue_worker_job(
+            pool,
+            "resume_tracked_todo",
+            *job,
+            attempt + 1,
+            _defer_until=datetime.now(UTC) + LOCK_DEFER_BACKOFF[attempt],
+        )
+    except Exception:
+        # No later job is left to read the answer, or to forget it.
+        await approval_ledger_repository.forget_answer(job.approval_id)
+        raise
     return f"resume_deferred:{job.todo_id} ({reason})"
 
 
@@ -1131,6 +1177,8 @@ async def _resume_holding_lock(
         return f"not_found:{todo_id}"
     if doc.completed:
         return f"completed:{todo_id}"
+    if await is_being_deleted(doc.user_id):
+        return f"skipped:{todo_id} (account being deleted)"
     try:
         user_data, _ = await _load_user_with_tz(doc.user_id)
     except OwnerNotFoundError as missing:
@@ -1164,6 +1212,8 @@ async def _resume_holding_lock(
                 task=approval_ticket(row, decision),
                 conversation_id=conversation_id,
                 fresh_thread=False,
+                their_words=await words_for_todo(doc),
+                answered=row.answered,
                 apps_read_only=doc.reads_only_from_apps,
             )
         )
@@ -1207,6 +1257,8 @@ async def continue_tracked_todo(
         doc = await todo_repository.get_by_id(paused.todo_id)
         if doc is None:
             return f"not_found:{paused.todo_id}"
+        if await is_being_deleted(doc.user_id):
+            return f"skipped:{paused.todo_id} (account being deleted)"
         user_data, _ = await _load_user_with_tz(doc.user_id)
         await run_todo_on_executor(
             TodoRunRequest(
@@ -1215,6 +1267,8 @@ async def continue_tracked_todo(
                 task=paused.task,
                 conversation_id=paused.conversation_id,
                 fresh_thread=False,
+                their_words=await words_for_todo(doc),
+                answered=paused.answered,
                 continues=paused,
             )
         )

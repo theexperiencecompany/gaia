@@ -1,0 +1,102 @@
+{
+  "slug": "grok-bot",
+  "name": "Grok Bot",
+  "domain": "grok.com",
+  "tagline": "A team of bots that share one computer in the cloud",
+  "description": "Grok Bot gives you several AI teammates, each with its own job, working from a shared computer in the cloud. GAIA is one assistant that knows you, covers work and life, and lives in the chat apps you already use.",
+  "metaTitle": "Grok Bot vs GAIA: A Team of Bots or One Assistant?",
+  "metaDescription": "Grok Bot runs a team of bots you set up, one job each. GAIA is one assistant for work and life in iMessage, WhatsApp, Telegram and Slack. Compare the two.",
+  "keywords": [
+    "grok bot vs gaia",
+    "gaia vs grok bot",
+    "grok bot comparison",
+    "grok bot vs muse",
+    "grok bot vs claude",
+    "grok bot vs dots",
+    "ai agent for work"
+  ],
+  "intro": "Grok Bot is a separate app from Grok, the chatbot. It launched in beta on August 11, 2026, and it gives you a set of AI teammates. You add a bot, give it one job, and it works in your apps and on a computer in the cloud that all your bots share. Bots can hand work to each other, join meetings, and sit in Slack or Teams with your colleagues.\n\nGAIA takes the opposite approach: one assistant that knows you. There's no team to set up. You text it what you need, it works out the steps, and it runs several jobs at once in the background while you carry on talking.\n\nThe short answer: Grok Bot suits people who like designing a team of agents, above all for a business. GAIA suits people who want to hand things over and stop thinking about them.",
+  "rows": [
+    {
+      "feature": "What it is",
+      "gaia": "One personal assistant for work and life: hand it research, bookings, documents or follow-ups and it comes back with the job done",
+      "competitor": "A team of bots, each with its own job, that work in parallel and pass work to each other"
+    },
+    {
+      "feature": "Getting started",
+      "gaia": "Text it what you need; it writes its own steps, and you say a weekly job once to make it repeat",
+      "competitor": "Add bots, give each one a job and rules, or pick a ready-made one from the marketplace"
+    },
+    {
+      "feature": "Where you talk to it",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord, plus web and desktop apps for macOS, Windows and Linux",
+      "competitor": "Apps for macOS, Windows, Linux, iPhone and Android, plus Slack, Teams, X Chat and, since December 22, 2026, iMessage"
+    },
+    {
+      "feature": "Working on its own",
+      "gaia": "Runs on a schedule or when something happens in Gmail, your calendar, Slack, GitHub or Linear, and sends a daily brief",
+      "competitor": "Runs routines on a schedule or a trigger, and suggests work it could take on"
+    },
+    {
+      "feature": "Websites and paying",
+      "gaia": "Drives a real browser and hands you the page when it's time to log in or pay",
+      "competitor": "All your bots share one cloud computer with a browser; saved logins and cards sit in a vault"
+    },
+    {
+      "feature": "Asking first",
+      "gaia": "Does what you clearly asked for, and checks with you before anything else that others would see or that can't be undone",
+      "competitor": "A second check reviews each action and most go ahead on their own; you add rules for the ones you want to approve"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Remembers people, promises and preferences wherever you talk to it; you can view, edit and delete what it knows",
+      "competitor": "Each bot has its own memory, with a few facts shared; you ask in chat to see or change it"
+    },
+    {
+      "feature": "Code and hosting",
+      "gaia": "Public code under the PolyForm Noncommercial license, which you can run on your own server with Docker",
+      "competitor": "Closed, and runs on its maker's cloud"
+    },
+    {
+      "feature": "Price",
+      "gaia": "One Pro plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for personal, noncommercial use",
+      "competitor": "Included with X's Premium, Super and Ultra plans, but not with Free or Plus"
+    }
+  ],
+  "gaiaAdvantages": [
+    "One assistant that already knows you, with no team of bots to manage",
+    "Checks with you when your request doesn't clearly cover an action, with no rules to write",
+    "Works in WhatsApp, Telegram and Discord as well as iMessage and Slack",
+    "Memory you can open, edit and delete in settings",
+    "Public code you can read and host yourself"
+  ],
+  "competitorAdvantages": [
+    "Several specialised bots working in parallel and handing work to each other",
+    "Team bots your colleagues can use in Slack and Microsoft Teams",
+    "Joins Google Meet, Zoom and Teams calls",
+    "iPhone, Android, Apple Watch and CarPlay support"
+  ],
+  "verdict": "Choose Grok Bot if you want to build a team of agents for a business and don't mind managing them. Choose GAIA if you want one assistant that knows you, checks with you when it isn't sure, and is there in the chat apps you already use.",
+  "faqs": [
+    {
+      "question": "What is the main difference between GAIA and Grok Bot?",
+      "answer": "Grok Bot is a team: you add bots and give each one a job. GAIA is one assistant for work and life. You tell it what you need and it plans the steps itself, with one memory across every app you use it in."
+    },
+    {
+      "question": "Is Grok Bot the same as Grok?",
+      "answer": "No. Grok is the chatbot that answers questions. Grok Bot is a different app that does work on a computer in the cloud. They now share a subscription, but Grok Bot is only on the Premium, Super and Ultra plans."
+    },
+    {
+      "question": "Do Grok Bot and GAIA both work in iMessage?",
+      "answer": "Yes. Grok Bot added iMessage, group chats included, on December 22, 2026. GAIA works in iMessage as well as WhatsApp, Telegram, Slack and Discord, with the same memory in each."
+    },
+    {
+      "question": "How does Grok Bot compare with Muse and Claude Duet?",
+      "answer": "Grok Bot is the one for running several bots at once, mostly for business. Claude Duet is one agent for office work on paid Claude plans. Muse is Meta's agent for personal errands and is free to start. GAIA is one assistant for both sides of life, in your chat apps."
+    }
+  ],
+  "relatedPersonas": [
+    "small-business-owners",
+    "startup-founders"
+  ]
+}

@@ -16,7 +16,7 @@
     "proactive AI assistant",
     "self-hosted AI assistant"
   ],
-  "intro": "Comet puts the assistant where the web is. It is Perplexity's free AI browser for Mac, Windows, iOS and Android, with an assistant panel that sits beside the page you are on. It can summarize it, answer questions, pull in context from your open tabs, and act on websites while you keep browsing, running as many errands in parallel as you like. Perplexity's own page says you can delegate everything from managing inboxes to ordering groceries, and there is a Comet Enterprise edition with admin controls, audit logs and SOC 2 Type II and HIPAA compliance. If your work happens in browser tabs, Comet is a natural fit and it costs nothing. GAIA does not live in a browser. It connects straight to your Gmail or Outlook, calendar, todos and 30+ other tools, so it keeps working when the browser is closed: its inbox desk goes through every new Gmail message each day and leaves drafts for you to send, workflows run on a schedule or when something happens in a connected app, and its memory is something you can view, edit and delete. You can also reach it from WhatsApp, Telegram and iMessage.",
+  "intro": "Comet puts the assistant where the web is. It is Perplexity's free AI browser for Mac, Windows, iOS and Android, with an assistant panel that sits beside the page you are on. It can summarize it, answer questions, pull in context from your open tabs, and act on websites while you keep browsing, running as many errands in parallel as you like. Perplexity's own page says you can delegate everything from managing inboxes to ordering groceries, and there is a Comet Enterprise edition with admin controls, audit logs and SOC 2 Type II and HIPAA compliance. If your work happens in browser tabs, Comet is a natural fit and it costs nothing. GAIA does not live in a browser. It connects straight to your Gmail or Outlook, calendar, todos and other tools, so it keeps working when the browser is closed: its inbox desk goes through every new Gmail message each day and leaves drafts for you to send, workflows run on a schedule or when something happens in a connected app, and its memory is something you can view, edit and delete. You can also reach it from WhatsApp, Telegram and iMessage.",
   "rows": [
     {
       "feature": "Core approach",
@@ -31,12 +31,12 @@
     {
       "feature": "Email",
       "gaia": "With Gmail connected, the inbox desk sorts each new email into reply, act, FYI or junk, adds todos, and leaves drafted replies in Gmail, even when no browser is open. It never sends mail",
-      "competitor": "Perplexity describes drafting an email reply from the content of a tab and delegating inbox management. A daily inbox desk is not described on the pages we reviewed"
+      "competitor": "Has a Gmail connector, drafts replies and can manage your inbox when asked. A fixed daily inbox desk is not listed on its site as of December 2026"
     },
     {
       "feature": "Calendar",
       "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests, and can propose which overlapping meetings to move for your approval",
-      "competitor": "Perplexity lists organizing calendars among the things Comet can help with. Specifics are not described on the pages we reviewed"
+      "competitor": "Can organize calendars, and its Gmail connector also answers calendar questions"
     },
     {
       "feature": "Browsing the web",
@@ -46,12 +46,12 @@
     {
       "feature": "Workflows and triggers",
       "gaia": "Runs on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives",
-      "competitor": "Scheduled or event-triggered workflows are not described on the pages we reviewed"
+      "competitor": "Scheduled and app-triggered work runs through Perplexity Computer Automations, a paid feature, rather than the browser itself"
     },
     {
       "feature": "Memory",
       "gaia": "Long-term memory of preferences, people and plans across chats. You can view, edit and delete each memory",
-      "competitor": "Pulls the visible text, headlines and metadata of the open page with each request. Editable long-term memory is not described on the pages we reviewed"
+      "competitor": "Uses your Perplexity account memory: search history, plus saved memories on paid plans, you can review, delete or turn off"
     },
     {
       "feature": "Teams and compliance",
@@ -81,7 +81,7 @@
     "Reads the page you are on, pulls context from other tabs, and acts on any website in parallel",
     "Enterprise controls, audit logs and SOC 2 Type II and HIPAA compliance that GAIA does not match"
   ],
-  "verdict": "Pick Comet if your work is mostly in browser tabs and you want a free assistant that reads pages, compares tabs and clicks through sites for you. Pick GAIA if you want the inbox, calendar and todos handled in the background through direct connections, with workflows, an editable memory and the option to self-host for noncommercial use. Plenty of people could run Comet for browsing and GAIA for the day's admin.",
+  "verdict": "Pick Comet if your work is mostly in browser tabs and you want a free assistant that reads pages, compares tabs and clicks through sites for you. Pick GAIA if you want the inbox, calendar and todos handled in the background through direct connections, with event-triggered workflows, chat apps and the option to self-host for noncommercial use. Plenty of people could run Comet for browsing and GAIA for the day's admin.",
   "faqs": [
     {
       "question": "Is Comet better than GAIA for managing my inbox?",

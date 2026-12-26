@@ -1,7 +1,7 @@
 """The OpenAI embedding client: order across batches, retries, and loud failures."""
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 import json
 from unittest.mock import AsyncMock, patch
 
@@ -11,6 +11,7 @@ import pytest
 from app.config.settings import settings
 from app.constants import memory as memory_constants
 from app.constants.llm import SIM_STUB_API_KEY
+from app.constants.llm_ledger import LlmJob, LlmStep
 from app.constants.memory import (
     HOSTED_EMBEDDING_MODEL,
     HOSTED_EMBEDDING_RETRIES,
@@ -18,6 +19,7 @@ from app.constants.memory import (
 )
 from app.embeddings import hosted
 from app.services.providers.provider_credentials_service import ProviderConfig
+from tests.model_wire import LedgerRecorder
 
 
 class _WordEncoding:
@@ -263,3 +265,61 @@ async def test_batches_fill_the_request_token_budget_exactly_then_start_fresh() 
         await hosted.embed_documents(["hello"] * 9)
 
     assert [len(batch) for batch in sent] == [4, 4, 1]
+
+
+@pytest.mark.parametrize(
+    ("embed", "job"),
+    [
+        (lambda: hosted.embed_documents(["the user lives in Pune"]), LlmJob.INDEXING),
+        (lambda: hosted.embed_query("where do I live"), LlmJob.SEARCH),
+    ],
+    ids=["documents", "query"],
+)
+async def test_an_embedding_writes_its_row_and_charges_nobody(
+    llm_ledger: LedgerRecorder,
+    embed: Callable[[], Awaitable[object]],
+    job: LlmJob,
+) -> None:
+    def respond(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "data": [{"index": 0, "embedding": [1.0]}],
+                "usage": {"prompt_tokens": 5_000, "total_tokens": 5_000},
+            },
+        )
+
+    with patch.object(hosted, "_client", return_value=_client(httpx.MockTransport(respond))):
+        await embed()
+
+    row = await llm_ledger.row()
+    assert (row.job, row.step, row.agent_name, row.model_requested) == (
+        job,
+        LlmStep.EMBEDDING,
+        "embedding",
+        MEMORY_VECTOR_MODEL,
+    )
+    # $0.02 per 1M tokens in, and an embedding has nothing out.
+    assert (row.input_tokens, row.output_tokens, row.cached_tokens, row.reasoning_tokens) == (
+        5_000,
+        0,
+        0,
+        0,
+    )
+    assert (row.cost_usd, row.cost_source, row.charge_to_budget) == (0.0001, "table", False)
+
+
+async def test_every_try_of_an_embedding_is_its_own_row_of_the_same_job(
+    llm_ledger: LedgerRecorder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+    answers = iter([httpx.Response(503), _reply([[1.0]])])
+    flaky = _client(httpx.MockTransport(lambda _request: next(answers)))
+
+    with (
+        patch.object(hosted, "_client", return_value=flaky),
+        patch.object(hosted, "HOSTED_EMBEDDING_RETRIES", 1),
+    ):
+        await hosted.embed_documents(["a"])
+
+    assert [row.job for row in await llm_ledger.rows()] == [LlmJob.INDEXING] * 2

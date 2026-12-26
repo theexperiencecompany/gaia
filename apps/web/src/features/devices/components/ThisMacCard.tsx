@@ -187,7 +187,7 @@ export function ThisMacCard({
           </div>
         ) : (
           <GaiaButton
-            variant="accent-soft"
+            variant="default-soft"
             size="sm"
             isPending={busy === "pair"}
             onPress={() => void pair()}

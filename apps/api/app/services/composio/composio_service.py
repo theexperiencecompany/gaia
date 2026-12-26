@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.config.oauth_config import get_composio_integrations_by_provider
 from app.config.settings import settings
 from app.constants.integrations import (
+    COMPOSIO_ACCOUNT_DELETE_MAX,
     COMPOSIO_ACCOUNT_LIST_LIMIT,
     COMPOSIO_AUTH_CONFIG_PAGE_SIZE,
     COMPOSIO_SERVICE_PROVIDER,
@@ -490,6 +491,23 @@ class ComposioService:
                 f"{LogTag.COMPOSIO} Connected account already gone on Composio",
                 connected_account_id=connected_account_id,
             )
+
+    async def delete_every_connected_account(self, user_id: str) -> int:
+        """Revoke every account the user holds on any toolkit; return how many. Raises when Composio keeps one."""
+        deleted = 0
+        # Each pass lists what is left, so accounts past the first page are reached too.
+        while accounts := (
+            await asyncio.to_thread(
+                lambda: self.composio.connected_accounts.list(
+                    user_ids=[user_id], limit=COMPOSIO_ACCOUNT_LIST_LIMIT
+                )
+            )
+        ).items:
+            if deleted >= COMPOSIO_ACCOUNT_DELETE_MAX:
+                raise RuntimeError(f"Composio still lists accounts after {deleted} were deleted")
+            await asyncio.gather(*(self.delete_connected_account(a.id) for a in accounts))
+            deleted += len(accounts)
+        return deleted
 
     async def delete_all_connected_accounts(self, user_id: str, provider: str) -> int:
         """Revoke every account, of any status, the user holds on the provider; returns how many."""

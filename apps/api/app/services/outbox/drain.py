@@ -20,8 +20,10 @@ from app.constants.outbox import (
     OUTBOX_MAX_ATTEMPTS,
     OUTBOX_RETRY_BASE,
     OUTBOX_RETRY_MAX,
+    OutboxEffect,
     OutboxOutcome,
 )
+from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.outbox import outbox_repository
 from app.models.outbox_models import OutboxDocument
 from app.services.outbox.effects import EFFECTS
@@ -43,7 +45,10 @@ async def _attempt(row: OutboxDocument) -> OutboxOutcome:
         return await _settle_failure(row, _NEVER_REPORTED, given_up=True)
     try:
         async with asyncio.timeout(OUTBOX_EFFECT_TIMEOUT.total_seconds()):
-            await EFFECTS[row.effect](row.payload)
+            if await _withheld(row):
+                log.info(f"{LogTag.MAIL} Email to a locked account not sent", outbox_id=row.id)
+            else:
+                await EFFECTS[row.effect](row.payload)
     except Exception as error:
         given_up = isinstance(error, EffectGivenUpError) or row.attempts >= OUTBOX_MAX_ATTEMPTS
         return await _settle_failure(row, f"{type(error).__name__}: {error}", given_up=given_up)
@@ -56,6 +61,17 @@ async def _attempt(row: OutboxDocument) -> OutboxOutcome:
         )
     OUTBOX_EFFECT_TOTAL.labels(row.effect.value, OutboxOutcome.DONE.value).inc()
     return OutboxOutcome.DONE
+
+
+async def _withheld(row: OutboxDocument) -> bool:
+    """Whether the row is an email to an account waiting to be erased, however long ago it was owed.
+
+    Read from Postgres on every attempt, never the cached user, so an email that goes out was let
+    through before the lock committed. A withheld one is settled: a restore does not send it late.
+    """
+    if row.effect is not OutboxEffect.EMAIL or row.user_id is None:
+        return False
+    return await account_deletion_repository.get(row.user_id) is not None
 
 
 def retry_delay(attempt: int) -> timedelta:

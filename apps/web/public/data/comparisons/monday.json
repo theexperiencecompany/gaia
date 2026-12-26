@@ -3,9 +3,9 @@
   "name": "Monday.com",
   "domain": "monday.com",
   "tagline": "The work OS for project management and team collaboration",
-  "description": "Monday.com is a visual work management platform that helps teams plan projects, track progress, and collaborate across boards, timelines, and dashboards. GAIA is a proactive AI assistant that manages your email, meetings, and tasks autonomously across your integrations — automating the busywork that Monday.com requires you to enter and update manually.",
+  "description": "Monday.com is a visual work management platform that helps teams plan projects, track progress, and collaborate across boards, timelines, and dashboards. GAIA is a proactive AI assistant that manages your email, meetings, and tasks proactively across your integrations, working from your own inbox and calendar rather than a team board.",
   "metaTitle": "Monday.com vs GAIA: Proactive AI That Acts",
-  "metaDescription": "Monday.com vs GAIA: Monday.com tracks work you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "Monday.com vs GAIA: Monday.com runs team projects with AI agents; GAIA is a personal assistant that triages email, tasks and workflows.",
   "keywords": [
     "GAIA vs Monday.com",
     "AI assistant vs project management",
@@ -19,57 +19,57 @@
     "Monday.com vs AI assistant for teams",
     "Monday.com vs GAIA"
   ],
-  "intro": "Monday.com has cemented itself as one of the most recognisable names in project management. Its visual boards, timeline views, workload charts, and flexible column types make it genuinely good at what it was designed for: giving teams a shared space to plan, track, and report on work. By 2026, Monday.com has also invested heavily in AI — its 'monday sidekick' assistant and AI-powered automations can summarise tasks, categorise incoming requests, suggest automations, and build workflows through natural conversation within the platform.\n\nBut Monday.com is still fundamentally a destination — a place your team goes to update statuses, log time, and check project progress. Someone on the team has to keep it current. Items don't appear on your boards because an email arrived; they appear because a human created them. Automations can be triggered within Monday.com's own ecosystem, but Monday.com does not read your Gmail inbox, does not prepare you for the meeting starting in 20 minutes, and does not proactively surface the task that just became urgent because of a Slack message you received.\n\nGAIA operates in the opposite direction. Instead of being a destination, it is an ambient layer across your entire digital environment. It monitors your Gmail inbox continuously, triages threads by priority, and can create tasks or calendar events from email content automatically. It reads your Google Calendar and prepares briefings before meetings without being asked. It connects to your tools via MCP — including project management tools, note-taking apps, developer tools, and communication platforms — and orchestrates actions across all of them through natural language or proactive automation.\n\nOn pricing, Monday.com's per-seat model scales steeply with team size. The Basic plan charges per seat billed annually with a minimum of 3 seats, and the Pro plan — which unlocks automations and integrations — charges per seat. For a team of 10 on the Pro plan, that is ten paid seats just for the work management layer. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and self-hosting is free for non-commercial use (plus your own model API costs).\n\nMonday.com is a strong choice when your team needs structured project coordination with visual dashboards and stakeholder reporting. GAIA is a strong choice when you need an AI that removes the manual overhead of keeping every tool current — reading your email, building your tasks, managing your calendar, and triggering automations that span your entire stack, not just a single work management board.",
+  "intro": "Monday.com has cemented itself as one of the most recognisable names in project management. Its visual boards, timeline views, workload charts, and flexible column types make it genuinely good at what it was designed for: giving teams a shared space to plan, track, and report on work. By 2026, Monday.com has also invested heavily in AI, its 'monday sidekick' assistant and monday agents can act across boards and connected apps such as Gmail, Google Calendar and Slack.\n\nBut Monday.com is still fundamentally a destination, a place your team goes to update statuses, log time, and check project progress. Agents and automations help keep it current, and connected email can become items. Its AI is built around the work your team tracks there, more than your own inbox and day.\n\nGAIA operates in the opposite direction. Instead of being a destination, it is an ambient layer across your entire digital environment. It monitors your Gmail inbox continuously, triages threads by priority, and can create tasks or calendar events from email content automatically. It reads your Google Calendar and prepares briefings before meetings without being asked. It connects to your tools via MCP, including project management tools, note-taking apps, developer tools, and communication platforms, and orchestrates actions across all of them through natural language or proactive automation.\n\nOn pricing, Monday.com's per-seat model scales steeply with team size. Monday.com's Free plan covers up to 2 seats, AI features start on Basic, and automations and integrations start on Standard. For a team of 10 on the Pro plan, that is ten paid seats just for the work management layer. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and self-hosting is free for non-commercial use (plus your own model API costs).\n\nMonday.com is a strong choice when your team needs structured project coordination with visual dashboards and stakeholder reporting. GAIA is a strong choice when you need an AI that removes the manual overhead of keeping every tool current, reading your email, building your tasks, managing your calendar, and triggering automations that span your entire stack, not just a single work management board.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI assistant that monitors email, calendar, and the rest of your tools continuously, acting on your behalf to create tasks, draft replies, and trigger workflows",
-      "competitor": "Visual work OS with boards, timelines, and dashboards for structured team project management: teams update status and progress manually or via automations within the platform"
+      "competitor": "Visual work platform with boards, timelines, and dashboards for team projects, with AI agents and automations that update work for you"
     },
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: reads inbox proactively, triages threads, drafts replies, and converts emails into tasks or calendar events automatically",
-      "competitor": "Email notifications can be sent from Monday.com; incoming email parsing via automations is available but limited: Monday.com does not read or manage your inbox"
+      "competitor": "Gmail integration turns incoming emails into items, and monday sidekick connects to Gmail; no inbox triage product is listed"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Full Google Calendar integration: reads, creates, and updates events, and prepares proactive meeting briefings before calls start",
-      "competitor": "Calendar view available for board items; Google Calendar sync shows deadlines but does not manage calendar events or prepare meeting context"
+      "competitor": "Calendar view on boards, and monday sidekick connects to Google Calendar and can act on it, mainly in the context of your work"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Ambient AI agent that proactively monitors your environment, summarises email threads, prepares meeting briefs, and orchestrates cross-tool actions without prompting",
-      "competitor": "Monday sidekick AI assistant summarises tasks, suggests automations, categorises service tickets, and builds workflows through conversation within Monday.com"
+      "competitor": "monday sidekick acts across boards, Slack, Gmail and Google Calendar, and monday agents work autonomously"
     },
     {
       "feature": "Automation",
       "gaia": "Natural language multi-step workflows with triggers and actions spanning any connected tool: described in plain English and executed across email, calendar, and the rest of your tools",
-      "competitor": "Powerful board-level automations (status changes, notifications, item creation) with 250–25,000 automation actions per month depending on plan; cross-tool automation via Zapier or Make"
+      "competitor": "Automations and integrations from the Standard plan (250 to 250,000 actions a month by plan), plus AI agents and workflows"
     },
     {
       "feature": "Task creation",
       "gaia": "Tasks created automatically from email content, calendar events, and conversations: no manual entry required",
-      "competitor": "Items created manually or via automations within Monday.com; importing from external sources requires integrations or manual CSV upload"
+      "competitor": "Items created manually, by automations, from connected email, or by monday sidekick, agents and MCP tools"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: complete data ownership, free for non-commercial use",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, free for non-commercial use",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option available"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors email, calendar, and connected tools to surface insights and take action before you ask",
-      "competitor": "Reactive notifications for board updates, mentions, and due dates; monday sidekick responds to queries but does not monitor external context proactively"
+      "competitor": "Board notifications, plus AI agents that watch project risks in real time; centred on work inside monday.com"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations including Gmail, Google Calendar, Slack, GitHub, Linear, Jira, Todoist, and more: all orchestrated by the AI agent",
-      "competitor": "200+ native integrations with Slack, Google Workspace, Jira, GitHub, Salesforce, and more; 250–25,000 integration actions per month depending on plan"
+      "competitor": "850+ integrations and apps, plus an MCP server on all plans; monthly action limits depend on plan"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; per-seat pricing."
+      "competitor": "Free monday.com plan for up to 2 seats; paid per-seat plans, with AI credits from Basic"
     }
   ],
   "gaiaAdvantages": [
@@ -77,12 +77,12 @@
     "Proactively prepares meeting briefings from Google Calendar without being asked, keeping you informed before calls start",
     "MCP integrations let GAIA orchestrate actions across Gmail, Slack, GitHub, Linear, and Todoist in a single automated workflow",
     "GAIA Pro at ${{PRO_MONTHLY_PRICE}}/month per person includes proactive AI across email, calendar, and tasks",
-    "Source-available and self-hostable: full data ownership with zero per-seat cost for teams running their own infrastructure"
+    "Source-available and self-hostable: runs on your own server, free for personal, noncommercial use"
   ],
   "competitorAdvantages": [
     "Purpose-built visual project management with boards, Gantt timelines, workload views, and dashboards that give teams a shared, structured view of complex projects",
     "Robust reporting and stakeholder dashboards that aggregate data across boards: ideal for teams that need to report project health to executives or clients",
-    "200+ native integrations and a mature automation engine within the platform make it a complete operational hub for teams whose workflow lives inside Monday.com"
+    "850+ integrations and apps and a mature automation engine make it a complete operational hub for teams whose workflow lives inside Monday.com"
   ],
   "verdict": "Choose Monday.com if your team needs a structured visual work management platform with robust project tracking, Gantt timelines, and stakeholder dashboards — it is one of the best tools available for coordinating complex team projects across departments. Choose GAIA if you need an AI that removes the manual overhead of keeping every tool updated: reading your email, managing your calendar, triggering cross-tool workflows, and acting proactively without waiting to be asked. For many teams, the two can complement each other — GAIA capturing and routing information from email and calendar into Monday.com boards automatically, eliminating the data entry burden that slows project management tools down.",
   "faqs": [
@@ -92,7 +92,7 @@
     },
     {
       "question": "How does GAIA pricing compare to Monday.com for a small team?",
-      "answer": "Monday.com requires a minimum of 3 seats and charges per seat. The Pro plan — which includes meaningful automations and integrations — charges per seat billed annually. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, and self-hosting is free for non-commercial use (plus your own model API costs). Each team member needs their own GAIA plan."
+      "answer": "Monday.com's Free plan covers up to 2 seats, and paid plans charge per seat. Automations and integrations start on the Standard plan. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, and self-hosting is free for non-commercial use (plus your own model API costs). Each team member needs their own GAIA plan."
     },
     {
       "question": "Is GAIA a replacement for Monday.com?",

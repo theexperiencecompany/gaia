@@ -24,7 +24,7 @@ export interface GlossaryTerm {
   howGaiaUsesIt: string;
   relatedTerms: string[];
   faqs: Array<{ question: string; answer: string }>;
-  /** Slugs of comparison pages that are genuinely related to this term (e.g. tools that implement the concept). */
+  /** Slugs of comparison pages related to this term; a term that is itself a compared product lists its own slug first. */
   relatedComparisons?: string[];
   /** Slugs of /automate combos that demonstrate the term (only on terms about connecting or automating tools). */
   relatedAutomations?: string[];
@@ -33,6 +33,13 @@ export interface GlossaryTerm {
 }
 
 const FEATURE = "glossary";
+
+/** Whether the term is a product GAIA is compared with, so its page never says GAIA uses it. */
+export function isComparedProduct(
+  term: Pick<GlossaryTerm, "slug" | "relatedComparisons">,
+): boolean {
+  return term.relatedComparisons?.includes(term.slug) ?? false;
+}
 
 export async function getGlossaryTerm(
   slug: string,

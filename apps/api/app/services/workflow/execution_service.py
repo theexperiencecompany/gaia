@@ -117,7 +117,7 @@ class WorkflowTurnFailed(WorkflowRunFailed):
     """The workflow's turn, or the work it handed off, ended without carrying the run out.
 
     Failed, stopped, or lost: recording it as a successful run would say the workflow ran
-    when it did not, so the fire is closed out, and the user told, as a failure.
+    when it did not. The user is told, except of their own Stop, which GAIA already confirmed.
     """
 
     def __init__(
@@ -148,8 +148,16 @@ def execution_id_for_try(job_id: str, enqueued_at: datetime, job_try: int) -> st
     return f"{_EXECUTION_ID_PREFIX}{digest[:_EXECUTION_ID_HEX]}"
 
 
+def stopped_by_user(ended: BaseException) -> bool:
+    """Whether the user's own Stop ended the run, in the agent run that took over a replay too."""
+    cause = ended.cause if isinstance(ended, PlaybookFallbackFailed) else ended
+    return isinstance(cause, WorkflowTurnFailed) and cause.stopped
+
+
 def end_reason_of(error: BaseException) -> RunEndReason:
-    """Classify why a failed run ended; a failure no rule names is the agent's."""
+    """Classify why an unfinished run ended; a failure no rule names is the agent's."""
+    if stopped_by_user(error):
+        return RunEndReason.STOPPED_BY_USER
     if isinstance(error, WorkflowFireTimedOut):
         return RunEndReason.TIMED_OUT
     if isinstance(error, WorkflowFireInterrupted):

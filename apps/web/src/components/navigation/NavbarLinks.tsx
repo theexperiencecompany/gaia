@@ -27,7 +27,6 @@ export function NavbarNavLinks({ pathname }: Readonly<{ pathname: string }>) {
         key={link.href}
         size="sm"
         variant="ghost"
-        shape={link.external ? "default" : "sharp"}
         inset="tight"
         tone={pathname === link.href ? "accent" : "body"}
         hoverTone={pathname === link.href ? "none" : "ink"}

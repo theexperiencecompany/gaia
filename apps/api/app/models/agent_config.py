@@ -16,11 +16,13 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from typing_extensions import TypedDict
 
 from app.constants.llm import LaneConfig, OpenRouterModelKwargs, OpenRouterReasoning
+from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
 from app.models.legacy_delivery import LEGACY_RUN_NOTIFY_KEY, delivery_from_legacy_flag
 from app.models.presence_models import PresenceSnapshot
+from app.models.typed_answer import TypedAnswer
 from app.utils.timezone import Timezone, TimezoneSource, ValidTimezone
 from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.context import AnalyticsContext, current_analytics_context
@@ -141,6 +143,10 @@ class AgentConfigurable(TypedDict, total=False):
     #: ``build_agent_config`` call and inherited by every child agent, so the
     #: accounting middleware's token ceiling binds across the tree.
     root_request_id: str | None
+    #: The log entry that asked for the run, which its calls are booked under in the ledger
+    #: (services/conversation/request_booking.py). Never what the token ceiling or the loop guard
+    #: counts by: the reply that delivers work must not be refused for what the work spent.
+    booked_request_id: str | None
     #: The run tree's AnalyticsContext dump, acting as the agent: stamped at the
     #: root from what started the turn and inherited whole, so a queued or
     #: resumed run is still attributed to it. Read via run_analytics_context.
@@ -161,6 +167,8 @@ class AgentConfigurable(TypedDict, total=False):
     reasoning: OpenRouterReasoning
 
     # --- run scope ----------------------------------------------------------
+    #: The LlmJob the run's model calls are booked under, named once at the run tree's root.
+    job: LlmJob | None
     selected_tool: str | None
     tool_category: str | None
     #: True for a run that may only read (a brief scout, a read-only replay): dispatch and the
@@ -169,6 +177,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: True for a run (and every agent under it) that may only read from the user's apps: the HIL
     #: gate refuses every app tool not classified read-only; GAIA's own tools still run.
     apps_read_only: bool
+    #: What the user typed when a question of this run's was answered: theirs for this run, over
+    #: its pauses and approvals, and for no later one.
+    answered: TypedAnswer
     subagent_id: str | None
     #: Shared VFS session, held constant across the executor and the
     #: subagents it spawns so all resolve paths against one workspace.
@@ -181,7 +192,13 @@ class AgentConfigurable(TypedDict, total=False):
     #: The execute call a proxied tool runs under: a tool that takes its own call id runs as it.
     execute_call_id: str | None
     active_todo_id: str | None
+    #: Integrations the executor run this starts opens holding, set by whoever starts it. Read
+    #: once, by prepare_executor_execution: no child run inherits it.
+    integration_ids: list[str]
     execution_mode: ExecutionMode
+    #: True for a comms turn that reports a todo or workflow run, which no one asked for in
+    #: a chat. It has no exchange to continue, so it offers no follow-up suggestions.
+    reports_automation: bool
     #: Set by the subagent runner on a run it drives in segments: the step limit
     #: ends a segment, not the run, so the model is never told it is out of steps.
     segmented: bool
@@ -272,11 +289,13 @@ class AgentConfigurableView(BaseModel):
     user_preferences: dict[str, object] | None = None
     writing_style: dict[str, object] | None = None
     root_request_id: str | None = None
+    booked_request_id: str | None = None
     analytics_context: AnalyticsContext | None = None
     presence: PresenceSnapshot | None = None
     lane: LaneConfig | None = None
     #: LangChain's binding key — logged, never used to pick a model (read ``lane``).
     model: str | None = None
+    job: LlmJob | None = None
     selected_tool: str | None = None
     tool_category: str | None = None
     subagent_id: str | None = None
@@ -291,6 +310,8 @@ class AgentConfigurableView(BaseModel):
     plan_type: str | None = None
     workflow_id: str | None = None
     apps_read_only: bool = False
+    answered: TypedAnswer | None = None
+    reports_automation: bool = False
     workflow_title: str = ""
     workflow_delivery: WorkflowDelivery = WorkflowDelivery.NOW
     workflow_message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE

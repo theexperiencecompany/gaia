@@ -10,13 +10,13 @@ one it deleted.
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass, field
 import re
 import time
 from typing import Any
 
-_POLL_SECONDS = 0.2
+from tests._harness.waits import until
+
 #: The transcript event types that put something in a chat.
 _SEND = "send"
 _EDIT = "edit"
@@ -102,13 +102,10 @@ def destination_of(event: dict[str, Any]) -> str | None:
 
 async def wait_for(transcript: Transcript, pattern: str, *, timeout: float) -> Delivery:
     """Return the first delivery to transcript matching pattern, polling until timeout."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        found = transcript.matching(pattern)
-        if found:
-            return found[0]
-        await asyncio.sleep(_POLL_SECONDS)
-    raise AssertionError(
-        f"nothing matching {pattern!r} reached {transcript.destination_id} in {timeout}s: "
-        f"{[d.said[:120] for d in transcript.deliveries]}"
+    found = await until(
+        lambda: transcript.matching(pattern),
+        f"a delivery matching {pattern!r} to {transcript.destination_id}",
+        within=timeout,
+        seen=lambda: [d.said[:120] for d in transcript.deliveries],
     )
+    return found[0]

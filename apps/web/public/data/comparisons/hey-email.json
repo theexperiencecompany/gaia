@@ -3,9 +3,9 @@
   "name": "HEY Email",
   "domain": "hey.com",
   "tagline": "A delightfully opinionated take on email",
-  "description": "HEY is a paid email service from 37signals (the makers of Basecamp) at hey.com. It screens first-time senders and sorts approved mail into the Imbox, The Feed and Paper Trail, using a @hey.com address or your own domain. GAIA is different: an AI assistant that works on top of your existing Gmail or Outlook inbox instead of replacing it.",
+  "description": "HEY is a paid email service from 37signals (the makers of Basecamp) at hey.com. It screens first-time senders and sorts approved mail into the Imbox, The Feed and Paper Trail, using a @hey.com address or your own domain, and it connects to AI assistants such as ChatGPT and Claude. GAIA is different: an AI assistant that works on top of your existing Gmail or Outlook inbox instead of replacing it.",
   "metaTitle": "HEY Email Review: Pricing, Features and an AI Alternative",
-  "metaDescription": "HEY Email sorts mail into Imbox, Feed and Paper Trail, but needs a new address. GAIA triages your Gmail instead. See the feature comparison and how to switch.",
+  "metaDescription": "HEY Email sorts mail into Imbox, Feed and Paper Trail, but means a new mailbox. GAIA triages your Gmail instead. See the feature comparison and how to switch.",
   "keywords": [
     "GAIA vs HEY",
     "AI email management",
@@ -20,7 +20,7 @@
     "hey email",
     "what is hey email"
   ],
-  "intro": "HEY is an email service made by 37signals, the company behind Basecamp. It lives at hey.com, gives you a @hey.com address (or your own domain on HEY for Domains), and runs in its own apps for web, Mac, Windows, Linux, iPhone, iPad and Android. It is a paid service with a free trial and no free tier.\n\nHEY's model starts with the Screener. The first time someone emails you, the message waits until you screen the sender in or out. Approved senders go to one of three places: the Imbox for mail from people and services you care about, The Feed for newsletters you read like a feed, and Paper Trail for receipts and notifications. Reply Later and Set Aside hold messages you need to come back to. HEY also blocks most tracking pixels. All of this runs on decisions you make once per sender, not on AI.\n\nWhere GAIA fits: GAIA is not a new mailbox. It is an AI assistant that connects to the Gmail or Outlook account you already have and does the work around email: it triages incoming mail by urgency, drafts replies for you to approve, turns requests into tasks, labels and archives, and links email to your calendar and other tools. You keep your address, your email client and your filters.\n\nChoose HEY if you want a calmer mailbox and are happy to move your email to a new address and new apps. Choose GAIA if you want to stay on Gmail or Outlook and hand off the triage, replies and follow-ups. If you searched for an email API, MCP server or CLI: GAIA works through the official Gmail and Outlook APIs, can call any MCP server you add, and ships a CLI (gaia) for self-hosting.",
+  "intro": "HEY is an email service made by 37signals, the company behind Basecamp. It lives at hey.com, gives you a @hey.com address (or your own domain on HEY for Domains), and runs in its own apps for web, Mac, Windows, Linux, iPhone, iPad and Android. It is a paid service with a free trial and no free tier.\n\nHEY's model starts with the Screener. The first time someone emails you, the message waits until you screen the sender in or out. Approved senders go to one of three places: the Imbox for mail from people and services you care about, The Feed for newsletters you read like a feed, and Paper Trail for receipts and notifications. Reply Later and Set Aside hold messages you need to come back to. HEY also blocks most tracking pixels. All of this runs on decisions you make once per sender, not on built-in AI. If you want AI, HEY connects to ChatGPT, Claude, Grok and Muse, and has a CLI and MCP tools for agents.\n\nWhere GAIA fits: GAIA is not a new mailbox. It is an AI assistant that connects to the Gmail or Outlook account you already have and does the work around email: it triages incoming mail by urgency, drafts replies for you to approve, turns requests into tasks, labels and archives, and links email to your calendar and other tools. You keep your address, your email client and your filters.\n\nChoose HEY if you want a calmer mailbox and are happy to move your email to a new address and new apps. Choose GAIA if you want to stay on Gmail or Outlook and hand off the triage, replies and follow-ups. If you searched for an email API, MCP server or CLI: HEY has its own CLI and MCP tools. GAIA works through the official Gmail and Outlook APIs, can call any MCP server you add, and ships a CLI (gaia) for self-hosting.",
   "rows": [
     {
       "feature": "Core approach",
@@ -30,17 +30,17 @@
     {
       "feature": "Email management",
       "gaia": "Gmail and Outlook automation: reads and triages by urgency, drafts context-aware replies, applies labels, creates tasks from emails, and drives inbox-zero workflows proactively",
-      "competitor": "The Screener holds first-time senders until you approve them; you decide whether each approved sender lands in the Imbox, The Feed or Paper Trail. Sorting follows your decisions, not AI triage"
+      "competitor": "The Screener holds first-time senders until you approve them; approved senders go to the Imbox, The Feed or Paper Trail. A connected AI assistant can also screen and sort when you ask"
     },
     {
       "feature": "AI features",
       "gaia": "Ambient AI that acts without prompting: watches your inbox, detects urgency, summarizes threads, writes drafts, routes messages to tasks, and executes cross-tool workflows",
-      "competitor": "Built around decisions you make yourself (screening, Reply Later, Set Aside) rather than AI that triages or acts on your mail"
+      "competitor": "Brings your own AI: connects to ChatGPT, Claude, Grok and Muse, with a CLI and MCP tools for agents to read, draft and tidy mail. No built-in AI triage listed"
     },
     {
       "feature": "Task creation from email",
       "gaia": "Automatically extracts action items from emails and converts them into structured tasks with priorities, deadlines, and project assignments: no manual intervention required",
-      "competitor": "Reply Later and Set Aside hold emails you need to come back to; moving a request into a task tool is up to you"
+      "competitor": "Reply Later and Set Aside hold emails to come back to; HEY Calendar has to-dos, which you or a connected AI assistant can add"
     },
     {
       "feature": "Gmail support",
@@ -50,7 +50,7 @@
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step automations described in natural language with email-triggered actions spanning inbox, calendar, Slack, Notion, GitHub, Linear, and other tools",
-      "competitor": "A self-contained email app, not a workflow automation tool; connecting email to other apps is outside its design"
+      "competitor": "No built-in automation builder listed; agents using the HEY CLI, MCP tools or AI connectors can run email tasks, including routines you set up in the agent"
     },
     {
       "feature": "Calendar integration",
@@ -60,12 +60,12 @@
     {
       "feature": "Memory and context",
       "gaia": "Graph-based persistent memory that links emails to the tasks they created, the people involved, the meetings where they were discussed, and the projects they belong to",
-      "competitor": "Per-sender history in the mailbox; no AI memory linking emails to tasks, projects or other tools"
+      "competitor": "Contact notes and private notes on threads; no AI memory linking emails to tasks or projects is listed on its site as of December 2026"
     },
     {
       "feature": "Integrations",
       "gaia": "Integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Todoist, Asana, ClickUp, and Jira, plus any MCP server you add",
-      "competitor": "Self-contained by design: HEY is meant to be used in its own apps rather than as a hub wired into other tools"
+      "competitor": "Connects to ChatGPT, Claude, Grok and Muse, offers a CLI and MCP tools, and HEY Calendar imports from Google, Outlook and Apple"
     },
     {
       "feature": "Platforms",
@@ -86,16 +86,16 @@
   "gaiaAdvantages": [
     "Works with your existing Gmail account: no email migration, no new address, no disruption to your current workflow or contacts",
     "Proactively manages email without user input: triages urgency, drafts replies, creates tasks, and labels messages before you open your inbox",
-    "Connects email to your entire tool stack via deep integrations, enabling cross-tool automations that HEY's closed ecosystem cannot support",
+    "Connects email to your tool stack through built-in integrations, running cross-tool automations without you bringing your own agent",
     "Graph-based memory links emails, tasks, meetings, and people so every AI action is informed by the full context of your work",
-    "Source-available and self-hostable: full data sovereignty, free for non-commercial use (plus your own model API costs), with a hosted Pro plan at a comparable price to HEY's annual plan"
+    "Source-available and self-hostable: runs on your own server with the AI model you choose, free for non-commercial use (plus your own model API costs), with a hosted Pro plan"
   ],
   "competitorAdvantages": [
     "Opinionated Imbox, Feed, and Paper Trail model gives email a clear structure that many users find genuinely reduces cognitive load without any configuration",
     "The Screener workflow eliminates cold email and spam from new senders before they ever reach your inbox: a simple, effective gatekeeping mechanism",
     "Cross-platform native apps for Mac, Windows, Linux, iOS, and Android with a polished, distraction-free design purpose-built around HEY's philosophy"
   ],
-  "verdict": "HEY Email is a thoughtfully opinionated product that solves email overload by imposing structure: the Screener, the Imbox, The Feed and Paper Trail give every message a designated place. For people willing to move to a new address and HEY's own apps, and who would rather make sorting decisions themselves than delegate them to AI, it delivers genuine clarity. GAIA is built for people who do not want to change their email address or client but do want AI to carry the load: triaging Gmail or Outlook, drafting replies, extracting tasks, and automating workflows across their tools. HEY reorganizes the way you see email; GAIA handles email so you spend less time on it.",
+  "verdict": "HEY Email is a thoughtfully opinionated product that solves email overload by imposing structure: the Screener, the Imbox, The Feed and Paper Trail give every message a designated place. For people willing to move to a new address and HEY's own apps, and who want to set the rules themselves, it delivers genuine clarity, and you can connect your own AI assistant or agent to it. GAIA is built for people who do not want to change their email address or client but do want AI built in to carry the load without being asked: triaging Gmail or Outlook, drafting replies, extracting tasks, and automating workflows across their tools. HEY reorganizes the way you see email; GAIA handles email so you spend less time on it.",
   "faqs": [
     {
       "question": "Can I use GAIA with my existing Gmail account instead of switching to HEY?",
@@ -103,15 +103,15 @@
     },
     {
       "question": "Does HEY have AI features comparable to GAIA?",
-      "answer": "Not in the same sense. HEY's value is a better structure for processing email yourself: you screen senders, choose where their mail goes, and park messages in Reply Later or Set Aside. GAIA's AI works in the background instead: it detects urgency, drafts context-aware replies, extracts tasks from threads, applies labels, and runs multi-step automations without you starting each one."
+      "answer": "Partly. HEY lists no built-in AI triage, but you can connect ChatGPT, Claude, Grok or Muse, or point an agent at its CLI, to read, sort and draft when you ask. GAIA's AI is built in and works in the background: it detects urgency, drafts replies, extracts tasks, applies labels and runs automations."
     },
     {
       "question": "Can GAIA integrate with other tools in a way HEY cannot?",
-      "answer": "Yes. HEY is designed as a self-contained email and calendar app, not as a hub for other tools. GAIA connects email to Slack, Notion, GitHub, Linear, Todoist, Asana, ClickUp, Jira and more, plus any MCP server you add, so one email can start a workflow that spans your whole stack."
+      "answer": "In some ways. HEY connects to AI assistants and offers a CLI and MCP tools, so other tools can reach it through your agent. GAIA connects email directly to Slack, Notion, GitHub, Linear, Todoist, Asana, ClickUp, Jira and more, plus any MCP server you add, so one email can start a workflow across your stack."
     },
     {
       "question": "What is the best hey email alternative for Gmail users who want AI?",
-      "answer": "GAIA is the most direct hey email alternative if you want to keep Gmail. It triages by urgency, drafts context-aware replies, creates tasks from threads, and runs cross-tool workflows across your integrations. HEY requires a new address and manual sorting; GAIA works on your existing inbox, with a hosted plan and a self-hosted option."
+      "answer": "GAIA is the most direct hey email alternative if you want to keep Gmail. It triages by urgency, drafts context-aware replies, creates tasks from threads, and runs cross-tool workflows across your integrations. HEY means moving to a HEY mailbox; GAIA works on your existing inbox, with a hosted plan and a self-hosted option."
     },
     {
       "question": "What is HEY email?",
@@ -123,7 +123,7 @@
     },
     {
       "question": "Is there an email API, MCP server or CLI I can automate with?",
-      "answer": "For HEY's own developer options, check HEY's documentation; this page makes no claims about them. GAIA works with Gmail and Outlook through their official APIs once you connect the account, so you can automate email in plain English or with workflows that run on every new Gmail message. It can also call any MCP server you add, and its CLI (gaia) installs and runs a self-hosted instance."
+      "answer": "Yes for HEY: it has a CLI, MCP tools (hey mcp) and connectors for ChatGPT, Claude, Grok and Muse. GAIA works with Gmail and Outlook through their official APIs, so you can automate email in plain English or with workflows that run on every new Gmail message. It can also call any MCP server you add, and its CLI (gaia) runs a self-hosted instance."
     }
   ],
   "relatedPersonas": [

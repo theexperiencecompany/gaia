@@ -39,6 +39,7 @@ from app.models.short_link_models import (
     ShortLinkTargetType,
     ShortLinkUpdate,
 )
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import analytics_day_start, capture
 from app.services.links.access import (
     SHARING_OFF,
@@ -457,6 +458,8 @@ async def _decide(link: ShortLink | None, viewer: LinkViewer) -> _GrantedView | 
     decision = evaluate(link, viewer, _now())
     if isinstance(decision, Denied):
         return decision.denial
+    if await is_being_deleted(link.user_id):
+        return LinkDenial.TARGET_DELETED
     target = link.live_target
     if target is None:
         return LinkDenial.TARGET_DELETED

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable
+import contextlib
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -27,7 +28,6 @@ from pathlib import Path
 import secrets
 import shutil
 import socket
-import time
 from typing import cast
 from urllib.parse import urlsplit
 import uuid
@@ -62,6 +62,8 @@ from app.services.dev_service import mint_dev_user, seed_dev_data
 from app.services.hil.preferences import update_hil_preferences
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
+from tests._harness.waits import until
+from tests._harness.worker_redis import worker_redis
 from tests.helpers import (
     pick_free_port,
     present,
@@ -96,7 +98,6 @@ _BOT_KEY = "browser-stack-bot-key-" + "x" * 16
 _BOT_SESSION_SECRET = "browser-stack-session-" + "y" * 42  # pragma: allowlist secret
 _FAKE_MODEL = "browser-stack-model"
 _FAKE_KEY = "browser-stack-model-key"  # pragma: allowlist secret
-_POLL_SECONDS = 0.2
 #: How long one quiet check waits on the bot: a run that takes the lock meanwhile is named at the next check.
 _DRAIN_SLICE_SECONDS = 2.0
 #: Where the web live view dials a live link's code: liveSocketUrl in apps/web's browserApi.ts.
@@ -169,7 +170,7 @@ class BrowserStack:
         # A real model sees a site under a public name; driven runs never depend on outside DNS.
         self.site = FixtureSite(host=PUBLIC_FIXTURE_HOST if real_models else LOCAL_FIXTURE_HOST)
         self.models = FakeModels()
-        self.redis_url = worker_redis_url(settings.REDIS_URL or "redis://localhost:6379/0")
+        self.redis_url = worker_redis_url()
         # Each xdist worker's own, like its Redis: another stack's live work has no lock
         # in this one's Redis.
         self.database_url = worker_database_url("browser")
@@ -200,6 +201,7 @@ class BrowserStack:
         self._patches: pytest.MonkeyPatch = pytest.MonkeyPatch()
         self._owns_the_stores = False
         self._claim: asyncio.Task[None] | None = None
+        self._stopping = asyncio.Event()
 
     @property
     def api_url(self) -> str:
@@ -271,7 +273,7 @@ class BrowserStack:
         for abandoned in _RUNNING:
             abandoned._end_abandoned()
         _RUNNING.clear()
-        self.redis = Redis.from_url(self.redis_url, decode_responses=True)
+        self.redis = worker_redis(self.redis_url)
         holder = f"{socket.gethostname()}:{os.getpid()}"
         if not await self.redis.set(CLAIM_KEY, holder, nx=True, ex=_CLAIM_SECONDS):
             held = await self.redis.get(CLAIM_KEY)
@@ -291,9 +293,10 @@ class BrowserStack:
         redis = self.redis
         if redis is None:
             raise RuntimeError("the claim is kept only after it is made")
-        while True:
-            await asyncio.sleep(_CLAIM_SECONDS / 3)
+        while not self._stopping.is_set():
             await redis.set(CLAIM_KEY, holder, ex=_CLAIM_SECONDS)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stopping.wait(), _CLAIM_SECONDS / 3)
 
     def _end_abandoned(self) -> None:
         """Kill what a stack whose teardown never finished left serving: its API still takes this Redis's jobs."""
@@ -327,7 +330,7 @@ class BrowserStack:
         await self.models.stop()
         await self.site.stop()
         if self._claim is not None:
-            self._claim.cancel()
+            self._stopping.set()
             await asyncio.gather(self._claim, return_exceptions=True)
         self._patches.undo()
         if self.engine is not None:
@@ -473,16 +476,19 @@ class BrowserStack:
         With naming, only an approval whose call carries that value: one the run asked before it
         read a value the user changed is not the one the user answers.
         """
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
+
+        async def asked() -> str | None:
             for row in await approval_ledger_repository.list_pending_for_user(user.user_id):
                 if row.tool_name == tool_name and (
                     naming is None or naming in json.dumps(row.args, default=str)
                 ):
                     return row.approval_id
-            await asyncio.sleep(_POLL_SECONDS)
-        asked = f"{tool_name} approval" + (f" naming {naming!r}" if naming else "")
-        raise AssertionError(f"no {asked} was asked within {timeout}s\n{self.logs()}")
+            return None
+
+        approval = f"the {tool_name} approval" + (f" naming {naming!r}" if naming else "")
+        approval_id = await until(asked, approval, within=timeout, every=0.2, seen=self.logs)
+        assert approval_id is not None
+        return approval_id
 
     async def approvals_asked(self, user: BotUser) -> list[ApprovalLedgerDocument]:
         """Every approval the user was asked, oldest first, whatever they answered."""
@@ -496,10 +502,11 @@ class BrowserStack:
         Holds twice in a row, a poll apart, so a run that a delivery just woke is seen. Work
         comms dispatched counts as running until it finishes, even before its run takes the lock.
         """
-        deadline = time.monotonic() + timeout
-        quiet = 0
+        in_a_row = 0
         holding = "nothing checked yet"
-        while time.monotonic() < deadline:
+
+        async def quiet_twice() -> bool:
+            nonlocal in_a_row, holding
             holder = await get_lock_holder(conversation_id)
             open_work = await self._open_work(conversation_id)
             if holder is not None:
@@ -512,13 +519,15 @@ class BrowserStack:
                 holding = "the bot, still answering or with deliveries queued"
             else:
                 holding = ""
-            quiet = 0 if holding else quiet + 1
-            if quiet >= 2:
-                return
-            await asyncio.sleep(1.0)
-        raise AssertionError(
-            f"{conversation_id} never went quiet within {timeout}s; last held by {holding}\n"
-            f"{self.logs()}"
+            in_a_row = 0 if holding else in_a_row + 1
+            return in_a_row >= 2
+
+        await until(
+            quiet_twice,
+            f"{conversation_id} going quiet",
+            within=timeout,
+            every=1.0,
+            seen=lambda: f"{holding}\n{self.logs()}",
         )
 
     async def _open_work(self, conversation_id: str) -> set[str | None]:

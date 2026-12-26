@@ -6,6 +6,7 @@ import type {
   IntegrationAccountResponse,
   MyIntegrationItem,
 } from "@shared/api/generated";
+import { disconnectAccountMessage } from "@shared/integrations";
 import { useState } from "react";
 
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
@@ -102,9 +103,13 @@ export function IntegrationAccounts({
         isOpen={removing !== null}
         title="Disconnect account"
         message={
-          accounts.length === 1
-            ? `Disconnect ${removing?.displayName}? It is your only ${integration.name} account, so ${integration.name} will be disconnected.`
-            : `Disconnect ${removing?.displayName}? GAIA will stop using this ${integration.name} account.`
+          removing
+            ? disconnectAccountMessage(
+                removing.displayName,
+                integration.name,
+                accounts.length === 1,
+              )
+            : ""
         }
         confirmText="Disconnect"
         cancelText="Cancel"

@@ -11,7 +11,7 @@ export function BestHubRunnersUp({
 
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
+      <h2 className="title-section mb-6">
         The {entries.length} runners-up, in order
       </h2>
       <ol className="mb-10 space-y-2 text-ink-muted">

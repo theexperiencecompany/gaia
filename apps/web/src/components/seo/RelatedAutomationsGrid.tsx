@@ -29,7 +29,7 @@ function ComboCard({
       href={`/automate/${combo.slug}`}
       className={surfaceVariants({
         className:
-          "group flex flex-col gap-2 transition-colors hover:bg-card-hover",
+          "rounded-4xl group flex flex-col gap-2 transition-colors hover:bg-card-hover",
       })}
     >
       <span className="flex items-center gap-3">

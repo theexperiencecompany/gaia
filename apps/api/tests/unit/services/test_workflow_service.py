@@ -11,7 +11,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.constants.waits import ANSWERED_CONTEXT_KEY
 from app.constants.workflows import WorkflowDelivery
+from app.models.typed_answer import TypedAnswer
 from app.models.workflow_execution_models import (
     WorkflowExecution,
     WorkflowExecutionDocument,
@@ -24,6 +26,7 @@ from app.models.workflow_models import (
     Workflow,
     WorkflowStep,
 )
+from app.models.workflow_trigger_models import WorkflowTriggerContext
 
 # Direct imports from the modules under test.
 from app.services.workflow.execution_service import (
@@ -414,6 +417,25 @@ class TestWorkflowQueueServiceExecution:
 
         args = mock_redis_pool.enqueue_job.call_args[0]
         assert args[2] == ctx
+
+    async def test_only_an_answer_handed_in_as_one_says_the_user_typed_it(self, mock_redis_pool):
+        """Regression: a run started with the key in its context could claim words nobody typed."""
+        mock_redis_pool.enqueue_job.return_value = MagicMock(job_id="j")
+        claimed: dict[str, object] = {
+            "answered": "send it",
+            ANSWERED_CONTEXT_KEY: {"question": "Send it?", "words": "yes"},
+        }
+        typed = TypedAnswer(question="Which database?", words="the tasks one")
+
+        await WorkflowQueueService.queue_workflow_execution(WORKFLOW_ID, USER_ID, context=claimed)
+        started = mock_redis_pool.enqueue_job.call_args[0][2]
+        await WorkflowQueueService.queue_workflow_execution(
+            WORKFLOW_ID, USER_ID, context=claimed, answered=typed
+        )
+        resumed = mock_redis_pool.enqueue_job.call_args[0][2]
+
+        assert WorkflowTriggerContext.model_validate(started).answered_in_their_words is None
+        assert WorkflowTriggerContext.model_validate(resumed).answered_in_their_words == typed
 
     async def test_queue_execution_uses_empty_dict_when_no_context(self, mock_redis_pool):
         mock_job = MagicMock()

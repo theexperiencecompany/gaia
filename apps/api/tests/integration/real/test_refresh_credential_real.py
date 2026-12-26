@@ -16,6 +16,7 @@ from app.models.device_models import DeviceStatus
 from app.services.device import device_service
 from app.services.device.device_service import rotate_refresh_token
 from app.services.refresh_credential import RetryRecordNotStored, hash_refresh_token
+from tests._harness.worker_redis import worker_redis
 
 pytestmark = [pytest.mark.service, pytest.mark.usefixtures("clean_bridge_tables")]
 
@@ -32,7 +33,7 @@ async def paired_token(real_redis: Redis, make_user: Callable[[], Awaitable[str]
 @pytest.fixture
 async def redis_down(real_redis: Redis, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Redis]:
     """Point the app's RedisCache at a port nothing listens on; yields the real client to restore."""
-    dead = Redis.from_url(UNREACHABLE_REDIS_URL, decode_responses=True)
+    dead = worker_redis(UNREACHABLE_REDIS_URL)
     monkeypatch.setattr(redis_cache, "redis", dead)
     yield real_redis
     await dead.aclose()

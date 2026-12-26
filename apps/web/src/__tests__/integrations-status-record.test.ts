@@ -7,13 +7,11 @@
  * and `expiredAt` for "Disconnected <n> ago". Fidelity: no renderer — these
  * drive the pure derivations directly; hook wiring and actual rendering aren't exercised.
  */
+import { byConnectionStateThenName } from "@shared/integrations";
 import type { MyIntegrationItem } from "@shared/types";
 import { CONNECT_ACTION_LABEL } from "@shared/utils";
 import { describe, expect, it } from "vitest";
-import {
-  byConnectionStateThenName,
-  findIntegrationStatus,
-} from "@/features/integrations/utils/catalog";
+import { findIntegrationStatus } from "@/features/integrations/utils/catalog";
 import { makeMyIntegration } from "./fixtures/integration";
 
 function item(overrides: Partial<MyIntegrationItem> = {}): MyIntegrationItem {

@@ -9,95 +9,43 @@ conversations.
 BASH_TOOL = """
 Run a shell command inside the user's persistent coding sandbox.
 
-The command runs in your session's working directory by default. The
-sandbox has Python, Node.js, and common Linux tools. Anything you install
-via `pip install` or `npm install` persists across conversations because
-the workspace is on a durable filesystem. The sandbox user has no `sudo`
-and cannot install system packages: use the language-level package
-managers instead.
+It runs in your session's directory by default, with Python, Node.js and common Linux
+tools. What you install with `pip install` or `npm install` persists across conversations;
+there is no `sudo`, so use the language package managers.
 
-Path conventions inside your session:
-- Relative paths resolve against your session root. Put intermediate work in
-  `./scratch/`.
-- Files in `./user-uploaded/` are user-attached and read-only: copy them to
-  `./scratch/` before modifying.
-- Anything you place in `./artifacts/` is shown to the user in the chat
-  UI: HTML, Markdown, and images render inline; other types appear as
-  download cards.
-- `./GUIDE.md` (and `/workspace/INDEX.md`) document the conventions in full;
-  `cat` them when you need a refresher.
+In your session (`./GUIDE.md` has the conventions in full):
+- `./scratch/` holds intermediate work.
+- `./user-uploaded/` is read-only: copy a file to `./scratch/` before changing it.
+- `./artifacts/` is shown to the user in the chat: HTML, Markdown and images inline, other
+  types as download cards.
 
-USE FOR:
-- Running scripts: `python solve.py`, `node index.js`
-- Installing packages: `pip install pandas`, `npm install lodash`
-- Filesystem inspection: `ls`, `tree`, `find`, `grep`
-- Git operations: `git clone …`, `git status`, `git diff`
-- Quick one-liners and pipelines that don't fit `read`/`write`/`edit`
+Use it to run scripts, install packages, inspect the filesystem, use git, and for pipelines.
+Not to see one file (`read`), write a whole one (`write`) or change part of one (`edit`), nor
+for interactive commands that need a TTY, which hang.
 
 GAIA TOOLS FROM SCRIPTS (code mode):
-Python scripts you run here can call GAIA integration tools directly:
     from gaia import execute
     emails = execute("GMAIL_FETCH_EMAILS", {"max_results": 50})
-`execute(tool_name, data)` returns the tool's parsed JSON output, or raises
-GaiaToolError whose message carries the exact validation errors: fix `data`
-and rerun. Get a tool's args from retrieve_tools first. When its doc has no
-Returns line, or a depth-collapsed one, call `schema(tool_name)` (also importable
-from gaia) or read the cached file at /workspace/.gaia/tools/<TOOL_NAME>.json
-before writing code that consumes the output; never guess shapes. Prefer ONE
-script that fetches, filters/computes in Python, acts, and prints a concise
-summary; large payloads stay in variables instead of the conversation. Calls
-are budgeted per bash run; batch work rather than looping one call at a time.
-If the import fails with "No module named 'gaia'", code mode is not configured
-on this deployment; use the execute tool from the conversation instead.
+`execute(tool_name, data)` returns the tool's parsed JSON, or raises GaiaToolError with the
+exact validation errors: fix `data` and rerun. Get a tool's args from retrieve_tools first.
+When its doc has no Returns line, or a depth-collapsed one, call `schema(tool_name)` (also in
+gaia) or read /workspace/.gaia/tools/<TOOL_NAME>.json before using its output; never guess
+shapes. Prefer ONE script that fetches, filters, acts and prints a short summary, so large
+payloads stay out of the conversation. Calls are budgeted per bash run: batch them. "No module
+named 'gaia'" means code mode is off here: use the execute tool instead.
 
-DO NOT USE FOR:
-- Reading a single file when you just want to see it (use `read`)
-- Writing a whole file (use `write`)
-- Modifying part of a file (use `edit`)
-- Interactive commands that need a TTY (will hang)
+SANDBOX RUNS (run_todo_id): launches a coding agent (Claude Code, OpenCode) that outlives this
+turn, and subscribes that todo to it, so every event the agent reports wakes the todo. Read
+the gaia-delegate-long-work skill first, then the agent's own (claude-code-run-task or
+opencode-run-task) for its launch and resume lines. A flag that is off, an unknown todo or a
+seed failure returns a loud error and runs nothing.
 
-PARAMETERS:
-- command (str): The shell command to run. Use `bash -c "…"` for pipelines.
-- cwd (str): Working directory; defaults to your session root. Must be
-  inside the workspace unless inspecting system paths.
-- timeout (int): Max seconds before the command is killed. Default 300, max 1800.
-- background (bool): If true, runs the command detached and returns a `pid`
-  plus a log path the agent can `tail` later. Useful for servers, watch
-  processes, anything long-running.
-- run_todo_id (str): Tracked todo id to launch this command as a sandbox
-  run (Claude Code / OpenCode). Passing it SUBSCRIBES THAT TODO TO THE RUN.
-  Omit for ordinary commands.
+Returns `exit_code`, stdout and stderr (capped at ~20 KB; the full output is in
+`/workspace/.gaia/runs/{run_id}.log`), or `{pid, log_path}` for a background command.
 
-SANDBOX RUNS (run_todo_id):
-When set, BEFORE your command runs the tool does three visible things:
-(1) mints a run token bound to this run + user, (2) sets up the agents' home
-`~/agents/` on local disk (Claude hooks settings, OpenCode plugin, save/hook
-scripts; a fresh sandbox first restores it from /workspace/agents/home.tgz)
-plus the run's sourceable `~/agents/runs/<run>/lab-env`, and injects the run env
-into your command: GAIA_LAB_CALLBACK_URL, GAIA_LAB_TOKEN, GAIA_LAB_RUN_ID,
-GAIA_LAB_CLAUDE_SETTINGS, OPENCODE_CONFIG_DIR, (3) subscribes the todo to the
-run: every event the agent reports (finished, needs input, error) runs the todo
-with that event attached, until the todo ends. Run the CLI from the project's
-folder under `~/agents/work/`: launch Claude with
-`--settings "$GAIA_LAB_CLAUDE_SETTINGS"`; OpenCode loads its plugin from
-OPENCODE_CONFIG_DIR. Every event saves the agents' home first. A later bash call
-(resume) gets no env injected: `set -a; . ~/agents/runs/<run>/lab-env; set +a`
-first, and run it with background=True too, then end the turn: the resumed
-agent's next event wakes the todo. After the sandbox is replaced the agent's
-process is gone: resume with run_todo_id again instead. Flag off, unknown todo,
-or seed failure returns a loud error and runs nothing.
-
-OUTPUT:
-A formatted string with `exit_code`, the stdout, and the stderr (capped at
-~20 KB; full output is also written to `/workspace/.gaia/runs/{run_id}.log`).
-Background commands return `{pid, log_path}` instead.
-
-EXAMPLES:
-✅ bash("ls -la")
-✅ bash("pip install requests && python -c 'import requests; print(requests.__version__)'")
-✅ bash("python script.py", cwd="/workspace/project", timeout=60)
-✅ bash("python server.py", background=True)  # returns {pid, log_path}
-✅ bash("mkdir -p ~/agents/work/repo && cd ~/agents/work/repo && claude -p 'fix it' --output-format stream-json --verbose --settings \"$GAIA_LAB_CLAUDE_SETTINGS\"", background=True, run_todo_id="todo-1")
+Examples:
+- bash("python script.py", cwd="/workspace/project", timeout=60)
+- bash("python server.py", background=True)
 """
 
 READ_TOOL = """
@@ -183,32 +131,16 @@ EXAMPLES:
 QUERY_JSON_TOOL = """
 Query a single JSON or JSONL workspace file: filter, project, sort, count, dedupe, group.
 
-Built for mining files that a tool offloaded (e.g. a large Gmail fetch writes a
-JSONL file, one JSON object per line, each line a record). Extracts just what
-you need instead of reading the whole file back into context. Read-only.
+For mining a file a tool offloaded (a large Gmail fetch writes JSONL, one record a line)
+without reading it back into context. Read-only. For regex or free text, use `grep`.
 
-PARAMETERS:
-- path (str): Workspace path to ONE JSON/JSONL file (relative = session root).
-- where (list): Filters as [{"field","op","value"}], combined by `match`.
-    ops: contains (case-insensitive substring), equals, not_equals, is_true,
-    is_false, exists, gt, lt, in (value is in a list-valued field like labels).
-    For regex / free-text search, use `grep` instead.
-- match (str): 'all' (AND, default) or 'any' (OR) across the filters.
-- fields (list): Only return these fields (omit = all fields).
-- sort_by (str) + order ('asc'|'desc', default 'desc').
-- limit (int): Max records to return (default 50).
-- count_only (bool): Return just the number of matches.
-- unique_by (str): Dedupe by this field (e.g. "threadId").
-- group_count_by (str): Return counts per distinct value (e.g. senders).
+Returns matching records as JSONL, {"count": N}, or grouped counts; "(no matches)" when
+nothing matches; truncated with a note when very large.
 
-OUTPUT:
-Matching records as JSONL (one per line), or {"count": N}, or grouped counts.
-"(no matches)" when nothing matches. Truncated with a note if very large.
-
-EXAMPLES:
+Examples:
 - query_json("gmail/inbox.jsonl", where=[{"field":"from","op":"contains","value":"github"}], fields=["subject","from"])
 - query_json("gmail/inbox.jsonl", where=[{"field":"isRead","op":"is_false"}], count_only=True)
-- query_json("gmail/inbox.jsonl", sort_by="time", order="desc", limit=5, fields=["subject"])
+- query_json("gmail/inbox.jsonl", sort_by="time", limit=5, fields=["subject"])
 - query_json("gmail/inbox.jsonl", group_count_by="from")
 """
 

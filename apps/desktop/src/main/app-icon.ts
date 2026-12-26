@@ -97,7 +97,7 @@ function applyDockIcon(path: string): void {
  * NSWorkspace.setIcon via JXA: stores the icon as a Finder xattr on the
  * bundle so the .app in /Applications shows it too. The xattr lives
  * outside the signed contents, so the code signature stays valid —
- * never swap Contents/Resources/icon.icns instead, that breaks the seal.
+ * never swap the bundled icon instead, that breaks the seal.
  * Passing `null` removes the custom icon, restoring the bundled one.
  */
 const FINDER_ICON_JXA = `

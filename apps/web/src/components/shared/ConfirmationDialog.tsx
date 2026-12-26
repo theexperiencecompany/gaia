@@ -86,7 +86,7 @@ export function ConfirmationDialog({
             </Modal.Body>
             <Modal.Footer>
               <GaiaButton
-                variant="tertiary"
+                variant="default-soft"
                 tone="body"
                 className={fillVariants({ hoverFill: "tint" })}
                 onPress={() => {

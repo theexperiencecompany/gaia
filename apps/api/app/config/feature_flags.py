@@ -24,6 +24,7 @@ class FeatureFlag(StrEnum):
     CODE_MODE = "CODE_MODE"
     TRIGGER_GATES = "TRIGGER_GATES"
     AGENT_LAB = "AGENT_LAB"
+    ACCOUNT_DELETION = "ACCOUNT_DELETION"
 
 
 # A separate boolean flag, not a value of the rollout flag: stored choices beat the
@@ -87,5 +88,13 @@ FEATURE_FLAGS: dict[FeatureFlag, FlagSpec] = {
             "(see ENABLE_AGENT_LAB)."
         ),
         default=lambda: settings.ENABLE_AGENT_LAB,
+    ),
+    FeatureFlag.ACCOUNT_DELETION: FlagSpec(
+        description=(
+            "People can delete their own account from Settings: locked at once, erased after "
+            "14 days. Off hides the button and refuses the request; an account already waiting "
+            "can still be restored and is still erased (see ENABLE_ACCOUNT_DELETION)."
+        ),
+        default=lambda: settings.ENABLE_ACCOUNT_DELETION,
     ),
 }

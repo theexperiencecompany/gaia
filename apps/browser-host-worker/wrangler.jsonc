@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // One Container per live browser session, each running apps/api's browser host. The API opens
+  // them when LIVE_BROWSER_PROVIDER=cloudflare. Secrets (wrangler secret put): BROWSER_HOST_KEY,
+  // the API's value of the same name; optional BROWSER_HOST_EGRESS_PROXY and TILION_LICENSE_KEY.
+  "name": "gaia-browser-host",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-02-24",
+  // The API and the user's sandbox dial this origin: BROWSER_CONTAINERS_URL.
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    // "true" runs Fortress instead of plain Chromium, as on our own hosts; set the timezone and
+    // languages to the egress country's then (blank: Fortress's own).
+    "BROWSER_HOST_FORTRESS": "false",
+    "FORTRESS_TIMEZONE": "",
+    "FORTRESS_LANGUAGES": ""
+  },
+  "containers": [
+    {
+      "class_name": "BrowserHostContainer",
+      "image": "./Dockerfile",
+      "instance_type": { "vcpu": 1, "memory_mib": 3072, "disk_mb": 6000 },
+      // Live sessions at once; an open past it fails as "browser unavailable".
+      "max_instances": 50,
+      // A deploy never replaces a container younger than this, so a running task keeps its browser.
+      "rollout_active_grace_period": 3600
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "BROWSER_HOSTS", "class_name": "BrowserHostContainer" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["BrowserHostContainer"] }
+  ],
+  "observability": { "logs": { "enabled": true } }
+}

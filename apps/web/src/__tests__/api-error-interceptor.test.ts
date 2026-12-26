@@ -30,6 +30,8 @@ import { useMaintenanceStore } from "@/stores/maintenanceStore";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 import { processAxiosError } from "@/utils/interceptorUtils";
 
+const onAccountLocked = vi.fn();
+
 describe("402 subscription_required handling", () => {
   beforeEach(() => {
     useUpgradeModalStore.setState({ open: false, offer: null });
@@ -74,7 +76,7 @@ describe("402 subscription_required handling", () => {
       },
     } as unknown as Parameters<typeof processAxiosError>[0];
 
-    processAxiosError(error, { router: {} as never });
+    processAxiosError(error, { router: {} as never, onAccountLocked });
 
     const state = useUpgradeModalStore.getState();
     expect(state.open).toBe(true);
@@ -100,7 +102,7 @@ describe("402 subscription_required handling", () => {
       },
     } as unknown as Parameters<typeof processAxiosError>[0];
 
-    processAxiosError(error, { router: {} as never });
+    processAxiosError(error, { router: {} as never, onAccountLocked });
 
     expect(toast.error).not.toHaveBeenCalled();
   });
@@ -113,7 +115,7 @@ describe("402 subscription_required handling", () => {
       },
     } as unknown as Parameters<typeof processAxiosError>[0];
 
-    processAxiosError(error, { router: {} as never });
+    processAxiosError(error, { router: {} as never, onAccountLocked });
 
     expect(useUpgradeModalStore.getState().open).toBe(false);
     // Not marking `handled` lets the caller's (service.ts) default error
@@ -129,7 +131,7 @@ describe("402 subscription_required handling", () => {
       },
     } as unknown as Parameters<typeof processAxiosError>[0];
 
-    processAxiosError(error, { router: {} as never });
+    processAxiosError(error, { router: {} as never, onAccountLocked });
 
     expect(useUpgradeModalStore.getState().open).toBe(false);
     expect(error.handled).toBe(false);
@@ -156,6 +158,28 @@ function pressToastAction(push: ReturnType<typeof vi.fn>): ToastAction {
   return options.action;
 }
 
+describe("403 ACCOUNT_BEING_DELETED", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([undefined, true])(
+    "locks the app without a toast, whoever asked (background: %s)",
+    (background) => {
+      const error = {
+        ...forbidden({ code: "ACCOUNT_BEING_DELETED", message: "Locked" }),
+        config: { headers: new AxiosHeaders(requestOriginHeaders(background)) },
+      } as unknown as Parameters<typeof processAxiosError>[0];
+
+      processAxiosError(error, { router: {} as never, onAccountLocked });
+
+      expect(onAccountLocked).toHaveBeenCalledTimes(1);
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(error.handled).toBe(true);
+    },
+  );
+});
+
 describe("403 INTEGRATION_NOT_CONNECTED toast", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -172,7 +196,7 @@ describe("403 INTEGRATION_NOT_CONNECTED toast", () => {
         integration_id: "googlecalendar",
         message: "Reconnect Google Calendar to load your events.",
       }),
-      { router: { push } as never },
+      { router: { push } as never, onAccountLocked },
     );
 
     expect(toast.error).toHaveBeenCalledWith(
@@ -194,7 +218,7 @@ describe("403 INTEGRATION_NOT_CONNECTED toast", () => {
       response: { status: 401, data: body.buffer },
     } as unknown as Parameters<typeof processAxiosError>[0];
 
-    processAxiosError(error, { router: {} as never });
+    processAxiosError(error, { router: {} as never, onAccountLocked });
 
     expect(useLoginModalStore.getState().openModal).toHaveBeenCalled();
   });
@@ -203,7 +227,7 @@ describe("403 INTEGRATION_NOT_CONNECTED toast", () => {
     const push = vi.fn();
     processAxiosError(
       forbidden({ code: "INTEGRATION_NOT_CONNECTED", toolkit: "GMAIL" }),
-      { router: { push } as never },
+      { router: { push } as never, onAccountLocked },
     );
 
     pressToastAction(push);
@@ -235,7 +259,7 @@ describe("maintenance 503", () => {
       message: "GAIA is being upgraded. It will be back in a few minutes.",
     });
 
-    processAxiosError(error, { router: {} as never });
+    processAxiosError(error, { router: {} as never, onAccountLocked });
 
     expect(useMaintenanceStore.getState().active).toBe(true);
     expect(error.handled).toBe(true);
@@ -245,7 +269,7 @@ describe("maintenance 503", () => {
   it("leaves a plain 503 to the generic server-error toast", () => {
     const error = failure(503, { message: "Service Unavailable" });
 
-    processAxiosError(error, { router: {} as never });
+    processAxiosError(error, { router: {} as never, onAccountLocked });
 
     expect(useMaintenanceStore.getState().active).toBe(false);
     expect(toast.error).toHaveBeenCalledWith(
@@ -269,13 +293,16 @@ describe("a refused request", () => {
   // Opening a chat whose browser run was long over asked for its live view, and toasted the refusal.
   it.each([403, 429, 500])("stays quiet on a %i nobody asked for", (status) => {
     const error = refusal(status, true);
-    processAxiosError(error, { router: {} as never });
+    processAxiosError(error, { router: {} as never, onAccountLocked });
     expect(toast.error).not.toHaveBeenCalled();
     expect(error.handled).toBe(true);
   });
 
   it.each([403, 500])("says so on a %i the user caused", (status) => {
-    processAxiosError(refusal(status, false), { router: {} as never });
+    processAxiosError(refusal(status, false), {
+      router: {} as never,
+      onAccountLocked,
+    });
     expect(toast.error).toHaveBeenCalledOnce();
   });
 });

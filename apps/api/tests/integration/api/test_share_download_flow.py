@@ -3,13 +3,14 @@
 from pathlib import Path
 import socket
 import threading
-import time
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI, Request as FastAPIRequest, Response
 import pytest
 import uvicorn
+
+from tests._harness.waits import until_blocking
 
 
 def _serve(app: FastAPI) -> tuple[uvicorn.Server, threading.Thread, int]:
@@ -21,10 +22,7 @@ def _serve(app: FastAPI) -> tuple[uvicorn.Server, threading.Thread, int]:
     )
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
-    deadline = time.time() + 15
-    while not server.started and time.time() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start in time"
+    until_blocking(lambda: server.started, "uvicorn serving", within=15)
     return server, thread, port
 
 

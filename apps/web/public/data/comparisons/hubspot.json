@@ -3,9 +3,9 @@
   "name": "HubSpot",
   "domain": "hubspot.com",
   "tagline": "CRM, marketing automation, sales, and customer service platform",
-  "description": "HubSpot is a comprehensive CRM platform covering marketing automation, sales pipeline management, and customer service. GAIA focuses on the personal productivity layer — proactively managing your inbox, calendar, and task workflow with AI that acts across your integrations including HubSpot itself.",
+  "description": "HubSpot is a comprehensive CRM platform with AI agents for marketing, sales and customer service. GAIA focuses on the personal productivity layer: proactively managing your inbox, calendar, and task workflow with AI that acts across your integrations including HubSpot itself.",
   "metaTitle": "HubSpot vs GAIA: Proactive AI That Acts",
-  "metaDescription": "HubSpot vs GAIA: HubSpot tracks work you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "HubSpot is a team CRM with AI agents; GAIA is a personal assistant that triages email, manages tasks, and runs workflows. Source-available.",
   "keywords": [
     "HubSpot alternative",
     "GAIA vs HubSpot",
@@ -19,7 +19,7 @@
     "AI productivity tool for sales teams",
     "personal AI assistant for sales"
   ],
-  "intro": "HubSpot has become one of the most recognisable names in B2B software by offering a unified CRM platform that covers the full customer lifecycle — from lead generation and marketing automation through sales pipeline management and customer support. For revenue teams, HubSpot's ability to track every touchpoint with a contact across email, calls, deals, and support tickets in one place is genuinely powerful. The platform's free CRM tier, generous feature set, and extensive integration marketplace made it the default choice for thousands of growing companies.\n\nBut HubSpot is fundamentally a team CRM platform, not a personal productivity assistant. It excels at managing customer data and automating marketing sequences, but it does not proactively manage your personal inbox, prepare you for meetings, create tasks from Slack conversations, or orchestrate workflows across your engineering, product, and project management tools. A sales manager using HubSpot still spends hours each week manually triaging email, updating deal stages, chasing follow-ups across Slack, and coordinating internally across tools that HubSpot does not connect. HubSpot tracks what happened; it rarely prevents the overhead in the first place.\n\nGAIA addresses the personal productivity layer that HubSpot was not designed for. It connects to Gmail, Slack, Google Calendar, Notion, GitHub, Linear, and more, then proactively manages the flow of information and tasks through all of them. It reads your email and surfaces deal-related action items automatically, prepares briefing notes before customer calls using calendar and email context, creates follow-up tasks without requiring manual entry, and runs multi-step workflows — like \"when I get an email from a prospect mentioning a deadline, add it to my task list and create a calendar reminder\" — without any manual configuration. For sales professionals and founders who want more than CRM, GAIA fills the gap between what HubSpot records and what your day actually demands.\n\nThe pricing difference is also stark. HubSpot's free CRM is genuinely useful, but the features that matter for automation — Marketing Hub, Sales Hub, and Service Hub at meaningful tiers — scale quickly to hundreds or thousands of dollars per month. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and self-hosting is free for non-commercial use (plus your own model API costs). For individuals and small teams who need proactive AI productivity management rather than enterprise CRM, GAIA delivers far more value per dollar.",
+  "intro": "HubSpot has become one of the most recognisable names in B2B software by offering a unified CRM platform that covers the full customer lifecycle, from lead generation and marketing automation through sales pipeline management and customer support. For revenue teams, HubSpot's ability to track every touchpoint with a contact across email, calls, deals, and support tickets in one place is genuinely powerful. The platform's free CRM tier, generous feature set, and extensive integration marketplace made it the default choice for thousands of growing companies.\n\nBut HubSpot is fundamentally a team CRM platform, not a personal productivity assistant. Its Breeze assistant and AI agents now prepare meetings, follow up with prospects and build workflows, all centred on CRM data and revenue work. It is not built to run one person's whole day: a personal inbox, a private calendar, side projects and engineering or product tools. That is a different job from keeping the pipeline current.\n\nGAIA addresses that personal productivity layer. It connects to Gmail, Slack, Google Calendar, Notion, GitHub, Linear, and more, then proactively manages the flow of information and tasks through all of them. It reads your email and surfaces deal-related action items automatically, prepares briefing notes before customer calls using calendar and email context, creates follow-up tasks without requiring manual entry, and runs multi-step workflows, like \"when I get an email from a prospect mentioning a deadline, add it to my task list and create a calendar reminder\", without building anything by hand. For sales professionals and founders who want more than CRM, GAIA fills the gap between what HubSpot records and what your day actually demands.\n\nPricing works differently too. HubSpot's free CRM is genuinely useful, while many advanced features sit in paid Marketing, Sales and Service Hub plans. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and self-hosting is free for non-commercial use (plus your own model API costs). For individuals and small teams who need proactive AI productivity management rather than enterprise CRM, GAIA may be the better fit.",
   "rows": [
     {
       "feature": "Core approach",
@@ -29,27 +29,27 @@
     {
       "feature": "Email management",
       "gaia": "Reads inbox proactively, creates tasks from emails, drafts replies, and triages by priority automatically",
-      "competitor": "Email tracking for sales sequences and contact logging; email templates and sequences for outbound; no personal inbox triage"
+      "competitor": "Email tracking, sequences and logging, with AI drafts and follow-ups; built around CRM contacts, not your whole inbox"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Ambient AI agent that monitors email, calendar, and tools to surface action items and take autonomous action before you ask",
-      "competitor": "HubSpot AI for drafting emails, summarising contact history, generating content, and suggesting automation workflows within HubSpot"
+      "competitor": "Breeze assistant, plus AI agents on paid plans, that draft, research accounts, reach out and build workflows from CRM data"
     },
     {
       "feature": "Task management",
       "gaia": "AI auto-creates and prioritises tasks from emails, Slack messages, and tool activity across your entire stack",
-      "competitor": "Sales task creation tied to contact and deal records; tasks require manual creation or sequence-triggered automation"
+      "competitor": "Sales tasks tied to contact and deal records, with recommended actions, meeting follow-ups and automated workflows"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Full Google Calendar integration: reads, creates, and updates events; prepares proactive meeting briefings before calls",
-      "competitor": "Meeting scheduling via HubSpot Meetings with calendar booking links; no proactive meeting briefing or calendar management"
+      "competitor": "Meeting scheduler with booking links, Google and Office 365 sync, and AI pre-meeting prep"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Natural language multi-step workflows across your personal and team tools triggered by any event, message, or condition",
-      "competitor": "Marketing and sales automation sequences based on CRM triggers: powerful within HubSpot's ecosystem, not across personal tools"
+      "competitor": "Workflows and agents on CRM data, described in plain language to Breeze; connects to 2,000+ apps"
     },
     {
       "feature": "CRM capability",
@@ -59,17 +59,17 @@
     {
       "feature": "Proactive behavior",
       "gaia": "Monitors tools and initiates actions before you ask: surfaces priorities, creates follow-ups, prepares briefs",
-      "competitor": "Automated sequences and notifications triggered by contact behaviour; no autonomous personal workflow management"
+      "competitor": "Paid-plan agents watch accounts for buying signals and act within limits you set; focused on sales, marketing and service"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations including Gmail, Slack, GitHub, Notion, Linear, Jira, and more via MCP: orchestrated by the AI agent",
-      "competitor": "1,500+ marketplace integrations focused primarily on marketing, sales, and customer success stack"
+      "competitor": "2,000+ popular business apps through HubSpot and third-party integrations, plus its own MCP server"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: complete data ownership with no vendor lock-in",
-      "competitor": "Proprietary enterprise SaaS platform; no self-hosting option"
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker for personal use, with the AI model you choose",
+      "competitor": "Proprietary SaaS platform; no self-hosting option is listed"
     },
     {
       "feature": "Memory and context",
@@ -79,39 +79,39 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; per-seat pricing."
+      "competitor": "HubSpot has a free CRM and paid plans, many priced per seat."
     }
   ],
   "gaiaAdvantages": [
-    "Proactively manages personal inbox and task workflow that HubSpot was never designed to handle",
+    "Manages your personal inbox and task workflow, not only CRM contacts",
     "AI creates follow-up tasks and drafts email replies from incoming messages without manual entry",
     "Works across your entire tool stack: not just the sales and marketing layer",
-    "Source-available and self-hostable for full data control with no vendor dependency",
-    "Dramatically lower cost for personal productivity use cases compared to HubSpot's paid tiers",
-    "Deep integrations covering engineering, product, and communication tools that HubSpot's marketplace does not serve"
+    "Source-available and self-hostable for personal use, with the AI model you choose",
+    "One flat hosted plan for personal productivity, with a monthly allowance",
+    "Deep integrations across engineering, product, and communication tools, set up around one person"
   ],
   "competitorAdvantages": [
     "Full-featured team CRM with contact lifecycle tracking, deal pipelines, and shared visibility across the revenue organisation",
     "Marketing automation, lead scoring, and multi-channel campaign management at enterprise scale",
-    "1,500+ marketplace integrations covering the full marketing and sales ecosystem with a mature developer platform"
+    "2,000+ app integrations covering the full marketing and sales ecosystem with a mature developer platform"
   ],
-  "verdict": "Choose HubSpot if your primary need is team CRM, marketing automation, and sales pipeline management with shared contact records and revenue reporting across your organisation. Choose GAIA if you want a proactive personal AI assistant that manages your inbox, calendar, and cross-tool workflow — complementing your CRM rather than replacing it, and handling the individual productivity layer that HubSpot intentionally does not cover.",
+  "verdict": "Choose HubSpot if your primary need is team CRM, marketing automation, and sales pipeline management with shared contact records and revenue reporting across your organisation. Choose GAIA if you want a proactive personal AI assistant that manages your inbox, calendar, and cross-tool workflow, complementing your CRM rather than replacing it, and handling the individual productivity layer outside the CRM.",
   "faqs": [
     {
       "question": "Can GAIA replace HubSpot?",
-      "answer": "GAIA is not a CRM replacement. HubSpot's contact management, deal pipelines, and marketing automation serve fundamentally different needs than GAIA's personal productivity management. The better framing is that GAIA handles the personal workflow layer — email triage, task creation, meeting prep — that HubSpot records activity around but leaves to individual users to manage themselves."
+      "answer": "GAIA is not a CRM replacement. HubSpot's contact management, deal pipelines, and marketing automation serve fundamentally different needs than GAIA's personal productivity management. The better framing is that GAIA handles the personal workflow layer, email triage, task creation, meeting prep, across your own inbox and calendar, beyond what sits in CRM records."
     },
     {
       "question": "Does GAIA integrate with HubSpot?",
-      "answer": "GAIA connects to Gmail, Slack, Google Calendar, and the tools that feed sales workflows. Direct HubSpot CRM sync can be set up through GAIA's automation capabilities — for example, routing email action items from prospect conversations into task systems or triggering Slack notifications when a HubSpot deal stage changes. This makes GAIA a useful complement alongside HubSpot rather than a competitor."
+      "answer": "Yes. GAIA has a built-in HubSpot connection, so you can ask it to look up or update HubSpot records alongside Gmail, Slack and Google Calendar, or check them in a scheduled workflow. Deal stage changes are not one of GAIA's workflow triggers. It works as a complement alongside HubSpot rather than a competitor."
     },
     {
       "question": "Is GAIA cheaper than HubSpot?",
-      "answer": "Dramatically so for personal productivity use. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month flat. HubSpot's Marketing Hub is a paid tier and enterprise contracts run much higher. HubSpot's free CRM tier is generous for basic contact tracking, but it offers no proactive AI management of your personal email, tasks, or calendar."
+      "answer": "It depends on what you need. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month. HubSpot has a free CRM with some AI, and its paid plans add more, many priced per seat. HubSpot is built around customer records, while GAIA helps with your own email, tasks and calendar."
     },
     {
       "question": "Is GAIA source-available unlike HubSpot?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure free for non-commercial use (plus your own model API costs). HubSpot is a proprietary SaaS platform with no self-hosting option. For organisations with strict data handling requirements, self-hosting GAIA (for-profit organizations do so under an enterprise license (contact the GAIA team)) provides an alternative that keeps all data within your own environment."
+      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted free for personal, noncommercial use (plus your own model API costs). Businesses need an enterprise license. HubSpot is proprietary SaaS. A self-hosted GAIA runs on your own server, with the AI model you choose."
     },
     {
       "question": "Who is GAIA best for compared to HubSpot?",
@@ -119,11 +119,11 @@
     },
     {
       "question": "How does GAIA's pricing compare to HubSpot's free CRM?",
-      "answer": "HubSpot's free CRM is generous for basic contact management and deal tracking but does not include proactive AI, meaningful marketing automation, or advanced sales features. GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month flat, while HubSpot's paid tiers escalate quickly — Marketing Hub alone is a paid tier. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "HubSpot's free CRM covers contact management and deal tracking, with some AI; advanced marketing and sales features are in paid plans. GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "Can GAIA help with sales workflows that HubSpot manages?",
-      "answer": "GAIA complements sales workflows by managing the personal productivity layer that HubSpot does not cover. It reads your Gmail inbox and surfaces unanswered prospect emails, prepares briefing notes before sales calls using calendar and email context, creates follow-up tasks automatically from meeting notes, and routes Slack messages from prospects to your task manager. These are the individual workflow actions that HubSpot tracks in deal records but leaves for each sales rep to manage manually."
+      "answer": "GAIA complements sales workflows by managing the personal productivity layer outside the CRM. It reads your Gmail inbox and surfaces unanswered prospect emails, prepares briefing notes before sales calls using calendar and email context, creates follow-up tasks automatically from meeting notes, and routes Slack messages from prospects to your task manager. These are the individual workflow actions that sit around deal records, across each sales rep's own email, chat and calendar."
     },
     {
       "question": "Is GAIA a CRM like HubSpot?",
@@ -139,11 +139,11 @@
     },
     {
       "question": "What platforms does GAIA support?",
-      "answer": "GAIA is available as a web application and a native Electron desktop app for macOS, Windows, and Linux. This cross-platform availability means GAIA works wherever you do — as a desktop app for deep work sessions, on mobile for on-the-go task management, and on the web as a fallback. HubSpot is available on web, iOS, and Android."
+      "answer": "GAIA works on the web, including in a phone's browser, in desktop apps for macOS, Windows and Linux, and in chat apps such as WhatsApp, Telegram, Slack, Discord and iMessage. There is no GAIA phone app yet. HubSpot is available on web, iOS, and Android."
     },
     {
       "question": "What is the best HubSpot alternative for personal productivity?",
-      "answer": "GAIA is the strongest alternative to HubSpot for individual productivity management. Its ${{PRO_MONTHLY_PRICE}}/month plan includes Gmail integration, Google Calendar sync, AI task management, and workflow automation — all the capabilities that make GAIA useful for managing the personal workflow around sales and client work. HubSpot's free CRM is excellent for contact management but does not offer proactive inbox management, meeting prep, or cross-tool automation."
+      "answer": "GAIA is the strongest alternative to HubSpot for individual productivity management. Its ${{PRO_MONTHLY_PRICE}}/month plan includes Gmail integration, Google Calendar sync, AI task management, and workflow automation, all the capabilities that make GAIA useful for managing the personal workflow around sales and client work. HubSpot's free CRM is excellent for contact management but is built around customer records rather than your whole personal day."
     },
     {
       "question": "How does GAIA's memory compare to HubSpot's contact records?",
@@ -151,11 +151,11 @@
     },
     {
       "question": "Is GAIA a good alternative to HubSpot for small businesses?",
-      "answer": "For small businesses that primarily need proactive AI management of their communication workflow — email, tasks, calendar, and tool coordination — GAIA is an excellent alternative to HubSpot's paid tiers. For small businesses that need shared CRM, marketing automation, and sales pipeline management across a team, HubSpot's free CRM tier covers those needs without cost. The two tools are often complementary: HubSpot for shared CRM, GAIA for individual AI productivity management."
+      "answer": "For small businesses that primarily need proactive AI management of their communication workflow, email, tasks, calendar, and tool coordination, GAIA is an excellent alternative to HubSpot's paid tiers. For small businesses that need shared CRM, marketing automation, and sales pipeline management across a team, HubSpot's free CRM covers the basics at no cost, with more in paid plans. The two tools are often complementary: HubSpot for shared CRM, GAIA for individual AI productivity management."
     },
     {
       "question": "Does GAIA help with lead follow-up in the way HubSpot sequences do?",
-      "answer": "HubSpot sequences automate multi-touch outbound email cadences for lead nurturing at scale. GAIA takes a different approach: it reads your inbox and proactively flags unanswered prospect emails before they go cold, creates follow-up task reminders from meeting notes, and prepares briefings before calls. GAIA handles individual follow-up intelligence; HubSpot handles scaled outbound automation. The two capabilities serve different stages and volumes of the sales process."
+      "answer": "HubSpot sequences automate multi-touch outbound email, and its prospecting agent watches for buying signals. GAIA takes a different approach: it reads your inbox and proactively flags unanswered prospect emails before they go cold, creates follow-up reminders, and prepares briefings before calls. GAIA covers one person's follow-ups; HubSpot covers scaled outbound."
     }
   ],
   "relatedPersonas": [

@@ -19,6 +19,7 @@ import asyncio
 import pytest
 
 from app.utils.redis_lock import DistributedLock
+from tests.integration.real.db_fixtures import LeaseRenewals
 
 LOCK_KEY = "test:distributed-lock"
 
@@ -36,111 +37,103 @@ def _lock(**overrides) -> DistributedLock:
 
 @pytest.mark.service
 class TestDistributedLock:
-    async def test_two_holders_do_not_overlap(self, real_redis) -> None:
+    async def test_two_holders_do_not_overlap(
+        self, real_redis, lock_refused: asyncio.Event
+    ) -> None:
         """A second holder of the same key must wait for the first to release."""
         order: list[str] = []
+        entered = asyncio.Event()
 
-        async def hold(tag: str, work_seconds: float) -> None:
+        async def first() -> None:
             async with _lock().hold() as held:
                 assert held is True
-                order.append(f"{tag}:enter")
-                await asyncio.sleep(work_seconds)
-                order.append(f"{tag}:exit")
+                order.append("A:enter")
+                entered.set()
+                await lock_refused.wait()
+                order.append("A:exit")
 
-        a = asyncio.create_task(hold("A", 0.6))
-        await asyncio.sleep(0.1)  # ensure A acquires first
-        b = asyncio.create_task(hold("B", 0.1))
-        await asyncio.gather(a, b)
+        async def second() -> None:
+            await entered.wait()
+            async with _lock().hold() as held:
+                assert held is True
+                order.append("B:enter")
 
-        assert order == ["A:enter", "A:exit", "B:enter", "B:exit"]
+        await asyncio.gather(first(), second())
 
-    async def test_holder_keeps_lease_past_ttl(self, real_redis) -> None:
+        assert order == ["A:enter", "A:exit", "B:enter"]
+
+    async def test_holder_keeps_lease_past_ttl(
+        self, real_redis, lease_renewals: LeaseRenewals, lock_refused: asyncio.Event
+    ) -> None:
         """Lease is 1s but max-hold is generous, so the watchdog renews and the waiter must not enter while the holder is still inside."""
-        overlap = False
-        holder_inside = False
+        timing = {"lease_seconds": 1, "renew_seconds": 0.3, "max_hold_seconds": 30}
+        entered = asyncio.Event()
+        waiter_inside = False
 
         async def holder() -> None:
-            nonlocal holder_inside
-            async with _lock(
-                lease_seconds=1, renew_seconds=0.3, max_hold_seconds=30
-            ).hold() as held:
+            async with _lock(**timing).hold() as held:
                 assert held is True
-                holder_inside = True
-                await asyncio.sleep(2.0)  # twice the lease TTL, well under max-hold
-                holder_inside = False
+                entered.set()
+                await lock_refused.wait()
+                await lease_renewals.outlive(leases=2, lease_seconds=1, renew_seconds=0.3)
+                assert waiter_inside is False
 
         async def waiter() -> None:
-            nonlocal overlap
-            await asyncio.sleep(0.2)
-            async with _lock(
-                lease_seconds=1, renew_seconds=0.3, max_hold_seconds=30
-            ).hold() as held:
+            nonlocal waiter_inside
+            await entered.wait()
+            async with _lock(**timing).hold() as held:
                 assert held is True
-                if holder_inside:
-                    overlap = True
+                waiter_inside = True
 
         await asyncio.gather(holder(), waiter())
-        assert overlap is False
+        assert waiter_inside is True
 
     async def test_wedged_holder_is_evicted_after_max_hold(self, real_redis) -> None:
         """The watchdog stops renewing at the max-hold cap, so a waiter acquires while the wedged holder is still inside its critical section."""
-        evicted_while_holder_inside = False
-        holder_inside = False
+        entered, evicted = asyncio.Event(), asyncio.Event()
 
         async def wedged_holder() -> None:
-            nonlocal holder_inside
             # max_hold == lease: renewal is capped almost immediately, so the lease
-            # expires ~one lease after acquire even though this holds much longer.
+            # expires ~one lease after acquire even though this never lets go.
             async with _lock(lease_seconds=1, renew_seconds=0.3, max_hold_seconds=1).hold() as held:
                 assert held is True
-                holder_inside = True
-                await asyncio.sleep(4.0)
-                holder_inside = False
+                entered.set()
+                await evicted.wait()
 
         async def waiter() -> None:
-            nonlocal evicted_while_holder_inside
-            await asyncio.sleep(0.2)
+            await entered.wait()
             async with _lock(
-                lease_seconds=1, acquire_timeout_seconds=5, renew_seconds=0.3
+                lease_seconds=1, acquire_timeout_seconds=20, renew_seconds=0.3
             ).hold() as held:
-                assert held is True
-                if holder_inside:
-                    evicted_while_holder_inside = True
+                assert held is True, "the wedged holder was never evicted"
+                evicted.set()
 
         await asyncio.gather(wedged_holder(), waiter())
-        assert evicted_while_holder_inside is True
 
     async def test_yields_false_when_contended_past_acquire_window(self, real_redis) -> None:
         """A waiter that can't get the lease within its window yields False."""
-        got: list[bool] = []
+        async with _lock().hold() as held:
+            assert held is True
+            async with _lock(acquire_timeout_seconds=0.2).hold() as second:
+                assert second is False
 
-        async def holder() -> None:
-            async with _lock().hold() as held:
-                assert held is True
-                await asyncio.sleep(0.6)
-
-        async def waiter() -> None:
-            await asyncio.sleep(0.1)
-            # acquire window shorter than the holder's work → gives up
-            async with _lock(acquire_timeout_seconds=0.2).hold() as held:
-                got.append(held)
-
-        await asyncio.gather(holder(), waiter())
-        assert got == [False]
-
-    async def test_run_idempotent_serializes_the_herd(self, real_redis) -> None:
+    async def test_run_idempotent_serializes_the_herd(
+        self, real_redis, lock_refused: asyncio.Event
+    ) -> None:
         """Concurrent idempotent runs on one key never overlap their work."""
         order: list[str] = []
 
         async def work(tag: str) -> None:
             order.append(f"{tag}:enter")
-            await asyncio.sleep(0.3)
+            await lock_refused.wait()
             order.append(f"{tag}:exit")
 
-        a = asyncio.create_task(_lock().run_idempotent(lambda: work("A")))
-        await asyncio.sleep(0.05)
-        b = asyncio.create_task(_lock().run_idempotent(lambda: work("B")))
-        await asyncio.gather(a, b)
+        await asyncio.gather(
+            _lock().run_idempotent(lambda: work("A")), _lock().run_idempotent(lambda: work("B"))
+        )
 
         # Both ran, and neither's critical section interleaved with the other's.
-        assert order == ["A:enter", "A:exit", "B:enter", "B:exit"]
+        assert order in (
+            ["A:enter", "A:exit", "B:enter", "B:exit"],
+            ["B:enter", "B:exit", "A:enter", "A:exit"],
+        )

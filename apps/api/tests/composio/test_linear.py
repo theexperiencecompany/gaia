@@ -259,60 +259,14 @@ class TestGetMyTasks:
                 _TOOLS["CUSTOM_GET_MY_TASKS"](GetMyTasksInput(), EXECUTE_REQUEST, AUTH)
 
     @pytest.mark.composio
-    def test_filter_high_priority(self):
-        """Only P1/P2 issues returned when filter='high_priority'."""
-        low_issue = {
-            **ISSUE_NODE,
-            "id": "issue-low",
-            "identifier": "ENG-2",
-            "priority": 4,
-        }
-        issues_response = {"issues": {"nodes": [ISSUE_NODE, low_issue]}}
-        result, _ = _call(
+    def test_views_are_sent_to_linear(self):
+        """A view narrows the issues on Linear's side, before it cuts the page."""
+        _, proxy = _call(
             "CUSTOM_GET_MY_TASKS",
             GetMyTasksInput(filter="high_priority"),
-            return_values=[VIEWER_RESPONSE, issues_response],
+            return_values=[VIEWER_RESPONSE, {"issues": {"nodes": []}}],
         )
-        assert all(i["priority"] in ("urgent", "high") for i in result["issues"])
-
-    @pytest.mark.composio
-    def test_filter_overdue(self):
-        """Only past-due issues are returned when filter='overdue'."""
-        overdue_issue = {
-            **ISSUE_NODE,
-            "id": "issue-od",
-            "identifier": "ENG-3",
-            "dueDate": "2000-01-01",
-            "priority": 0,
-        }
-        issues_response = {"issues": {"nodes": [ISSUE_NODE, overdue_issue]}}
-        result, _ = _call(
-            "CUSTOM_GET_MY_TASKS",
-            GetMyTasksInput(filter="overdue"),
-            return_values=[VIEWER_RESPONSE, issues_response],
-        )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        assert "ENG-3" in identifiers
-        # ENG-1 has no dueDate so it must not appear in overdue
-        assert "ENG-1" not in identifiers
-
-    @pytest.mark.composio
-    def test_completed_issues_excluded_by_default(self):
-        """Completed/canceled issues are filtered out when include_completed=False."""
-        completed_issue = {
-            **ISSUE_NODE,
-            "id": "issue-done",
-            "identifier": "ENG-4",
-            "state": {"id": "s2", "name": "Done", "type": "completed"},
-        }
-        issues_response = {"issues": {"nodes": [ISSUE_NODE, completed_issue]}}
-        result, _ = _call(
-            "CUSTOM_GET_MY_TASKS",
-            GetMyTasksInput(include_completed=False),
-            return_values=[VIEWER_RESPONSE, issues_response],
-        )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        assert "ENG-4" not in identifiers
+        assert _variables(proxy.call_args_list[1])["filter"]["priority"] == {"in": [1, 2]}
 
     @pytest.mark.composio
     def test_limit_respected(self):
@@ -339,7 +293,7 @@ class TestGetMyTasks:
         )
         # Second call contains the variables dict
         variables = _variables(mock_gql.call_args_list[1])
-        assert variables["assigneeId"] == "user-1"
+        assert variables["filter"]["assignee"] == {"id": {"eq": "user-1"}}
 
 
 # ===========================================================================
@@ -375,87 +329,26 @@ class TestSearchIssues:
         assert variables["query"] == "deploy pipeline"
 
     @pytest.mark.composio
-    def test_team_filter_applied_client_side(self):
-        """Issues belonging to a different team are excluded."""
-        other_team_issue = {
-            **ISSUE_NODE,
-            "id": "issue-x",
-            "identifier": "PROD-1",
-            "team": {"id": "team-99", "key": "PROD", "name": "Product"},
-        }
-        search_response = {"searchIssues": {"nodes": [ISSUE_NODE, other_team_issue]}}
-        result, _ = _call(
+    def test_filters_are_sent_to_linear(self):
+        """Every filter narrows the search on Linear's side, before it cuts the page."""
+        search_response = {"searchIssues": {"nodes": [ISSUE_NODE]}}
+        _, proxy = _call(
             "CUSTOM_SEARCH_ISSUES",
-            SearchIssuesInput(query="fix", team_id="team-1"),
+            SearchIssuesInput(
+                query="fix",
+                team_id="team-1",
+                state_filter="started",
+                priority_filter="high",
+                created_after="2023-01-01",
+            ),
             return_values=[search_response],
         )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        assert "ENG-1" in identifiers
-        assert "PROD-1" not in identifiers
-
-    @pytest.mark.composio
-    def test_state_filter_applied_client_side(self):
-        """Issues not matching the requested state type are excluded."""
-        done_issue = {
-            **ISSUE_NODE,
-            "id": "issue-done",
-            "identifier": "ENG-99",
-            "state": {"id": "s99", "name": "Done", "type": "completed"},
+        assert _variables(proxy.call_args)["filter"] == {
+            "team": {"id": {"eq": "team-1"}},
+            "state": {"type": {"eq": "started"}},
+            "priority": {"eq": 2},
+            "createdAt": {"gte": "2023-01-01"},
         }
-        search_response = {"searchIssues": {"nodes": [ISSUE_NODE, done_issue]}}
-        result, _ = _call(
-            "CUSTOM_SEARCH_ISSUES",
-            SearchIssuesInput(query="fix", state_filter="started"),
-            return_values=[search_response],
-        )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        assert "ENG-1" in identifiers
-        assert "ENG-99" not in identifiers
-
-    @pytest.mark.composio
-    def test_priority_filter_applied_client_side(self):
-        """Issues with a different priority level are excluded."""
-        urgent_issue = {
-            **ISSUE_NODE,
-            "id": "issue-urg",
-            "identifier": "ENG-5",
-            "priority": 1,
-        }
-        search_response = {"searchIssues": {"nodes": [ISSUE_NODE, urgent_issue]}}
-        result, _ = _call(
-            "CUSTOM_SEARCH_ISSUES",
-            SearchIssuesInput(query="fix", priority_filter="high"),
-            return_values=[search_response],
-        )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        # ISSUE_NODE priority=2 (high) → included; urgent_issue priority=1 → excluded
-        assert "ENG-1" in identifiers
-        assert "ENG-5" not in identifiers
-
-    @pytest.mark.composio
-    def test_created_after_filter(self):
-        """Issues created before the cutoff are excluded."""
-        old_issue = {
-            **ISSUE_NODE,
-            "id": "issue-old",
-            "identifier": "ENG-6",
-            "createdAt": "2020-01-01T00:00:00Z",
-        }
-        new_issue = {
-            **ISSUE_NODE,
-            "id": "issue-new",
-            "identifier": "ENG-7",
-            "createdAt": "2024-06-01T00:00:00Z",
-        }
-        search_response = {"searchIssues": {"nodes": [old_issue, new_issue]}}
-        result, _ = _call(
-            "CUSTOM_SEARCH_ISSUES",
-            SearchIssuesInput(query="fix", created_after="2023-01-01"),
-            return_values=[search_response],
-        )
-        identifiers = [i["identifier"] for i in result["issues"]]
-        assert "ENG-7" in identifiers
-        assert "ENG-6" not in identifiers
 
     @pytest.mark.composio
     def test_empty_result(self):

@@ -50,6 +50,9 @@ function held(
     user_id: "preview",
     status: "active",
     next_billing_date: inDays(21),
+    previous_billing_date: inDays(-9),
+    created_at: inDays(-130),
+    dodo_subscription_id: seller === "dodo" ? "sub_preview00000000" : null,
     ...subscription,
   };
   const isActive = row.status === "active";

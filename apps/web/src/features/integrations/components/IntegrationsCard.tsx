@@ -60,7 +60,7 @@ const IntegrationItem: React.FC<{
     connectionAction = isActionable && size !== "small" && (
       <GaiaButton
         size="sm"
-        variant="secondary"
+        variant="default-soft"
         className="text-xs"
         onPress={handleConnectClick}
       >

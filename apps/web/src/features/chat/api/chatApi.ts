@@ -22,7 +22,6 @@ import { decideInBatches } from "@shared/chat";
 import {
   type ConversationPage,
   ConversationPageSchema,
-  EVENTS_WIRE,
 } from "@shared/conversation";
 import type { DesktopToolResult } from "@shared/desktop-tools";
 import {
@@ -264,10 +263,9 @@ export const chatApi = {
     signal: AbortSignal,
     after: number | null,
   ): Promise<void> => {
-    const query = new URLSearchParams({ wire: String(EVENTS_WIRE) });
-    if (after !== null) query.set("after", String(after));
+    const query = after === null ? "" : `?after=${after}`;
     await fetchEventSource(
-      `${apiBaseUrl}/conversations/${encodeURIComponent(conversationId)}/events?${query}`,
+      `${apiBaseUrl}/conversations/${encodeURIComponent(conversationId)}/events${query}`,
       {
         method: "GET",
         openWhenHidden: true,

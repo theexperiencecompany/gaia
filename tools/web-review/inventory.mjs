@@ -89,7 +89,6 @@ function userOf(pattern, group) {
 }
 
 const SKIP = {
-  "/login": "sends the visitor on to WorkOS, so it never renders",
   "/setup": "the self-host setup wizard; a cloud build answers 404",
   "/live/[code]": "needs a live browser-session share code and token minted by a running browser task; there is no seedable session",
 };
@@ -142,6 +141,17 @@ targets.push({
   area: "settings",
   user: "review",
   file: "apps/web/src/app/[locale]/(main)/settings/devices/approve/page.tsx",
+});
+
+targets.push({
+  key: "/c (account being deleted)",
+  url: "/c",
+  label: "the restore screen of a locked account",
+  pattern: "/c",
+  group: "main",
+  area: "app",
+  user: "leaving",
+  file: "apps/web/src/app/[locale]/(main)/c/page.tsx",
 });
 
 const keys = new Set();

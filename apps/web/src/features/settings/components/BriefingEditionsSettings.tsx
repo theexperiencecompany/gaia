@@ -111,7 +111,6 @@ function EditionCard({
       <GaiaButton
         isIconOnly
         size="sm"
-        shape="pill"
         variant="scrim"
         aria-label={
           isFavourite
@@ -130,13 +129,12 @@ function EditionCard({
       <GaiaButton
         isIconOnly
         size="sm"
-        shape="pill"
         variant="scrim"
         aria-label={`See ${edition.name} full screen`}
         onPress={onPreview}
         className="absolute top-2 left-2 z-20 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
       >
-        <FullScreenIcon size={16} className="text-ink" />
+        <FullScreenIcon size={16} />
       </GaiaButton>
       <div className="mt-2 flex items-center justify-between gap-2">
         <p

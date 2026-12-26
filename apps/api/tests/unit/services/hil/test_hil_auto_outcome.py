@@ -312,7 +312,7 @@ async def test_no_user_message_asks_and_says_there_was_nothing_to_check_against(
         prior_calls=[],
         judge=fake,
     )
-    assert d == IntentDecision("ask", intent._NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
+    assert d == IntentDecision("ask", intent.NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
     assert fake.calls == 0
 
 

@@ -4,10 +4,10 @@ import type {
   ReplyToMessageData,
 } from "@gaia/shared/api/generated";
 import { REACTION_OVERHANG_TOP_PX } from "@gaia/shared/constants/reaction-badge";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { AlertCircleIcon } from "@/components/icons";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { bigEmojiSize } from "./big-emoji";
 import type { SentTool } from "./chat-rows";
 import { MessageBubble } from "./MessageBubble";
@@ -57,6 +57,8 @@ export function UserBubble({
   withNext,
   onHold,
 }: UserBubbleProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const emojiSize = bigEmojiSize(text);
   return (
     <View
@@ -129,7 +131,7 @@ export function UserBubble({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   tool: { alignSelf: "flex-end", marginVertical: 4 },
   row: {
     paddingHorizontal: 16,
@@ -142,7 +144,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   text: {
-    color: "#000000",
+    color: colors.onAccent,
     fontFamily: fonts.regular,
     fontSize: 16,
     lineHeight: 24,
@@ -175,7 +177,7 @@ const styles = StyleSheet.create({
     paddingTop: 2,
   },
   failedText: {
-    color: colors.danger,
+    color: colors.dangerText,
     fontFamily: fonts.medium,
     fontSize: 12.5,
   },
@@ -186,4 +188,4 @@ const styles = StyleSheet.create({
     marginRight: 3,
     marginTop: 1,
   },
-});
+}));

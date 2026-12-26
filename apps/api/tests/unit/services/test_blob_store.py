@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import io
 from pathlib import Path
 import threading
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException
 import httpx
@@ -22,6 +22,7 @@ from app.services.blob_store import (
     LocalVolumeBlobStore,
     blob_key,
     blob_store,
+    delete_owner_blobs,
     ensure_blob_store_ready,
     open_readable_blob,
 )
@@ -442,3 +443,94 @@ async def test_a_blob_that_does_not_resolve_is_a_plain_not_found(
 
     assert raised.value.status_code == 404
     assert raised.value.to_dict() == {"message": "File not found", "code": "blob_not_found"}
+
+
+CLOUD = "https://res.cloudinary.com/gaia-cloud"
+
+
+@pytest.fixture
+def our_cloud(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "LINK_CONTENT_BUCKET", None)
+    monkeypatch.setattr("app.services.blob_store.require_cloudinary", lambda: None)
+    monkeypatch.setattr(
+        "app.services.blob_store.cloudinary.config", lambda: MagicMock(cloud_name="gaia-cloud")
+    )
+
+
+@pytest.mark.usefixtures("our_cloud")
+class TestDeletingAnOwnersBlobs:
+    @pytest.mark.parametrize(
+        ("url", "public_id", "resource_type"),
+        [
+            (f"{CLOUD}/image/upload/v17/user_a_at_b_dot_co.png", "user_a_at_b_dot_co", "image"),
+            (
+                f"{CLOUD}/image/upload/v17/support/T1_my%20shot.v2.png",
+                "support/T1_my shot.v2",
+                "image",
+            ),
+            (f"{CLOUD}/raw/upload/v17/file_1_notes.txt", "file_1_notes.txt", "raw"),
+        ],
+    )
+    async def test_each_asset_is_destroyed_with_its_cached_copies(
+        self, url: str, public_id: str, resource_type: str, cloudinary_sdk: MagicMock
+    ) -> None:
+        cloudinary_sdk.destroy.return_value = {"result": "ok"}
+
+        await delete_owner_blobs("owner-1", [url])
+
+        cloudinary_sdk.destroy.assert_called_once_with(
+            public_id, resource_type=resource_type, invalidate=True
+        )
+
+    async def test_an_asset_already_gone_is_deleted(self, cloudinary_sdk: MagicMock) -> None:
+        cloudinary_sdk.destroy.return_value = {"result": "not found"}
+
+        await delete_owner_blobs("owner-1", [f"{CLOUD}/image/upload/v1/a.png"])
+
+    async def test_an_asset_cloudinary_keeps_fails_loud(self, cloudinary_sdk: MagicMock) -> None:
+        cloudinary_sdk.destroy.return_value = {"result": "error"}
+
+        with pytest.raises(RuntimeError, match="kept an asset"):
+            await delete_owner_blobs("owner-1", [f"{CLOUD}/image/upload/v1/a.png"])
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://lh3.googleusercontent.com/a/photo",
+            "https://res.cloudinary.com/someone-else/image/upload/v1/a.png",
+            "https://evil.test/gaia-cloud/image/upload/v1/a.png",
+            "/api/v1/blob/owner-1/a",
+        ],
+    )
+    async def test_a_url_that_is_not_ours_is_left_alone(
+        self, url: str, cloudinary_sdk: MagicMock
+    ) -> None:
+        await delete_owner_blobs("owner-1", [url])
+
+        cloudinary_sdk.destroy.assert_not_called()
+
+
+async def test_hosted_link_content_of_the_owner_goes_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "LINK_CONTENT_BUCKET", "links")
+    link_content = AsyncMock()
+    with patch("app.services.blob_store._r2_link_content_store", return_value=link_content):
+        await delete_owner_blobs("owner-1", [])
+    link_content.delete_owner.assert_awaited_once_with("owner-1")
+
+
+async def test_selfhost_deletes_the_owners_directory_and_no_other(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "ENV", "selfhost")
+    monkeypatch.setattr(settings, "LOCAL_FILE_STORAGE_PATH", str(tmp_path))
+    store = LocalVolumeBlobStore(tmp_path)
+    for owner in ("owner-1", "owner-2"):
+        await store.put(
+            owner, "a", b"x", resource_type="raw", kind=BlobKind.AVATAR, content_type="image/png"
+        )
+
+    await delete_owner_blobs("owner-1", [])
+    await delete_owner_blobs("owner-1", [])
+
+    assert [path.name for path in tmp_path.iterdir()] == ["owner-2"]

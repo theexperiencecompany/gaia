@@ -95,7 +95,7 @@ async def store_edition(owner_id: str, briefing_id: str, png: bytes) -> str:
 
 
 async def delete_edition(owner_id: str, key: str) -> None:
-    """Delete every variant of an edition; erasure calls this with each brief's edition key."""
+    """Delete every variant of an edition, once its brief is past its retention."""
     store = link_content_store()
     for variant in EditionVariant:
         await store.delete(owner_id, _blob(key, variant))

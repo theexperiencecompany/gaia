@@ -67,7 +67,6 @@ export function SecretInput({
         />
         <InputGroup.Suffix>
           <GaiaButton
-            shape="pill"
             isIconOnly
             size="sm"
             variant="ghost"

@@ -17,6 +17,7 @@ import {
   CHAT_CHANNEL_SELECT_LABEL,
   ChatChannelSelect,
 } from "@/features/settings/components/ChatChannelSelect";
+import { EmailTopicSettings } from "@/features/settings/components/EmailTopicSettings";
 import { QuietHoursSettings } from "@/features/settings/components/QuietHoursSettings";
 import { UnlinkedPlatformsRow } from "@/features/settings/components/UnlinkedPlatformsRow";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
@@ -117,6 +118,7 @@ export default function NotificationSettings() {
           )}
         </SettingsSection>
       )}
+      {channelPrefs?.email && <EmailTopicSettings />}
     </SettingsPage>
   );
 }

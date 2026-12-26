@@ -136,7 +136,6 @@ export function DesktopPermissions() {
               {!granted && (
                 <GaiaButton
                   size="sm"
-                  shape="md"
                   variant="default-soft"
                   onPress={() => {
                     void handleRequest(row);
@@ -147,9 +146,8 @@ export function DesktopPermissions() {
               )}
               {needsRestart && (
                 <GaiaButton
-                  variant="accent-soft"
+                  variant="default-soft"
                   size="sm"
-                  shape="md"
                   onPress={() => getElectronAPI()?.relaunchDesktopApp()}
                 >
                   Restart GAIA

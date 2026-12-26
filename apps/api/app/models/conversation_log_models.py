@@ -224,6 +224,11 @@ class Notice(_Entry):
     links: tuple[NoticeLink, ...] = ()
 
 
+def work_entry_id(task_id: str) -> str:
+    """Return the id a task's WorkStarted is logged under."""
+    return f"work:{task_id}"
+
+
 class WorkStarted(_Entry):
     """Background work dispatched for the inputs through cause_through."""
 
@@ -321,6 +326,8 @@ class WorkFinished(_Entry):
     awaits_decision: bool = False
     # The ask is a card the user sees in the chat, so a reply saying it again only repeats the card.
     asked_by_card: bool = False
+    # Cancelled with its process going down, not by a Stop.
+    interrupted: bool = False
     # Read only: an entry logged before ask_user, whose run ended blocked on the user.
     blocked: bool = False
 
@@ -328,6 +335,13 @@ class WorkFinished(_Entry):
     def left_to_decision(self) -> bool:
         """Return whether the run ended leaving its proposals to the user, so its approvals still wait."""
         return self.continued_by_decision and self.outcome is WorkOutcome.DONE
+
+    @property
+    def shown_to_model(self) -> bool:
+        """Return whether the result says anything: stopped work, and work that delivered its own result, do not."""
+        if self.outcome is WorkOutcome.CANCELLED:
+            return False
+        return bool(self.report or self.note) or not self.nothing_for_user
 
 
 class WaitMet(_Entry):
@@ -363,6 +377,11 @@ class Reply(_Entry):
     imported: bool = False
     # Bumped on each in-place fill; a client applies an update only when it is newer.
     revision: int = Field(default=0, ge=0)
+
+    @property
+    def run_id(self) -> str:
+        """Return the attempt that wrote it; each later reply of one attempt adds a number to the attempt's id."""
+        return self.attempt_id.partition("/")[0]
 
 
 _MAY_ANSWER_NOTHING = frozenset({ReplyOutcome.STOPPED, ReplyOutcome.FAILED, ReplyOutcome.INTERIM})
@@ -549,6 +568,16 @@ class ConversationState(BaseModel):
         if any(item.pending_approvals for item in self.work):
             return DisplayState.AWAITING_APPROVAL
         return DisplayState.WORKING if self.work else DisplayState.IDLE
+
+    @property
+    def going_since(self) -> int | None:
+        """Return the seq of the entry behind the oldest thing not finished here, None when the conversation is idle."""
+        finished = {work.seq for work in self.finished_work}
+        causes = [work.cause_from for work in (*self.work, *self.finished_work)]
+        waiting = [seq for seq in self.unsettled_waking if seq not in finished]
+        oldest = min((*causes, *waiting), default=None)
+        # Work started in an empty log is caused from 0, and is itself the first entry.
+        return None if oldest is None else max(oldest, 1)
 
     @property
     def asking(self) -> tuple[str, ...]:

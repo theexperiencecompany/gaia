@@ -27,6 +27,8 @@ class ScheduledTaskOutcome(StrEnum):
     OK = "ok"
     FAILED = "failed"
     REAPED = "reaped"
+    # The user stopped the run it started.
+    STOPPED = "stopped"
 
 
 #: Edges at the 1 and 5 minute lateness a reminder is felt at; the top is the stale-EXECUTING threshold.

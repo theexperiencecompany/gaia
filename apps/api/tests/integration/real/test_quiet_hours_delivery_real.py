@@ -27,7 +27,7 @@ from app.services.delivery.chat_channel import ChatChannel
 from app.services.outbound_delivery import OutboundResult
 from app.utils.redis_utils import RedisPoolManager
 from app.worker import TASK_FUNCTIONS
-from tests.helpers import last_await, worker_redis_url
+from tests.helpers import last_await
 
 # 23:30 in Kolkata (UTC+5:30), inside a 22-8 window that ends at 08:00 IST = 02:30 UTC.
 SENT_AT = datetime(2026, 10, 14, 18, 0, tzinfo=UTC)
@@ -51,7 +51,7 @@ def _registered(name: str) -> Function:
 @pytest.fixture
 async def arq_pool(redis_url: str) -> AsyncIterator[ArqRedis]:
     """Yield an ARQ pool on this worker's own flushable Redis DB."""
-    pool = ArqRedis.from_url(worker_redis_url(redis_url))
+    pool = ArqRedis.from_url(redis_url)
     await pool.flushdb()
     yield pool
     await pool.flushdb()

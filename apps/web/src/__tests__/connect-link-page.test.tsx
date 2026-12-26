@@ -116,9 +116,8 @@ describe("ConnectLinkPage", () => {
     post.mockResolvedValue({ ...PREVIEW, signed_in_as: "b@example.com" });
     render(await ConnectLinkPage());
 
-    const stop = await screen.findByRole("button", { name: "Don't connect" });
-    fireEvent.click(stop);
-    expect(push).toHaveBeenCalledWith("/");
+    const stop = await screen.findByRole("link", { name: "Don't connect" });
+    expect(stop.getAttribute("href")).toBe("/");
     expect(screen.getByText("ar***@heygaia.io")).toBeTruthy();
     expect(screen.getByText("b@example.com")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Continue/ })).toBeNull();
@@ -136,7 +135,7 @@ describe("ConnectLinkPage", () => {
     });
     render(await ConnectLinkPage());
 
-    await screen.findByRole("button", { name: "Don't connect" });
+    await screen.findByRole("link", { name: "Don't connect" });
     expect(screen.getByText(/to a different account/)).toBeTruthy();
     expect(
       screen.getByText("If you didn't ask for this link, don't connect."),

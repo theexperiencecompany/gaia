@@ -63,7 +63,7 @@ export function PromoBanner({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3 sm:shrink-0">
           {secondaryActions.map((action) => renderAction(action, false))}
           {renderAction(primaryAction, true)}
         </div>

@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 
 import pytest
+from tests._harness.waits import quiet
 from tests.helpers import captured_wide_event
 
 from app.config.settings import settings
@@ -308,7 +309,7 @@ async def test_concurrent_local_acquires_for_one_user_serialize(
     async def worker(tag: str) -> None:
         async with lifecycle.acquire_sandbox(uid):
             order.append(f"enter-{tag}")
-            await asyncio.sleep(0.02)
+            await quiet()
             order.append(f"exit-{tag}")
 
     with _selfhost_no_key():

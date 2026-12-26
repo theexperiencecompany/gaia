@@ -48,6 +48,7 @@ from app.models.trigger_subscription_models import (
     TriggerSubscription,
     TriggerSubscriptionStatus,
 )
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import capture
 from app.services.conversation.tell_queue import tell_user
 from app.services.todo_activity import ActivityFacts, record_todo_activity
@@ -110,6 +111,8 @@ async def dispatch_to_subscribed_todos(
 
     fired = 0
     for todo in await todo_repository.find_open_by_ids(matched):
+        if await is_being_deleted(todo.user_id):
+            continue
         fired += await dispatch_to_todo(todo, trigger_name, trigger_id, payload)
 
     log.set_ns("trigger", todo_actions_fired=fired)

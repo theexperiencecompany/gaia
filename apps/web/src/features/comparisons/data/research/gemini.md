@@ -92,3 +92,18 @@ Source: https://9to5google.com/2026/04/27/gemini-proactive-assistance/, https://
 - Proactive Assistance in development (rolling out 2026); deeply embedded in Gmail and Calendar already
 - Native integration across the entire Google ecosystem (Gmail, Drive, Calendar, Docs, Sheets, Meet, Maps, YouTube)
 - Closed source consumer product; Gemini CLI and Gemma open-weight models are open source
+
+## Rechecked 2026-12-25
+Status: Live. The pages said Gemini is reactive with no automation, but it has had free Tasks and a proactive agent with a morning brief since December 2026.
+
+- Tasks in Gemini is free in 190 countries, not the EEA, UK, Switzerland or Nigeria. "Tasks in Gemini are available free of charge for users that are 18 and older in 190 countries and territories, excluding the European Economic Area, Switzerland, the United Kingdom, and Nigeria." (https://gemini.google/us/overview/agent/spark/)
+- The Gemini agent sends a morning brief and nudges. "Wake up to a tailored morning brief, plus timely nudges on urgent updates and loose ends so that nothing slips through the cracks." (https://gemini.google/release-notes/)
+- Gemini agent launched free in US, Canada, Australia, plus some languages. "Rolling out free of charge in English in the US, Canada and Australia, plus French in Canada and Korean in South Korea" (https://gemini.google/release-notes/)
+- Tasks connect to 50+ third-party apps. "also has 50+ third-party apps like OpenTable and Instacart that users can link" (https://gemini.google/us/overview/agent/spark/)
+- Schedules use time or conditional triggers. "setting up time-based or conditional triggers to execute tasks exactly when you need them" (https://gemini.google/us/overview/agent/spark/)
+- Gemini can send email and sort by priority. "You can instruct it to draft replies, send emails, sort incoming messages based on priority" (https://gemini.google/us/overview/agent/spark/)
+- Gemini manages calendar events. "Create & manage your events in Google Calendar" (https://support.google.com/gemini/answer/15229592)
+- Gemini manages Google Tasks. "Add, edit, and get your tasks and reminders from Google Tasks" (https://support.google.com/gemini/answer/15229592)
+- Personal Intelligence draws on Google apps and chat history. "Gemini connects the dots across your Google apps" (https://gemini.google/us/overview/personal-intelligence/)
+- Gemini can be texted in the US. "You can now text Gemini and manage Tasks in Gemini right from Google Messages or iMessage." (https://gemini.google/release-notes/)
+- Google AI Plus is a paid plan. "Google AI Plus" (https://gemini.google/subscriptions/)

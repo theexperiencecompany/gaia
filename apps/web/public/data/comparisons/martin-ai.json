@@ -3,16 +3,16 @@
   "name": "Martin AI",
   "domain": "trymartin.com",
   "tagline": "AI productivity assistant",
-  "description": "Martin AI offers AI-powered productivity features. GAIA provides a more comprehensive approach with deep integrations, proactive automation, and complete source-available transparency.",
-  "metaTitle": "Martin AI vs GAIA: Source-Available AI That Acts First",
-  "metaDescription": "Martin AI vs GAIA: Martin AI answers when asked but never acts first; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "description": "Martin AI is a phone, text and iOS assistant. GAIA adds tool connections, event workflows, proactive automation and source-available code.",
+  "metaTitle": "Martin AI vs GAIA: Phone Assistant or Work Assistant",
+  "metaDescription": "Martin AI works by phone, text and iOS app and drafts replies on its own. GAIA covers email, tasks and workflows across your tools and is source-available.",
   "keywords": [
     "GAIA vs Martin AI",
     "Martin AI alternative",
     "AI productivity comparison",
     "AI assistant comparison"
   ],
-  "intro": "Martin AI aims to bring AI assistance to daily productivity tasks. GAIA operates at a fundamentally different scale: it is a complete productivity operating system that proactively manages your entire digital workflow. With deep integrations, graph-based memory, and full source-available transparency, GAIA goes beyond answering questions to actually doing your work.",
+  "intro": "Martin AI is a personal assistant you can call, text, email or message in Slack. On its Pro plan it drafts replies each morning and schedules meetings when cc'd, and confirms before sending. GAIA takes a broader route: it connects email, calendar, tasks and tools, runs workflows when something happens in a connected app, keeps memory you can view, edit and delete, and its code can be self-hosted.",
   "rows": [
     {
       "feature": "Core approach",
@@ -22,22 +22,22 @@
     {
       "feature": "Proactive behavior",
       "gaia": "Watches your emails, calendar, and notifications to act before you ask",
-      "competitor": "Reaches out with reminders and follow-ups; depth of initiative varies by connected tools"
+      "competitor": "Reminders and follow-ups, plus morning email drafts and wake-up calls on Martin Pro. Basic limits proactive actions"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations: Gmail, Slack, Notion, GitHub, Linear, Todoist, Asana, ClickUp, and more",
-      "competitor": "Calendar (Google, Apple, Outlook), inbox, Slack, and to-dos through its own connectors"
+      "competitor": "Google and Outlook calendars, Gmail and Outlook inboxes, Slack, Google Drive, notes and to-dos"
     },
     {
       "feature": "Memory",
       "gaia": "Graph-based memory that connects your work and learns your patterns over time",
-      "competitor": "Learns preferences over conversations; no cross-tool graph memory"
+      "competitor": "Long-term memory of you and your preferences, enhanced on the Pro plan"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step automated workflows with triggers, conditions, and cross-tool actions",
-      "competitor": "Assistance with scheduling, drafts, reminders, and calls; no multi-step cross-tool workflow engine"
+      "competitor": "Background tasks and custom tasks, such as morning drafts and calls on Pro. An event-triggered workflow builder is not listed on its site"
     },
     {
       "feature": "Source-available",
@@ -46,26 +46,26 @@
     },
     {
       "feature": "Privacy",
-      "gaia": "Self-host for complete data control, never trains on your data when self-hosted",
-      "competitor": "Cloud-hosted with standard privacy policies"
+      "gaia": "Runs on your own server with the AI model you choose. GAIA never sells your data or trains AI on it",
+      "competitor": "Cloud-hosted service that confirms with you before sending an email or text"
     }
   ],
   "gaiaAdvantages": [
-    "Deep integrations with deep tool orchestration",
-    "Proactive monitoring and autonomous execution",
-    "Source-available with self-hosting for total data control",
-    "Graph-based persistent memory",
-    "Multi-platform (web, desktop, mobile, bots)"
+    "Built-in connections to work tools such as Notion, GitHub and Linear, plus MCP",
+    "Workflows that start on a schedule or an event, asking before anything others will see",
+    "Source-available, with self-hosting on your own server",
+    "Memory you can view, edit and delete",
+    "Web, desktop, phone browsers and chat apps"
   ],
   "competitorAdvantages": [
-    "May offer simpler onboarding for basic use cases",
-    "Focused feature set for specific productivity tasks"
+    "Phone calls in and out, including wake-up calls, plus texting and an iOS app",
+    "On Martin Pro, cc Martin on an email thread and it finds a meeting time and books it"
   ],
-  "verdict": "Choose Martin AI if you want focused AI productivity assistance for specific tasks. Choose GAIA if you want a comprehensive, source-available productivity OS that proactively manages your entire digital workflow with deep integrations and persistent memory.",
+  "verdict": "Choose Martin AI if you want an assistant you can phone, with texting, plus wake-up calls and morning email drafts on its Pro plan. Choose GAIA if you want a source-available assistant that works across your email, calendar, tasks and tools, runs event-triggered workflows and keeps memory you can edit.",
   "faqs": [
     {
       "question": "How is GAIA different from Martin AI?",
-      "answer": "GAIA is a complete productivity operating system. It proactively manages your email, calendar, tasks, and workflows across your integrations. It is source-available (PolyForm Noncommercial) with self-hosting support and uses graph-based memory to learn your work patterns."
+      "answer": "Martin centres on phone, text and its iOS app, with morning drafts and calls. GAIA works in your email, calendar, tasks and integrations, runs workflows on a schedule or on events, and is source-available (PolyForm Noncommercial) with self-hosting. It does not make phone calls."
     }
   ],
   "relatedPersonas": [

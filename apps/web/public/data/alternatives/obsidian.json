@@ -6,10 +6,10 @@
   "tagline": "Local-first Markdown note-taking with graph view and plugins",
   "painPoints": [
     "Powerful but requires extensive plugin setup and maintenance",
-    "No proactive AI — only what community plugins add",
+    "No built-in AI; you add community plugins or connect an outside agent",
     "Sync across devices costs extra as paid add-ons",
     "Steep learning curve for graph-based knowledge management",
-    "Cannot manage email, calendar, or tasks natively"
+    "Email and calendar are not built in, and tasks are Markdown checkboxes"
   ],
   "metaTitle": "Obsidian Alternative in {{CURRENT_YEAR}}: Memory Without Plugins",
   "metaDescription": "Obsidian needs plugins and manual links. GAIA builds memory from your email and calendar and links ideas for you. Source-available and self-hostable.",
@@ -27,11 +27,11 @@
     "source-available PKM",
     "self-hosted note taking"
   ],
-  "whyPeopleLook": "Obsidian's local-first, Markdown-based approach to knowledge management has built a devoted following. Its graph view, bidirectional linking, and plugin ecosystem are genuinely powerful for personal knowledge management (PKM). But Obsidian requires constant curation — you need to write, link, and tag everything manually. There is no AI that automatically captures meeting notes, creates links between related concepts, or proactively surfaces relevant past notes. Users who want the graph-based knowledge promise without the maintenance overhead increasingly look for AI-native alternatives.",
+  "whyPeopleLook": "Obsidian's local-first, Markdown-based approach to knowledge management has built a devoted following. Its graph view, bidirectional linking, and plugin ecosystem are genuinely powerful for personal knowledge management. But it has no built-in AI, so you write, link, and tag yourself or set up plugins or an outside agent to help. Email and calendar are not part of the app. Users who want connected memory without the setup and upkeep often look for AI-native alternatives.",
   "gaiaFitScore": 3,
   "gaiaReplaces": [
     "Graph-based memory that connects people, projects, and conversations automatically",
-    "Automatic meeting note capture from calendar events",
+    "Meeting prep built from your calendar events",
     "Knowledge retrieval via semantic search without manual tagging",
     "Context-aware information surfacing from past conversations and notes"
   ],
@@ -40,13 +40,13 @@
     "Graph relationships are inferred by AI, not manually linked",
     "Integrated with email and calendar so context is always complete",
     "Proactive memory surfacing without needing to search manually",
-    "Source-available and self-hostable like Obsidian"
+    "Source-available and self-hostable on your own server"
   ],
   "migrationSteps": [
     "Export your Obsidian vault as Markdown files",
     "Ingest key notes into GAIA's memory system for semantic search",
     "Continue using Obsidian for long-form writing and archiving if desired",
-    "Use GAIA for automatic capture of meeting notes and task-related context"
+    "Use GAIA for meeting prep and task-related context"
   ],
   "faqs": [
     {
@@ -63,7 +63,7 @@
     },
     {
       "question": "Does GAIA store notes locally like Obsidian?",
-      "answer": "Self-hosted GAIA stores all data on your own servers, giving you similar local-first data control to Obsidian's local vault. GAIA Cloud stores data on GAIA's infrastructure with encryption."
+      "answer": "Not in the same way. Self-hosted GAIA keeps its data on your own server and runs with the AI model you choose, so with an outside model what a task needs is sent to that provider. Obsidian keeps notes as files on your device. GAIA Cloud stores data on GAIA's infrastructure with encryption."
     }
   ],
   "comparisonRows": [
@@ -80,22 +80,22 @@
     {
       "feature": "Email management",
       "gaia": "Email triaged, drafted, and automated in place, instead of copied into a vault by hand",
-      "competitor": "No email integration. Email content must be manually copied or routed into the vault; no triage, drafting, or automation"
+      "competitor": "No built-in email integration listed; email reaches the vault by hand, through plugins, or through an outside agent"
     },
     {
       "feature": "Task management",
       "gaia": "Tasks captured from email and meetings with prioritization and reminders, beyond manual syntax and queries",
-      "competitor": "Supports task syntax in Markdown and community plugins like Tasks and Dataview for querying todos, but all capture and management is manual"
+      "competitor": "Markdown task syntax, with community plugins like Tasks and Dataview for querying; outside agents can add tasks through the CLI"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Proactive automation and cross-tool actions built in, not plugins you invoke for every step",
-      "competitor": "No built-in AI; community plugins provide LLM-powered features such as text generation and summarization, but require manual invocation for every action"
+      "competitor": "No built-in AI; an official CLI and agent skills let Claude, Codex, or other agents work in your vault, and community plugins add AI"
     },
     {
       "feature": "Automation",
       "gaia": "Scripted outcomes across external services from conversation, beyond templating inside the vault",
-      "competitor": "Templater and community plugins enable scripted note creation and some automation within the vault; no cross-tool or external service automation"
+      "competitor": "Templater, community plugins, and an official CLI that scripts and agents can drive; built-in cross-service automation is not listed"
     },
     {
       "feature": "Sync / cloud",
@@ -104,13 +104,14 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available and self-hostable like Obsidian, auditable end to end",
-      "competitor": "Core app is free but closed-source; local files are yours, but the application itself is proprietary and cannot be self-hosted or audited"
+      "gaia": "Source-available and self-hostable, with code you can inspect on GitHub",
+      "competitor": "Core app is free but closed-source; your notes are local files you own, and security audits are published"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available."
+      "competitor": "Obsidian is free to use without limits; Sync and Publish are paid add-ons"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

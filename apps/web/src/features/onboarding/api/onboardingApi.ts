@@ -6,6 +6,7 @@
 import type {
   MintPlatformLinkCodeResponse,
   OnboardingAnswers,
+  OnboardingDraft,
   OnboardingPhaseUpdateRequest,
 } from "@shared/api/generated";
 import { api } from "@/lib/api/typed";
@@ -22,6 +23,14 @@ import { api } from "@/lib/api/typed";
 export function saveOnboardingAnswers(answers: OnboardingAnswers) {
   return api.put("/api/v1/onboarding/answers", {
     body: answers,
+    silent: true,
+  });
+}
+
+/** Keeps what has been answered so far, after each question. */
+export function saveOnboardingDraft(draft: OnboardingDraft) {
+  return api.put("/api/v1/onboarding/answers/draft", {
+    body: draft,
     silent: true,
   });
 }

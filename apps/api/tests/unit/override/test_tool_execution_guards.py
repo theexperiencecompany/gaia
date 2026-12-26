@@ -16,7 +16,6 @@ None of the three had a test. All three are user-visible the moment they break.
 
 from __future__ import annotations
 
-import asyncio
 import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -35,6 +34,8 @@ from app.override.langgraph_bigtool.dynamic_tool_node import (
     format_tool_error,
     timeout_guarded_tool_call,
 )
+from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import never, quiet
 from tests.factories import make_tool_call
 
 NODE = "app.override.langgraph_bigtool.dynamic_tool_node"
@@ -57,11 +58,7 @@ class TestTimeoutGuard:
             0.01,
         )
 
-        async def never_returns(_request: Any) -> ToolMessage:
-            await asyncio.sleep(30)
-            raise AssertionError("the guard let a hung call run to completion")
-
-        result = await timeout_guarded_tool_call(_request(), never_returns)
+        result = await timeout_guarded_tool_call(_request(), never)
 
         assert isinstance(result, ToolMessage)
         assert result.status == "error"
@@ -77,11 +74,7 @@ class TestTimeoutGuard:
             0.01,
         )
 
-        async def never_returns(_request: Any) -> ToolMessage:
-            await asyncio.sleep(30)
-            raise AssertionError("unreachable")
-
-        result = await timeout_guarded_tool_call(_request("GMAIL_SEND_EMAIL"), never_returns)
+        result = await timeout_guarded_tool_call(_request("GMAIL_SEND_EMAIL"), never)
 
         assert isinstance(result, ToolMessage)
         assert "may or may not have" in result.content
@@ -100,15 +93,13 @@ class TestTimeoutGuard:
         self, monkeypatch: pytest.MonkeyPatch
     ):
         """Orchestration tools manage their own lifecycle (a handoff waits on a whole subagent run); timing them out would kill work in progress."""
-        monkeypatch.setattr(
-            "app.override.langgraph_bigtool.dynamic_tool_node.TOOL_EXECUTION_TIMEOUT_SECONDS",
-            0.01,
-        )
+        clock = LoopClock(monkeypatch)
         exempt = next(iter(TOOL_TIMEOUT_EXEMPT_TOOLS))
         expected = ToolMessage(content="subagent finished", tool_call_id="c1")
 
         async def slow(_request: Any) -> ToolMessage:
-            await asyncio.sleep(0.05)
+            clock.move(TOOL_EXECUTION_TIMEOUT_SECONDS)
+            await quiet()
             return expected
 
         assert await timeout_guarded_tool_call(_request(exempt), slow) is expected
@@ -117,14 +108,12 @@ class TestTimeoutGuard:
         self, monkeypatch: pytest.MonkeyPatch
     ):
         """Bash carries its own deadline all the way down to e2b's server-side command timeout, and advertises up to 300s to the model."""
-        monkeypatch.setattr(
-            "app.override.langgraph_bigtool.dynamic_tool_node.TOOL_EXECUTION_TIMEOUT_SECONDS",
-            0.01,
-        )
+        clock = LoopClock(monkeypatch)
         expected = ToolMessage(content="exit_code: 0", tool_call_id="c1")
 
         async def slow(_request: Any) -> ToolMessage:
-            await asyncio.sleep(0.05)
+            clock.move(TOOL_EXECUTION_TIMEOUT_SECONDS)
+            await quiet()
             return expected
 
         assert await timeout_guarded_tool_call(_request("bash"), slow) is expected
@@ -133,9 +122,7 @@ class TestTimeoutGuard:
         self, monkeypatch: pytest.MonkeyPatch
     ):
         """Dispatch_tool's timeout error names the REAL tool and tells the model a retry can duplicate the action; this node's text is generic."""
-        monkeypatch.setattr(f"{DISPATCH}.TOOL_EXECUTION_TIMEOUT_SECONDS", 0.02)
-        monkeypatch.setattr(f"{NODE}.TOOL_EXECUTION_TIMEOUT_SECONDS", 0.02)
-        monkeypatch.setattr(f"{NODE}.TOOL_TIMEOUT_BACKSTOP_BUFFER_SECONDS", 0.3)
+        clock = LoopClock(monkeypatch)
         # No accounts on record: the account lookup is the database, not this guard.
         monkeypatch.setattr(
             "app.agents.tools.execute.account_choice.get_account_record",
@@ -146,10 +133,11 @@ class TestTimeoutGuard:
         hung.name = "GMAIL_SEND_EMAIL"
         hung.args_schema = None
 
-        async def never_returns(*_args: Any, **_kwargs: Any) -> None:
-            await asyncio.sleep(5)
+        async def outlives_dispatchs_bound(*_args: Any, **_kwargs: Any) -> None:
+            clock.move(TOOL_EXECUTION_TIMEOUT_SECONDS)
+            await never()
 
-        hung.ainvoke = never_returns
+        hung.ainvoke = outlives_dispatchs_bound
 
         request = _request("execute")
         request.tool_call["args"] = {"tool_name": "GMAIL_SEND_EMAIL", "data": {}}
@@ -242,11 +230,6 @@ class TestErrorText:
         assert caught.value is interrupt
 
 
-async def _never_returns(_request: Any) -> ToolMessage:
-    await asyncio.sleep(5)
-    raise AssertionError("the guard let a hung call run to completion")
-
-
 @pytest.fixture
 def shrunk_bounds(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(f"{NODE}.TOOL_EXECUTION_TIMEOUT_SECONDS", 0.01)
@@ -264,7 +247,7 @@ class TestTimeoutText:
     """The exact text the model reads, and which name the error ToolMessage answers to."""
 
     async def test_a_plain_timeout_names_the_tool_and_the_bound(self) -> None:
-        result = await timeout_guarded_tool_call(_request("GMAIL_SEND_EMAIL"), _never_returns)
+        result = await timeout_guarded_tool_call(_request("GMAIL_SEND_EMAIL"), never)
         assert isinstance(result, ToolMessage)
         assert result.name == "GMAIL_SEND_EMAIL"
         assert result.content == (
@@ -273,18 +256,22 @@ class TestTimeoutText:
         )
 
     async def test_a_proxied_timeout_names_the_real_tool_at_the_backstop_bound(self) -> None:
-        result = await timeout_guarded_tool_call(_proxied("GMAIL_SEND_EMAIL"), _never_returns)
+        result = await timeout_guarded_tool_call(_proxied("GMAIL_SEND_EMAIL"), never)
         assert isinstance(result, ToolMessage)
         assert result.name == "execute"
         assert result.text.startswith(
             "Error: TimeoutError: 'GMAIL_SEND_EMAIL' timed out after 0.03s."
         )
 
-    async def test_a_proxied_exempt_tool_is_not_bounded_by_the_node(self) -> None:
+    async def test_a_proxied_exempt_tool_is_not_bounded_by_the_node(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        clock = LoopClock(monkeypatch)
         expected = ToolMessage(content="report ready", tool_call_id="c1")
 
         async def slow(_request: Any) -> ToolMessage:
-            await asyncio.sleep(0.1)
+            clock.move(TOOL_EXECUTION_TIMEOUT_SECONDS)
+            await quiet()
             return expected
 
         assert await timeout_guarded_tool_call(_proxied("deep_research"), slow) is expected

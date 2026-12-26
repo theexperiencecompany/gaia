@@ -30,7 +30,7 @@ from app.agents.tools.execute.dispatch import (
 )
 from app.agents.tools.execute.effect import reads_only
 from app.agents.tools.execute.resolver import resolve_tool
-from app.constants.agents import AgentTag, wrap_agent_payload
+from app.constants.agents import AgentTag
 from app.constants.general import EXECUTOR_THREAD_PREFIX
 from app.constants.hil import (
     CONNECTED_APP_OWNER,
@@ -346,10 +346,18 @@ _LET_GO: dict[ApprovalStatus, ApprovalOutcome] = {
     ApprovalStatus.WITHDRAWN: ApprovalOutcome.WITHDRAWN,
 }
 
+_CONTINUE_WITHOUT_IT = "report what you skipped and continue without it. Do not re-request it."
+
 _VERDICT_INSTRUCTIONS: dict[ApprovalOutcome, str] = {
-    ApprovalOutcome.DENIED: "The user said no",
-    ApprovalOutcome.EXPIRED: "Nobody answered before it expired",
-    ApprovalOutcome.WITHDRAWN: "Its request was lost before anyone could answer it",
+    ApprovalOutcome.DENIED: (
+        "The user said no in those words. When they ask for something else instead, do that now; "
+        "otherwise report what you skipped and continue without it. "
+        "Do not re-request the call they refused."
+    ),
+    ApprovalOutcome.EXPIRED: f"Nobody answered before it expired — {_CONTINUE_WITHOUT_IT}",
+    ApprovalOutcome.WITHDRAWN: (
+        f"Its request was lost before anyone could answer it — {_CONTINUE_WITHOUT_IT}"
+    ),
 }
 
 
@@ -366,30 +374,33 @@ async def _deliver_verdict(
 
 
 def _verdict_task(approval_id: str, summary: str, outcome: ApprovalOutcome, result: object) -> str:
-    """Word a verdict that did not approve as the task the waiting work resumes with.
-
-    Framed as a decision, not a request: it continues the delegation that asked, so the
-    completion guard counts that work instead of sending a report-only resume back to it.
-    """
+    """Word a verdict that did not approve as the task the waiting work resumes with."""
     preview = "" if result is None else str(result)[:500]
-    return wrap_agent_payload(
-        AgentTag.HIL_DECISION,
+    return (
         f"DECISION {approval_id}={outcome.upper()} {summary}"
         + (f" :: {preview}" if preview else "")
-        + f" {_VERDICT_INSTRUCTIONS[outcome]} — report what you skipped and continue without it. "
-        "Do not re-request it.",
+        + f" {_VERDICT_INSTRUCTIONS[outcome]}"
     )
 
 
 async def _deliver_verdict_task(
     conversation_id: str, user_id: str, task: str, asked_by: str | None
 ) -> None:
+    """Hand the verdict on as a decision, never a request, to a live run or a new one.
+
+    It continues the delegation that asked, so the finish gate counts that work instead
+    of sending an honest report of the skip back.
+    """
     from app.agents.core.background.executor_runner import (  # noqa: PLC0415 -- same cycle guard as _deliver_ticket
         deliver_to_executor,
     )
 
     await deliver_to_executor(
-        conversation_id, AuthenticatedUser(user_id=user_id), task, continues=asked_by
+        conversation_id,
+        AuthenticatedUser(user_id=user_id),
+        task,
+        tag=AgentTag.HIL_DECISION,
+        continues=asked_by,
     )
 
 
@@ -821,18 +832,18 @@ async def revoke_ticket(
 
     row = await approval_ledger_repository.get_by_approval_id(approval_id)
     if row is None or row.conversation_id != conversation_id:
-        return f"No pending approval with id '{approval_id}'."
+        return f"Error: no pending approval with id '{approval_id}'."
     if row.user_id != user_id:
         raise ApprovalRequestForbiddenError()
     if caller != row.owner_agent and not caller.startswith(EXECUTOR_THREAD_PREFIX):
         return (
-            f"Cannot revoke '{approval_id}': it belongs to another worker. "
+            f"Error: cannot revoke '{approval_id}': it belongs to another worker. "
             "Only its proposer or the executor can withdraw it."
         )
     taken = await _decide(row, ApprovalOutcome.WITHDRAWN, None)
     if not taken.taken:
         return (
-            f"Cannot revoke '{approval_id}': already {_standing(taken.stands)}. "
+            f"Error: cannot revoke '{approval_id}': already {_standing(taken.stands)}. "
             "Report that to the user instead of retrying."
         )
     _capture_revoked(row, caller, ApprovalOutcome.WITHDRAWN)
@@ -966,4 +977,6 @@ async def _wake_agent(row: ApprovalLedgerDocument, outcome: str, result: object)
         f"DECISIONS: {row.approval_id}={outcome} {row.summary}"
         + (f" :: {preview}" if preview else ""),
         AgentTag.HIL_DECISION,
+        # A run that already ended asking leaves the telling to the one that reads this.
+        continues=row.task_id,
     )

@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 import json
 import time
-from typing import Any, Protocol, TypeVar
+from typing import Any, Literal, Protocol, TypeVar
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -40,6 +40,7 @@ from langchain_core.outputs import ChatGenerationChunk
 from langgraph.config import get_config
 from pydantic import PrivateAttr
 import pytest
+from redis import Redis as SyncRedis
 from redis.asyncio import Redis
 from redis.asyncio.client import Pipeline
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -62,6 +63,7 @@ from app.agents.core.background.executor_queue import (
 )
 from app.agents.core.background.executor_runner import (
     deliver_to_executor,
+    leave_for_executor,
     wake_executor_for_inbox,
 )
 from app.agents.core.background.session import ExecutorRun, RunKind
@@ -75,6 +77,7 @@ from app.agents.core.graph_manager import GraphManager
 from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
 from app.agents.core.nodes.memory_node import memory_node
 from app.agents.core.subagents.subagent_runner import prepare_executor_execution
+from app.agents.llm.recorded import RecordedChatModel
 from app.agents.middleware.factory import create_comms_history_fold
 from app.agents.tools import executor_tool
 from app.agents.tools.core.registry import init_tool_registry
@@ -100,6 +103,7 @@ from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT
 from app.constants.conversation import (
     EVENTS_STREAM_MAXLEN,
     RUNNER_ALIVE_BEATS_PER_TTL,
+    RUNNER_ALIVE_KEY_PREFIX,
     RUNNER_ALIVE_TTL_SECONDS,
     STEP_TICK_SECONDS,
 )
@@ -123,6 +127,7 @@ from app.db.repositories.files import file_repository
 from app.db.repositories.llm_calls import llm_calls_repository
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.waits import wait_repository
+from app.db.repositories.workflows import workflow_repository
 from app.models.agent_config import AgentConfigurable, StepTurnRef, agent_configurable
 from app.models.agent_models import AgentRunnableConfig
 from app.models.chat_models import ReactionBy, SourceCategory
@@ -184,7 +189,13 @@ from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitKey, WaitUpdate
 from app.models.work_cancel_models import WorkCancelled
 from app.models.workflow_execution_models import RecordedCall
-from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
+from app.models.workflow_models import (
+    TriggerConfig,
+    TriggerType,
+    Workflow,
+    WorkflowDocument,
+    WorkflowStep,
+)
 from app.services import analytics_service, conversation_service, conversation_stop_service
 from app.services.browser import host_client
 from app.services.browser.handoff_buttons import decide_handoff_by_button
@@ -230,7 +241,7 @@ from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.screen import project_screen
 from app.services.conversation.send import send_message, submit_message
 from app.services.conversation.step import advance
-from app.services.conversation.sweeper import sweep_conversations
+from app.services.conversation.sweeper import SweepReport, sweep_conversations
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.work_deltas import WorkDeltas, work_payloads
 from app.services.conversation.work_log import (
@@ -257,6 +268,9 @@ from app.services.hil.open_items import (
     open_items,
 )
 from app.services.hil.prompts import INSTANT_DENY_FACT
+from app.services.hil.their_words import TheirWords
+from app.services.llm_attribution import CallSubject, calling_with
+from app.services.llm_metering import recorded_call
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -313,10 +327,12 @@ from shared.py.conversation_wire import (
 )
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
+from tests._harness.worker_redis import WorkerRedis
 from tests.e2e._harness.graph_run import call as graph_call, comms_graph
 from tests.factories import stable_object_id
 from tests.helpers import item_text, last_await, present, shown_items
 from tests.integration.real.ledger_fixtures import Edges
+from tests.model_wire import LedgerRecorder
 from tests.unit.services.conversation.log_helpers import described, workflow_run
 from tests.unit.services.conversation.runtime_doubles import ScriptedApprovals
 from tests.unit.services.conversation.test_comms_runner import (
@@ -334,6 +350,23 @@ _SETTLE_SECONDS = 30.0
 _CONFIRM_SECONDS = 0.05
 # Later than the approval register grace and a decision hand-off lease: what a sweep that late finds stuck is stuck.
 _PAST_EVERY_SWEEP_GRACE = timedelta(minutes=3)
+
+
+class _SweptLog(ConversationLogStore):
+    """The production log; a claim that lapsed is swept at once, as production's sweep does within seconds.
+
+    Only a lapse sweeps: a step that dies any other way leaves its inputs unanswered, for the test to see.
+    """
+
+    def __init__(self, sweeps: list[asyncio.Task[SweepReport]]) -> None:
+        super().__init__(conversation_log_repository, _now)
+        self._sweeps = sweeps
+
+    async def beat(self, claim: StepClaim) -> bool:
+        alive = await super().beat(claim)
+        if not alive:
+            self._sweeps.append(asyncio.create_task(sweep_conversations()))
+        return alive
 
 
 class _Effects(RuntimeEffects):
@@ -371,6 +404,7 @@ class Rig:
     user_id: str
     ports: RuntimePorts
     effects: _Effects
+    sweeps: list[asyncio.Task[SweepReport]]
     turns: list[tuple[StepClaim, Batch]] = field(default_factory=list)
 
     async def send(
@@ -394,10 +428,13 @@ class Rig:
         return accepted.seq
 
     async def settle(self) -> None:
-        """Wait until no step runs here; a step's appends may kick another, so wait again."""
+        """Wait until no step or sweep runs here; either may kick another step, so wait again."""
         async with asyncio.timeout(_SETTLE_SECONDS):
-            while steps := running_steps():
-                await asyncio.wait(steps)
+            while self.sweeps or running_steps():
+                if self.sweeps:
+                    await self.sweeps.pop()
+                else:
+                    await asyncio.wait(running_steps())
 
     async def entries(self) -> list[LoggedEntry]:
         return list(await self.ports.log.read_after(self.conversation_id, self.user_id, 0))
@@ -416,7 +453,12 @@ class Rig:
 
     async def start_work(self, task_id: str) -> bool:
         """Do what call_executor does inside the attempt running now."""
-        return await record_work_started(self.step(), self.conversation_id, self.user_id, task_id)
+        return await record_work_started(
+            self.step(),
+            self.conversation_id,
+            self.user_id,
+            task_id,
+        )
 
 
 class RigFactory(Protocol):
@@ -467,10 +509,6 @@ def _turn_builder(
     return build
 
 
-async def _quick_tick() -> None:
-    await asyncio.sleep(0.01)
-
-
 async def _no_tick() -> None:
     """Never tick, so a budgeted turn's hint reads follow its events, not the wall clock."""
     await asyncio.Event().wait()
@@ -482,25 +520,28 @@ def _now() -> datetime:
 
 @pytest.fixture
 async def rig_for(
-    manager: CheckpointerManager,
+    checkpointer_manager: CheckpointerManager,
     make_conversation: Callable[..., Awaitable[str]],
     user_id: str,
     real_redis: Redis,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[RigFactory]:
-    """Build a step-run conversation whose comms graph answers with model."""
+    """Build a step-run conversation whose comms graph answers with model, its step ticking fast."""
+    monkeypatch.setattr(composition, "STEP_TICK_SECONDS", 0.01)
     async with AsyncExitStack() as stack:
+        sweeps: list[asyncio.Task[SweepReport]] = []
 
         async def build(
             model: GatedModel,
             history: Sequence[dict[str, str]] = (),
             build_turn: CommsTurnBuilder | None = None,
-            tick: Callable[[], Awaitable[None]] = _quick_tick,
+            tick: Callable[[], Awaitable[None]] = composition._tick,
             approvals: AnswerPlainReply | None = None,
         ) -> Rig:
             conversation_id = f"convrt-{uuid4().hex[:10]}"
             await make_conversation(user_id, conversation_id, messages=list(history))
             turns: list[tuple[StepClaim, Batch]] = []
-            log = ConversationLogStore(conversation_log_repository, _now)
+            log = _SweptLog(sweeps)
             frames = RedisStreamFrames()
             holder: list[RuntimePorts] = []
             effects = _Effects(log, frames, lambda: holder[0])
@@ -522,14 +563,15 @@ async def rig_for(
             holder.append(ports)
             install_runtime_ports(ports)
             graph = await stack.enter_async_context(
-                comms_graph([], model=model, checkpointer_manager=manager)
+                comms_graph([], model=model, checkpointer_manager=checkpointer_manager)
             )
             stack.enter_context(patched_graph(graph))
             # The harness swaps in a fake Redis; this suite runs on the real one.
             stack.enter_context(patch.object(redis_cache, "redis", real_redis))
-            return Rig(conversation_id, user_id, ports, effects, turns)
+            return Rig(conversation_id, user_id, ports, effects, sweeps, turns)
 
         yield build
+        await asyncio.gather(*sweeps)
         steps = running_steps()
         for task in steps:
             task.cancel()
@@ -593,6 +635,89 @@ async def test_a_stay_silent_call_answers_with_nothing(rig_for: RigFactory) -> N
     assert message.reaction is None
     assert [reply.text for reply in await rig.of(Reply) if reply.text] == []
     assert len(model.prompts) == 1
+
+
+async def _flights_being_found(rig: Rig, model: GatedModel) -> None:
+    """m1 asks for flights and is told "on it"; the work t1 is left running."""
+
+    async def dispatch() -> None:
+        assert await rig.start_work("t1")
+
+    _during(model, 0, dispatch)
+    await rig.send("m1", "find me flights")
+    await rig.settle()
+
+
+async def _flights_found(rig: Rig) -> None:
+    report = WorkReport("3 flights")
+    await record_work_finished(rig.conversation_id, rig.user_id, "t1", WorkOutcome.DONE, report)
+
+
+def _reacts_to(rig: Rig, model: GatedModel, call: int, message_id: str) -> None:
+    """Script model call number call as a reaction to message_id, whose handle is known only once it is logged."""
+
+    async def aim() -> None:
+        [seq] = [e.seq for e in await rig.entries() if e.entry.id == message_id]
+        model._replies[call] = _ending(REACT_TOOL_NAME, emoji="🙏", message_id=seq)
+
+    _during(model, call, aim)
+
+
+async def _heard(rig: Rig) -> list[str]:
+    return [reply.text for reply in await rig.of(Reply) if reply.text]
+
+
+@pytest.mark.service
+async def test_a_reaction_to_one_message_never_covers_the_result_that_came_with_it(
+    rig_for: RigFactory,
+) -> None:
+    model = gated("on it", "aimed below", "Found three flights.")
+    rig = await rig_for(model)
+    await _flights_being_found(rig, model)
+    _reacts_to(rig, model, 1, "m2")
+    # No step starts for m2 alone, so the one the result starts reads both.
+    rig.effects.hold_kicks = True
+    await rig.send("m2", "thanks!")
+    rig.effects.hold_kicks = False
+    await _flights_found(rig)
+    await rig.settle()
+    together = " ".join(humans(model.prompts[1]))
+    assert "thanks!" in together and "3 flights" in together
+    thanks = (await rig.of(UserMessage))[-1]
+    assert thanks.reaction == Reaction(emoji="🙏", by=ReactionBy.CHAT_MODEL)
+    assert await _heard(rig) == ["on it", "Found three flights."]
+
+
+@pytest.mark.service
+@pytest.mark.usefixtures("tool_registry")
+async def test_a_result_that_joins_a_running_turn_is_told_though_the_turn_ends_on_a_reaction(
+    rig_for: RigFactory,
+) -> None:
+    model = gated(
+        "on it", recall_call("c1"), recall_call("c2"), "aimed below", "Found three flights."
+    )
+    rig = await rig_for(model)
+    await _flights_being_found(rig, model)
+    # The work ends while the turn on m2 is in its second model call, which goes on to a tool: it joins.
+    _during(model, 2, lambda: _flights_found(rig))
+    _reacts_to(rig, model, 3, "m2")
+    await rig.send("m2", "ok cool")
+    await rig.settle()
+    assert "3 flights" not in " ".join(humans(model.prompts[2]))
+    assert "3 flights" in " ".join(humans(model.prompts[3]))
+    assert await _heard(rig) == ["on it", "Found three flights."]
+
+
+@pytest.mark.service
+@pytest.mark.usefixtures("tool_registry")
+async def test_a_lookup_card_alone_does_not_tell_a_result(rig_for: RigFactory) -> None:
+    named = _ending(ANSWERED_TOOL_NAME, message_ids=[1])
+    model = gated("on it", recall_call("c1"), named, "Found three flights.")
+    rig = await rig_for(model)
+    await _flights_being_found(rig, model)
+    await _flights_found(rig)
+    await rig.settle()
+    assert await _heard(rig) == ["on it", "Found three flights."]
 
 
 @pytest.mark.service
@@ -910,7 +1035,7 @@ async def test_the_events_stream_sends_only_json_data_lines_and_comment_keepaliv
 
 @pytest.mark.service
 async def test_an_open_events_stream_ends_at_once_when_the_process_is_stopping(
-    rig_for: RigFactory,
+    rig_for: RigFactory, real_redis: WorkerRedis
 ) -> None:
     rig = await rig_for(gated("hello there"))
     stopping = asyncio.Event()
@@ -924,7 +1049,7 @@ async def test_an_open_events_stream_ends_at_once_when_the_process_is_stopping(
     await anext(lines)
     # The screen and state frames are sent; the next read blocks in XREAD for EVENTS_BLOCK_MS.
     waiting = asyncio.ensure_future(anext(lines))
-    await asyncio.sleep(0.2)
+    await real_redis.wait_for_blocked_reader()
     stopping.set()
     async with asyncio.timeout(1):
         with pytest.raises(StopAsyncIteration):
@@ -1012,6 +1137,13 @@ class _Budget:
 PLAIN_TURN = _Budget(postgres=29, postgres_before_text=11, redis=30, redis_before_text=17)
 # The same turn with the attempt also logging the work it hands the executor before any text (its push too).
 WORK_TURN = _Budget(postgres=46, postgres_before_text=21, redis=32, redis_before_text=20)
+
+
+class _RecordedModel(RecordedChatModel, GatedModel):
+    """A scripted model that writes its ledger rows, as every production client does."""
+
+    # The recorder's _astream makes any model look like it streams, and this one cannot.
+    disable_streaming: bool | Literal["tool_calling"] = True
 
 
 @contextmanager
@@ -1129,7 +1261,8 @@ def _within(spent: _Budget, budget: _Budget) -> None:
 async def test_a_plain_turn_stays_within_its_postgres_and_redis_budget(
     rig_for: RigFactory, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    rig = await rig_for(gated("first answer", "second answer"), tick=_no_tick)
+    model = gated("first answer", "second answer", model=_RecordedModel)
+    rig = await rig_for(model, tick=_no_tick)
     turn = await _measured_turn(rig, pg_engine, monkeypatch)
     _within(turn.spent, PLAIN_TURN)
     # The optional writes wait for the first text and still happen exactly once.
@@ -2287,6 +2420,7 @@ def _todo_request(rig: Rig, todo: TodoDocument) -> TodoRunRequest:
         task="Check the Acme thread for a reply",
         conversation_id=rig.conversation_id,
         fresh_thread=False,
+        their_words=TheirWords((f"Tracked todo: {todo.title}",)),
     )
 
 
@@ -2635,8 +2769,8 @@ class _Turns:
         return agent_configurable(self.built[index][2].config)
 
 
-def _workflow(user_id: str) -> Workflow:
-    return Workflow(
+def _workflow(user_id: str) -> WorkflowDocument:
+    return WorkflowDocument(
         id=f"wf_{uuid4().hex[:8]}",
         user_id=user_id,
         title="Morning inbox",
@@ -2656,7 +2790,10 @@ def _hand_off_work(
     async def work() -> None:
         claim, batch, _turn = turns.built[-1]
         assert await record_work_started(
-            step_turn_ref(claim, batch), rig.conversation_id, rig.user_id, "t1"
+            step_turn_ref(claim, batch),
+            rig.conversation_id,
+            rig.user_id,
+            "t1",
         )
         await append_call(execution_id, _CALL)
         await record_work_finished(
@@ -2664,6 +2801,15 @@ def _hand_off_work(
         )
 
     return work
+
+
+def _freeze_past_the_claim(redis_url: str) -> None:
+    """Hold this process, its event loop included, until the running step's claim has lapsed unrenewed."""
+    with SyncRedis.from_url(redis_url) as client:
+        [claim] = client.keys(f"{RUNNER_ALIVE_KEY_PREFIX}*")
+        client.pexpire(claim, 50)
+        while client.exists(claim):
+            pass
 
 
 @asynccontextmanager
@@ -2691,7 +2837,7 @@ async def test_a_fire_gets_one_reply_in_its_conversation_and_the_job_sees_succes
     model = gated("on it", "Three unread: rent, dentist, flights")
     turns = _Turns()
     async with _fire_rig(rig_for, model, turns) as (rig, notified):
-        workflow = _workflow(rig.user_id)
+        workflow = await workflow_repository.create(_workflow(rig.user_id))
         model._during[0] = _hand_off_work(rig, turns, "exec_a", WorkOutcome.DONE)
         conversation_id, trace = await execute_workflow_as_chat(
             workflow,
@@ -2742,6 +2888,57 @@ async def test_a_run_whose_work_fails_reports_failure_and_delivers_nothing(
 
 
 @pytest.mark.service
+async def test_a_fire_whose_step_froze_past_its_claim_is_still_answered(
+    rig_for: RigFactory, redis_url: str
+) -> None:
+    model = gated("never shown", "on it", "Three unread: rent, dentist, flights", hold=[0])
+    turns = _Turns()
+    async with _fire_rig(rig_for, model, turns) as (rig, notified):
+        model._during[1] = _hand_off_work(rig, turns, "exec_z", WorkOutcome.DONE)
+        firing = asyncio.create_task(
+            execute_workflow_as_chat(
+                _workflow(rig.user_id),
+                AuthenticatedUser(user_id=rig.user_id),
+                {"trigger_type": TriggerType.SCHEDULE.value},
+                execution_id="exec_z",
+            )
+        )
+        async with asyncio.timeout(_SETTLE_SECONDS):
+            await model.entered(0).wait()
+        _freeze_past_the_claim(redis_url)
+        async with asyncio.timeout(_SETTLE_SECONDS):
+            await firing
+        await rig.settle()
+    assert [reply.text for reply in await rig.of(Reply)] == [
+        "on it",
+        "Three unread: rent, dentist, flights",
+    ]
+    notified.assert_awaited_once()
+
+
+@pytest.mark.service
+async def test_the_rig_never_answers_for_a_step_that_died_any_other_way(
+    rig_for: RigFactory, real_redis: Redis
+) -> None:
+    """A real lost reply must fail its test at once; only a lapsed claim is swept."""
+    model = gated("never shown", "swept", hold=[0])
+    rig = await rig_for(model)
+    await rig.send("m1", "what's on today?")
+    async with asyncio.timeout(_SETTLE_SECONDS):
+        await model.entered(0).wait()
+    died = running_steps()
+    for step in died:
+        step.cancel()
+    await asyncio.wait(died)
+    # Nothing would refuse a sweep now, so one the rig ran would answer.
+    for claim in await real_redis.keys(f"{RUNNER_ALIVE_KEY_PREFIX}*"):
+        await real_redis.delete(claim)
+    await rig.settle()
+    assert await rig.of(Reply) == []
+    assert len(model.prompts) == 1
+
+
+@pytest.mark.service
 @pytest.mark.usefixtures("tool_registry")
 @pytest.mark.parametrize("for_messages", [[], [1]])
 async def test_a_fire_hands_its_work_to_the_executor_through_call_executor(
@@ -2767,6 +2964,40 @@ async def test_a_fire_hands_its_work_to_the_executor_through_call_executor(
     assert (str(handed.content)[:22], handed.status) == ("Handed to the executor", "success")
     assert [work.answers for work in await rig.of(WorkStarted)] == [("workflow:exec_h",)]
     assert last_await(notified).args[3] == "Three unread: rent, dentist, flights"
+
+
+@pytest.mark.service
+@pytest.mark.regression
+@pytest.mark.usefixtures("tool_registry")
+async def test_one_message_is_one_request_in_the_ledger_through_the_reply_delivering_its_work(
+    rig_for: RigFactory, llm_ledger: LedgerRecorder
+) -> None:
+    """Regression: 52 messages were booked as 103 requests, the delivering reply as one of its own."""
+    hand_off = AIMessage(
+        content="",
+        tool_calls=[graph_call("call_executor", {"task": "t", "for_messages": [1]})],
+    )
+    model = gated(hand_off, "on it", "It is booked", model=_RecordedModel)
+    rig = await rig_for(model, build_turn=build_comms_turn)
+    finishes = _fake_executor("booked")
+
+    async def executor(run: ExecutorRun, task: str, configurable: AgentConfigurable) -> None:
+        with calling_with({"configurable": dict(configurable)}):
+            async with recorded_call("gpt-6-luna", CallSubject("executor_agent", agent_step=True)):
+                pass
+        await finishes(run, task, configurable)
+
+    with patch.object(executor_tool, "run_executor_background", executor):
+        await rig.send("m1", "book it")
+        await rig.settle()
+
+    said = [reply.text for reply in await rig.of(Reply) if reply.text]
+    assert said == ["on it", "It is booked"]
+    rows = await llm_ledger.rows()
+    agents = [row.agent_name for row in rows]
+    assert agents.count("comms_agent") == 3
+    assert agents.count("executor_agent") == 1
+    assert {row.root_request_id for row in rows} == {f"{rig.conversation_id}:m1"}
 
 
 @pytest.mark.service
@@ -3074,15 +3305,13 @@ class _TrickleModel(GatedModel):
             yield ChatGenerationChunk(message=AIMessageChunk(content="", tool_call_chunks=[part]))
 
 
-async def _production_tick() -> None:
-    await asyncio.sleep(STEP_TICK_SECONDS)
-
-
 @pytest.mark.service
 async def test_a_reply_streaming_longer_than_the_claims_ttl_is_answered_once(
     rig_for: RigFactory,
     real_redis: Redis,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(composition, "STEP_TICK_SECONDS", STEP_TICK_SECONDS)
     clock = _ClaimClock(real_redis)
     # One character per beat: the reply streams for three TTLs, and the sweep comes after two.
     text = "x" * (3 * RUNNER_ALIVE_BEATS_PER_TTL)
@@ -3090,7 +3319,7 @@ async def test_a_reply_streaming_longer_than_the_claims_ttl_is_answered_once(
     model = _TrickleModel.streaming(
         AIMessage(content=text, tool_calls=[named]), clock, midway=2 * RUNNER_ALIVE_BEATS_PER_TTL
     )
-    rig = await rig_for(model, tick=_production_tick)
+    rig = await rig_for(model)
     clock.user_id = rig.user_id
     with patch.object(step_module, "keep_proving", clock.keep_proving):
         await rig.send("m1", "tell me a long story")
@@ -3351,7 +3580,7 @@ async def _ticket(rig: Rig) -> None:
 
 
 async def _subagent_landing(rig: Rig) -> None:
-    await deliver_to_executor(
+    await leave_for_executor(
         rig.conversation_id,
         AuthenticatedUser(user_id=rig.user_id),
         "the subagent found 3 flights",

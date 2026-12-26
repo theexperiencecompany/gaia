@@ -1,12 +1,13 @@
 """The one headless Chromium a process renders with, and the page each render opens in it.
 
 The browser launches on first use, is replaced once it dies or reaches CHROMIUM_RECYCLE_AGE_SECONDS,
-closes after CHROMIUM_IDLE_CLOSE_SECONDS with no render, and is closed by close_chromium on API
+closes after its provider's idle_close_seconds with no render, and is closed by close_chromium on API
 and worker shutdown. A browser that cannot open a context is dead, even while it reports itself
 connected (its driver was killed), so it is replaced and the render asks the new one once; a
 driver's death is also read off its transport the moment it happens, so the next render replaces
 it before asking. Every render gets its own browser context, so nothing a page stores outlives
-it, and at most CHROMIUM_MAX_CONCURRENT_RENDERS run at once.
+it, and at most the provider's max_concurrent_renders run at once. Which browser it is, one
+launched here or a Cloudflare session, is the provider's choice (app.services.render.providers).
 """
 
 import asyncio
@@ -27,14 +28,13 @@ from playwright.async_api import (
     async_playwright,
 )
 
+from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.render import (
     CHROMIUM_DEAD_DRIVER_MESSAGE,
-    CHROMIUM_IDLE_CLOSE_SECONDS,
-    CHROMIUM_LAUNCH_ARGS,
-    CHROMIUM_MAX_CONCURRENT_RENDERS,
     CHROMIUM_RECYCLE_AGE_SECONDS,
 )
+from app.services.render.providers import RenderBrowser, render_browser
 from shared.py.wide_events import log
 
 
@@ -77,7 +77,8 @@ class _Launch:
 class _ProcessChromium:
     """The process's current browser; a replaced one closes when its last render ends."""
 
-    def __init__(self) -> None:
+    def __init__(self, provider: RenderBrowser) -> None:
+        self._provider = provider
         self._launching = asyncio.Lock()
         self._current: _Launch | None = None
         self._idle_timer: asyncio.TimerHandle | None = None
@@ -98,7 +99,11 @@ class _ProcessChromium:
                 if current is not None and current.renders == 0:
                     await current.close()
                 playwright = await async_playwright().start()
-                browser = await playwright.chromium.launch(headless=True, args=CHROMIUM_LAUNCH_ARGS)
+                try:
+                    browser = await self._provider.open(playwright)
+                except BaseException:
+                    await playwright.stop()
+                    raise
                 current = self._current = _Launch(playwright, browser)
             current.renders += 1
             return current
@@ -114,7 +119,7 @@ class _ProcessChromium:
             return
         if launch is self._current:
             self._idle_timer = asyncio.get_running_loop().call_later(
-                CHROMIUM_IDLE_CLOSE_SECONDS, self._start_idle_close, launch
+                self._provider.idle_close_seconds, self._start_idle_close, launch
             )
         else:
             await launch.close()
@@ -145,10 +150,10 @@ class _ProcessChromium:
 
 
 class _RenderSlots:
-    """CHROMIUM_MAX_CONCURRENT_RENDERS turns, and a count of the renders waiting for one."""
+    """The turns renders take, and a count of the renders waiting for one."""
 
-    def __init__(self) -> None:
-        self._slots = asyncio.Semaphore(CHROMIUM_MAX_CONCURRENT_RENDERS)
+    def __init__(self, turns: int) -> None:
+        self._slots = asyncio.Semaphore(turns)
         self.waiting = 0
 
     @asynccontextmanager
@@ -167,8 +172,9 @@ class _RenderSlots:
             self._slots.release()
 
 
-_chromium = _ProcessChromium()
-_slots = _RenderSlots()
+_provider = render_browser(settings.RENDER_BROWSER_PROVIDER)
+_chromium = _ProcessChromium(_provider)
+_slots = _RenderSlots(_provider.max_concurrent_renders)
 
 
 @dataclass(frozen=True)

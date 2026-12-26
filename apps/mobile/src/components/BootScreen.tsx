@@ -1,31 +1,39 @@
-import { Image } from "expo-image";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { colors } from "@/ui/theme";
+import { useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { useSafeAreaFrame } from "react-native-safe-area-context";
+import { MascotStill } from "@/features/mascot/components/MascotStill";
+import { lastSeenMascot } from "@/features/mascot/last-seen";
+import { leaveFrom } from "@/features/mascot/left-place";
+import { themedStyles } from "@/ui/theme";
 
-/** Splash-adjacent canvas shown while the saved session is being restored. */
+const BALL_PT = 132;
+
+/** While the app finds out who is using it: their GAIA, in the middle, which then goes to its place in the chat. */
 export function BootScreen() {
+  const styles = useStyles();
+  const { width, height } = useSafeAreaFrame();
+  // A still: it is seen for a moment, and a living one would take that moment to start.
+  const [look] = useState(lastSeenMascot);
+  useEffect(
+    () => leaveFrom({ x: width / 2, y: height / 2, size: BALL_PT }),
+    [width, height],
+  );
   return (
-    <View style={styles.root} testID="boot-screen">
-      <Image
-        source={require("@/assets/icons/gaialogo-mark.png")}
-        style={styles.logo}
-        contentFit="contain"
-      />
-      <ActivityIndicator color={colors.text} />
+    <View
+      style={styles.root}
+      testID="boot-screen"
+      accessibilityLabel="GAIA is starting"
+    >
+      <MascotStill look={look} size={BALL_PT} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: {
-    flex: 1,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
-    gap: 24,
     backgroundColor: colors.bg,
   },
-  logo: {
-    width: 76,
-    height: 76,
-  },
-});
+}));

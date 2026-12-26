@@ -7,7 +7,7 @@ const PRIORITY_RINGS = {
   high: "border-danger",
   medium: "border-warning",
   low: "border-accent",
-  none: "border-zinc-600",
+  none: "border-control-hover",
 } as const satisfies Record<Priority, string>;
 
 const TOUCH_MARGIN = 10;
@@ -48,7 +48,9 @@ export function TodoCheckbox({
             : cn("border-2 border-dashed", PRIORITY_RINGS[priority]),
         )}
       >
-        {completed && <Tick02Icon size={14} color="#000000" />}
+        {completed && (
+          <Tick02Icon size={14} className="text-accent-foreground" />
+        )}
       </View>
     </Pressable>
   );

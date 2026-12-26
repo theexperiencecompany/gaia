@@ -7,9 +7,9 @@
   "painPoints": [
     "Object-based approach requires learning a new mental model for note-taking",
     "Paid Pro plan for AI assistant and unlimited media uploads",
-    "AI features are reactive — you query them, they do not proactively surface information",
-    "No email or calendar integration for automatic knowledge capture",
-    "Still requires manual input for all knowledge — nothing is captured automatically"
+    "AI features mostly work when you ask; acting on outside events is not listed",
+    "Calendar is on Pro, and email is forward-to-save; inbox triage is not listed",
+    "Notes are still mostly what you write or send in yourself"
   ],
   "metaTitle": "Best Capacities Alternative in {{CURRENT_YEAR}}",
   "metaDescription": "Looking for a Capacities alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
@@ -25,7 +25,7 @@
     "self-hosted capacities alternative",
     "capacities alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Capacities introduces a fresh take on personal knowledge management with its object-based approach — instead of hierarchical notes, everything is a typed object (person, book, project) with semantic relationships. The built-in AI chat helps you query your knowledge base. But Capacities still requires you to manually create and maintain every object and note. It has no email integration, no calendar awareness, and no ability to automatically build your knowledge graph from what is already happening in your digital life. Users who want a PKM that learns passively from their activity seek alternatives.",
+  "whyPeopleLook": "Capacities takes a fresh approach to personal knowledge management: instead of folders, everything is a typed object (person, book, project) with links between them. It saves messages and emails you send in, and Pro adds AI and calendar integration. But the knowledge base is still something you shape yourself, and triaging email or acting on it is not listed. Users who want a system that works from what is already happening in their inbox look for alternatives.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Automatic knowledge graph construction from email and calendar data",
@@ -39,11 +39,11 @@
     "Proactive surfacing: relevant knowledge appears when you need it",
     "Graph-based memory models relationships between entities automatically",
     "Source-available and self-hostable; Capacities is closed-source SaaS",
-    "No object or block limits"
+    "One assistant for email, calendar, tasks, and memory"
   ],
   "migrationSteps": [
     "Export your Capacities notes and objects as Markdown or JSON",
-    "Import key content into GAIA's memory system for semantic retrieval",
+    "Give key files to GAIA and ask it to remember what matters",
     "Connect Gmail and Google Calendar to begin automatic knowledge enrichment",
     "Use GAIA's conversational interface to query and extend your knowledge base"
   ],
@@ -58,11 +58,11 @@
     },
     {
       "question": "Does GAIA have an AI chat for knowledge queries like Capacities?",
-      "answer": "Yes. GAIA's conversational interface can query your knowledge base, summarize past discussions, and surface relevant context from memory — similar to Capacities' AI chat but drawing from a richer data source including email and calendar."
+      "answer": "Yes. GAIA's chat interface can query your knowledge base, summarize past discussions, and surface relevant context from memory, drawing on your email and calendar as well. Capacities also offers AI chat on Pro and can show calendar events."
     },
     {
       "question": "Is GAIA source-available where Capacities is not?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. Capacities is a closed-source SaaS product. With GAIA you can self-host and keep all your knowledge data on your own infrastructure."
+      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub, and Capacities does not list a self-hosted version or public source code. With GAIA you can self-host on your own server with the AI model you choose."
     }
   ],
   "comparisonRows": [
@@ -74,37 +74,37 @@
     {
       "feature": "Knowledge capture",
       "gaia": "Typed understanding of people, projects, and topics inferred from real activity, with zero deliberate effort",
-      "competitor": "Manual creation of typed objects with rich properties; daily notes for temporal capture; AI assistant for generating and linking content; requires deliberate effort"
+      "competitor": "Typed objects and daily notes you create, plus capture from WhatsApp, Telegram, and email into your daily note"
     },
     {
       "feature": "AI capabilities",
       "gaia": "AI that acts on knowledge across tools, not just an in-app writing and organization aid",
-      "competitor": "AI assistant for note generation, summarization, and surfacing connections; AI enhances the writing and organization experience inside the app"
+      "competitor": "AI assistant on Pro for chat, autofill, and media analysis, plus MCP connectors for ChatGPT, Claude, and Cursor"
     },
     {
       "feature": "Email management",
-      "gaia": "Email content flows into memory automatically and triggers triage, drafts, and tasks, with no manual linking",
-      "competitor": "No email integration or inbox management; email content enters Capacities only if you manually create or link objects referencing it"
+      "gaia": "Gmail flows into memory and triggers triage, drafts, and tasks, without forwarding anything",
+      "competitor": "You can forward emails into your notes for free; inbox triage and reply drafting are not listed on its site"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Calendar events synced and managed: meetings briefed beforehand and followed up afterward",
-      "competitor": "No native calendar integration; meeting notes can be created as objects but calendar events are not synced or managed"
+      "competitor": "Pro shows Google, Microsoft 365, Apple, and CalDAV events by your daily note and turns them into meeting notes"
     },
     {
       "feature": "Task management",
       "gaia": "Tasks created from email and calendar context with deadlines, linked to the people and projects involved",
-      "competitor": "Task objects can be created and linked to projects, people, and notes; no AI-driven task creation from external sources or calendar context"
+      "competitor": "Task management on Pro, with task actions to Todoist, TickTick, Things, and more; automatic tasks from email are not listed"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Cross-tool actions described in words, turning knowledge into executed work without external automation tools",
-      "competitor": "No workflow automation engine; Capacities is a knowledge studio, not an action platform; cross-tool actions require external automation tools"
+      "competitor": "A REST API, MCP server, and task actions on Pro; a built-in workflow engine is not listed on its site"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Relevant knowledge appears when you need it because external context is monitored, not just in-app activity",
-      "competitor": "Reactive: surfaces connections and suggestions as you work inside the app; does not monitor external contexts or act on your behalf"
+      "competitor": "Surfaces related content inside the app; acting on your behalf on outside events is not listed on its site"
     },
     {
       "feature": "Source-available & self-hosting",
@@ -114,7 +114,8 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available."
+      "competitor": "Capacities has a free Basic plan; Pro adds AI, tasks and calendar."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

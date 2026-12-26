@@ -19,13 +19,9 @@ from app.api.v1.middleware.timeout import (
     TIMEOUT_RETRY_AFTER_SECONDS,
     RequestTimeoutMiddleware,
 )
+from tests._harness.waits import never
 
 pytestmark = pytest.mark.unit
-
-
-async def _slow_app(scope: Scope, receive: Receive, send: Send) -> None:
-    await anyio.sleep(5)
-    await PlainTextResponse("late")(scope, receive, send)
 
 
 async def _fast_app(scope: Scope, receive: Receive, send: Send) -> None:
@@ -34,8 +30,7 @@ async def _fast_app(scope: Scope, receive: Receive, send: Send) -> None:
 
 async def _stalls_after_starting(scope: Scope, receive: Receive, send: Send) -> None:
     await send({"type": "http.response.start", "status": 200, "headers": []})
-    await anyio.sleep(5)
-    await send({"type": "http.response.body", "body": b"late"})
+    await never()
 
 
 def _client(app: Any, **kwargs: Any) -> AsyncClient:
@@ -55,7 +50,7 @@ def test_an_explicit_budget_wins_over_the_default() -> None:
 
 
 async def test_an_overrunning_request_is_the_504_envelope_with_a_retry_hint() -> None:
-    async with _client(_slow_app, timeout=0.01) as client:
+    async with _client(never, timeout=0.01) as client:
         response = await client.get("/x")
 
     assert response.status_code == 504
@@ -109,7 +104,7 @@ async def test_a_request_inside_its_budget_is_untouched() -> None:
 )
 async def test_a_long_lived_path_is_never_cut_off(path: str) -> None:
     """Events, SSE, websocket and /mcp (deep_research outlives the budget) are long-lived; a timeout would close the stream."""
-    async with _client(_slow_app, timeout=0.01) as client:
+    async with _client(never, timeout=0.01) as client:
         with anyio.move_on_after(0.2) as scope:
             await client.get(path)
 
@@ -117,14 +112,14 @@ async def test_a_long_lived_path_is_never_cut_off(path: str) -> None:
 
 
 async def test_the_api_mcp_surface_is_not_the_mcp_resource_and_keeps_the_budget() -> None:
-    async with _client(_slow_app, timeout=0.01) as client:
+    async with _client(never, timeout=0.01) as client:
         response = await client.get("/api/v1/mcp")
 
     assert response.status_code == 504
 
 
 async def test_a_conversation_route_that_is_not_its_events_keeps_the_budget() -> None:
-    async with _client(_slow_app, timeout=0.01) as client:
+    async with _client(never, timeout=0.01) as client:
         response = await client.post("/api/v1/conversations/conv-1/messages")
 
     assert response.status_code == 504

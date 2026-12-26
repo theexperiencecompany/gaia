@@ -3,7 +3,7 @@
   "name": "Calendly",
   "domain": "calendly.com",
   "tagline": "Scheduling automation for external booking links",
-  "description": "Calendly lets people book time with you by sharing a link to your availability. GAIA manages your entire calendar from the inside — scheduling meetings, finding free slots, preparing briefings, and automating follow-ups — without generating public booking pages.",
+  "description": "Calendly lets people book time through a link, and now has the Callie assistant and a meeting Notetaker. GAIA manages your calendar, email and todos from the inside, finding slots, preparing briefings and drafting follow-ups, without public booking pages.",
   "metaTitle": "Calendly AI Alternative: Scheduling That Acts for You",
   "metaDescription": "Calendly books meetings through links. GAIA finds free slots, schedules meetings, preps briefings, and handles follow-ups. See where each fits, and pricing.",
   "keywords": [
@@ -15,17 +15,17 @@
     "calendar management AI",
     "Calendly vs GAIA"
   ],
-  "intro": "Calendly solves a specific and real problem: eliminating the back-and-forth emails that happen when two people try to agree on a meeting time. You set your availability, share a link, and the other person picks a slot. It works well for that narrow use case — sales calls, interviews, client sessions. But Calendly operates entirely from the outside in: it only knows what you expose through a booking page. It cannot read your inbox, prepare you for the meetings it books, create follow-up tasks, or automate anything beyond sending a confirmation email. GAIA approaches calendar management from the opposite direction. It lives inside your digital life — monitoring your inbox, reading your calendar, finding free slots, preparing meeting briefings, managing invites, and triggering follow-up workflows automatically. The two tools are rarely true competitors, but if you are looking for an AI that handles your scheduling as part of a broader productivity system, GAIA covers the ground Calendly leaves untouched.",
+  "intro": "Calendly solves a specific and real problem: ending the back-and-forth emails when two people try to agree on a time. You set your availability, share a link, and the other person picks a slot. In August 2026 it added Callie (beta), an assistant you can add to email threads to arrange meetings and ask for meeting prep, and Notetaker, which records calls and drafts follow-ups. It stays built around meetings. GAIA approaches your day from the other side: it sorts your Gmail, keeps your todos, finds free slots, prepares briefings from your email and other tools, and runs workflows across them. The two can work together. If you want an assistant for your whole workload, GAIA covers ground Calendly does not set out to.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI productivity OS that manages your full calendar, email, tasks, and workflows from within your connected accounts",
-      "competitor": "External booking-link tool that lets other people self-schedule meetings on your calendar based on availability rules you configure"
+      "competitor": "Scheduling platform with booking links, plus the Callie assistant (beta) and Notetaker for the work before and after meetings"
     },
     {
       "feature": "Meeting scheduling",
       "gaia": "Finds free slots, creates and edits Google Calendar events, manages attendees, adds Google Meet links, and handles invites: all driven by natural language or automatic triggers",
-      "competitor": "Generates shareable booking pages with configurable availability; invitees pick a slot and the event is added to your calendar automatically"
+      "competitor": "Booking pages where invitees pick a slot; Callie (beta) also arranges meetings from an email thread when you add it"
     },
     {
       "feature": "Inbound booking pages",
@@ -35,52 +35,52 @@
     {
       "feature": "Email management",
       "gaia": "Full Gmail automation: triages inbox by urgency, drafts context-aware replies, auto-labels threads, and converts emails into tasks",
-      "competitor": "Sends automated confirmation, reminder, and follow-up emails tied to booked events; cannot read or triage your inbox"
+      "competitor": "Sends confirmations and reminders, and Callie (beta) schedules in email threads you add it to; inbox triage is not listed on its site"
     },
     {
       "feature": "Meeting briefings",
       "gaia": "Auto-generates meeting briefing documents before each event: summarizing attendees, related emails, open tasks, and past context from memory",
-      "competitor": "No meeting briefing capability; shows event details and invitee answers to intake questions, but does not synthesize context from your other tools"
+      "competitor": "Callie helps you prep using contact history and past meeting recaps; briefings from your other work tools are not listed as of December 2026"
     },
     {
       "feature": "Task management",
       "gaia": "AI-powered todo management with priorities, projects, deadlines, and automatic task creation from emails, meetings, or conversation",
-      "competitor": "No task management; workflow automation on Teams and Enterprise plans can trigger actions in connected tools like Salesforce or HubSpot after a booking"
+      "competitor": "Notetaker gives action items and drafts follow-ups; a task manager is not listed on its site as of December 2026"
     },
     {
       "feature": "Workflow automation",
-      "gaia": "Multi-step automations described in natural language: including meeting follow-up workflows that send recaps, create tasks, and update connected tools automatically",
-      "competitor": "Event-triggered workflows for reminders, follow-up emails, and webhook notifications; no natural-language automation builder"
+      "gaia": "Multi-step automations described in natural language: meeting follow-ups that draft recaps for your approval, create todos and update connected tools",
+      "competitor": "Automated reminders and follow-ups, Zapier and webhooks, and AI follow-up drafts from Notetaker; you can also ask Callie to act in plain words"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations: Gmail, Google Calendar, Slack, Zoom, Notion, GitHub, Linear, Todoist, Asana, ClickUp, Jira, and more",
-      "competitor": "Integrates with Google, Outlook, and Office 365 calendars; connects to Zoom, Salesforce, HubSpot, Stripe, Zapier, and others for post-booking actions"
+      "competitor": "150+ tools including Google Calendar, Outlook, Zoom, Teams, HubSpot, Salesforce and Stripe, plus Zapier and an MCP server for AI assistants"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: own your data entirely and deploy on your own infrastructure",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker for personal use, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS; no self-hosting option"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Calendly has a free plan; paid Standard, Teams and Enterprise plans, with AI features on Plus plans or as an add-on"
     }
   ],
   "gaiaAdvantages": [
     "Manages your full calendar from the inside: scheduling, editing, briefing, and following up: not just accepting inbound bookings",
     "Full Gmail automation: triages your inbox, drafts replies, and converts emails into tasks without any manual input",
-    "Natural-language meeting follow-up workflows that automatically send recaps, assign tasks, and update connected tools after every meeting",
+    "Natural-language meeting follow-up workflows that draft recaps, create todos and update connected tools for your approval",
     "Graph-based persistent memory links meetings to attendees, emails, tasks, and past context: so every briefing is informed by your entire work history",
-    "Source-available and self-hostable: full data ownership with no per-seat pricing when deployed on your own infrastructure"
+    "Source-available and self-hostable: runs on your own server with the AI model you choose, with no per-seat pricing for personal, noncommercial use"
   ],
   "competitorAdvantages": [
     "Purpose-built booking pages eliminate scheduling back-and-forth for external guests: a use case GAIA does not cover",
     "Mature team scheduling features including round-robin assignment, collective availability, and pooled event types for sales and support teams",
-    "Post-booking CRM and payment integrations (Salesforce, HubSpot, Stripe) that make it a natural fit for revenue-generating scheduling workflows"
+    "Post-booking CRM and payment integrations (Salesforce, HubSpot, Stripe), and its own Notetaker that records calls, which GAIA does not do"
   ],
-  "verdict": "Calendly and GAIA are not direct substitutes. Calendly excels at one specific job: letting external people book time with you through a public link, with no back-and-forth required. If that is your primary need — sales calls, client consultations, interview loops — Calendly is purpose-built and polished. GAIA is the right choice if you want an AI that manages your calendar from the inside: finding free slots, preparing briefings before meetings, handling invites, automating follow-up workflows, and integrating calendar management with your email, tasks, and other tools. For users who need both inbound booking and proactive AI calendar management, the tools are complementary rather than competing.",
+  "verdict": "Calendly and GAIA are only partly substitutes. Calendly is best at letting people book you through a public link, and Callie and Notetaker now help around those meetings. GAIA is the right choice if you want one assistant across email, todos, calendar and your other tools. If you need inbound booking too, run both.",
   "faqs": [
     {
       "question": "Does GAIA replace Calendly for letting clients book meetings?",
@@ -92,7 +92,7 @@
     },
     {
       "question": "How does GAIA handle meeting follow-ups compared to Calendly?",
-      "answer": "Calendly can send automated follow-up emails after a booked event and trigger webhooks or CRM updates. GAIA goes further: it can automatically send a meeting recap, create follow-up tasks for each action item, update project tools like Linear or Asana, and log notes to Notion — all as part of a natural-language workflow you define once. Because GAIA has access to your inbox and task manager, its follow-up automation spans your entire tool stack rather than just the booking event."
+      "answer": "Calendly sends automated follow-ups, and Notetaker writes recaps, action items and follow-up drafts. GAIA does not join or record meetings. It can draft a recap for your approval, create todos, update Linear or Asana and log notes to Notion, using your inbox and other tools as context."
     }
   ],
   "relatedPersonas": [

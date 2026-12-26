@@ -113,6 +113,7 @@ from app.models.workflow_models import (
     WorkflowUpdate,
 )
 from app.models.workflow_trigger_models import WorkflowTriggerContext
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import capture
 from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
 from app.services.conversation.outcome import EntryOutcome, await_outcome
@@ -168,6 +169,7 @@ from app.services.workflow.execution_service import (
     end_reason_of,
     execution_id_for_try,
     record_skipped_execution,
+    stopped_by_user,
 )
 from app.services.workflow.integration_pause import pause_workflow_before_fire
 from app.services.workflow.notifications import WorkflowRunResult, notify_workflow_result
@@ -655,20 +657,22 @@ async def _record_execution_failure(
     *,
     record: WorkflowRunFailed | None = None,
 ) -> None:
-    """Close out a failed run: mark the record, bump the failure count, and notify the user.
+    """Close out a run that did not finish: record how it ended, and tell the user unless they stopped it.
 
     Every step is best-effort — none of this bookkeeping may mask the error,
     which the caller's except block already recorded on the wide event.
     record carries what the fire had already done, so the next fire reads it
     as history instead of repeating it.
     """
+    stopped = stopped_by_user(error)
     if execution_id:
         try:
             await complete_execution(
                 execution_id=execution_id,
-                status="failed",
+                status="stopped" if stopped else "failed",
                 end_reason=end_reason_of(record or error),
-                error_message=str(error),
+                summary=RUN_STOPPED_SUMMARY if stopped else None,
+                error_message=None if stopped else str(error),
                 conversation_id=record.conversation_id if record else None,
                 trace=record.trace if record else None,
             )
@@ -684,7 +688,8 @@ async def _record_execution_failure(
                 error_type=type(e2).__name__,
             )
 
-    if workflow is None:
+    # GAIA already confirmed the stop where the user asked for it.
+    if workflow is None or stopped:
         return
 
     if behaviour_of(workflow.system_workflow_key).notify_on_failure:
@@ -716,7 +721,7 @@ REPLAY_SUMMARY = "Ran from the saved shortcut"
 #: must not read like a failure, and it must not read like a normal replay either.
 REPLAY_NARRATION_FAILED_SUMMARY = "Ran from the saved shortcut; the summary could not be written"
 REPLAY_STOPPED_SUMMARY = "The saved shortcut stopped partway, so GAIA ran the rest itself"
-REPLAY_CANCELLED_SUMMARY = "Stopped while running from the saved shortcut"
+RUN_STOPPED_SUMMARY = "Stopped before it finished"
 REPLAY_FLAGGED_SUMMARY = (
     "The saved shortcut's result looked wrong ({reason}), so GAIA ran the workflow itself"
 )
@@ -1002,10 +1007,11 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], FireClose
             playbook=playbook,
             llm_calls=result.llm_calls,
         )
-        return (
-            conversation_id,
-            result.trace,
-            FireClose(summary=REPLAY_CANCELLED_SUMMARY, checks_fresh_playbook=False),
+        raise WorkflowTurnFailed(
+            "the user stopped the replay",
+            conversation_id=conversation_id,
+            trace=result.trace,
+            stopped=True,
         )
     # From here on the replay's calls are history that happened. Whatever ends
     # this fire — a result, a queued hand-off, or a failure — carries them, or
@@ -1587,7 +1593,7 @@ async def _record_run_failure(
     execution_id: str | None,
     trigger_type: str | None,
 ) -> str:
-    """Close out a failed fire, then re-raise it; a plan-quota refusal is a skip and returns."""
+    """Close out a failed fire, then re-raise it; a plan-quota refusal is a skip, and the user's Stop no failure: both return."""
     # A failure after a partial replay arrives wrapped with the replay's
     # trace; the bookkeeping below classifies the real error, and the
     # record keeps the calls that already happened.
@@ -1601,6 +1607,8 @@ async def _record_run_failure(
 
     if isinstance(e, RateLimitExceededException):
         return f"Workflow {workflow_id} skipped: {e}"
+    if stopped_by_user(raised):
+        return f"Workflow {workflow_id} stopped by the user"
     raise raised
 
 
@@ -1958,6 +1966,14 @@ async def _note_failed_fire(
     Called from the fire's except block, so log.exception carries the fire's own traceback.
     """
     cause = _unwrapped(error)
+    if stopped_by_user(error):
+        log.info(
+            f"{LogTag.WORKER} Workflow stopped by the user",
+            workflow_id=attempt.workflow_id,
+            reason=str(cause),
+        )
+        _count_scheduled_fire(trigger_type, ScheduledTaskOutcome.STOPPED)
+        return
     if not isinstance(cause, RateLimitExceededException):
         log.exception(
             f"{LogTag.WORKER} Error executing workflow",
@@ -2066,6 +2082,10 @@ async def _execute_workflow_fire(
                 steps_count=len(workflow.steps),
             )
         )
+
+        if await is_being_deleted(workflow.owner_id):
+            await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
+            return f"Workflow {workflow_id} skipped — its owner's account is being deleted"
 
         # The paid and dormant-owner gates run first and short-circuit admission, so a
         # withheld fire never claims its scheduled occurrence.
@@ -2440,12 +2460,18 @@ async def continue_workflow_fire(
             workflow, wait.execution_id, wait.conversation_id, wait.run, outcome
         )
     except WorkflowTurnFailed as failed:
-        log.warning(
-            f"{LogTag.WORKER} Continued workflow fire failed",
-            workflow_id=wait.workflow_id,
-            error=str(failed),
-            error_type=type(failed).__name__,
-        )
+        if failed.stopped:
+            log.info(
+                f"{LogTag.WORKER} Continued workflow stopped by the user",
+                workflow_id=wait.workflow_id,
+            )
+        else:
+            log.warning(
+                f"{LogTag.WORKER} Continued workflow fire failed",
+                workflow_id=wait.workflow_id,
+                error=str(failed),
+                error_type=type(failed).__name__,
+            )
         await _record_execution_failure(
             failed, workflow, wait.workflow_id, wait.execution_id, record=failed
         )
@@ -2458,7 +2484,8 @@ async def continue_workflow_fire(
                 batch_key,
                 {"trigger_type": wait.trigger_type, "trigger_batch_key": batch_key},
             )
-        return f"Workflow {wait.workflow_id} failed after continuing"
+        ended = "stopped by the user" if failed.stopped else "failed"
+        return f"Workflow {wait.workflow_id} {ended} after continuing"
     await _record_success(
         workflow,
         wait.workflow_id,

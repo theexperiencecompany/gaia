@@ -1,0 +1,2367 @@
+{
+  "GOOGLECALENDAR_FIND_FREE_SLOTS": {
+    "description": "Finds both free and busy time slots in Google Calendars for specified calendars within a defined time range (defaults to the current day UTC if `time_min`/`time_max` are omitted). Returns busy intervals enriched with event details and calculates free slots by finding gaps between busy periods; `time_min` must precede `time_max` if both are provided. This action retrieves free and busy time slots for the specified calendars over a given time period. It analyzes the busy intervals from the calendars and provides calculated free slots based on the gaps in the busy periods.",
+    "args": {
+      "properties": {
+        "items": {
+          "default": [
+            "primary"
+          ],
+          "description": "List of calendar identifiers to query for free/busy information. Pass as a simple list of strings, e.g., ['primary'] or ['primary', 'other@group.calendar.google.com']. Valid values are: 'primary' (authenticated user's main calendar), or a calendar ID from the user's calendar list (typically ending in @group.calendar.google.com or @group.v.calendar.google.com). Use the LIST_CALENDARS action to retrieve valid calendar IDs. Note: Arbitrary email addresses are NOT valid calendar identifiers unless the authenticated user has explicit access to that calendar. If a calendar is not accessible, the response will include an error entry for that calendar.",
+          "examples": [
+            [
+              "primary"
+            ],
+            [
+              "primary",
+              "abc123xyz@group.calendar.google.com"
+            ]
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "time_max": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "End datetime for the query interval. Accepts ISO, comma-separated, or simple datetime formats. If provided without an explicit timezone, it is interpreted in the specified `timezone`. Maximum span between time_min and time_max is approximately 90 days per Google Calendar freeBusy API limit.",
+          "examples": [
+            "2024-12-06T18:00:00Z",
+            "2024,12,06,18,00,00",
+            "2024-12-06 18:00:00"
+          ],
+          "title": "Time Max"
+        },
+        "time_min": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Start datetime for the query interval. Accepts ISO, comma-separated, or simple datetime formats. If provided without an explicit timezone, it is interpreted in the specified `timezone`. Maximum span between time_min and time_max is approximately 90 days per Google Calendar freeBusy API limit.",
+          "examples": [
+            "2024-12-06T13:00:00Z",
+            "2024,12,06,13,00,00",
+            "2024-12-06 13:00:00"
+          ],
+          "title": "Time Min"
+        },
+        "timezone": {
+          "default": "UTC",
+          "description": "IANA timezone identifier (e.g., 'America/New_York', 'Europe/London', 'Asia/Tokyo'). Determines how naive `time_min`/`time_max` are interpreted and the timezone used in the response for `timeMin`, `timeMax`, busy periods, and calculated free slots. Note: 'local' is not supported; use a specific IANA timezone name. Please provide a value of type string.",
+          "examples": [
+            "UTC",
+            "America/New_York",
+            "Europe/Berlin"
+          ],
+          "title": "Timezone",
+          "type": "string"
+        },
+        "group_expansion_max": {
+          "default": 100,
+          "description": "Maximum calendar identifiers to return for a single group; exceeding this causes an error. Max allowed: 100. Please provide a value of type integer.",
+          "examples": [],
+          "title": "Group Expansion Max",
+          "type": "integer"
+        },
+        "calendar_expansion_max": {
+          "default": 50,
+          "description": "Maximum calendars for which FreeBusy information is provided. Max allowed: 50. Please provide a value of type integer.",
+          "examples": [],
+          "title": "Calendar Expansion Max",
+          "type": "integer"
+        }
+      },
+      "title": "FindFreeSlotsRequest",
+      "type": "object"
+    }
+  },
+  "GOOGLECALENDAR_FREE_BUSY_QUERY": {
+    "description": "Returns free/busy information for a set of calendars.",
+    "args": {
+      "$defs": {
+        "FreeBusyQueryItem": {
+          "properties": {
+            "id": {
+              "description": "The identifier of a calendar or a group.",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "title": "FreeBusyQueryItem",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "items": {
+          "description": "List of calendars and/or groups to query. Accepts either strings (e.g., ['primary', 'user@example.com']) or objects with an 'id' field (e.g., [{'id': 'primary'}]). String values are automatically converted to the proper format. This parameter is required.",
+          "examples": [],
+          "items": {
+            "$ref": "#/$defs/FreeBusyQueryItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "timeMax": {
+          "description": "The end of the interval for the query formatted as per RFC3339. Please provide a value of type string. This parameter is required.",
+          "examples": [],
+          "title": "Timemax",
+          "type": "string"
+        },
+        "timeMin": {
+          "description": "The start of the interval for the query formatted as per RFC3339. Please provide a value of type string. This parameter is required.",
+          "examples": [],
+          "title": "Timemin",
+          "type": "string"
+        },
+        "timeZone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Time zone used in the response. Optional. The default is UTC.",
+          "examples": [],
+          "title": "Timezone"
+        },
+        "groupExpansionMax": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximal number of calendar identifiers to be provided for a single group. Optional. An error is returned for a group with more members than this value. Maximum value is 100.",
+          "examples": [],
+          "title": "Groupexpansionmax"
+        },
+        "calendarExpansionMax": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximal number of calendars for which FreeBusy information is to be provided. Optional. Maximum value is 50.",
+          "examples": [],
+          "title": "Calendarexpansionmax"
+        }
+      },
+      "required": [
+        "items",
+        "timeMax",
+        "timeMin"
+      ],
+      "title": "FreeBusyQueryRequest",
+      "type": "object"
+    }
+  },
+  "GOOGLECALENDAR_EVENTS_LIST": {
+    "description": "Returns events on the specified calendar.",
+    "args": {
+      "properties": {
+        "q": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Free text search terms to find events that match these terms in various fields. Optional.",
+          "examples": [],
+          "title": "Q"
+        },
+        "iCalUID": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Specifies an event ID in the iCalendar format to be provided in the response. Optional. Use this if you want to search for an event by its iCalendar ID.",
+          "examples": [],
+          "title": "Icaluid"
+        },
+        "orderBy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The order of the events returned in the result. Optional. The default is an unspecified, stable order. Acceptable values are: \"startTime\", \"updated\". When set to \"startTime\", singleEvents must be true. The action automatically sets singleEvents=true when orderBy='startTime'.",
+          "examples": [],
+          "title": "Orderby"
+        },
+        "timeMax": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Upper bound (exclusive) for an event's start time to filter by. Optional. If unset, no start-time upper bound is applied. Must be an RFC3339 timestamp with mandatory time zone offset (e.g., 2011-06-03T10:00:00-07:00 or 2011-06-03T10:00:00Z). Milliseconds may be provided but are ignored. If timeMin is set, timeMax must be greater than timeMin.",
+          "examples": [],
+          "title": "Timemax"
+        },
+        "timeMin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lower bound (exclusive) for an event's end time to filter by. Optional. If unset, no end-time lower bound is applied. Must be an RFC3339 timestamp with mandatory time zone offset (e.g., 2011-06-03T10:00:00-07:00 or 2011-06-03T10:00:00Z). Milliseconds may be provided but are ignored. If timeMax is set, timeMin must be smaller than timeMax.",
+          "examples": [],
+          "title": "Timemin"
+        },
+        "timeZone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Time zone used in the response. Optional. Use an IANA time zone identifier (e.g., America/Los_Angeles). Defaults to the user's primary time zone. Offsets (e.g., '-03:00', 'UTC+0') and abbreviations (e.g., 'IST', 'PST') are invalid.",
+          "examples": [],
+          "title": "Timezone"
+        },
+        "pageToken": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Token specifying which result page to return. Optional.",
+          "examples": [],
+          "title": "Pagetoken"
+        },
+        "syncToken": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Token from nextSyncToken to return only entries changed since the last list. Cannot be combined with iCalUID, orderBy, privateExtendedProperty, q, sharedExtendedProperty, timeMin, timeMax, or updatedMin. Deletions since the previous list are always included; showDeleted cannot be false in this mode. The action automatically removes conflicting parameters when syncToken is provided.",
+          "examples": [],
+          "title": "Synctoken"
+        },
+        "calendarId": {
+          "default": "primary",
+          "description": "Calendar identifier. To retrieve calendar IDs call the calendarList.list method. If you want to access the primary calendar of the currently logged in user, use the \"primary\" keyword. Defaults to \"primary\". Empty strings will be treated as \"primary\". Please provide a value of type string.",
+          "examples": [
+            "primary"
+          ],
+          "title": "Calendarid",
+          "type": "string"
+        },
+        "eventTypes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Event types to return. Optional. Pass a single value only. If unset, returns all event types. Acceptable values are: \"birthday\", \"default\", \"focusTime\", \"fromGmail\", \"outOfOffice\", \"workingLocation\".",
+          "examples": [],
+          "title": "Eventtypes"
+        },
+        "maxResults": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum number of events returned on one result page. The number of events in the resulting page may be less than this value, or none at all, even if there are more events matching the query. Incomplete pages can be detected by a non-empty nextPageToken field in the response. By default the value is 250 events. The page size can never be larger than 2500 events. Optional.",
+          "examples": [],
+          "title": "Maxresults"
+        },
+        "updatedMin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lower bound for an event's last modification time (RFC3339). When specified, entries deleted since this time are always included regardless of showDeleted. Optional.",
+          "examples": [],
+          "title": "Updatedmin"
+        },
+        "showDeleted": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Include cancelled events (status=\"cancelled\"). Optional; default is false. This surfaces cancelled (soft-deleted) events, not items in the Trash. When syncToken or updatedMin is used, deletions since those markers are included regardless of showDeleted. Recurring interaction: if singleEvents=false and showDeleted=false, cancelled instances of a recurring series may still be included; if showDeleted=true and singleEvents=true, only single deleted instances (not parent series) are returned.",
+          "examples": [],
+          "title": "Showdeleted"
+        },
+        "maxAttendees": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The maximum number of attendees to include in the response. If there are more than the specified number of attendees, only the participant is returned. Optional. Must be >= 1 if provided.",
+          "examples": [],
+          "title": "Maxattendees"
+        },
+        "singleEvents": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether to expand recurring events into instances and only return single one-off events and instances of recurring events. Optional. The default is False.",
+          "examples": [],
+          "title": "Singleevents"
+        },
+        "alwaysIncludeEmail": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Deprecated and ignored.",
+          "examples": [],
+          "title": "Alwaysincludeemail"
+        },
+        "showHiddenInvitations": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether to include hidden invitations in the result. Optional. The default is False. Hidden invitations are events where your attendee entry has responseStatus='needsAction' and attendees[].self==true. When true, such invitations are included.",
+          "examples": [],
+          "title": "Showhiddeninvitations"
+        },
+        "sharedExtendedProperty": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Extended properties constraint specified as propertyName=value. Matches only shared properties. This parameter might be repeated multiple times to return events that match all given constraints.",
+          "examples": [],
+          "title": "Sharedextendedproperty"
+        },
+        "privateExtendedProperty": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Extended properties constraint specified as propertyName=value. Matches only private properties. This parameter might be repeated multiple times to return events that match all given constraints.",
+          "examples": [],
+          "title": "Privateextendedproperty"
+        }
+      },
+      "title": "EventsListRequest",
+      "type": "object"
+    }
+  },
+  "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS": {
+    "description": "Return a unified event list across all calendars in the user's calendar list for a given time range. Use when you need a single view of all events across multiple calendars.",
+    "args": {
+      "properties": {
+        "q": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Free text search terms to find events that match these terms in any field, except for extended properties. Optional.",
+          "examples": [],
+          "title": "Q"
+        },
+        "time_max": {
+          "description": "Upper bound (exclusive) for an event's start time to filter by. Must be an RFC3339 timestamp with mandatory time zone offset (e.g., 2011-06-03T10:00:00-07:00 or 2011-06-03T10:00:00Z). Required. Please provide a value of type string. This parameter is required.",
+          "examples": [],
+          "title": "Time Max",
+          "type": "string"
+        },
+        "time_min": {
+          "description": "Lower bound (inclusive) for an event's end time to filter by. Must be an RFC3339 timestamp with mandatory time zone offset (e.g., 2011-06-03T10:00:00-07:00 or 2011-06-03T10:00:00Z). Required. Please provide a value of type string. This parameter is required.",
+          "examples": [],
+          "title": "Time Min",
+          "type": "string"
+        },
+        "event_types": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Event types to return. Optional. Acceptable values are: 'birthday', 'default', 'focusTime', 'fromGmail', 'outOfOffice', 'workingLocation'.",
+          "examples": [],
+          "title": "Event Types"
+        },
+        "calendar_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional list of specific calendar IDs to query. If not provided, all calendars from the user's calendar list will be queried.",
+          "examples": [],
+          "title": "Calendar Ids"
+        },
+        "show_deleted": {
+          "default": false,
+          "description": "Whether to include deleted events (with status equals 'cancelled') in the result. Optional. The default is False. Please provide a value of type boolean.",
+          "examples": [],
+          "title": "Show Deleted",
+          "type": "boolean"
+        },
+        "single_events": {
+          "default": true,
+          "description": "Whether to expand recurring events into instances and only return single one-off events and instances of recurring events. Optional. The default is True. Please provide a value of type boolean.",
+          "examples": [],
+          "title": "Single Events",
+          "type": "boolean"
+        },
+        "max_results_per_calendar": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum number of events returned per calendar. Optional. If not provided, defaults to the API's default (250).",
+          "examples": [],
+          "title": "Max Results Per Calendar"
+        }
+      },
+      "required": [
+        "time_max",
+        "time_min"
+      ],
+      "title": "EventsListAllCalendarsRequest",
+      "type": "object"
+    }
+  },
+  "GOOGLECALENDAR_EVENTS_GET": {
+    "description": "Retrieves a SINGLE event by its unique event_id (REQUIRED). This action does NOT list or search events - it fetches ONE specific event when you already know its ID. If you want to list events within a time range, search for events, or filter by criteria like time_min/time_max, use GOOGLECALENDAR_EVENTS_LIST instead.",
+    "args": {
+      "properties": {
+        "event_id": {
+          "description": "REQUIRED. The unique identifier of the specific event to retrieve. You must already know this ID (e.g., from a previous EVENTS_LIST call or event creation response). This action fetches ONE event by ID - it cannot list or search events. To find events by time range or search criteria, use GOOGLECALENDAR_EVENTS_LIST instead. Please provide a value of type string. This parameter is required.",
+          "examples": [
+            "0a9160c4c367855d09a84f8d4350bda2"
+          ],
+          "title": "Event Id",
+          "type": "string"
+        },
+        "time_zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Time zone used in the response. If not specified, the calendar's time zone is used.",
+          "examples": [
+            "America/New_York",
+            "Europe/London",
+            "Asia/Tokyo"
+          ],
+          "title": "Time Zone"
+        },
+        "calendar_id": {
+          "default": "primary",
+          "description": "Identifier of the Google Calendar (e.g., email address, specific ID, or 'primary' for the authenticated user's main calendar) from which to retrieve the event. Please provide a value of type string.",
+          "examples": [
+            "primary",
+            "user@example.com",
+            "c_classroomb9676db5@group.calendar.google.com"
+          ],
+          "title": "Calendar Id",
+          "type": "string"
+        },
+        "max_attendees": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum number of attendees to include in the response. If there are more than the specified number, only the participant is returned.",
+          "examples": [],
+          "title": "Max Attendees"
+        }
+      },
+      "required": [
+        "event_id"
+      ],
+      "title": "EventsGetRequest",
+      "type": "object"
+    }
+  },
+  "GOOGLECALENDAR_FIND_EVENT": {
+    "description": "Finds events in a specified Google Calendar using text query, time ranges (event start/end, last modification), and event types; ensure `timeMin` is not chronologically after `timeMax` if both are provided.",
+    "args": {
+      "properties": {
+        "query": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Free-text search terms to find events. This query is matched against various event fields including summary, description, location, attendees' details (displayName, email), and organizer's details.",
+          "examples": [
+            "Project Alpha Review",
+            "Birthday Party",
+            "Q3 Planning session"
+          ],
+          "title": "Query"
+        },
+        "timeMax": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Upper bound (exclusive) for an event's start time to filter by. Only events starting before this time are included. Accepts multiple formats:\n1. RFC3339 timestamp (e.g., '2024-12-06T13:00:00Z')\n2. Comma-separated date/time parts (e.g., '2024,12,06,13,00,00')\n3. Simple datetime string (e.g., '2024-12-06 13:00:00')",
+          "examples": [
+            "2024-12-31T23:59:59Z",
+            "2025-01-01 10:00:00"
+          ],
+          "title": "Timemax"
+        },
+        "timeMin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lower bound (exclusive) for an event's end time to filter by. Only events ending after this time are included. Accepts multiple formats:\n1. RFC3339 timestamp (e.g., '2024-12-06T13:00:00Z')\n2. Comma-separated date/time parts (e.g., '2024,12,06,13,00,00')\n3. Simple datetime string (e.g., '2024-12-06 13:00:00')",
+          "examples": [
+            "2024-01-01T00:00:00Z",
+            "2024-06-15 09:00:00"
+          ],
+          "title": "Timemin"
+        },
+        "order_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Order of events: 'startTime' (ascending by start time) or 'updated' (ascending by last modification time). Note: 'startTime' requires single_events=true. Use 'updated' if you need to include recurring masters (e.g., cancelled series).",
+          "examples": [
+            "startTime",
+            "updated"
+          ],
+          "title": "Order By"
+        },
+        "page_token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Token from a previous response's `nextPageToken` to fetch the subsequent page of results.",
+          "examples": [],
+          "title": "Page Token"
+        },
+        "calendar_id": {
+          "default": "primary",
+          "description": "Identifier of the Google Calendar to query. Use 'primary' for the primary calendar of the authenticated user, an email address for a specific user's calendar, or a calendar ID for other calendars. Please provide a value of type string.",
+          "examples": [
+            "primary",
+            "user@example.com",
+            "abc...@group.calendar.google.com"
+          ],
+          "title": "Calendar Id",
+          "type": "string"
+        },
+        "event_types": {
+          "default": [
+            "birthday",
+            "default",
+            "focusTime",
+            "outOfOffice",
+            "workingLocation"
+          ],
+          "description": "Event types to include. Supported values: 'birthday', 'default', 'focusTime', 'outOfOffice', 'workingLocation'.",
+          "examples": [
+            "default",
+            "focusTime",
+            "outOfOffice",
+            "birthday",
+            "workingLocation"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Event Types",
+          "type": "array"
+        },
+        "max_results": {
+          "default": 10,
+          "description": "Maximum number of events per page (1-2500). Please provide a value of type integer.",
+          "examples": [],
+          "title": "Max Results",
+          "type": "integer"
+        },
+        "updated_min": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lower bound (exclusive) for an event's last modification time to filter by. Only events updated after this time are included. When specified, events deleted since this time are also included, regardless of the `show_deleted` parameter. Accepts multiple formats:\n1. RFC3339 timestamp (e.g., '2024-12-06T13:00:00Z')\n2. Comma-separated date/time parts (e.g., '2024,12,06,13,00,00')\n3. Simple datetime string (e.g., '2024-12-06 13:00:00')",
+          "examples": [
+            "2024-07-01T00:00:00Z"
+          ],
+          "title": "Updated Min"
+        },
+        "show_deleted": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Include events whose status is 'cancelled'. This surfaces cancelled/deleted events, not a separate 'trash' view. Behavior with recurring events: when single_events=true, only individual cancelled instances are returned (the recurring master is omitted); to include cancelled recurring masters, set single_events=false. If updated_min is provided, events deleted since that time are included regardless of this flag.",
+          "examples": [],
+          "title": "Show Deleted"
+        },
+        "single_events": {
+          "default": true,
+          "description": "When true, recurring event series are expanded into their individual instances. When false, only the recurring master events are returned. Note: Ordering by 'startTime' requires singleEvents=true. For large calendars, it is strongly recommended to specify both timeMin and timeMax to limit the expansion window and improve performance. Please provide a value of type boolean.",
+          "examples": [],
+          "title": "Single Events",
+          "type": "boolean"
+        }
+      },
+      "title": "FindEventRequest",
+      "type": "object"
+    }
+  },
+  "GOOGLECALENDAR_LIST_CALENDARS": {
+    "description": "Retrieves calendars from the user's Google Calendar list, with options for pagination and filtering.",
+    "args": {
+      "properties": {
+        "page_token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Token for the page of results to return, from a previous response.",
+          "examples": [
+            " nextPageToken123"
+          ],
+          "title": "Page Token"
+        },
+        "sync_token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Sync token from a previous list request to get only changed entries; showDeleted, showHidden, and pageToken are ignored if provided.",
+          "examples": [
+            "syncToken123"
+          ],
+          "title": "Sync Token"
+        },
+        "max_results": {
+          "default": 10,
+          "description": "Maximum number of calendars to return per page. Max 250. Please provide a value of type integer.",
+          "examples": [
+            25,
+            100
+          ],
+          "title": "Max Results",
+          "type": "integer"
+        },
+        "show_hidden": {
+          "default": false,
+          "description": "Include calendars not typically shown in the UI. Please provide a value of type boolean.",
+          "examples": [
+            true,
+            false
+          ],
+          "title": "Show Hidden",
+          "type": "boolean"
+        },
+        "show_deleted": {
+          "default": false,
+          "description": "Include deleted calendars in the result. Please provide a value of type boolean.",
+          "examples": [
+            true,
+            false
+          ],
+          "title": "Show Deleted",
+          "type": "boolean"
+        },
+        "min_access_role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Minimum access role for calendars returned. Valid values are 'freeBusyReader', 'owner', 'reader', 'writer'.",
+          "examples": [
+            "reader",
+            "owner"
+          ],
+          "title": "Min Access Role"
+        }
+      },
+      "title": "ListCalendarsRequest",
+      "type": "object"
+    }
+  },
+  "GOOGLECALENDAR_CREATE_EVENT": {
+    "description": "Create a Google Calendar event using `start_datetime` plus `event_duration_hour` and `event_duration_minutes` fields to derive the end time. Requires calendar write access. The organizer is added as an attendee unless `exclude_organizer` is True. By default, attempts to create a Google Meet link for the event (create_meeting_room defaults to True). Workspace accounts will receive a Meet link, while personal Gmail accounts will gracefully fallback to creating an event without a Meet link when conference creation fails. Set create_meeting_room to False to explicitly skip Meet link creation. Example request to create event for 1 hour 30 minutes: { \"calendar_id\": \"primary\", \"start_datetime\": \"2025-01-16T13:00:00\", \"timezone\": \"America/New_York\", \"event_duration_hour\": 1, \"event_duration_minutes\": 30, \"summary\": \"Client sync\", \"attendees\": [{\"email\": \"guest@example.com\"}] }",
+    "args": {
+      "$defs": {
+        "BirthdayProperties": {
+          "description": "Properties for birthday events.",
+          "properties": {
+            "type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "birthday",
+                    "anniversary",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Type of birthday event: 'birthday', 'anniversary', or 'other'. Default 'birthday' works without contact field.",
+              "human_parameter_name": "Birthday Type",
+              "title": "Type"
+            },
+            "contact": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Contact ID in format 'people/c12345' from Google People API. REQUIRED when type is not 'birthday'.",
+              "human_parameter_name": "Contact",
+              "title": "Contact"
+            },
+            "customTypeName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Custom type name when type is 'other'. Requires valid contact field.",
+              "human_parameter_name": "Custom Type Name",
+              "title": "Customtypename"
+            }
+          },
+          "title": "BirthdayProperties",
+          "type": "object"
+        },
+        "FocusTimeProperties": {
+          "description": "Properties for focusTime events. REQUIRES Google Workspace Enterprise account with Focus Time feature enabled.",
+          "properties": {
+            "chatStatus": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "active",
+                    "doNotDisturb"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Chat status during focus time: 'active' or 'doNotDisturb'.",
+              "human_parameter_name": "Chat Status",
+              "title": "Chatstatus"
+            },
+            "declineMessage": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Message to include in declined meeting invitations. Only used when autoDeclineMode is set.",
+              "human_parameter_name": "Decline Message",
+              "title": "Declinemessage"
+            },
+            "autoDeclineMode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "declineNone",
+                    "declineAllConflictingInvitations",
+                    "declineOnlyNewConflictingInvitations"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Auto decline mode: 'declineNone' (no invitations declined), 'declineAllConflictingInvitations' (all conflicting invitations declined), or 'declineOnlyNewConflictingInvitations' (only new conflicting invitations declined).",
+              "human_parameter_name": "Auto Decline Mode",
+              "title": "Autodeclinemode"
+            }
+          },
+          "title": "FocusTimeProperties",
+          "type": "object"
+        },
+        "OutOfOfficeProperties": {
+          "description": "Properties for outOfOffice events.",
+          "properties": {
+            "declineMessage": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Message to include in declined meeting invitations. Only used when autoDeclineMode is set.",
+              "human_parameter_name": "Decline Message",
+              "title": "Declinemessage"
+            },
+            "autoDeclineMode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "declineNone",
+                    "declineAllConflictingInvitations",
+                    "declineOnlyNewConflictingInvitations"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Auto decline mode: 'declineNone' (no invitations declined), 'declineAllConflictingInvitations' (all conflicting invitations declined), or 'declineOnlyNewConflictingInvitations' (only new conflicting invitations declined). RECURRING EVENT RESTRICTION: For recurring out-of-office events, ONLY 'declineOnlyNewConflictingInvitations' is allowed. Cannot use 'declineAllConflictingInvitations' for recurring OOO (Google Calendar prevents retroactively declining existing meetings). REQUIRES Google Workspace (paid business subscription, e.g., Business Starter at $6/user/month). Personal Gmail accounts cannot use this feature.",
+              "human_parameter_name": "Auto Decline Mode",
+              "title": "Autodeclinemode"
+            }
+          },
+          "title": "OutOfOfficeProperties",
+          "type": "object"
+        },
+        "WorkingLocationCustom": {
+          "properties": {
+            "label": {
+              "description": "Label for a custom working location (e.g., 'Client site').",
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "title": "WorkingLocationCustom",
+          "type": "object"
+        },
+        "WorkingLocationHomeOffice": {
+          "description": "Empty object marker for home office working location.\n\nThis is used to indicate the user is working from home.\nGoogle Calendar API accepts an empty object for this field.",
+          "properties": {},
+          "title": "WorkingLocationHomeOffice",
+          "type": "object"
+        },
+        "WorkingLocationOffice": {
+          "properties": {
+            "label": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Office name displayed in Calendar clients (e.g., building name).",
+              "title": "Label"
+            },
+            "deskId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional desk identifier.",
+              "title": "Deskid"
+            },
+            "floorId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional floor identifier.",
+              "title": "Floorid"
+            },
+            "buildingId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional building identifier from org Resources.",
+              "title": "Buildingid"
+            },
+            "floorSectionId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional floor section identifier.",
+              "title": "Floorsectionid"
+            }
+          },
+          "title": "WorkingLocationOffice",
+          "type": "object"
+        },
+        "WorkingLocationProperties": {
+          "description": "Properties for workingLocation events. REQUIRES Google Workspace Enterprise.\n\nConstraints discovered from testing:\n- Must set transparency='transparent' and visibility='public'\n- Description must be omitted\n- Depending on 'type', include one of 'homeOffice', 'officeLocation', or 'customLocation'",
+          "properties": {
+            "type": {
+              "description": "Type of working location ('homeOffice' | 'officeLocation' | 'customLocation').",
+              "enum": [
+                "homeOffice",
+                "officeLocation",
+                "customLocation"
+              ],
+              "title": "Type",
+              "type": "string"
+            },
+            "homeOffice": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WorkingLocationHomeOffice"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "If present, specifies that the user is working at home."
+            },
+            "customLocation": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WorkingLocationCustom"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Custom working location with a display label."
+            },
+            "officeLocation": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WorkingLocationOffice"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Office-based working location details."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "title": "WorkingLocationProperties",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Summary (title) of the event.",
+          "examples": [],
+          "title": "Summary"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Geographic location of the event as free-form text.",
+          "examples": [],
+          "title": "Location"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "IANA timezone name (e.g., 'America/New_York'). Required if datetime is naive. For recurring events, start and end must include a timeZone. If not provided, UTC is used. If datetime includes timezone info (Z or offset), this field is optional and defaults to UTC.",
+          "examples": [],
+          "title": "Timezone"
+        },
+        "attendees": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of attendee email addresses. IMPORTANT: Only email addresses are accepted (e.g., 'user@example.com'). Plain names like 'John' or 'Andrew' cannot be used - you must provide the full email address. This tool does not resolve names to email addresses.",
+          "examples": [],
+          "title": "Attendees"
+        },
+        "eventType": {
+          "default": "default",
+          "description": "Type of the event, immutable post-creation. 'workingLocation' (REQUIRES Google Workspace Enterprise). Note: 'fromGmail' events cannot be created via API. Please provide a value of type string.",
+          "examples": [],
+          "title": "Eventtype",
+          "type": "string"
+        },
+        "recurrence": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of RRULE, EXRULE, RDATE, EXDATE lines for recurring events. Supported frequencies: DAILY, WEEKLY, MONTHLY, YEARLY. For recurring events, start.timeZone and end.timeZone must be present. UNTIL values follow RFC 5545: date-only (YYYYMMDD) for all-day events, or UTC datetime with Z suffix (YYYYMMDDTHHMMSSZ) for timed events. UNTIL values with time but missing Z suffix are auto-corrected. Provide an empty list to remove recurrence so the event becomes non-recurring.",
+          "examples": [],
+          "title": "Recurrence"
+        },
+        "visibility": {
+          "default": "default",
+          "description": "Event visibility: 'default', 'public', 'private', or 'confidential'. Please provide a value of type string.",
+          "examples": [],
+          "title": "Visibility",
+          "type": "string"
+        },
+        "calendar_id": {
+          "default": "primary",
+          "description": "Target calendar: 'primary' for the user's main calendar, or the calendar's email address. Must be provided in snake_case format. Please provide a value of type string.",
+          "examples": [
+            "primary",
+            "user@example.com",
+            "abcdefghijklmnopqrstuvwxyz@group.calendar.google.com"
+          ],
+          "title": "Calendar Id",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Description of the event. Can contain HTML. Optional. Must be omitted for 'birthday' event type.",
+          "examples": [],
+          "title": "Description"
+        },
+        "send_updates": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Defaults to True. Whether to send updates to the attendees.",
+          "examples": [],
+          "title": "Send Updates"
+        },
+        "transparency": {
+          "default": "opaque",
+          "description": "'opaque' (busy) or 'transparent' (available). Please provide a value of type string.",
+          "examples": [],
+          "title": "Transparency",
+          "type": "string"
+        },
+        "start_datetime": {
+          "description": "REQUIRED. Event start time in ISO 8601 format: YYYY-MM-DDTHH:MM:SS. IMPORTANT: Natural language expressions like 'tomorrow', 'next Monday', '2pm tomorrow' are NOT supported and will be rejected. You must provide the exact date and time in ISO format. Fractional seconds (e.g., .000) and timezone info (Z, +, -) will be automatically stripped if provided. Examples: '2025-01-16T13:00:00', '2025-01-16T13:00'. Please provide a value of type string. This parameter is required.",
+          "examples": [],
+          "title": "Start Datetime",
+          "type": "string"
+        },
+        "exclude_organizer": {
+          "default": false,
+          "description": "If True, the organizer will NOT be added as an attendee. Default is False (organizer is included). Please provide a value of type boolean.",
+          "examples": [],
+          "title": "Exclude Organizer",
+          "type": "boolean"
+        },
+        "guests_can_modify": {
+          "default": false,
+          "description": "If True, guests can modify the event. Please provide a value of type boolean.",
+          "examples": [],
+          "title": "Guests Can Modify",
+          "type": "boolean"
+        },
+        "birthdayProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BirthdayProperties"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Properties for birthday events. Only used when eventType is 'birthday'.",
+          "examples": []
+        },
+        "create_meeting_room": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": true,
+          "description": "Defaults to True. When True, attempts to create a Google Meet link for the event. Google Workspace accounts will successfully receive a Meet link. Personal Gmail accounts and other unsupported accounts will gracefully fallback to creating an event without a Meet link when conference creation fails. Set to False to explicitly skip Meet link creation without any retry attempts. The fallback ensures event creation succeeds even when conference features are unavailable due to account limitations.",
+          "examples": [],
+          "title": "Create Meeting Room"
+        },
+        "event_duration_hour": {
+          "default": 0,
+          "description": "Number of hours for the event duration. Supports multi-day events (e.g., 240 hours = 10 days). For durations under 1 hour, use event_duration_minutes instead. Please provide a value of type integer.",
+          "examples": [],
+          "title": "Event Duration Hour",
+          "type": "integer"
+        },
+        "extended_properties": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Extended properties of the event for storing custom metadata. Contains 'private' (visible only on this calendar) and/or 'shared' (visible to all attendees) dictionaries mapping string keys to string values. Example: {'private': {'key1': 'value1'}, 'shared': {'key2': 'value2'}}",
+          "examples": [],
+          "title": "Extended Properties"
+        },
+        "focusTimeProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FocusTimeProperties"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Properties for focusTime events. Only used when eventType is 'focusTime'.",
+          "examples": []
+        },
+        "guestsCanInviteOthers": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether attendees other than the organizer can invite others to the event.",
+          "examples": [],
+          "title": "Guestscaninviteothers"
+        },
+        "outOfOfficeProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutOfOfficeProperties"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Properties for outOfOffice events. Only used when eventType is 'outOfOffice'. REQUIRES Google Workspace account (paid business subscription, e.g., Business Starter at $6/user/month) with Out of Office feature enabled. Personal Gmail accounts cannot create outOfOffice events.",
+          "examples": []
+        },
+        "event_duration_minutes": {
+          "default": 30,
+          "description": "Duration in minutes (0-59 ONLY). NEVER use 60+ minutes - use event_duration_hour=1 instead. Maximum value is 59. Combined duration (hours + minutes) must be greater than 0. Please provide a value of type integer.",
+          "examples": [],
+          "title": "Event Duration Minutes",
+          "type": "integer"
+        },
+        "guestsCanSeeOtherGuests": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether attendees other than the organizer can see who the event's attendees are.",
+          "examples": [],
+          "title": "Guestscanseeotherguests"
+        },
+        "workingLocationProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkingLocationProperties"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Working location properties for workingLocation events. Must include 'type' field with value: 'homeOffice', 'officeLocation', or 'customLocation'. REQUIRES Google Workspace Enterprise account. Event must have transparency='transparent' and visibility='public'.",
+          "examples": []
+        }
+      },
+      "required": [
+        "start_datetime"
+      ],
+      "title": "CreateEventRequest",
+      "type": "object"
+    }
+  },
+  "GOOGLECALENDAR_PATCH_EVENT": {
+    "description": "Update specified fields of an existing event in a Google Calendar using patch semantics (array fields like `attendees` are fully replaced if provided); ensure the `calendar_id` and `event_id` are valid and the user has write access to the calendar.",
+    "args": {
+      "properties": {
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New title for the event.",
+          "examples": [
+            "Updated Team Meeting"
+          ],
+          "title": "Summary"
+        },
+        "end_time": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New end time (RFC3339 timestamp, e.g., '2024-07-01T11:00:00-07:00'). Uses `timezone` if provided, otherwise UTC. For all-day events, use YYYY-MM-DD format (exclusive end date).",
+          "examples": [
+            "2024-07-01T11:00:00-07:00",
+            "2024-07-02"
+          ],
+          "title": "End Time"
+        },
+        "event_id": {
+          "description": "The unique technical identifier of the event to update. IMPORTANT: This is NOT the event title/name. Event IDs are opaque strings like 'pna920peji8r3jj2a18m6bk8ms' (base32hex encoded, 5-1024 characters using lowercase a-v and digits 0-9). To get an event ID, first use 'GOOGLECALENDAR_LIST_OR_FIND_EVENTS' or 'GOOGLECALENDAR_EVENTS_LIST' to search for events and retrieve their IDs. For example, if you want to update an event titled 'Team Meeting', first list events to find the event ID, then use that ID here. Please provide a value of type string. This parameter is required.",
+          "examples": [
+            "pna920peji8r3jj2a18m6bk8ms",
+            "abc123def456ghi789"
+          ],
+          "title": "Event Id",
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New geographic location (physical address or virtual meeting link).",
+          "examples": [
+            "Conference Room B",
+            "https://hangouts.google.com/foo"
+          ],
+          "title": "Location"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "IANA Time Zone Database name for start/end times (e.g., 'America/Los_Angeles'). Used if `start_time` and `end_time` are provided and not all-day dates; defaults to UTC if unset.",
+          "examples": [
+            "America/Los_Angeles",
+            "Europe/Berlin"
+          ],
+          "title": "Timezone"
+        },
+        "attendees": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of email addresses for attendees. Replaces existing attendees. Provide an empty list to remove all.",
+          "examples": [
+            [
+              "user1@example.com",
+              "user2@example.com"
+            ],
+            []
+          ],
+          "title": "Attendees"
+        },
+        "start_time": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New start time (RFC3339 timestamp, e.g., '2024-07-01T10:00:00-07:00'). Uses `timezone` if provided, otherwise UTC. For all-day events, use YYYY-MM-DD format.",
+          "examples": [
+            "2024-07-01T10:00:00-07:00",
+            "2024-07-01"
+          ],
+          "title": "Start Time"
+        },
+        "calendar_id": {
+          "description": "Identifier of the calendar. Use 'primary' for the primary calendar of the logged-in user. To find other calendar IDs, use the `calendarList.list` method. Must be provided in snake_case format. Please provide a value of type string. This parameter is required.",
+          "examples": [
+            "primary",
+            "secondary_calendar_id"
+          ],
+          "title": "Calendar Id",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New description for the event; can include HTML.",
+          "examples": [
+            "Weekly team sync meeting to discuss project updates."
+          ],
+          "title": "Description"
+        },
+        "send_updates": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether to send update notifications to attendees: 'all', 'externalOnly', or 'none'. Uses default user behavior if unspecified.",
+          "examples": [
+            "all",
+            "externalOnly",
+            "none"
+          ],
+          "title": "Send Updates"
+        },
+        "max_attendees": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum attendees in response; does not affect invited count. If more, response includes organizer only. Must be positive.",
+          "examples": [
+            10,
+            100
+          ],
+          "title": "Max Attendees"
+        },
+        "rsvp_response": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "RSVP response status for the authenticated user. Updates only the current user's response status without affecting other attendees. Possible values: 'needsAction', 'declined', 'tentative', 'accepted'.",
+          "examples": [
+            "accepted",
+            "declined",
+            "tentative",
+            "needsAction"
+          ],
+          "title": "Rsvp Response"
+        },
+        "supports_attachments": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Client application supports event attachments. Set to `True` if so.",
+          "examples": [
+            true,
+            false
+          ],
+          "title": "Supports Attachments"
+        },
+        "conference_data_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "API client's conference data support version. Set to 1 to manage conference details (e.g., Google Meet links); 0 (default) ignores conference data.",
+          "examples": [
+            0,
+            1
+          ],
+          "title": "Conference Data Version"
+        }
+      },
+      "required": [
+        "event_id",
+        "calendar_id"
+      ],
+      "title": "PatchEventRequest",
+      "type": "object"
+    }
+  },
+  "GOOGLECALENDAR_UPDATE_EVENT": {
+    "description": "Updates an existing event in Google Calendar. REQUIRES event_id - you MUST first search for the event using GOOGLECALENDAR_FIND_EVENT or GOOGLECALENDAR_EVENTS_LIST to obtain the event_id. This is a full PUT replacement, so provide all desired fields as unspecified ones may be cleared or reset.",
+    "args": {
+      "$defs": {
+        "BirthdayProperties": {
+          "description": "Properties for birthday events.",
+          "properties": {
+            "type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "birthday",
+                    "anniversary",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Type of birthday event: 'birthday', 'anniversary', or 'other'. Default 'birthday' works without contact field.",
+              "human_parameter_name": "Birthday Type",
+              "title": "Type"
+            },
+            "contact": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Contact ID in format 'people/c12345' from Google People API. REQUIRED when type is not 'birthday'.",
+              "human_parameter_name": "Contact",
+              "title": "Contact"
+            },
+            "customTypeName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Custom type name when type is 'other'. Requires valid contact field.",
+              "human_parameter_name": "Custom Type Name",
+              "title": "Customtypename"
+            }
+          },
+          "title": "BirthdayProperties",
+          "type": "object"
+        },
+        "FocusTimeProperties": {
+          "description": "Properties for focusTime events. REQUIRES Google Workspace Enterprise account with Focus Time feature enabled.",
+          "properties": {
+            "chatStatus": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "active",
+                    "doNotDisturb"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Chat status during focus time: 'active' or 'doNotDisturb'.",
+              "human_parameter_name": "Chat Status",
+              "title": "Chatstatus"
+            },
+            "declineMessage": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Message to include in declined meeting invitations. Only used when autoDeclineMode is set.",
+              "human_parameter_name": "Decline Message",
+              "title": "Declinemessage"
+            },
+            "autoDeclineMode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "declineNone",
+                    "declineAllConflictingInvitations",
+                    "declineOnlyNewConflictingInvitations"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Auto decline mode: 'declineNone' (no invitations declined), 'declineAllConflictingInvitations' (all conflicting invitations declined), or 'declineOnlyNewConflictingInvitations' (only new conflicting invitations declined).",
+              "human_parameter_name": "Auto Decline Mode",
+              "title": "Autodeclinemode"
+            }
+          },
+          "title": "FocusTimeProperties",
+          "type": "object"
+        },
+        "OutOfOfficeProperties": {
+          "description": "Properties for outOfOffice events.",
+          "properties": {
+            "declineMessage": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Message to include in declined meeting invitations. Only used when autoDeclineMode is set.",
+              "human_parameter_name": "Decline Message",
+              "title": "Declinemessage"
+            },
+            "autoDeclineMode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "declineNone",
+                    "declineAllConflictingInvitations",
+                    "declineOnlyNewConflictingInvitations"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Auto decline mode: 'declineNone' (no invitations declined), 'declineAllConflictingInvitations' (all conflicting invitations declined), or 'declineOnlyNewConflictingInvitations' (only new conflicting invitations declined). RECURRING EVENT RESTRICTION: For recurring out-of-office events, ONLY 'declineOnlyNewConflictingInvitations' is allowed. Cannot use 'declineAllConflictingInvitations' for recurring OOO (Google Calendar prevents retroactively declining existing meetings). REQUIRES Google Workspace (paid business subscription, e.g., Business Starter at $6/user/month). Personal Gmail accounts cannot use this feature.",
+              "human_parameter_name": "Auto Decline Mode",
+              "title": "Autodeclinemode"
+            }
+          },
+          "title": "OutOfOfficeProperties",
+          "type": "object"
+        },
+        "WorkingLocationCustom": {
+          "properties": {
+            "label": {
+              "description": "Label for a custom working location (e.g., 'Client site').",
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "title": "WorkingLocationCustom",
+          "type": "object"
+        },
+        "WorkingLocationHomeOffice": {
+          "description": "Empty object marker for home office working location.\n\nThis is used to indicate the user is working from home.\nGoogle Calendar API accepts an empty object for this field.",
+          "properties": {},
+          "title": "WorkingLocationHomeOffice",
+          "type": "object"
+        },
+        "WorkingLocationOffice": {
+          "properties": {
+            "label": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Office name displayed in Calendar clients (e.g., building name).",
+              "title": "Label"
+            },
+            "deskId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional desk identifier.",
+              "title": "Deskid"
+            },
+            "floorId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional floor identifier.",
+              "title": "Floorid"
+            },
+            "buildingId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional building identifier from org Resources.",
+              "title": "Buildingid"
+            },
+            "floorSectionId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional floor section identifier.",
+              "title": "Floorsectionid"
+            }
+          },
+          "title": "WorkingLocationOffice",
+          "type": "object"
+        },
+        "WorkingLocationProperties": {
+          "description": "Properties for workingLocation events. REQUIRES Google Workspace Enterprise.\n\nConstraints discovered from testing:\n- Must set transparency='transparent' and visibility='public'\n- Description must be omitted\n- Depending on 'type', include one of 'homeOffice', 'officeLocation', or 'customLocation'",
+          "properties": {
+            "type": {
+              "description": "Type of working location ('homeOffice' | 'officeLocation' | 'customLocation').",
+              "enum": [
+                "homeOffice",
+                "officeLocation",
+                "customLocation"
+              ],
+              "title": "Type",
+              "type": "string"
+            },
+            "homeOffice": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WorkingLocationHomeOffice"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "If present, specifies that the user is working at home."
+            },
+            "customLocation": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WorkingLocationCustom"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Custom working location with a display label."
+            },
+            "officeLocation": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WorkingLocationOffice"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Office-based working location details."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "title": "WorkingLocationProperties",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Summary (title) of the event.",
+          "examples": [],
+          "title": "Summary"
+        },
+        "event_id": {
+          "description": "REQUIRED. The unique identifier of the event to update. This parameter is MANDATORY - events cannot be updated by title, date, or other criteria. You MUST first retrieve the event_id by using GOOGLECALENDAR_FIND_EVENT or GOOGLECALENDAR_EVENTS_LIST to search for the event, then use the returned 'id' field here. Please provide a value of type string. This parameter is required.",
+          "examples": [
+            "a1b2c3d4e5f6g7h8i9j0k1l2m3"
+          ],
+          "title": "Event Id",
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Geographic location of the event as free-form text.",
+          "examples": [],
+          "title": "Location"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "IANA timezone name (e.g., 'America/New_York'). Required if datetime is naive. For recurring events, start and end must include a timeZone. If not provided, UTC is used. If datetime includes timezone info (Z or offset), this field is optional and defaults to UTC.",
+          "examples": [],
+          "title": "Timezone"
+        },
+        "attendees": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of attendee email addresses. IMPORTANT: Only email addresses are accepted (e.g., 'user@example.com'). Plain names like 'John' or 'Andrew' cannot be used - you must provide the full email address. This tool does not resolve names to email addresses.",
+          "examples": [],
+          "title": "Attendees"
+        },
+        "eventType": {
+          "default": "default",
+          "description": "Type of the event, immutable post-creation. 'workingLocation' (REQUIRES Google Workspace Enterprise). Note: 'fromGmail' events cannot be created via API. Please provide a value of type string.",
+          "examples": [],
+          "title": "Eventtype",
+          "type": "string"
+        },
+        "recurrence": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of RRULE, EXRULE, RDATE, EXDATE lines for recurring events. Supported frequencies: DAILY, WEEKLY, MONTHLY, YEARLY. For recurring events, start.timeZone and end.timeZone must be present. UNTIL values follow RFC 5545: date-only (YYYYMMDD) for all-day events, or UTC datetime with Z suffix (YYYYMMDDTHHMMSSZ) for timed events. UNTIL values with time but missing Z suffix are auto-corrected. Provide an empty list to remove recurrence so the event becomes non-recurring.",
+          "examples": [],
+          "title": "Recurrence"
+        },
+        "visibility": {
+          "default": "default",
+          "description": "Event visibility: 'default', 'public', 'private', or 'confidential'. Please provide a value of type string.",
+          "examples": [],
+          "title": "Visibility",
+          "type": "string"
+        },
+        "calendar_id": {
+          "default": "primary",
+          "description": "Identifier of the Google Calendar where the event resides. The value 'primary' targets the user's primary calendar. Please provide a value of type string.",
+          "examples": [
+            "primary",
+            "user@example.com",
+            "long_calendar_id@group.calendar.google.com"
+          ],
+          "title": "Calendar Id",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Description of the event. Can contain HTML. Optional. Must be omitted for 'birthday' event type.",
+          "examples": [],
+          "title": "Description"
+        },
+        "send_updates": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Defaults to True. Whether to send updates to the attendees.",
+          "examples": [],
+          "title": "Send Updates"
+        },
+        "transparency": {
+          "default": "opaque",
+          "description": "'opaque' (busy) or 'transparent' (available). Please provide a value of type string.",
+          "examples": [],
+          "title": "Transparency",
+          "type": "string"
+        },
+        "start_datetime": {
+          "description": "REQUIRED. Event start time in ISO 8601 format: YYYY-MM-DDTHH:MM:SS. IMPORTANT: Natural language expressions like 'tomorrow', 'next Monday', '2pm tomorrow' are NOT supported and will be rejected. You must provide the exact date and time in ISO format. Fractional seconds (e.g., .000) and timezone info (Z, +, -) will be automatically stripped if provided. Examples: '2025-01-16T13:00:00', '2025-01-16T13:00'. Please provide a value of type string. This parameter is required.",
+          "examples": [],
+          "title": "Start Datetime",
+          "type": "string"
+        },
+        "guests_can_modify": {
+          "default": false,
+          "description": "If True, guests can modify the event. Please provide a value of type boolean.",
+          "examples": [],
+          "title": "Guests Can Modify",
+          "type": "boolean"
+        },
+        "birthdayProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BirthdayProperties"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Properties for birthday events. Only used when eventType is 'birthday'.",
+          "examples": []
+        },
+        "create_meeting_room": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": true,
+          "description": "Defaults to True. When True, attempts to create a Google Meet link for the event. Google Workspace accounts will successfully receive a Meet link. Personal Gmail accounts and other unsupported accounts will gracefully fallback to creating an event without a Meet link when conference creation fails. Set to False to explicitly skip Meet link creation without any retry attempts. The fallback ensures event creation succeeds even when conference features are unavailable due to account limitations.",
+          "examples": [],
+          "title": "Create Meeting Room"
+        },
+        "event_duration_hour": {
+          "default": 0,
+          "description": "Number of hours for the event duration. Supports multi-day events (e.g., 240 hours = 10 days). For durations under 1 hour, use event_duration_minutes instead. Please provide a value of type integer.",
+          "examples": [],
+          "title": "Event Duration Hour",
+          "type": "integer"
+        },
+        "extended_properties": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Extended properties of the event for storing custom metadata. Contains 'private' (visible only on this calendar) and/or 'shared' (visible to all attendees) dictionaries mapping string keys to string values. Example: {'private': {'key1': 'value1'}, 'shared': {'key2': 'value2'}}",
+          "examples": [],
+          "title": "Extended Properties"
+        },
+        "focusTimeProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FocusTimeProperties"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Properties for focusTime events. Only used when eventType is 'focusTime'.",
+          "examples": []
+        },
+        "guestsCanInviteOthers": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether attendees other than the organizer can invite others to the event.",
+          "examples": [],
+          "title": "Guestscaninviteothers"
+        },
+        "outOfOfficeProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutOfOfficeProperties"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Properties for outOfOffice events. Only used when eventType is 'outOfOffice'. REQUIRES Google Workspace account (paid business subscription, e.g., Business Starter at $6/user/month) with Out of Office feature enabled. Personal Gmail accounts cannot create outOfOffice events.",
+          "examples": []
+        },
+        "event_duration_minutes": {
+          "default": 30,
+          "description": "Duration in minutes (0-59 ONLY). NEVER use 60+ minutes - use event_duration_hour=1 instead. Maximum value is 59. Combined duration (hours + minutes) must be greater than 0. Please provide a value of type integer.",
+          "examples": [],
+          "title": "Event Duration Minutes",
+          "type": "integer"
+        },
+        "guestsCanSeeOtherGuests": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether attendees other than the organizer can see who the event's attendees are.",
+          "examples": [],
+          "title": "Guestscanseeotherguests"
+        },
+        "workingLocationProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkingLocationProperties"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Working location properties for workingLocation events. Must include 'type' field with value: 'homeOffice', 'officeLocation', or 'customLocation'. REQUIRES Google Workspace Enterprise account. Event must have transparency='transparent' and visibility='public'.",
+          "examples": []
+        }
+      },
+      "required": [
+        "event_id",
+        "start_datetime"
+      ],
+      "title": "UpdateEventRequest",
+      "type": "object"
+    }
+  },
+  "GOOGLECALENDAR_DELETE_EVENT": {
+    "description": "Deletes a specified event by `event_id` from a Google Calendar (`calendar_id`); this action is idempotent and raises a 404 error if the event is not found.",
+    "args": {
+      "properties": {
+        "event_id": {
+          "description": "Unique identifier of the event to delete. Must be obtained from Google Calendar API responses (e.g., from event creation, list, or search operations). Event IDs use base32hex encoding (lowercase letters a-v and digits 0-9 only), are 5-1024 characters long, and look like 'abc123def456' or 'c1q3t4u5v6' - never pass placeholder strings or human-readable text. Please provide a value of type string. This parameter is required.",
+          "examples": [],
+          "title": "Event Id",
+          "type": "string"
+        },
+        "calendar_id": {
+          "default": "primary",
+          "description": "Identifier of the Google Calendar (e.g., email address, specific ID, or 'primary' for the authenticated user's main calendar) from which the event will be deleted. Please provide a value of type string.",
+          "examples": [
+            "primary",
+            "user@example.com",
+            "abcsomecalendarid@group.calendar.google.com"
+          ],
+          "title": "Calendar Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id"
+      ],
+      "title": "DeleteEventRequest",
+      "type": "object"
+    }
+  },
+  "GOOGLECALENDAR_REMOVE_ATTENDEE": {
+    "description": "Removes an attendee from a specified event in a Google Calendar; the calendar and event must exist.",
+    "args": {
+      "properties": {
+        "event_id": {
+          "description": "Unique identifier of the event. Please provide a value of type string. This parameter is required.",
+          "examples": [],
+          "title": "Event Id",
+          "type": "string"
+        },
+        "calendar_id": {
+          "default": "primary",
+          "description": "Identifier of the Google Calendar to which the event belongs; 'primary' signifies the user's main calendar. Please provide a value of type string.",
+          "examples": [],
+          "title": "Calendar Id",
+          "type": "string"
+        },
+        "attendee_email": {
+          "description": "Email address of the attendee to remove. Must match an attendee email present on the event. Please provide a value of type string. This parameter is required.",
+          "examples": [
+            "john@gmail.com"
+          ],
+          "title": "Attendee Email",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "attendee_email"
+      ],
+      "title": "RemoveAttendeeRequest",
+      "type": "object"
+    }
+  }
+}

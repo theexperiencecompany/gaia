@@ -3,51 +3,51 @@
   "name": "Perplexity",
   "domain": "perplexity.ai",
   "tagline": "AI-powered search and research",
-  "description": "Perplexity excels at AI-powered research and search. GAIA goes beyond research to proactively manage your entire digital workflow with tool integrations.",
-  "metaTitle": "Perplexity vs GAIA: From Search to Action",
-  "metaDescription": "Perplexity vs GAIA: Perplexity answers when asked but never acts first; GAIA triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "description": "Perplexity excels at AI research and now runs tasks with Computer. GAIA focuses on your email, calendar, todos and workflows in your chat apps.",
+  "metaTitle": "Perplexity vs GAIA: Research Agent or Daily Assistant",
+  "metaDescription": "Perplexity now has Computer, an agent with automations. See how GAIA compares on email, todos, calendar, chat apps, memory and self-hosting.",
   "keywords": [
     "GAIA vs Perplexity",
     "AI search vs AI assistant",
     "AI productivity comparison",
     "Perplexity vs GAIA"
   ],
-  "intro": "Perplexity has reimagined web search with AI, providing instant answers backed by cited sources. It is the best tool for research and information discovery. But search and research are one small part of daily productivity. GAIA manages your entire workflow: emails, calendar, tasks, documents, and integrations. While Perplexity helps you find information, GAIA helps you act on it.",
+  "intro": "Perplexity has reimagined web search with AI, providing instant answers backed by cited sources. It is also no longer only search: Perplexity Computer, on paid plans, is an agent that connects to apps like Gmail and Slack, sends email and runs scheduled and triggered work. GAIA is built around your own day: email, calendar, todos and workflows, from chat apps like iMessage, WhatsApp and Telegram, with a self-hosting option. GAIA can also use Perplexity as a research tool.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive productivity OS that manages your digital workflow",
-      "competitor": "AI-powered search engine for research and information discovery"
+      "competitor": "Answer engine plus Computer, an agent on paid plans that does multi-step work across your connected apps"
     },
     {
       "feature": "Primary use case",
       "gaia": "Email management, task automation, workflow orchestration, calendar management",
-      "competitor": "Research, fact-checking, information synthesis with citations"
+      "competitor": "Research with citations, plus documents, email, apps and scheduled work through Computer"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Monitors your work and acts autonomously 24/7",
-      "competitor": "Responds to search queries when you ask"
+      "competitor": "Computer can run scheduled and triggered work, such as morning briefings and deadline reminders"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations: Gmail, Slack, Notion, GitHub, Calendar, Linear, etc.",
-      "competitor": "Limited integrations, primarily a search interface"
+      "competitor": "Hundreds of app connectors in Computer, including Gmail, Outlook, Slack, Notion, GitHub and Linear"
     },
     {
       "feature": "Task execution",
       "gaia": "Creates, manages, and completes tasks across your tools",
-      "competitor": "Provides information; you take action manually"
+      "competitor": "Computer sends email, browses the web, writes documents and code, and runs multi-step work"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step workflows with triggers and cross-tool orchestration",
-      "competitor": "No workflow automation"
+      "competitor": "Automations run on a schedule or when something happens in a connected app"
     },
     {
       "feature": "Memory",
       "gaia": "Graph-based memory connecting all your work and preferences",
-      "competitor": "Search history and basic conversation threads"
+      "competitor": "Memory and search history, plus Brain, an editable graph of projects and people on paid plans"
     }
   ],
   "gaiaAdvantages": [
@@ -64,7 +64,7 @@
     "Cleaner, faster search experience",
     "Pro Search for comprehensive research reports"
   ],
-  "verdict": "Choose Perplexity for AI-powered research and information discovery. Choose GAIA for proactive productivity management that turns information into action across your digital workflow. They serve different purposes and work well together.",
+  "verdict": "Choose Perplexity for cited research and its Computer agent. Choose GAIA if you want an assistant centred on your email, calendar, todos and workflows, reachable from chat apps, with code you can self-host. GAIA can use Perplexity for research, so the two work well together.",
   "faqs": [
     {
       "question": "Can GAIA do research like Perplexity?",

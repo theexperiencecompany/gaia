@@ -4947,51 +4947,171 @@
   },
   "instinct": {
     "term": "Instinct",
-    "metaTitle": "Instinct란? SMS 에이전트의 기능과 이용 가능 여부",
-    "metaDescription": "Instinct는 Spear Street의 에이전트로 여행 예약과 심부름을 문자로 처리합니다. 할 수 있는 일과 메일과 일정 관리에서 GAIA가 맞는 경우를 알아보세요.",
-    "definition": "Instinct는 Spear Street의 AI 대행으로 문자나 통화로 여행 예약과 일상 심부름을 맡습니다. WhatsApp이나 iMessage나 이메일로 닿고 이은 도구와 기기를 가로질러 돕니다.",
-    "extendedDescription": "Instinct는 평소에 문자를 쓰는 곳에서 움직입니다. 배울 도구도 확인할 화면도 필요 없습니다. 비행기나 예약이나 심부름을 문자로 보내면 대행이 대신 진행합니다.\n\n이 제품은 순서 대기로 자라면서 넓히기 전에 여행과 심부름을 다졌습니다. 그 좁음이 생각입니다. Instinct는 문자로 일을 넘기는 가장 빠른 길을 노립니다.\n\n문자 대행은 열림보다 편함을 택합니다. Instinct는 이메일과 문자와 일정과 기기에 이어지고 취향을 담습니다. 대가는 통제입니다. 초대만 받는 닫힌 제품이라 속을 보고 직접 돌릴 수 없습니다.",
+    "metaTitle": "Instinct AI란? 작동 방식, 앱, WhatsApp 사용 정리",
+    "metaDescription": "Instinct는 문자나 전화로 예약, 구매, 계획을 맡기는 AI 어시스턴트예요. 작동 방식, Instinct가 무료인지, 12월 WhatsApp에서 생긴 일을 알아보세요.",
+    "definition": "Instinct는 문자나 전화로 부탁하는 Spear Street의 개인 AI 어시스턴트예요. 이메일, 캘린더, 문서에 연결하고, 전화와 컴퓨터를 써서 대신 예약하고, 사고, 계획해요.",
+    "extendedDescription": "작동 방식: \"금요일 테이블 예약해 줘\"나 \"이번 달 청구서 내 줘\" 같은 메시지를 Instinct에게 보내요. 연결한 계정과 자체 전화·브라우저를 쓰고, 무언가 사기 전에 확인해요. 항공편이 지연되었을 때처럼 먼저 움직이기도 해요.\n\n쓸 수 있는 곳: iMessage, SMS, 미국 Android의 RCS, Telegram, Signal, 이메일, 전화. iPhone과 Android 앱도 있어요. 친구가 쓰지 않아도 그룹 채팅에 추가할 수 있어요.\n\nWhatsApp에서 생긴 일: Meta는 2026년 12월 14일부터 다른 회사의 어시스턴트를 제한했어요. Instinct는 규제 당국이 개입한 유럽, 브라질, 튀르키예에서는 여전히 WhatsApp에서 작동해요. 영국 규제 당국은 조사하는 동안 경쟁 어시스턴트를 다시 허용하라고 Meta에 요구했어요.\n\n비용: Instinct는 지금은 무료예요. 약관상 나중에 요금이 생길 수 있고, 12월 초에도 이용은 초대제였어요.",
     "keywords": [
       "instinct ai",
       "instinct ai란",
-      "instinct sms 대행",
-      "spear street instinct",
-      "instinct 대기"
+      "instinct 작동 방식",
+      "instinct whatsapp",
+      "instinct android",
+      "instinct ai 무료",
+      "spear street instinct"
     ],
-    "howGaiaUsesIt": "GAIA는 같은 곳에서 만납니다. 웹뿐 아니라 WhatsApp과 Telegram에서도 돕니다. 차이는 통제입니다. GAIA는 소스 공개형이며 셀프호스팅할 수 있고 50개가 넘는 연동을 가져 잡은 여행이 일정과 받은함과 할 일에 속을 볼 수 있는 체계로 이어집니다.",
+    "howGaiaUsesIt": "GAIA는 같은 종류의 어시스턴트지만 생활의 더 많은 부분을 맡아요. 심부름은 물론 조사, 문서, 후속 조치, 직장에서 쓰는 도구까지요. iMessage, WhatsApp, Telegram, Slack, Discord에서 문자를 보낼 수 있어요. 코드가 공개되어 있고, 직접 호스팅할 수 있어요.",
     "faqs": [
       {
-        "question": "Instinct는 무엇을 하나요?",
-        "answer": "Instinct는 SMS와 WhatsApp으로 여행 예약과 일상 심부름을 맡습니다. 필요한 일을 문자로 적으면 대행이 챙깁니다."
+        "question": "Instinct AI는 무료인가요?",
+        "answer": "네, Instinct는 지금은 무료예요. 2026년 12월 기준 약관은 이용이 무료이며, 사전 통지 후 요금을 도입할 수 있다고 해요. 대신 사 주는 물건 값은 별도예요."
       },
       {
-        "question": "Instinct는 누구나 쓸 수 있나요?",
-        "answer": "Instinct는 여행과 심부름에 맞추는 동안 순서 대기로 자랐습니다. 쓸 수 있는 넓이는 때에 따라 늘었으니 지금 안내는 공식 페이지를 확인해 주세요."
+        "question": "WhatsApp에서 아직 Instinct를 쓸 수 있나요?",
+        "answer": "유럽, 브라질, 튀르키예에서만요. 그 밖의 지역에서는 Meta가 다른 회사의 어시스턴트를 제한한 2026년 12월 14일에 중단됐어요. 계정은 문자 메시지, Telegram, Signal, Instinct 앱으로 이어져요."
+      },
+      {
+        "question": "Android와 iPhone용 Instinct 앱이 있나요?",
+        "answer": "네, 둘 다 있어요. Android에서는 RCS를 통해 Google 메시지에서도 작동하며, 미국부터 시작했어요."
+      },
+      {
+        "question": "Instinct는 안전하게 쓸 수 있나요?",
+        "answer": "Instinct에 따르면 연결한 것만 보고, 구매 전에 확인해요. 설정에서 거부하지 않으면 일부 정보가 AI 학습에 쓰일 수 있고, Google Workspace 데이터는 제외돼요."
       }
     ]
   },
   "openai-dots": {
     "term": "OpenAI Dots",
-    "metaTitle": "OpenAI Dots란? 완전한 AI 비서와의 차이",
-    "metaDescription": "Dots는 전용 클라우드 컴퓨터에서 계속 실행되는 OpenAI의 에이전트입니다. 할 수 있는 일과 완전한 비서와의 차이, GAIA가 더 맞는 경우를 알아보세요.",
-    "definition": "Dots는 이어지는 일을 위한 OpenAI의 지속형 에이전트입니다. 취향과 목표를 배우고 자신의 클라우드 컴퓨터에서 돌며 ChatGPT와 Slack과 Teams를 통해 수천 개의 앱에 이어집니다.",
-    "extendedDescription": "Dots의 생각은 곧습니다. 대화가 끝난 뒤에도 일에 남는 에이전트입니다. 목표를 쥐고 말에서 배우며 뒤에서 계속 일합니다.\n\n2026년 기준으로 이 화면은 아직 자라는 중이니 Dots에 대해 읽는 이야기는 사양이 아니라 지금 모습으로 봐 주세요.\n\nDots는 닫힌 에이전트와 같은 한계를 가집니다. OpenAI 클라우드에서 돌아서 속을 보고 직접 둘 수 없습니다. 그 통제 격차를 열린 조수가 메웁니다.",
+    "metaTitle": "ChatGPT의 OpenAI Dots란? 요금제와 사용 한도 정리",
+    "metaDescription": "dot은 전용 클라우드 컴퓨터를 가진, ChatGPT 속 OpenAI의 능동형 어시스턴트예요. 포함 요금제, 문자 보내는 법, 하는 일과 한계를 알아보세요.",
+    "definition": "Dots는 ChatGPT에 있는 OpenAI의 능동형 어시스턴트예요. 내 dot은 나에게 중요한 것을 배우고, 클라우드의 전용 컴퓨터에서 일한 뒤, 끝낸 결과나 질문을 가지고 ChatGPT, Slack, Teams에서 돌아와요.",
+    "extendedDescription": "dot이 일반 채팅과 다른 점은 하나예요. 대화가 끝나도 멈추지 않아요. 관심 있는 것을 말하고 앱을 연결하면, 할 일을 지켜보다가 처리하고 결과를 가져와요.\n\n하는 일: OpenAI가 든 예시는 오른 요금을 잡아내기, 가격 맞춤 요청하기, 후속 조치 챙기기, 작은 웹사이트 만들기예요. 자체 브라우저가 있고 4,000개 이상의 앱을 쓸 수 있어요. 내 컴퓨터도 쓰게 할 수 있어요.\n\n누가 쓰나: ChatGPT Plus, Pro, Business, Enterprise를 쓰는 18세 이상이에요. 2026년 12월 14일부터는 EEA, 영국, 스위스도 포함돼요. ChatGPT Free와 Go에는 없어요.\n\n한계: 심층 작업에는 하루 한도가 있어요. 정보를 공유하거나 계정에 영향을 줄 수 있는 작업은 내 규칙에 비춰 확인하고, 일부는 승인이 필요해요. dot에게 문자를 보내는 것은 미국·캐나다·멕시코의 일부 Pro 사용자를 위한 일대일 베타예요.",
     "keywords": [
       "openai dots",
       "openai dots란",
-      "dots ai 대행",
-      "openai dots 알아보기",
-      "dots 조수"
+      "chatgpt dot",
+      "chatgpt dots 설명",
+      "dot 문자 보내기",
+      "dots ai 에이전트"
     ],
-    "howGaiaUsesIt": "GAIA는 도구와 때를 가로지르는 일의 열린 조수입니다. 50개가 넘는 도구에 이어지고 일하는 방식을 그림 기억에 쌓으며 보고 직접 둘 수 있는 코드로 돕니다.",
+    "howGaiaUsesIt": "GAIA는 ChatGPT 밖에서 같은 아이디어로 작동해요. iMessage, WhatsApp, Telegram, Slack, Discord에서 문자를 보내면 일을 진행하고, 요청한 범위에 없는 일이 생기면 먼저 물어봐요. 코드가 공개되어 있어 직접 호스팅할 수 있어요.",
     "faqs": [
       {
-        "question": "OpenAI Dots는 무엇인가요?",
-        "answer": "Dots는 대화가 끝나도 계속 일하는 지속형 에이전트입니다. 상시 실행 길이지 열린 조수는 아닙니다."
+        "question": "ChatGPT dot은 무료인가요?",
+        "answer": "아니요. ChatGPT Plus, Pro, Business, Enterprise에 추가 비용 없이 포함되고, ChatGPT Free와 Go에는 포함되지 않아요."
       },
       {
-        "question": "Dots는 전체 AI 조수와 어떻게 다른가요?",
-        "answer": "둘 다 기억하고 움직입니다. 차이는 통제입니다. Dots는 OpenAI 클라우드에서 닫혀 돌고 GAIA는 소스 공개형이며 셀프호스팅할 수 있고 기억은 내 관리 아래에 있습니다."
+        "question": "dot에게 문자는 어떻게 보내나요?",
+        "answer": "베타 대상이라면 ChatGPT에서 설정한 뒤 iMessage, Android에서는 RCS를 써요. 2026년 12월 기준으로 미국·캐나다·멕시코의 일부 Pro 사용자로 제한되며, dot은 그룹 문자에 참여할 수 없어요."
+      },
+      {
+        "question": "ChatGPT와 dot의 차이는 무엇인가요?",
+        "answer": "ChatGPT는 물으면 답해요. dot은 책임을 계속 맡아요. 뒤에서 할 일을 찾고, 전용 컴퓨터에서 일하며, 준비가 됐거나 결정이 필요할 때 나를 찾아와요."
+      }
+    ]
+  },
+  "meta-muse": {
+    "term": "Meta Muse",
+    "metaTitle": "Meta Muse란? 가격, 출시 국가, WhatsApp 사용법",
+    "metaDescription": "Meta Muse는 예약, 쇼핑, 이메일 발송을 대신하는 개인 AI 에이전트예요. 할 수 있는 일, 비용, 이용 가능한 곳, WhatsApp에서 쓰는 방법을 알아보세요.",
+    "definition": "Muse는 Meta의 개인 AI 에이전트예요. 전용 앱이나 웹, WhatsApp에서 원하는 일을 말하면 클라우드의 자체 컴퓨터에서 처리하고, 이메일을 보내거나 물건을 사기 전에 물어봐요.",
+    "extendedDescription": "Muse는 2026년 9월 8일 미국에서 출시됐어요. 이후 싱가포르, 브라질, 호주, 한국, 걸프 국가 등으로 확대됐고, 12월 7일에 EU, 12월 중순에 인도에 들어갔어요. 18세 이상이 쓸 수 있고, 인도에서는 iPhone과 WhatsApp에서 먼저 시작했으며 Android는 뒤이어 지원될 예정이에요.\n\n하는 일: 브라우저를 열고, 양식을 채우고, 여행을 예약하고, 이메일을 보내고, 쇼핑을 하고, 돈 모으기나 여행 계획처럼 긴 목표도 진행해요. 앱을 닫아도 계속 일해요. 가족 일정표나 저축 기록표처럼 '스페이스'라는 작은 도구도 만들어 줄 수 있어요. 12월 21일부터는 Muse Network로 내 Muse가 친구의 Muse와 약속을 잡을 수 있어요.\n\n비용: Meta는 대부분의 사람에게 필요한 기능은 무료라고 해요. Power와 Maximum이라는 두 유료 요금제는 사용량을 늘려 줘요.\n\n안전장치: 각 사용자의 Muse는 전용 가상 머신에서 실행돼요. 외부에 영향을 주는 작업은 Sentinel이라는 별도의 에이전트가 승인해야 하고, Muse는 민감한 작업 전에 당신에게 물어봐요. Meta는 비밀번호나 카드 정보를 볼 수 없고 채팅이 광고 시스템에 공유되지 않는다고 해요. 채팅이 Meta의 AI 학습에 쓰이지 않도록 거부할 수도 있어요.",
+    "keywords": [
+      "meta muse",
+      "meta muse란",
+      "muse ai meta",
+      "muse 에이전트",
+      "meta muse 가격",
+      "meta muse 인도",
+      "muse whatsapp"
+    ],
+    "howGaiaUsesIt": "Muse와 GAIA는 같은 종류예요. 일을 직접 하고 필요할 때 확인을 받는 개인 어시스턴트예요. GAIA는 다른 회사가 만들었고 WhatsApp뿐 아니라 iMessage, Telegram, Slack, Discord 등 더 많은 곳에 있어요. 코드가 공개되어 있어 내 서버에서 실행할 수 있어요.",
+    "faqs": [
+      {
+        "question": "Meta Muse는 무료인가요?",
+        "answer": "Meta에 따르면 대부분의 사람에게 필요한 기능은 무료예요. Power와 Maximum 두 유료 요금제로 사용량을 늘릴 수 있어요. TechCrunch 보도에 따르면 미국 출시 당시에는 시작할 때 결제 카드를 요구했어요."
+      },
+      {
+        "question": "Meta Muse는 인도에서 쓸 수 있나요?",
+        "answer": "네, 2026년 12월 중순부터 18세 이상이 쓸 수 있어요. iPhone과 WhatsApp에서 먼저 시작했고, Meta는 Android도 곧 지원한다고 해요. Zomato, Swiggy, Blinkit, MakeMyTrip 같은 인도 서비스와 연결돼요."
+      },
+      {
+        "question": "WhatsApp에서 Muse는 어떻게 쓰나요?",
+        "answer": "다른 앱을 내려받지 않고 WhatsApp 안에서 가입하고 대화할 수 있어요. 그러면 다른 채팅과 함께 표시되고, Meta는 Muse가 그 채팅에서 당신이 공유한 것만 본다고 해요."
+      },
+      {
+        "question": "Meta AI와 Muse의 차이는 무엇인가요?",
+        "answer": "Meta AI는 Facebook, Instagram, WhatsApp 안에서 질문에 답하는 어시스턴트예요. Muse는 자체 컴퓨터와 브라우저를 가진 에이전트라서 작업을 처음부터 끝까지 수행할 수 있어요."
+      }
+    ]
+  },
+  "claude-duet": {
+    "term": "Claude Duet",
+    "metaTitle": "Claude Duet이란? 요금제, 지원 국가, 사용 한도",
+    "metaDescription": "Claude Duet은 요청 전에 일을 시작하는 Anthropic의 에이전트예요. 포함되는 Claude 요금제, 이용 가능한 곳, 하는 일과 한계를 알아보세요.",
+    "definition": "Claude Duet은 Anthropic의 능동형 업무용 에이전트예요. 연결된 앱을 확인하고, 매일 아침 브리핑을 보내고, 클라우드의 자체 컴퓨터와 브라우저를 써서 요청하기 전에 일을 시작해요.",
+    "extendedDescription": "Duet은 Claude와 별개의 앱이지만 계정, 기억, 연동은 같아요. Claude에서는 당신이 채팅을 열고 물어보지만, Duet은 먼저 메시지를 보내요. 2026년 10월에 연구 프리뷰로 공개되었고 12월 10일에 정식 전환되면서 대기 명단이 없어졌어요.\n\n하는 일: 매일 아침 하루 일정과 우선순위를 정리해 줘요. 몇 시간마다 연결된 앱을 살펴보고, 답장 초안을 쓰고, 끊긴 대화에 후속 연락을 챙겨요. 조사 보고서, 재무 모델, 발표 자료 같은 큰 일도 맡길 수 있고, 일하는 동안 앱을 닫아도 돼요.\n\n이용 대상: 153개국의 Claude Pro, Max, Ultra, Team 요금제 사용자예요. EEA, 영국, 스위스는 아직 포함되지 않아요. iPhone, Android, Apple 실리콘 Mac, 웹에서 쓸 수 있어요.\n\n한계: 요금제의 사용 한도를 함께 쓰며, 주간 한도에 도달하면 브리핑과 정기 확인이 일시 중지돼요. 전화를 걸거나 다른 사람에게 문자를 보내지 않아요. 이메일을 보내거나 결제하기 전에 묻도록 설계되었지만, 예약한 작업은 항상 먼저 묻지는 않아요.",
+    "keywords": [
+      "claude duet",
+      "claude duet이란",
+      "claude duet 가격",
+      "claude duet 대기 명단",
+      "claude duet 윈도우",
+      "claude duet 앱",
+      "claude duet claude 차이"
+    ],
+    "howGaiaUsesIt": "GAIA도 같은 원칙으로 작동해요. 해야 할 일을 알아차려 진행하고, 요청하지 않은 것이 나가기 전에 당신에게 확인해요. iMessage, WhatsApp, Telegram, Slack, Discord에서 만날 수 있고, 업무만큼 생활을 위해서도 만들어졌어요. 코드는 공개되어 있고 직접 호스팅할 수 있어요.",
+    "faqs": [
+      {
+        "question": "Claude Duet은 얼마인가요?",
+        "answer": "추가 비용은 없어요. Pro, Max, Ultra, Team 요금제에 포함되고 요금제의 다른 기능과 같은 한도를 써요. 무료 요금제에는 없고, Enterprise 고객은 비공개 베타를 요청할 수 있어요."
+      },
+      {
+        "question": "Claude Duet에 아직 대기 명단이 있나요?",
+        "answer": "지원 국가에는 없어요. 2026년 12월 10일에 없어졌어요. 요금이 EEA, 영국, 스위스에서 청구된다면, Anthropic이 해당 지역 출시를 준비하는 동안 대기 명단에 등록할 수 있어요."
+      },
+      {
+        "question": "Claude Duet은 Windows에서 쓸 수 있나요?",
+        "answer": "브라우저에서만 가능하며 claude.ai/duet에서 써요. 데스크톱 앱은 macOS 26.5 이상의 Apple 실리콘 Mac용이에요. iPhone과 Android 앱도 있어요."
+      },
+      {
+        "question": "Claude와 Claude Duet의 차이는 무엇인가요?",
+        "answer": "Claude는 당신이 채팅을 열고 함께 고민하기를 기다려요. Duet은 브리핑, 후속 조치, 완성한 초안을 가지고 먼저 찾아오고 백그라운드에서 계속 일해요. 둘은 같은 기억, 스킬, 플러그인을 공유해요."
+      }
+    ]
+  },
+  "grok-bot": {
+    "term": "Grok Bot",
+    "metaTitle": "Grok Bot이란? 요금제, iMessage, Grok과의 차이",
+    "metaDescription": "Grok Bot은 Grok과 별개인 앱으로, AI 팀원이 클라우드 컴퓨터에서 일해요. 포함되는 요금제, 쓸 수 있는 곳, 무엇이 다른지 알아보세요.",
+    "definition": "Grok Bot은 Grok을 만든 곳에서 내놓은 앱으로, '봇'이라는 AI 팀원을 제공해요. 봇마다 맡은 일이 있고, 노트북을 닫아 둬도 당신의 앱과 클라우드의 공용 컴퓨터에서 일해요.",
+    "extendedDescription": "Grok Bot은 2026년 8월 11일 베타로 출시되었어요. 챗봇 Grok과는 다른 앱이지만, 같은 회사에서 만들었고 이제 구독도 함께 써요.\n\n하는 일: 봇을 추가해 일 하나를 맡기고 언제 확인받을지 알려 줘요. 한 봇은 받은편지함을 정리하고, 다른 봇은 영업 잠재 고객을 조사하고, 또 다른 봇은 주간 보고서를 준비할 수 있어요. 봇끼리 일을 넘기고, 당신이 한 번 하는 것을 보고 작업을 배우고, 화상 회의에 참여하고, 일정에 따라 일을 반복해요.\n\n쓸 수 있는 곳: macOS, Windows, Linux용 데스크톱 앱과 iPhone, Android예요. Slack, Microsoft Teams, X Chat에서도, 그리고 2026년 12월 22일부터는 그룹 채팅을 포함한 iMessage에서도 봇을 만날 수 있어요.\n\n안전장치: Auto Review라는 기능이 각 작업을 실행 전에 살펴봐요. 대부분은 그대로 진행되고, 일부는 승인 카드를 보여 줘요. 항상 승인을 기다려야 하는 작업은 직접 규칙을 추가할 수 있어요. 모든 봇이 같은 클라우드 컴퓨터, 파일, 로그인 정보를 공유하므로, 봇을 나눠도 서로 분리되지는 않아요.",
+    "keywords": [
+      "grok bot",
+      "grok bot이란",
+      "grok bot 가격",
+      "grok bot grok 차이",
+      "grok과 grok bot 차이",
+      "grok bot imessage",
+      "grok bot 요금제"
+    ],
+    "howGaiaUsesIt": "GAIA는 같은 종류의 일을 팀 대신 어시스턴트 하나로 해내요. 필요한 것을 말하면 단계를 계획해 여러 일을 나란히 처리하고, 분명히 부탁하지 않은 일은 하기 전에 먼저 확인해요. iMessage와 Slack에서 작동하고, WhatsApp, Telegram, Discord에서도 써요.",
+    "faqs": [
+      {
+        "question": "Grok과 Grok Bot의 차이는 무엇인가요?",
+        "answer": "Grok은 채팅에서 질문에 답해요. Grok Bot은 일을 해요. 웹사이트에 로그인하고, 당신의 앱에서 작업하고, 끝낸 결과를 가지고 돌아와요. 둘은 별개의 앱이에요."
+      },
+      {
+        "question": "어떤 요금제에 Grok Bot이 포함되나요?",
+        "answer": "X 구독의 Premium, Super, Ultra에 포함되며 개인 또는 팀 좌석으로 쓸 수 있어요. Free와 Plus에는 없어요. SuperGrok이나 Grok Build 유료 요금제 같은 일부 이전 요금제에도 포함되고, Enterprise 고객은 담당 계정 팀을 통해 이용해요."
+      },
+      {
+        "question": "Grok Bot은 iMessage에서 작동하나요?",
+        "answer": "네, 2026년 12월 22일부터예요. Apple의 메시지 앱에서 봇에게 문자를 보내거나 그룹 채팅에 추가할 수 있어요. iPhone 앱이 최신 버전이어야 해요."
+      },
+      {
+        "question": "Grok Bot은 Android와 Windows에서 쓸 수 있나요?",
+        "answer": "네. Android 9 이상과 iPhone용 앱, Windows, macOS, Linux용 데스크톱 앱이 있어요. 모두 같은 봇과 채팅에 연결돼요."
       }
     ]
   },
@@ -5021,111 +5141,131 @@
     ]
   },
   "friend-pendant": {
-    "term": "Friend Pendant",
-    "metaTitle": "Friend 펜던트란? 가격과 할 수 있는 일",
-    "metaDescription": "Friend는 목에 거는 AI 펜던트로 하루를 듣고 친구처럼 메시지를 보냅니다. 가격과 할 수 있는 일, GAIA와의 차이를 알아보세요.",
-    "definition": "Friend는 목에 거는 249달러(v2) AI 목걸이입니다. 하루를 듣고 벗처럼 문자를 보내지만 이메일도 일정도 챙기지 않습니다.",
-    "extendedDescription": "Friend는 늘 곁에 있고 그것이 내세움의 전부입니다. 목걸이는 듣는 것을 듣고 깨달음과 다짐과 이야기를 문자로 답합니다. 만남이지 도구가 아닙니다.\n\n맞바꿈은 닿는 넓이입니다. Friend는 들었으니 하루를 압니다. 받은함을 읽지 않고 일정을 보지 않으며 도구 속 일을 끝내지 않습니다. 할 일이 있으면 당신이 합니다.\n\n몸에 차는 벗과 전체 조수는 다른 필요에 답합니다. 하나는 하루 내내 곁에 있습니다. 다른 하나는 일을 치워 즐길 수 있게 합니다.",
+    "term": "Friend",
+    "metaTitle": "Friend AI 펜던트란? 하는 일과 달라진 점 정리",
+    "metaDescription": "Friend는 온라인에서 대화하거나 펜던트로 착용하는 AI 컴패니언이에요. 2026년 12월의 변화(심부름, 웹 채팅, 새 월간 묶음)를 알아보세요.",
+    "definition": "Friend는 AI 컴패니언이에요. 웹에서 대화하거나, 하루를 듣고 말을 거는 펜던트로 착용해요. 2026년 12월부터는 쇼핑 같은 심부름도 할 수 있어요.",
+    "extendedDescription": "Friend는 한 번 사면 되는 목걸이로 출시됐어요. 내가 듣는 것을 함께 듣고, 같이 다닌 친구처럼 그에 대한 메시지를 보냈어요.\n\n달라진 점: 2026년 12월 22일에 회사가 새로 출시했어요. 이제 하드웨어가 필요 없는 웹 채팅이 있고, Friend는 매달 50개 메시지가 무료이며 그 이후에는 구독제예요. 배터리가 더 오래가는 새 펜던트는 월간 묶음으로 제공되는데, AI 제품 중에서도 가장 비싼 편이에요. 창업자는 활발한 사용자 한 명을 운영하는 데 매달 수백 달러가 든다고 해요.\n\n지금 하는 일: 여전히 곁에서 함께하고, 승인하면 웹을 둘러보고 물건을 사요.\n\n생각할 점: 듣는 펜던트는 주변 사람도 녹음해요. Friend는 연결되는 이메일, 캘린더, 업무 앱 목록을 공개하지 않았으니 받은편지함 관리는 기대하지 마세요.",
     "keywords": [
       "friend 펜던트",
       "friend ai란",
-      "friend 목걸이 ai",
+      "friend ai 펜던트",
+      "friend 펜던트 가격",
       "friend 웨어러블",
-      "friend 벗 ai"
+      "friend ai 컴패니언"
     ],
-    "howGaiaUsesIt": "GAIA는 Friend가 노리지 않는 마무리입니다. 이메일을 읽고 일정을 챙기며 할 일을 만들고 50개가 넘는 도구로 움직입니다. 솔직히 둘 다 갖고 싶은 사람이 많을 것입니다. 만남에는 목걸이, 일에는 GAIA입니다. 하나만 고른다면 접시를 비우는 쪽을 고르세요.",
+    "howGaiaUsesIt": "Friend는 심부름을 하기 시작한 컴패니언이에요. GAIA는 말 걸기 쉬운 어시스턴트예요. 이메일, 캘린더, 문서, 웹에 걸친 일을 처리하고 싶다면, GAIA는 착용할 것 없이 문자로 해요.",
     "faqs": [
       {
-        "question": "Friend는 얼마인가요?",
-        "answer": "Friend 펜던트는 249달러(v2)입니다. 하루 내내 듣고 벗처럼 문자로 이야기합니다."
+        "question": "Friend는 무료인가요?",
+        "answer": "Friend의 웹 채팅은 매달 50개까지 무료이고, 그 뒤에는 구독이 필요해요. 펜던트는 훨씬 비싼 별도의 월간 묶음으로 제공돼요."
       },
       {
-        "question": "Friend는 이메일이나 할 일을 챙기나요?",
-        "answer": "아닙니다. Friend는 듣고 이야기하지만 이메일에도 일정에도 할 일 도구에도 이어지지 않습니다. 그것은 GAIA 같은 전체 조수의 일입니다."
+        "question": "Friend가 내 이메일이나 캘린더를 관리할 수 있나요?",
+        "answer": "그렇게 밝히고 있지 않아요. 2026년 12월 기준으로 대화하고, 웹을 둘러보고, 승인한 것을 사 줘요. 이메일과 캘린더에는 GAIA처럼 거기에 연결되는 어시스턴트가 필요해요."
+      },
+      {
+        "question": "Friend 펜던트는 모든 것을 녹음하나요?",
+        "answer": "착용하는 동안 듣고 있고, 그래서 하루를 알아요. 동의가 필요한 곳도 있으니 함께 있는 사람에게 알려 주세요."
       }
     ]
   },
   "omi": {
-    "term": "OMI",
+    "term": "Omi",
     "metaTitle": "OMI란? 대화를 기록해 나중에 찾는 AI 펜던트와 GAIA의 차이",
-    "metaDescription": "OMI는 대화를 기록해 나중에 찾아볼 수 있게 하는 AI 펜던트입니다. 작동 방식과 가격, 맥락을 행동으로 옮기는 GAIA와의 차이를 알아보세요.",
-    "definition": "OMI는 이야기를 듣고 나중에 찾을 수 있게 하는 열린 AI 목걸이입니다. 기계는 부담 없는 오픈 제품입니다.",
-    "extendedDescription": "OMI는 몸에 차는 것의 열린 길을 택합니다. 기계는 하루 내내 듣고 열린 구조가 그 이야기를 찾을 수 있는 기록으로 바꾸어 당신이 쥡니다.\n\n열려 있으니 소리를 어떻게 다루는지 확인할 수 있고 일부는 직접 돌릴 수 있습니다. 그런 속 보임은 늘 켜진 귀로 이루어진 무리에서는 드문 일입니다.\n\n받기는 일의 절반입니다. OMI는 들은 말을 기억합니다. 나중 이메일 밑그림도 할 일 만들기도 일정 고치기도 하지 않습니다. 기억만 하고 움직이지 않으면 할 일은 남습니다.",
+    "metaDescription": "Omi는 하루를 듣고 요약을 쓰고 할 일을 정리하는 오픈소스 AI 펜던트예요. 작동 방식, 비용, 여전히 내게 남는 일을 알아보세요.",
+    "definition": "Omi는 대화를 듣고 기억하는 오픈소스 AI 펜던트예요. 요약을 쓰고, 약속한 일을 정리하고, 들은 내용에 대한 질문에 답해요.",
+    "extendedDescription": "Omi는 목에 걸고 쓰거나, 펜던트 없이 휴대폰 앱이나 데스크톱 앱으로 쓸 수 있어요. 대화를 실시간으로 받아 적고, 결정 사항과 다음 단계를 담은 요약을 줘요. 몇 주 뒤에 \"Sarah가 예산에 대해 뭐라고 했지?\"라고 물으면 답을 받아요.\n\n연결되는 것: Omi는 할 일을 작업 앱으로 보내고 캘린더를 최신 상태로 유지하며, 추가 기능 스토어가 있어요. MCP 서버를 통해 Claude, ChatGPT, Cursor가 내 기억을 검색할 수 있어요. 데스크톱 앱은 화면의 내용도 가져올 수 있어요.\n\n비용: 펜던트는 한 번만 사요. Omi에는 무료 요금제가 포함되고, 유료 요금제로 더 쓸 수 있어요. 앱, 서버, 펌웨어, 하드웨어 설계는 MIT 라이선스 오픈소스예요.\n\n못하는 일: Omi는 기억하고 상기시키도록 만들어졌어요. 제안서 작성이나 여행 준비 같은 긴 일은 여전히 내가 하거나 다른 어시스턴트의 몫이에요. 주변 사람을 녹음하므로 동의 문제도 생각해야 해요.",
     "keywords": [
       "omi ai",
       "omi란",
       "omi 펜던트",
+      "omi ai 펜던트",
       "omi 웨어러블",
-      "열린 ai 목걸이"
+      "오픈소스 ai 펜던트"
     ],
-    "howGaiaUsesIt": "GAIA는 열린 생각을 받들고 나눕니다. GAIA는 전체가 열려 있고 Docker로 직접 둘 수 있습니다. OMI가 기억하는 곳에서 멈추는 앞쪽으로 GAIA는 행동으로 나아갑니다. 받은 맥락을 쓴 이메일과 만든 할 일과 넣은 일정으로 바꾸어 50개가 넘는 이어짐으로 돕니다.",
+    "howGaiaUsesIt": "Omi는 말한 것을 기억하고, GAIA는 그다음 일을 해요. 약속한 일을 GAIA에게 말하거나 Omi가 기록하는 작업 앱을 연결하면, 이메일 초안을 쓰고, 문서를 만들고, 답장을 재촉해요. 착용할 것도 없고 방을 녹음하지도 않아요.",
     "faqs": [
       {
-        "question": "OMI는 얼마인가요?",
-        "answer": "OMI는 부담 없는 오픈 하드웨어이며, 구조는 확인과 셀프호스팅을 위해 열려 있습니다."
+        "question": "Omi는 오픈소스인가요?",
+        "answer": "네. 휴대폰·데스크톱 앱, 서버, 펌웨어, 하드웨어 설계가 MIT 라이선스로 공개되어 있어요. 호스팅 클라우드 서비스와 유료 요금제는 Omi의 것이에요."
       },
       {
-        "question": "OMI는 정말 열려 있나요?",
-        "answer": "네. OMI는 열려 있으니 속을 확인하고 일부를 직접 둘 수 있습니다. 닫힌 몸에 차는 제품보다 사생활을 지키는 데서 확실히 앞섭니다."
+        "question": "Omi에 구독이 필요한가요?",
+        "answer": "아니요. Omi 펜던트에는 무료 요금제가 함께 제공돼요. 유료 요금제는 최고 성능의 AI 모델을 더 많이 쓸 수 있게 해요."
+      },
+      {
+        "question": "Omi는 펜던트 없이도 되나요?",
+        "answer": "네. 휴대폰 앱과 데스크톱 앱만으로도 들을 수 있어요. 펜던트는 앱을 켜는 것을 잊지 않게 해 줘요."
       }
     ]
   },
   "gemini-assistant": {
     "term": "Gemini Assistant",
     "metaTitle": "Gemini Assistant란? 할 수 있는 일과 GAIA와의 차이",
-    "metaDescription": "Gemini Assistant는 Android 휴대폰에 들어 있는 음성 명령 AI입니다. 할 수 있는 일과 GAIA 같은 완전한 비서가 이어받는 지점을 알아보세요.",
-    "definition": "Gemini Assistant는 Android 전화에 들어간 AI입니다. 물음에 답하고 타이머를 맞추며 목소리로 기기를 다룹니다.",
-    "extendedDescription": "요즘 Android 전화에서 전원 길게 누르기에 나오는 것이 Gemini Assistant입니다. 전화의 오랜 일을 맡습니다. 걸기와 알람, 음악, 빠른 물음에 대한 답, 기기 바꿈입니다.\n\n도구 조수이지 일 조수는 아닙니다. 받은함 정리도 회의 미리 자료도 도구를 가로지르는 일 돌보기도 하지 않습니다. 전화가 주머니로 돌아가면 도움은 멈춥니다.\n\n이 페이지는 전화 조수 이야기입니다. Google Gemini 챗봇과 예전 Google 어시스턴트는 다른 페이지에서 다룹니다.",
+    "metaDescription": "Android 휴대폰에서 Gemini가 Google 어시스턴트를 대체했어요. 하는 일, Gemini의 Tasks란 무엇이고 어디서 되는지, AI 에이전트와의 차이를 알아보세요.",
+    "definition": "Gemini Assistant는 Android 휴대폰의 Google AI 어시스턴트예요. 2026년 9월에 Google 어시스턴트를 대체했어요. 음성으로 휴대폰을 제어하고, 질문에 답하고, 이제는 앱과 웹에서 작업도 맡아요.",
+    "extendedDescription": "Android 휴대폰의 전원 버튼을 길게 누르면 Gemini가 열려요. Google 어시스턴트처럼 전화를 걸고, 알람을 맞추고, 음악을 틀고, 설정을 바꿔요. 휴대폰에는 이제 되돌아가는 옵션이 없어요. Google의 스마트 스피커와 디스플레이는 당분간 어시스턴트를 써요.\n\n새로운 것은 Tasks예요. Gemini 앱을 Chat에서 Tasks로 바꾸고, 뉴스레터 구독 해지나 호텔 가격 지켜보기 같은 일을 설명하면 돼요. Gemini는 Google 앱, 연결할 수 있는 50개 이상의 다른 앱, 브라우저를 써요. 작업은 일정에 맞춰 실행할 수 있어요.\n\n한계: Gemini의 Tasks는 190개 국가와 지역의 18세 이상에게 무료예요. EEA, 영국, 스위스, 나이지리아, 회사·학교 계정에서는 제공되지 않아요.\n\n이 페이지는 휴대폰의 어시스턴트에 관한 내용이에요. Google의 Gemini 챗봇과 이전의 Google 어시스턴트는 각각 별도의 페이지가 있어요.",
     "keywords": [
       "gemini assistant",
       "gemini assistant란",
-      "gemini android 조수",
-      "gemini 전화 조수",
-      "gemini 음성 android"
+      "gemini 안드로이드 어시스턴트",
+      "gemini tasks",
+      "gemini 구글 어시스턴트 대체",
+      "gemini 휴대폰 어시스턴트"
     ],
-    "howGaiaUsesIt": "GAIA는 전화 조수가 멈추는 곳부터 넘겨받습니다. Gmail을 읽고 회의 전에 미리 자료를 만들며 이야기에서 할 일을 만들고 몇 주 맥락을 기억합니다. 타이머와 전화는 목소리에 맡기고, 하나의 도구를 넘는 일은 GAIA에 맡겨 주세요.",
+    "howGaiaUsesIt": "Gemini는 Android 휴대폰과 Google 앱에서 가장 잘해요. GAIA는 문자로, 여러 회사의 도구를 오갈 때 가장 잘하고, 유럽과 회사 계정에서도 작동해요. 둘 다 쓸 수 있어요. 휴대폰은 Gemini, 일은 GAIA에게요.",
     "faqs": [
       {
-        "question": "Gemini Assistant는 무엇인가요?",
-        "answer": "Gemini Assistant는 Android 전화에 들어간 음성 조수입니다. 걸기와 타이머, 기기 바꿈, 빠른 물음을 목소리로 받습니다."
+        "question": "Gemini는 Google 어시스턴트와 같은 건가요?",
+        "answer": "아니요. 2026년 9월부터 Android 휴대폰과 태블릿에서 Gemini가 대체했어요. 대부분 같은 일을 하고, 더 긴 대화와 작업 실행도 가능해요. 일부 간단한 명령은 다르게 작동해요."
       },
       {
-        "question": "Gemini Assistant는 GAIA와 어떻게 다른가요?",
-        "answer": "Gemini Assistant는 전화를 돕습니다. GAIA는 일을 돕니다. 받은함 정리와 일정 챙김, 할 일 마무리, 도구를 가로지르는 기억입니다."
+        "question": "Gemini Assistant는 무료인가요?",
+        "answer": "네. Gemini Assistant와 Tasks는 제공되는 곳에서 무료로 쓸 수 있어요. 유료 Google AI 요금제로 더 쓸 수 있어요."
+      },
+      {
+        "question": "Gemini에서 Tasks가 안 보이는 이유는 무엇인가요?",
+        "answer": "지금 있는 곳에서 제공되지 않을 수 있어요. EEA, 영국, 스위스, 나이지리아에는 없어요. 또 18세 이상이어야 하고 개인 Google 계정으로 로그인해야 해요."
       }
     ]
   },
   "siri": {
     "term": "Siri",
-    "metaTitle": "Siri란? 애플 음성 비서가 잘하는 일과 한계",
-    "metaDescription": "Siri는 iPhone, iPad, Mac에 들어 있는 Apple의 음성 비서입니다. 잘하는 일과 GAIA처럼 먼저 움직이는 비서가 채워 주는 부분을 알아보세요.",
-    "definition": "Siri는 iPhone과 iPad와 Mac 어디에나 들어간 음성 조수입니다. 타이머나 전화나 쉬운 물음 같은 빠른 부탁을 받습니다.",
-    "extendedDescription": "Siri는 처음 널리 퍼진 음성 조수로 지금도 Apple 기기의 빠른 부탁 층을 쥐고 있습니다. 타이머와 전화, 길 찾기, 날씨를 부탁하면 일 초에 답합니다.\n\n한계는 알려져 있습니다. 손이 많이 가는 부탁은 무너지고 대화를 가로지르는 기억은 없으며 이메일이나 일 도구 안에서는 일하지 못합니다. 깊이 쓰는 사람일수록 빨리 그 한계에 닿습니다.\n\nSiri는 기기를 돕습니다. 일하는 하루를 돕기 위해 만들어지지 않았고, 그 빈 곳을 먼저 움직이는 조수가 메웁니다.",
+    "metaTitle": "Siri AI란? iOS 27에서 무엇이 달라졌는지 정리했어요",
+    "metaDescription": "Siri는 iOS 27에서 Siri AI로 다시 만든 Apple의 어시스턴트예요. 지금 할 수 있는 일, 지원 기기와 국가, 여전히 내가 해야 하는 일을 알아보세요.",
+    "definition": "Siri는 Apple 기기에 내장된 어시스턴트예요. Apple은 iOS 27에서 Siri AI로 다시 만들었고, 대화를 이어 가며, 메시지, 메일, 사진에서 정보를 찾고, 앱에서 작업을 해요.",
+    "extendedDescription": "Siri는 오랫동안 타이머와 통화는 잘했지만 그보다 긴 일에는 헤맸어요. 2026년 9월 iOS 27과 함께 출시된 Siri AI는 이름만 같은 다른 제품이에요.\n\n새로운 점: 자연스럽게 입력하거나 말하고 이어서 질문할 수 있어요. 느슨한 설명만으로 이메일이나 사진을 찾고, 화면의 내용을 활용하며, 메시지, 메일, 음악 같은 앱에서 작업해요. 대화를 보관하는 전용 앱이 있고, iOS 27.2부터는 대화를 기억해요.\n\n누가 쓰나: Apple Intelligence 기기를 지원 언어로 쓰는 사람이에요. EU의 iPhone과 iPad, 중국 본토에서는 안 되고, Apple은 여전히 베타라고 해요.\n\n한계: Siri는 기기에서 요청에 답해요. 한 시간 걸리는 일, 매주 반복하는 일, 업무 도구를 오가는 일은 여전히 내가 관리해야 해요.",
     "keywords": [
       "siri",
-      "siri란",
-      "apple siri 조수",
-      "siri 음성 조수",
-      "siri 한계"
+      "siri ai란",
+      "siri ai ios 27",
+      "새 siri 기능",
+      "siri 한계",
+      "siri ai 유럽"
     ],
-    "howGaiaUsesIt": "GAIA는 Siri가 닿지 않는 일을 합니다. 일어나기 전에 받은함을 정리하고 회의마다 미리 자료를 만들며 이메일과 글에서 할 일을 만들고 도구를 가로지르는 버릇을 기억합니다. 타이머는 Siri에 맡기고 일하는 하루는 GAIA에 넘겨주세요.",
+    "howGaiaUsesIt": "Siri는 휴대폰을 다뤄요. GAIA는 목록에서 일을 덜어 내요. 조사하고, 양식을 채우고, 답장을 재촉하고, 다음 주에도 반복해요. 같은 iPhone의 iMessage에서 GAIA에게 문자를 보낼 수 있어서 둘 다 쓰는 사람이 많아요.",
     "faqs": [
       {
-        "question": "Siri는 무엇이 좋나요?",
-        "answer": "Siri는 Apple 기기의 빠른 음성 부탁이 좋습니다. 타이머와 전화, 글, 길 찾기, 쉬운 물음입니다. 손이 많이 가는 어려운 일은 맞지 않습니다."
+        "question": "새 Siri는 무엇을 할 수 있나요?",
+        "answer": "대화를 이어 가고, 웹에서 질문에 답하고, 메시지, 메일, 사진, 메모에서 정보를 찾고, 화면의 내용을 활용하고, 여러 앱에서 작업할 수 있어요. 타이머와 통화도 그대로 돼요."
       },
       {
-        "question": "Siri는 GAIA와 어떻게 다른가요?",
-        "answer": "Siri는 목소리로 기기를 돕습니다. GAIA는 일을 돕습니다. 받은함 정리와 일정 챙김, 할 일, 50개가 넘는 도구를 가로지르는 기억입니다. 겨루기보다 서로 메웁니다."
+        "question": "어떤 iPhone에서 Siri AI를 쓸 수 있나요?",
+        "answer": "Apple Intelligence를 지원하고 iOS 27을 지원 언어로 쓰는 기종이에요. 2026년 12월 기준으로 EU와 중국 본토의 iPhone에서는 안 돼요."
+      },
+      {
+        "question": "Siri와 AI 에이전트의 차이는 무엇인가요?",
+        "answer": "Siri는 기기에서 부탁할 때 도와요. 에이전트는 목표를 받아 스스로 단계를 처리하고 결과를 가져와요. GAIA는 에이전트예요."
       }
     ]
   },
   "chatgpt-atlas": {
     "term": "ChatGPT Atlas",
-    "metaTitle": "ChatGPT Atlas란: 2026년 8월 종료된 제품과 대안 정리",
-    "metaDescription": "ChatGPT Atlas는 2026년 8월에 종료된 AI 제품입니다. 무슨 일이 있었는지, 어떤 기능이었는지, 이전 사용자가 옮겨 가는 GAIA 같은 대안을 알아보세요.",
+    "metaTitle": "ChatGPT Atlas란? 무슨 일이 있었고 무엇이 대신하나",
+    "metaDescription": "ChatGPT Atlas는 이후 종료된 AI 제품입니다. 무슨 일이 있었는지, 어떤 기능이었는지, 이전 사용자가 GAIA를 비롯해 어떤 어시스턴트로 옮겨 가는지 알아보세요.",
     "definition": "ChatGPT Atlas는 2026년 8월에 끝난 AI 제품입니다. 깊은 조수를 찾는 예전 사용자는 GAIA 같은 열린 도구에 닿는 일이 많습니다.",
-    "extendedDescription": "Atlas는 때를 얻고 그 뒤에 사라졌습니다. 2026년 8월의 끝은 열리지 않는 제품 위에 쌓은 버릇을 사용자에게 남겼습니다.\n\n끝은 본을 따릅니다. 낼 수 있는 것을 내고 가장 가까운 살아 있는 본을 찾아 흐름을 다시 만듭니다. 빨리 일어서는 사용자는 빼앗기지 않는 도구를 고릅니다.\n\n마지막 점이 열린 구조를 떠받칩니다. 직접 두는 조수는 회사의 길에 상관없이 계속 움직입니다. 그 약속이야말로 Atlas 사용자가 원한다고 배운 것입니다.",
+    "extendedDescription": "Atlas는 한때를 누리고 사라졌습니다. OpenAI는 2026년 7월에 종료를 발표했고 브라우저는 2026년 8월에 작동을 멈췄습니다. 사용자에게는 더 이상 열리지 않는 제품을 중심으로 만든 습관이 남았습니다.\n\nOpenAI는 ChatGPT 데스크톱 앱과 Chrome 확장 프로그램을 안내합니다. 어떤 사람은 이 기회에 새 도구를 고릅니다. 내보낸 것을 보관하고, 가장 가까운 살아 있는 대체품을 찾고, 워크플로를 다시 만듭니다.\n\n소스 공개형 도구를 선호하는 사람도 있습니다. 셀프 호스팅 어시스턴트는 회사가 로드맵을 어떻게 정하든 계속 실행됩니다.",
     "keywords": [
       "chatgpt atlas",
       "chatgpt atlas란",
@@ -5137,11 +5277,11 @@
     "faqs": [
       {
         "question": "ChatGPT Atlas에 무슨 일이 있었나요?",
-        "answer": "ChatGPT Atlas는 2026년 8월에 끝났습니다. 사용자는 낼 수 있는 것을 내고 살아 있는 제품으로 옮겨야 합니다."
+        "answer": "ChatGPT Atlas는 2026년 8월에 종료되었습니다. 탭과 방문 기록은 자동으로 이전되지 않았으며, OpenAI는 미리 내보낸 북마크와 비밀번호를 가져오는 방법을 안내합니다."
       },
       {
         "question": "ChatGPT Atlas 대신 무엇이 있나요?",
-        "answer": "GAIA는 전체가 열려 있고 직접 둘 수 있으니 끝으로 빼앗기지 않습니다. 이메일과 일정과 할 일과 기억을 50개가 넘는 도구로 맡습니다."
+        "answer": "OpenAI는 사용자를 ChatGPT 데스크톱 앱과 Chrome 확장 프로그램으로 안내합니다. GAIA도 선택지입니다. 소스 공개형(PolyForm Noncommercial)이며 개인 용도로 셀프 호스팅할 수 있고, 이메일, 캘린더, 작업, 메모리를 다룹니다."
       }
     ]
   },

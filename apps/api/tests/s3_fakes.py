@@ -8,7 +8,10 @@ import io
 
 from botocore.exceptions import ClientError
 
-from app.services.blob_store import S3Object
+from app.services.blob_store import S3Listing, S3Object
+
+#: S3 lists at most this many objects a page (1000 for real); small, so a test can pass it.
+LISTING_PAGE = 3
 
 
 @dataclass
@@ -73,3 +76,8 @@ class FakeS3Client:
         self._check(Bucket, "DeleteObject")
         self.objects.pop(Key, None)
         return {}
+
+    def list_objects_v2(self, *, Bucket: str, Prefix: str) -> S3Listing:
+        self._check(Bucket, "ListObjectsV2")
+        keys = [key for key in self.objects if key.startswith(Prefix)][:LISTING_PAGE]
+        return {"Contents": [{"Key": key} for key in keys]} if keys else {}

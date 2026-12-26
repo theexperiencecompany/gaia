@@ -1,0 +1,13 @@
+{% extends "_base_email.html" %}
+{% block content %}
+Hey{% if first_name %} {{ first_name }}{% endif %},<br /><br />
+I'm Aryan, I make GAIA, the personal assistant you signed up for a few days ago. You got to the
+price and left.<br /><br />
+What stopped you? Tap one and I'll sort it out.<br /><br />
+{% for label, url in answers %}
+<a href="{{ url }}" style="color: #067df7" target="_blank">{{ label }}</a><br />
+{% endfor %}
+<br />
+Or just reply. I read every one.<br /><br />
+Aryan
+{% endblock %}

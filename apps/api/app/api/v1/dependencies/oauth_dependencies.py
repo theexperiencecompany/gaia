@@ -6,7 +6,7 @@ from fastapi.exceptions import WebSocketException
 
 from app.config.settings import settings
 from app.constants.auth import DEV_USER_MISSING_HINT, WOS_SESSION_COOKIE
-from app.constants.error_codes import NOT_AUTHENTICATED
+from app.constants.error_codes import ACCOUNT_BEING_DELETED, NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
 from app.models.user_models import AuthenticatedUser
 from app.services.user_timezone import set_user_timezone
@@ -16,6 +16,7 @@ from app.utils.auth_utils import (
     carries_internal_token,
     resolve_dev_bypass_user,
 )
+from app.utils.errors import AppError
 from app.utils.local_auth_utils import (
     LOCAL_SESSION_COOKIE,
     LocalSessionFailure,
@@ -60,17 +61,41 @@ def _not_authenticated() -> HTTPException:
 # an `async def` one on the event loop. This reads request.state and nothing else,
 # so `async def` is deliberately the cheaper of the two — and it runs on every
 # authenticated request. Dropping `async` would add a threadpool hop per request.
-async def get_current_user(request: Request) -> AuthenticatedUser:  # NOSONAR python:S7503
-    """Return the authenticated user from request state (set by WorkOSAuthMiddleware), else 401."""
-    user = await get_optional_user(request)
+async def get_account_holder(request: Request) -> AuthenticatedUser:  # NOSONAR python:S7503
+    """Return whoever is signed in, even to an account being deleted; else 401.
+
+    Only for what a locked account keeps: seeing that it is locked, restoring it and signing out.
+    """
+    user = _session_user(request)
     if user is None:
         raise _not_authenticated()
     return user
 
 
-# NOSONAR justification: same as get_current_user — reads request.state only.
+# NOSONAR justification: same as get_account_holder — reads request.state only.
+async def get_current_user(  # NOSONAR python:S7503
+    user: AuthenticatedUser = Depends(get_account_holder),
+) -> AuthenticatedUser:
+    """Return the authenticated user, else 401; 403 while their account is being deleted."""
+    if user.deletion is not None:
+        raise AppError(
+            message="This account is being deleted",
+            fix="Restore it to use GAIA again",
+            status_code=status.HTTP_403_FORBIDDEN,
+            code=ACCOUNT_BEING_DELETED,
+        )
+    return user
+
+
+# NOSONAR justification: same as get_account_holder — reads request.state only.
 async def get_optional_user(request: Request) -> AuthenticatedUser | None:  # NOSONAR python:S7503
-    """Return the session user, or None when the request carries no session (a public route's visitor).
+    """Return the session user, or None for a public route's visitor: no session, or an account being deleted."""
+    user = _session_user(request)
+    return None if user is None or user.deletion is not None else user
+
+
+def _session_user(request: Request) -> AuthenticatedUser | None:
+    """Return the user the auth middleware put on the request, or None when it carries no session.
 
     Raises:
         HTTPException: When the request is marked authenticated but carries no user.
@@ -150,10 +175,12 @@ def _ws_unauthenticated(reason: str) -> WebSocketException:
 
 
 def _require_ws_user_id(user: AuthenticatedUser) -> AuthenticatedUser:
-    """Guarantee the caller gets a user it can key on, or no socket at all."""
+    """Guarantee the caller gets a user it can key on and whose account is open, or no socket at all."""
     if not user.user_id:
         log.warning(f"{LogTag.OAUTH} WebSocket user context carries no user_id")
         raise _ws_unauthenticated("authenticated user has no id")
+    if user.deletion is not None:
+        raise _ws_unauthenticated("account is being deleted")
     return user
 
 
@@ -200,7 +227,7 @@ async def _local_ws_user(websocket: WebSocket) -> AuthenticatedUser:
             auth_failure=session,
         )
         raise _ws_unauthenticated(_WS_LOCAL_SESSION_REASONS[session])
-    return session
+    return _require_ws_user_id(session)
 
 
 async def get_current_user_ws(websocket: WebSocket) -> AuthenticatedUser:
@@ -245,7 +272,7 @@ async def get_current_user_ws(websocket: WebSocket) -> AuthenticatedUser:
 
 
 async def get_user_timezone_from_preferences(
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_account_holder),
     x_timezone: str = Header(
         default="", alias="x-timezone", description="Browser timezone fallback"
     ),

@@ -22,7 +22,6 @@ from app.constants.conversation import (
     EVENTS_STREAM_MAXLEN,
     EVENTS_STREAM_START,
     EVENTS_STREAM_TTL_SECONDS,
-    EventsWire,
 )
 from app.db.redis import redis_cache
 from app.models.conversation_frame_models import (
@@ -47,7 +46,6 @@ from app.models.conversation_screen_models import (
     UserItem,
     WorkItem,
 )
-from app.models.conversation_send_models import ConversationEvent
 from app.services.conversation.patched_wire import PatchedWire
 from app.services.conversation.ports import ConversationLog
 from app.services.conversation.screen import LIVE_WORK, project_screen
@@ -432,10 +430,6 @@ def _logged_at(
     return {item.id: item for item in project_screen(conversation_id, seen, FILE_LINKS)}
 
 
-#: What only a wire 2 frame carries: a reader built before wire 2 refuses a key it does not know.
-_WIRE_2_ONLY = {"frame": {"held_cards": True}}
-
-
 def _held_cards(
     sent: Sequence[ScreenItem], logged_at: Mapping[str, ScreenItem]
 ) -> dict[str, dict[str, int]]:
@@ -477,14 +471,13 @@ async def event_lines(
     user_id: str,
     disconnected: Callable[[], Awaitable[bool]],
     stopping: asyncio.Event,
-    wire: EventsWire = EventsWire.ITEMS,
 ) -> AsyncGenerator[str]:
-    """Render a followed screen's frames as SSE, in the client's wire, until it goes or the process stops.
+    """Render a followed screen's frames as SSE until the client goes or the process stops.
 
     A client cut off by a stopping process reconnects from the head it reached; the
     keepalive is an SSE comment, never a data line.
     """
-    patched = PatchedWire() if wire is EventsWire.PATCHES else None
+    patched = PatchedWire()
     async for frame in _until(stopping, frames):
         if await disconnected():
             return
@@ -492,12 +485,7 @@ async def event_lines(
             yield ": keepalive\n\n"
             continue
         shown = await shown_frame(user_id, frame)
-        line = (
-            ConversationEvent(frame=shown).model_dump_json(exclude=_WIRE_2_ONLY)
-            if patched is None
-            else patched.line(shown)
-        )
-        yield f"data: {line}\n\n"
+        yield f"data: {patched.line(shown)}\n\n"
 
 
 async def _until(

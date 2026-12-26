@@ -309,15 +309,6 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
         )
         return str(owners[0]) if owners else None
 
-    async def edition_keys_of(self, user_id: str) -> list[str]:
-        """Return the key of every edition image the user's briefs are stored with."""
-        keys = await self._scalars(
-            select(BriefingRow.edition_key)
-            .where(self._owned_by(user_id), BriefingRow.edition_key.is_not(None))
-            .distinct()
-        )
-        return [str(found) for found in keys]
-
     async def list_expired(self, created_before: datetime, limit: int) -> list[ExpiredBriefing]:
         """Return up to limit briefs written before created_before, oldest first, for the retention sweep."""
         statement = (

@@ -1,3 +1,4 @@
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../styles/directory.css";
 import type { Metadata } from "next";
 
@@ -18,6 +19,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Product updates, guides, and engineering notes from the team building GAIA, covering AI assistants, productivity, and how the product works inside.",
   path: "/blog",
+  card: { title: "The GAIA blog", pose: "pen" },
   markdown: true,
   keywords: [
     "GAIA Blog",
@@ -65,9 +67,10 @@ export default async function BlogPage() {
     return (
       <>
         <JsonLd data={[webPageSchema, breadcrumbSchema, itemListSchema]} />
-        <div className="flex min-h-screen w-full justify-center px-4 py-28 sm:px-6 lg:px-8">
-          <div className="w-full max-w-(--breakpoint-lg) space-y-2">
-            <h1 className="font-serif text-4xl sm:text-6xl">Blog</h1>
+        <div className="flex min-h-screen w-full justify-center px-4 pt-32 pb-28 sm:px-6">
+          <div className="w-full max-w-6xl">
+            <PageGaia pose="pen" />
+            <h1 className="title-page mb-8 text-center">Blog</h1>
             <BlogList blogs={blogsMeta} />
           </div>
         </div>

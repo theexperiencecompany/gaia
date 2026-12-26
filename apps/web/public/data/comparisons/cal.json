@@ -2,10 +2,10 @@
   "slug": "cal",
   "name": "Cal.com",
   "domain": "cal.com",
-  "tagline": "Source-available scheduling infrastructure for everyone",
-  "description": "Cal.com is a source-available scheduling platform — the self-hostable alternative to Calendly — that lets people book meetings with you through shareable booking links with calendar sync and automated workflows. GAIA is a proactive AI assistant that manages your entire calendar, email, and tasks intelligently, going far beyond booking links to actively orchestrate your schedule and respond to incoming requests.",
+  "tagline": "Scheduling platform with booking links and the Cal.ai agent",
+  "description": "Cal.com is a scheduling platform that lets people book you through shareable links, with workflows and the Cal.ai agent. It went closed source in April 2026. GAIA is a proactive assistant for your whole calendar, email and todos, going beyond booking links.",
   "metaTitle": "Cal.com vs GAIA: AI That Runs Your Calendar",
-  "metaDescription": "Cal.com vs GAIA: Cal.com shows your schedule but cannot act on it; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "Cal.com books meetings and has the Cal.ai agent. GAIA also sorts Gmail, keeps todos and runs workflows across your tools from your chat apps.",
   "keywords": [
     "GAIA vs Cal.com",
     "Cal.com alternative",
@@ -24,32 +24,32 @@
     "best Cal.com replacement",
     "Cal.com vs GAIA"
   ],
-  "intro": "Cal.com has become one of the most respected tools in the scheduling space, largely because of its source-available foundation and transparent pricing. As an alternative to Calendly, it solves the meeting booking problem elegantly: you set your availability, share a link, and people book time with you without the back-and-forth email dance. By 2026 it supports unlimited event types, round-robin team scheduling, routing forms, workflow automations, and a generous free tier — plus the ability to fully self-host the source-available version for teams that want complete data control.\n\nBut Cal.com is fundamentally a booking tool. It is designed to receive inbound scheduling requests and manage the infrastructure around that — confirmation emails, reminders, calendar sync, rescheduling links. It does not read your Gmail inbox. It does not prepare you for the meeting that just got booked. It does not notice that two meetings have been scheduled back-to-back with no buffer, or that the client who just booked a call also sent you an urgent email this morning that changes the context of the conversation. Cal.com handles the mechanics of scheduling; it does not manage the intelligence around your calendar.\n\nGAIA operates at a different layer entirely. It integrates directly with Google Calendar and Gmail to give you proactive, intelligent calendar management. When a meeting is booked, GAIA can prepare a briefing automatically — pulling relevant emails from the client, summarising past interactions, and surfacing action items before the call starts. When your inbox includes a scheduling request buried in a long email thread, GAIA can detect it and either handle the reply or flag it for your attention without you having to dig through your inbox manually. GAIA can create, update, and reschedule calendar events through natural language — you describe what you want and GAIA handles the calendar operations.\n\nThe two tools serve genuinely different use cases, and they can work together effectively. Cal.com handles inbound booking infrastructure — the shareable link, the availability rules, the automated confirmations. GAIA handles the outbound intelligence — reading your calendar for conflicts, preparing meeting context, responding to scheduling requests in email, and keeping your schedule aligned with your priorities across all connected tools.\n\nOn pricing, both tools have strong source-available stories. Cal.com is free to self-host (with your own server infrastructure costs) and offers a generous free hosted tier. Its Teams plan charges per seat. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and it is also source-available (PolyForm Noncommercial) and self-hostable. For teams that want both booking infrastructure and intelligent calendar AI, the combined cost is well below what enterprise scheduling and AI tools typically charge separately.",
+  "intro": "Cal.com is one of the most respected tools in scheduling. You set your availability, share a link, and people book time with you without the back-and-forth emails. It offers round-robin team scheduling, routing forms, workflows and a free plan for individuals. It went closed source in April 2026; a separate MIT-licensed community version, Cal.diy, can still be self-hosted.\n\nIt has also added Cal.ai, an assistant you can message by text or email, and in Slack or Telegram, where mentioning it needs an Organization account. It books and moves meetings, writes workflows and can phone guests to confirm. But it stays centred on Cal.com bookings: it can see your other calendar events but not change them, and reading your inbox or preparing meeting briefings are not listed.\n\nGAIA works at a different layer. It connects to Google Calendar and Gmail, prepares a briefing before a meeting from relevant emails and past context, spots scheduling requests buried in threads and drafts replies for your approval. You can create and reschedule any calendar event by describing what you want.\n\nThe two work well together. Cal.com handles the booking link, availability rules and confirmations. GAIA handles the email, todos and preparation around each meeting.\n\nOn pricing, Cal.com is free for individuals and charges per user for Teams. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and it can be self-hosted free for personal, noncommercial use.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI assistant that manages your full calendar and email intelligently: preparing meeting briefings, responding to scheduling requests, and orchestrating your schedule across your tools",
-      "competitor": "Open-source scheduling infrastructure for inbound meeting booking: shareable links, availability rules, automated confirmations, and calendar sync"
+      "competitor": "Scheduling platform for booking links, availability and team routing, with the Cal.ai agent; closed source since April 2026"
     },
     {
       "feature": "Calendar management",
       "gaia": "Full Google Calendar integration: reads, creates, updates, and reschedules events through natural language; proactively detects conflicts and prepares meeting context",
-      "competitor": "Syncs with Google Calendar, Outlook, and Apple Calendar to check availability and block booked times; does not manage calendar events proactively or create events from email"
+      "competitor": "Syncs Google, Outlook and Apple calendars for availability; Cal.ai books and moves Cal.com meetings but cannot change events in other calendars"
     },
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: reads inbox proactively, detects scheduling requests in email, drafts replies, and converts emails into calendar events or tasks automatically",
-      "competitor": "Sends automated confirmation and reminder emails; does not read your inbox or detect scheduling requests in incoming emails"
+      "competitor": "Sends confirmation and reminder emails, and you can email or forward requests to Cal.ai; reading your own inbox is not listed as of December 2026"
     },
     {
       "feature": "Proactive meeting preparation",
       "gaia": "Automatically prepares meeting briefings before calls: pulling relevant email history, past interactions, and context from connected tools without being asked",
-      "competitor": "Sends meeting reminder emails to participants; does not prepare AI briefings or surface contextual information about attendees before meetings"
+      "competitor": "Workflow reminders and AI phone calls to guests; Cal.ai answers questions about bookings. Pre-meeting briefings are not listed as of December 2026"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Ambient AI agent that monitors email and calendar, surfaces insights, drafts content, and orchestrates multi-step workflows proactively without prompting",
-      "competitor": "Routing forms with conditional logic for intelligent booking flows; no AI assistant or proactive AI monitoring of your schedule or inbox"
+      "competitor": "Cal.ai agent books and moves meetings, writes workflows and makes paid AI calls, via web, text, email, Slack or Telegram (plain-language mentions there need Organization), plus MCP"
     },
     {
       "feature": "Inbound scheduling",
@@ -58,27 +58,27 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: complete data ownership, free for non-commercial use",
-      "competitor": "Fully open source (GitHub) and self-hostable; actively maintained with strong community; hosted tiers available with commercial features"
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker, free for personal use, with the AI model you choose",
+      "competitor": "Closed source since April 2026; a separate MIT-licensed community version, Cal.diy, can be self-hosted but has no team features"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations including Gmail, Google Calendar, Slack, GitHub, Linear, Jira, Todoist, and more: all orchestrated by AI",
-      "competitor": "Integrations with Google Calendar, Outlook, Zoom, Google Meet, Stripe for payments, Salesforce, HubSpot, Slack, and Zapier: focused on scheduling workflow automation"
+      "competitor": "100+ apps including Google Calendar, Outlook, Zoom, Google Meet, Stripe, Salesforce, HubSpot and Slack, plus a hosted MCP server"
     },
     {
       "feature": "Task management",
       "gaia": "AI-powered tasks with priorities, deadlines, and projects: created automatically from email content and calendar events",
-      "competitor": "No task management: Cal.com is focused exclusively on scheduling infrastructure"
+      "competitor": "No task management listed: Cal.com is focused on scheduling"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; per-seat pricing."
+      "competitor": "Cal.com has a free plan for individuals; Teams and Organizations plans are priced per user"
     }
   ],
   "gaiaAdvantages": [
-    "Proactively reads email to detect scheduling requests and handle them automatically: eliminating the inbox back-and-forth that Cal.com's booking links still require people to initiate",
+    "Proactively reads email to detect scheduling requests and drafts replies for your approval, so less back-and-forth is left to you",
     "Prepares proactive meeting briefings before calls: surfacing relevant email history, past interactions, and context from across your tool stack without manual lookup",
     "MCP integrations orchestrate the full context around a meeting: tasks assigned, emails sent, documents shared, and follow-up actions created automatically",
     "Graph-based persistent memory links people, meetings, and email threads across time: building contextual understanding of every relationship and project",
@@ -86,18 +86,18 @@
   ],
   "competitorAdvantages": [
     "Purpose-built booking infrastructure with availability rules, buffer times, round-robin team scheduling, and routing forms: significantly better than ad-hoc email scheduling for inbound meeting management",
-    "Truly open source with an active community, self-hosted option, and a generous free hosted tier that covers most individual use cases at zero cost",
+    "Cal.com has a free plan for individuals with unlimited booking links and calendars, which covers most solo scheduling at no cost",
     "Deep integrations with payment processors (Stripe), CRMs (Salesforce, HubSpot), and video conferencing tools make it a complete inbound scheduling workflow for client-facing teams"
   ],
-  "verdict": "Choose Cal.com if your primary need is inbound scheduling infrastructure — shareable booking links, availability management, automated confirmations, and team routing for client-facing or high-volume meeting scenarios. Cal.com is best-in-class for that specific job, and its source-available foundation makes it exceptionally trustworthy. Choose GAIA if you need an AI that manages the intelligence around your calendar: detecting scheduling requests in email, preparing meeting briefings, orchestrating follow-up tasks, and keeping your schedule aligned with your priorities across your entire tool stack. The most effective setup for busy professionals and teams combines both: Cal.com handles inbound booking mechanics, and GAIA handles the proactive intelligence around every meeting that gets booked.",
+  "verdict": "Choose Cal.com if you mainly need inbound booking: links, availability, confirmations and team routing, with an assistant to manage bookings. Choose GAIA if you need help with email, meeting prep and follow-up todos across your tools. Many people use both: Cal.com takes the bookings and GAIA handles the work around them.",
   "faqs": [
     {
       "question": "Can GAIA and Cal.com work together?",
       "answer": "Yes. Cal.com handles inbound booking — the shareable link, availability rules, and automated confirmations. GAIA handles the intelligence around those bookings — detecting scheduling requests in email that haven't gone through Cal.com, preparing briefings before booked meetings, creating follow-up tasks after calls, and surfacing relevant context from email and other tools for every meeting on your calendar. The two tools address adjacent layers of the scheduling workflow and complement each other well."
     },
     {
-      "question": "Is GAIA source-available like Cal.com?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) and self-hostable via Docker, just like Cal.com. Both projects give you complete data ownership and let you run your own infrastructure; self-hosting GAIA is free for non-commercial use (plus your own model API costs). GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, and Cal.com's hosted Teams plan charges per seat — both offer transparent pricing, and for-profit organizations can self-host GAIA under an enterprise license (contact the GAIA team)."
+      "question": "Is GAIA open code, and is Cal.com?",
+      "answer": "Not in the same way. GAIA's code is public under PolyForm Noncommercial and can be self-hosted free for personal use. Cal.com went closed source in April 2026; its MIT-licensed Cal.diy edition remains open. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person; businesses that self-host GAIA need an enterprise license."
     },
     {
       "question": "Can GAIA replace a scheduling tool like Cal.com entirely?",

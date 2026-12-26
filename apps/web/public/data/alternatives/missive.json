@@ -5,10 +5,10 @@
   "category": "email",
   "tagline": "Collaborative shared inbox for teams with internal comments and assignments",
   "painPoints": [
-    "Paid Starter plan makes it expensive for small teams",
+    "Missive has no free plan, and AI and rules need the Productive or Business plan, which adds up for small teams",
     "Built for team inbox management, not personal AI productivity",
-    "No proactive AI that monitors email and surfaces important messages automatically",
-    "AI features are writing-focused, not cross-tool workflow automation",
+    "Proactive AI depends on rules your team sets up; no scheduled AI briefing is listed on its site as of December 2026",
+    "AI and automation are built around a shared inbox, not one person's whole day",
     "Overkill for individuals who do not need shared inbox or team assignment features"
   ],
   "metaTitle": "Best Missive Alternative in {{CURRENT_YEAR}}",
@@ -25,7 +25,7 @@
     "self-hosted missive alternative",
     "missive alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Missive is built for teams that need to manage a shared inbox collaboratively, assigning conversations, leaving internal comments, and coordinating responses without forwarding emails around. It does this well. But for individuals or users who do not need a shared inbox, Missive is expensive and over-engineered. There is no proactive AI monitoring your personal inbox, no automatic task creation, and no calendar integration. Users searching for Missive alternatives are often either looking for a cheaper shared inbox tool or a more capable personal AI email assistant.",
+  "whyPeopleLook": "Missive is built for teams that need to manage a shared inbox collaboratively, assigning conversations, leaving internal comments, and coordinating responses without forwarding emails around. It does this well. But for individuals or users who do not need a shared inbox, Missive can be more than they need. It has AI, tasks and a calendar, but they are designed around team work and per-seat plans. Users searching for Missive alternatives are often either looking for a cheaper shared inbox tool or a more capable personal AI email assistant.",
   "gaiaFitScore": 3,
   "gaiaReplaces": [
     "Personal email triage and proactive inbox monitoring",
@@ -36,7 +36,7 @@
   ],
   "gaiaAdvantages": [
     "One individual plan; Missive's full features need a paid per-seat plan",
-    "Proactive email intelligence rather than collaborative inbox management",
+    "A personal assistant across your tools rather than a collaborative inbox",
     "Source-available and self-hostable unlike Missive's closed SaaS",
     "Connects email to calendar, tasks, and the rest of your tools beyond the inbox",
     "Designed for individual power users, not just teams"
@@ -54,7 +54,7 @@
     },
     {
       "question": "Is GAIA cheaper than Missive?",
-      "answer": "Missive's Starter plan is a paid per-seat plan billed annually. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one person with email management, calendar, tasks, and the rest of your tools. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Missive's Starter plan is a paid per-seat plan, billed monthly or yearly, and AI starts at Productive. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for one person with email management, calendar, tasks, and the rest of your tools. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "Does GAIA have Missive's internal comment and assignment features?",
@@ -69,12 +69,12 @@
     {
       "feature": "Core approach",
       "gaia": "Trade shared-queue overhead for a personal assistant that monitors and acts across your tools",
-      "competitor": "Collaborative email client: turns the inbox into a shared team workspace with assignments, internal chat, and shared queues"
+      "competitor": "Collaborative email client: a shared team workspace with assignments, internal chat and shared queues, plus a built-in AI assistant"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Urgency triage, context-aware drafts, auto-labels, email-to-task, and scheduling without writing rules",
-      "competitor": "Rules-based automation for routing and assignment; AI features are limited; the intelligence layer is human collaboration rather than machine automation"
+      "competitor": "Built-in AI assistant that searches mail, checks calendars and drafts replies, plus AI rules that classify, label, route or draft. Needs the Productive or Business plan"
     },
     {
       "feature": "Team collaboration",
@@ -84,37 +84,38 @@
     {
       "feature": "Automation",
       "gaia": "Automations from plain words with triggers and cross-tool actions across your integrations",
-      "competitor": "Rules engine for routing, assigning, and labeling email; Productive plan adds Zapier and native integrations; no AI-driven automation based on email content meaning"
+      "competitor": "Rules engine with timed follow-up steps; AI rules act on what a message says. Rules and integrations need the Productive or Business plan"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Events created, slots found, meetings scheduled, and briefings generated from email context",
-      "competitor": "No native calendar management; calendar visibility possible via integrations but no scheduling, event creation, or slot-finding capabilities"
+      "competitor": "Built-in calendar for Google and Microsoft accounts: create events, see teammates' availability, and ask the assistant to suggest meeting times"
     },
     {
       "feature": "Task management",
       "gaia": "Full todo system with projects, priorities, labels, deadlines, and semantic search from email",
-      "competitor": "Conversation assignment functions as lightweight task tracking; deeper task integration via Asana, Pipedrive, Trello on Productive plan"
+      "competitor": "Built-in tasks with assignees and due dates, linked to conversations and shown on the calendar"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Inbox and tools watched continuously, with insights and actions before you ask",
-      "competitor": "Reactive: rules fire when email arrives; no AI-driven monitoring or proactive action without human-defined triggers"
+      "competitor": "Rules and AI rules act as messages arrive, including timed follow-ups, once your team has set them up"
     },
     {
       "feature": "Integrations",
       "gaia": "Gmail, Calendar, Slack, Notion, GitHub, Linear, Todoist, Asana, Jira, and more, bi-directional and deep",
-      "competitor": "Integrations with Asana, Pipedrive, Trello, and others on Productive plan; API access; Zapier available; focused primarily on CRM and support workflows"
+      "competitor": "Gmail, Outlook, SMS, WhatsApp and social channels; MCP connections such as Notion, Linear and Stripe; API and a Missive MCP server for Claude and ChatGPT"
     },
     {
       "feature": "Source-available & self-hosting",
-      "gaia": "Self-host with Docker and own your data entirely, with nothing used for training",
+      "gaia": "Self-host with Docker on your own server, with the AI model you choose",
       "competitor": "Closed-source SaaS; no self-hosting; data subject to Missive's privacy policy"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Paid per-seat plans with a 30-day trial; Missive has no free plan"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

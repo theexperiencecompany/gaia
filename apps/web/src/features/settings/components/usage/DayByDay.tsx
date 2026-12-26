@@ -2,31 +2,30 @@
 
 import { Tabs } from "@heroui/react";
 import { ShuffleIcon } from "@icons";
+import {
+  tokenComparisons,
+  USAGE_METRIC_NOTES,
+  USAGE_RANGES,
+  type UsageDayRow,
+  type UsageMetric,
+  type UsageRange,
+  usageDayRows,
+} from "@shared/settings";
 import type { UsageActivity } from "@shared/types";
-import { formatCompactNumber, formatDateUTC } from "@shared/utils";
+import { formatCompactNumber } from "@shared/utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { useRecharts } from "@/components/ui/chart-loader";
 import { cn } from "@/lib/utils";
-import { tokenComparisons } from "./tokenScale";
 import { ACCENT, CARD, HEALTHY, InfoTip } from "./usageChrome";
 import { USAGE_TAB_CLASSES } from "./usageTabs";
 
 // recharts is heavy, so it loads on demand instead of shipping eagerly with
 // the settings page. The shared promise means every chart here triggers a
 // single chunk load.
-
-type Metric = "actions" | "tokens";
-
-const RANGES = [
-  { key: "week", label: "Week", days: 7 },
-  { key: "month", label: "Month", days: 30 },
-  { key: "year", label: "Year", days: 365 },
-] as const;
-
-type RangeKey = (typeof RANGES)[number]["key"];
 
 /** Seconds between automatic rotations of the token-scale line. */
 const ROTATE_MS = 6000;
@@ -43,44 +42,14 @@ const X_AXIS = {
   tick: { fill: "var(--color-ink-faint)", fontSize: 11 },
 } as const;
 
-interface Row {
-  key: string;
-  label: string;
-  actions: number;
-  input: number;
-  output: number;
-  cached: number;
-  reasoning: number;
-  tokens: number;
-}
-
-/**
- * Both series come from the daily rollup, which is the only per-day store that
- * reaches back a year — the usage snapshots the message counts used to come
- * from are a short rolling window (the endpoint caps at 90 days and holds far
- * less in practice), so a "year" built from them was mostly zeros.
- */
-function buildRows(activity: UsageActivity, days: number): Row[] {
-  return activity.days.slice(-days).map((d) => ({
-    key: d.date,
-    label: formatDateUTC(d.date, "short"),
-    actions: d.count,
-    input: d.input_tokens,
-    output: d.output_tokens,
-    cached: d.cached_tokens,
-    reasoning: d.reasoning_tokens,
-    tokens: d.tokens,
-  }));
-}
-
 function DayTooltip({
   active,
   payload,
   metric,
 }: Readonly<{
   active?: boolean;
-  payload?: { payload: Row }[];
-  metric: Metric;
+  payload?: { payload: UsageDayRow }[];
+  metric: UsageMetric;
 }>) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
@@ -190,7 +159,6 @@ function TokenScaleLine({ tokens }: Readonly<{ tokens: number }>) {
       </p>
       {lines.length > 1 && (
         <GaiaButton
-          shape="pill"
           isIconOnly
           size="sm"
           variant="ghost"
@@ -212,7 +180,7 @@ function DayChart({
   rows,
   metric,
   range,
-}: Readonly<{ rows: Row[]; metric: Metric; range: RangeKey }>) {
+}: Readonly<{ rows: UsageDayRow[]; metric: UsageMetric; range: UsageRange }>) {
   const R = useRecharts();
   if (!R) {
     // Same-box placeholder for the moment before the chart chunk arrives.
@@ -301,19 +269,20 @@ function DayChart({
  * directly.
  */
 export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
-  const [metric, setMetric] = useState<Metric>("actions");
-  const [range, setRange] = useState<RangeKey>("month");
-  const days = RANGES.find((r) => r.key === range)?.days ?? 30;
-  const rangeLabel = RANGES.find((r) => r.key === range)?.label.toLowerCase();
+  const [metric, setMetric] = useState<UsageMetric>("actions");
+  const [range, setRange] = useState<UsageRange>("month");
+  const rangeLabel = USAGE_RANGES.find(
+    (r) => r.key === range,
+  )?.label.toLowerCase();
 
   const { rows, totalActions, totalTokens } = useMemo(() => {
-    const rows = buildRows(activity, days);
+    const rows = usageDayRows(activity, range);
     return {
       rows,
       totalActions: rows.reduce((sum, r) => sum + r.actions, 0),
       totalTokens: rows.reduce((sum, r) => sum + r.tokens, 0),
     };
-  }, [activity, days]);
+  }, [activity, range]);
 
   const isTokens = metric === "tokens";
   const total = isTokens ? totalTokens : totalActions;
@@ -324,20 +293,14 @@ export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-1.5">
           <p className="text-base font-semibold text-ink-strong">Day by day</p>
-          <InfoTip
-            text={
-              isTokens
-                ? "Tokens charged to you each day. Background work (memory, onboarding) is billed separately and not counted here."
-                : "Everything GAIA did for you each day: messages and tool calls."
-            }
-          />
+          <InfoTip text={USAGE_METRIC_NOTES[metric]} />
         </div>
         {/* The metric is what the card IS, so it sits with the title. The range
             drops to the reading line below — side by side the two groups
             collided and forced the heading to wrap. */}
         <Tabs
           selectedKey={metric}
-          onSelectionChange={(k) => setMetric(k as Metric)}
+          onSelectionChange={(k) => setMetric(k as UsageMetric)}
           className={shapeVariants({ shape: "pill", className: "shrink-0" })}
         >
           <Tabs.List aria-label="Metric" className={USAGE_TAB_CLASSES.list}>
@@ -352,7 +315,7 @@ export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
           </Tabs.List>
         </Tabs>
       </div>
-      <div className="mt-1.5 flex items-center justify-between gap-3">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <p className="min-w-0 truncate text-sm text-ink-faint">
           <span className="font-medium tabular-nums text-ink-body">
             {formatCompactNumber(total)}
@@ -361,11 +324,11 @@ export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
         </p>
         <Tabs
           selectedKey={range}
-          onSelectionChange={(k) => setRange(k as RangeKey)}
+          onSelectionChange={(k) => setRange(k as UsageRange)}
           className={shapeVariants({ shape: "pill", className: "shrink-0" })}
         >
           <Tabs.List aria-label="Range" className={USAGE_TAB_CLASSES.list}>
-            {RANGES.map((r) => (
+            {USAGE_RANGES.map((r) => (
               <Tabs.Tab
                 key={r.key}
                 id={r.key}
@@ -380,9 +343,11 @@ export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
       </div>
 
       {isEmpty ? (
-        <div className="flex h-28 w-full items-center justify-center text-sm text-ink-ghost">
-          Nothing in the last {rangeLabel}.
-        </div>
+        <EmptyState
+          size="line"
+          title={`Nothing in the last ${rangeLabel}`}
+          className="my-8"
+        />
       ) : (
         <DayChart rows={rows} metric={metric} range={range} />
       )}

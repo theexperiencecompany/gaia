@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.tools import BaseTool
 import pytest
 
 from app.agents.core.subagents.integration_activation import (
@@ -24,23 +25,17 @@ from app.models.subagent_models import Subagent
 from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.connectors.service import ConnectorNotFoundError
 from tests.connector_factories import make_connector_spec
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, named_tools
 
 _MOD = "app.agents.core.subagents.integration_activation"
 _WEATHER = ConnectorTarget(id="weather-abc", name="Weather", source="custom")
 
 
-def _tool(name: str) -> MagicMock:
-    mock = MagicMock()
-    mock.name = name
-    return mock
+def _tools(count: int) -> list[BaseTool]:
+    return named_tools(*(f"tool_{i}" for i in range(count)))
 
 
-def _tools(count: int) -> list[MagicMock]:
-    return [_tool(f"tool_{i}") for i in range(count)]
-
-
-def _client(tools: list[MagicMock]) -> MagicMock:
+def _client(tools: list[BaseTool]) -> MagicMock:
     client = MagicMock()
     client.ensure_connected = AsyncMock(return_value=tools)
     return client
@@ -51,7 +46,8 @@ def _client(tools: list[MagicMock]) -> MagicMock:
 class TestActivateMcpTools:
     async def test_connects_the_callers_client_and_renders_docs_for_this_server(self) -> None:
         target = CustomMcpSubagent(id="abc123", name="My MCP")
-        client = _client(_tools(2))
+        tools = _tools(2)
+        client = _client(tools)
         get_client = AsyncMock(return_value=client)
         render = AsyncMock(return_value="DOCS")
         with (
@@ -69,7 +65,7 @@ class TestActivateMcpTools:
             preload=["tool_0", "tool_1"],
             docs="DOCS",
             preload_capped=False,
-            tool_names=["tool_0", "tool_1"],
+            tools=tools,
         )
 
     async def test_a_server_with_no_tools_is_not_reported_as_capped(self) -> None:
@@ -181,7 +177,7 @@ class TestActivationHeader:
     def test_stamped_capped_mcp_server_points_at_retrieve_tools(self) -> None:
         activated = ActivatedTools(total=11, bind=[], preload=[], docs="", preload_capped=True)
 
-        header = _activation_header("posthog", activated, stamped=True)
+        header = _activation_header("posthog", activated, stamped=True, guided=False)
 
         assert header == (
             "Integration 'posthog' is now active with 11 tools. "
@@ -193,14 +189,16 @@ class TestActivationHeader:
     def test_remaining_tool_names_under_the_cap_have_no_overflow_suffix(self) -> None:
         header = _activation_header(
             "gmail",
-            ActivatedTools(5, [], [], "", tool_names=[f"TOOL_{i}" for i in range(5)]),
+            ActivatedTools(5, [], [], "", tools=named_tools("LIST", "STOP")),
             True,
+            guided=False,
         )
 
         assert header == (
             "Integration 'gmail' is now active with 5 tools. "
-            "Use retrieve_tools to bind the ones this task needs. "
-            "Other gmail tools by name: TOOL_0, TOOL_1, TOOL_2, TOOL_3, TOOL_4. "
+            "Other gmail tools, each with the data it takes (? = optional): LIST{x:int}, STOP{x:int}. "
+            "Run one of these with execute right away, without loading it first; only one shown "
+            "with no data at all is loaded by name before it runs. "
             "Anything you spawn inherits the bound tools.\n\n"
         )
 

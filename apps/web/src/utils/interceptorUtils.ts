@@ -20,6 +20,8 @@ import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
 interface ErrorHandlerDependencies {
   router: AppRouterInstance;
+  /** The account was deleted elsewhere: read the user again, which locks the app. */
+  onAccountLocked: () => void;
 }
 
 /**
@@ -28,7 +30,7 @@ interface ErrorHandlerDependencies {
  */
 export const processAxiosError = (
   error: AxiosError & { handled?: boolean },
-  { router }: ErrorHandlerDependencies,
+  { router, onAccountLocked }: ErrorHandlerDependencies,
 ): void => {
   if (error.code === "ERR_CONNECTION_REFUSED" || error.code === "ERR_NETWORK") {
     toast.error("Server unreachable. Try again later");
@@ -53,6 +55,12 @@ export const processAxiosError = (
 
   if (isMaintenanceResponse(status, toErrorEnvelope(data)?.code)) {
     useMaintenanceStore.getState().activate();
+    error.handled = true;
+    return;
+  }
+
+  if (toErrorEnvelope(data)?.code === API_ERROR_CODES.ACCOUNT_BEING_DELETED) {
+    onAccountLocked();
     error.handled = true;
     return;
   }

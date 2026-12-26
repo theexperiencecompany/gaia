@@ -6,16 +6,20 @@ and 34 s on the tests.
 
 pytest -p tests._harness.forks --forks 4. Workers take the next chunk of tests as they free
 up. Each gets what an xdist worker does: PYTEST_XDIST_WORKER, worker_id, a tmp_path of its
-own and session fixtures of its own. A worker that dies, or a test nobody reported, fails the run.
+own and session fixtures of its own. A worker that dies or hangs, or a test nobody reported, fails
+the run.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 import gc
+import math
 from multiprocessing.connection import Connection, Pipe, wait
 import os
+import signal
 import struct
 import sys
+import time
 import traceback
 from typing import TYPE_CHECKING, Any, NoReturn, cast
 import warnings
@@ -33,6 +37,9 @@ CHUNKS_PER_WORKER = 16
 #: Near the end a chunk is this share of what each worker has left, down to one test, so no
 #: worker holds a run of slow ones while the others sit idle.
 CHUNKS_PER_WORKER_LEFT = 4
+#: pytest-timeout stops a test once, so its teardown or its rerun can still hang for good. A worker
+#: silent for this many of the longest test's limits is hung.
+SILENT_LIMITS = 3
 #: A chunk as the shared pipe carries it: its first test's index and how many follow.
 CHUNK = struct.Struct("II")
 
@@ -69,6 +76,7 @@ class _Worker:
     pid: int
     running: str = "no test yet"
     finished: int = 0
+    heard_at: float = field(default_factory=time.monotonic)
     broke: list[str] = field(default_factory=list)
 
 
@@ -156,9 +164,12 @@ def _chunks(tests: int, workers: int) -> Iterator[tuple[int, int]]:
 def _collect_reports(session: pytest.Session, workers: dict[Connection, _Worker]) -> None:
     """Replay every worker's reports through this process's plugins until all workers end."""
     working = dict(workers)
+    limit = _longest_limit(session) * SILENT_LIMITS
     while working:
-        for ready in wait(list(working)):
+        _abort_silent(working.values(), limit)
+        for ready in wait(list(working), timeout=limit / 10 or None):
             connection = cast("Connection", ready)
+            workers[connection].heard_at = time.monotonic()
             try:
                 message = connection.recv()
             except EOFError:
@@ -173,6 +184,26 @@ def _collect_reports(session: pytest.Session, workers: dict[Connection, _Worker]
         _fail(session, "\n".join(lost))
     if session.shouldfail:
         raise session.Failed(session.shouldfail)
+
+
+def _longest_limit(session: pytest.Session) -> float:
+    """Return the most seconds pytest-timeout gives one test, 0 when it gives none a limit."""
+    limits = [float(session.config.getoption("--timeout", default=None) or 0)]
+    for item in session.items:
+        if (marker := item.get_closest_marker("timeout")) is not None:
+            limits.append(float(marker.args[0] if marker.args else marker.kwargs.get("timeout", 0)))
+    return max(limits)
+
+
+def _abort_silent(workers: Iterable[_Worker], limit: float) -> None:
+    """Abort each worker silent past limit: faulthandler prints where it hangs, _death names its test."""
+    for worker in workers:
+        if limit and time.monotonic() - worker.heard_at > limit:
+            worker.broke.append(
+                f"{worker.name} said nothing for {limit:.0f} s; its stacks are above"
+            )
+            os.kill(worker.pid, signal.SIGABRT)
+            worker.heard_at = math.inf
 
 
 def _replay(session: pytest.Session, worker: _Worker, message: Message) -> None:

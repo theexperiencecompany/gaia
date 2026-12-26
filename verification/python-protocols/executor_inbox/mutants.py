@@ -27,4 +27,10 @@ MUTANTS = (
         becomes='    elif inbox == "pending":\n        phase[who] = "done"',
         breaks="a_late_entry_is_never_left_behind",
     ),
+    Mutant(
+        change="a decision a live run holds up loses its tag, so the run reads it as the user speaking",
+        text="    read_as = work",
+        becomes='    read_as = "request" if work == "decision" else work',
+        breaks="delivered_work_is_read_as_what_it_is",
+    ),
 )

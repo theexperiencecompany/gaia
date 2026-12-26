@@ -2,6 +2,7 @@
 
 import { Kbd } from "@heroui/react";
 import { ConnectIcon, MessageFavourite02Icon } from "@icons";
+import { ALL_CATEGORIES, useIntegrationSearch } from "@shared/integrations";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
@@ -12,10 +13,8 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import { IntegrationsList } from "@/features/integrations/components/IntegrationsList";
 import { IntegrationsSearchInput } from "@/features/integrations/components/IntegrationsSearchInput";
-import { ALL_CATEGORIES } from "@/features/integrations/constants/categories";
 import { CONNECT_LINK_ERROR_MESSAGES } from "@/features/integrations/constants/connect";
 import { useIntegrationDeepLink } from "@/features/integrations/hooks/useIntegrationDeepLink";
-import { useIntegrationSearch } from "@/features/integrations/hooks/useIntegrationSearch";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { usePendingDeepLink } from "@/features/integrations/hooks/usePendingDeepLink";
 import ContactSupportModal from "@/features/support/components/ContactSupportModal";

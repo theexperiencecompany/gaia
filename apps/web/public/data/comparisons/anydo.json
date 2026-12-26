@@ -3,7 +3,7 @@
   "name": "Any.do",
   "domain": "any.do",
   "tagline": "Simple to-do list for you and your team",
-  "description": "Any.do is a polished task and list manager with calendar syncing, WhatsApp reminders, and a ChatGPT-powered assistant. GAIA goes far beyond list management to proactively orchestrate your entire digital workflow with a deeply contextual AI agent.",
+  "description": "Any.do is a polished task and list manager with calendar syncing, WhatsApp reminders, and a connector for AI agents. GAIA goes far beyond list management to proactively orchestrate your entire digital workflow with a deeply contextual AI agent.",
   "metaTitle": "Any.do Integrations: Gmail, Google Calendar and AI Agents",
   "metaDescription": "GAIA connects to Any.do through MCP, so you can keep your Any.do lists while AI creates tasks from email and schedules them. Compare AI features and pricing.",
   "keywords": [
@@ -14,7 +14,7 @@
     "AI workflow automation",
     "proactive AI assistant"
   ],
-  "intro": "Any.do has carved out a loyal following by delivering a clean, intuitive task management experience across mobile and desktop. Its calendar integration, WhatsApp reminders, and AI assistant make it one of the more capable personal to-do apps on the market. But even with ChatGPT powering its suggestions, Any.do remains fundamentally a list app — you still capture tasks manually, manage your inbox separately, and stitch together integrations yourself. GAIA takes a different path entirely. Instead of giving you a better list, it acts as a proactive AI agent that reads your emails and turns them into tasks, schedules work against your calendar, automates repetitive multi-step workflows, and retains deep contextual memory across every tool you use. Where Any.do helps you stay organised, GAIA helps you stay ahead.",
+  "intro": "Any.do has carved out a loyal following by delivering a clean, intuitive task management experience across mobile and desktop. Its calendar integration, WhatsApp reminders, and AI agent connector make it one of the more capable personal to-do apps on the market. But Any.do remains fundamentally a list app: you still decide what goes in, handle your inbox yourself, and bring your own AI agent for the bigger jobs. GAIA takes a different path entirely. Instead of giving you a better list, it acts as a proactive AI agent that reads your emails and turns them into tasks, schedules work against your calendar, automates repetitive multi-step workflows, and retains deep contextual memory across every tool you use. Where Any.do helps you stay organised, GAIA helps you stay ahead.",
   "rows": [
     {
       "feature": "Core approach",
@@ -29,36 +29,36 @@
     {
       "feature": "AI capabilities",
       "gaia": "LangGraph agent that triages email, drafts replies, creates tasks, runs automations, and learns your patterns over time",
-      "competitor": "ChatGPT integration for task suggestions and scheduling hints; no autonomous action or cross-tool execution"
+      "competitor": "AI features on Premium, plus an official MCP connector so ChatGPT, Claude or Codex can create and update tasks"
     },
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: triages inbox, drafts replies, and automatically creates tasks from incoming emails",
-      "competitor": "Gmail connection to create tasks from emails via add-on; no triage, auto-drafting, or autonomous email handling"
+      "competitor": "Gmail add-on and email-to-task turn emails into tasks; inbox triage and reply drafting are not listed"
     },
     {
       "feature": "Calendar sync",
       "gaia": "Native Google Calendar integration for scheduling, meeting prep briefings, and deadline-aware task planning",
-      "competitor": "Two-way sync with Google, Outlook, and Apple Calendar; combined task and event view within the app"
+      "competitor": "Works with Google Calendar, Outlook and Apple Calendar, with tasks and events in one view"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Natural language multi-step workflow builder with triggers, conditions, and cross-tool actions spanning your integrations",
-      "competitor": "Basic automation through Zapier or similar third-party connectors; no native multi-step workflow engine"
+      "competitor": "Built-in “when this happens, do that” rules on shared boards, plus Zapier and Make connectors"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Monitors email, calendar, and connected tools to surface insights and take action before you ask",
-      "competitor": "Reactive list manager; AI suggestions require manual prompting and tasks still need to be created by the user"
+      "competitor": "Reminders, daily planner and board rules; acting on your inbox on its own is not listed on its site"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations including Gmail, Google Calendar, Slack, Notion, GitHub, and more",
-      "competitor": "Integrates with Google Calendar, Outlook, Gmail add-on, Slack, WhatsApp, and Zapier for extended connectivity"
+      "competitor": "Google Calendar, Outlook, Gmail add-on, Slack, WhatsApp, Zapier, Make, and an official MCP connector"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable for complete data ownership and privacy",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source platform"
     },
     {
@@ -73,7 +73,7 @@
     "Multi-step workflow automation in natural language spanning the tools you already use",
     "Graph-based persistent memory that connects tasks, meetings, emails, and projects for lasting context",
     "Source-available and self-hostable for teams and individuals with data privacy requirements",
-    "Acts autonomously before you ask, rather than waiting for you to open the app and prompt it"
+    "Can start on new emails and events before you open an app, and checks with you before risky steps"
   ],
   "competitorAdvantages": [
     "Polished, beginner-friendly interface with a minimal learning curve",
@@ -89,7 +89,7 @@
     },
     {
       "question": "Does GAIA have AI features like Any.do's ChatGPT integration?",
-      "answer": "GAIA's AI goes significantly further. Any.do's ChatGPT integration offers suggestions and natural language task creation, but still requires user initiation. GAIA runs a LangGraph agent that autonomously monitors your email and calendar, decides what actions to take, executes multi-step workflows, and retains long-term memory of your preferences and project context — acting proactively rather than reactively."
+      "answer": "GAIA's AI goes further. Any.do has AI features on Premium and connects to ChatGPT, Claude and other agents, but you start the request. GAIA runs a LangGraph agent that monitors your email and calendar, decides what actions to take, executes multi-step workflows, and retains long-term memory of your preferences and project context, acting proactively rather than reactively."
     },
     {
       "question": "Is GAIA more expensive than Any.do?",

@@ -1,7 +1,7 @@
 import { ScrollShadow } from "@heroui/react";
 import { GridIcon } from "@icons";
 import { getToolDisplayName } from "@shared/icons";
-import { Press } from "@/components/card-kit/press";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 
 import { CategoryIntegrationStatus } from "./CategoryIntegrationStatus";
@@ -26,16 +26,17 @@ export function CategoryTabs({
     <ScrollShadow orientation="horizontal" className="overflow-x-auto">
       <div className="flex min-w-max gap-1 px-2 py-2">
         {categories.map((category) => (
-          <Press
+          <GaiaButton
             key={category}
-            onPress={(e) => {
-              e.stopPropagation();
-              onCategoryChange(category);
-            }}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${selectedCategory === category ? "bg-control text-ink-strong" : "text-ink-muted hover:bg-tint hover:text-ink-body"}`}
+            size="sm"
+            variant={selectedCategory === category ? "default-soft" : "ghost"}
+            tone={selectedCategory === category ? "strong" : "muted"}
+            aria-pressed={selectedCategory === category}
+            className="gap-1.5 font-medium"
+            onPress={() => onCategoryChange(category)}
           >
             {category === "all" ? (
-              <GridIcon size={16} strokeWidth={2} className="text-ink-muted" />
+              <GridIcon size={16} strokeWidth={2} />
             ) : (
               <IntegrationIcon
                 integrationId={category}
@@ -54,7 +55,7 @@ export function CategoryTabs({
               category={category}
               lockedCount={lockedCountByCategory[category] ?? 0}
             />
-          </Press>
+          </GaiaButton>
         ))}
       </div>
     </ScrollShadow>

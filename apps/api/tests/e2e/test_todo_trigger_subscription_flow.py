@@ -213,7 +213,7 @@ class TestSubscribeThroughTheGraph:
             messages = await self._run(script, thread_config, in_memory_store, memory_saver)
 
         refusal = _tool_message(messages, "call-bad")
-        assert "Could not subscribe" in refusal.content
+        assert "Error: could not subscribe" in refusal.content
         # The refusal has to carry the real fields, or the retry is another guess.
         assert "thread_id" in refusal.content
         assert "sender" in refusal.content

@@ -50,13 +50,17 @@ export interface BestHubConfig {
 export function generateBestHubMetadata(
   config: Pick<
     BestHubConfig,
-    "pageTitle" | "pageDescription" | "pagePath" | "keywords"
+    "pageTitle" | "pageDescription" | "pagePath" | "keywords" | "breadcrumbName"
   >,
 ) {
   return generatePageMetadata({
     title: fillCurrentYear(config.pageTitle),
     description: config.pageDescription,
     path: config.pagePath,
+    card: {
+      title: `The ${config.breadcrumbName.toLowerCase().replace("ai", "AI")}`,
+      pose: "laurel",
+    },
     markdown: true,
     keywords: config.keywords.map(fillCurrentYear),
   });

@@ -14,10 +14,11 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
 from pydantic import BaseModel
 import pytest
-from scripts.evals.core import judge as judge_mod
-from scripts.evals.core.dev_users import DEFAULT_NAME, dev_client
+from scripts.evals.core import dev_users, judge as judge_mod
+from scripts.evals.core.dev_users import DEFAULT_NAME, dev_client, provision
 from scripts.evals.core.judge import DEFAULT_MAX_ATTEMPTS, criteria_block, judge, simulate
 
 pytestmark = pytest.mark.unit
@@ -96,3 +97,39 @@ class TestDevClient:
     def test_default_display_name_is_a_single_shared_constant(self) -> None:
         """Four copies of _provision each spelled this literal themselves."""
         assert DEFAULT_NAME == "Alex"
+
+
+class TestProvision:
+    """The user and its Pro plan are both made by the API under test, never by a local script."""
+
+    @pytest.fixture
+    def api(self, monkeypatch: pytest.MonkeyPatch) -> dict[str, httpx.Response]:
+        self.sent: list[tuple[str, str]] = []
+        answers: dict[str, httpx.Response] = {}
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            self.sent.append((request.url.path, request.read().decode()))
+            return answers.get(request.url.path, httpx.Response(200, json={}))
+
+        real_client = httpx.AsyncClient
+        monkeypatch.setattr(
+            dev_users.httpx,
+            "AsyncClient",
+            lambda **_: real_client(transport=httpx.MockTransport(handle)),
+        )
+        return answers
+
+    async def test_mints_then_grants_pro_on_the_target_api(
+        self, api: dict[str, httpx.Response]
+    ) -> None:
+        await provision("http://target", "a@b.dev")
+        assert [path for path, _ in self.sent] == ["/api/v1/dev/users", "/api/v1/dev/seed"]
+        assert '"pro":true' in self.sent[1][1].replace(" ", "")
+
+    @pytest.mark.parametrize("refused", ["/api/v1/dev/users", "/api/v1/dev/seed"])
+    async def test_a_refusal_names_its_status_and_body(
+        self, api: dict[str, httpx.Response], refused: str
+    ) -> None:
+        api[refused] = httpx.Response(404, text="no such dev user")
+        with pytest.raises(RuntimeError, match="HTTP 404: no such dev user"):
+            await provision("http://target", "a@b.dev")

@@ -55,6 +55,8 @@ class TaskOutcome(str, Enum):
     EXECUTED = "executed"
     FAILED = "failed"
     ENTITLEMENT_BLOCKED = "entitlement_blocked"
+    #: The owner's account is being deleted: the occurrence is missed, the series carries on.
+    OWNER_LEAVING = "owner_leaving"
 
 
 class EnqueueOutcome(str, Enum):

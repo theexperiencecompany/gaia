@@ -336,6 +336,11 @@ export function convertToSlackMrkdwn(text: string): string {
   return slackifyMarkdown(text).trimEnd();
 }
 
+/** How Slack mrkdwn names a user at the start of a message, which notifies them. */
+export function slackMention(userId: string): string {
+  return `<@${userId}> `;
+}
+
 /**
  * Converts standard CommonMark Markdown to WhatsApp-compatible formatting.
  *

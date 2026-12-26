@@ -1,7 +1,8 @@
 """Where the page takes typing, for a phone: its keyboard opens only on a tap it already knows is on a field.
 
 Only each field's place and kind are read, never what it holds. A field inside a
-cross-origin frame is not seen; the viewer's Keyboard button covers it.
+cross-origin frame is not seen; the viewer's Keyboard button covers it. A date or time
+field is not here: the phone opens its own picker on it (native_controls.py).
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from app.browser_host.cdp_shapes import Evaluation
 
 _TYPING_FIELDS_SCRIPT = """(() => {
   const untyped = new Set(['hidden', 'button', 'submit', 'reset', 'image', 'checkbox', 'radio',
-    'file', 'range', 'color']);
+    'file', 'range', 'color', 'date', 'time', 'month', 'week', 'datetime-local']);
   const found = [];
   const walk = (root, dx, dy) => {
     for (const e of root.querySelectorAll('*')) {

@@ -40,6 +40,7 @@ from app.constants.log_tags import LogTag
 from app.db.redis import PubSubMessage, redis_cache
 from app.decorators.entitlements import is_paid
 from app.schemas.device.responses import DeviceTokenClaims
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.device.bridge import (
     BridgeFrame,
     down_channel,
@@ -90,6 +91,16 @@ def _rejected(reason: str) -> WebSocketException:
     return WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason=reason)
 
 
+async def _require_open_paid_account(user_id: str) -> None:
+    """Reject the dial of an account being deleted, or not on a paid plan."""
+    if await is_being_deleted(user_id):
+        log.set(disconnect_reason="account_being_deleted")
+        raise _rejected("account is being deleted")
+    if not await is_paid(user_id):
+        log.set(disconnect_reason="subscription_required")
+        raise _rejected("subscription required")
+
+
 @router.websocket("/device")
 async def device_ws(websocket: WebSocket) -> None:
     """Device tunnel socket: authenticate the daemon, then relay MCP frames both ways.
@@ -113,12 +124,9 @@ async def device_ws(websocket: WebSocket) -> None:
         log.set(disconnect_reason="device_revoked")
         raise _rejected("device revoked")
 
-    # Paid-only gate: the HTTP paywall middleware never sees this socket, and
-    # the device JWT outlives a subscription, so a lapsed daemon would tunnel
-    # MCP traffic indefinitely otherwise. Checked at connect, like revocation.
-    if not await is_paid(user_id):
-        log.set(disconnect_reason="subscription_required")
-        raise _rejected("subscription required")
+    # The HTTP middlewares never see this socket, and the device JWT outlives a subscription
+    # or a deletion request, so both are checked at connect, like revocation.
+    await _require_open_paid_account(user_id)
 
     uses_subprotocol = websocket.headers.get("sec-websocket-protocol", "").startswith("Bearer, ")
     await websocket.accept(subprotocol="Bearer" if uses_subprotocol else None)

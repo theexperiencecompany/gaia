@@ -3,15 +3,15 @@
   "name": "Airtable",
   "domain": "airtable.com",
   "tagline": "Flexible spreadsheet-database hybrid for building custom workflows",
-  "description": "Airtable combines the flexibility of a spreadsheet with the power of a relational database, letting teams build custom project trackers, content calendars, and CRMs without code. GAIA adds proactive AI that autonomously manages the email, tasks, and workflows that feed those databases — eliminating the manual data entry Airtable requires.",
+  "description": "Airtable combines the flexibility of a spreadsheet with the power of a relational database, letting teams build custom project trackers, content calendars, and CRMs without code. GAIA adds proactive AI that autonomously manages the email, tasks, and workflows that feed those databases — cutting the manual data entry those databases often need.",
   "metaTitle": "Airtable vs GAIA: Database or AI Assistant, or Both",
-  "metaDescription": "Airtable stores structured records you update by hand. GAIA handles the email, tasks, and handoffs around them. See when to use each and how they work together.",
+  "metaDescription": "Airtable is a database you set up base by base. GAIA handles the email, tasks, and handoffs around them. See when to use each and how they work together.",
   "keywords": [
     "GAIA vs Airtable",
     "Airtable vs GAIA",
     "AI workflow management tool"
   ],
-  "intro": "Airtable became a breakout success by giving non-technical teams the power to build custom databases without writing a line of code. Marketing teams use it for content calendars, product teams for feature roadmaps, operations teams for vendor management, and recruiting teams for candidate pipelines. Its combination of spreadsheet familiarity with relational database power — linked records, multiple views, formulas, and a developer API — made it the go-to tool for anyone who had outgrown Google Sheets but found Salesforce too rigid and traditional databases too technical.\n\nThe challenge Airtable users consistently encounter is that the database is only as current as the last person who updated it. Airtable is excellent at storing and displaying structured data, but it does not read your email to add new records, monitor Slack for project updates that should flow into your bases, automatically create tasks from incoming client requests, or orchestrate workflows that move data between your tools without a human initiating each step. Automations help with rule-based updates within Airtable, but the intelligence required to interpret unstructured communication — an email, a Slack thread, a meeting note — and decide what record to create or update is simply not there. The result is that teams spend significant time manually transcribing information from communication channels into Airtable bases, defeating some of the productivity benefit.\n\nGAIA operates at that intelligence layer. It connects to Gmail, Slack, Google Calendar, GitHub, Notion, Linear, and more, then actively manages the flow of information and tasks through all of them. It reads your email and creates prioritised tasks automatically, monitors tool activity and surfaces what needs attention, prepares briefings before meetings without being asked, and runs multi-step automations that keep your work organised without manual data entry. For teams that use Airtable as their operational database, GAIA serves as the AI intake layer that populates and updates records from the unstructured communication happening around them.\n\nGAIA is source-available (PolyForm Noncommercial) and self-hostable, which means your data stays in your own infrastructure if you choose to self-host. The hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person. Airtable's free plan is limited, and the Pro plan that unlocks meaningful automation is a paid per-seat plan billed annually. GAIA delivers proactive AI workflow management at a fraction of that cost, and self-hosting is free for non-commercial use (plus your own model API costs).",
+  "intro": "Airtable became a breakout success by giving non-technical teams the power to build custom databases without writing a line of code. Marketing teams use it for content calendars, product teams for feature roadmaps, operations teams for vendor management, and recruiting teams for candidate pipelines. Its combination of spreadsheet familiarity with relational database power, linked records, multiple views, formulas, and a developer API, made it the go-to tool for anyone who had outgrown Google Sheets but found Salesforce too rigid and traditional databases too technical.\n\nThe challenge Airtable users consistently encounter is that the database is only as current as the last person who updated it. Airtable now has AI agents (Omni and Field Agents) and automations that react to email and calendar events, but they are set up base by base, around the records inside Airtable. Deciding what in a personal inbox, a Slack thread or a meeting note deserves a record is often still left to people, who copy it into their bases by hand.\n\nGAIA operates at that intelligence layer. It connects to Gmail, Slack, Google Calendar, GitHub, Notion, Linear, and more, then actively manages the flow of information and tasks through all of them. It reads your email and creates prioritised tasks automatically, monitors tool activity and surfaces what needs attention, prepares briefings before meetings without being asked, and runs multi-step automations that keep your work organised without manual data entry. For teams that use Airtable as their operational database, GAIA serves as the AI intake layer that populates and updates records from the unstructured communication happening around them.\n\nGAIA is source-available (PolyForm Noncommercial) and self-hostable, so you can run it on your own server, with the AI model you choose. The hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person. Airtable's Free plan is limited to 1,000 records per base and 100 automation runs a month, and its Team and Business plans are paid per seat. Self-hosting GAIA is free for non-commercial use (plus your own model API costs).",
   "rows": [
     {
       "feature": "Core approach",
@@ -21,32 +21,32 @@
     {
       "feature": "Data and task creation",
       "gaia": "AI auto-creates tasks and routes information from emails, Slack messages, and meeting notes to the right tools without manual entry",
-      "competitor": "Manual record creation within Airtable tables; bulk import via CSV; automations can create records from form submissions or integrations"
+      "competitor": "Records entered by hand or CSV import, or created by forms, automations, AI agents and AI tools connected over MCP"
     },
     {
       "feature": "Email management",
       "gaia": "Reads inbox proactively, creates tasks and records from email content, drafts replies, and triages by priority automatically",
-      "competitor": "Email parsing available via integrations and automations; no inbox reading, triage, or proactive email management"
+      "competitor": "Outlook inbox triggers and Gmail send actions in automations; Business plans can also run automations from emails sent to them"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Ambient AI agent that monitors email, calendar, and tools to surface action items and take autonomous action before you ask",
-      "competitor": "Airtable AI for generating text in records, summarising content, and filling fields based on prompts within the Airtable interface"
+      "competitor": "Omni builds apps, analyzes data and researches the web; Field Agents run AI tasks on your records, such as document analysis"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Natural language multi-step workflows across your tools triggered by any event, message, or condition in plain English",
-      "competitor": "Rule-based automations for record updates, notifications, and external triggers; integrations with Zapier and Make for advanced cross-tool automation"
+      "competitor": "Automations with Google and Outlook triggers and actions; Omni can build them from plain text, and Field Agents add AI steps"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Full Google Calendar integration: reads, creates, and updates events; prepares proactive meeting briefings before calls",
-      "competitor": "Calendar view of date fields within Airtable; no external calendar management or meeting preparation"
+      "competitor": "Calendar views, plus Google Calendar triggers and event actions in automations; meeting briefings not listed on its site"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors email, calendar, and connected tools to surface insights and take action before you ask",
-      "competitor": "Automated record updates and notifications triggered by conditions within Airtable; no autonomous monitoring of external context"
+      "competitor": "Automations and Field Agents run on their own when records, emails or events change, once you have set them up"
     },
     {
       "feature": "Memory and context",
@@ -56,29 +56,29 @@
     {
       "feature": "Integrations",
       "gaia": "Deep integrations including Gmail, Slack, GitHub, Notion, Linear, Jira, Todoist, and more via MCP",
-      "competitor": "100+ native integrations plus the Airtable API for custom connectors; App marketplace with pre-built extensions"
+      "competitor": "Slack, Google Drive, Salesforce, Jira and more, an API, and an MCP server for Claude, ChatGPT and other AI tools"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: your data stays in your own infrastructure",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option"
     },
     {
       "feature": "Platform availability",
-      "gaia": "Web app, Electron desktop app, CLI, and chat bots: available everywhere you work",
-      "competitor": "Web application with iOS and Android mobile apps"
+      "gaia": "Web app, desktop apps for macOS, Windows and Linux, and chat apps like WhatsApp, Telegram and Slack",
+      "competitor": "Web, desktop apps for macOS and Windows, and mobile apps for iOS and Android"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Airtable has a Free plan; paid plans available; per-seat pricing; enterprise tiers available."
     }
   ],
   "gaiaAdvantages": [
     "Proactively creates records and tasks from client emails and Slack messages without requiring manual data entry into a database",
-    "Manages the unstructured communication layer: email, Slack, meeting notes: that feeds Airtable databases and currently requires human transcription",
-    "AI-driven cross-tool orchestration goes far beyond Airtable's rule-based automation engine",
-    "Source-available and self-hostable for full data ownership and no vendor lock-in",
+    "Manages the unstructured communication layer of email, Slack and meeting notes that feeds Airtable databases",
+    "AI-driven orchestration across your tools, not tied to one database",
+    "Source-available and self-hostable on your own server, with the AI model you choose",
     "GAIA Pro at ${{PRO_MONTHLY_PRICE}}/month per person includes proactive AI across email, calendar, and tasks",
     "Graph-based memory builds contextual understanding across tools rather than requiring manual relationship configuration"
   ],
@@ -95,11 +95,11 @@
     },
     {
       "question": "Does GAIA integrate with Airtable?",
-      "answer": "GAIA integrates with tools that feed Airtable's data model — Gmail for email-based requests, Slack for team communication, Google Calendar for scheduling context, and GitHub or Notion for project information. GAIA's automation capabilities can also route action items and records to systems that sync with Airtable, creating an automated intake pipeline for your bases."
+      "answer": "Yes. GAIA has a built-in Airtable connection, so it can read and update your bases. It also connects to tools that feed them, such as Gmail, Slack, Google Calendar, GitHub and Notion, so requests from those can become records."
     },
     {
       "question": "Is GAIA cheaper than Airtable?",
-      "answer": "Airtable's free plan is limited to 1,000 records and 5 editors, and the Pro plan that unlocks meaningful automation is a paid per-seat plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, and self-hosting is free for non-commercial use (plus your own model API costs)."
+      "answer": "Airtable's Free plan is limited to 1,000 records per base and 5 editors, and its Team and Business plans are paid per seat. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month per person, and self-hosting is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "Is GAIA source-available unlike Airtable?",
@@ -111,27 +111,27 @@
     },
     {
       "question": "How does GAIA's pricing compare to Airtable's free plan?",
-      "answer": "Airtable has a free plan; GAIA does not. Airtable's free plan is limited to 1,000 records per base and 5 editors, which becomes restrictive quickly for real projects. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, while Airtable's Pro plan is a paid per-seat plan. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Airtable has a free plan; GAIA does not. Airtable's free plan is limited to 1,000 records per base and 5 editors, which becomes restrictive quickly for real projects. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, while Airtable's Team plan is a paid per-seat plan. Self-hosting GAIA is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "Can GAIA automate Airtable records from email?",
-      "answer": "GAIA reads your Gmail inbox and can identify records that should be created or updated based on email content — client requests, project updates, or new information that maps to your data model. While a direct Airtable connector is not yet in GAIA's default integration catalogue, GAIA's automation capabilities can route action items and structured data to tools that sync with Airtable, creating an automated intake pipeline for your bases without manual transcription."
+      "answer": "Yes. GAIA reads your Gmail inbox, spots client requests and project updates, and can create or update records through its built-in Airtable connection. It checks with you before changes you did not clearly ask for that others will see."
     },
     {
       "question": "Can GAIA turn Slack messages into Airtable records?",
-      "answer": "GAIA monitors Slack alongside email and can turn a team message into a task or a structured record without manual transcription. A direct Airtable connector is not yet in GAIA's default integration catalogue, so data reaches Airtable through tools that sync with it or through GAIA's automations. What GAIA handles fully is the intake: reading the message, extracting what matters, and preparing the record."
+      "answer": "Yes. GAIA can run a workflow when a Slack message arrives, pull out what matters, and create a task or an Airtable record through its built-in Airtable connection, without manual transcription."
     },
     {
       "question": "How does GAIA's AI compare to Airtable AI?",
-      "answer": "Airtable AI is an in-database assistant that helps generate text for record fields, summarise content, and extract structured information within the Airtable interface on demand. GAIA is a proactive agent that operates across your entire digital environment — reading your email, managing your calendar, and orchestrating workflows across your tools without being prompted. Airtable AI enhances what you do inside Airtable; GAIA automates what happens across everything that feeds Airtable."
+      "answer": "Airtable's AI includes Omni, which builds apps, analyzes data and researches the web, and Field Agents, which run AI tasks on records inside your bases. GAIA works as a personal assistant across your inbox, calendar and tools. Airtable's AI is strongest on the data in Airtable; GAIA covers the everyday work around it."
     },
     {
       "question": "What is the best source-available alternative to Airtable?",
-      "answer": "For a database-focused Airtable replacement, tools like NocoDB and Baserow offer source-available alternatives to the relational database model. For teams who want an AI assistant that reduces the manual overhead of keeping databases current — reading email, creating records, and automating workflows — GAIA is the leading source-available option. The two categories solve different problems and can complement each other: a source-available database for structured records, GAIA for the AI layer that populates them."
+      "answer": "For a database-focused Airtable replacement, tools like NocoDB and Baserow offer source-available alternatives to the relational database model. For teams who want an AI assistant that reduces the manual overhead of keeping databases current, reading email, creating records, and automating workflows, GAIA is a source-available option. The two categories solve different problems and can complement each other: a source-available database for structured records, GAIA for the AI layer that populates them."
     },
     {
       "question": "What platforms does GAIA support compared to Airtable?",
-      "answer": "GAIA is available as a web application and a native Electron desktop app for macOS, Windows, and Linux. Airtable is available on web, iOS, and Android. GAIA's Electron desktop app provides a dedicated AI productivity workspace that many power users prefer for a tool they interact with throughout the day, versus Airtable's web-first database interface."
+      "answer": "GAIA is available as a web app, in chat apps, and as a desktop app for macOS, Windows and Linux. Airtable is available on the web, as desktop apps for macOS and Windows, and as mobile apps for iOS and Android. GAIA has no phone app yet, but works in a phone's browser."
     },
     {
       "question": "How does GAIA complement Airtable for marketing teams?",
@@ -139,15 +139,15 @@
     },
     {
       "question": "Is GAIA source-available and self-hostable unlike Airtable?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure via Docker, free for non-commercial use (plus your own model API costs). Airtable is proprietary with no self-hosting option. For teams that handle sensitive customer data, operate in regulated industries, or want full control over the tools and data their workflows depend on, self-hosting GAIA is a meaningful advantage: for-profit organizations do so under an enterprise license (contact the GAIA team)."
+      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure via Docker, free for non-commercial use (plus your own model API costs). Airtable is proprietary with no self-hosting option. For teams that want to run the server themselves and choose the AI model it uses, self-hosting GAIA is a meaningful advantage: for-profit organizations do so under an enterprise license (contact the GAIA team)."
     },
     {
       "question": "How does GAIA's workflow automation differ from Airtable's automations?",
-      "answer": "Airtable's automations are rule-based and operate on data within Airtable — they can trigger notifications, create records, and call external APIs when conditions in an Airtable base change. GAIA's workflow automation spans your entire tool stack using natural language: describe what you want to happen across Gmail, Slack, Notion, GitHub, and Airtable, and GAIA orchestrates it. GAIA's automations are also event-driven across external tools — an email arriving, a Slack message, a calendar event — not just changes within a single database."
+      "answer": "Airtable's automations are built base by base, with triggers for records, forms, email and calendar events, and actions in tools like Gmail, Google Calendar and Slack. GAIA's workflows are described in plain language and are not tied to one database: an event in Gmail, Slack or Notion can start one that also updates Airtable."
     },
     {
-      "question": "Does GAIA work on mobile alongside Airtable's mobile app?",
-      "answer": "Yes. GAIA works on your phone through the web app and chat bots, with inbox triage, calendar management, and workflow automations from your phone. Airtable's mobile app is a capable interface for viewing and editing records on the go. The two mobile experiences serve different purposes: Airtable mobile for structured database management, GAIA mobile for proactive AI workflow management throughout your day."
+      "question": "Does GAIA work on a phone alongside Airtable's mobile app?",
+      "answer": "Yes. GAIA works on your phone through the phone browser and chat apps, with inbox triage, calendar management, and workflow automations from your phone. Airtable's mobile app is a capable interface for viewing and editing records on the go. The two phone experiences serve different purposes: Airtable mobile for structured database management, GAIA for proactive AI workflow management throughout your day."
     }
   ],
   "relatedPersonas": [

@@ -51,6 +51,16 @@ class SupportRequestsRepository(PostgresRepository[SupportRequestDocument, Suppo
         """Count a user's requests, optionally in one status."""
         return await self._count(*_user_filter(user_id, status))
 
+    async def attachment_urls_for_user(self, user_id: str) -> list[str]:
+        """Return where every file the user attached to a request is stored."""
+        requests = await self._find(SupportRequestRow.user_id == user_id)
+        return [
+            attachment.file_url
+            for request in requests
+            for attachment in request.attachments
+            if attachment.file_url
+        ]
+
     async def delete_for_requester(self, *, user_id: str, email: str) -> int:
         """Delete every request one person filed, signed in or as a visitor by email (account erasure)."""
         return await self._delete_where(

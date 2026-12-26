@@ -5,7 +5,7 @@
   "tagline": "Scheduling software with recipient calendar overlay",
   "description": "SavvyCal lets people book time with you through shareable scheduling links, with a unique twist: recipients can overlay their own calendar on yours to find a mutual free slot. GAIA manages your calendar from the inside — scheduling meetings, finding free slots, preparing briefings, and automating follow-ups — without requiring a public booking page.",
   "metaTitle": "SavvyCal vs GAIA: AI That Runs Your Calendar",
-  "metaDescription": "SavvyCal vs GAIA: SavvyCal shows your schedule but cannot act on it; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "SavvyCal vs GAIA: SavvyCal handles booking links, meeting polls and team scheduling. GAIA works across email, calendar, tasks and workflows.",
   "keywords": [
     "GAIA vs SavvyCal",
     "SavvyCal alternative",
@@ -16,7 +16,7 @@
     "source-available SavvyCal alternative",
     "proactive AI assistant"
   ],
-  "intro": "SavvyCal is a thoughtfully designed scheduling tool that improves on the standard booking-link formula in a meaningful way: when someone visits your scheduling page, they can connect their own calendar and see their availability overlaid directly on yours. This removes the need to switch between tabs when picking a time, and ranked availability lets you signal when you prefer to meet versus when you are merely free. These are genuine improvements over Calendly for individual and team scheduling. But SavvyCal, like all booking-link tools, works entirely from the outside in — it only knows what you expose through a public page. It cannot read your inbox, prepare you for the meetings it books, create follow-up tasks, or manage anything beyond the booking event itself. GAIA approaches scheduling from the opposite direction. It lives inside your connected accounts — reading your calendar, finding free slots, preparing meeting briefings, managing invites, and triggering follow-up workflows automatically. If you want a polished way to let external guests self-schedule, SavvyCal is excellent at that job. If you want an AI that handles your entire scheduling life as part of a broader productivity system, GAIA covers the ground SavvyCal never touches.",
+  "intro": "SavvyCal is a thoughtfully designed scheduling tool that improves on the standard booking-link formula in a meaningful way: when someone visits your scheduling page, they can connect their own calendar and see their availability overlaid directly on yours. This removes the need to switch between tabs when picking a time, and ranked availability lets you signal when you prefer to meet versus when you are merely free. These are genuine improvements over Calendly for individual and team scheduling. But SavvyCal is built around booking. You can connect Claude or ChatGPT to it to block time or book and cancel meetings, yet it lists no inbox access, meeting briefings or task list. GAIA approaches scheduling from the opposite direction. It lives inside your connected accounts, reading your calendar, finding free slots, preparing meeting briefings, managing invites, and triggering follow-up workflows automatically. If you want a polished way to let external guests self-schedule, SavvyCal is excellent at that job. If you want an AI that handles your entire scheduling life as part of a broader productivity system, GAIA covers that wider ground.",
   "rows": [
     {
       "feature": "Core approach",
@@ -31,17 +31,17 @@
     {
       "feature": "Internal scheduling",
       "gaia": "Finds free slots across participants, creates and edits Google Calendar events, adds Google Meet links, manages attendees, and handles invites: all driven by natural language or automatic triggers",
-      "competitor": "Meeting polls let you propose a set of times for recipients to vote on; otherwise scheduling is inbound-only via booking pages"
+      "competitor": "Meeting polls, team links, and an MCP connection so Claude or ChatGPT can block time, book or cancel meetings"
     },
     {
       "feature": "Email management",
       "gaia": "Full Gmail automation: triages inbox by urgency, drafts context-aware replies, auto-labels threads, and converts emails into tasks",
-      "competitor": "Sends automated confirmation, reminder, and follow-up emails tied to booked events; cannot read or triage your inbox"
+      "competitor": "Sends confirmation, reminder and follow-up emails tied to booked events; no inbox access listed"
     },
     {
       "feature": "Meeting briefings",
       "gaia": "Auto-generates meeting briefing documents before each event: summarizing attendees, related emails, open tasks, and past context from memory",
-      "competitor": "No meeting briefing capability; shows event details and any intake questions answered by the booker, but does not synthesize context from your other tools"
+      "competitor": "No meeting briefing feature listed; shows event details and the booker's answers to intake questions"
     },
     {
       "feature": "Task management",
@@ -50,37 +50,37 @@
     },
     {
       "feature": "Workflow automation",
-      "gaia": "Multi-step automations described in natural language: including meeting follow-up workflows that send recaps, create tasks, and update connected tools automatically",
-      "competitor": "Event-triggered automations for reminders, follow-up emails, and webhook notifications; no natural-language automation builder"
+      "gaia": "Multi-step automations described in natural language, such as follow-ups that draft recaps, create tasks and update connected tools",
+      "competitor": "Workflows for reminders and follow-ups, plus Zapier and webhooks; no natural-language builder listed"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: own your data entirely and deploy on your own infrastructure",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS; no self-hosting option"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; single tier with all features."
+      "competitor": "Free to set up links and use polls; letting people book needs a paid Basic or Premium plan per user"
     }
   ],
   "gaiaAdvantages": [
     "Manages your full calendar from the inside: scheduling, editing, briefing, and following up: not just accepting inbound bookings",
     "Full Gmail automation: triages your inbox, drafts replies, and converts emails into tasks without any manual input",
-    "Natural-language meeting follow-up workflows that automatically send recaps, assign tasks, and update connected tools after every meeting",
+    "Natural-language meeting follow-up workflows that draft recaps, assign tasks, and update connected tools after every meeting",
     "Graph-based persistent memory links meetings to attendees, emails, tasks, and past context: so every briefing is informed by your entire work history",
-    "Source-available and self-hostable: full data ownership with no per-user pricing when deployed on your own infrastructure"
+    "Source-available and self-hostable: runs on your own server with the AI model you choose, with no per-user pricing for personal, noncommercial use"
   ],
   "competitorAdvantages": [
     "Recipient calendar overlay is a genuine UX improvement over standard booking links: guests see mutual availability without switching tabs",
     "Ranked availability lets you signal preferred meeting times versus merely available slots, giving bookers useful signal without extra back-and-forth",
     "Frequency controls cap how many meetings can be booked per day, week, or month: helping protect deep-work time without manual calendar blocking"
   ],
-  "verdict": "SavvyCal and GAIA address different problems. SavvyCal's recipient calendar overlay and ranked availability make it one of the most thoughtful external scheduling tools available — if eliminating back-and-forth for inbound bookings is your priority, it competes strongly with Calendly and is arguably friendlier to use. GAIA is the right choice if you want an AI that manages your calendar from the inside: finding free slots, preparing briefings before meetings, handling invites, automating follow-up workflows, and integrating calendar management with your email, tasks, and other tools. At similar price points on their paid tiers, the deciding factor is direction of need — inbound booking pages versus proactive internal calendar management. For users who need both, the tools are complementary rather than competing.",
+  "verdict": "SavvyCal and GAIA address different problems. SavvyCal's recipient calendar overlay and ranked availability make it one of the most thoughtful external scheduling tools available, if eliminating back-and-forth for inbound bookings is your priority, it competes strongly with Calendly and is arguably friendlier to use. GAIA is the right choice if you want an AI that manages your calendar from the inside: finding free slots, preparing briefings before meetings, handling invites, automating follow-up workflows, and integrating calendar management with your email, tasks, and other tools. Both charge for their paid tiers, so the deciding factor is direction of need, inbound booking pages versus proactive internal calendar management. For users who need both, the tools are complementary rather than competing.",
   "faqs": [
     {
       "question": "Does GAIA replace SavvyCal for letting clients book meetings?",
-      "answer": "No. GAIA does not generate public booking pages that external people can use to self-schedule. SavvyCal is the right tool for that use case, especially with its recipient calendar overlay that makes it easy for guests to find a mutual free slot. GAIA manages your calendar from the inside — scheduling meetings you initiate, finding free slots, preparing briefings, and automating follow-ups. Many users run both tools alongside each other."
+      "answer": "No. GAIA does not generate public booking pages that external people can use to self-schedule. SavvyCal is the right tool for that use case, especially with its recipient calendar overlay that makes it easy for guests to find a mutual free slot. GAIA manages your calendar from the inside, scheduling meetings you initiate, finding free slots, preparing briefings, and automating follow-ups. You can run both tools alongside each other."
     },
     {
       "question": "Can GAIA find a free meeting slot and schedule a meeting automatically?",
@@ -88,7 +88,7 @@
     },
     {
       "question": "How does GAIA handle meeting follow-ups compared to SavvyCal?",
-      "answer": "SavvyCal can send automated follow-up emails after a booked event and trigger webhooks or Zapier automations to create tasks in external tools. GAIA goes further natively: it can automatically send a meeting recap, create follow-up tasks for each action item, update project tools like Linear or Asana, and log notes to Notion — all as part of a natural-language workflow you define once. Because GAIA has access to your inbox, calendar, and task manager simultaneously, its follow-up automation spans your entire tool stack rather than just the booking event."
+      "answer": "SavvyCal can send automated follow-up emails after a booked event and trigger webhooks or Zapier automations to create tasks in external tools. GAIA goes further natively: it can draft a meeting recap for your approval, create follow-up tasks for each action item, update project tools like Linear or Asana, and log notes to Notion, all as part of a natural-language workflow you define once. Because GAIA has access to your inbox, calendar, and task manager simultaneously, its follow-up automation spans your entire tool stack rather than just the booking event."
     }
   ],
   "relatedPersonas": [

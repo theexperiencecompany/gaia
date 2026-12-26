@@ -3,9 +3,9 @@
   "name": "SaneBox",
   "domain": "sanebox.com",
   "tagline": "Email management for any inbox",
-  "description": "SaneBox is an email filtering service that moves non-urgent messages out of your inbox into smart folders so you focus on what matters. GAIA goes further by reading, triaging, drafting replies, creating tasks, and automating cross-tool workflows — replacing a passive filter with an active AI assistant.",
+  "description": "SaneBox is an email filtering service that moves non-urgent messages out of your inbox into smart folders so you focus on what matters. GAIA goes further by reading, triaging, drafting replies, creating tasks, and automating cross-tool workflows, an AI assistant for the whole day, not only the inbox.",
   "metaTitle": "SaneBox vs GAIA: Filter, Draft, and Act",
-  "metaDescription": "SaneBox vs GAIA: SaneBox still needs you to triage every message by hand; GAIA manages email, calendar, and tasks for you. Source-available and self-hostable.",
+  "metaDescription": "SaneBox vs GAIA: SaneBox sorts mail and can draft replies; GAIA also handles calendar, tasks and your other tools. Source-available and self-hostable.",
   "keywords": [
     "GAIA vs SaneBox",
     "AI email management",
@@ -14,12 +14,12 @@
     "SaneBox vs AI productivity",
     "SaneBox vs GAIA"
   ],
-  "intro": "SaneBox has helped people reclaim their inboxes for over a decade by automatically sorting low-priority email into smart folders like SaneLater and SaneNews. It works with any email client, requires no plugins, and stays quietly in the background. But filtering is all it does — it never reads your email to understand context, never drafts a reply, never creates a task, and never touches anything outside your inbox. GAIA approaches email as one node in a connected productivity graph. It triages messages by urgency, drafts context-aware replies, auto-labels threads, creates tasks and calendar events from email content, and chains those actions into cross-tool workflows spanning Slack, Notion, GitHub, and other integrations. Where SaneBox is a smart filter, GAIA is a proactive assistant.",
+  "intro": "SaneBox has helped people reclaim their inboxes for over a decade by automatically sorting low-priority email into smart folders like SaneLater and SaneNews. It works with any email client, requires no plugins, and stays quietly in the background. Its filtering reads headers only, and an optional AI Bundle drafts replies and summarizes folders. It stays focused on email: no calendar or cross-app automations are listed. GAIA approaches email as one node in a connected productivity graph. It triages messages by urgency, drafts context-aware replies, auto-labels threads, creates tasks and calendar events from email content, and chains those actions into cross-tool workflows spanning Slack, Notion, GitHub, and other integrations. Where SaneBox is a smart filter, GAIA is a proactive assistant.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI assistant that monitors your inbox, understands content, and executes actions across email, tasks, calendar, and your other connected tools automatically",
-      "competitor": "Passive email filtering service: moves non-urgent messages into smart folders using machine-learning classification; never reads email body content"
+      "competitor": "Email filtering service that moves non-urgent mail into smart folders using header data; an optional AI Bundle adds drafts and summaries"
     },
     {
       "feature": "Email filtering",
@@ -29,27 +29,27 @@
     {
       "feature": "Email drafting",
       "gaia": "Generates context-aware reply drafts informed by prior conversation history, your calendar availability, linked tasks, and memory of the sender relationship",
-      "competitor": "No email drafting capability: SaneBox is a routing and filtering layer only; composing replies is left entirely to the user or their email client"
+      "competitor": "SaneDrafts, part of the optional AI Bundle, writes replies in your voice for you to review and send; included in the Dinner plan"
     },
     {
       "feature": "Task creation from email",
       "gaia": "Automatically extracts action items from email bodies, creates structured tasks with priorities, deadlines, and project links, and syncs them to your task list without manual input",
-      "competitor": "No task creation: SaneBox does not read or parse email content; users must manually forward or copy information to a separate task manager"
+      "competitor": "Forward an email and it becomes a to-do; no automatic extraction of tasks from message text is listed on its site"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Creates and updates Google Calendar events, finds free slots, schedules meetings from email requests, and generates pre-meeting briefing documents automatically",
-      "competitor": "No calendar integration: SaneBox operates exclusively within email and has no awareness of your schedule or meeting context"
+      "competitor": "No calendar integration listed on its site as of December 2026"
     },
     {
       "feature": "Cross-tool workflows",
       "gaia": "Natural-language automations that span email, calendar, Slack, Notion, GitHub, Linear, and the rest of your tools: for example, auto-create a Linear ticket from a bug-report email and post a Slack summary",
-      "competitor": "No workflow automation: SaneBox does not connect to tools outside email and has no automation engine"
+      "competitor": "Reminders, snooze and sender training run inside email; no automations with other apps are listed on its site"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker, retain full data ownership, and ensure your emails are never used for model training when self-hosted",
-      "competitor": "Closed-source proprietary SaaS; email metadata is processed on SaneBox servers; no self-hosting option available"
+      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker on your own server, with the AI model you choose",
+      "competitor": "Closed-source proprietary SaaS; filtering reads headers, and the opt-in AI Bundle processes content; no self-hosting listed"
     },
     {
       "feature": "Pricing",
@@ -61,15 +61,15 @@
     "Reads and understands email content to draft context-aware replies, removing the most time-consuming part of inbox management entirely",
     "Automatically converts emails into structured tasks and calendar events: closing the loop from inbox to action without manual copy-paste",
     "Multi-step workflow automation connects email to Slack, Notion, GitHub, Linear, and other tools in a single natural-language instruction",
-    "Source-available and self-hostable: your emails stay on your infrastructure and are never processed by a third-party filtering service",
+    "Source-available and self-hostable: runs on your own server with the AI model you choose, with no separate filtering service",
     "Graph-based persistent memory links emails to the people, projects, and tasks they belong to, enabling context that persists across every interaction"
   ],
   "competitorAdvantages": [
     "Works with any email client and any IMAP account: Gmail, Outlook, Apple Mail, Yahoo, and others: with no browser extension or plugin required",
-    "Mature, reliable filtering built on over a decade of training data across millions of inboxes, with predictable and transparent folder-based organization",
+    "Mature, reliable filtering running since 2010 with over 100,000 active users, with predictable and transparent folder-based organization",
     "Very low setup friction: connects in minutes and operates passively without requiring the user to change habits or learn new interfaces"
   ],
-  "verdict": "SaneBox is a well-proven, low-friction email filter that keeps your inbox manageable by routing noise out of the way. If sorting is your only problem, it solves it cleanly. But if you also need your email read for context, replies drafted, action items extracted, meetings scheduled, and everything connected to the rest of your digital workflow, SaneBox stops well short. GAIA handles all of that — proactively, across your integrations, and without giving a third-party service access to your email content.",
+  "verdict": "SaneBox is a well-proven, low-friction email filter that keeps your inbox manageable by routing noise out of the way. If sorting is your only problem, it solves it cleanly. SaneBox's AI Bundle can also draft replies. But if you also need action items extracted, meetings scheduled, and everything connected to the rest of your digital workflow, SaneBox stops short. GAIA handles all of that, proactively, across your integrations, checking with you before sending anything you did not ask for.",
   "faqs": [
     {
       "question": "Can GAIA replace SaneBox for inbox organization?",
@@ -77,7 +77,7 @@
     },
     {
       "question": "Does SaneBox read the content of my emails?",
-      "answer": "No. SaneBox classifies email using sender reputation, engagement signals, and metadata — not message body content. This means it can sort your inbox but cannot understand what an email is asking you to do. GAIA reads email content (optionally on your own infrastructure when self-hosted) specifically to extract action items, draft replies, and trigger workflows."
+      "answer": "For filtering, no: SaneBox sorts using header data, not the message body. Its optional AI Bundle does process content when you opt in, to draft and summarize. GAIA reads email content to extract action items, draft replies and trigger workflows, and when self-hosted it runs on your own server with the AI model you choose."
     },
     {
       "question": "Is GAIA more expensive than SaneBox?",

@@ -19,3 +19,14 @@ Source: https://mailtwine.com/ and https://mailtwine.com/open-source/
 - Mailboxes: Google Workspace (tenant OAuth or service-account delegation), Outlook.com and Microsoft 365, Fastmail (JMAP), Helpmonks, any IMAP with SMTP.
 - Hosting: hosted managed beta only. Self-hosting planned after beta; code to be released under AGPLv3 when beta ends; nothing open source yet, no public production repository.
 - Calendar and task features: not stated on mailtwine.com as of 2026-12-19.
+
+## Rechecked 2026-12-25
+Status: Live. The page was close; it quoted a price figure, missed the terminal app and gave a GAIA integration count.
+
+- Mailtwine is in open beta. "Mailtwine is now in open beta." (https://mailtwine.com/)
+- Free during beta with no plan limits. "Every feature. No plan limits." (https://mailtwine.com/pricing)
+- Self-hosting and AGPL are planned for v1. "An AGPL release and self-hosting are planned for v1; they are not available claims today." (https://mailtwine.com/llms.txt)
+- Works with Google, Microsoft, Fastmail, Helpmonks and IMAP. "Fastmail through JMAP, Helpmonks through its native API, or any standard IMAP mailbox with SMTP for sending." (https://mailtwine.com/)
+- MCP clients connect over OAuth. "MCP-compatible clients connect over OAuth for mail search, summaries, draft suggestions, routing, and approval review." (https://mailtwine.com/)
+- No sending without approval by default. "Not by default. Mailtwine drafts and routes for review." (https://mailtwine.com/)
+- Has a terminal interface. "The TUI supports macOS and Linux and signs in through browser OAuth." (https://mailtwine.com/features/)

@@ -13,7 +13,11 @@
         "cwd": "{projectRoot}"
       },
       "cache": true,
-      "inputs": ["default", "{workspaceRoot}/libs/shared/bot-identity.json"]
+      "inputs": [
+        "default",
+        "{workspaceRoot}/libs/shared/bot-identity.json",
+        "{workspaceRoot}/libs/shared/onboarding-needs.json"
+      ]
     },
     "test": {
       "executor": "nx:run-commands",

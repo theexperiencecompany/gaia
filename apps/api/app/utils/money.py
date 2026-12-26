@@ -27,3 +27,11 @@ def milliunits_to_minor(milliunits: int, currency: str) -> int:
 def format_money(amount_minor: int, currency: str) -> str:
     """Render a minor-unit amount as its major units and code, e.g. 30.00 USD."""
     return f"{to_major_units(amount_minor, currency):.{currency_exponent(currency)}f} {currency.upper()}"
+
+
+def price_label(amount_minor: int, currency: str) -> str:
+    """Render a price as people write it, $30 for whole dollars, else 30.00 EUR."""
+    major = to_major_units(amount_minor, currency)
+    if currency.upper() == "USD" and major == major.to_integral_value():
+        return f"${int(major)}"
+    return format_money(amount_minor, currency)

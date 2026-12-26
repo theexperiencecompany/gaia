@@ -8,6 +8,35 @@ interface MePreferences {
   onboarding?: { preferences?: { profession?: string | null } };
 }
 
+/** Runs in the page: each switch that covers words or sticks out of its card. */
+function switchesInTheWay(): string[] {
+  const problems: string[] = [];
+  for (const list of document.querySelectorAll('[role="tablist"]')) {
+    const card = list.closest("section");
+    if (!card) continue;
+    const at = list.getBoundingClientRect();
+    if (at.right > card.getBoundingClientRect().right)
+      problems.push(`${list.textContent} sticks out of its card`);
+    const words = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      const { currentNode: word } = words;
+      if (list.contains(word) || !word.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(word);
+      for (const box of range.getClientRects()) {
+        const isUnder =
+          box.left < at.right &&
+          box.right > at.left &&
+          box.top < at.bottom &&
+          box.bottom > at.top;
+        if (isUnder)
+          problems.push(`${list.textContent} covers ${word.textContent}`);
+      }
+    }
+  }
+  return problems;
+}
+
 test.describe("settings", () => {
   test("keeps a changed profession after a reload", async ({
     account,
@@ -43,5 +72,19 @@ test.describe("settings", () => {
     expect(
       (await me.json<MePreferences>()).onboarding?.preferences?.profession,
     ).toBe(PROFESSION.value);
+  });
+
+  // The Month/Today switch lay over the words beside it, and Day by day's ran out of its card.
+  test("shows Usage on a phone with no switch over the words", async ({
+    account: _signedIn,
+    app,
+    browser,
+    screen,
+  }) => {
+    await browser.setViewport({ width: 390, height: 844 });
+    await app.open("/settings/usage");
+    await screen.getByText("Day by day", { exact: true }).waitFor();
+
+    expect(await browser.evaluate(switchesInTheWay)).toEqual([]);
   });
 });

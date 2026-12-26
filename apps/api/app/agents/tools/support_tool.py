@@ -54,7 +54,7 @@ async def create_support_ticket(
         user = await user_service.get_user_by_id(user_id)
 
         if not user:
-            return "User not found. Please ensure you are logged in."
+            return "Error: user not found. Please ensure you are logged in."
 
         user_email = user.email
         user_name = user.name if user.name is not None else "User"
@@ -86,7 +86,7 @@ async def create_support_ticket(
 
     except Exception as e:
         log.error(f"{LogTag.TOOL} Error preparing support ticket", error_type=e.__class__.__name__)
-        return f"Could not prepare your support ticket: {e!s}"
+        return f"Error: could not prepare your support ticket: {e!s}"
 
 
 # Export tools list for registry

@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from app.config.settings import settings
-from app.constants.email import SUPPORT_SENDER
+from app.constants.email import SUPPORT_SENDER, EmailKind
 from app.constants.short_links import (
     ACTIVE_CONTENT_REPORT_THRESHOLD,
     MAX_RESOLVE_MISSES,
@@ -85,6 +85,7 @@ async def _email_support(subject: str, opening: str, link: ShortLink) -> None:
     for address in SUPPORT_EMAILS:
         await send_email(
             EmailMessage(sender=SUPPORT_SENDER, to=[address], subject=subject, html=html),
+            kind=EmailKind.SUPPORT,
             user_id=None,
         )
 

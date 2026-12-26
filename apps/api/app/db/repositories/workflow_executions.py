@@ -37,8 +37,8 @@ from app.models.workflow_execution_models import (
 _Run = WorkflowExecutionRow
 _NEWEST_FIRST = [("started_at", DESCENDING)]
 _TOTAL = "total"
-#: The finished runs a later run may learn from: a failed run still ran steps with side effects.
-_FINISHED: tuple[WorkflowExecutionStatus, ...] = ("success", "failed")
+#: The ended runs a later run may learn from: a failed or stopped run still ran steps with side effects.
+_ENDED: tuple[WorkflowExecutionStatus, ...] = ("success", "failed", "stopped")
 
 
 def _of_workflow(workflow_id: str, user_id: str) -> tuple[ColumnElement[bool], ...]:
@@ -174,11 +174,11 @@ class WorkflowExecutionsRepository(
         """Return the workflow's most recent finished runs that recorded a trace, newest first.
 
         Runs with no trace are skipped, since an empty one would hide the last run that had
-        something to say. A FAILED run still counts: hiding it would repeat its side effects.
+        something to say. A failed or stopped run still counts: hiding it would repeat its side effects.
         """
         return await self._find(
             *_of_workflow(workflow_id, user_id),
-            _Run.status.in_(_FINISHED),
+            _Run.status.in_(_ENDED),
             literal_column(TRACED_RUN),
             sort=_NEWEST_FIRST,
             limit=limit,

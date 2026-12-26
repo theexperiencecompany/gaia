@@ -7,11 +7,13 @@ fails loudly here instead of quietly reaching Postgres/Redis in a unit test
 and passing for the wrong reason.
 """
 
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from app.agents.context import assemble
 from app.agents.context.sections import Section
@@ -21,6 +23,7 @@ from app.agents.core.background.executor_progress import RunProgress
 from app.db.vector.memory_chats import ChatPassage
 from app.models.executor_activity_models import ExecutorActivity, ExecutorActivitySnapshot
 from app.models.integration_models import UserIntegrationDocument
+from app.models.mascot_models import Mascot
 from app.models.memory_models import MemoryEntry, MemorySearchResult
 from app.models.presence_models import PresenceSnapshot
 from app.models.todo_models import TodoDocument
@@ -57,6 +60,8 @@ class ContextSources:
     #: The user's "global" standing instructions, the only scope a context section reads.
     global_instructions: str = ""
     active_todo: TodoDocument | None = None
+    #: The user's own GAIA; None is a user who has not met theirs yet.
+    mascot: Mascot | None = None
     #: Ground-truth block the workflow authoring tier folds into its human turn.
     workflow_integrations_hint: str = ""
     #: Task id of a live background executor run, or ``None`` for "not busy".
@@ -110,6 +115,13 @@ def unhurried_context_sections() -> Generator[None]:
         return [replace(s, budget_seconds=_UNHURRIED_SECONDS) for s in sections_for(tier, slot)]
 
     with patch.object(assemble, "sections_for", unhurried):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def unhurried_context() -> Iterator[None]:
+    """Lift the section budgets of a tier whose conftest imports this: its stores are real, and a loaded runner overran them."""
+    with unhurried_context_sections():
         yield
 
 
@@ -171,6 +183,9 @@ def fake_context_sources(sources: ContextSources) -> Generator[None]:
             )
         )
         enter(
+            patch("app.agents.context.fetchers.get_mascot", AsyncMock(return_value=sources.mascot))
+        )
+        enter(
             patch(
                 "app.agents.context.fetchers.list_account_records",
                 AsyncMock(return_value=list(sources.multi_account_records)),
@@ -215,7 +230,7 @@ def fake_context_sources(sources: ContextSources) -> Generator[None]:
 
 @contextmanager
 def _patch_live_work(task_id: str | None) -> Generator[None]:
-    """Pin what the comms turn-start live-work section reads.
+    """Pin what the comms turn-start live-work sections read; nothing runs outside the chat.
 
     task_id None is an idle executor; otherwise a live run holding the lock with
     no subagents and no recorded progress.
@@ -233,6 +248,7 @@ def _patch_live_work(task_id: str | None) -> Generator[None]:
             AsyncMock(return_value=snapshot),
         ),
         patch("app.agents.context.live_work.RunningSubagents", running),
+        patch("app.agents.context.live_work.running_elsewhere", AsyncMock(return_value=[])),
         patch("app.agents.context.live_work.read_progress", AsyncMock(return_value=RunProgress())),
     ):
         yield

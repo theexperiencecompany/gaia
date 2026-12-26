@@ -16,7 +16,7 @@
     "Alexa Plus for productivity",
     "self-hosted AI assistant"
   ],
-  "intro": "Alexa+ is the best-placed assistant in the home. It is free with Amazon Prime in the US, runs on Echo and Fire TV devices as well as Alexa.com and its own app, remembers context across conversations, and can order takeout, make reservations, book a ride or schedule a home repair. If you want a voice assistant in the kitchen that also handles smart home routines, it is hard to beat. GAIA is not a smart speaker. It is a work assistant that connects to your Gmail or Outlook, calendar, todos and 30+ other tools, goes through new email every day, drafts replies for you to send, runs workflows when something happens in a connected app, and lets you view, edit and delete what it remembers. You can talk to it in the web and desktop apps, or message it on WhatsApp, Telegram and iMessage. It has no phone app and no speakers, and it costs money.",
+  "intro": "Alexa+ is the best-placed assistant in the home. It is free with Amazon Prime, runs on Echo and Fire TV devices as well as Alexa.com and its own app, remembers context across conversations, and can order takeout, make reservations, book a ride or schedule a home repair. If you want a voice assistant in the kitchen that also handles smart home routines, it is hard to beat. GAIA is not a smart speaker. It is a work assistant that connects to your Gmail or Outlook, calendar, todos and more tools, goes through new email every day, drafts replies for you to send, runs workflows when something happens in a connected app, and lets you view, edit and delete what it remembers. You can talk to it in the web and desktop apps, or message it on WhatsApp, Telegram and iMessage. It has no phone app and no speakers, and it costs money.",
   "rows": [
     {
       "feature": "Core approach",
@@ -26,17 +26,17 @@
     {
       "feature": "Where it runs",
       "gaia": "Web app, desktop app for macOS, Windows and Linux, WhatsApp, Telegram and iMessage chat, plus Discord and Slack bots. No phone app, no smart speaker",
-      "competitor": "Echo, Fire TV and tablets, Alexa.com and its app. Amazon's announcement covers US customers"
+      "competitor": "Echo, Fire TV and tablets, Alexa.com and its app. Available in the US and Canada, with early access in some other countries"
     },
     {
       "feature": "Email",
-      "gaia": "With Gmail connected, the inbox desk sorts each new email into reply, act, FYI or junk, adds todos with deadlines, and leaves drafted replies in Gmail. It never sends mail",
-      "competitor": "Amazon's page describes emailing a school schedule to the assistant so it lands on the family calendar. It does not describe inbox triage or reply drafting"
+      "gaia": "With Gmail connected, the inbox desk sorts each new email into reply, act, FYI or junk, adds todos with deadlines, and leaves drafted replies in Gmail. It never sends mail on its own",
+      "competitor": "Reads documents you email or upload to it and helps draft emails. Inbox triage is not listed on its site as of December 2026"
     },
     {
       "feature": "Calendar",
       "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests, and can propose which overlapping meetings to move for your approval",
-      "competitor": "Coordinates family calendars, according to Amazon. Work calendar editing is not described on the page we reviewed"
+      "competitor": "Links outside calendars and adds, changes or deletes events by voice, and checks for scheduling conflicts"
     },
     {
       "feature": "Actions in the world",
@@ -46,12 +46,12 @@
     {
       "feature": "Workflows and triggers",
       "gaia": "Runs on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives",
-      "competitor": "Pairs with Ring cameras for alerts about unusual patterns. Workflows triggered by work apps are not described"
+      "competitor": "Voice-made Routines, a daily briefing and some proactive nudges such as traffic or sales. Work app triggers are not listed on its site"
     },
     {
       "feature": "Memory",
       "gaia": "Long-term memory of preferences, people and plans across chats. You can view, edit and delete each memory",
-      "competitor": "Remembers context, so conversations can span days. Per-item editing is not described on the page we reviewed"
+      "competitor": "Remembers context across conversations. Saved notes can be reviewed and archived in Alexa privacy settings"
     },
     {
       "feature": "Voice",
@@ -66,7 +66,7 @@
     {
       "feature": "Pricing",
       "gaia": "One paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams. No free hosted plan and no free trial",
-      "competitor": "Free with Prime, $19.99/month without Prime, and a limited free chat on Alexa.com and the app (Amazon, US, updated Sept 2026)"
+      "competitor": "Free with Prime, a paid Standard plan without Prime, and a limited free Alexa+ plan on Alexa.com and the app"
     }
   ],
   "gaiaAdvantages": [
@@ -85,11 +85,11 @@
   "faqs": [
     {
       "question": "Is Alexa+ better than GAIA for managing my inbox?",
-      "answer": "Amazon's page describes emailing a school schedule to Alexa+ so it is added to the family calendar, but not inbox triage. GAIA's inbox desk goes through each new Gmail message daily and sorts it into reply, act, FYI or junk, adds todos and leaves drafts in Gmail. With Outlook, GAIA reads, searches and drafts on request, but the automatic inbox desk is Gmail only."
+      "answer": "Alexa+ reads documents you email to it and helps draft emails, but its site does not list inbox triage. GAIA's inbox desk goes through each new Gmail message daily and sorts it into reply, act, FYI or junk, adds todos and leaves drafts in Gmail. With Outlook, GAIA reads, searches and drafts on request, but the automatic inbox desk is Gmail only."
     },
     {
       "question": "How much does Alexa+ cost compared with GAIA?",
-      "answer": "Alexa+ is free for Prime members in the US and $19.99/month without Prime, with a limited free chat at Alexa.com and in the app. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free only for personal and other noncommercial use, and you pay your own model costs."
+      "answer": "Alexa+ is free for Prime members, with a paid Standard plan without Prime and a limited Alexa+ free plan at Alexa.com and in the app. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free only for personal and other noncommercial use, and you pay your own model costs."
     },
     {
       "question": "Can I self-host Alexa+?",

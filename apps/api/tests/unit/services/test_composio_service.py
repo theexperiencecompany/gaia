@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 from typing import ClassVar
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import composio_client
 import httpx
@@ -794,6 +794,41 @@ class TestDeleteConnectedAccount:
 
         with pytest.raises(RuntimeError, match="down"):
             await svc.delete_connected_account("ca_1")
+
+
+class TestDeleteEveryConnectedAccount:
+    async def test_every_page_of_the_users_accounts_is_revoked(self):
+        svc = _make_service()
+        pages = [["ca_1", "ca_2"], ["ca_3"], []]
+        svc.composio.connected_accounts.list = MagicMock(
+            side_effect=[MagicMock(items=[MagicMock(id=i) for i in page]) for page in pages]
+        )
+        svc.composio.connected_accounts.delete = MagicMock(return_value=None)
+
+        assert await svc.delete_every_connected_account("user1") == 3
+
+        assert (
+            svc.composio.connected_accounts.list.call_args_list
+            == [call(user_ids=["user1"], limit=100)] * 3
+        )
+        revoked = [
+            c.kwargs["nanoid"] for c in svc.composio.connected_accounts.delete.call_args_list
+        ]
+        assert sorted(revoked) == ["ca_1", "ca_2", "ca_3"]
+
+    async def test_accounts_composio_keeps_listing_stop_the_loop(self):
+        svc = _make_service()
+        kept = MagicMock(items=[MagicMock(id="ca_1"), MagicMock(id="ca_2")])
+        svc.composio.connected_accounts.list = MagicMock(return_value=kept)
+        svc.composio.connected_accounts.delete = MagicMock(return_value=None)
+
+        with (
+            patch("app.services.composio.composio_service.COMPOSIO_ACCOUNT_DELETE_MAX", 4),
+            pytest.raises(
+                RuntimeError, match="^Composio still lists accounts after 4 were deleted$"
+            ),
+        ):
+            await svc.delete_every_connected_account("user1")
 
 
 class TestHandleSubscribeTrigger:

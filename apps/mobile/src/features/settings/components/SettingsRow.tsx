@@ -37,7 +37,7 @@ export function SettingsRow({
       // A row holding a control must leave it reachable to screen readers.
       accessible={Boolean(onPress)}
       className={cn(
-        "min-h-[52px] flex-row items-center gap-3 px-4 py-2.5 active:bg-zinc-700/40",
+        "min-h-[52px] flex-row items-center gap-3 px-4 py-2.5 active:bg-tint",
         isDisabled && "opacity-50",
       )}
     >
@@ -47,12 +47,12 @@ export function SettingsRow({
           {label}
         </Text>
         {detail ? (
-          <Text className="text-sm text-zinc-400">{detail}</Text>
+          <Text className="text-sm text-ink-muted">{detail}</Text>
         ) : null}
       </View>
       {trailing}
       {pushes ? (
-        <ChevronRight width={16} height={16} className="text-zinc-500" />
+        <ChevronRight width={16} height={16} className="text-ink-faint" />
       ) : null}
     </Pressable>
   );

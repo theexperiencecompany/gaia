@@ -1,28 +1,34 @@
 {
   "category": "productivity",
-  "definition": "Gemini Assistant is the built-in AI on Android phones. It answers questions, sets timers, and controls your device by voice.",
-  "extendedDescription": "If you hold the power button on a modern Android phone, you get Gemini Assistant. It handles the classic phone jobs: calling people, setting alarms, playing music, answering quick questions, and toggling device settings.\n\nIt is a device assistant, not a work assistant. It does not triage your inbox, prepare meeting briefs, or manage projects across your tools. When the phone goes in your pocket, its help stops.\n\nThis page is about the on-phone assistant. Google's Gemini chatbot and the older Google Assistant are covered on their own pages.",
+  "definition": "Gemini Assistant is Google's AI assistant on Android phones. It replaced Google Assistant in September 2026. It runs the phone by voice, answers questions, and can now take on tasks in your apps and on the web.",
+  "extendedDescription": "Hold the power button on an Android phone and Gemini opens. It makes calls, sets alarms, plays music and changes settings, as Google Assistant did. On phones there's no longer a switch to go back. Google's smart speakers and displays still use Assistant for now.\n\nWhat's new is Tasks. You flip the Gemini app from Chat to Tasks and describe a job, such as unsubscribing from newsletters or watching hotel prices. Gemini uses your Google apps, more than 50 other apps you can link, and a browser. Tasks can run on a schedule.\n\nWhere it stops: Tasks are free for people aged 18 and over in 190 countries and territories. They aren't offered in the EEA, the UK, Switzerland or Nigeria, or on work and school accounts.\n\nThis page is about the assistant on your phone. Google's Gemini chatbot and the older Google Assistant have their own pages.",
   "faqs": [
     {
-      "answer": "Gemini Assistant is the voice assistant built into Android phones. It handles calls, timers, device settings, and quick questions by voice.",
-      "question": "What is Gemini Assistant?"
+      "question": "Is Gemini the same as Google Assistant?",
+      "answer": "No. Gemini replaced it on Android phones and tablets from September 2026. It does most of the same things and can also hold longer conversations and run tasks. Some simple commands work differently."
     },
     {
-      "answer": "Gemini Assistant runs your phone. GAIA runs your work: email triage, calendar management, task follow-through, and memory across all your tools.",
-      "question": "How is Gemini Assistant different from GAIA?"
+      "question": "Is Gemini Assistant free?",
+      "answer": "Yes. The assistant and Tasks are free to use where they're offered. Paid Google AI plans add more."
+    },
+    {
+      "question": "Why can't I see Tasks in Gemini?",
+      "answer": "It may not be offered where you are: the EEA, the UK, Switzerland and Nigeria don't have it. You also need to be 18 or over and signed in with a personal Google account."
     }
   ],
-  "howGaiaUsesIt": "GAIA picks up where the phone assistant stops. It reads your Gmail, prepares briefings before meetings, creates tasks from conversations, and remembers context across weeks. Use your voice for timers and calls; use GAIA for everything that spans more than one app.",
+  "howGaiaUsesIt": "Gemini is at its best on an Android phone and in Google's apps. GAIA is at its best by text, across tools from different companies, and it works in Europe and with work accounts. You can run both: Gemini for the phone, GAIA for the jobs.",
   "keywords": [
     "gemini assistant",
     "what is gemini assistant",
     "gemini android assistant",
-    "gemini phone assistant",
-    "gemini voice assistant android"
+    "tasks in gemini",
+    "gemini replaced google assistant",
+    "gemini phone assistant"
   ],
-  "metaDescription": "Gemini Assistant is the built-in AI on Android phones: it answers questions, sets timers and controls your device by voice. What it covers vs GAIA.",
+  "metaDescription": "Gemini has replaced Google Assistant on Android phones. See what it does, what Tasks in Gemini are, where they work, and how it differs from an AI agent.",
   "metaTitle": "Gemini Assistant: What It Does and How It Differs",
   "relatedComparisons": [
+    "gemini-assistant",
     "google-assistant",
     "gemini"
   ],
@@ -30,7 +36,7 @@
     "ai-assistant",
     "digital-assistant",
     "proactive-ai",
-    "ai-calendar-management"
+    "siri"
   ],
   "slug": "gemini-assistant",
   "term": "Gemini Assistant"

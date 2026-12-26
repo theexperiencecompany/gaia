@@ -43,7 +43,10 @@ async function dismissRead(): Promise<void> {
 
 /** Keeps this phone's notifications in step with the account while the app is open, and does what was pressed on one. */
 export function NotificationHost() {
-  const userId = useSessionStore((state) => state.session?.user.id);
+  // Nobody while the account waits to be erased: restoring it signs the phone up again at once.
+  const userId = useSessionStore(({ session }) =>
+    session?.user.eraseAfter ? undefined : session?.user.id,
+  );
   const isAllowed = usePhoneNotificationsStore(
     ({ permission }) => permission === "granted",
   );
@@ -75,7 +78,7 @@ export function NotificationHost() {
   // A reload would forget the tap, also while the session is still being restored.
   useHold(push !== null);
 
-  // Tapped while signed out, it waits here until someone signs in.
+  // Tapped while signed out or locked, it waits here until someone is let in.
   useEffect(() => {
     if (!response || !push || !userId) return;
     // Cleared first, so a reload never does it twice.

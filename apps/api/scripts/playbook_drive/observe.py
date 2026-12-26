@@ -131,7 +131,7 @@ class Store:
         async def read() -> datetime:
             engine = await get_postgresql_engine()
             async with engine.connect() as connection:
-                return cast(datetime, (await connection.execute(select(func.now()))).scalar_one())
+                return (await connection.execute(select(func.now()))).scalar_one()
 
         return self._run(read())
 

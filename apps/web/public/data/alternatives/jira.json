@@ -6,13 +6,13 @@
   "tagline": "Issue tracking and agile project management for software teams",
   "painPoints": [
     "Overwhelming complexity for individuals and small teams",
-    "Slow and resource-heavy, especially on older hardware",
-    "Admin configuration takes weeks to get right for new teams",
-    "No personal AI layer to help individuals triage their workload",
-    "Rigid workflow structures that don't adapt to changing team needs"
+    "Rovo Search, Chat and Agents are not part of Jira's Free plan feature list",
+    "Admin configuration can take real time to get right for new teams",
+    "Rovo is built around team work in Atlassian, more than your own inbox and day",
+    "Only global or project admins can create automation rules"
   ],
-  "metaTitle": "Jira Alternative: Start in Minutes, Not Weeks of Setup",
-  "metaDescription": "Jira takes weeks to configure and overwhelms small teams. GAIA sends daily briefings across email, tasks, and calendar once connected. Should you switch?",
+  "metaTitle": "Jira Alternative: A Personal AI Assistant for Your Day",
+  "metaDescription": "Jira is built for team projects. GAIA is a personal assistant that sends daily briefings across email, tasks and calendar. Should you switch?",
   "keywords": [
     "jira alternative",
     "best jira alternative",
@@ -26,7 +26,7 @@
     "AI task manager",
     "AI-powered project management"
   ],
-  "whyPeopleLook": "Jira is the industry standard for software development teams, but it is notoriously heavy and complex for individual contributors. Many developers, product managers, and analysts find themselves drowning in ticket maintenance — updating statuses, grooming backlogs, writing acceptance criteria — rather than doing deep work. Beyond issue tracking, Jira offers no personal AI assistance: it does not read your email, reschedule your meetings, or proactively surface what you should work on today. GAIA serves as the personal layer that Jira lacks, acting as an intelligent co-pilot that handles the administrative overhead while you stay in flow.",
+  "whyPeopleLook": "Jira is the industry standard for software development teams, but it is notoriously heavy and complex for individual contributors. Many developers, product managers, and analysts find themselves drowning in ticket maintenance, updating statuses, grooming backlogs, writing acceptance criteria, rather than doing deep work. Jira has Rovo AI, which can search Gmail and Calendar and take on work items, but it is built for team work, not for running your inbox and day. GAIA serves as a personal layer next to Jira, acting as an intelligent co-pilot that handles the administrative overhead while you stay in flow.",
   "gaiaFitScore": 2,
   "gaiaReplaces": [
     "Personal task prioritization on top of your Jira board",
@@ -35,10 +35,10 @@
     "Calendar and meeting management alongside development sprints"
   ],
   "gaiaAdvantages": [
-    "Zero configuration: start in minutes versus weeks of Jira setup",
+    "Little configuration: connect Gmail and Calendar and start asking",
     "Proactive daily briefings covering email, tasks, and calendar together",
     "No Atlassian lock-in; source-available codebase with self-hosting",
-    "Flat pricing: not per-seat Atlassian licensing",
+    "One paid plan per person, or free self-hosting for personal use",
     "Works for non-technical roles without requiring DevOps knowledge"
   ],
   "migrationSteps": [
@@ -62,7 +62,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Jira?",
-      "answer": "Jira charges per seat for small teams. GAIA is ${{PRO_MONTHLY_PRICE}}/month for one person regardless of integrations, or free if self-hosted for non-commercial use (plus your own model API costs). For individuals, GAIA is often more cost-effective."
+      "answer": "Jira is free for up to 10 users and charges per user above that. GAIA is ${{PRO_MONTHLY_PRICE}}/month for one person regardless of integrations, or free if self-hosted for non-commercial use (plus your own model API costs). For a small team, Jira's Free plan costs less."
     }
   ],
   "comparisonRows": [
@@ -74,22 +74,22 @@
     {
       "feature": "Target user",
       "gaia": "Serves non-technical roles too, with no DevOps knowledge or admin overhead required",
-      "competitor": "Software engineering teams and organizations needing structured sprint and backlog management"
+      "competitor": "Software and business teams that plan, track and ship work together, with AI agents"
     },
     {
       "feature": "Issue/task management",
-      "gaia": "Personal prioritization layered over your tools, starting in minutes instead of weeks of setup",
+      "gaia": "Personal prioritization layered over your tools, with little setup",
       "competitor": "Highly configurable issue tracking with epics, stories, sprints, custom workflows, and detailed reporting"
     },
     {
       "feature": "AI features",
-      "gaia": "AI that acts on summaries and suggestions autonomously: drafts, schedules, and follows up across tools",
-      "competitor": "Atlassian Intelligence adds AI-generated summaries, issue suggestions, and smart search, but actions are still manually triggered"
+      "gaia": "AI that drafts, schedules, and follows up across your own tools",
+      "competitor": "Rovo agents you can assign work to, plus automation rules; Rovo also suggests and drafts help before you ask"
     },
     {
       "feature": "Email integration",
       "gaia": "Full inbox management with reply drafting for everyone, not email-to-issue intake for engineers",
-      "competitor": "Can receive email-to-issue creation via configured inboxes, but no inbox management or reply drafting"
+      "competitor": "Creates work items and comments from incoming email, and Rovo can search Gmail; no inbox triage listed on its site"
     },
     {
       "feature": "Setup complexity",
@@ -103,13 +103,14 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available with self-hosting, unlike a proprietary platform with on-premise editions that stay closed",
-      "competitor": "Proprietary closed-source platform; Jira Data Center available for on-premise but not open source"
+      "gaia": "Source-available with self-hosting, while Jira's self-hosted Data Center edition is being retired",
+      "competitor": "Proprietary; self-hosted Data Center has been closed to new customers since March 2026 and ends in March 2029"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Free Jira plan for up to 10 users; paid per-user plans, with enterprise tiers"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

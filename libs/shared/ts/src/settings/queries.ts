@@ -5,6 +5,7 @@ export const settingsKeys = {
   channels: ["user", "notification-channels"] as const,
   quietHours: ["user", "quiet-hours"] as const,
   chatChannelPriority: ["user", "chat-channel-priority"] as const,
+  accountDeletion: ["user", "deletion"] as const,
   briefingSchedule: ["briefings", "schedule"] as const,
 };
 

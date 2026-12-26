@@ -16,6 +16,7 @@ from app.agents.core.background.session import (
     teardown_session,
 )
 from app.services.conversation.tool_cards import FoldedCards
+from tests._harness.waits import never
 
 # open_folded_stream reaches Redis, so no test here may depend on the global fence being on.
 pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("fake_redis")]
@@ -117,7 +118,7 @@ def _beating(logged: AsyncMock) -> Generator[list[asyncio.Task[None]]]:
     beats: list[asyncio.Task[None]] = []
 
     async def beat(conversation_id: str, lock_value: str) -> asyncio.Task[None]:
-        beats.append(asyncio.create_task(asyncio.sleep(3600)))
+        beats.append(asyncio.create_task(never()))
         return beats[-1]
 
     with (

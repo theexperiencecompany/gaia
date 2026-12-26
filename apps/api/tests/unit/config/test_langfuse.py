@@ -1,6 +1,8 @@
 """The Langfuse export budget, which is the whole of this module's tuning."""
 
 import os
+import subprocess
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -35,7 +37,7 @@ def test_the_batch_size_is_set_through_the_variable_the_sdk_reads(monkeypatch) -
 def test_the_client_is_initialized_before_a_handler_is_built(monkeypatch) -> None:
     """The handler resolves the singleton by key; building one first would take SDK defaults."""
     calls: list[str] = []
-    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(langfuse_config, "langfuse_configured", lambda: True)
     monkeypatch.setattr(
         langfuse_config, "providers", SimpleNamespace(get=lambda name: calls.append(name))
     )
@@ -49,7 +51,7 @@ def test_the_client_is_initialized_before_a_handler_is_built(monkeypatch) -> Non
 def test_a_seeded_callback_pins_the_trace(monkeypatch) -> None:
     """The seed becomes the trace context: the only pin langfuse 4.6.1 honors."""
     seen: dict[str, object] = {}
-    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(langfuse_config, "langfuse_configured", lambda: True)
     monkeypatch.setattr(langfuse_config, "providers", SimpleNamespace(get=lambda name: None))
 
     class _Handler:
@@ -67,7 +69,7 @@ def test_a_seeded_callback_pins_the_trace(monkeypatch) -> None:
 def test_a_seeded_callback_reuses_one_handler_per_trace(monkeypatch) -> None:
     """Nested graphs inherit the parent callback and pass their own; one shared instance dedupes both."""
     built: list[dict[str, object] | None] = []
-    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(langfuse_config, "langfuse_configured", lambda: True)
     monkeypatch.setattr(langfuse_config, "providers", SimpleNamespace(get=lambda name: None))
 
     class _Handler:
@@ -92,7 +94,7 @@ def test_a_finish_is_recorded_only_when_there_is_a_client(
     client = MagicMock()
     get = MagicMock(return_value=client if has_client else None)
     log = MagicMock()
-    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(langfuse_config, "langfuse_configured", lambda: True)
     monkeypatch.setattr(langfuse_config, "providers", SimpleNamespace(get=get))
     monkeypatch.setattr(langfuse_config, "log", log)
 
@@ -112,7 +114,7 @@ def test_a_finish_reaches_the_client_the_provider_built(monkeypatch: pytest.Monk
     monkeypatch.setattr(loader, "loader_func", lambda: client)
     monkeypatch.setattr(loader, "required_keys", [])
     monkeypatch.setattr(loader, "_instance", None)
-    monkeypatch.setattr(langfuse_config, "_langfuse_configured", lambda: True)
+    monkeypatch.setattr(langfuse_config, "langfuse_configured", lambda: True)
     monkeypatch.setattr(
         langfuse_config, "providers", SimpleNamespace(get=lambda _name: loader.get())
     )
@@ -120,3 +122,26 @@ def test_a_finish_reaches_the_client_the_provider_built(monkeypatch: pytest.Monk
     langfuse_config.emit_finish_observation(outcome="done", refused=False, agent_name="executor")
 
     client.start_observation.return_value.end.assert_called_once_with()
+
+
+@pytest.mark.regression
+def test_the_app_sends_through_its_own_client_not_a_librarys() -> None:
+    """mcp_use built a client on import, and the SDK keeps the first per key, so ours was ignored."""
+    boot = """
+import tests.offline_env
+import os
+os.environ.update(LANGFUSE_HOST="http://127.0.0.1:9", LANGFUSE_PUBLIC_KEY="pk", LANGFUSE_SECRET_KEY="sk")
+import app.services.mcp.mcp_client
+from langfuse._client.resource_manager import LangfuseResourceManager as clients
+from app.config.langfuse import build_langfuse_callback, init_langfuse
+assert "mcp_use" in __import__("sys").modules
+init_langfuse()
+build_langfuse_callback()
+print("exporter:", type(clients._instances["pk"].span_exporter).__name__, flush=True)
+os._exit(0)
+"""
+    ran = subprocess.run(
+        [sys.executable, "-c", boot], capture_output=True, text=True, timeout=120, check=False
+    )
+
+    assert "exporter: SlimSpanExporter" in ran.stdout, ran.stderr[-2000:]

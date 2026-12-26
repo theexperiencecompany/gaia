@@ -21,7 +21,6 @@ from shared.py.conversation_wire import (
     ScreenPatchFrame,
     ToolDataEntry,
     ToolTimeline,
-    UnfoldedCards,
 )
 
 
@@ -56,7 +55,8 @@ class WorkItem(ScreenItemBase):
     # Every approval the work asked for, as its card shows now: pending, or how it ended.
     approvals: tuple[ApprovalRequestEntry, ...]
     handoff: ToolDataEntry | None
-    tool_data: UnfoldedCards = ()
+    # The cards timeline folds: the server's own read, never serialized.
+    tool_data: tuple[ToolDataEntry, ...] = Field(default=(), exclude=True)
     # The hand-off's card and the work's cards, as the thread shows them.
     timeline: ToolTimeline
     image: ImageData | None
@@ -69,7 +69,8 @@ class NoticeItem(ScreenItemBase):
 
     kind: Literal[ScreenItemKind.NOTICE] = ScreenItemKind.NOTICE
     bubbles: tuple[str, ...]
-    tool_data: UnfoldedCards = ()
+    # The cards timeline folds: the server's own read, never serialized.
+    tool_data: tuple[ToolDataEntry, ...] = Field(default=(), exclude=True)
     timeline: ToolTimeline
     follow_up_actions: tuple[str, ...]
     # Shown as a photo on a chat platform, captioned with the first bubble.

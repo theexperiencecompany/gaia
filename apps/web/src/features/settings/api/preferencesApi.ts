@@ -1,5 +1,9 @@
 import type { ChannelPlatform } from "@gaia/shared/types";
-import type { ChatChannelOrder, QuietHours } from "@shared/api/generated";
+import type {
+  ChatChannelOrder,
+  EmailTopicPreferences,
+  QuietHours,
+} from "@shared/api/generated";
 import {
   channelPreferencesOptions,
   chatChannelPriorityOptions,
@@ -18,6 +22,16 @@ export const preferencesApi = {
   updateChannel: (channel: ChannelPlatform, enabled: boolean) =>
     api.put("/api/v1/notifications/preferences/channels", {
       body: { [channel]: enabled },
+      silent: true,
+    }),
+
+  fetchEmailTopics: () =>
+    api.get("/api/v1/notifications/preferences/email-topics", { silent: true }),
+
+  // Echoes back every topic's stored state; silent so the switch rolls back and words its own toast.
+  updateEmailTopic: (topic: keyof EmailTopicPreferences, enabled: boolean) =>
+    api.put("/api/v1/notifications/preferences/email-topics", {
+      body: { [topic]: enabled },
       silent: true,
     }),
 
@@ -47,6 +61,12 @@ export const channelPreferencesQuery = () =>
 
 export const chatChannelPriorityQuery = () =>
   queryOptions(chatChannelPriorityOptions(preferencesApi));
+
+export const emailTopicsQuery = () =>
+  queryOptions({
+    queryKey: ["user", "email-topics"],
+    queryFn: preferencesApi.fetchEmailTopics,
+  });
 
 export const quietHoursQuery = () =>
   queryOptions(quietHoursOptions(preferencesApi));

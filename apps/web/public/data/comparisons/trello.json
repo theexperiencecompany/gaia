@@ -5,7 +5,7 @@
   "tagline": "Visual project boards, lists, and cards",
   "description": "Trello is a kanban-style project management tool owned by Atlassian. GAIA goes far beyond visual boards to proactively manage your entire digital workflow with AI.",
   "metaTitle": "Trello vs GAIA: AI Task Automation",
-  "metaDescription": "Trello vs GAIA: Trello tracks work you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "Trello vs GAIA: Trello organizes work on boards with AI capture and rules; GAIA triages email, manages tasks and runs workflows across your tools.",
   "keywords": [
     "GAIA vs Trello",
     "AI kanban",
@@ -14,12 +14,12 @@
     "proactive AI assistant",
     "Trello vs GAIA"
   ],
-  "intro": "Trello built its reputation on simplicity: drag-and-drop cards across lists on a board. For teams that need a lightweight visual way to track work, it delivers a familiar and frictionless experience. But a board is only as smart as the person moving the cards. GAIA takes a fundamentally different approach — instead of giving you a surface to organize work manually, it acts as a proactive AI assistant that captures tasks from your emails, schedules them against your calendar, automates repetitive workflows, and remembers context across every tool you use. Where Trello shows you what needs doing, GAIA helps get it done.",
+  "intro": "Trello built its reputation on simplicity: drag-and-drop cards across lists on a board. For teams that need a lightweight visual way to track work, it delivers a familiar and frictionless experience. But even with an Inbox, Planner and AI features, the board still depends on people to plan the work. GAIA takes a fundamentally different approach. Instead of giving you a surface to organize work manually, it acts as a proactive AI assistant that captures tasks from your emails, schedules them against your calendar, automates repetitive workflows, and remembers context across every tool you use. Where Trello shows you what needs doing, GAIA helps get it done.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI productivity OS that manages email, calendar, tasks, and workflows across your tools",
-      "competitor": "Visual kanban boards with lists and cards for manual task tracking"
+      "competitor": "Visual kanban boards with lists and cards, plus an Inbox and Planner for capturing and scheduling to-dos"
     },
     {
       "feature": "Task management",
@@ -29,27 +29,27 @@
     {
       "feature": "AI capabilities",
       "gaia": "LangGraph agent that drafts replies, creates tasks, schedules meetings, runs automations, and learns your patterns",
-      "competitor": "Atlassian Intelligence for card summaries and basic content generation; no autonomous action"
+      "competitor": "AI quick capture, summaries, checklists and due dates on Standard and up; an official MCP server for outside agents"
     },
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: triages inbox, drafts replies, and creates tasks automatically from incoming emails",
-      "competitor": "Email-to-card via dedicated board email address; no triage or drafting"
+      "competitor": "Inbox captures to-dos from email and Slack, with AI on Standard and up; inbox triage and reply drafting are not listed"
     },
     {
       "feature": "Calendar",
       "gaia": "Native Google Calendar integration for scheduling, meeting prep briefings, and deadline-aware task planning",
-      "competitor": "Calendar power-up shows card due dates; no scheduling or meeting intelligence"
+      "competitor": "Planner connects Google or Outlook calendars; blocking time on the calendar needs Standard or higher"
     },
     {
       "feature": "Automation",
       "gaia": "Natural language workflow builder with triggers, conditions, and cross-tool actions spanning your integrations",
-      "competitor": "Butler automation for rule-based card actions and scheduled commands within Trello boards"
+      "competitor": "Built-in no-code rules and scheduled commands, with actions that reach Slack, Jira and email"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Monitors email, calendar, and connected tools to surface insights and take action before you ask",
-      "competitor": "Passive board; requires manual input to move or update cards"
+      "competitor": "Rules move and update cards on set triggers; watching your inbox on its own is not listed"
     },
     {
       "feature": "Integrations",
@@ -58,7 +58,7 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable for complete data ownership and privacy",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source platform owned by Atlassian"
     },
     {
@@ -93,7 +93,7 @@
     },
     {
       "question": "Is GAIA more expensive than Trello?",
-      "answer": "GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month per user, and it can be self-hosted free for non-commercial use (plus your own model API costs) with full data ownership. Trello's paid plans charge per seat and cost less per person than GAIA. GAIA covers more ground — email management, calendar assistant, automation platform, and task manager — so for some people it replaces several paid tools."
+      "answer": "GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month per user, and it can be self-hosted free for non-commercial use (plus your own model API costs), on your own server. Trello's paid plans charge per seat and cost less per person than GAIA. GAIA covers more ground — email management, calendar assistant, automation platform, and task manager — so for some people it replaces several paid tools."
     },
     {
       "question": "Can GAIA automate Trello workflows?",

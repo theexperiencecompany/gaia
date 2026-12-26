@@ -3,16 +3,16 @@
   "name": "Pipedream",
   "domain": "pipedream.com",
   "category": "automation",
-  "tagline": "Developer-focused workflow automation with code-first API integration",
+  "tagline": "Integration layer for AI agents; Workflows shut down in December 2026",
   "painPoints": [
-    "Requires JavaScript/Node.js knowledge to build advanced workflows",
-    "Free plan limits to 3 active workflows — quickly constraining",
+    "Workflows shut down in December 2026, so existing automations stopped",
+    "Exported workflows are JSON files that need rebuilding elsewhere",
     "No personal AI assistant layer; purely an automation platform",
-    "Debugging workflow errors requires developer-level understanding",
-    "Not designed for non-technical users who want natural language automation"
+    "All Workflows data is permanently deleted on April 30, 2027",
+    "What is left is built for developers, not for people who want plain language automation"
   ],
   "metaTitle": "Best Pipedream Alternative in {{CURRENT_YEAR}}",
-  "metaDescription": "Looking for a Pipedream alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
+  "metaDescription": "Pipedream Workflows shut down in December 2026. GAIA is source-available AI that triages email, manages tasks, and runs workflows. Self-hostable.",
   "keywords": [
     "pipedream alternative",
     "best pipedream alternative",
@@ -25,7 +25,7 @@
     "self-hosted pipedream alternative",
     "pipedream alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Pipedream is a developer's dream for API integrations — code-first workflows with Node.js, HTTP triggers, cron schedules, and a massive library of pre-built actions. But its strengths are also its limitations: non-technical users cannot build meaningful workflows without JavaScript knowledge, and even technical users end up with a collection of automations rather than a proactive AI assistant. Pipedream executes workflows but does not think for you. Users who want AI-native automation with natural language setup and a proactive personal assistant layer look beyond Pipedream.",
+  "whyPeopleLook": "Pipedream was a developer favorite for code-first workflows, but Workflows and String are deprecated as of December 17, 2026, and went offline on December 4. Exports are available until April 30, 2027. The company now focuses on Connect, an integration layer for developers' AI agents, and was the subject of a Workday acquisition agreement in November 2025. People who automated their own work need a new home.",
   "gaiaFitScore": 3,
   "gaiaReplaces": [
     "Natural language workflow creation replacing JavaScript code nodes",
@@ -38,82 +38,83 @@
     "Proactive personal AI assistant beyond just automation execution",
     "Graph-based memory provides context across automation runs",
     "Source-available codebase inspectable and extendable without platform lock-in",
-    "Flat pricing without per-workflow or per-credit billing for personal use"
+    "One flat hosted plan with a monthly allowance"
   ],
   "migrationSteps": [
-    "Identify Pipedream workflows that handle email, calendar, or task automation",
+    "Export your Pipedream workflows as JSON before April 30, 2027",
     "Recreate personal productivity workflows in GAIA using natural language",
-    "Keep Pipedream for complex developer workflows requiring code and API access",
-    "Connect GAIA and Pipedream via webhooks for hybrid automation architecture"
+    "Use Pipedream Connect or a code platform for developer integrations",
+    "Rebuild schedules and events as GAIA workflows, then delete old Pipedream data"
   ],
   "faqs": [
     {
       "question": "Is GAIA as technically powerful as Pipedream?",
-      "answer": "Pipedream's code-first approach gives developers virtually unlimited flexibility with custom Node.js logic. GAIA is more constrained but far more accessible and adds proactive AI reasoning that Pipedream lacks. For personal AI assistance, GAIA is the better tool."
+      "answer": "Pipedream Workflows has shut down. Pipedream Connect still gives developers broad API access for their own apps and agents. GAIA is not a developer integration layer, but for personal AI assistance and plain-language workflows it is a good replacement."
     },
     {
       "question": "Can non-technical users use GAIA where Pipedream is too complex?",
-      "answer": "Yes. GAIA's natural language workflow builder does not require any coding knowledge. You describe what you want to automate and GAIA handles the implementation."
+      "answer": "Yes. GAIA's natural language workflow builder does not require any coding knowledge. You describe what you want to automate and GAIA handles the implementation. Pipedream's Workflows builder is shut down."
     },
     {
       "question": "Does GAIA support HTTP triggers and cron schedules like Pipedream?",
-      "answer": "GAIA supports scheduled automations and can receive webhook triggers. For highly customized trigger logic and raw API access, Pipedream remains more flexible."
+      "answer": "GAIA supports scheduled workflows and events from tools such as Gmail, Google Calendar, Slack and GitHub. It is not a general HTTP endpoint service, and Pipedream Workflows, which was one, has shut down."
     },
     {
       "question": "Is GAIA source-available like some Pipedream workflows are shareable?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. You can inspect the code, self-host, and contribute to the project — providing more transparency than Pipedream's closed cloud platform."
+      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. You can inspect the code and self-host it for personal, noncommercial use. Pipedream publishes its component registry under its own source-available license, while the service itself is hosted."
     }
   ],
   "comparisonRows": [
     {
       "feature": "Core approach",
       "gaia": "Production-grade outcomes without code: serverless power steered by conversation for personal workflows",
-      "competitor": "Developer automation platform: build serverless workflows with 2,800+ app integrations and full Node.js code execution at any step"
+      "competitor": "Pipedream Workflows shut down: offline since December 4, 2026 and deprecated on December 17, 2026. Pipedream now sells Connect, an integration layer for developers' agents"
     },
     {
       "feature": "Technical requirement",
       "gaia": "No JavaScript required: describe the workflow and GAIA builds the logic, branches, and actions",
-      "competitor": "Developer-focused; maximum value requires JavaScript/Node.js knowledge; visual steps available but code opens up full platform capability"
+      "competitor": "For developers: Connect is used through an SDK, REST API or MCP inside an app or agent you build"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Contextual reasoning across your work built in, not intelligence you program into each workflow",
-      "competitor": "AI Agent Builder for deploying AI agents over workflows; AI actions as workflow steps; intelligence must be explicitly programmed into workflow logic"
+      "competitor": "Gives AI agents 10,000+ tools over MCP; the agent and its reasoning are yours to build"
     },
     {
       "feature": "Email management",
       "gaia": "Triage that understands content out of the box, with no custom logic per use case",
-      "competitor": "Gmail trigger and action steps for reading, sending, and searching email; email triage requires writing custom logic per use case"
+      "competitor": "Gmail tools and event triggers for your own agent or app; no ready-made email triage since Workflows ended"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Availability checks and conditional bookings handled by the assistant, with no code for scheduling logic",
-      "competitor": "Google Calendar actions for creating and reading events; scheduling logic requires custom code to check availability and create events conditionally"
+      "competitor": "Google Calendar tools for your own agent or app; scheduling logic is yours to write"
     },
     {
       "feature": "Task management",
-      "gaia": "Tasks created from email and meetings natively, with no workflow to configure per creation path",
-      "competitor": "Task tool integrations (Todoist, Asana, Linear, Jira) as workflow steps; no native task management; task creation requires a configured workflow"
+      "gaia": "Tasks created from email and calendar events natively, with no workflow to configure per creation path",
+      "competitor": "Tools for task apps that your own agent can call; no task manager of its own"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Everyday personal automations in words, while engineering-grade pipelines stay where code shines",
-      "competitor": "Core strength: 2,800+ integrations, HTTP/cron/app triggers, full code execution, and serverless scaling for production-grade engineering workflows"
+      "competitor": "Visual and code workflows are gone; Connect offers prebuilt actions, triggers and an API proxy across 3,000+ APIs"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Proactive layer that monitors context and acts on change, beyond triggers and schedules you defined",
-      "competitor": "Workflows run on defined triggers or schedules; no proactive AI layer that monitors context and acts based on changing circumstances"
+      "competitor": "Triggers can send events to your app; what happens next is up to your code"
     },
     {
       "feature": "Source-available & self-hosting",
       "gaia": "Open codebase you can inspect and extend without platform lock-in",
-      "competitor": "Closed-source SaaS with serverless execution on Pipedream infrastructure; no self-hosting; open source component library for building custom integrations"
+      "competitor": "Hosted service; its component registry is public under the Pipedream Source Available License"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; enterprise tiers available; usage-based tiers."
+      "competitor": "Pipedream has a free plan for development; production use needs a paid plan."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

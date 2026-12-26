@@ -142,6 +142,8 @@ cmd_up() {
   export GAIA_SIM_MODE=1
   # The e2e suites drive the one dev user far faster than a person: past the per-user request ceiling.
   export DEV_UNLIMITED_RATE_LIMITS=1
+  # Off everywhere else until the founder turns it on; the e2e suite drives it here.
+  export ENABLE_ACCOUNT_DELETION="${ENABLE_ACCOUNT_DELETION:-true}"
   export LLM_STUB_PORT="${LLM_STUB_PORT:-9797}"
   # Forced, never inherited: an OPENROUTER_BASE_URL from Infisical would reach the real model.
   export OPENROUTER_BASE_URL="http://localhost:$LLM_STUB_PORT/api/v1"

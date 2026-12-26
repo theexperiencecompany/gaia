@@ -30,7 +30,6 @@ export function AppIconPicker({
             aria-pressed={isSelected}
             onPress={() => onSelect(icon.id)}
             isSelected={isSelected}
-            shape="lg"
             inset="slim"
             // Overrides HeroUI's fixed icon-button size to fill the grid cell.
             className={cn(

@@ -16,6 +16,7 @@ import tiktoken
 
 from app.config.settings import settings
 from app.constants.llm import SIM_STUB_API_KEY, SIM_STUB_BASE_URL
+from app.constants.llm_ledger import EMBEDDING_LABEL, LlmJob
 from app.constants.memory import (
     HOSTED_EMBEDDING_BATCH_TEXTS,
     HOSTED_EMBEDDING_MAX_INPUT_TOKENS,
@@ -26,6 +27,8 @@ from app.constants.memory import (
     MEMORY_VECTOR_MODEL,
 )
 from app.constants.providers import CredentialProviderName
+from app.services.llm_attribution import CallSubject
+from app.services.llm_metering import CallOwner, TokenUsage, recorded_call
 from app.services.providers.provider_credentials_service import is_usable, resolved_config
 
 _OPENAI_BASE_URL: Final = "https://api.openai.com/v1"
@@ -42,8 +45,13 @@ class _Embedding(BaseModel):
     embedding: list[float]
 
 
+class _EmbeddingsUsage(BaseModel):
+    prompt_tokens: int = 0
+
+
 class _EmbeddingsResponse(BaseModel):
     data: list[_Embedding]
+    usage: _EmbeddingsUsage = _EmbeddingsUsage()
 
 
 _clients: dict[asyncio.AbstractEventLoop, httpx.AsyncClient] = {}
@@ -112,42 +120,59 @@ def _batches(texts: Sequence[str]) -> list[list[_Tokens]]:
     return batches
 
 
-async def _post(inputs: list[_Tokens]) -> httpx.Response:
-    return await _client().post(
-        f"{_base_url().rstrip('/')}/embeddings",
-        json={
-            "model": MEMORY_VECTOR_MODEL,
-            "input": inputs,
-            "dimensions": HOSTED_EMBEDDING_MODEL.dims,
-        },
-    )
+class _RetryableStatusError(HostedEmbeddingError):
+    """OpenAI answered with a status a resend may pass."""
 
 
-def _vectors(response: httpx.Response, inputs: list[_Tokens]) -> list[list[float]]:
-    if response.is_error:
-        raise HostedEmbeddingError(
-            f"{MEMORY_VECTOR_MODEL}: HTTP {response.status_code} {response.text[:_ERROR_BODY_CHARS]}"
+async def _request(inputs: list[_Tokens], job: LlmJob | None) -> list[list[float]]:
+    """Make one request, recorded in the ledger and never charged to the user."""
+    # Ahead of the recorded call: with no key there is no request to record.
+    client = _client()
+    async with recorded_call(
+        MEMORY_VECTOR_MODEL, CallSubject(EMBEDDING_LABEL), owner=CallOwner(job=job)
+    ) as answer:
+        response = await client.post(
+            f"{_base_url().rstrip('/')}/embeddings",
+            json={
+                "model": MEMORY_VECTOR_MODEL,
+                "input": inputs,
+                "dimensions": HOSTED_EMBEDDING_MODEL.dims,
+            },
         )
-    data = _EmbeddingsResponse.model_validate_json(response.content).data
-    if len(data) != len(inputs):
-        raise HostedEmbeddingError(
-            f"{MEMORY_VECTOR_MODEL}: {len(data)} vectors for {len(inputs)} texts"
+        if response.is_error:
+            refused = (
+                _RetryableStatusError
+                if response.status_code in _RETRYABLE
+                else HostedEmbeddingError
+            )
+            raise refused(
+                f"{MEMORY_VECTOR_MODEL}: HTTP {response.status_code} "
+                f"{response.text[:_ERROR_BODY_CHARS]}"
+            )
+        body = _EmbeddingsResponse.model_validate_json(response.content)
+        answer.usage = TokenUsage(
+            input_tokens=body.usage.prompt_tokens,
+            output_tokens=0,
+            cached_tokens=0,
+            reasoning_tokens=0,
         )
-    return [item.embedding for item in sorted(data, key=lambda item: item.index)]
+        if len(body.data) != len(inputs):
+            raise HostedEmbeddingError(
+                f"{MEMORY_VECTOR_MODEL}: {len(body.data)} vectors for {len(inputs)} texts"
+            )
+    return [item.embedding for item in sorted(body.data, key=lambda item: item.index)]
 
 
-async def _embed(inputs: list[_Tokens], *, retries: int) -> list[list[float]]:
+async def _embed(
+    inputs: list[_Tokens], *, retries: int, job: LlmJob | None = None
+) -> list[list[float]]:
     """Retry transport errors and retryable statuses with backoff; the last try stands."""
     for attempt in range(retries):
         try:
-            response = await _post(inputs)
-        except httpx.TransportError:
+            return await _request(inputs, job)
+        except (httpx.TransportError, _RetryableStatusError):
             await asyncio.sleep(2**attempt)
-            continue
-        if response.status_code not in _RETRYABLE:
-            return _vectors(response, inputs)
-        await asyncio.sleep(2**attempt)
-    return _vectors(await _post(inputs), inputs)
+    return await _request(inputs, job)
 
 
 async def embed_documents(texts: Sequence[str]) -> list[list[float]]:
@@ -155,7 +180,7 @@ async def embed_documents(texts: Sequence[str]) -> list[list[float]]:
     # A canvas can run to megabytes; tokenizing it on the loop would stall every other request.
     batches = await asyncio.to_thread(_batches, texts)
     results = await asyncio.gather(
-        *(_embed(batch, retries=HOSTED_EMBEDDING_RETRIES) for batch in batches)
+        *(_embed(batch, retries=HOSTED_EMBEDDING_RETRIES, job=LlmJob.INDEXING) for batch in batches)
     )
     return [vector for result in results for vector in result]
 

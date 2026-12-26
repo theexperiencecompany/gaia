@@ -40,7 +40,6 @@ from shared.py.wide_events import VoiceContext, log, log_context, wide_task
 from src.constants import (
     CONVERSATION_DESCRIPTION_TOPIC,
     CONVERSATION_ID_TOPIC,
-    EVENTS_WIRE,
     FOLLOW_RECONNECT_DELAY_S,
     FRONTEND_STREAM_TOPIC,
     MAINTENANCE_ERROR_CODE,
@@ -358,8 +357,8 @@ class VoiceConversation:
             )
 
     async def _events(self, conversation_id: str, after: int) -> AsyncIterator[ConversationEvent]:
-        """Open the events stream on wire 2: what is new or changed since log head after, the whole screen at 0."""
-        params = {"wire": EVENTS_WIRE} | ({"after": after} if after else {})
+        """Open the events stream: what is new or changed since log head after, the whole screen at 0."""
+        params = {"after": after} if after else {}
         async with self._session().get(
             f"{self.base_url}/api/v1/conversations/{quote(conversation_id, safe='')}/events",
             params=params,

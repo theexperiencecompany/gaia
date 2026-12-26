@@ -179,12 +179,11 @@ def _note_text(logged: LoggedEntry) -> str | None:
     """Return the note a non-message entry leaves the model, or None for one it never sees."""
     note: str | None = None
     match logged.entry:
-        # Detached work that delivered its own result (a subagent, a browser job, a replay) says nothing.
-        case WorkFinished(report="", note="", nothing_for_user=True):
+        case WorkFinished(shown_to_model=False):
             pass
         case WorkFinished(outcome=WorkOutcome.DONE) as finished:
             note = WORK_DONE_NOTE.format(report=_reported(finished))
-        case WorkFinished(outcome=outcome) as finished if outcome is not WorkOutcome.CANCELLED:
+        case WorkFinished(outcome=outcome) as finished:
             note = WORK_UNFINISHED_NOTE.format(outcome=outcome, report=_reported(finished))
         case Reply(heard_through=int() as heard_through, text=text):
             note = BARGE_IN_NOTE.format(heard=text[:heard_through])
@@ -205,7 +204,6 @@ def _note_text(logged: LoggedEntry) -> str | None:
             | WorkStarted()
             | ApprovalRequested()
             | ApprovalDecided()
-            | WorkFinished()
             | Reply()
             | ReplySettled()
         ):

@@ -68,8 +68,8 @@ prek = "0.2.23"
 # worktrunk (`wt`) — parallel-worktree workflow. Pinned so every clone gets the same CLI.
 "github:max-sixty/worktrunk" = "0.68.0"
 # ratchet — typechecks CLAUDE.md / AGENTS.md / SKILL.md (CI: lint-node `guidance-lint`).
-# Pinned so `mise install` and the workflow's RATCHET_VERSION are the same binary;
-# bump .github/workflows/ci.yml in the same commit.
+# CI installs this same version (scripts/ci/audit.sh ratchet): pin its sha256 there
+# in the commit that bumps it.
 "github:itsthecsguy/ratchet" = "0.1.4"
 # The proxy the browser stack runs in front of the API: the Caddy self-host ships
 # (docker-compose.selfhost.yml) and CI installs (scripts/ci/browser.sh locate).
@@ -292,7 +292,10 @@ run = "E2E_SIM=1 E2E_LIVE_MODEL=1 pnpm exec e2e explore --config e2e.explore.con
 
 [tasks."e2e:worker"]
 description = "Run the built-worker checks (hydration, static assets, CSP, unstyled utilities). Needs a built worker and SMOKE_BASE_URL, normally from scripts/ci/smoke-worker.sh."
-run = "pnpm exec e2e run --config e2e.worker.config.ts"
+run = [
+  "pnpm exec e2e run --config e2e.worker.config.ts --target chrome",
+  "pnpm exec e2e run --config e2e.worker.config.ts --target safari tests/worker/gaia-files.e2e.ts",
+]
 
 [tasks."e2e:selfhost"]
 description = "Run the self-host journey against a `gaia up` stack. Needs the stack from scripts/ci/selfhost.sh (18 min build) and its published URLs."
@@ -938,7 +941,7 @@ description = "One normalized read of a PR's CI: red lanes, verdict findings, fa
 run = "uv run python scripts/dev/ci_remote.py --json --compact --no-stack"
 
 [tasks."pr:ship"]
-description = "Hand PRs to the gitea-mq merge queue and exit: `mise pr:ship <PR> [<PR>…]` refuses a closed or draft PR, one with unresolved threads, a non-conventional title or a merge conflict with master (more than 50 files only warns), then adds the merge-queue label without touching the branch (a gh stack is rebased and pushed first, and only its top PR labelled) and prints the queue dashboard URL. Never waits"
+description = "Hand PRs to the gitea-mq merge queue and exit: `mise pr:ship <PR> [<PR>…]` refuses a closed or draft PR, one with unresolved threads, a non-conventional title or a merge conflict with master (more than 50 files, or a changed module with no passed mutation run on its commit, only warns), then adds the merge-queue label without touching the branch (a gh stack is rebased and pushed first, and only its top PR labelled) and prints the queue dashboard URL. Never waits"
 run = "uv run python scripts/dev/pr_ship.py"
 
 [tasks."mutation:one"]

@@ -4,6 +4,8 @@ Search Constants.
 Constants for search service operations including content limits and timeouts.
 """
 
+from enum import StrEnum
+
 # Max redirect hops an outbound fetch follows manually (each hop is SSRF-checked).
 MAX_HTTPX_REDIRECTS = 5
 
@@ -16,6 +18,27 @@ CRAWL4AI_WAIT_UNTIL = "domcontentloaded"
 # Minimum 1; 0/negative would deadlock all crawler access.
 CRAWL4AI_DEFAULT_MAX_BROWSERS = 2
 CRAWL4AI_MIN_MAX_BROWSERS = 1
+
+# The same cap when pages are read through Browser Run: each is one HTTP request, no browser here.
+BROWSER_RUN_MAX_CONCURRENT_PAGES = 20
+
+
+class PageReadOutcome(StrEnum):
+    """How reading one web page ended, on the line logged for it."""
+
+    READ = "read"
+    #: The site refused the browser: a bot wall, a CAPTCHA, a 403.
+    BLOCKED = "blocked"
+    TIMED_OUT = "timed_out"
+    FAILED = "failed"
+
+
+#: How crawl4ai opens the error of a page whose site refused the browser.
+CRAWL4AI_BLOCKED_PREFIX = "Blocked by anti-bot protection"
+#: The engine a page read logs when Cloudflare rendered it; otherwise BROWSER_ENGINE's value.
+CRAWL_ENGINE_BROWSER_RUN = "browser_run"
+#: An engine's error can carry a whole stack trace; its start names the cause.
+PAGE_READ_REASON_MAX_CHARS = 200
 
 # Single-page crawl timeout (used by utility fallbacks)
 CRAWL4AI_SINGLE_TOTAL_TIMEOUT_SECONDS = 35.0

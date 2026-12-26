@@ -5,7 +5,8 @@ from typing import cast, override
 from langchain_core.language_models import LanguageModelInput
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from app.agents.llm.openai_compatible import ChatOpenAICompatible
+from app.agents.llm.openai_compatible import OpenAICompatibleWire
+from app.agents.llm.recorded import RecordedChatModel
 from app.agents.llm.schema_caps import without_size_caps
 
 _TOOLS = "tools"
@@ -38,7 +39,7 @@ def _without_caps(tool: JsonValue) -> JsonValue:
     return cast("dict[str, JsonValue]", spec.model_dump())
 
 
-class ChatWorkersAI(ChatOpenAICompatible):
+class _WorkersAIWire(OpenAICompatibleWire):
     """ChatOpenAI for Workers AI: what its requests need beyond an OpenAI-compatible endpoint's.
 
     A strict tool call is cut at maxLength/maxItems (a forced one once too), so no tool
@@ -65,3 +66,7 @@ class ChatWorkersAI(ChatOpenAICompatible):
             for field in _TOOL_ONLY_FIELDS:
                 payload.pop(field, None)
         return payload
+
+
+class ChatWorkersAI(RecordedChatModel, _WorkersAIWire):
+    """The Workers AI client GAIA builds: recorded from the stream as it leaves here, its usage counted once."""

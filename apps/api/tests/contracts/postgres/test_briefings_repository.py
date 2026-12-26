@@ -1144,38 +1144,6 @@ class TestTheDeliveryPlanColumns:
         )
 
 
-class TestEditionKeys:
-    async def test_the_keys_of_a_users_editions_are_listed_once_each(self, repo):
-        for date, key in [(dt.date(2026, 8, 5), "k1"), (dt.date(2026, 8, 6), "k2")]:
-            await _upsert(
-                repo,
-                _user("u-image"),
-                date,
-                BriefingKind.DAILY,
-                make_briefing_payload(),
-                edition=EditionRender(key=key),
-            )
-        await _upsert(
-            repo,
-            _user("u-image"),
-            dt.date(2026, 8, 7),
-            BriefingKind.DAILY,
-            make_briefing_payload(form=BriefForm.QUIET_NOTE),
-            edition=None,
-        )
-        await _upsert(
-            repo,
-            _user("other-user"),
-            dt.date(2026, 8, 6),
-            BriefingKind.DAILY,
-            make_briefing_payload(),
-            edition=EditionRender(key="theirs"),
-        )
-
-        assert sorted(await repo.edition_keys_of(_user("u-image"))) == ["k1", "k2"]
-        assert await repo.edition_keys_of(_user("u-card")) == []
-
-
 class TestCardsOfOlderPayloads:
     async def test_an_item_stored_without_a_kind_reads_as_a_note(self, repo, pg_engine):
         section = BriefingSection(

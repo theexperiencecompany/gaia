@@ -282,10 +282,5 @@ class ShortLinksRepository(UserScopedPostgresRepository[ShortLink, ShortLinkUpda
         )
         return int(str(total))
 
-    async def pinned_snapshots(self, user_id: str) -> list[LinkSnapshot]:
-        """Every snapshot whose bytes any of the owner's links, live or revoked, pinned."""
-        links = await self._find(ShortLinkRow.user_id == user_id, _PINS_CONTENT)
-        return [link.snapshot for link in links if link.snapshot is not None]
-
 
 short_link_repository = ShortLinksRepository()

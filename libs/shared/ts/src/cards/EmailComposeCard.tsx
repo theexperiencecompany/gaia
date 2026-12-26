@@ -92,7 +92,7 @@ function ComposeHeader({
         )}
       </Box>
       <ChevronRight
-        className={`h-4 w-4 text-ink-muted transition-transform ${
+        className={`h-4 w-4 transition-transform ${
           isCollapsed ? "rotate-0" : "rotate-90"
         }`}
       />
@@ -122,11 +122,12 @@ function EmailBodyPreview({
           <Button
             aria-label="Edit"
             variant="ghost"
+            tone="faint"
             size="sm"
             isIconOnly
             onPress={onEdit}
           >
-            <PencilEdit01Icon className="h-5 w-5 text-ink-faint" />
+            <PencilEdit01Icon className="h-5 w-5" />
           </Button>
         </Box>
       )}
@@ -207,11 +208,12 @@ function ComposeFields({
           <Button
             aria-label="Edit"
             variant="ghost"
+            tone="faint"
             size="sm"
             isIconOnly
             onPress={onEdit}
           >
-            <PencilEdit01Icon className="h-5 w-5 text-ink-faint" />
+            <PencilEdit01Icon className="h-5 w-5" />
           </Button>
         )}
       </Box>
@@ -249,12 +251,11 @@ function RecipientRow({
             aria-label={emails.length !== 0 ? "Edit recipients" : undefined}
             size="sm"
             onPress={onEdit}
-            variant={emails.length === 0 ? "tertiary" : "ghost"}
+            variant={emails.length === 0 ? "default-soft" : "ghost"}
+            tone={emails.length === 0 ? "default" : "faint"}
             isIconOnly={emails.length !== 0}
           >
-            {emails.length !== 0 && (
-              <PencilEdit01Icon className="h-5 w-5 text-ink-faint" />
-            )}
+            {emails.length !== 0 && <PencilEdit01Icon className="h-5 w-5" />}
             {emails.length === 0 ? addLabel : ``}
           </Button>
         )}
@@ -502,11 +503,7 @@ export function EmailComposeCard({
           />
           <Box className="flex justify-end gap-2 px-6 pb-5">
             {emailData.open_url && (
-              <LinkButton
-                href={emailData.open_url}
-                variant="secondary"
-                shape="pill"
-              >
+              <LinkButton href={emailData.open_url} variant="default-soft">
                 Open in Gmail
               </LinkButton>
             )}

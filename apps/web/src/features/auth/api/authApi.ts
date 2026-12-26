@@ -48,6 +48,16 @@ export const authApi = {
       silent: true,
     }),
 
+  // GAIA Cloud's emailed codes. The sign-in card says what went wrong itself.
+  sendEmailCode: (email: string) =>
+    api.post("/api/v1/oauth/login/email", { body: { email }, silent: true }),
+
+  signInWithEmailCode: (email: string, code: string) =>
+    api.post("/api/v1/oauth/login/email/verify", {
+      body: { email, code },
+      silent: true,
+    }),
+
   localSignup: (
     name: string | undefined,
     email: string,

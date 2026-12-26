@@ -91,3 +91,21 @@ Source: https://intuitionlabs.ai/articles/chatgpt-plans-comparison, https://open
 - Scheduled tasks and Workspace Agents enable proactive execution, but user must set up the trigger
 - Three-layer cross-session memory included across all tiers (lightweight on free)
 - Closed source, cloud-only; no self-hosting; integrations limited to Business/Enterprise tier
+
+## Rechecked 2026-12-25
+Status: Live. The pages said ChatGPT is only reactive and cannot act, but it now has Dots, event-triggered tasks, email sending and a Work agent.
+
+- Dots are proactive assistants that keep working between conversations. "Your dot is a proactive assistant in ChatGPT that can take on ongoing responsibility and keep making progress between conversations." (https://help.openai.com/en/articles/20001530-getting-started-with-your-dot)
+- Dots are on Plus, Pro, Business and Enterprise. "Dots are now available globally on ChatGPT Plus, Pro, and all Business plans, including in the European Economic Area, the UK, and Switzerland. They’re also on by default in ChatGPT Enterprise workspaces." (https://openai.com/index/introducing-dots/)
+- Event-triggered tasks on paid plans react to Gmail, Slack or GitHub. "Event-triggered (webhook-based) tasks run in Work and respond to supported Gmail, Slack, or GitHub activity." (https://help.openai.com/en/articles/10291617-tasks-in-chatgpt)
+- Active task limits by plan. "Active task limits depend on the plan: 3 for Free and Go, 5 for Plus, 10 for Business and Edu, and 15 for Pro and Enterprise." (https://help.openai.com/en/articles/10291617-tasks-in-chatgpt)
+- ChatGPT can send Gmail email on paid plans. "you can now ask ChatGPT to draft and send emails directly from the same conversation" (https://help.openai.com/en/articles/6825453-chatgpt-release-notes)
+- Google Calendar plugin has event read and write access. "https://www.googleapis.com/auth/calendar.events" (https://help.openai.com/en/articles/10408842-google-app-for-chatgpt-data-controls-faq)
+- Dots connect to over 4,000 apps through plugins. "they can readily connect to over 4,000 apps" (https://openai.com/index/introducing-dots/)
+- Custom GPTs are being retired in favour of plugins. "We’re planning to retire custom GPTs across ChatGPT plans and provide a migration path to plugins" (https://help.openai.com/en/articles/6825453-chatgpt-release-notes)
+- Sora was discontinued. "The Sora web and app experiences were discontinued on April 26, 2026." (https://help.openai.com/en/articles/20001152-what-to-know-about-the-sora-discontinuation)
+- ChatGPT Work is an agent for longer tasks. "ChatGPT Work is an agent for longer, more involved tasks." (https://help.openai.com/en/articles/6825453-chatgpt-release-notes)
+- Memory draws on past chats, files and connected apps. "content from connected apps, such as Gmail" (https://help.openai.com/en/articles/8590148-memory-faq)
+- ChatGPT has a free plan. "The free version of ChatGPT is available to everyone." (https://chatgpt.com/pricing/)
+- Plus includes GPT-6.3 models and Dots. "Advanced reasoning models with GPT-6.3" (https://chatgpt.com/pricing/)
+- Dots ask for approval under built-in rules. "Dots start with built-in rules for when to act independently and when to ask for approval." (https://openai.com/index/introducing-dots/)

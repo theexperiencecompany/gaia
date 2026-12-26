@@ -31,4 +31,8 @@ if ! git diff --quiet HEAD --; then
   echo "pre-push: these uncommitted changes are checked too, so a pass covers more than the pushed commit:" >&2
   git diff --name-only HEAD -- | sed 's/^/  /' >&2
 fi
+# Git points a hook at this repository through GIT_DIR. A test that runs `git init` in a
+# temporary folder would then set core.bare on it, which breaks every worktree.
+# shellcheck disable=SC2046  # one name per word, as unset wants them
+unset $(git rev-parse --local-env-vars)
 exec mise ci:local

@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.alias_generators import to_camel
 
 from app.browser_host.page_fit import Viewport
+from app.browser_host.shared_clipboard import MIDDLE_BUTTON, NEW_TAB_MODIFIER, pastes
 
 
 class _CdpMessage(BaseModel):
@@ -58,20 +59,38 @@ class KeyMessage(_CdpMessage):
     code: str | None = None
     text: str | None = None
     unmodified_text: str | None = None
-    windows_virtual_key_code: int | None = None
+    windows_virtual_key_code: int = 0
     native_virtual_key_code: int | None = None
     auto_repeat: bool | None = None
     is_keypad: bool | None = None
     location: int | None = None
-    modifiers: int | None = None
+    modifiers: int = 0
 
 
 class TextMessage(BaseModel):
-    """A phone keyboard's committed text; replace makes it all the field holds."""
+    """Text the viewer's device gives whole: a phone keyboard's, an autofill (replace) or a paste."""
 
     type: Literal["text"]
     text: str
     replace: bool = False
+    paste: bool = False
+
+
+class PickMessage(BaseModel):
+    """What the user picked in a control Chrome draws outside the page: a list's line, or a value."""
+
+    type: Literal["pick"]
+    id: int
+    choice: int | str
+
+
+class AnswerMessage(BaseModel):
+    """The user's answer to the question a page waits on."""
+
+    type: Literal["answer"]
+    number: int
+    accept: bool
+    text: str = ""
 
 
 class ViewportMessage(Viewport):
@@ -88,9 +107,28 @@ class DrawnMessage(BaseModel):
 
 
 #: What the page has to take, in the order it was given.
-ViewerInput = MouseMessage | KeyMessage | TextMessage | ViewportMessage
-ViewerMessage = Annotated[ViewerInput | DrawnMessage, Field(discriminator="type")]
-VIEWER_MESSAGE: TypeAdapter[ViewerInput | DrawnMessage] = TypeAdapter(ViewerMessage)
+ViewerInput = MouseMessage | KeyMessage | TextMessage | PickMessage | ViewportMessage
+ViewerMessage = Annotated[ViewerInput | DrawnMessage | AnswerMessage, Field(discriminator="type")]
+VIEWER_MESSAGE: TypeAdapter[ViewerInput | DrawnMessage | AnswerMessage] = TypeAdapter(ViewerMessage)
+
+
+#: CDP's bitmask of held buttons: the middle one, and the left that stands in for it.
+_MIDDLE_HELD, _LEFT_HELD = 4, 1
+
+
+def without_engine_paste(message: ViewerInput) -> ViewerInput | None:
+    """Return the input as the page may take it, never pasting the engine's clipboard; None when it only pastes."""
+    if isinstance(message, KeyMessage):
+        return None if pastes(message.windows_virtual_key_code, message.modifiers) else message
+    if isinstance(message, MouseMessage) and message.button == MIDDLE_BUTTON:
+        as_left: dict[str, object] = {
+            "button": "left",
+            "modifiers": (message.modifiers or 0) | NEW_TAB_MODIFIER,
+        }
+        if message.buttons == _MIDDLE_HELD:
+            as_left["buttons"] = _LEFT_HELD
+        return message.model_copy(update=as_left)
+    return message
 
 
 def _as_one(earlier: ViewerInput | None, later: ViewerInput) -> ViewerInput | None:

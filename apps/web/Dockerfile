@@ -44,6 +44,7 @@ COPY packages/cli/package.json     ./packages/cli/
 COPY libs/shared/ts/package.json   ./libs/shared/ts/
 COPY libs/artifacts/package.json   ./libs/artifacts/
 COPY libs/wake-word/package.json   ./libs/wake-word/
+COPY libs/mascot-player/package.json ./libs/mascot-player/
 
 # Only what web needs: the whole workspace adds Electron, Expo and the bots' packages.
 # Install BEFORE copying source. Consider the two layouts on a fresh
