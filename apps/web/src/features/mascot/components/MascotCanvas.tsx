@@ -19,6 +19,8 @@ interface MascotCanvasProps {
   activity: HandsFullActivity;
   /** Where it looks; left out, it follows the pointer. */
   gaze?: Gaze | undefined;
+  /** Hears every face it puts on. */
+  onFeeling?: ((mood: string) => void) | undefined;
   /** What a click on it says to a screen reader; without one it is a picture. */
   pokeLabel?: string | undefined;
   /** Hears a click on it, though not the end of a throw. */
@@ -42,6 +44,7 @@ export function MascotCanvas({
   look,
   activity,
   gaze,
+  onFeeling,
   pokeLabel,
   onPoke,
   box,
@@ -58,6 +61,7 @@ export function MascotCanvas({
     look,
     activity,
     gaze,
+    onFeeling,
   );
   useThrow(ballRef, mascot, size, canThrow, onMove);
 

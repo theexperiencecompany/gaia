@@ -7,13 +7,13 @@ import { useChatActivity } from "@shared/mascot/useChatActivity";
 import { type ReactNode, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLiveConversation } from "@/features/chat/live/liveConversationStore";
-import { Mascot } from "@/features/mascot/components/Mascot";
 import {
   MascotMenu,
   MascotMenuProvider,
 } from "@/features/mascot/components/MascotMenu";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
 import { useChatStore } from "@/stores/chatStore";
+import { FeelingMascot } from "./FeelingMascot";
 import { HELD_THINGS } from "./heldThings";
 import { chosenSlot, SlotsProvider } from "./slots";
 import type { Slot, Slots } from "./slots.types";
@@ -90,7 +90,7 @@ export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
           host &&
           createPortal(
             <MascotMenu held={held || undefined}>
-              <Mascot
+              <FeelingMascot
                 look={look}
                 size={slot.size}
                 isAlive

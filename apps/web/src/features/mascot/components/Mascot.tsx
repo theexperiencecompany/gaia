@@ -31,6 +31,8 @@ interface MascotProps {
   activity?: HandsFullActivity;
   /** Where it looks; left out, it follows the pointer. */
   gaze?: Gaze | undefined;
+  /** Hears every face it puts on, by the animated file's own name. */
+  onFeeling?: ((mood: string) => void) | undefined;
   /** Names a click on it for a screen reader, and lets it be clicked. */
   pokeLabel?: string | undefined;
   /** Hears a click on it, though not the end of a throw. */
@@ -50,6 +52,7 @@ export function Mascot({
   isAlive = false,
   activity = RESTING,
   gaze,
+  onFeeling,
   pokeLabel,
   onPoke,
   canThrow = false,
@@ -78,6 +81,7 @@ export function Mascot({
           look={look}
           activity={activity}
           gaze={gaze}
+          onFeeling={onFeeling}
           pokeLabel={pokeLabel}
           onPoke={onPoke}
           box={box}

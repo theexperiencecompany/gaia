@@ -23,7 +23,6 @@ import { useWorkflowAutoSend } from "@/features/chat/components/interface/hooks/
 import { NewChatLayout } from "@/features/chat/components/interface/layouts/NewChatLayout";
 import { VoiceControlBarPending } from "@/features/chat/components/voice-agent/VoiceControlBarPending";
 import { VoiceModeBackground } from "@/features/chat/components/voice-agent/VoiceModeBackground";
-import { GaiaStage } from "@/features/chat/gaia/GaiaStage";
 import { useConversationSync } from "@/features/chat/hooks/useConversationSync";
 import { useOpenConversation } from "@/features/chat/live/useLiveChat";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
@@ -169,9 +168,7 @@ const MainChat = React.memo(function MainChat() {
 const ChatPage = React.memo(function ChatPage() {
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-      <GaiaStage>
-        <MainChat />
-      </GaiaStage>
+      <MainChat />
     </MessageScrollerProvider>
   );
 });

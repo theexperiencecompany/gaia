@@ -1,7 +1,7 @@
 "use client";
 
 import type { MascotActivity } from "@shared/mascot/activity";
-import { Mascot } from "@/features/mascot/components/Mascot";
+import { FeelingMascot } from "@/features/chat/gaia/FeelingMascot";
 import { MascotMenu } from "@/features/mascot/components/MascotMenu";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
 import { Sparkling } from "./Sparkling";
@@ -18,7 +18,7 @@ export default function CreatedByGAIABanner({
   return (
     <div className="mx-auto mb-8 flex max-w-md flex-col items-center pt-20 text-center">
       <MascotMenu>
-        <Mascot
+        <FeelingMascot
           look={{ ...look, headwear: "wizard" }}
           size={FIGURE_PX}
           isAlive

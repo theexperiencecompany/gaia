@@ -172,6 +172,7 @@
 @source "../../../components/layouts/MainLayoutShell.tsx";
 @source "../../../components/layouts/PaidShellOverlays.tsx";
 @source "../../../components/navigation/SkipToContentLink.tsx";
+@source "../../../components/navigation/ThemeSwitch.tsx";
 @source "../../../components/providers/KeyboardShortcutsProvider.tsx";
 @source "../../../components/seo/SiteLink.tsx";
 @source "../../../components/shared/AgentHtmlFrame.tsx";
@@ -730,6 +731,8 @@
 @source "../../../features/chat/constants/files.ts";
 @source "../../../features/chat/constants/mcpApp.ts";
 @source "../../../features/chat/gaia/caret.ts";
+@source "../../../features/chat/gaia/FeelingMascot.tsx";
+@source "../../../features/chat/gaia/feelings.ts";
 @source "../../../features/chat/gaia/GaiaPicture.tsx";
 @source "../../../features/chat/gaia/GaiaSlot.tsx";
 @source "../../../features/chat/gaia/GaiaStage.tsx";
@@ -737,6 +740,7 @@
 @source "../../../features/chat/gaia/heldThings.ts";
 @source "../../../features/chat/gaia/LiveTools.tsx";
 @source "../../../features/chat/gaia/slots.ts";
+@source "../../../features/chat/gaia/ThoughtCloud.tsx";
 @source "../../../features/chat/gaia/useMovingHost.ts";
 @source "../../../features/chat/gaia/useNewChatOpening.ts";
 @source "../../../features/chat/gaia/useSuggestionDeck.ts";

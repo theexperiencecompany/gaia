@@ -5,7 +5,7 @@ import { formatDay } from "@shared/utils";
 export function DayDivider({ at }: Readonly<{ at: Date }>) {
   return (
     <div className="flex justify-center py-8 select-none">
-      <Chip size="sm" variant="soft">
+      <Chip size="lg" variant="soft">
         <Chip.Label>
           <time dateTime={at.toISOString()} suppressHydrationWarning>
             {formatDay(at, "fullDay")}

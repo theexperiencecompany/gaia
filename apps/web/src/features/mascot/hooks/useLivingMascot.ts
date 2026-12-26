@@ -49,14 +49,17 @@ export function useLivingMascot(
   activity: HandsFullActivity,
   /** Where it looks; left out, it follows the pointer. */
   gaze?: Gaze,
+  onFeeling?: (mood: string) => void,
 ): { isReady: boolean; mascot: MascotHandle | null } {
   const [living, setLiving] = useState<Living | null>(null);
   const [isReady, setIsReady] = useState(false);
   const lookRef = useRef(look);
+  const onFeelingRef = useRef(onFeeling);
 
   // Declared first, so the effects below read what this render was given.
   useEffect(() => {
     lookRef.current = look;
+    onFeelingRef.current = onFeeling;
   });
 
   useEffect(() => {
@@ -84,6 +87,7 @@ export function useLivingMascot(
           },
         });
         mascot.tellTime(new Date().getHours());
+        mascot.onFeeling((mood) => onFeelingRef.current?.(mood));
         setLiving({ mascot, dress, fillHands });
       })
       // The still stays up in its place.

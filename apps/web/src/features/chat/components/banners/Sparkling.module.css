@@ -1,18 +1,15 @@
-/* The wizard hat's own purple and gold; a sparkle is drawn as a shape so it takes a colour. */
 .word {
-  --hat: light-dark(#6d4fd8, #a994ff);
-  --gold: light-dark(#e09a00, #ffd35c);
   position: relative;
   display: inline-block;
   font-weight: 500;
-  color: var(--hat);
+  color: var(--magic);
 }
 
 .sparkle {
   position: absolute;
   width: var(--size);
   height: var(--size);
-  background-color: var(--gold);
+  background-color: var(--magic-gleam);
   clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
 }
 
@@ -49,7 +46,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .word {
     color: transparent;
-    background: linear-gradient(100deg, var(--hat) 40%, var(--gold) 50%, var(--hat) 60%) 100% 0 / 250% 100%;
+    background: linear-gradient(100deg, var(--magic) 40%, var(--magic-gleam) 50%, var(--magic) 60%) 100% 0 / 250% 100%;
     background-clip: text;
     animation: sweep 3.6s ease-in-out infinite;
   }

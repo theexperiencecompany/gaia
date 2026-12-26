@@ -1,0 +1,71 @@
+/* Grows from GAIA's top right corner. Everything is one colour and overlaps, so it reads as one cloud. */
+.thought {
+  --cloud: var(--color-input);
+  position: absolute;
+  bottom: 90%;
+  left: 88%;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.dot {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--cloud);
+}
+.small {
+  composes: dot;
+  bottom: -2px;
+  left: 0;
+  width: 5px;
+  height: 5px;
+}
+.middle {
+  composes: dot;
+  bottom: 5px;
+  left: 6px;
+  width: 8px;
+  height: 8px;
+}
+.large {
+  composes: dot;
+  bottom: 13px;
+  left: 14px;
+  width: 11px;
+  height: 11px;
+}
+
+.cloud {
+  position: absolute;
+  bottom: 28px;
+  left: 16px;
+  min-width: 84px;
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: var(--cloud);
+  transform-origin: 10% 120%;
+}
+
+/* Five round puffs along its edge, placed by share so they spread with the word. */
+.puffs {
+  position: absolute;
+  inset: -11px -4px -8px;
+  background:
+    radial-gradient(circle closest-side, var(--cloud) 97%, transparent) 14% 24% / 30px 30px,
+    radial-gradient(circle closest-side, var(--cloud) 97%, transparent) 46% 0 / 38px 38px,
+    radial-gradient(circle closest-side, var(--cloud) 97%, transparent) 84% 14% / 32px 32px,
+    radial-gradient(circle closest-side, var(--cloud) 97%, transparent) 30% 100% / 28px 28px,
+    radial-gradient(circle closest-side, var(--cloud) 97%, transparent) 72% 100% / 32px 32px;
+  background-repeat: no-repeat;
+}
+
+.word {
+  position: relative;
+  display: block;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--color-ink);
+}

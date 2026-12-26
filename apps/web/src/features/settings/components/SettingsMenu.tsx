@@ -13,6 +13,7 @@ import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Fragment, type ReactNode, useState } from "react";
+import { ThemeSwitch } from "@/components/navigation/ThemeSwitch";
 import { useKeyboardShortcuts } from "@/components/providers/KeyboardShortcutsProvider";
 import {
   type ConfirmAction,
@@ -351,6 +352,11 @@ export default function SettingsMenu({
               </Fragment>
             ))}
           </Dropdown.Menu>
+          {/* Beside the menu, not in it: a menu may hold only its own items. */}
+          <div className="flex items-center justify-between gap-4 py-2 pr-2 pl-4">
+            <span className="text-sm text-ink-muted">Theme</span>
+            <ThemeSwitch />
+          </div>
         </Dropdown.Popover>
       </Dropdown>
 

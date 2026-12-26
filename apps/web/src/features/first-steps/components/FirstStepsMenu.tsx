@@ -43,10 +43,11 @@ export function FirstStepsMenu() {
         <span className="max-sm:hidden">First steps</span>
       </GaiaButton>
       <Popover.Content
+        aria-label="First steps"
         placement="bottom end"
         className={overlayVariants({ className: "w-72" })}
       >
-        <Popover.Dialog aria-label="First steps" className="p-2">
+        <div className="p-2">
           {steps.map((step) => (
             <FirstStepRow
               key={step.key}
@@ -57,7 +58,7 @@ export function FirstStepsMenu() {
               }}
             />
           ))}
-        </Popover.Dialog>
+        </div>
       </Popover.Content>
     </Popover>
   );

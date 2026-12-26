@@ -64,6 +64,10 @@
   --default-soft-hover: light-dark(rgb(130 110 78 / 0.24), rgb(63 63 70 / 0.6));
   --default-soft-foreground: var(--color-ink);
 
+  /* The wizard hat's purple and gold, on a word with magic to it. */
+  --magic: light-dark(#6d4fd8, #a994ff);
+  --magic-gleam: light-dark(#e09a00, #ffd35c);
+
   --field-background: var(--color-input);
   --field-hover: var(--color-control);
   --field-placeholder: var(--color-ink-muted);
