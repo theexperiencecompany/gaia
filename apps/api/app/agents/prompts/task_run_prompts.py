@@ -30,8 +30,8 @@ TASK_ID_LINE = "This task's id: {task_id}."
 
 # How every run of a task ends: what it leaves the next one is its record, never a file.
 _END_WITH_A_RECORD = (
-    "End this run with finish_task alone, its record filled in: GAIA keeps the task's notes from "
-    "it, so never write canvas.md or activity.md for that."
+    "No action takes `then` here. End this run with finish_task alone, its record filled in: GAIA "
+    "keeps the task's notes from it, so never write canvas.md or activity.md for that."
 )
 _ONLY_THE_USER_CAN = (
     "When only the user can clear what stops it (an app to connect, a page or database to share, "

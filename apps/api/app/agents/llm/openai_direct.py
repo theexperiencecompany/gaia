@@ -13,7 +13,7 @@ list that opens the request (docs/llm-cache-measurements.md).
 
 from collections.abc import AsyncIterator, Mapping, Sequence
 import re
-from typing import Final, Literal, Required, TypedDict, cast, override
+from typing import Literal, Required, TypedDict, cast, override
 from urllib.parse import urlparse
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun
@@ -23,7 +23,7 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from app.agents.context.slots import PromptSlot, slot_of
+from app.agents.context.slots import MAX_OPENING_BREAKPOINTS, OPENING_SLOTS, slot_of
 from app.agents.llm.recorded import RecordedChatModel
 from app.constants.llm import (
     OPENAI_AGENT_MAX_OUTPUT_TOKENS,
@@ -96,9 +96,6 @@ _STATIC_BREAKPOINT: _CacheBreakpoint = {"mode": "explicit", "ttl": "12h"}
 #: Ends an app guide, or the block about the user. Half an hour costs what writing the text into
 #: the thread did, so text no other run reads in time loses nothing.
 _OPENING_BREAKPOINT: _CacheBreakpoint = {"mode": "explicit"}
-#: OpenAI takes four cache writes a request: the static prompt's and its own at the end leave two.
-_MAX_OPENING_BREAKPOINTS: Final = 2
-_OPENING_SLOTS: Final = frozenset({PromptSlot.APP_GUIDE, PromptSlot.DYNAMIC_STABLE})
 
 
 def _with_tool_places(
@@ -154,7 +151,7 @@ def _mark_shared_prefix(request: _Opening, openings: int) -> None:
 
     Openings are the app guides, which every user shares, then the block a user's own runs share.
     """
-    marked = min(openings, _MAX_OPENING_BREAKPOINTS)
+    marked = min(openings, MAX_OPENING_BREAKPOINTS)
     breakpoints = [_STATIC_BREAKPOINT] + [_OPENING_BREAKPOINT] * marked
     for place, ends_here in enumerate(breakpoints[: len(request["input"])]):
         item: _InputItem = request["input"][place]
@@ -305,7 +302,7 @@ class _ResponsesOpenAI(ChatOpenAI):
         if tool_placements:
             _place_loaded_tools(opening)
         if self.marks_shared_prefix:
-            openings = sum(slot_of(message) in _OPENING_SLOTS for message in messages)
+            openings = sum(slot_of(message) in OPENING_SLOTS for message in messages)
             _mark_shared_prefix(opening, openings)
         if self.reasoning is not None:
             # The lane's reasoning replaces comms' effort; a thinking model rejects temperature,

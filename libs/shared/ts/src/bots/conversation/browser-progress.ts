@@ -2,7 +2,7 @@
  * A browser run on a chat platform, rendered from its work item's cards: one photo
  * that each new step replaces in place under the caption the API wrote for it, a note
  * shown on the session card, and the recap link once the run ends. A platform that
- * cannot edit a message shows no steps: a message per step floods the chat.
+ * can change nothing it sent shows no steps: a message per step floods the chat.
  *
  * Shown in the requester's own chat, even for a run asked for in a group: the link
  * drives their browser and a step photo can show a signed-in page. The step is
@@ -16,6 +16,7 @@ import type {
   BrowserTaskSnapshot,
 } from "../../conversation/browser-cards.types";
 import { cardData } from "../../conversation/selectors";
+import { joinMeta, urlHost } from "../cards/builders/card-parts";
 import { retryAfterMs } from "../utils/delivery-errors";
 import {
   classifyBotFailure,
@@ -58,11 +59,16 @@ export const browserStillOpen = (
 const isBlankTab = (url: string | null | undefined): boolean =>
   !url || url.startsWith(BLANK_TAB_PREFIX) || url === NEW_TAB_URL;
 
-/** What the live photo shows: a step's screenshot and its caption. */
+/** What the live photo shows: a step's screenshot, its caption, and the page it is on. */
 interface PhotoFrame {
   url: string;
   caption: string;
+  page: string | undefined;
 }
+
+/** The page a step is on, as "title · site". */
+const pageLine = ({ url, title }: BrowserStepSnapshot): string | undefined =>
+  joinMeta([title?.trim(), url && URL.canParse(url) ? urlHost(url) : null]);
 
 /** How the follower that owns a run paces it and sends its lines. */
 export interface BrowserProgressOptions {
@@ -84,6 +90,8 @@ export class BrowserProgress {
   private photo: SentPhoto | null = null;
   /** The newest screenshot, kept for a step that has only a caption. */
   private screenshot: string | null = null;
+  /** The page the newest screenshot shows. */
+  private page: string | undefined;
   /** The newest step not on the platform yet. */
   private pending: PhotoFrame | null = null;
   private nextEditAt = 0;
@@ -161,9 +169,16 @@ export class BrowserProgress {
       !blank && step.frame_digest ? `${step.url} ${step.frame_digest}` : null;
     if (frame !== null && frame === this.lastFrame) return;
     this.lastFrame = frame;
-    if (step.screenshot && !blank) this.screenshot = step.screenshot;
+    if (step.screenshot && !blank) {
+      this.screenshot = step.screenshot;
+      this.page = pageLine(step);
+    }
     if (this.screenshot)
-      this.pending = { url: this.screenshot, caption: step.goal };
+      this.pending = {
+        url: this.screenshot,
+        caption: step.goal,
+        page: this.page,
+      };
   }
 
   /**
@@ -182,8 +197,9 @@ export class BrowserProgress {
     this.pending = null;
     let wait = this.options.editIntervalMs;
     try {
-      if (this.photo) await this.photo.replace(pending.url, pending.caption);
-      else this.photo = await post(pending.url, pending.caption);
+      if (this.photo)
+        await this.photo.replace(pending.url, pending.caption, pending.page);
+      else this.photo = await post(pending.url, pending.caption, pending.page);
     } catch (error) {
       if (isChatGone(error)) throw error;
       logger.warn("browser_step_photo_failed", sanitizeErrorForLog(error));

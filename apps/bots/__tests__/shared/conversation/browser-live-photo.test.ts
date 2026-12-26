@@ -281,6 +281,50 @@ describe("a browser run's live photo", () => {
   });
 });
 
+describe("the page a live photo names", () => {
+  /** The page each photo or edit was sent with, in order. */
+  async function pagesOf(...cards: BrowserCard[]) {
+    const { surface } = recorder();
+    const pages: (string | undefined)[] = [];
+    surface.requester.postLivePhoto = async (_url, _caption, first) => {
+      pages.push(first);
+      return {
+        replace: async (_next, _text, page) => {
+          pages.push(page);
+        },
+      };
+    };
+    const follower = new ConversationFollower(
+      startAfter(0),
+      EDITING,
+      surface,
+      "c1",
+    );
+    await feed(follower, [
+      screenFrame([inbound("u1", 1, "11")]),
+      insertFrame(workItem("t1", 2, "running")),
+    ]);
+    for (const at of cards.keys())
+      await follower.apply(work(cards.slice(0, at + 1)));
+    return pages;
+  }
+
+  it("is its title and site, or the site alone when it has no title", async () => {
+    expect(
+      await pagesOf(step(1, { title: " Flights to Goa " }), step(2)),
+    ).toEqual(["Flights to Goa · example.test", "example.test"]);
+  });
+
+  it("stays with the picture when a later step has only a caption", async () => {
+    expect(
+      await pagesOf(
+        step(1, { title: "Flights" }),
+        step(2, { title: "Hotels", screenshot: null, frame_digest: null }),
+      ),
+    ).toEqual(["Flights · example.test", "Flights · example.test"]);
+  });
+});
+
 describe("a live photo the platform refuses", () => {
   it.each([
     ["the user deleted it", telegramError(400, "message to edit not found")],

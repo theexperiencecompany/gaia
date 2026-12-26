@@ -12,12 +12,15 @@ run terminates.
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import replace
 import logging
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 import fakeredis.aioredis
+from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.errors import GraphRecursionError
@@ -27,25 +30,32 @@ import pytest
 from app.agents.core.background import executor_runner
 from app.agents.core.background.executor_runner import _ExecutorResult
 from app.agents.core.background.session import ExecutorRun, RunKind
+from app.agents.core.graph_builder.build_graph import executor_tool_dict
 from app.agents.core.outcome_review import review_outcome
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
+from app.agents.middleware import hil_approval
 from app.agents.prompts import task_run_prompts
 from app.agents.tools import manual_tool
+from app.agents.tools.core.registry import get_tool_registry, init_tool_registry
 from app.constants.general import ASK_USER_TOOL_NAME, EXECUTOR_INTEGRATION_ID
+from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import (
     EXECUTOR_SEGMENT_STEPS,
     LOOP_GUARD_CYCLE_REPEATS,
     LOOP_GUARD_REUSED_NOTE,
     LOOP_GUARD_STOP_REPEAT,
 )
+from app.core.lazy_loader import providers
 from app.db.redis import redis_cache
 from app.models.user_models import AuthenticatedUser
+from app.override.langgraph_bigtool.create_agent import FINISH_AFTER_ACTIONS_NODE
 from tests.e2e._harness.graph_run import (
     AGENT_NODE,
     FINISH_NODE,
     NUDGE_NODE,
     REJECT_NODE,
     TOOLS_NODE,
+    GraphRun,
     StreamingScriptedModel,
     ToolCall,
     asked,
@@ -66,6 +76,200 @@ _RECORD = {"log": "Reminded them", "now_true": "Reminded today."}
 
 def plan(*contents: str, plan_id: str = "p1") -> ToolCall:
     return call("plan_steps", {"steps": [{"content": c} for c in contents]}, plan_id)
+
+
+async def _saves(**given: object) -> str:
+    return f"Saved to-do t-7: {given['title']}"
+
+
+async def _is_full(**_given: object) -> str:
+    return "Error: that list is full"
+
+
+def _save(title: str, call_id: str, **more: object) -> ToolCall:
+    return call("create_task", {"title": title, "who": "user", **more}, call_id)
+
+
+@asynccontextmanager
+async def acting(
+    does: Callable[..., Awaitable[str]], name: str = "create_task"
+) -> AsyncGenerator[None]:
+    """Make a to-do tool do this instead of writing to a database."""
+    if not providers.is_initialized("tool_registry"):
+        init_tool_registry()
+    tool = executor_tool_dict(await get_tool_registry())[name]
+    with patch.object(tool, "coroutine", does):
+        yield
+
+
+@pytest.fixture
+def gate_clears() -> Iterator[None]:
+    with patch.object(hil_approval, "decide_tool_call", AsyncMock(return_value=None)):
+        yield
+
+
+@pytest.mark.usefixtures("gate_clears")
+class TestARunEndsWithItsLastActions:
+    """The last action used to cost a whole model step more, only to say it was done."""
+
+    @staticmethod
+    async def _run(does: Callable[..., Awaitable[str]], *titles: str) -> GraphRun:
+        saves = [_save(title, f"s{n}") for n, title in enumerate(titles)]
+        script = [
+            [*saves, call("finish_task", {"result": "Added.", "outcome": "done"}, "f1")],
+            asked("Which list?"),
+            "unreachable",
+        ]
+        async with acting(does), executor_graph(script) as graph:
+            return await run_graph(graph, "add milk and eggs to my list")
+
+    async def test_the_result_of_that_step_carries_what_the_actions_returned(self):
+        run = await self._run(_saves, "milk", "eggs")
+
+        assert run.results_from(FINISH_AFTER_ACTIONS_NODE) == [
+            "Added.\n\nWhat the last actions returned:\n"
+            "- create_task: Saved to-do t-7: milk\n- create_task: Saved to-do t-7: eggs"
+        ]
+        assert run.nodes().count(AGENT_NODE) == 1
+
+    async def test_an_action_that_says_it_is_the_last_ends_the_run(self):
+        last = {"then": "finish", "ends_run_with": "Added milk."}
+        script = [
+            _save("milk", "s1", **last),
+            "unreachable",
+        ]
+        async with acting(_saves), executor_graph(script) as graph:
+            run = await run_graph(graph, "add milk to my list")
+
+        assert run.results_from(FINISH_AFTER_ACTIONS_NODE) == [
+            "Added milk.\n\nWhat the last actions returned:\n- create_task: Saved to-do t-7: milk"
+        ]
+        assert run.nodes().count(AGENT_NODE) == 1
+        assert run.final_text() == ""
+
+    async def test_a_failed_action_beside_it_sends_the_run_back(self):
+        run = await self._run(_is_full, "milk")
+
+        (refused,) = run.results_from(FINISH_AFTER_ACTIONS_NODE)
+        assert "create_task, called beside finish_task, failed" in refused
+        assert run.nodes().count(AGENT_NODE) == 2
+
+    async def test_an_action_the_approval_gate_answered_for_never_counts_as_done(self):
+        """Its answer carries no error status, and said "NOT performed" under a run reported done."""
+        with patch.object(hil_approval, "decide_tool_call", AsyncMock(side_effect=self._held)):
+            run = await self._run(_saves, "milk")
+
+        (refused,) = run.results_from(FINISH_AFTER_ACTIONS_NODE)
+        assert "create_task, called beside finish_task, has not run" in refused
+        assert run.nodes().count(AGENT_NODE) == 2
+
+    async def test_an_action_that_can_need_approval_is_read_before_the_run_reports_it(self) -> None:
+        """Its report was written first: "deletion requested, nothing deleted yet", of a deleted to-do."""
+
+        async def deletes(**_given: object) -> str:
+            return "Deleted."
+
+        last = {"task_ids": ["t-7"], "then": "finish", "ends_run_with": "Approval requested."}
+        script = [
+            call("retrieve_tools", {"exact_tool_names": ["delete_tasks"]}, "load"),
+            call("delete_tasks", last, "s1"),
+            finished("Deleted the milk to-do."),
+        ]
+        async with acting(deletes, "delete_tasks"), executor_graph(script) as graph:
+            run = await run_graph(graph, "delete milk from my list")
+
+        (refused,) = run.results_from(FINISH_AFTER_ACTIONS_NODE)
+        assert "delete_tasks ran, but it can need the user's approval" in refused
+        assert run.results_from(FINISH_NODE) == ["Deleted the milk to-do."]
+
+    @staticmethod
+    def _held(request: ToolCallRequest) -> ToolMessage | None:
+        call_id = request.tool_call["id"]
+        if call_id != "s0":
+            return None
+        return ToolMessage(
+            "PENDING ap-1", tool_call_id=call_id, additional_kwargs={HIL_STATUS_KWARG: "pending"}
+        )
+
+
+def _recorded(result: str) -> ToolCall:
+    return call("finish_task", {"result": result, "outcome": "done", "record": _RECORD}, "f")
+
+
+@pytest.mark.usefixtures("gate_clears")
+class TestATasksRunEndsWithItsRecord:
+    """The record is all its next run knows of it, and an action that ends a run has no place for one."""
+
+    @staticmethod
+    async def _run(
+        script: list[ToolCall | list[ToolCall]],
+        name: str = "create_task",
+        task_run_id: str | None = "run-1",
+    ) -> GraphRun:
+        async def acts(**_given: object) -> str:
+            return "Done: t-7"
+
+        async with acting(acts, name), executor_graph([*script, "unreachable"]) as graph:
+            return await run_graph(graph, _WAKES_AGAIN, task_run_id=task_run_id)
+
+    @pytest.mark.parametrize(
+        ("task_run_id", "is_plain"), [("run-1", True), (None, False)], ids=["a run", "a chat"]
+    )
+    async def test_only_outside_one_is_an_action_asked_what_comes_after_it(
+        self, task_run_id: str | None, is_plain: bool
+    ) -> None:
+        ran = await self._run([_recorded("Reminded.")], task_run_id=task_run_id)
+        # An action that is asked is bound as its schema, which has no name of its own.
+        assert ("create_task" in ran.bound[0]) is is_plain
+
+    async def test_its_record_may_come_beside_its_last_action(self) -> None:
+        ran = await self._run([[_save("milk", "s1"), _recorded("Added.")]])
+
+        assert ran.results_from(FINISH_AFTER_ACTIONS_NODE) == [
+            "Added.\n\nWhat the last actions returned:\n- create_task: Done: t-7"
+        ]
+        assert ran.nodes().count(AGENT_NODE) == 1
+
+    async def test_an_action_that_ends_it_anyway_is_sent_back_for_the_record(self) -> None:
+        last = _save("milk", "s1", then="finish", ends_run_with="Added.")
+        ran = await self._run([last, _recorded("Added.")])
+
+        (refused,) = ran.results_from(FINISH_AFTER_ACTIONS_NODE)
+        assert "a run of a task ends with finish_task and its record" in refused
+        assert ran.results_from(FINISH_NODE) == ["Added."]
+
+    async def test_one_that_deletes_reads_the_answer_and_sends_its_record_again(self) -> None:
+        load = call("retrieve_tools", {"exact_tool_names": ["delete_tasks"]}, "load")
+        delete = call("delete_tasks", {"task_ids": ["t-7"]}, "d1")
+        ran = await self._run(
+            [load, [delete, _recorded("Asked to delete it.")], _recorded("Deleted it.")],
+            "delete_tasks",
+        )
+
+        (refused,) = ran.results_from(FINISH_AFTER_ACTIONS_NODE)
+        assert "delete_tasks ran, but it can need the user's approval" in refused
+        assert ran.results_from(FINISH_NODE) == ["Deleted it."]
+
+
+@pytest.mark.usefixtures("gate_clears")
+class TestAReplyThatOnlyThought:
+    """A model that stopped after thinking left no answer, and the user was told the work had failed."""
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("content", [[{"type": "reasoning", "summary": []}], ""])
+    async def test_it_is_sent_back_for_an_answer_after_its_work(
+        self, content: str | list[str | dict[str, object]]
+    ) -> None:
+        script = [
+            _save("milk", "s1"),
+            AIMessage(content=content),
+            finished("Added milk."),
+        ]
+        async with acting(_saves), executor_graph(script) as graph:
+            run = await run_graph(graph, "add milk to my list")
+
+        assert run.nodes().count(NUDGE_NODE) == 1
+        assert run.results_from(FINISH_NODE) == ["Added milk."]
 
 
 class TestToolsBoundFromTurnOne:
@@ -94,7 +298,7 @@ class TestToolsBoundFromTurnOne:
 
         assert REJECT_NODE not in run.nodes(), f"{tool} was treated as unbound"
 
-    @pytest.mark.parametrize("tool", ["take_screenshot", "create_reminder_tool", "create_todo"])
+    @pytest.mark.parametrize("tool", ["take_screenshot", "delete_tasks", "start_task_when"])
     async def test_a_tool_outside_the_general_space_is_not_bound_by_default(self, tool: str):
         """Uses a REGISTERED tool outside its space — an unregistered name would pass for the wrong reason."""
         async with executor_graph([call(tool, {}, call_id="c1"), "ok"]) as graph:
@@ -293,17 +497,14 @@ class TestTermination:
         assert run.result_for(ASK_USER_TOOL_NAME) == "Which night works, Tuesday or Wednesday?"
         assert "unreachable" not in run.final_text()
 
-    async def test_calls_beside_a_finish_run_and_the_finish_waits_for_them(self):
-        """Regression: they were dropped unrun while the run reported done; no answer is taken before they ran."""
+    async def test_an_answer_beside_a_finish_is_read_before_the_run_ends(self):
+        """Regression: the calls were dropped unrun while the run reported done; no result is taken before they ran."""
         async with executor_graph(
             [
                 [
-                    call("plan_steps", {"steps": [{"content": "late"}]}, "p1"),
+                    call("read_manual", {"topic": "tasks"}, "r1"),
                     call("finish_task", {"result": "Too soon.", "outcome": "schedule"}, "f1"),
                 ],
-                call(
-                    "update_steps", {"updates": [{"content": "late", "status": "cancelled"}]}, "u1"
-                ),
                 call(
                     "finish_task",
                     {"result": "Done.", "outcome": "schedule", "record": _RECORD},
@@ -312,13 +513,14 @@ class TestTermination:
                 "unreachable",
             ]
         ) as graph:
-            run = await run_graph(graph, _WAKES_AGAIN)
+            with patch.object(hil_approval, "decide_tool_call", AsyncMock(return_value=None)):
+                run = await run_graph(graph, _WAKES_AGAIN)
 
-        refused, accepted = run.results_from(FINISH_NODE)
-        assert "called beside other calls" in refused
-        assert accepted == "Done."
-        assert run.ran("plan_steps")
-        assert run.todos[0]["content"] == "late"
+        assert (
+            "beside calls that answer something" in run.results_from(FINISH_AFTER_ACTIONS_NODE)[0]
+        )
+        assert run.results_from(FINISH_NODE) == ["Done."]
+        assert run.ran("read_manual")
 
     async def test_a_question_beside_a_finish_still_ends_the_run_waiting_on_it(self):
         """Regression: the refused finish sent the run on, which then reported done over its open question."""

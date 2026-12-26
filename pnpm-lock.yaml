@@ -278,8 +278,8 @@ importers:
         specifier: ^4.13.27
         version: 4.13.27
       spectrum-ts:
-        specifier: ^12.7.0
-        version: 12.7.0(typescript@7.0.2)
+        specifier: ^12.19.0
+        version: 12.19.0(typescript@7.0.2)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -352,8 +352,8 @@ importers:
         specifier: ^2.0.4
         version: 2.0.4
       spectrum-ts:
-        specifier: ^12.7.0
-        version: 12.7.0(typescript@7.0.2)
+        specifier: ^12.19.0
+        version: 12.19.0(typescript@7.0.2)
     devDependencies:
       '@types/node':
         specifier: ^24.13.3
@@ -2698,9 +2698,6 @@ packages:
 
   '@bufbuild/protobuf@1.10.1':
     resolution: {integrity: sha512-wJ8ReQbHxsAfXhrf9ixl0aYbZorRuOWpBNzm8pL8ftmSxQx/wnJD5Eg861NwJU/czy2VXFIebCeZnZrI9rktIQ==}
-
-  '@bufbuild/protobuf@2.12.1':
-    resolution: {integrity: sha512-BvAMfS6LrgZiryOAZ4pBYucu4wG/Ei/9o9DZ9akbREnMLbPJiom2i8b9C8IsKErQoiKqVhrerzt3kOT/RrzLHg==}
 
   '@bufbuild/protobuf@2.17.0':
     resolution: {integrity: sha512-hcPkSz6D7MiTU/5VBBhK+kxaYDoOdQ6yJRFJ3kS8Nydp+VZXfg1vrpABKPNod8bXMufsVCmiUJVIKFzCzta4uw==}
@@ -5965,8 +5962,8 @@ packages:
     resolution: {integrity: sha512-ktTSACRJ5WdpfjHjFT2EWJQQPacGv1cPCDfEbdmpAHOxdFiYqPe4lfnXGA3D8Dg9/0kHPYSvyRlgujIOVlTdvQ==}
     engines: {node: '>=14.18.0'}
 
-  '@photon-ai/advanced-imessage@2.1.0':
-    resolution: {integrity: sha512-KT/aCBWcq667alyKe8DclqDUa/0fUuW2ZYDCxfIKuQBm08U4JcNG56fCdNUd69MFkKkzZgW35j59EYsx5DnLcQ==}
+  '@photon-ai/advanced-imessage@2.5.0':
+    resolution: {integrity: sha512-VSbA0jZvTbBNw7mABX5BmmlqUwWknCUzMquihwQDiUi96VUGPy9QGj0teef8BmVL/eE1xJdIvw+Vuo1jS7zz3A==}
     engines: {node: '>=18.17'}
     peerDependencies:
       '@grpc/grpc-js': ^1.12.6
@@ -5997,8 +5994,8 @@ packages:
     resolution: {integrity: sha512-kYGj/ieKOCG+OxoD1R69xHoT7zHl9dboF52LMPUl4FnorbwA8b2pid0uFoDYF55WIfoeo+VSqwlmY84GgpSedg==}
     engines: {node: '>=18'}
 
-  '@photon-ai/whatsapp-business@0.2.0':
-    resolution: {integrity: sha512-FL5hKSZcgXCiZO1hVbu2A2Bd226ZfDEcbvlVWCEJUukWPUL7Gcs0RSwsJm57FnF0J/KhZ1DiwMWLoSL06N+fGw==}
+  '@photon-ai/whatsapp-business@0.5.1':
+    resolution: {integrity: sha512-Y6bjcojcKi9B/Noh6jqAQK1+AK/xmSfXlPxegiI/2mvc8IVx7m+ZVp1C/NCT2TUX2OyscH6E96OqKuLmXs9i3A==}
     engines: {node: '>=18'}
 
   '@pkgjs/parseargs@0.11.0':
@@ -7974,8 +7971,8 @@ packages:
       react: 19.2.3
       react-dom: 19.2.3
 
-  '@spectrum-ts/core@12.7.0':
-    resolution: {integrity: sha512-bI3VPdOIEjyMH0BExYjdgitISVMj3a1v4eT5G/gonuu59glga3Cxm4Lo+z092FjmSktY6x/Hj40FsC5A5h2Rpw==}
+  '@spectrum-ts/core@12.19.0':
+    resolution: {integrity: sha512-uw2wSk7zX8sTwVg8ojoUhB4xpXpWIg1FIrkw/hQG5pJyRWfo5GlxcDW6+/njHkCNi/qhH/kqtj2UFv2ip4WPOQ==}
     peerDependencies:
       ffmpeg-static: ^5
       typescript: ^5 || ^6.0.0
@@ -7983,32 +7980,32 @@ packages:
       ffmpeg-static:
         optional: true
 
-  '@spectrum-ts/imessage@12.7.0':
-    resolution: {integrity: sha512-pd1m0cLV7sy15lScenm92Kv80r9eRwL6geofqzX3XzADW2KRo4eIKRRwVa5XyU9KpN8moFrtaPRmsu9zBwF27w==}
+  '@spectrum-ts/imessage@12.19.0':
+    resolution: {integrity: sha512-hE+a89FuTOtwbiteUDVq76z3FRyZP8WpNMlt+APh32AxcsT4e6qZ5NTIzt2UmvLm+lGpgXRbBoiUHWRNR6C4CA==}
     peerDependencies:
       '@spectrum-ts/core': ^12.0.0
       typescript: ^5 || ^6.0.0
 
-  '@spectrum-ts/slack@12.7.0':
-    resolution: {integrity: sha512-Z/SJ4LkXEHdcb/uUIhcqvT6HZoRBzggLx3nzaouT/5i6L0TdrcuUZ78uiZCXj2jpvXRlfwcy66+hO10wbcvK0w==}
+  '@spectrum-ts/slack@12.19.0':
+    resolution: {integrity: sha512-lxJB8dUwpW3odRTNnkPXBWX7SqE3cafPCTOg7zCPsDjd9cAuHsEDoc3FycMQU66xgHRdhonOs0rR/qnrxP+ufg==}
     peerDependencies:
       '@spectrum-ts/core': ^12.0.0
       typescript: ^5 || ^6.0.0
 
-  '@spectrum-ts/telegram@12.7.0':
-    resolution: {integrity: sha512-VLKrmHFiPVw4wTD1Q9FD6oWFj79iVndwVTB34ZbLtUox34E04l6ZFUE2eHgf+z810Mss+oUorRWyW+BwVxZCtQ==}
+  '@spectrum-ts/telegram@12.19.0':
+    resolution: {integrity: sha512-WbnyOE0NW7qd9a57C2ZsJW4BqeVG4QIBwLoa1w1DOXDI1iVWWy3Fr1H2sWH5lgDuN0xCm7b0k1W7Q2478cBQNg==}
     peerDependencies:
       '@spectrum-ts/core': ^12.0.0
       typescript: ^5 || ^6.0.0
 
-  '@spectrum-ts/terminal@12.7.0':
-    resolution: {integrity: sha512-b9YjbRMfeZfBRAEWU32os9IqwtPCK1y30Rj+BqVe7uu4g9L4R76anQZme72qGkIB8+xCjxRxvQr3brZAHAElTw==}
+  '@spectrum-ts/terminal@12.19.0':
+    resolution: {integrity: sha512-mSyUqH7T4vBs27a6bbViYPBLWc1aR9z3Im+l3ms8XEx5KpwVq5BYFRiaJA0McgQjZJYFSJSVedK3sPl7Wrh2Eg==}
     peerDependencies:
       '@spectrum-ts/core': ^12.0.0
       typescript: ^5 || ^6.0.0
 
-  '@spectrum-ts/whatsapp-business@12.7.0':
-    resolution: {integrity: sha512-GlYypVzS3i6txvXQQHZw0AFwFhzfn2lLbIxuAW319SBVXDykiCcQNE1zgoLResAsOz6Ir2wjLoE2CwYTo8AqBA==}
+  '@spectrum-ts/whatsapp-business@12.19.0':
+    resolution: {integrity: sha512-S2exwTuQpP7+i1MGo0eQ/GzRo4poDoh0SS6wewTiGIxfGRknf1Sb9KLVZ0dxab0MAciltEWZz8UGA/oQYVe2zw==}
     peerDependencies:
       '@spectrum-ts/core': ^12.0.0
       typescript: ^5 || ^6.0.0
@@ -15577,8 +15574,8 @@ packages:
   spdx-license-ids@3.0.23:
     resolution: {integrity: sha512-CWLcCCH7VLu13TgOH+r8p1O/Znwhqv/dbb6lqWy67G+pT1kHmeD/+V36AVb/vq8QMIQwVShJ6Ssl5FPh0fuSdw==}
 
-  spectrum-ts@12.7.0:
-    resolution: {integrity: sha512-XjFvNFpe5wfF1bpXcEGgNmVSCyZsTlFhdNIiCUuKGxcLn2gJC2s6nDpO2mzgufBCbeYzpi4BJPcMfd5cTKi1ag==}
+  spectrum-ts@12.19.0:
+    resolution: {integrity: sha512-j7nYBybE4v8qtIcIDs6t3TwXE3sIpzJbsGy/4VcQIbnyr18rG/Q3tSCnHHlNDswbXDnrJCwfWFedh6KqCxqZSQ==}
 
   split-on-first@1.1.0:
     resolution: {integrity: sha512-43ZssAJaMusuKWL8sKUBQXHWOpq8d6CfN/u1p4gUzfJkM05C8rxTmYrkIPTXapZpORA6LkkzcUulJ8FqA7Uudw==}
@@ -16226,6 +16223,9 @@ packages:
   unbash@6.0.2:
     resolution: {integrity: sha512-UhcFfg9u8OpFPnUqdXSKgbGHwk2iEHaEePfpHylako6i4rpdmfoOgCVBBlou4WugaFfNunIHby01mKssJzVTCA==}
     engines: {node: '>=14'}
+
+  uncrypto@0.1.3:
+    resolution: {integrity: sha512-Ql87qFHB3s/De2ClA9e0gsnS6zXG27SkTiSJwjCc9MebbfapQfuPzumMIUMi38ezPZVNFcHI9sUIepeQfw8J8Q==}
 
   undici-types@5.26.5:
     resolution: {integrity: sha512-JlCMO+ehdEIKqlFxk6IfVoAUVmgz7cU7zD/h9XZ0qzeosSHmUJVOzSQvvYSYWXkFXC+IfLKSIffhv0sVZup6pA==}
@@ -19058,10 +19058,7 @@ snapshots:
 
   '@bufbuild/protobuf@1.10.1': {}
 
-  '@bufbuild/protobuf@2.12.1': {}
-
-  '@bufbuild/protobuf@2.17.0':
-    optional: true
+  '@bufbuild/protobuf@2.17.0': {}
 
   '@chevrotain/types@11.1.2': {}
 
@@ -21942,9 +21939,9 @@ snapshots:
       tslib: 2.8.1
       webcrypto-core: 1.9.2
 
-  '@photon-ai/advanced-imessage@2.1.0(@grpc/grpc-js@1.14.5)(nice-grpc-common@2.0.4)(nice-grpc@2.1.17)':
+  '@photon-ai/advanced-imessage@2.5.0(@grpc/grpc-js@1.14.5)(nice-grpc-common@2.0.4)(nice-grpc@2.1.17)':
     dependencies:
-      '@bufbuild/protobuf': 2.12.1
+      '@bufbuild/protobuf': 2.17.0
     optionalDependencies:
       '@grpc/grpc-js': 1.14.5
       nice-grpc: 2.1.17
@@ -21973,12 +21970,12 @@ snapshots:
 
   '@photon-ai/proto@0.2.4':
     dependencies:
-      '@bufbuild/protobuf': 2.12.1
+      '@bufbuild/protobuf': 2.17.0
       nice-grpc-common: 2.0.4
 
   '@photon-ai/slack@0.2.0':
     dependencies:
-      '@bufbuild/protobuf': 2.12.1
+      '@bufbuild/protobuf': 2.17.0
       '@grpc/grpc-js': 1.14.5
       nice-grpc: 2.1.17
       nice-grpc-common: 2.0.4
@@ -21987,7 +21984,7 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@photon-ai/whatsapp-business@0.2.0':
+  '@photon-ai/whatsapp-business@0.5.1':
     dependencies:
       '@grpc/grpc-js': 1.14.5
       long: 5.3.2
@@ -24141,7 +24138,7 @@ snapshots:
       react: 19.2.3
       react-dom: 19.2.3(react@19.2.3)
 
-  '@spectrum-ts/core@12.7.0(typescript@7.0.2)':
+  '@spectrum-ts/core@12.19.0(typescript@7.0.2)':
     dependencies:
       '@photon-ai/otel': 3.6.0(typescript@7.0.2)
       '@photon-ai/proto': 0.2.4
@@ -24150,17 +24147,18 @@ snapshots:
       mime-types: 3.0.2
       open-graph-scraper: 6.12.0
       typescript: 7.0.2
+      uncrypto: 0.1.3
       vcf: 2.1.2
       zod: 4.6.7
     transitivePeerDependencies:
       - supports-color
 
-  '@spectrum-ts/imessage@12.7.0(@spectrum-ts/core@12.7.0(typescript@7.0.2))(typescript@7.0.2)':
+  '@spectrum-ts/imessage@12.19.0(@spectrum-ts/core@12.19.0(typescript@7.0.2))(typescript@7.0.2)':
     dependencies:
       '@grpc/grpc-js': 1.14.5
-      '@photon-ai/advanced-imessage': 2.1.0(@grpc/grpc-js@1.14.5)(nice-grpc-common@2.0.4)(nice-grpc@2.1.17)
+      '@photon-ai/advanced-imessage': 2.5.0(@grpc/grpc-js@1.14.5)(nice-grpc-common@2.0.4)(nice-grpc@2.1.17)
       '@photon-ai/otel': 3.6.0(typescript@7.0.2)
-      '@spectrum-ts/core': 12.7.0(typescript@7.0.2)
+      '@spectrum-ts/core': 12.19.0(typescript@7.0.2)
       lru-cache: 11.5.2
       marked: 18.0.9
       nice-grpc: 2.1.17
@@ -24170,31 +24168,31 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@spectrum-ts/slack@12.7.0(@spectrum-ts/core@12.7.0(typescript@7.0.2))(typescript@7.0.2)':
+  '@spectrum-ts/slack@12.19.0(@spectrum-ts/core@12.19.0(typescript@7.0.2))(typescript@7.0.2)':
     dependencies:
       '@photon-ai/slack': 0.2.0
-      '@spectrum-ts/core': 12.7.0(typescript@7.0.2)
+      '@spectrum-ts/core': 12.19.0(typescript@7.0.2)
       typescript: 7.0.2
       zod: 4.6.7
 
-  '@spectrum-ts/telegram@12.7.0(@spectrum-ts/core@12.7.0(typescript@7.0.2))(typescript@7.0.2)':
+  '@spectrum-ts/telegram@12.19.0(@spectrum-ts/core@12.19.0(typescript@7.0.2))(typescript@7.0.2)':
     dependencies:
       '@photon-ai/telegram-ts': 10.0.0
-      '@spectrum-ts/core': 12.7.0(typescript@7.0.2)
+      '@spectrum-ts/core': 12.19.0(typescript@7.0.2)
       marked: 18.0.9
       typescript: 7.0.2
       zod: 4.6.7
 
-  '@spectrum-ts/terminal@12.7.0(@spectrum-ts/core@12.7.0(typescript@7.0.2))(typescript@7.0.2)':
+  '@spectrum-ts/terminal@12.19.0(@spectrum-ts/core@12.19.0(typescript@7.0.2))(typescript@7.0.2)':
     dependencies:
-      '@spectrum-ts/core': 12.7.0(typescript@7.0.2)
+      '@spectrum-ts/core': 12.19.0(typescript@7.0.2)
       typescript: 7.0.2
       zod: 4.6.7
 
-  '@spectrum-ts/whatsapp-business@12.7.0(@spectrum-ts/core@12.7.0(typescript@7.0.2))(typescript@7.0.2)':
+  '@spectrum-ts/whatsapp-business@12.19.0(@spectrum-ts/core@12.19.0(typescript@7.0.2))(typescript@7.0.2)':
     dependencies:
-      '@photon-ai/whatsapp-business': 0.2.0
-      '@spectrum-ts/core': 12.7.0(typescript@7.0.2)
+      '@photon-ai/whatsapp-business': 0.5.1
+      '@spectrum-ts/core': 12.19.0(typescript@7.0.2)
       mime-types: 3.0.2
       typescript: 7.0.2
       zod: 4.6.7
@@ -33727,14 +33725,14 @@ snapshots:
 
   spdx-license-ids@3.0.23: {}
 
-  spectrum-ts@12.7.0(typescript@7.0.2):
+  spectrum-ts@12.19.0(typescript@7.0.2):
     dependencies:
-      '@spectrum-ts/core': 12.7.0(typescript@7.0.2)
-      '@spectrum-ts/imessage': 12.7.0(@spectrum-ts/core@12.7.0(typescript@7.0.2))(typescript@7.0.2)
-      '@spectrum-ts/slack': 12.7.0(@spectrum-ts/core@12.7.0(typescript@7.0.2))(typescript@7.0.2)
-      '@spectrum-ts/telegram': 12.7.0(@spectrum-ts/core@12.7.0(typescript@7.0.2))(typescript@7.0.2)
-      '@spectrum-ts/terminal': 12.7.0(@spectrum-ts/core@12.7.0(typescript@7.0.2))(typescript@7.0.2)
-      '@spectrum-ts/whatsapp-business': 12.7.0(@spectrum-ts/core@12.7.0(typescript@7.0.2))(typescript@7.0.2)
+      '@spectrum-ts/core': 12.19.0(typescript@7.0.2)
+      '@spectrum-ts/imessage': 12.19.0(@spectrum-ts/core@12.19.0(typescript@7.0.2))(typescript@7.0.2)
+      '@spectrum-ts/slack': 12.19.0(@spectrum-ts/core@12.19.0(typescript@7.0.2))(typescript@7.0.2)
+      '@spectrum-ts/telegram': 12.19.0(@spectrum-ts/core@12.19.0(typescript@7.0.2))(typescript@7.0.2)
+      '@spectrum-ts/terminal': 12.19.0(@spectrum-ts/core@12.19.0(typescript@7.0.2))(typescript@7.0.2)
+      '@spectrum-ts/whatsapp-business': 12.19.0(@spectrum-ts/core@12.19.0(typescript@7.0.2))(typescript@7.0.2)
     transitivePeerDependencies:
       - ffmpeg-static
       - supports-color
@@ -34342,6 +34340,8 @@ snapshots:
   uint8array-extras@1.5.0: {}
 
   unbash@6.0.2: {}
+
+  uncrypto@0.1.3: {}
 
   undici-types@5.26.5: {}
 

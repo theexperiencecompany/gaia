@@ -52,6 +52,7 @@ from app.agents.tools.step_tools import open_steps
 from app.config.langfuse import emit_finish_observation
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
+    LAST_ACTION_RULE,
     NO_ANSWER_NOTICE,
     RUN_STALLED_NOTICE,
     TIME_HORIZON_BRIEF,
@@ -409,7 +410,8 @@ def _note_turn(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
         run.input_tokens += usage["input_tokens"]
     run.turns.append(turn_signature(turn))
     calls: list[ToolCall] = turn.tool_calls
-    run.turn_continues = any(call["name"] not in RUN_ENDING_TOOLS for call in calls)
+    # An ending beside the last actions ends the run with them, so a pause never splits the two.
+    run.turn_continues = bool(calls) and not any(call["name"] in RUN_ENDING_TOOLS for call in calls)
 
 
 def _segment_cycle(run: _StreamRun) -> StallSignal | None:
@@ -1046,7 +1048,7 @@ def compose_executor_brief(
         lines = "\n".join(f"- {c}" for c in criteria)
         parts.append(
             "Definition of done (every item must be true before you finish):\n"
-            f"{lines}\n{DONE_EVIDENCE_RULE}"
+            f"{lines}\n{DONE_EVIDENCE_RULE}\n{LAST_ACTION_RULE}"
         )
     return "\n\n".join(parts)
 

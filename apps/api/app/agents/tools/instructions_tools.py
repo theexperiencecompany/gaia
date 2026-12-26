@@ -45,7 +45,7 @@ async def _save(
             # proposing this one and the user approving it.
             current = await get_instructions_record(user_id, scope)
             return (
-                f"Not saved: the instructions for '{scope}' changed after you read them "
+                f"Error: not saved: the instructions for '{scope}' changed after you read them "
                 f"(now revision {current.revision}). Read them again with "
                 "get_user_instructions, merge the user's request into the current text, "
                 "and save that instead."

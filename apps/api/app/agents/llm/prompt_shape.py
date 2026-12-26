@@ -104,11 +104,12 @@ def _calls_json(message: BaseMessage) -> str:
     return "" if listed else _as_json(message.tool_calls)
 
 
-def _message_digest(message: BaseMessage) -> str:
+def message_identity(message: BaseMessage) -> str:
+    """Return everything a provider tells messages apart by, as one string. It holds the text: digest it."""
     content = message.content
     text = content if isinstance(content, str) else _as_json(content)
     answers = message.tool_call_id if isinstance(message, ToolMessage) else ""
-    return _digest(_SEPARATOR.join((message.type, answers, text, _calls_json(message))))
+    return _SEPARATOR.join((message.type, answers, text, _calls_json(message)))
 
 
 @dataclass(frozen=True)
@@ -169,7 +170,7 @@ class PromptShape:
             history_chars=sum(sizes[opening:since_reply]),
             new_chars=sum(sizes[since_reply:]),
             tools_digest=_digest(_as_json(opening_tools) if opening_tools else ""),
-            message_digests=tuple(_message_digest(message) for message in messages),
+            message_digests=tuple(_digest(message_identity(message)) for message in messages),
         )
 
     @classmethod

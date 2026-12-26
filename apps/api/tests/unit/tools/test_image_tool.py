@@ -1,8 +1,12 @@
 """Unit tests for app.agents.tools.image_tool."""
 
+import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.messages import ToolMessage
+
+from app.agents.core.subagents.call_record import tool_call_failed
 from shared.py.conversation_wire import ImageData
 from tests.tool_helpers import tool_coroutine
 
@@ -141,6 +145,8 @@ class TestGenerateImage:
         message = result["message"]
         assert isinstance(message, str)
         assert "API rate limit exceeded" in message
+        # What a finish beside this call reads: a failed call holds the ending back.
+        assert tool_call_failed(ToolMessage(content=json.dumps(result), tool_call_id="c1"))
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.api_generate_image", new_callable=AsyncMock)
@@ -182,6 +188,7 @@ class TestGenerateImage:
 
         assert result == {
             "status": "error",
+            "success": False,
             "message": "Error generating image: "
             "generate_image needs the run's user id to store the image",
         }
