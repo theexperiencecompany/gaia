@@ -48,6 +48,7 @@ from langchain_core.language_models.fake_chat_models import (
     FakeMessagesListChatModel,
 )
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall
+from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.graph import StateGraph
 from langgraph.store.base import SearchOp
 from loguru import logger as loguru_logger
@@ -135,6 +136,15 @@ def bare_envelope(data: dict[str, Any]) -> ToolExecutionResponse:
 def unchecked(value: object) -> Any:
     """Return value untyped, for a test that breaks a signature on purpose."""
     return value
+
+
+def named_tools(*names: str) -> list[BaseTool]:
+    """Return a real tool per name, each taking one int, x."""
+
+    def run(x: int) -> str:
+        return str(x)
+
+    return [StructuredTool.from_function(run, name=name, description=name) for name in names]
 
 
 def state_graph(schema: type[object], **schemas: type[object]) -> StateGraph[Any]:

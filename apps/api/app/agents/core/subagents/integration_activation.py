@@ -401,9 +401,9 @@ def _activation_header(
                 f"It exposes more than {MCP_PRELOAD_ALL_MAX} tools, so none are preloaded — "
                 "find the ones this task needs with retrieve_tools."
             )
-        elif stamped:
+        elif stamped and not activated.tools:
             header_parts.append("Use retrieve_tools to bind the ones this task needs.")
-        else:
+        elif not stamped:
             header_parts.append(
                 "Use retrieve_tools with exact tool names to bind the ones this "
                 "task needs — query search does not cover this integration in "
