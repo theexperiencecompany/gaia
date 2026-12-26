@@ -167,8 +167,9 @@ def _not_found(content: str, old_string: str) -> str:
         return f"{error}. The file reads now:\n{content}"
     if len(content) > _COMPARED_FILE_CHARS or len(old_string) > _COMPARED_PATCH_CHARS:
         return error
-    lines, size = content.splitlines(), len(old_string.splitlines())
-    blocks = ["\n".join(lines[start : start + size]) for start in range(len(lines))]
+    # The file's own line endings, so the text shown matches it when sent back.
+    lines, size = content.splitlines(keepends=True), len(old_string.splitlines())
+    blocks = ["".join(lines[start : start + size]).rstrip("\r\n") for start in range(len(lines))]
     closest = get_close_matches(old_string, blocks)
     return f"{error}. The closest text in it is:\n{closest[0]}" if closest else error
 

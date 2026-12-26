@@ -355,3 +355,12 @@ def test_a_plain_text_error_under_a_normal_status_is_a_failed_call() -> None:
     missed = ToolMessage(content="Error: old_string not found in file", tool_call_id="tc1")
     assert tool_call_failed(missed)
     assert not tool_call_failed(_ok("tc1"))
+
+
+@pytest.mark.parametrize(
+    ("text", "failed"), [("Error: the page never loaded", True), ("The page as it is now", False)]
+)
+def test_a_screenshot_beside_the_text_does_not_hide_what_it_says(text: str, failed: bool) -> None:
+    image = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}}
+    shown = ToolMessage(content=[image, {"type": "text", "text": text}], tool_call_id="tc1")
+    assert tool_call_failed(shown) is failed

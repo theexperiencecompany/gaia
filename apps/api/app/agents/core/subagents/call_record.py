@@ -13,6 +13,7 @@ import re
 
 from langchain_core.messages import AnyMessage, ToolCall, ToolMessage
 
+from app.agents.llm.multimodal import extract_text_content
 from app.agents.tools.core.shown_args import shown_tool_args
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.general import RUN_ENDING_TOOLS
@@ -71,7 +72,10 @@ def reports_failure(result: object) -> bool:
 
 def tool_call_failed(message: ToolMessage) -> bool:
     """Return whether this tool message reports a failed call, by its status or by its body."""
-    return message.status == "error" or reports_failure(parsed_result(message))
+    # A failure answered with an image beside its text is read by that text.
+    return message.status == "error" or reports_failure(
+        parse_result(extract_text_content(message.content))
+    )
 
 
 def successful_call_lines(messages: Sequence[AnyMessage]) -> list[str]:
