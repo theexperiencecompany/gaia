@@ -165,12 +165,13 @@ def _likely_blocks(content: str, old_string: str) -> list[str]:
     """Return the file's blocks as tall as the patch that hold a line like the patch's longest one."""
     wanted = old_string.splitlines()
     offset, longest = max(enumerate(wanted), key=lambda numbered: len(numbered[1]))
+    lines = content.splitlines()
+    alike = get_close_matches(longest, dict.fromkeys(lines))
+    starts = [at - offset for at, line in enumerate(lines) if line in alike]
     # The file's own line endings, so the text shown matches it when sent back.
-    lines = content.splitlines(keepends=True)
-    alike = get_close_matches(longest, dict.fromkeys(line.rstrip("\r\n") for line in lines))
-    starts = [at - offset for at, line in enumerate(lines) if line.rstrip("\r\n") in alike]
+    ended = content.splitlines(keepends=True)
     return [
-        "".join(lines[max(start, 0) : start + len(wanted)]).rstrip("\r\n")
+        "".join(ended[max(start, 0) : start + len(wanted)]).rstrip("\r\n")
         for start in starts[:_COMPARED_BLOCKS]
     ]
 

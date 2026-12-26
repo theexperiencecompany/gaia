@@ -275,6 +275,11 @@ _LONG_NOTE = "\n".join(
             "Status: waiting\r\nOwner: Rahul",
         ),
         (
+            _LONG_NOTE.replace("waiting", "waiting XX  "),
+            "Status: waiting XX.",
+            "Error: old_string not found in file. The closest text in it is:\nStatus: waiting XX  ",
+        ),
+        (
             _LONG_NOTE,
             "Status: waiting\nOwner: Rahul Sharma",
             "Error: old_string not found in file. The closest text in it is:\n"
@@ -292,6 +297,7 @@ _LONG_NOTE = "\n".join(
     ids=[
         "near-miss",
         "windows-line-endings",
+        "spaces-at-the-end",
         "longest-line-last",
         "first-line-of-the-file",
         "nothing-close",
