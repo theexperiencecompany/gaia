@@ -24,6 +24,14 @@ def test_generated_prompt_artifact_exists_and_nonempty() -> None:
     assert len(content) > 500, "generated openui prompt is suspiciously short"
 
 
+@pytest.mark.parametrize(
+    "untaught", ["$", "@Each", "@Filter", "@Set", "@Run", "data.rows", "Modal("]
+)
+def test_the_guide_teaches_nothing_a_chat_reply_cannot_run(untaught: str) -> None:
+    """Chat has no state, expressions or queries; react-ui's own notes assume all three."""
+    assert untaught not in _GENERATED_PROMPT_PATH.read_text(encoding="utf-8")
+
+
 def test_suppressed_tools_match_tool_fields() -> None:
     from app.agents.prompts.openui_prompts import OPENUI_SUPPRESSED_TOOLS
     from app.models.chat_models import tool_fields

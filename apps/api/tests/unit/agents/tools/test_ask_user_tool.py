@@ -60,7 +60,8 @@ def seams() -> Iterator[SimpleNamespace]:
 
 async def _ask(**args: object) -> ToolMessage:
     result = await ask_user.ainvoke(
-        {"type": "tool_call", "name": "ask_user", "id": "call-1", "args": args}, config=CONFIG
+        {"type": "tool_call", "name": "ask_user", "id": "call-1", "args": {"so_far": "", **args}},
+        config=CONFIG,
     )
     assert isinstance(result, ToolMessage)
     return result
@@ -77,7 +78,7 @@ class TestAskUser:
                 "type": "tool_call",
                 "name": "ask_user",
                 "id": "call-1",
-                "args": {"question": "Which database?", "about": "Notion"},
+                "args": {"so_far": "", "question": "Which database?", "about": "Notion"},
             },
             config={**CONFIG, "configurable": placed},
         )
@@ -123,6 +124,21 @@ class TestAskUser:
         }
         seams.notify.assert_awaited_once_with(KEPT, None)
         seams.wait.assert_not_awaited()
+
+    async def test_what_the_run_already_has_reaches_the_user_before_the_question(
+        self, seams: SimpleNamespace
+    ) -> None:
+        asked = await _ask(
+            so_far="Best free sights: Alfama and Senhora do Monte.\n",
+            question="Which airport do you leave from?",
+            about="Lisbon trip",
+        )
+
+        assert asked.content == (
+            "Best free sights: Alfama and Senhora do Monte.\n\nWhich airport do you leave from?"
+        )
+        # Only the question is kept as what waits: an answer is checked against it alone.
+        assert seams.ask.await_args.args[2] == "Which airport do you leave from?"
 
     async def test_naming_an_integration_waits_on_its_connection_too(
         self, seams: SimpleNamespace

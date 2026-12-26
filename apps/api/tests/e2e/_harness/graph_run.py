@@ -293,7 +293,7 @@ def asked(
     """Return an ask_user call: the ending that needs no work, as the run waits on the user."""
     return call(
         ASK_USER_TOOL_NAME,
-        {"question": question, "about": about},
+        {"so_far": "", "question": question, "about": about},
         call_id=call_id or f"ask-{uuid4().hex[:8]}",
     )
 

@@ -186,8 +186,9 @@ class TestTheOutcomeLineCommsNarratesUnder:
     def test_a_run_waiting_on_its_question_is_asked_as_that_question(self) -> None:
         assert outcome_delivery_note(None, None, asked=True) == (
             "\n\n<delivery_instructions>\nOutcome: it waits on their answer. When a note says one "
-            "of their requests was NOT done, say so first in one short line. Then ask exactly the "
-            "one question the result is, in your own words, and nothing else; their reply "
+            "of their requests was NOT done, say so first in one short line. The result ends in "
+            "its one question, after what it already has, if anything. Give them what it has in "
+            "full, then ask that question, in your own words and with no other; their reply "
             "continues the work where it stopped.\n</delivery_instructions>\n"
         )
 
