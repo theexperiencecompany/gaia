@@ -81,7 +81,7 @@ class _World:
             raise RuntimeError("provider failed")
         return ToolExecutionResult(ok=True, resolved_name="GMAIL_SEND_EMAIL", output="sent")
 
-    async def finish_action(self, _: str, result: ActionResult) -> bool:
+    async def finish_action(self, _: str, result: ActionResult, *_mail: object) -> bool:
         await self.scheduler.gate("ledger.finish_action")
         if self.row.action is not ActionResult.EXECUTING:
             return False

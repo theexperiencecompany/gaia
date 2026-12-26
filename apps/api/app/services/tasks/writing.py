@@ -10,7 +10,6 @@ from app.constants.task_work import TaskCompleter
 from app.constants.tasks import (
     TASK_CHECKLIST_MAX,
     TASK_TRIGGERS_MAX,
-    AnswerWay,
     TaskAssignee,
     TaskDelivery,
     TaskOrigin,
@@ -31,6 +30,7 @@ from app.db.unit_of_work import unit_of_work
 from app.models.external_ref_models import ExternalRefSource
 from app.models.outbox_models import Owed, TaskOffer
 from app.models.scheduler_models import DeactivationReason
+from app.models.task_ask_models import LinkAnswer
 from app.models.task_models import (
     ChecklistItem,
     EveryWeeks,
@@ -319,7 +319,7 @@ async def mark_read(user_id: str, task_id: str) -> None:
     await require_task(user_id, task_id)
     if await task_ask_repository.was_read(user_id, task_id):
         count(user_id, TaskResultRead())
-        await keep_last_answer(user_id, task_id, AnswerWay.READ, [task_id])
+        await keep_last_answer(user_id, task_id, LinkAnswer.YES, [task_id])
         state_changed(user_id)
 
 

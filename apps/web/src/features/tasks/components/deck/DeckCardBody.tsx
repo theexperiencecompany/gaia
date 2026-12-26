@@ -13,13 +13,10 @@ import { storyOf } from "@/features/tasks/model/askStory";
 /** What a card holds: the ask's own page, a size smaller. */
 export function DeckCardBody({
   task,
-  card: { fields, ticks },
-  onLeaveOut,
+  card: { fields },
 }: {
   task: AskingTask;
   card: DeckCardState;
-  /** Unset where a button under the card does. */
-  onLeaveOut?: () => void;
 }) {
   const { ask } = task;
   const due = dueWords(task);
@@ -42,8 +39,6 @@ export function DeckCardBody({
             size="phone"
             task={task}
             found={now.found}
-            ticks={ticks}
-            onLeaveOut={onLeaveOut}
             {...fields}
             // The line under the card changes a single text; only one of several has its own.
             onRewrite={ask.actions.length > 1 ? fields.onRewrite : undefined}

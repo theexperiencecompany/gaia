@@ -11,9 +11,9 @@ import { QuickReplyList } from "@/features/tasks/components/asks/QuickReplyList"
 import { Story } from "@/features/tasks/components/asks/Story";
 import { useAskKeys } from "@/features/tasks/hooks/useAskKeys";
 import { useQuickAnswer } from "@/features/tasks/hooks/useQuickAnswer";
-import { quickButton } from "@/features/tasks/model/askButtons";
 import { wordsOf } from "@/features/tasks/model/askModel";
 import type { QuickReplies } from "@/features/tasks/model/askModel.types";
+import { asOneAsk } from "@/features/tasks/model/quickReplies";
 
 const LINE =
   "I only answered what I already know. Open one to change it, or untick it to write it yourself.";
@@ -33,9 +33,9 @@ export function QuickRepliesPage({
     replies,
     place.onNext ?? place.onBack ?? onClose,
   );
-  const main = quickButton(answer, replies.length);
+  const ask = asOneAsk(answer, replies.length);
   useAskKeys({
-    onYes: main.isDisabled ? undefined : main.onPress,
+    onYes: ask.main.isDisabled ? undefined : ask.main.onPress,
     onBack: place.onBack,
     onNext: place.onNext,
   });
@@ -46,19 +46,7 @@ export function QuickRepliesPage({
       // Everyone it names is on the page below.
       heading={<AskHeading words={{ ...wordsOf(item), happened: undefined }} />}
       onClose={onClose}
-      dock={
-        <AskDock
-          main={main}
-          isBusy={answer.isBusy}
-          onTomorrow={
-            answer.ticks.ticked.length > 0
-              ? () => void answer.tomorrow()
-              : undefined
-          }
-          onBack={place.onBack}
-          onNext={place.onNext}
-        />
-      }
+      dock={<AskDock ask={ask} onBack={place.onBack} onNext={place.onNext} />}
     >
       <Story>
         <GaiaSays part={{ line: LINE, did: "" }}>

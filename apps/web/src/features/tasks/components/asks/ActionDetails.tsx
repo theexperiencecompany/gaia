@@ -3,9 +3,6 @@ import type { ReactNode } from "react";
 
 import { FactList } from "@/features/tasks/components/asks/FactList";
 import { OwnText } from "@/features/tasks/components/asks/OwnText";
-import { MessageField } from "@/features/tasks/components/MessageField";
-import { INSTEAD } from "@/features/tasks/constants";
-import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import { factsOf, writtenOf } from "@/features/tasks/model/actionModel";
 import type { Rewrite } from "@/features/tasks/model/askModel.types";
 import type { IsShared } from "@/features/tasks/model/ownParts";
@@ -17,7 +14,7 @@ export function ActionDetails({
   words,
   onWords,
   onRewrite,
-  onInstead,
+  instead,
   isShared,
   afterChange,
 }: {
@@ -29,7 +26,7 @@ export function ActionDetails({
   onWords?: (words: string | undefined) => void;
   onRewrite?: Rewrite;
   /** Says what to do in its place, for what has no text to change. */
-  onInstead?: AskAnswer["instead"];
+  instead?: ReactNode;
   isShared?: IsShared;
   afterChange?: (said: string) => ReactNode;
 }) {
@@ -64,12 +61,7 @@ export function ActionDetails({
           />
         </div>
       ) : (
-        onInstead && (
-          <MessageField
-            label={INSTEAD}
-            onSend={(words) => onInstead(action.id, words)}
-          />
-        )
+        instead
       )}
     </div>
   );

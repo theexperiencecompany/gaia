@@ -126,13 +126,16 @@ class Page:
         return dict(shown) if shown is not None else None
 
     async def send(self, status: int = 200, words: str | None = None) -> Json:
-        return await self._call("POST", f"/{self.task_id}/ask/send", status, json={"words": words})
+        return await self._answer(status, answer="yes", words=words)
 
     async def undo(self, status: int = 200) -> Json:
-        return await self._call("DELETE", f"/{self.task_id}/ask/send", status)
+        return await self._answer(status, answer="undo")
 
     async def tomorrow(self, status: int = 200) -> Json:
-        return await self._call("POST", f"/{self.task_id}/ask/tomorrow", status)
+        return await self._answer(status, answer="later")
+
+    async def _answer(self, status: int, **said: str | None) -> Json:
+        return await self._call("POST", f"/{self.task_id}/ask", status, json=said)
 
     async def look(self) -> TaskRunDocument:
         run = await run_now(ME, self.task_id, datetime.now(UTC))
@@ -507,7 +510,7 @@ async def test_a_question_is_shown_with_what_it_is_about(gmail: Mailbox, page: P
     )
     assert ask["choices"] == ["Yes", "No"]
     # There is no mail behind it, so there is nothing to send.
-    await page.send(status=409)
+    await page.send(status=422)
     await page.tomorrow()
     assert await page.ask() is None
 

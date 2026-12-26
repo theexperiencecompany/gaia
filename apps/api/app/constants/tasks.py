@@ -85,19 +85,6 @@ class TaskNeed(StrEnum):
     UNDELIVERED = "undelivered"
 
 
-class AnswerWay(StrEnum):
-    """How the user answered what a task asked."""
-
-    #: In their own words, or with one of the answers it offered.
-    WORDS = "words"
-    YES = "yes"
-    NO = "no"
-    #: They want to hear it again tomorrow.
-    LATER = "later"
-    #: They read what was only there to be read.
-    READ = "read"
-
-
 class AskGroup(StrEnum):
     """What the user has to do about something that waits for them, as the page sorts it."""
 

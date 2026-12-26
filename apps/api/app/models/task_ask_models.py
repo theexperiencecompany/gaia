@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.constants.chat import ConversationSource
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.mail_groups import ReplyKind
-from app.constants.tasks import AnswerWay, MailFate
+from app.constants.tasks import MailFate
 from app.models.document_models import OwnedDocument
 from app.models.field_types import NonBlankStr
 from app.models.hil_models import ApprovalDetail
@@ -133,6 +133,93 @@ class AskSentMail(ResponseModel):
     again_id: str | None = None
 
 
+class LinkAnswer(StrEnum):
+    """What an ask was answered with, wherever it was shown."""
+
+    YES = "yes"
+    NO = "no"
+    #: Leave it for tomorrow.
+    LATER = "later"
+    #: Take back an answer that is still held.
+    UNDO = "undo"
+    #: Words for GAIA: the answer to its question, or what to change in what it wrote.
+    SAY = "say"
+    #: Ask what they missed again, with what holds now.
+    AGAIN = "again"
+    #: They no longer want what they missed.
+    DROP = "drop"
+
+
+class ButtonOpens(StrEnum):
+    """What a button opens in place of answering."""
+
+    SIGN_IN = "sign_in"
+    #: The task's own settings, and in them what starts it.
+    SETTINGS = "settings"
+    START = "start"
+
+
+class ButtonNeeds(StrEnum):
+    """What the user has to do on the ask before a button can be pressed."""
+
+    #: Pick one of the options.
+    PICK = "pick"
+    #: Leave at least one of the actions ticked.
+    TICKS = "ticks"
+
+
+class _Answering(ResponseModel):
+    model_config = ConfigDict(frozen=True)
+
+    said: str | None = Field(default=None, description="What confirms it once it is given")
+    is_undoable: bool = Field(
+        default=False, description="It is held for a moment, so it can be taken back"
+    )
+
+
+class AskButton(_Answering):
+    """One way to answer an ask. It answers, or it opens something; every surface draws it and none decides it."""
+
+    label: str
+    short: str | None = Field(default=None, description="The label where there is little room")
+    is_main: bool = Field(
+        default=True, description="It does what is asked; otherwise it is the no beside that"
+    )
+    answer: LinkAnswer | None = None
+    words: str | None = Field(
+        default=None, description="What is said with it; with needs pick, that is what was picked"
+    )
+    opens: ButtonOpens | None = None
+    needs: ButtonNeeds | None = None
+    label_until: str | None = Field(
+        default=None, description="The label while what it needs is missing; null hides it then"
+    )
+    label_chosen: str | None = Field(
+        default=None,
+        description="The label for what was picked, or for a part of what can be ticked, which stands for {chosen}",
+    )
+
+
+class AskField(_Answering):
+    """What words to GAIA are for on an ask."""
+
+    label: str
+    send: str = Field(description="The label of the button that sends them")
+
+
+class AskWays(ResponseModel):
+    """Every way to answer an ask, in the order they are offered; none while GAIA looks into what was asked back.
+
+    Of several main ones the first that can be pressed is the one shown.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    buttons: list[AskButton] = Field(default_factory=list)
+    field: AskField | None = None
+    can_wait: bool = Field(default=False, description="It can be left for tomorrow")
+
+
 class AskReply(ResponseModel):
     """One person an answer to many goes to, on the thread they asked in."""
 
@@ -173,7 +260,7 @@ class LastAnswer(ResponseModel):
 
     #: What it was for: the ask by its id, or each approval by its own.
     about: list[str]
-    way: AnswerWay
+    answer: LinkAnswer
     #: Their answer, or what they changed a text to before they said yes to it.
     words: str | None = None
     #: The chat they gave it in; None when it was given anywhere else.

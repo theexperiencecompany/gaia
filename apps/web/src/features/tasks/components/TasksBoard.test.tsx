@@ -66,7 +66,7 @@ vi.mock("@/features/tasks/api/tasksApi", () => ({
     },
     runs: async () => ({ runs: server.runs, next_before: null }),
     markSeen: async () => undefined,
-    answer: async (id: string) => {
+    answerAsk: async (id: string) => {
       change(id, { ask: null, needs: null, state: "running" });
       return server.tasks.find((each) => each.id === id);
     },
@@ -125,6 +125,7 @@ vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
 
 import { useLiveConversationStore } from "@/features/chat/live/liveConversationStore";
 import TasksBoard from "@/features/tasks/components/TasksBoard";
+import { waysFor } from "@/features/tasks/dev/flows/ways";
 import { useTasksWebSocket } from "@/features/tasks/hooks/useTasksWebSocket";
 import { useAskEditsStore } from "@/features/tasks/stores/askEditsStore";
 import { useUndoStore } from "@/features/tasks/stores/undoStore";
@@ -436,7 +437,7 @@ describe("a task GAIA works on", () => {
 const ASKED_AT = "2027-01-04T10:00:00Z";
 
 function question(more: Partial<TaskAskResponse> = {}): TaskAskResponse {
-  return {
+  const made = {
     kind: "question",
     group: "decide",
     id: "q1",
@@ -452,6 +453,7 @@ function question(more: Partial<TaskAskResponse> = {}): TaskAskResponse {
     story: [],
     ...more,
   } as unknown as TaskAskResponse;
+  return { ...made, ways: waysFor(made) };
 }
 
 const asking = (id: string, ask: TaskAskResponse) =>
@@ -459,7 +461,7 @@ const asking = (id: string, ask: TaskAskResponse) =>
 
 const answered = (more: Partial<LastAnswer>): LastAnswer => ({
   about: ["q1"],
-  way: "words",
+  answer: "say",
   words: null,
   given_in: null,
   at: "2027-01-04T10:05:00Z",
@@ -529,9 +531,9 @@ describe("an ask that is answered somewhere else while its page is open", () => 
     })) as unknown as TaskAskResponse["actions"];
     const approval = question({ kind: "approval", id: "a1", actions });
     const cases: [Partial<LastAnswer>, string][] = [
-      [{ about: ["a1", "a2", "a3"], way: "yes" }, "said yes"],
-      [{ about: ["a1", "a3"], way: "no" }, "said no to 2"],
-      [{ about: ["a1"], way: "later" }, "asked to hear this again tomorrow"],
+      [{ about: ["a1", "a2", "a3"], answer: "yes" }, "said yes"],
+      [{ about: ["a1", "a3"], answer: "no" }, "said no to 2"],
+      [{ about: ["a1"], answer: "later" }, "asked to hear this again tomorrow"],
     ];
     for (const [given, says] of cases) {
       server.tasks = [asking("t1", approval)];

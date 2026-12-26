@@ -12,7 +12,7 @@ from app.constants.hil import GMAIL_SEND_DRAFT_TOOL
 from app.constants.mail_groups import GOES_BY_ITSELF_AFTER, MAY_GO_BY_ITSELF, SENT_AT_ONCE
 from app.constants.mail_threads import ASK_AGAIN_HOUR, GMAIL_REPLY_TOOL, GMAIL_UPDATE_DRAFT_TOOL
 from app.constants.task_work import TaskCompleter
-from app.constants.tasks import SEND_HOLD, AnswerWay, TaskFlag
+from app.constants.tasks import SEND_HOLD, TaskFlag
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.reply_habits import reply_habit_repository
 from app.db.repositories.sorted_mail import sorted_mail_repository
@@ -23,7 +23,7 @@ from app.db.unit_of_work import unit_of_work
 from app.models.execute_models import AllowedEffect, DispatchErrorKind, Exposure
 from app.models.mail_thread_models import MailThread
 from app.models.outbox_models import Owed, TaskDraftSend
-from app.models.task_ask_models import AskDraft, AskReply, KeptAsk, KeptAskUpdate
+from app.models.task_ask_models import AskDraft, AskReply, KeptAsk, KeptAskUpdate, LinkAnswer
 from app.models.task_models import TaskDocument, TaskUpdate
 from app.services.mail.thread_reader import read_head
 from app.services.tasks.answered import drop_last_answer, keep_last_answer
@@ -80,7 +80,7 @@ async def _hold(seen: TaskDocument, words: str | None) -> None:
     if await _owe(ask, draft, SEND_HOLD):
         count(task.user_id, TaskAskAnswered(is_reworded=draft.is_reworded))
         said = draft.body if draft.is_reworded else None
-        await keep_last_answer(task.user_id, task.id, AnswerWay.YES, [task.id], said)
+        await keep_last_answer(task.user_id, task.id, LinkAnswer.YES, [task.id], said)
         state_changed(task.user_id)
 
 
@@ -154,7 +154,7 @@ async def put_off(user_id: str, task_id: str, timezone: str, now: datetime) -> N
     if kept is None:
         raise nothing_asked()
     count(user_id, TaskAskPutOff())
-    await keep_last_answer(user_id, task_id, AnswerWay.LATER, [task_id])
+    await keep_last_answer(user_id, task_id, LinkAnswer.LATER, [task_id])
     state_changed(user_id)
 
 

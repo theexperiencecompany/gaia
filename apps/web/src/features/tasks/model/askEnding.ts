@@ -4,11 +4,7 @@ import { BOT_PLATFORM_LABELS, isBotPlatform } from "@/config/botPlatforms";
 import type { ShownTicks } from "@/features/tasks/model/askEdits";
 import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
-import {
-  answeredStep,
-  putOffStep,
-  saidStep,
-} from "@/features/tasks/model/chatAskSteps";
+import { stepOf } from "@/features/tasks/model/chatAskSteps";
 import type { Task } from "@/features/tasks/model/taskModel.types";
 
 /** How an ask ended while its page was open, as that page shows it. */
@@ -16,15 +12,14 @@ export interface AskEnding {
   /** Where it was answered, or that nobody has to any more. */
   said: string;
   isAnswered: boolean;
-  /** The option on the page that was picked. */
-  picked?: string;
-  /** The answer in words, where no option on the page shows it. */
+  /** The answer in words, where nothing on the page shows it. */
   step?: AskStep;
-  /** What of several things it was for, to be read and not changed. */
-  ticks: ShownTicks;
+  /** What the ask's content takes: the option that was picked and what it was for, only to be read. */
+  fields: { picked?: string; ticks: ShownTicks };
 }
 
 const OVER = "GAIA no longer needs this";
+const NO_TICKS: ShownTicks = { ticked: [], isTicked: () => undefined };
 
 /** The task's last answer, when that was to this very ask and not to one before it. */
 function answerTo(
@@ -45,53 +40,48 @@ function placeOf({ given_in: chat }: LastAnswer): string {
     : " in a chat";
 }
 
-/** The answer as the chat about the task says it. */
-function stepOf(
-  { way, words, about, at }: LastAnswer,
-  { ask }: AskingTask,
+/** The answer as the chat about the task says it; a yes opens to what they changed first. */
+function stepWith(
+  { answer, words, about, at }: LastAnswer,
+  task: AskingTask,
 ): AskStep | undefined {
-  switch (way) {
-    case "words":
-      return answeredStep(words, at);
-    case "later":
-      return putOffStep(at);
-    case "read":
-      return undefined;
-    case "yes":
-    case "no": {
-      const of = ask.actions.length || 1;
-      return saidStep(way, Math.min(about.length, of), of, { text: words, at });
-    }
-  }
+  const step = stepOf(task, {
+    answer,
+    words,
+    approval_ids: task.ask.actions
+      .map(({ id }) => id)
+      .filter((id) => about.includes(id)),
+  });
+  return step && { ...step, at, text: answer === "yes" ? words : step.text };
 }
-
-const NO_TICKS: ShownTicks = { ticked: [], isTicked: () => undefined };
 
 /** What became of an ask that no longer waits, from the task as the server has it now. */
 export function endingOf(task: AskingTask, now: Task | undefined): AskEnding {
-  const { connects } = task.ask;
-  const answer = answerTo(task, now?.lastAnswer);
-  if (!answer) {
+  const { connects, kind } = task.ask;
+  const last = answerTo(task, now?.lastAnswer);
+  if (!last) {
     const isConnected = now?.apps.some(
       (app) => app.id === connects && app.isConnected,
     );
     return {
       said: isConnected ? "Connected" : OVER,
       isAnswered: Boolean(isConnected),
-      ticks: NO_TICKS,
+      fields: { ticks: NO_TICKS },
     };
   }
-  const { way, words, about } = answer;
+  const { answer, words, about } = last;
   // A yes or a no was a button, which is not on the page any more.
   const picked =
-    way === "words" && !isYesNo(task)
+    answer === "say" && !isYesNo(task)
       ? optionsOf(task).find(({ name }) => name === words)?.name
       : undefined;
   return {
-    said: `${way === "read" ? "Read" : "Answered"}${placeOf(answer)}`,
+    said: `${kind === "read" ? "Read" : "Answered"}${placeOf(last)}`,
     isAnswered: true,
-    picked,
-    step: picked ? undefined : stepOf(answer, task),
-    ticks: { ticked: about, isTicked: (id) => about.includes(id) },
+    step: picked ? undefined : stepWith(last, task),
+    fields: {
+      picked,
+      ticks: { ticked: about, isTicked: (id) => about.includes(id) },
+    },
   };
 }

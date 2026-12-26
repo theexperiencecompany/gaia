@@ -1,6 +1,7 @@
-import type { AskStep } from "@shared/api/generated";
+import type { AskStep, LinkAnswerRequest } from "@shared/api/generated";
 import type { ApprovalRequestData } from "@shared/chat";
 
+import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { plainText } from "@/features/tasks/model/plainText";
 
 /** Longer than this, an answer is behind its line instead of in it. */
@@ -43,7 +44,7 @@ export function answeredStep(
 }
 
 /** "You said yes", or "You said yes to 2" when it was not to all of them. */
-export const saidStep = (
+const saidStep = (
   word: "yes" | "no",
   count: number,
   of: number,
@@ -55,8 +56,21 @@ export const saidStep = (
     more,
   );
 
-export const putOffStep = (at: string | null = null) =>
+const putOffStep = (at: string | null = null) =>
   stepBy("you", "asked to hear this again tomorrow", { at });
+
+/** What you answered, as its chat tells it; unset for what is no answer to a question or a yes to anything. */
+export function stepOf(
+  { ask: { kind, actions } }: AskingTask,
+  { answer, words, approval_ids = [] }: LinkAnswerRequest,
+): AskStep | undefined {
+  if (answer === "later") return putOffStep();
+  if (answer === "say")
+    return kind === "blind" ? undefined : answeredStep(words ?? null);
+  const isDecision = kind === "draft" || kind === "approval";
+  if (!isDecision || (answer !== "yes" && answer !== "no")) return undefined;
+  return saidStep(answer, approval_ids.length, actions.length);
+}
 
 export const droppedStep = (at: string | null = null) =>
   stepBy("gaia", "no longer needs this", { at });

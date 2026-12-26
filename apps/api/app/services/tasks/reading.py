@@ -44,6 +44,7 @@ from app.schemas.tasks import (
     TaskRunResponse,
     TaskTriggerResponse,
 )
+from app.services.tasks.ask_ways import ways_of
 from app.services.tasks.asks import asks_of, shown_ask, shown_fix
 from app.services.tasks.errors import task_not_found
 from app.services.tasks.failure import failure_of
@@ -206,6 +207,9 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
         )
     elif needs is not None:
         shown = shown_fix(task, needs, apps, triggers)
+    if shown is not None:
+        ways = ways_of(shown, is_repeating=is_repeating(triggers))
+        shown = shown.model_copy(update={"ways": ways})
     return TaskResponse(
         **task.model_dump(
             include={

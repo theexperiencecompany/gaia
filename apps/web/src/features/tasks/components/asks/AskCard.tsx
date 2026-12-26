@@ -9,14 +9,11 @@ import { FullPageButton } from "@/features/tasks/components/asks/FullPageButton"
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
 import { Story } from "@/features/tasks/components/asks/Story";
 import { StoryStep } from "@/features/tasks/components/asks/StoryStep";
-import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
-import { useAskEdits } from "@/features/tasks/hooks/useAskEdits";
-import { useKeptEdits } from "@/features/tasks/hooks/useKeptEdits";
-import { isFixedInSettings } from "@/features/tasks/model/askButtons";
-import { keyOf } from "@/features/tasks/model/askEdits";
+import { useAsk } from "@/features/tasks/hooks/useAsk";
 import { wordsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { inShort, storyOf } from "@/features/tasks/model/askStory";
+import { isFixedInSettings } from "@/features/tasks/model/askWays";
 import type { ChatAsk } from "@/features/tasks/model/chatAsks.types";
 
 /** An ask opened in the list or in its chat: its page a size smaller, with only what began it, and the ways to answer. */
@@ -31,9 +28,7 @@ export function AskCard({
   inChat?: Pick<ChatAsk, "told" | "steps">;
 }) {
   const { ask } = task;
-  const kept = useKeptEdits(keyOf(task));
-  const answer = useAskAnswer(task, kept);
-  const edits = useAskEdits(kept, answer.rewrite);
+  const answering = useAsk(task, { onSettings: onOpenPage });
   const { before, now } = storyOf(task, inChat?.told);
   const began = inChat
     ? before.filter(({ by }) => by === "them")
@@ -62,23 +57,13 @@ export function AskCard({
           <AskContent
             size="card"
             task={task}
-            ticks={answer.ticks}
             found={now.found}
-            onReply={answer.reply}
-            onAskGaia={inChat ? undefined : answer.talk}
-            onInstead={answer.instead}
-            onElsewhere={answer.watchElsewhere}
-            onResend={answer.resend}
-            {...edits.fields}
+            onAskGaia={inChat ? undefined : answering.talk}
+            {...answering.fields}
           />
         </GaiaSays>
       </Story>
-      <AskButtons
-        task={task}
-        answer={answer}
-        edits={edits.made}
-        onFix={onOpenPage}
-      >
+      <AskButtons ask={answering}>
         {!inChat && !isFixedInSettings(task) && (
           <FullPageButton onPress={onOpenPage} />
         )}

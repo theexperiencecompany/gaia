@@ -9,12 +9,13 @@ from app.constants.hil import (
     ASKS_BACK_QUESTION_KEY,
 )
 from app.constants.llm_ledger import ASKS_BACK_LABEL
-from app.constants.tasks import SEND_HOLD, AnswerWay
+from app.constants.tasks import SEND_HOLD
 from app.constants.waits import WaiterKind
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.outbox_models import Owed, QuestionAnswer
+from app.models.task_ask_models import LinkAnswer
 from app.models.wait_models import WaitDocument
 from app.services import question_service
 from app.services.conversation_service import get_or_create_task_conversation
@@ -94,7 +95,7 @@ async def _hold(question: WaitDocument, text: str) -> None:
         user_id=question.user_id,
     )
     await keep_last_answer(
-        question.user_id, question.waiter_id, AnswerWay.WORDS, [question.id], text
+        question.user_id, question.waiter_id, LinkAnswer.SAY, [question.id], text
     )
     state_changed(question.user_id)
 

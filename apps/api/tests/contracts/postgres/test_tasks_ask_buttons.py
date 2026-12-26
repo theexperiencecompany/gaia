@@ -11,11 +11,13 @@ from tests.contracts.postgres.task_world import ME, World
 from tests.contracts.postgres.test_tasks_approvals import _card
 
 from app.constants.chat import ConversationSource
+from app.constants.waits import WaitCondition
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.waits import wait_repository
 from app.schemas.bot_cards import BotCardActionOutcome, BotCardActionResult
 from app.services.bot.card_actions import perform_card_action
 from app.services.conversation_service import get_or_create_task_conversation
-from app.services.question_service import ask_for_task
+from app.services.question_service import ask_for_task, list_in_short
 from app.services.tasks import asks, reading
 from app.services.tasks.ask_buttons import answer_buttons
 
@@ -76,6 +78,16 @@ async def test_a_question_with_choices_is_answered_by_pressing_one_of_them(world
     assert not await _is_asking(task)
     late = await _press(buttons["Garden house"])
     assert late.outcome is BotCardActionOutcome.ALREADY_DONE
+
+
+async def test_a_question_told_in_short_can_be_left_for_tomorrow(world: World) -> None:
+    task = await _question(world, "Riverside", "Garden house")
+    [asked] = await wait_repository.find_open(ME, WaitCondition.QUESTION_ANSWERED)
+    await list_in_short(asked, happened=ASKED, question="Which venue?")
+    buttons = await _buttons(task)
+    assert list(buttons) == ["Riverside", "Garden house", "Tomorrow"]
+    assert (await _press(buttons["Tomorrow"])).outcome is BotCardActionOutcome.DONE
+    assert not await _is_asking(task)
 
 
 async def test_a_button_answers_only_what_its_message_asked(world: World) -> None:

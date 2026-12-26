@@ -27,11 +27,11 @@ from app.db.repositories.tasks import task_repository
 from app.models.agent_config import AgentConfigurableView
 from app.models.task_ask_models import AskDraft, KeptAsk
 from app.models.task_models import TaskUpdate
-from app.schemas.tasks import TaskCreateRequest
+from app.schemas.tasks import LinkAnswerRequest, TaskCreateRequest
 from app.services.briefing.schedule import set_briefing_schedule
 from app.services.question_service import ask_question
 from app.services.system_workflows.provisioner import provision_briefing_tasks
-from app.services.tasks import templates, writing
+from app.services.tasks import ask_cards, templates, writing
 from app.services.tasks.jobs.mail_thread import sending
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding
 from app.utils.errors import AppError
@@ -41,6 +41,7 @@ from shared.py.analytics.catalog.tasks import TaskPublished, TaskUnpublished, Te
 ME, OTHER = FAKE_USER.user_id, "6812f0b3c9a14e2b7d5a9b02"
 DAILY = {"kind": "schedule", "cron": "0 9 * * *"}
 Json = dict[str, Any]
+UNDO: Json = {"answer": "undo"}
 
 
 class Page:
@@ -183,9 +184,11 @@ async def test_a_question_is_answered_and_its_chat_opened_from_the_page(page: Pa
         choices=("Window", "Aisle"),
     )
     assert (await page.ask("GET", path))["ask"]["prompt"] == "Window or aisle?"
-    assert (await page.ask("POST", f"{path}/answer", json={"text": "Aisle"}))["ask"] is None
-    assert (await page.ask("DELETE", f"{path}/answer"))["ask"]["prompt"] == "Window or aisle?"
-    await page.ask("DELETE", f"{path}/answer", 409)
+    said = {"answer": "say", "words": "Aisle"}
+    assert (await page.ask("POST", f"{path}/ask", json=said))["ask"] is None
+    back = await page.ask("POST", f"{path}/ask", json=UNDO)
+    assert back["ask"]["prompt"] == "Window or aisle?"
+    await page.ask("POST", f"{path}/ask", 409, json=UNDO)
 
 
 async def test_a_sentence_is_read_as_a_watch_on_their_clock(page: Page) -> None:
@@ -233,7 +236,7 @@ async def test_nobody_elses_task_can_be_opened_or_touched(page: Page) -> None:
         ("POST", f"{path}/snooze", {"notification_id": "n"}),
         ("POST", f"{path}/runs", None),
         ("GET", f"{path}/runs", None),
-        ("POST", f"{path}/answer", {"text": "yes"}),
+        ("POST", f"{path}/ask", UNDO),
         ("POST", f"{path}/conversation", None),
         ("POST", f"{path}/reset", None),
         ("POST", f"{path}/triggers", DAILY),
@@ -501,11 +504,12 @@ async def test_a_mail_is_said_yes_to_taken_back_and_left_for_tomorrow(page: Page
     assert (await page.ask("GET", path))["ask"]["prompt"] == "Say yes?"
     ours = AsyncMock(return_value=DraftStanding.OURS)
     with patch.object(sending, "_standing_of", ours):
-        held = await page.ask("POST", f"{path}/ask/send", json={"words": "Yes, on Friday."})
+        yes = {"answer": "yes", "words": "Yes, on Friday."}
+        held = await page.ask("POST", f"{path}/ask", json=yes)
     assert held["ask"] is None
-    back = await page.ask("DELETE", f"{path}/ask/send")
+    back = await page.ask("POST", f"{path}/ask", json=UNDO)
     assert back["ask"]["draft"]["body"] == "Yes, on Friday."
-    assert (await page.ask("POST", f"{path}/ask/tomorrow"))["ask"] is None
+    assert (await page.ask("POST", f"{path}/ask", json={"answer": "later"}))["ask"] is None
     kept = await task_ask_repository.get(path.rsplit("/", 1)[1], user_id=ME)
     assert kept is not None and kept.remind_at is not None
     assert kept.remind_at.astimezone(ZoneInfo("Asia/Kolkata")).hour == 8
@@ -520,15 +524,14 @@ async def test_what_a_finished_task_made_is_put_away_once_read(page: Page) -> No
         update=TaskUpdate(completed_at=datetime.now(UTC), completed_by=TaskCompleter.GAIA),
     )
     assert (await page.ask("GET", path))["ask"]["result"] == "It is $19."
-    assert (await page.ask("POST", f"{path}/ask/read"))["ask"] is None
+    assert (await page.ask("POST", f"{path}/ask", json={"answer": "yes"}))["ask"] is None
     assert await task_ask_repository.get(task_id, user_id=ME) is None
 
 
 async def test_nothing_waits_on_a_task_that_asked_nothing(page: Page) -> None:
     path = f"/tasks/{(await page.make(assignee='gaia'))['id']}"
-    await page.ask("POST", f"{path}/ask/send", 409, json={})
-    await page.ask("DELETE", f"{path}/ask/send", 409)
-    await page.ask("POST", f"{path}/ask/tomorrow", 409)
+    for answer in ("yes", "no", "later", "undo", "again", "drop"):
+        await page.ask("POST", f"{path}/ask", 409, json={"answer": answer})
 
 
 async def test_nobody_answers_what_somebody_elses_task_asks(page: Page) -> None:
@@ -545,42 +548,33 @@ async def test_nobody_answers_what_somebody_elses_task_asks(page: Page) -> None:
         await task_ask_repository.keep(KeptAsk.model_validate({**said, **ready}))
         before = await task_ask_repository.get(theirs.id, user_id=OTHER)
         with patch.object(sending, "_standing_of", AsyncMock(return_value=DraftStanding.OURS)):
-            await page.ask("POST", f"{path}/send", 404, json={})
-        await page.ask("DELETE", f"{path}/send", 409)
-        await page.ask("POST", f"{path}/tomorrow", 409)
-        await page.ask("POST", f"{path}/read", 404)
+            for answer in ("yes", "later"):
+                await page.ask("POST", path, 409, json={"answer": answer})
+            await page.ask("POST", path, 404, json=UNDO)
         assert await task_ask_repository.get(theirs.id, user_id=OTHER) == before
 
 
-@pytest.mark.parametrize(
-    ("method", "path", "acts", "sent", "logged"),
-    [
-        (
-            "POST",
-            "send",
-            (sending, "say_yes"),
-            {"words": "Hi"},
-            {"operation": "send", "is_reworded": True},
-        ),
-        ("POST", "send", (sending, "say_yes"), {}, {"operation": "send", "is_reworded": False}),
-        ("DELETE", "send", (sending, "take_back"), None, {"operation": "take_back"}),
-        ("POST", "tomorrow", (sending, "put_off"), None, {"operation": "put_off"}),
-        ("POST", "read", (writing, "mark_read"), None, {"operation": "mark_read"}),
-    ],
-)
-async def test_an_answer_is_given_for_whoever_is_signed_in_and_logged_by_name(
-    page: Page, method: str, path: str, acts: tuple[Any, str], sent: Json | None, logged: Json
+async def test_an_answer_is_given_for_whoever_is_signed_in_and_logged_without_its_words(
+    page: Page,
 ) -> None:
     task_id = (await page.make(assignee="gaia"))["id"]
+    sent = {"answer": "yes", "approval_ids": ["a", "b"], "words_for": {"a": "Hello"}}
     with (
-        patch.object(*acts, AsyncMock()) as act,
-        patch.object(tasks.reading, "get_task", wraps=tasks.reading.get_task) as get,
+        patch.object(ask_cards, "answer_card", AsyncMock()) as answered,
         patch.object(tasks, "log") as log,
     ):
-        await page.ask(method, f"/tasks/{task_id}/ask/{path}", json=sent)
-    assert act.await_args is not None
-    assert act.await_args.args[:2] == (ME, task_id)
-    get.assert_called_once_with(ME, task_id)
-    log.set.assert_called_once_with(user={"id": ME}, user_task={"id": task_id, **logged})
-    if path == "tomorrow":
-        assert act.await_args.args[3].tzinfo is UTC
+        shown = await page.ask("POST", f"/tasks/{task_id}/ask", json=sent)
+    assert shown["id"] == task_id
+    answered.assert_awaited_once_with(
+        ME, task_id, LinkAnswerRequest.model_validate(sent), "Asia/Kolkata"
+    )
+    log.set.assert_called_once_with(
+        user={"id": ME},
+        user_task={
+            "operation": "answer_ask",
+            "id": task_id,
+            "answer": "yes",
+            "count": 2,
+            "is_reworded": True,
+        },
+    )

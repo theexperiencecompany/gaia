@@ -57,13 +57,18 @@ export function useQuickAnswer(replies: AskingTask[], onAnswered?: () => void) {
         const words = new Map(
           replies.map((task) => [task.id, wordsFor(task).words]),
         );
-        const sent = await each((id) => tasksApi.sendDraft(id, words.get(id)));
+        const sent = await each((id) =>
+          tasksApi.answerAsk(id, { answer: "yes", words: words.get(id) }),
+        );
         if (sent.length > 0)
           offerUndo(`Sending ${sent.length} replies`, () =>
-            Promise.all(sent.map(tasksApi.takeBack)),
+            Promise.all(
+              sent.map((id) => tasksApi.answerAsk(id, { answer: "undo" })),
+            ),
           );
       }),
-    tomorrow: () => give(() => each(tasksApi.askTomorrow)),
+    tomorrow: () =>
+      give(() => each((id) => tasksApi.answerAsk(id, { answer: "later" }))),
   };
 }
 

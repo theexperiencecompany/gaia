@@ -1,12 +1,13 @@
 "use client";
 
-import type { LinkAnswerResponse } from "@shared/api/generated";
+import type {
+  LinkAnswerRequest,
+  LinkAnswerResponse,
+} from "@shared/api/generated";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { askLinkApi } from "@/features/tasks/api/askLinkApi";
 import { taskKeys } from "@/features/tasks/api/queryKeys";
-import { ON_IT } from "@/features/tasks/constants";
-import { isLost } from "@/features/tasks/model/askButtons";
 import type {
   AskingTask,
   Rewrite,
@@ -59,7 +60,7 @@ export function useDeck(token: string) {
   /** What became of the card; unset when its answer was refused, which the API client says, and it comes back. */
   const tell = async (
     taskId: string,
-    body: NonNullable<Throw["body"]>,
+    body: LinkAnswerRequest,
   ): Promise<LinkAnswerResponse | undefined> => {
     try {
       return await askLinkApi.answer(token, taskId, body);
@@ -83,13 +84,13 @@ export function useDeck(token: string) {
     /** Has GAIA change one text the way you say; it stays on its card until you say yes. */
     rewrite: async (
       taskId: string,
-      ...[now, change, { to, approvalIds = [] } = {}]: Parameters<Rewrite>
+      ...[now, change, about]: Parameters<Rewrite>
     ): ReturnType<Rewrite> => {
       const { text } = await askLinkApi.rewrite(token, taskId, {
         text: now,
         change,
-        to: to ?? null,
-        approval_ids: approvalIds,
+        to: about?.to ?? null,
+        approval_ids: about?.approvalIds ?? [],
       });
       // It does something else now, so there is nothing left on the card to say yes to.
       if (text === null) setGone((ids) => [...ids, taskId]);
@@ -100,12 +101,12 @@ export function useDeck(token: string) {
     answer: (
       task: AskingTask,
       toward: Way,
-      { body, undoable: message }: Throw,
+      { request, undoable: message }: Throw,
     ) => {
       setWay(toward);
       setGone((ids) => [...ids, task.id]);
-      if (!body) return;
-      const taken = tellIfTaken(task.id, body);
+      if (!request) return;
+      const taken = tellIfTaken(task.id, request);
       setUndoable(message ? { taskId: task.id, message, taken } : undefined);
     },
 
@@ -116,31 +117,29 @@ export function useDeck(token: string) {
     },
     forgetUndo: () => setUndoable(undefined),
 
-    /** Answers a card with words: what GAIA asked, or a yes with a change it makes first. */
+    /** Answers a card with words; false when they did not get through. */
     say: async (
       task: AskingTask,
       words: string,
       ticked: string[],
     ): Promise<boolean> => {
-      const body = { answer: "say", words, approval_ids: ticked } as const;
-      setWay("yes");
-      if (task.ask.kind !== "question" && !isLost(task)) {
-        // Under way at once, so there is nothing to take back.
-        setGone((ids) => [...ids, task.id]);
-        setUndoable(undefined);
-        return tellIfTaken(task.id, body);
-      }
-      const heard = await tell(task.id, body);
+      const heard = await tell(task.id, {
+        answer: "say",
+        words,
+        approval_ids: ticked,
+      });
       if (!heard) return false;
-      if (heard.is_asked_back) {
+      if (heard.is_still_asked) {
         await loaded.refetch();
         return true;
       }
+      setWay("yes");
       setGone((ids) => [...ids, task.id]);
-      const taken = Promise.resolve(true);
-      // Where a watch looks is settled at once; only an answer is held.
+      const { said, is_undoable } = task.ask.ways.field ?? {};
       setUndoable(
-        isLost(task) ? undefined : { taskId: task.id, message: ON_IT, taken },
+        said && is_undoable
+          ? { taskId: task.id, message: said, taken: Promise.resolve(true) }
+          : undefined,
       );
       return true;
     },

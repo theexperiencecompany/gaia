@@ -19,7 +19,6 @@ from app.agents.prompts.wait_prompts import (
     question_answered_brief,
 )
 from app.config.oauth_config import get_integration_by_id
-from app.constants.tasks import AnswerWay
 from app.constants.waits import (
     PICK_AHEAD_LEAST,
     PICK_AHEAD_MOST,
@@ -38,6 +37,7 @@ from app.models.task_ask_models import (
     AskStep,
     KeptAsk,
     KeptAskUpdate,
+    LinkAnswer,
     StepBy,
 )
 from app.models.task_models import TaskAnswer, TaskDocument
@@ -337,7 +337,7 @@ async def _answer_task(
     if via == "reply" and question.answer_at is None:
         # One held for a moment was kept as it was given.
         await keep_last_answer(
-            question.user_id, question.waiter_id, AnswerWay.WORDS, [question.id], answer
+            question.user_id, question.waiter_id, LinkAnswer.SAY, [question.id], answer
         )
     about = kept if kept is not None and kept.question in question.subject_name else None
     return await task_event_repository.answer(

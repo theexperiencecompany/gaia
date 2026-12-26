@@ -55,7 +55,7 @@ async def answer_link_ask(
     await enforce_tiered_limit(user_id, _FEATURE)
     zone = await resolve_user_timezone(user_id)
     return LinkAnswerResponse(
-        is_asked_back=await ask_cards.answer_card(user_id, task_id, request, zone.value)
+        is_still_asked=await ask_cards.answer_card(user_id, task_id, request, zone.value)
     )
 
 

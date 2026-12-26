@@ -10,6 +10,8 @@ import type {
   TaskResponse,
 } from "@shared/api/generated";
 
+import { waysFor } from "@/features/tasks/dev/flows/ways";
+
 const HOUR_MS = 3_600_000;
 
 /** A moment so many hours before now, as the API sends it. */
@@ -31,7 +33,7 @@ const GROUPS: Record<TaskNeed, TaskAskResponse["group"]> = {
   undelivered: "fix",
 };
 
-type Asked = Partial<Omit<TaskAskResponse, "kind" | "id">> &
+type Asked = Partial<Omit<TaskAskResponse, "kind" | "id" | "ways">> &
   Pick<TaskAskResponse, "kind" | "prompt">;
 
 /** A task that asks something of the user, as the API returns it. */
@@ -41,37 +43,38 @@ export function asks(
   task: Partial<TaskResponse> = {},
 ): TaskResponse {
   const isDone = ask.kind === "read";
+  const made = {
+    actions: [],
+    after: null,
+    answer_by: null,
+    app: null,
+    asked_at: null,
+    asked_back: null,
+    because: null,
+    choices: [],
+    commits: false,
+    connects: null,
+    draft: null,
+    elsewhere: null,
+    facts: [],
+    found: null,
+    group: GROUPS[ask.kind],
+    happened: null,
+    id: nextId("ask"),
+    is_missed: false,
+    mail: null,
+    mails: [],
+    options: [],
+    problem: null,
+    result: null,
+    story: [],
+    ...ask,
+  };
   return {
     ...plain(title, { ...task, state: isDone ? "done" : "waiting" }),
     completed_at: isDone ? ago(0.2) : null,
     needs: ask.kind,
-    ask: {
-      actions: [],
-      after: null,
-      answer_by: null,
-      app: null,
-      asked_at: null,
-      asked_back: null,
-      because: null,
-      choices: [],
-      commits: false,
-      connects: null,
-      draft: null,
-      elsewhere: null,
-      facts: [],
-      found: null,
-      group: GROUPS[ask.kind],
-      happened: null,
-      id: nextId("ask"),
-      is_missed: false,
-      mail: null,
-      mails: [],
-      options: [],
-      problem: null,
-      result: null,
-      story: [],
-      ...ask,
-    },
+    ask: { ...made, ways: waysFor(made) },
   };
 }
 

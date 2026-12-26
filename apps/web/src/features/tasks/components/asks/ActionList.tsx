@@ -1,13 +1,12 @@
 "use client";
 
 import type { AskAction } from "@shared/api/generated";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ActionDetails } from "@/features/tasks/components/asks/ActionDetails";
 import { ActionListHead } from "@/features/tasks/components/asks/ActionListHead";
 import { TickRow } from "@/features/tasks/components/asks/TickRow";
-import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import {
   areMessages,
   areSameSubject,
@@ -29,7 +28,7 @@ export function ActionList({
   own,
   same,
   onRewrite,
-  onInstead,
+  insteadOf,
   isFirstOpen,
   shown,
 }: {
@@ -40,7 +39,8 @@ export function ActionList({
   /** Makes one change in all of them. */
   same?: SameChange;
   onRewrite?: Rewrite;
-  onInstead?: AskAnswer["instead"];
+  /** Says what to do in place of one of them. */
+  insteadOf: (id: string) => ReactNode;
   isFirstOpen: boolean;
   /** How many are listed before the rest is asked for. */
   shown: number;
@@ -120,7 +120,7 @@ export function ActionList({
               words={own?.of(action.id)}
               onWords={own && ((words) => own.set(action.id, words))}
               onRewrite={onRewrite}
-              onInstead={onInstead}
+              instead={insteadOf(action.id)}
               isShared={isShared}
               afterChange={changeOthers(action.id)}
             />

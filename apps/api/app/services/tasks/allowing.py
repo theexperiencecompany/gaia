@@ -7,7 +7,7 @@ go into the stored call before it is allowed, so what runs is what they wrote.
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
 from app.constants.hil import GMAIL_SEND_DRAFT_TOOL, OWN_WORDS_CHANGE
 from app.constants.mail_threads import GMAIL_UPDATE_DRAFT_TOOL
-from app.constants.tasks import SEND_HOLD, AnswerWay
+from app.constants.tasks import SEND_HOLD
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.outbox import outbox_repository
 from app.db.unit_of_work import unit_of_work
@@ -15,6 +15,7 @@ from app.models.execute_models import AllowedEffect, Exposure
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.outbox_models import ApprovalAnswer, Owed
+from app.models.task_ask_models import LinkAnswer
 from app.schemas.hil_schemas import BatchDecisionItem, DecisionRefusal
 from app.schemas.tasks import TaskDecideRequest
 from app.services.hil.describe import words_key
@@ -58,9 +59,11 @@ async def answer_soon(user_id: str, task_id: str, request: TaskDecideRequest) ->
         ],
         user_id=user_id,
     )
-    way = AnswerWay.YES if request.decision == "approve" else AnswerWay.NO
+    answer = LinkAnswer.YES if request.decision == "approve" else LinkAnswer.NO
     changed = [request.words, *request.words_for.values()]
-    await keep_last_answer(user_id, task_id, way, asked, "\n\n".join(filter(None, changed)) or None)
+    await keep_last_answer(
+        user_id, task_id, answer, asked, "\n\n".join(filter(None, changed)) or None
+    )
     state_changed(user_id)
 
 

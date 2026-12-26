@@ -1,15 +1,17 @@
 """What the user says to do about the mails of a task that reached nobody: where they should go, or to leave them out."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from app.constants.task_work import TaskCompleter
-from app.constants.tasks import AnswerWay
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
+from app.models.hil_models import ApprovalLedgerDocument
+from app.models.task_ask_models import LinkAnswer
 from app.models.task_models import TaskAnswer
 from app.models.typed_answer import TypedAnswer
 from app.services.hil.prompts import MAIL_AGAIN_ASK, MAIL_AGAIN_NOTE
@@ -40,10 +42,8 @@ async def go_on_as_they_say(user_id: str, task_id: str, words: str) -> None:
         ),
         now,
     )
-    await approval_ledger_repository.settle_undelivered([row.approval_id for row in rows])
-    count(user_id, TaskUndeliveredAnswered(is_left_out=False))
-    await keep_last_answer(user_id, task_id, AnswerWay.WORDS, [task_id], words)
-    state_changed(user_id)
+    await keep_last_answer(user_id, task_id, LinkAnswer.SAY, [task_id], words)
+    await _settle(user_id, rows, is_left_out=False)
 
 
 @unit_of_work
@@ -53,7 +53,8 @@ async def leave_out(user_id: str, task_id: str) -> None:
     rows = await approval_ledger_repository.undelivered_of_task(user_id, task_id)
     if task is None or not rows:
         raise nothing_asked()
-    await approval_ledger_repository.settle_undelivered([row.approval_id for row in rows])
+    await keep_last_answer(user_id, task_id, LinkAnswer.NO, [task_id])
+    await _settle(user_id, rows, is_left_out=True)
     triggers = (await task_trigger_repository.for_tasks(user_id, [task_id])).get(task_id, [])
     is_idle = await task_run_repository.live(task_id) is None
     if (
@@ -63,6 +64,12 @@ async def leave_out(user_id: str, task_id: str) -> None:
         and not await task_event_repository.is_anything_waiting(task_id)
     ):
         await close(task, TaskCompleter.GAIA, datetime.now(UTC))
-    count(user_id, TaskUndeliveredAnswered(is_left_out=True))
-    await keep_last_answer(user_id, task_id, AnswerWay.NO, [task_id])
+
+
+async def _settle(
+    user_id: str, rows: Sequence[ApprovalLedgerDocument], *, is_left_out: bool
+) -> None:
+    """Stop asking about these mails, now that the user has said what to do with them."""
+    await approval_ledger_repository.settle_undelivered([row.approval_id for row in rows])
+    count(user_id, TaskUndeliveredAnswered(is_left_out=is_left_out))
     state_changed(user_id)

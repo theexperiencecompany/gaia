@@ -7,14 +7,14 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { WordsAnswer } from "@/features/tasks/components/deck/WordsAnswer";
 import { MessageField } from "@/features/tasks/components/MessageField";
-import { NAME_A_PLACE } from "@/features/tasks/constants";
 import { type CardDeck, useDeckCard } from "@/features/tasks/hooks/useDeckCard";
-import { isLost } from "@/features/tasks/model/askButtons";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 import { cn } from "@/lib/utils";
 
 const SWELLS = "h-12 transition-transform duration-200";
+/** A longer no than this leaves no room for a third button; a swipe still leaves the card for later. */
+const SHORT_NO_CHARS = 12;
 
 /** The ways the front card can go, left to right as it is thrown, swelling when you lean it their way; and a line to GAIA. */
 export function DeckControls({
@@ -28,26 +28,23 @@ export function DeckControls({
   lean?: Way;
   onThrow: (way: Way, what?: Throw) => void;
 }) {
-  const { yes, needed, no, later, saying, isChanging, onSay } = useDeckCard(
-    task,
-    deck,
-  );
-  const main = yes?.label ?? needed;
-  if (!main && saying)
+  const { yes, no, later, saying, isChanging, onSay } = useDeckCard(task, deck);
+  if (!yes && saying)
     return (
       <WordsAnswer
-        label={isLost(task) ? NAME_A_PLACE : "Type your answer"}
-        send={isLost(task) ? "Look there" : "Answer"}
+        label={saying}
+        send={task.ask.ways.field?.send ?? "Send"}
         other={no ?? later}
+        isLater={!no}
         onOther={() => onThrow("later", no ?? later)}
         onAnswer={onSay}
       />
     );
+  const isRoomy = !no || no.label.length <= SHORT_NO_CHARS;
   return (
     <div className="shrink-0 space-y-3">
       <div className="flex items-center gap-2">
-        {/* Three do not fit; a swipe still leaves it for later. */}
-        {task.ask.mails.length === 0 && (
+        {isRoomy && (
           <GaiaButton
             variant="default-soft"
             isDisabled={isChanging}
@@ -68,19 +65,21 @@ export function DeckControls({
             {no.label}
           </GaiaButton>
         )}
-        {main && (
+        {yes && (
           <GaiaButton
             variant="primary"
-            isDisabled={isChanging || !yes}
+            isDisabled={!yes.isReady}
             onPress={() => onThrow("yes", yes)}
             className={cn(
               SWELLS,
               "min-w-0 flex-1",
-              lean === "yes" && yes && "scale-108",
+              lean === "yes" && yes.isReady && "scale-108",
             )}
           >
             <Tick02Icon className="size-5" />
-            <span className="truncate">{main}</span>
+            <span title={yes.label} className="truncate">
+              {yes.label}
+            </span>
           </GaiaButton>
         )}
       </div>

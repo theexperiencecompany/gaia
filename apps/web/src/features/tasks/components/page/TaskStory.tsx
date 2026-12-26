@@ -69,21 +69,23 @@ export function TaskStory({
         <StoryHeader who={who} at={task.createdAt} isCompact={false}>
           <span className="text-ink-muted">{did}</span>
         </StoryHeader>
-        {/* An empty box would ask for words that are not needed. */}
-        <div
-          className={
-            task.body
-              ? surfaceVariants({ tone: "panel", className: "mt-2" })
-              : "mt-1"
-          }
-        >
-          <TaskNote
-            label="What GAIA should do"
-            placeholder="Add details for GAIA"
-            value={task.body ?? ""}
-            onChange={(body) => update({ body })}
-          />
-        </div>
+        {task.body !== undefined && (
+          // An empty box would ask for words that are not needed.
+          <div
+            className={
+              task.body
+                ? surfaceVariants({ tone: "panel", className: "mt-2" })
+                : "mt-1"
+            }
+          >
+            <TaskNote
+              label="What GAIA should do"
+              placeholder="Add details for GAIA"
+              value={task.body}
+              onChange={(body) => update({ body })}
+            />
+          </div>
+        )}
       </StoryLine>
       {isMore && (
         <StoryLine

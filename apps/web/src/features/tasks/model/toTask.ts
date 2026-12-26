@@ -163,7 +163,7 @@ function panelOf(
       isInbox: false,
     };
   return {
-    body: task.body ?? undefined,
+    body: task.body ?? "",
     source: task.source_url
       ? { app: "gmail", url: task.source_url }
       : undefined,

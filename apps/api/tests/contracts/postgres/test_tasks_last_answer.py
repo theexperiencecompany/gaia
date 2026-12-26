@@ -18,13 +18,13 @@ from tests.helpers import present
 import time_machine
 
 from app.constants.chat import ConversationSource
-from app.constants.tasks import AnswerWay, TaskNeed
+from app.constants.tasks import TaskNeed
 from app.constants.waits import WaiterKind
 from app.db.repositories.task_asks import task_ask_repository
 from app.models.conversation_log_models import Notice, UserMessage
 from app.models.outbox_models import QuestionAnswer
-from app.models.task_ask_models import KeptAsk, LastAnswer
-from app.schemas.tasks import LinkAnswer, LinkAnswerRequest
+from app.models.task_ask_models import KeptAsk, LastAnswer, LinkAnswer
+from app.schemas.tasks import LinkAnswerRequest
 from app.services.hil import open_items
 from app.services.hil.answer_check import Justification, SaidTurn
 from app.services.hil.ledger_decide import decide_ledger
@@ -66,9 +66,9 @@ async def _asked(task: str) -> tuple[str, datetime]:
     return ask.id, present(ask.asked_at)
 
 
-def _said(last: LastAnswer | None) -> tuple[AnswerWay, str | None, ConversationSource | None]:
+def _said(last: LastAnswer | None) -> tuple[LinkAnswer, str | None, ConversationSource | None]:
     given = present(last)
-    return given.way, given.words, given.given_in
+    return given.answer, given.words, given.given_in
 
 
 async def _card_says(task: str, answer: LinkAnswer, **more: object) -> None:
@@ -87,7 +87,7 @@ async def test_a_button_pressed_in_telegram_says_what_was_picked_and_that_it_was
 
     # At once, while it can still be taken back.
     last = present(await _last(task))
-    assert _said(last) == (AnswerWay.WORDS, "Riverside", TELEGRAM)
+    assert _said(last) == (LinkAnswer.SAY, "Riverside", TELEGRAM)
     assert last.about == [ask_id]
     assert last.at >= asked_at
 
@@ -124,11 +124,11 @@ async def test_a_yes_or_a_no_names_what_it_was_for(world: World) -> None:
     )
     last = present(await _last(task))
     assert last.about == [dana, mei]
-    assert _said(last) == (AnswerWay.YES, "Hi Dana, Friday works.", None)
+    assert _said(last) == (LinkAnswer.YES, "Hi Dana, Friday works.", None)
 
     await _card_says(task, LinkAnswer.NO, approval_ids=[raj])
     last = present(await _last(task))
-    assert (last.about, last.way) == ([raj], AnswerWay.NO)
+    assert (last.about, last.answer) == ([raj], LinkAnswer.NO)
 
 
 async def test_several_decided_by_one_message_are_one_answer_and_a_later_one_is_another(
@@ -141,7 +141,7 @@ async def test_several_decided_by_one_message_are_one_answer_and_a_later_one_is_
             await decide_ledger(each, user_id=ME, kind="approve", via="chat")
         last = present(await _last(task))
         assert last.about == [first, second]
-        assert _said(last) == (AnswerWay.YES, None, ConversationSource.WHATSAPP)
+        assert _said(last) == (LinkAnswer.YES, None, ConversationSource.WHATSAPP)
 
         with time_machine.travel(datetime.now(UTC) + HOUR, tick=True):
             await decide_ledger(later, user_id=ME, kind="approve", via="chat")
@@ -152,7 +152,7 @@ async def test_a_yes_with_a_change_is_kept_in_their_words(world: World) -> None:
     task = await world.make()
     approval = await _card(task, "Email Dana")
     await decide_ledger(approval, user_id=ME, kind="approve", feedback="make it 9am", via="chat")
-    assert _said(await _last(task)) == (AnswerWay.WORDS, "make it 9am", None)
+    assert _said(await _last(task)) == (LinkAnswer.SAY, "make it 9am", None)
 
 
 async def test_what_they_typed_in_a_chat_is_their_answer_and_the_option_it_meant(
@@ -177,7 +177,7 @@ async def test_what_they_typed_in_a_chat_is_their_answer_and_the_option_it_meant
         said,
     )
     assert answered.outcome is AnswerOutcome.TAKEN
-    assert _said(await _last(task)) == (AnswerWay.WORDS, "Garden house", ConversationSource.WEB)
+    assert _said(await _last(task)) == (LinkAnswer.SAY, "Garden house", ConversationSource.WEB)
 
 
 async def test_an_event_that_answered_a_question_is_no_answer_of_theirs(world: World) -> None:
@@ -191,7 +191,7 @@ async def test_left_for_tomorrow_and_read_are_answers_too(world: World) -> None:
     waiting = await _question(world)
     await task_ask_repository.keep(KeptAsk(user_id=ME, task_id=waiting, question="Which venue?"))
     await _card_says(waiting, LinkAnswer.LATER)
-    assert _said(await _last(waiting)) == (AnswerWay.LATER, None, None)
+    assert _said(await _last(waiting)) == (LinkAnswer.LATER, None, None)
 
     made = await world.make()
     await world.change(made, is_done=True)
@@ -206,7 +206,7 @@ async def test_left_for_tomorrow_and_read_are_answers_too(world: World) -> None:
     with answering_in(TELEGRAM):
         await _card_says(made, LinkAnswer.YES)
     last = present(await _last(made))
-    assert (last.way, last.about, last.given_in) == (AnswerWay.READ, [ask_id], TELEGRAM)
+    assert (last.answer, last.about, last.given_in) == (LinkAnswer.YES, [ask_id], TELEGRAM)
 
 
 async def test_what_only_has_to_be_put_right_was_asked_at_no_time(world: World) -> None:
