@@ -224,6 +224,9 @@ NO_PROGRESS_WRAPUP_NOTICE = (
 # finish_task and ask_user are how a run ends, not work it did: counting them would
 # let a run that only declared itself finished pass for one that did something.
 COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", *RUN_ENDING_TOOLS})
+# What a reply with nothing in it is stored as.
+EMPTY_MODEL_REPLY = "Empty response from model."
+
 # Why a finish_task sharing its step is refused: its result was written before theirs were known.
 FINISH_BESIDE_OTHER_CALLS = (
     "finish_task was called beside calls that answer something, so its result cannot rest on "

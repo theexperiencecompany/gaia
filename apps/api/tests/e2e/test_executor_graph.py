@@ -165,6 +165,28 @@ class TestARunEndsWithItsLastActions:
         )
 
 
+class TestAReplyThatOnlyThought:
+    """A model that stopped after thinking left no answer, and the user was told the work had failed."""
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("content", [[{"type": "reasoning", "summary": []}], ""])
+    async def test_it_is_sent_back_for_an_answer_after_its_work(
+        self, content: str | list[str | dict[str, object]]
+    ) -> None:
+        script = [
+            call("retrieve_tools", {"exact_tool_names": ["create_todo"]}, "load"),
+            call("create_todo", {"title": "milk"}, "s1"),
+            AIMessage(content=content),
+            finished("Added milk."),
+        ]
+        with patch.object(hil_approval, "decide_tool_call", AsyncMock(return_value=None)):
+            async with acting(_saves), executor_graph(script) as graph:
+                run = await run_graph(graph, "add milk to my list")
+
+        assert run.nodes().count(NUDGE_NODE) == 1
+        assert run.results_from(FINISH_NODE) == ["Added milk."]
+
+
 class TestToolsBoundFromTurnOne:
     """initial_tool_ids is what the executor can do before it retrieves anything.
 

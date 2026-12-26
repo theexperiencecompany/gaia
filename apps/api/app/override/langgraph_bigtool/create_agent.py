@@ -67,6 +67,7 @@ from app.constants.agents import (
 )
 from app.constants.general import COMMS_AGENT_NAME, FINISH_TASK_NAME
 from app.constants.llm import (
+    EMPTY_MODEL_REPLY,
     FINISH_BESIDE_OTHER_CALLS,
     FINISH_GATE_REFUSAL,
     LANE_FIELD_ID,
@@ -365,7 +366,7 @@ def _finalize_model_response(response: AIMessage, deps: _AgentDeps) -> AIMessage
         response = settle_last_action(response)
 
     if not response.tool_calls and not response.content:
-        response.content = "Empty response from model."
+        response.content = EMPTY_MODEL_REPLY
 
     return response
 

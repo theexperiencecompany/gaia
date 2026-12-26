@@ -36,6 +36,7 @@ from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import (
     COMPLETION_NON_WORK_TOOLS,
     COMPLETION_PROMISE_MARKERS,
+    EMPTY_MODEL_REPLY,
     LOOP_GUARD_POINTER_KWARG,
     OPENING_STEP_METADATA_KEY,
 )
@@ -425,6 +426,12 @@ def reply_promises_future_work(message: AnyMessage | None) -> bool:
     return any(marker in text for marker in COMPLETION_PROMISE_MARKERS)
 
 
+def _says_nothing(reply: AIMessage) -> bool:
+    """Return whether a reply only thought: its content then holds a reasoning block and no text."""
+    text = extract_text_content(reply.content).strip()
+    return not reply.tool_calls and text in ("", EMPTY_MODEL_REPLY)
+
+
 def finish_gate(state: State) -> str | None:
     """Name why the executor may not end its run here, or None when it may.
 
@@ -442,6 +449,8 @@ def finish_gate(state: State) -> str | None:
         if review.declared is None:
             return "finish_task declared no valid outcome"
         return review.problem
+    if last is not None and _says_nothing(last):
+        return "the reply is empty, so the user would hear that the work failed"
     if still_open := open_todos(todos):
         return "work-list items are still open: " + _named(still_open)
     if reply_promises_future_work(last):
