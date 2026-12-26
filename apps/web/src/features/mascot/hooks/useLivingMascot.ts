@@ -10,6 +10,9 @@ import { MASCOT_FILES } from "@/features/mascot/config/files";
 import { createDresser } from "@/features/mascot/lib/dresser";
 import { createHands } from "@/features/mascot/lib/hands";
 import { followPointer } from "@/features/mascot/lib/pointer";
+import { createTurns } from "@/features/mascot/lib/turns";
+
+const takeTurn = createTurns();
 
 /** How far from its middle, in balls, the pointer has GAIA looking as far as it can. */
 const FULL_LOOK_BALLS = 1.6;
@@ -38,6 +41,8 @@ interface Living {
   mascot: MascotHandle;
   dress: ReturnType<typeof createDresser>;
   fillHands: ReturnType<typeof createHands>;
+  /** It is up and dressed, or will not be: the next one may wake. */
+  finishTurn: () => void;
 }
 
 /** Bring the canvas's GAIA to life; not ready until it is dressed and can be shown. */
@@ -61,8 +66,15 @@ export function useLivingMascot(
     if (!canvas) return;
     let hasLeft = false;
     let awake: MascotHandle | null = null;
-    wakeMascot(canvas, { ...MASCOT_FILES, sharesContext: true })
+    const turn = takeTurn();
+    turn.ready
+      .then(() =>
+        hasLeft
+          ? null
+          : wakeMascot(canvas, { ...MASCOT_FILES, sharesContext: true }),
+      )
       .then((mascot) => {
+        if (!mascot) return;
         if (hasLeft) {
           mascot.sleep();
           return;
@@ -80,14 +92,16 @@ export function useLivingMascot(
             if (!hasLeft) mascot.give(picture);
           },
         });
-        setLiving({ mascot, dress, fillHands });
+        setLiving({ mascot, dress, fillHands, finishTurn: turn.done });
       })
       // The still stays up in its place.
-      .catch((error: unknown) =>
-        console.error("[mascot] GAIA did not come to life", error),
-      );
+      .catch((error: unknown) => {
+        turn.done();
+        console.error("[mascot] GAIA did not come to life", error);
+      });
     return () => {
       hasLeft = true;
+      turn.done();
       awake?.sleep();
       setLiving(null);
       setIsReady(false);
@@ -116,7 +130,8 @@ export function useLivingMascot(
       })
       .catch((error: unknown) =>
         console.error("[mascot] a look did not load", error),
-      );
+      )
+      .finally(living.finishTurn);
   }, [living, key]);
 
   useEffect(() => {
