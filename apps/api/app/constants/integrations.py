@@ -73,6 +73,10 @@ COMPOSIO_CATALOG_MAX_PAGE_SIZE: Final = 200
 # Page the admin's catalog browser gets when it names no limit.
 COMPOSIO_CATALOG_DEFAULT_PAGE_SIZE: Final = 50
 
+# Sign-ins that need no app or credential of GAIA's: Composio's hosted page registers itself with
+# the service (DCR), or asks the user for their own key. In the order one is picked.
+COMPOSIO_SELF_SERVE_SCHEMES: Final = ("DCR_OAUTH", "API_KEY", "BEARER_TOKEN", "BASIC")
+
 # The marketplace's page of Composio apps a user can add.
 COMPOSIO_APPS_DEFAULT_PAGE_SIZE: Final = 24
 COMPOSIO_APPS_MAX_PAGE_SIZE: Final = 100

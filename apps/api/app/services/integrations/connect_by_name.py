@@ -29,7 +29,11 @@ from app.models.integration_models import (
 from app.models.mcp_config import McpProbeResult
 from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.responses import MyIntegrationItem
-from app.services.composio.toolkit_catalog import addable_without_credentials, find_toolkit
+from app.services.composio.toolkit_catalog import (
+    addable_without_credentials,
+    find_toolkit,
+    takes_users_key,
+)
 from app.services.composio.toolkit_enablement import (
     add_toolkit_for_user,
     toolkit_credentials_refusal,
@@ -260,10 +264,14 @@ async def connect_by_name(
         return await _connect_added_custom_server(user_id, custom.id, custom.name, mode)
 
     toolkit = await find_toolkit(name)
-    if toolkit is not None and addable_without_credentials(toolkit):
+    connector = resolve_catalog_connector(name)
+    if (
+        toolkit is not None
+        and addable_without_credentials(toolkit)
+        and (connector is None or not takes_users_key(toolkit))
+    ):
         return await _add_and_connect_toolkit(user_id, toolkit.slug, toolkit.name, mode, account)
 
-    connector = resolve_catalog_connector(name)
     if connector is not None:
         return await _connect_known(connector, user_id, mode, account)
 

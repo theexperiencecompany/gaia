@@ -3,7 +3,9 @@
 import pytest
 
 from app.constants.integrations import IntegrationCategory
+from app.models.composio_toolkit_models import ToolkitRecord
 from app.schemas.integrations.composio_setup import ComposioToolkit
+from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.composio.toolkit_catalog import primary_category
 
 
@@ -57,3 +59,26 @@ def test_an_unknown_or_missing_category_is_other(categories: tuple[str, ...]) ->
 
 def test_the_first_category_gaia_knows_wins() -> None:
     assert primary_category(_toolkit("something new", "crm", "email")) == IntegrationCategory.SALES
+
+
+@pytest.mark.parametrize(
+    ("stored", "listed"),
+    [
+        ("crm", IntegrationCategory.SALES),
+        ("Notes", IntegrationCategory.FILES_NOTES),
+        ("sales", "sales"),
+    ],
+)
+def test_a_toolkit_added_under_composios_name_is_listed_under_gaias(
+    stored: str, listed: str
+) -> None:
+    record = ToolkitRecord(
+        slug="acme",
+        name="Acme",
+        description="Acme.",
+        logo=None,
+        category=stored,
+        auth_scheme="OAUTH2",
+    )
+
+    assert build_toolkit_integration(record, origin="user").category == listed
