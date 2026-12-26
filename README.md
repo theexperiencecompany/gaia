@@ -61,7 +61,7 @@ Gmail, Calendar, Slack, Notion, Linear — different tools, same problem: your d
 
 ### Cloud — recommended
 
-<a href="https://heygaia.io"><img src="apps/web/public/images/readme/cloud.webp" alt="heygaia.io open in a browser tab" width="720" /></a>
+<a href="https://heygaia.io"><img src="apps/web/public/images/screenshots/browser_tab.webp" alt="heygaia.io open in a browser tab" width="720" /></a>
 
 Go to **[heygaia.io](https://heygaia.io)**. Nothing to install, always up to date.
 
