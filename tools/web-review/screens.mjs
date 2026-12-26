@@ -59,7 +59,7 @@ const openersOf = (key) => [
 ];
 const seed = JSON.parse(readFileSync(join(OUT, "seed-state.json"), "utf8"));
 const inventory = JSON.parse(readFileSync(join(OUT, "inventory.json"), "utf8"));
-const targets = inventory.targets.filter((t) => !ONLY || ONLY.includes(t.key)).filter((t) => !process.env.EXCEPT || !process.env.EXCEPT.split(",").includes(t.key)).filter((_, n) => n % PARTS === PART - 1);
+const targets = inventory.targets.filter((t) => !ONLY || ONLY.includes(t.key)).filter((_, n) => n % PARTS === PART - 1);
 
 const shots = [];
 const failures = [];
@@ -344,9 +344,6 @@ async function work(browser) {
   for (let job = await ask({ next: true }); job; job = await ask({ next: true })) {
     contexts[job.user] ??= await newContext(browser, { vp: { ...SIZES.desktop, deviceScaleFactor: 1 }, user: job.user, seed, cacheDir: join(OUT, "netcache"), log: { blocked: new Set(), fetched: new Set() }, theme: "light" });
     const page = await contexts[job.user].newPage();
-    if (process.env.FRAMES === "nogl") await page.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return this.className === "room" ? new Proxy(o.call(this, t, ...a), { get: (g, k) => k === "drawArrays" ? () => {} : typeof g[k] === "function" ? g[k].bind(g) : g[k], set: (g, k, v) => { g[k] = v; return true; } }) : o.call(this, t, ...a); }; });
-    if (process.env.FRAMES === "free") await page.addInitScript(() => { window.reviewFrames.hold = () => {}; });
-    if (process.env.FRAMES === "slow") await page.addInitScript(() => { const ask = window.requestAnimationFrame; window.requestAnimationFrame = (draw) => setTimeout(() => ask(draw), 250); });
     watchNetwork(page);
     let late;
     const deadline = new Promise((_, stop) => { late = setTimeout(() => stop(new Error(`not done in ${PAGE_MS / 1000}s`)), PAGE_MS); });
