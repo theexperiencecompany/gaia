@@ -21,6 +21,7 @@ from app.constants.search import (
     DEEP_RESEARCH_CRAWL4AI_SEMAPHORE_COUNT,
     DEEP_RESEARCH_FALLBACK_SEMAPHORE_COUNT,
     SEARCH_DOWN_NOTE,
+    SEARCH_PARTLY_DOWN_NOTE,
 )
 from app.db.redis import get_cache, set_cache
 from app.decorators import with_doc, with_rate_limiting
@@ -260,8 +261,10 @@ async def deep_research(
             }
         )
 
-        if not ranked_urls and any(isinstance(r, SearchUnavailableError) for r in search_results):
-            return {"error": SEARCH_DOWN_NOTE, "query": query, "data": None}
+        down = sum(isinstance(r, SearchUnavailableError) for r in search_results)
+        if not ranked_urls and down:
+            note = SEARCH_DOWN_NOTE if down == len(search_results) else SEARCH_PARTLY_DOWN_NOTE
+            return {"error": note, "query": query, "data": None}
         if not ranked_urls:
             return {
                 "error": (

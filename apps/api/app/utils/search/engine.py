@@ -4,6 +4,8 @@ import hashlib
 import time
 from typing import Any
 
+import httpx
+
 from app.models.web_search_models import SearchResponse
 from app.utils.errors import SearchUnavailableError
 from app.utils.search.budget import FreeTierBudget
@@ -68,7 +70,10 @@ class SearchEngine:
                 log.warning(
                     "search provider failed",
                     name=provider.name,
-                    error=str(e),
+                    # An HTTP error's own text holds the request's URL, and with it the user's query.
+                    error=f"HTTP {e.response.status_code}"
+                    if isinstance(e, httpx.HTTPStatusError)
+                    else str(e),
                     error_type=type(e).__name__,
                 )
                 continue

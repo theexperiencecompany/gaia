@@ -15,6 +15,7 @@ from app.utils.search.budget import FreeTierBudget
 from app.utils.search.engine import SearchEngine
 from app.utils.search.providers import default_providers
 from app.utils.search.providers.base import SearchProvider
+from app.utils.search.providers.brave import BraveProvider
 from tests.helpers import InMemoryCredentialStore
 
 
@@ -137,6 +138,26 @@ async def test_a_search_that_ran_and_found_nothing_is_empty() -> None:
 
     assert response.is_empty
     assert response.provider is None
+
+
+@pytest.mark.regression
+@respx.mock
+async def test_a_failed_providers_log_never_holds_what_was_searched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The HTTP error's text is the request's URL, whose q is the user's query."""
+    monkeypatch.setattr(settings, "BRAVE_API_KEY", "k")
+    respx.get(url__startswith="https://api.search.brave.com/").mock(
+        return_value=httpx.Response(429)
+    )
+    engine = SearchEngine(providers=[BraveProvider(), FakeProvider("b")], budget=FakeBudget())
+
+    with patch("app.utils.search.engine.log") as log:
+        await engine.search("my divorce papers", 5)
+
+    log.warning.assert_called_once_with(
+        "search provider failed", name="brave", error="HTTP 429", error_type="HTTPStatusError"
+    )
 
 
 @pytest.mark.regression

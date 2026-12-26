@@ -164,7 +164,8 @@ class TestDeepResearch:
         with patch(f"{MODULE}.search_for_research", searches):
             result = await deep_research.ainvoke({"query": "topic", "depth": 1}, _make_config())
 
-        assert result == {"error": search.SEARCH_DOWN_NOTE, "query": "topic", "data": None}
+        note = search.SEARCH_PARTLY_DOWN_NOTE if found_nothing else search.SEARCH_DOWN_NOTE
+        assert result == {"error": note, "query": "topic", "data": None}
 
     @pytest.mark.asyncio
     @patch(f"{MODULE}.get_user_id", return_value="user-123")

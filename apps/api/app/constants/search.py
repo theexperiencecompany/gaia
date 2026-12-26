@@ -71,3 +71,8 @@ SEARCH_DOWN_NOTE = (
     "so this does not mean nothing exists. Do not search again in this run. Tell the user web "
     "search isn't working at the moment and what you could not check because of it."
 )
+SEARCH_PARTLY_DOWN_NOTE = (
+    "Web search is failing right now: some searches found nothing and the others could not run, so "
+    "this does not mean nothing exists. Do not search again in this run. Tell the user web search "
+    "isn't working properly at the moment and what you could not check because of it."
+)
