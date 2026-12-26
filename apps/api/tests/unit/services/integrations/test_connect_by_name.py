@@ -380,7 +380,7 @@ async def test_the_users_custom_server_wins_over_a_toolkit_of_the_same_name(
 async def test_a_custom_server_the_user_never_added_is_not_connected_by_name(
     seams: SimpleNamespace,
 ) -> None:
-    outcome = await connect_by_name(USER_ID, "Dodo Payments")
+    outcome = await connect_by_name(USER_ID, "Acme Payments")
 
     assert outcome.kind is ConnectKind.NEEDS_SERVER_URL
 

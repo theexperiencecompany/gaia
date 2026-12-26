@@ -6,7 +6,9 @@ so listing, connecting, running, approvals and scrubbing are the connector path 
 
 from app.config.connector_catalog.cli import CLI_CONNECTORS
 from app.config.connector_catalog.rest import DEVELOPER_APIS
+from app.config.connector_catalog.rest_builders import BUILDER_APIS
 from app.config.connector_catalog.rest_business import BUSINESS_APIS
+from app.config.connector_catalog.rest_everyday import EVERYDAY_APIS
 from app.config.connector_catalog.rest_work import WORK_APIS
 from app.config.connector_catalog.row import CatalogRow
 from app.constants.connectors import MANAGED_BY_CONNECTOR
@@ -40,7 +42,13 @@ def _entry(row: CatalogRow) -> OAuthIntegration:
     )
 
 
-REST_APIS = (*DEVELOPER_APIS, *BUSINESS_APIS, *WORK_APIS)
+REST_APIS = (
+    *DEVELOPER_APIS,
+    *BUSINESS_APIS,
+    *WORK_APIS,
+    *BUILDER_APIS,
+    *EVERYDAY_APIS,
+)
 
 CONNECTOR_CATALOG: tuple[OAuthIntegration, ...] = tuple(
     _entry(row)

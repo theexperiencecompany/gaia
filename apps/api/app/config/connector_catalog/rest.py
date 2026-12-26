@@ -3,7 +3,7 @@
 None of these providers has a CLI login GAIA can run or an OAuth app GAIA holds, so each is a key.
 """
 
-from app.config.connector_catalog.row import RestApi, bearer_key
+from app.config.connector_catalog.row import RestApi, bearer_key, header_key
 from app.constants.integrations import IntegrationCategory
 from app.models.connector_auth import AuthKind, BasicAuth, CredentialField, FieldInput, KeyAuth
 
@@ -266,6 +266,148 @@ DEVELOPER_APIS: list[RestApi] = [
             ("Firewalls", "GET /firewalls"),
             ("Load balancers", "GET /load_balancers"),
             ("Pricing", "GET /pricing"),
+        ),
+    ),
+    RestApi(
+        id="elevenlabs",
+        name="ElevenLabs",
+        category=IntegrationCategory.AI_ML,
+        domain="elevenlabs.io",
+        capability="Browse your ElevenLabs voices, past generations and remaining credits",
+        base_url="https://api.elevenlabs.io",
+        auth=header_key("xi-api-key", "API key", "https://elevenlabs.io/app/settings/api-keys"),
+        verify="/v1/user",
+        identity="first_name",
+        guidance=(
+            "A restricted key needs the User read permission. Endpoints: GET /v1/user/subscription "
+            "for credits, GET /v2/voices with search, GET /v1/models, GET /v1/history with "
+            "page_size, DELETE /v1/history/{history_item_id}. Speech itself comes back as audio "
+            "bytes, which this connector cannot return."
+        ),
+        actions=(
+            ("Credits left", "GET /v1/user/subscription"),
+            ("Voices", "GET /v2/voices"),
+            ("Models", "GET /v1/models"),
+            ("Past generations", "GET /v1/history"),
+            ("Delete a generation", "DELETE /v1/history/{history_item_id}"),
+        ),
+    ),
+    RestApi(
+        id="deepgram",
+        name="Deepgram",
+        category=IntegrationCategory.AI_ML,
+        domain="deepgram.com",
+        capability="Transcribe audio links with Deepgram and check your usage and balance",
+        base_url="https://api.deepgram.com/v1",
+        auth=header_key(
+            "Authorization", "API key", "https://console.deepgram.com", "Token {api_key}"
+        ),
+        verify="/projects",
+        identity="projects.0.name",
+        guidance=(
+            "Endpoints: POST /listen {url} with model=nova-3 and smart_format=true transcribes a "
+            "public audio link, GET /projects, GET /projects/{project_id}/balances, GET "
+            "/projects/{project_id}/usage, GET /projects/{project_id}/requests, GET /models."
+        ),
+        actions=(
+            ("Projects", "GET /projects"),
+            ("Balance", "GET /projects/{project_id}/balances"),
+            ("Usage", "GET /projects/{project_id}/usage"),
+            ("Past requests", "GET /projects/{project_id}/requests"),
+            ("Transcribe an audio link", "POST /listen"),
+        ),
+    ),
+    RestApi(
+        id="assemblyai",
+        name="AssemblyAI",
+        category=IntegrationCategory.AI_ML,
+        domain="assemblyai.com",
+        capability="Transcribe audio links with AssemblyAI and read your past transcripts",
+        base_url="https://api.assemblyai.com/v2",
+        auth=header_key("Authorization", "API key", "https://www.assemblyai.com/dashboard/home"),
+        verify="/transcript",
+        verify_query="limit=1",
+        guidance=(
+            "Endpoints: GET /transcript with limit, POST /transcript {audio_url, speech_models} "
+            "starts a paid job, then GET /transcript/{id} until status is completed, GET "
+            "/transcript/{id}/paragraphs, GET /transcript/{id}/word-search with words."
+        ),
+        actions=(
+            ("Past transcripts", "GET /transcript"),
+            ("A transcript", "GET /transcript/{id}"),
+            ("Transcript paragraphs", "GET /transcript/{id}/paragraphs"),
+            ("Search a transcript", "GET /transcript/{id}/word-search"),
+            ("Transcribe an audio link", "POST /transcript"),
+        ),
+    ),
+    RestApi(
+        id="anthropic",
+        name="Anthropic",
+        category=IntegrationCategory.AI_ML,
+        domain="anthropic.com",
+        capability="Run Claude models on your own Anthropic account and check batch jobs",
+        base_url="https://api.anthropic.com/v1",
+        auth=KeyAuth(
+            kind=AuthKind.KEY,
+            fields=[CredentialField(name="api_key", label="API key")],
+            headers={"x-api-key": "{api_key}", "anthropic-version": "2023-06-01"},
+            token_url="https://platform.claude.com/keys/api-keys",  # nosec B106 -- a page URL, not a key
+        ),
+        verify="/models",
+        guidance=(
+            "Endpoints: GET /models, POST /messages {model, max_tokens, messages}, POST "
+            "/messages/count_tokens {model, messages}, GET /messages/batches, GET "
+            "/messages/batches/{id}. A message costs money on the user's account."
+        ),
+        actions=(
+            ("Models", "GET /models"),
+            ("Batch jobs", "GET /messages/batches"),
+            ("A batch job", "GET /messages/batches/{id}"),
+            ("Ask a model", "POST /messages"),
+        ),
+    ),
+    RestApi(
+        id="mistral",
+        name="Mistral",
+        category=IntegrationCategory.AI_ML,
+        domain="mistral.ai",
+        capability="Run Mistral models and read scanned documents on your own account",
+        base_url="https://api.mistral.ai/v1",
+        auth=bearer_key("API key", "https://console.mistral.ai/api-keys"),
+        verify="/models",
+        guidance=(
+            "Endpoints: GET /models, POST /chat/completions {model, messages}, POST /ocr "
+            "{model: mistral-ocr-latest, document: {type: document_url, document_url}}, GET "
+            "/files, GET /batch/jobs. A model call costs money on the user's account."
+        ),
+        actions=(
+            ("Models", "GET /models"),
+            ("Files", "GET /files"),
+            ("Batch jobs", "GET /batch/jobs"),
+            ("Ask a model", "POST /chat/completions"),
+            ("Read a scanned document", "POST /ocr"),
+        ),
+    ),
+    RestApi(
+        id="openrouter",
+        name="OpenRouter",
+        category=IntegrationCategory.AI_ML,
+        domain="openrouter.ai",
+        capability="Run any model through OpenRouter and check your spend and credits",
+        base_url="https://openrouter.ai/api/v1",
+        auth=bearer_key("API key", "https://openrouter.ai/keys"),
+        verify="/key",
+        guidance=(
+            "Endpoints: GET /key for this key's spend and limit, GET /models, GET /generation with "
+            "id, POST /chat/completions {model, messages}. GET /credits and GET /activity need a "
+            "management key."
+        ),
+        actions=(
+            ("Key spend and limit", "GET /key"),
+            ("Credits", "GET /credits"),
+            ("Models", "GET /models"),
+            ("A past generation", "GET /generation"),
+            ("Ask a model", "POST /chat/completions"),
         ),
     ),
 ]

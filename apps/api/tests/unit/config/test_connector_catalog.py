@@ -88,13 +88,23 @@ def test_a_catalog_cli_offers_its_own_login_first_and_a_key_second(connector_id:
 
 # No call these providers refuse a bad key on says whose key it is, so the card says "your account".
 _NAMES_NO_ACCOUNT = {
+    "anthropic-api",
+    "assemblyai-api",
     "attio-api",
+    "axiom-api",
     "better-stack-api",
+    "bunny-api",
+    "chargebee-api",
+    "easypost-api",
     "fathom-api",
+    "finnhub-api",
+    "mistral-api",
+    "openrouter-api",
     "paddle-api",
     "pagerduty-api",
     "readwise-api",
     "tailscale-api",
+    "umami-api",
     "zendesk-api",
 }
 
