@@ -147,7 +147,7 @@ export default function ChatBubbleUser({
         isGroupedWithPrev && "mt-1.5",
       )}
     >
-      <div className="flex flex-col items-end gap-1">
+      <div className="flex flex-col items-end">
         {/* Bubble content + avatar aligned at bottom */}
         <div className="flex items-end gap-1" id={message_id}>
           <div

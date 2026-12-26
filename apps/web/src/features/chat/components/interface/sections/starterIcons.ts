@@ -1,8 +1,3 @@
-/**
- * Web adapter for the shared new-chat starter prompts: same pool, labels and
- * selection rules as mobile (`@shared/chat`), mapped to web icon components.
- */
-
 import {
   AiBrain01Icon,
   AlertCircleIcon,
@@ -24,18 +19,11 @@ import {
   TaskAddIcon,
   ZapIcon,
 } from "@icons";
-import {
-  pickStarterPrompts as pickSharedStarterPrompts,
-  type StarterPrompt as SharedStarterPrompt,
-  type StarterPromptIcon,
-} from "@shared/chat";
+import type { StarterPromptIcon } from "@shared/chat";
 import type { ComponentType } from "react";
 
-export interface StarterPrompt extends Omit<SharedStarterPrompt, "icon"> {
-  icon: ComponentType<IconProps>;
-}
-
-const STARTER_PROMPT_ICONS: Record<
+/** The shared starter prompts' icons, drawn by the web. */
+export const STARTER_ICONS: Record<
   StarterPromptIcon,
   ComponentType<IconProps>
 > = {
@@ -58,12 +46,3 @@ const STARTER_PROMPT_ICONS: Record<
   task: TaskAddIcon,
   zap: ZapIcon,
 };
-
-export function pickStarterPrompts(
-  profession: string | null | undefined,
-): StarterPrompt[] {
-  return pickSharedStarterPrompts(profession).map((prompt) => ({
-    ...prompt,
-    icon: STARTER_PROMPT_ICONS[prompt.icon],
-  }));
-}

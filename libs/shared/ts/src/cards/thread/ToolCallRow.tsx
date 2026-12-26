@@ -17,6 +17,7 @@ import { ApprovalOutcomeChip, WaitingForApprovalPill } from "./approval-marks";
 import { BashProgramTile } from "./BashProgramTile";
 import { HttpMethodChip, HttpRequestTile } from "./HttpRequestTile";
 import { OutputTruncatedNote } from "./OutputTruncatedNote";
+import { STEP_ICON_PX } from "./step-icon";
 import type { ApprovalReceipt } from "./thread.types";
 import {
   type BashFailure,
@@ -46,7 +47,11 @@ function ToolCallIcon({
   if (display.skillLabel) {
     return (
       <Box className="rounded-lg bg-success-soft p-1">
-        <PuzzleIcon width={21} height={21} className="text-success" />
+        <PuzzleIcon
+          width={STEP_ICON_PX}
+          height={STEP_ICON_PX}
+          className="text-success"
+        />
       </Box>
     );
   }
@@ -54,7 +59,7 @@ function ToolCallIcon({
     <IntegrationIcon
       integrationId={call.tool_category || "general"}
       iconUrl={call.icon_url}
-      size={21}
+      size={STEP_ICON_PX}
       showBackground
     />
   );
@@ -180,12 +185,12 @@ export function ToolCallRow({
   const display = deriveToolCallDisplay(call);
 
   return (
-    <Box className="flex items-stretch gap-2">
+    <Box className="step-row flex items-stretch gap-2">
       <Box className="flex flex-col items-center self-stretch">
-        <Box className="min-h-8 min-w-8 flex items-center justify-center shrink-0">
+        <Box className="step-icon min-h-8 min-w-7 flex items-center justify-center shrink-0">
           <ToolCallIcon call={call} display={display} />
         </Box>
-        {!isLast && <Box className="w-px flex-1 bg-control min-h-4" />}
+        {!isLast && <Box className="w-px flex-1 bg-control min-h-2" />}
       </Box>
 
       <Box className="flex-1 min-w-0">

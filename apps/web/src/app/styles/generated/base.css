@@ -37,6 +37,7 @@
 @source "../../../features/mascot/components/MascotCanvas.tsx";
 @source "../../../features/mascot/components/MascotStill.tsx";
 @source "../../../features/mascot/config/art.ts";
+@source "../../../features/mascot/config/drawing.ts";
 @source "../../../features/mascot/config/files.ts";
 @source "../../../features/mascot/config/urls.ts";
 @source "../../../features/mascot/hooks/useLivingMascot.ts";

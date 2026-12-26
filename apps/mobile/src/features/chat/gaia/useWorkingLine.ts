@@ -1,4 +1,4 @@
-import { isStepRunning } from "@gaia/shared/cards/thread/live-steps";
+import { isAnswering } from "@gaia/shared/cards/thread/live-steps";
 import {
   type ConversationView,
   DISPLAY_STATE,
@@ -12,14 +12,6 @@ import type { WorkingLine } from "./WorkingRow";
 
 const SLOW_MS = 8000;
 const SLOW_NOTE = "This one takes a bit. You can close the app, I'll buzz you.";
-
-/** Whether the answer is on its way in: GAIA has started to write, and no tool runs beside it. */
-export function isAnswering({ drafts }: ConversationView): boolean {
-  const draft = drafts.at(-1);
-  if (!draft) return false;
-  const { bubbles, timeline } = draft.content;
-  return bubbles.some((bubble) => bubble.trim()) && !isStepRunning(timeline);
-}
 
 /** The words beside GAIA while it works; nothing once the answer itself is there to read. */
 export function useWorkingLine(

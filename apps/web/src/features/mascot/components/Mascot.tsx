@@ -1,5 +1,6 @@
 "use client";
 
+import type { Gaze } from "@shared/mascot/act.types";
 import { figureBox } from "@shared/mascot/figure";
 import type { MascotLook } from "@shared/mascot/options";
 import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
@@ -31,8 +32,12 @@ interface MascotProps {
   isFirst?: boolean;
   /** What it does; keep its identity between renders. */
   activity?: HandsFullActivity;
+  /** Where it looks; left out, it follows the pointer. */
+  gaze?: Gaze | undefined;
+  /** Hears every face it puts on, by the animated file's own name. */
+  onFeeling?: ((mood: string) => void) | undefined;
   /** Names a click on it for a screen reader, and lets it be clicked. */
-  pokeLabel?: string;
+  pokeLabel?: string | undefined;
   /** Hears a click on it, though not the end of a throw. */
   onPoke?: () => void;
   /** It can be picked up and thrown across the page; it rolls back by itself. */
@@ -53,6 +58,8 @@ export function Mascot({
   isAlive = false,
   isFirst = false,
   activity = RESTING,
+  gaze,
+  onFeeling,
   pokeLabel,
   onPoke,
   canThrow = false,
@@ -86,6 +93,8 @@ export function Mascot({
         <MascotCanvas
           look={look}
           activity={activity}
+          gaze={gaze}
+          onFeeling={onFeeling}
           pokeLabel={pokeLabel}
           onPoke={onPoke}
           box={box}

@@ -1,4 +1,6 @@
+import type { MascotActivity } from "@shared/mascot/activity";
 import type { MascotPicture } from "@shared/sign-in/mascot.types";
+import { CALENDAR_PAGE } from "@/features/mascot/config/drawing";
 import { drawPicture, loadImage } from "./drawPicture";
 
 const LOGO_PX = 340;
@@ -58,3 +60,27 @@ export async function paperPicture(src: string): Promise<MascotPicture> {
     context.drawImage(image, 0, 0, width, height),
   );
 }
+
+/** A page of a calendar; the player cannot write, so the date is in the picture. */
+export const calendarPage = ({
+  day,
+  month,
+}: NonNullable<MascotActivity["date"]>): Promise<MascotPicture> =>
+  drawPicture(LOGO_PX, LOGO_PX, (context) => {
+    const px = LOGO_PX;
+    context.beginPath();
+    context.roundRect(px * 0.08, px * 0.08, px * 0.84, px * 0.84, px * 0.12);
+    context.clip();
+    context.fillStyle = CALENDAR_PAGE.paper;
+    context.fillRect(0, 0, px, px);
+    context.fillStyle = CALENDAR_PAGE.band;
+    context.fillRect(0, 0, px, px * 0.36);
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = CALENDAR_PAGE.month;
+    context.font = `800 ${px * 0.2}px ui-rounded, system-ui, sans-serif`;
+    context.fillText(month, px / 2, px * 0.235);
+    context.fillStyle = CALENDAR_PAGE.day;
+    context.font = `800 ${px * 0.44}px ui-rounded, system-ui, sans-serif`;
+    context.fillText(String(day), px / 2, px * 0.66);
+  });

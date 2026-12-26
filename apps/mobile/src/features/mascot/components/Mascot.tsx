@@ -1,9 +1,10 @@
+import type { Gaze } from "@gaia/shared/mascot/act.types";
 import type { MascotLook } from "@gaia/shared/mascot/options";
 import type { MascotActivity } from "@gaia/shared/mascot/state";
 import { useEffect, useState } from "react";
 import { type StyleProp, View, type ViewStyle } from "react-native";
 import { type SharedValue, useReducedMotion } from "react-native-reanimated";
-import { type Gaze, MascotCanvas } from "./MascotCanvas";
+import { MascotCanvas } from "./MascotCanvas";
 import { MascotStill } from "./MascotStill";
 
 const RESTING: MascotActivity = { state: "idle" };

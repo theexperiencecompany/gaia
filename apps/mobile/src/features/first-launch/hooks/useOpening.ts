@@ -1,3 +1,4 @@
+import type { Gaze } from "@gaia/shared/mascot/act.types";
 import { createPicture, type SkPicture } from "@shopify/react-native-skia";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -7,7 +8,6 @@ import {
   useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
-import type { Gaze } from "@/features/mascot/components/MascotCanvas";
 import type { Layout } from "../lib/layout";
 import {
   advance,

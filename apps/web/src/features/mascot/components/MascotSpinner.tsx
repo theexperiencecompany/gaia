@@ -16,7 +16,7 @@ import styles from "./MascotSpinner.module.css";
 const HALF = 204;
 const VIEW = `${-HALF} ${-HALF} ${HALF * 2} ${HALF * 2}`;
 /** The line's weight in pixels, a hair finer where there is little room. */
-const LINE_WIDTH = { page: 1.5, inline: 1.25 } as const;
+const LINE_WIDTH = { page: 1.5, inline: 1.25, compact: 1 } as const;
 
 /** The ball's line starts at the lower left. */
 const BALL_LINE =
@@ -54,8 +54,8 @@ function Shapes({ of }: Readonly<{ of: readonly Shape[] }>) {
   ));
 }
 
-/** Its width in pixels where a whole page waits, and in a list or a narrow column. */
-const SIZES = { page: 72, inline: 36 } as const;
+/** Its width in pixels where a whole page waits, in a list or a card, and in a sidebar. */
+const SIZES = { page: 72, inline: 36, compact: 24 } as const;
 
 interface MascotSpinnerProps {
   size?: keyof typeof SIZES;

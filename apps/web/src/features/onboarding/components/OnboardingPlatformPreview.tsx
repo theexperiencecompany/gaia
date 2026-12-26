@@ -98,7 +98,7 @@ export function OnboardingPlatformPreview({
       className={surfaceVariants({
         tone: "panel",
         size: "sm",
-        className: "flex w-full max-w-125 flex-col sm:ml-10.75",
+        className: "flex w-full max-w-125 flex-col sm:ml-avatar-lane",
       })}
     >
       <div className="mb-1.5 flex h-6 shrink-0 items-center gap-2 px-1">

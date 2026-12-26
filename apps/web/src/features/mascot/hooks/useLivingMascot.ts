@@ -1,3 +1,4 @@
+import type { Gaze } from "@shared/mascot/act.types";
 import { lookKey } from "@shared/mascot/composeLook";
 import type { MascotLook } from "@shared/mascot/options";
 import { wakeMascot } from "@shared/sign-in/mascot";
@@ -8,7 +9,7 @@ import type {
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { MASCOT_FILES } from "@/features/mascot/config/files";
 import { createDresser } from "@/features/mascot/lib/dresser";
-import { createHands } from "@/features/mascot/lib/hands";
+import { createHands, showable } from "@/features/mascot/lib/hands";
 import { followPointer } from "@/features/mascot/lib/pointer";
 import { createTurns } from "@/features/mascot/lib/turns";
 
@@ -51,14 +52,19 @@ export function useLivingMascot(
   ballRef: RefObject<HTMLElement | null>,
   look: MascotLook,
   activity: HandsFullActivity,
+  /** Where it looks; left out, it follows the pointer. */
+  gaze?: Gaze,
+  onFeeling?: (mood: string) => void,
 ): { isReady: boolean; mascot: MascotHandle | null } {
   const [living, setLiving] = useState<Living | null>(null);
   const [isReady, setIsReady] = useState(false);
   const lookRef = useRef(look);
+  const onFeelingRef = useRef(onFeeling);
 
   // Declared first, so the effects below read what this render was given.
   useEffect(() => {
     lookRef.current = look;
+    onFeelingRef.current = onFeeling;
   });
 
   useEffect(() => {
@@ -92,6 +98,8 @@ export function useLivingMascot(
             if (!hasLeft) mascot.give(picture);
           },
         });
+        mascot.tellTime(new Date().getHours());
+        mascot.onFeeling((mood) => onFeelingRef.current?.(mood));
         setLiving({ mascot, dress, fillHands, finishTurn: turn.done });
       })
       // The still stays up in its place.
@@ -109,11 +117,16 @@ export function useLivingMascot(
   }, [canvasRef]);
 
   const mascot = living?.mascot ?? null;
+  const gazeX = gaze?.x;
+  const gazeY = gaze?.y;
   useEffect(() => {
     const ball = ballRef.current;
     if (!mascot || !ball) return;
-    return watchPointer(mascot, ball);
-  }, [mascot, ballRef]);
+    if (gazeX === undefined || gazeY === undefined)
+      return watchPointer(mascot, ball);
+    mascot.lookTowards(gazeX, gazeY);
+    return () => mascot.lookTowards(0, 0);
+  }, [mascot, ballRef, gazeX, gazeY]);
   useEffect(() => {
     const ball = ballRef.current;
     if (!mascot || !ball) return;
@@ -139,7 +152,7 @@ export function useLivingMascot(
 
   useEffect(() => {
     if (!living) return;
-    living.mascot.act(activity);
+    living.mascot.act(showable(activity));
     living
       .fillHands(activity)
       .catch((error: unknown) =>

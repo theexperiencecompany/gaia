@@ -56,7 +56,6 @@ export function useSettingsMenuSections({
 }: SettingsMenuSectionsOptions): {
   id: string;
   title: string | undefined;
-  showDivider: boolean;
   items: SettingsMenuItem[];
 }[] {
   const router = useRouter();
@@ -86,7 +85,6 @@ export function useSettingsMenuSections({
           {
             id: "upgrade",
             title: undefined,
-            showDivider: true,
             items: [
               {
                 key: "upgrade_to_pro",
@@ -104,7 +102,6 @@ export function useSettingsMenuSections({
     {
       id: "shortcuts",
       title: undefined,
-      showDivider: true,
       items: [
         ...settingsPageItems.filter(
           (item) =>
@@ -122,13 +119,11 @@ export function useSettingsMenuSections({
     {
       id: "community",
       title: "Community",
-      showDivider: true,
       items: socialMediaItems,
     },
     {
       id: "app",
       title: undefined,
-      showDivider: false,
       items: [
         // GAIA's release notes announce the hosted product.
         ...(selfHosted

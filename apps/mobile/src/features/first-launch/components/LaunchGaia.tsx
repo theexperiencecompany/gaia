@@ -1,3 +1,4 @@
+import type { Gaze } from "@gaia/shared/mascot/act.types";
 import { DEFAULT_MASCOT } from "@gaia/shared/mascot/options";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { StyleSheet } from "react-native";
@@ -6,7 +7,6 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated";
 import { Mascot } from "@/features/mascot/components/Mascot";
-import type { Gaze } from "@/features/mascot/components/MascotCanvas";
 import type { Actor } from "@/features/mascot/lib/actor";
 import { haptics } from "@/ui/haptics";
 import type { Pose } from "../hooks/useOpening";

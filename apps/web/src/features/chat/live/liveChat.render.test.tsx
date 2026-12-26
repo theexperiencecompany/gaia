@@ -93,6 +93,8 @@ const failedReply = (id: string, seq: number, retryTarget: string | null) => ({
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(vi.fn());
+  // jsdom animates nothing; the answer grows out of the status bubble with this.
+  Element.prototype.animate = vi.fn();
   useLiveConversationStore.setState({ conversations: {} });
   useChatStore.setState({
     activeConversationId: CONVERSATION,
@@ -279,7 +281,7 @@ describe("the chat rendered from the server's screen patches", () => {
                 message: "Sending the email",
                 tool_name: "gmail_send",
                 tool_category: "gmail",
-                integration_name: null,
+                integration_name: "Gmail",
                 icon_url: null,
                 show_category: true,
               },
@@ -289,8 +291,20 @@ describe("the chat rendered from the server's screen patches", () => {
       },
     );
     expect(screen.getByTestId("chat-loading-row").textContent).toBe(
-      "Gmail: Sending the email",
+      "Sending the email",
     );
+  });
+
+  it("puts the loading line away once the answer itself is being written", async () => {
+    renderChat();
+    await feed(
+      insertFrame(userItem("m1", 1, "hello")),
+      stateFrame(1, DISPLAY_STATE.THINKING),
+    );
+    expect(screen.queryByTestId("chat-loading-row")).not.toBeNull();
+    await feed(replyDelta("a1", null, 0, "Hi there"));
+    await screen.findByText("Hi there");
+    expect(screen.queryByTestId("chat-loading-row")).toBeNull();
   });
 
   it("shows a new conversation's failed first send as not delivered", () => {

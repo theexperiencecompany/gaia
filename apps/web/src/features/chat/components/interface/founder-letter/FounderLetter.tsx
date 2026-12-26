@@ -4,7 +4,6 @@ import type { CSSProperties } from "react";
 
 import { LetterModal } from "@/components/shared/LetterModal";
 import { useFounderLetter } from "@/features/chat/hooks/useFounderLetter";
-import { useFirstSteps } from "@/features/first-steps";
 import { track } from "@/lib/analytics";
 import {
   BODY_FONT,
@@ -210,14 +209,8 @@ export function FounderLetter({
     copyCode,
     claimOffer,
   } = useFounderLetter(hidden);
-  // The expanded activation checklist floats in this exact corner at the same
-  // z-index, and overlapped the envelope. One owner at a time: the checklist
-  // wins while it is open, the envelope returns once it is collapsed or done.
-  const { isVisible: checklistOpen, collapsed: checklistCollapsed } =
-    useFirstSteps();
 
-  if (hidden || dismissed || (checklistOpen && !checklistCollapsed))
-    return null;
+  if (hidden || dismissed) return null;
 
   return (
     <>

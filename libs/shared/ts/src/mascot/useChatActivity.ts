@@ -1,11 +1,7 @@
-import type { ConversationView, LoadingRow } from "@gaia/shared/conversation";
-import { createActivityHold } from "@gaia/shared/mascot/activityHold";
-import {
-  activityOf,
-  endingOf,
-  type MascotActivity,
-} from "@gaia/shared/mascot/state";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { ConversationView, LoadingRow } from "../conversation";
+import { createActivityHold } from "./activityHold";
+import { activityOf, endingOf, type MascotActivity } from "./state";
 
 const RESTING: MascotActivity = { state: "idle" };
 

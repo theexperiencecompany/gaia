@@ -1,11 +1,11 @@
+import type { Gaze } from "@gaia/shared/mascot/act.types";
+import type { Opening, Suggestion } from "@gaia/shared/mascot/moments";
 import type { MascotActivity } from "@gaia/shared/mascot/state";
+import { useSettling } from "@gaia/shared/mascot/useSettling";
+import { useWriting } from "@gaia/shared/mascot/useWriting";
 import { useEffect, useState } from "react";
 import { Keyboard } from "react-native";
-import type { Gaze } from "@/features/mascot/components/MascotCanvas";
 import type { FirstStep } from "./first-steps";
-import type { Opening } from "./moments";
-import type { Suggestion } from "./suggestion-deck";
-import { useWriting } from "./useWriting";
 
 /** What a new chat shows, whether it is the person's own or made up. */
 export interface NewChatContent {
@@ -17,23 +17,7 @@ export interface NewChatContent {
   onStep: (key: FirstStep["key"]) => void;
 }
 
-const PARTY_MS = 3600;
 const LOOKS_UP: Gaze = { x: 0, y: -0.7 };
-
-/** A party ends in a smile; everything else goes on for as long as the moment does. */
-function useSettling(activity: MascotActivity): MascotActivity {
-  const [isOver, setIsOver] = useState(false);
-  const { state } = activity;
-  useEffect(() => {
-    if (state !== "celebrating") return;
-    const timer = setTimeout(() => setIsOver(true), PARTY_MS);
-    return () => {
-      clearTimeout(timer);
-      setIsOver(false);
-    };
-  }, [state]);
-  return isOver ? { state: "idle", mood: "happy" } : activity;
-}
 
 function useIsKeyboardUp(): boolean {
   const [isUp, setIsUp] = useState(false);

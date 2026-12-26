@@ -499,7 +499,7 @@
     align-items: flex-start;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: --spacing(2);
   }
 
   .chat_bubble_container.user {

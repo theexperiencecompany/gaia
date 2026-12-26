@@ -5,6 +5,9 @@ import type {
 } from "./baseMessageTypes";
 
 // Chat bubble props extending base message data
+/** Where a message of GAIA's is in the chat: the living GAIA is beside the newest, and says under a working one what it does now. */
+export type BubbleTurn = "earlier" | "newest" | "working";
+
 export interface ChatBubbleUserProps extends UserMessageData {}
 
 export interface ChatBubbleBotProps extends BotMessageData {}

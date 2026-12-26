@@ -1,45 +1,38 @@
-import { surfaceVariants } from "@shared/cards/surface";
-import Image from "next/image";
+"use client";
 
-interface CreatedByGAIABannerProps {
-  reason?: string;
-  show: boolean;
-}
+import type { MascotActivity } from "@shared/mascot/activity";
+import { FeelingMascot } from "@/features/chat/gaia/FeelingMascot";
+import { MascotMenu } from "@/features/mascot/components/MascotMenu";
+import { useMascot } from "@/features/mascot/hooks/useMascot";
+import { Sparkling } from "./Sparkling";
 
+const FIGURE_PX = 88;
+const PROUD: MascotActivity = { state: "idle", mood: "excited" };
+
+/** Over a conversation GAIA started by itself: who did, in its wizard hat, and why it is here. */
 export default function CreatedByGAIABanner({
-  reason,
   show,
-}: Readonly<CreatedByGAIABannerProps>) {
+}: Readonly<{ show: boolean }>) {
+  const look = useMascot();
   if (!show) return null;
-
-  const defaultReason =
-    "This conversation appeared automagically, courtesy of GAIA running things behind the scenes.";
-
   return (
-    <div className="mx-auto mb-6 max-w-4xl">
-      <div
-        className={surfaceVariants({
-          tone: "panel",
-          size: "lg",
-          className: "border-1 border-line",
-        })}
-      >
-        <div className="flex flex-col items-center justify-center">
-          <Image
-            alt="GAIA Logo"
-            src="/images/logos/logo.webp"
-            width={150}
-            height={150}
-            className="mb-4 opacity-10 grayscale"
-          />
-
-          <div className="text-2xl font-medium">New chat unlocked!</div>
-
-          <p className="max-w-xl text-center leading-relaxed font-light text-ink-muted">
-            {reason || defaultReason}
-          </p>
-        </div>
-      </div>
+    <div className="mx-auto mb-8 flex max-w-md flex-col items-center pt-20 text-center">
+      <MascotMenu>
+        <FeelingMascot
+          look={{ ...look, headwear: "wizard" }}
+          size={FIGURE_PX}
+          isAlive
+          activity={PROUD}
+          pokeLabel={`Say hi to ${look.name}`}
+        />
+      </MascotMenu>
+      <h2 className="pt-4 text-xl font-medium text-ink-strong">
+        New chat unlocked!
+      </h2>
+      <p className="pt-1 text-sm text-ink-muted">
+        This conversation appeared <Sparkling>automagically</Sparkling>,
+        courtesy of GAIA running things behind the scenes.
+      </p>
     </div>
   );
 }

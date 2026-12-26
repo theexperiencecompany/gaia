@@ -5,7 +5,8 @@ export const buttonVariants = tv({
   base: "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium outline-none transition-all duration-300 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   variants: {
     variant: {
-      control: "bg-control text-ink-muted hover:bg-control-hover",
+      // GaiaButton's default-soft, muted: they stand side by side in the message box.
+      control: "bg-default-soft text-ink-muted hover:opacity-90",
       ghost: "",
     },
     size: {

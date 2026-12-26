@@ -1,66 +1,60 @@
+"use client";
+
+import type { Suggestion } from "@shared/mascot/moments";
+import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import type React from "react";
-import { useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import {
-  pickStarterPrompts,
-  type StarterPrompt,
-} from "@/features/chat/components/interface/sections/starterPrompts";
+import { STARTER_ICONS } from "@/features/chat/components/interface/sections/starterIcons";
+import { useSuggestionDeck } from "@/features/chat/gaia/useSuggestionDeck";
 import { useAppendToInput } from "@/stores/composerStore";
 
-export const ChatSuggestions: React.FC = () => {
-  const profession = useCurrentUser()?.onboarding?.preferences?.profession;
+const CHANGE = { duration: 0.24, ease: [0.32, 0.72, 0, 1] } as const;
+
+interface ChatSuggestionsProps {
+  /** About the moment itself, before the usual ones. */
+  first: readonly Suggestion[];
+}
+
+/** Things to ask for, three lines at a time; left alone, one quietly becomes another now and then. */
+export function ChatSuggestions({ first }: Readonly<ChatSuggestionsProps>) {
   const appendToInput = useAppendToInput();
-  // Picked post-mount: Math.random during render made server and client
-  // disagree on every load (hydration mismatch → discarded server tree).
-  const [prompts, setPrompts] = useState<StarterPrompt[]>([]);
-
-  useEffect(() => {
-    setPrompts(pickStarterPrompts(profession));
-  }, [profession]);
-
-  if (prompts.length === 0) return null;
-
+  const { shown, touching } = useSuggestionDeck(first);
   return (
-    <section className="mt-8 w-full max-w-lg" aria-label="Suggested tasks">
-      <m.div
-        initial="hidden"
-        animate="visible"
-        variants={{
-          visible: {
-            transition: {
-              staggerChildren: 0.05,
-            },
-          },
-        }}
-        className="flex flex-col gap-1"
-      >
-        {prompts.map(({ prompt, icon: Icon }) => (
-          <m.div
-            key={prompt}
-            variants={{
-              hidden: { opacity: 0, y: 8 },
-              visible: { opacity: 1, y: 0 },
-            }}
-          >
-            <GaiaButton
-              fullWidth
-              variant="ghost"
-              size="sm"
-              onPress={() => appendToInput(prompt)}
-              tone="muted"
-              hoverTone="ink"
-              className="h-10 justify-start gap-3 text-sm font-normal"
-            >
-              <Icon size={18} className="shrink-0" />
-              {prompt}
-            </GaiaButton>
-          </m.div>
-        ))}
-      </m.div>
+    <section
+      aria-label="Suggested tasks"
+      className="flex w-full flex-col"
+      {...touching}
+    >
+      {shown.map(({ prompt, icon }, line) => {
+        const Icon = STARTER_ICONS[icon];
+        return (
+          // Its line, not its words: the words change in place.
+          <div key={`line-${String(line)}`} className="min-h-11">
+            <AnimatePresence mode="wait" initial={false}>
+              <m.div
+                key={prompt}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={CHANGE}
+              >
+                <GaiaButton
+                  fullWidth
+                  variant="ghost"
+                  size="md"
+                  onPress={() => appendToInput(prompt)}
+                  tone="muted"
+                  hoverTone="ink"
+                  className="h-auto min-h-11 justify-start gap-3.5 text-left text-sm font-normal whitespace-normal"
+                >
+                  <Icon size={18} className="shrink-0" />
+                  {prompt}
+                </GaiaButton>
+              </m.div>
+            </AnimatePresence>
+          </div>
+        );
+      })}
     </section>
   );
-};
-
-ChatSuggestions.displayName = "ChatSuggestions";
+}
