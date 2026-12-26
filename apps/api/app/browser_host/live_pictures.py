@@ -22,12 +22,21 @@ _ROWS_APART = 2
 #: Past this many areas, or this share of the picture, the pieces cost more than the whole.
 _MOST_AREAS = 6
 _MOST_SHARE = 0.55
-_PATCH_QUALITY = 80
+_QUALITY, _FINE_QUALITY = 74, 50
+#: Drawn finer than this, a picture hides what JPEG does to it: far lighter, it still looks sharper.
+_FINE_SCALE = 2.0
+#: A piece is a second JPEG of the same pixels, so it is given a little more.
+_PIECE_EXTRA = 6
 #: A page not drawn yet is one flat colour.
 _BLANK_SPREAD = 6
 _HEADER_BYTES = 4
 #: A look thinner than this many pixels is a sliver at the edge of the screen.
 _SMALLEST_LOOK = 4
+
+
+def quality_at(scale: float) -> int:
+    """Return the JPEG quality for a page drawn with this many pixels to a CSS pixel."""
+    return _FINE_QUALITY if scale > _FINE_SCALE else _QUALITY
 
 
 def opened(jpeg: bytes) -> Image.Image:
@@ -92,10 +101,10 @@ def worth_piecing(areas: list[PixelBox], image: Image.Image) -> bool:
     return len(areas) <= _MOST_AREAS and share_of(areas, image) <= _MOST_SHARE
 
 
-def piece(image: Image.Image, area: PixelBox) -> bytes:
-    """Return one area of a picture as its own JPEG."""
+def piece(image: Image.Image, area: PixelBox, scale: float) -> bytes:
+    """Return one area of a picture as its own JPEG, scale being its pixels to a CSS pixel."""
     out = io.BytesIO()
-    image.crop(area).save(out, "JPEG", quality=_PATCH_QUALITY)
+    image.crop(area).save(out, "JPEG", quality=quality_at(scale) + _PIECE_EXTRA)
     return out.getvalue()
 
 
@@ -108,7 +117,9 @@ class HoverLook:
     jpeg: bytes
 
 
-def hover_looks(before: Image.Image, after: bytes, areas: list[PixelBox]) -> list[HoverLook]:
+def hover_looks(
+    before: Image.Image, after: bytes, areas: list[PixelBox], scale: float
+) -> list[HoverLook]:
     """Cut out each area that looks different with the mouse on it."""
     pointed_at = opened(after)
     if pointed_at.size != before.size:
@@ -119,7 +130,7 @@ def hover_looks(before: Image.Image, after: bytes, areas: list[PixelBox]) -> lis
         if min(area[2] - area[0], area[3] - area[1]) < _SMALLEST_LOOK:
             continue
         if _difference(before.crop(area), pointed_at.crop(area), _HOVER_CHANGE_LEVEL).getbbox():
-            looks.append(HoverLook(index, area, piece(pointed_at, area)))
+            looks.append(HoverLook(index, area, piece(pointed_at, area, scale)))
     return looks
 
 

@@ -246,7 +246,7 @@
   // A picture under way when the page changed is of what it was: two frames on, none is.
   const drawn = () =>
     new Promise((done) => {
-      const give = () => done({ y: scrollY, at: Date.now() / 1000 });
+      const give = () => done({ y: scrollY, at: Date.now() / 1000, change: "look" });
       setTimeout(give, 100);
       requestAnimationFrame(() => requestAnimationFrame(give));
     });
@@ -265,7 +265,7 @@
     /** Where the page is, how tall it is, and whether it holds its own scrolling still. */
     place: () => {
       const locked = [root, document.body].some((e) => /hidden|clip/.test(getComputedStyle(e).overflowY));
-      return { y: scrollY, height: locked && scrollY < 1 ? innerHeight : root.scrollHeight, at: Date.now() / 1000 };
+      return { y: scrollY, height: locked && scrollY < 1 ? innerHeight : root.scrollHeight };
     },
     /** Go to y, pictured as mode says (null: as it really looks). */
     goTo: (y, mode) => {
@@ -276,7 +276,8 @@
       scrollTo(0, y);
       if (!mode) delete root.dataset.gaiaView;
       // Elsewhere, a picture's own place says whether it is of the page before or after.
-      return scrollY === from ? drawn() : { y: scrollY, at: Date.now() / 1000 };
+      if (scrollY !== from) return { y: scrollY, at: Date.now() / 1000, change: "place" };
+      return stuck.length ? drawn() : { y: scrollY, at: Date.now() / 1000, change: "none" };
     },
     dress: (mode) => {
       // Read before it goes, so what it held back does not animate into place.

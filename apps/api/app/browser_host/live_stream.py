@@ -48,6 +48,8 @@ class Stream:
     view: PageView
     page: LivePage = field(default_factory=LivePage)
     meta: PageMeta = field(default_factory=PageMeta)
+    #: The JPEG quality the engine pushes its pictures at; 0 before it pushes any.
+    quality: int = 0
     # Set when the engine lets go of the page (it closed), so the view moves on.
     detached: asyncio.Event = field(default_factory=asyncio.Event)
     # Set when this stream ended to follow another page rather than for the viewer leaving.

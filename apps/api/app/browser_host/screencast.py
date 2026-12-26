@@ -33,9 +33,11 @@ from app.browser_host.cdp_mux import (
     cdp_detach,
 )
 from app.browser_host.live_page import LivePage
+from app.browser_host.live_pictures import quality_at
 from app.browser_host.live_screen import PAGE_TROUBLE, LiveScreen
 from app.browser_host.live_stream import Frame, Stream, Viewer
 from app.browser_host.native_controls import pick
+from app.browser_host.page_fit import Viewport
 from app.browser_host.page_view import PageView
 from app.browser_host.pasting import taken_by_page
 from app.browser_host.pumps import first_set, pump_until_first_close
@@ -72,9 +74,11 @@ if TYPE_CHECKING:
 
 # JPEG, not PNG: a picture is ~8-10x larger as one, and slower to encode and decode.
 _SCREENCAST_FORMAT = "jpeg"
-_SCREENCAST_QUALITY = 74
 #: No page is painted larger, so none is ever pushed shrunk.
 _LARGEST_PICTURE = round(BROWSER_FIT_MAX_PX * BROWSER_FIT_MAX_SCALE)
+#: How often, and how far apart, the engine is asked to push pictures of a page changing documents.
+_START_TRIES = 20
+_START_AGAIN_SECONDS = 0.1
 _BACKSPACE = {"key": "Backspace", "code": "Backspace", "windowsVirtualKeyCode": 8}
 
 _SCREENCAST_FRAME_EVENT = "Page.screencastFrame"
@@ -176,7 +180,7 @@ async def _open_stream(
     holder.append(stream)
     await cdp_call(mux, "Page.enable", session_id=page_session)
     await _refresh_meta(mux, stream)
-    await _start_screencast(mux, page_session)
+    await _start_screencast(mux, stream, scale=1.0)
     return stream
 
 
@@ -189,7 +193,7 @@ async def _serve_stream(
 ) -> None:
     mux = session.mux
     if viewer.viewport is not None:
-        await session.fit.ask(stream.page_session, stream.target_id, viewer.viewport)
+        await _fit(session, stream, viewer.viewport)
     screen = LiveScreen(session, stream, viewer, client_ws)
     await pump_until_first_close(
         screen.show(),
@@ -368,15 +372,36 @@ def _text(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
-async def _start_screencast(mux: CdpMux, page_session: str) -> None:
+async def _start_screencast(mux: CdpMux, stream: Stream, *, scale: float) -> None:
     """Have the engine push each picture of the page, one pixel for each it paints at any size it is given."""
+    quality = quality_at(scale)
+    if stream.quality == quality:
+        return
+    if stream.quality:
+        await cdp_call(mux, "Page.stopScreencast", session_id=stream.page_session)
+    stream.quality = quality
     params: dict[str, Any] = {
         "format": _SCREENCAST_FORMAT,
-        "quality": _SCREENCAST_QUALITY,
+        "quality": quality,
         "maxWidth": _LARGEST_PICTURE,
         "maxHeight": _LARGEST_PICTURE,
     }
-    await cdp_call(mux, "Page.startScreencast", params, session_id=page_session)
+    for tries_left in reversed(range(_START_TRIES)):
+        try:
+            await cdp_call(mux, "Page.startScreencast", params, session_id=stream.page_session)
+            return
+        except CdpCommandError:
+            if not tries_left:
+                raise
+            # Chrome refuses while the page changes documents, which takes a moment.
+            await asyncio.sleep(_START_AGAIN_SECONDS)
+
+
+async def _fit(session: HostSession, stream: Stream, viewport: Viewport) -> None:
+    """Give the page a viewer's size, and its pictures the quality that suits how finely they are drawn."""
+    # First: the page may open again to be a phone's, and one in between documents pushes nothing.
+    await _start_screencast(session.mux, stream, scale=viewport.scale)
+    await session.fit.ask(stream.page_session, stream.target_id, viewport)
 
 
 async def _give_text(mux: CdpMux, stream: Stream, message: TextMessage) -> None:
@@ -474,7 +499,8 @@ async def _apply_input(session: HostSession, screen: LiveScreen, pending: Pendin
             await session.questions.until_answered(stream.target_id)
         # A mouse only passing over gives no hurry: the viewer has already answered it.
         hurried = not (isinstance(message, MouseMessage) and message.event == "mouseMoved")
-        stream.page.waiting += hurried
+        if hurried:
+            stream.page.ask()
         try:
             async with stream.page.free:
                 held = session.fit.user_holds
@@ -488,7 +514,8 @@ async def _apply_input(session: HostSession, screen: LiveScreen, pending: Pendin
                     continue
                 await _apply_until_asked(session, screen, message)
         finally:
-            stream.page.waiting -= hurried
+            if hurried:
+                stream.page.served()
         await _applied(screen, message)
 
 
@@ -518,7 +545,7 @@ async def _apply(session: HostSession, screen: LiveScreen, message: ViewerInput)
     stream = screen.stream
     if isinstance(message, ViewportMessage):
         screen.viewer.viewport, screen.viewer.touch = message, message.touch
-        await session.fit.ask(stream.page_session, stream.target_id, message)
+        await _fit(session, stream, message)
         screen.start_over()
         return
     if session.fit.user_holds:

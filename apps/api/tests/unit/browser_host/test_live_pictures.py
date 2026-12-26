@@ -63,14 +63,14 @@ def test_only_a_page_of_one_colour_is_blank() -> None:
 
 def test_only_what_looks_different_under_the_mouse_has_a_look_and_it_is_that_part() -> None:
     link, plain, sliver = (100, 100, 200, 140), (300, 100, 400, 140), (638, 100, 640, 140)
-    pointed_at = piece(_page((110, 110, 190, 130)), (0, 0, 640, 480))
+    pointed_at = piece(_page((110, 110, 190, 130)), (0, 0, 640, 480), 1.0)
 
-    looks = hover_looks(_page(), pointed_at, [link, plain, sliver])
+    looks = hover_looks(_page(), pointed_at, [link, plain, sliver], 1.0)
 
     assert [(look.index, look.area) for look in looks] == [(0, link)]
     assert opened(looks[0].jpeg).size == (100, 40)
 
 
 def test_a_page_resized_meanwhile_has_no_looks() -> None:
-    other = piece(_page(), (0, 0, 320, 480))
-    assert hover_looks(_page(), other, [(0, 0, 100, 100)]) == []
+    other = piece(_page(), (0, 0, 320, 480), 1.0)
+    assert hover_looks(_page(), other, [(0, 0, 100, 100)], 1.0) == []

@@ -15,13 +15,13 @@ from pydantic import JsonValue
 from app.browser_host.cdp_mux import CdpCommandError, CdpFrame, CdpMux, cdp_call
 from app.browser_host.cdp_shapes import ObjectProperties, RequestedNode
 from app.browser_host.live_pictures import PixelBox, hover_looks
-from app.browser_host.page_view import PageLook, PageView
+from app.browser_host.page_view import Moved, PageLook, PageView
 
 if TYPE_CHECKING:
     from PIL.Image import Image
 
-#: Gives the first picture painted after a moment, of the page at a place.
-PictureSince = Callable[[float, float], Awaitable[bytes]]
+#: Gives the picture of the page as a move left it.
+PictureAfter = Callable[[Moved], Awaitable[bytes]]
 
 
 class HoverLooks:
@@ -75,13 +75,12 @@ class HoverLooks:
             if isinstance(failed, BaseException) and not isinstance(failed, CdpCommandError):
                 raise failed
 
-    async def picture(self, picture_since: PictureSince) -> bytes:
+    async def picture(self, picture_after: PictureAfter) -> bytes:
         """Return the page with the mouse on all of them at once; whoever asked puts its dress back."""
         try:
             await self._view.dress("hover")
             await self._point_at_all(["hover"])
-            dressed = await self._view.dress("hover")
-            return await picture_since(dressed.at, dressed.y)
+            return await picture_after(await self._view.dress("hover"))
         finally:
             await self._point_at_all([])
 
@@ -98,7 +97,7 @@ class HoverLooks:
             )
             for x, y, width, height, *_ in look.hover
         ]
-        looks = await asyncio.to_thread(hover_looks, shown, pointed_at, areas)
+        looks = await asyncio.to_thread(hover_looks, shown, pointed_at, areas, scale)
         asked, taken = ({at[5] for at in look.hover}, {look.hover[one.index][5] for one in looks})
         if without := sorted(asked - taken):
             await self._view.ask_hover_again(without)

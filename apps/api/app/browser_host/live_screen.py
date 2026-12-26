@@ -28,12 +28,14 @@ from app.browser_host.live_pictures import (
     opened,
     packed,
     piece,
+    quality_at,
     share_of,
     worth_piecing,
 )
 from app.browser_host.live_stream import Frame, Stream, Viewer
 from app.browser_host.native_controls import read_native_controls
-from app.browser_host.page_view import PageLook, PageScriptError
+from app.browser_host.page_view import Moved, PageLook, PageScriptError
+from app.browser_host.pumps import first_set
 from app.constants.browser import BROWSER_VIEWPORT_HEIGHT, BROWSER_VIEWPORT_WIDTH
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
@@ -58,6 +60,8 @@ _LOOK_ANYWAY_SECONDS = 1.5
 #: A screen pictured before its photos loaded is pictured again this much later, this many times.
 _RETAKE_SECONDS = 1.2
 _RETAKES = 2
+#: A page still painting is shown this long between two turns away from it.
+_TURN_SECONDS = 0.25
 #: How long to wait for the engine to push the page somewhere new before asking for a picture.
 _PICTURE_SECONDS = 0.35
 #: How long to wait for the engine's first picture of a page.
@@ -74,6 +78,10 @@ _OPENED_SECONDS = 1.2
 _IDLE_SECONDS = 0.2
 #: What a page mid-navigation, closing or misbehaving answers a question with.
 PAGE_TROUBLE = (CDPTimeoutError, CdpCommandError, PageScriptError)
+
+
+class _UserActedError(Exception):
+    """The user did something while the page was away being pictured."""
 
 
 @dataclass(slots=True)
@@ -117,6 +125,9 @@ class LiveScreen:
     to_point_at: PageLook | None = None
     #: The page changed enough for the screens around to be out of date.
     outdated: bool = False
+    #: When the page last came to rest, and by when a picture of it there must have come; None once one has.
+    back_at: float = 0
+    due_at: float | None = None
     opened_at: float = field(default_factory=time.monotonic)
     said_look: str = ""
     said_meta: str = ""
@@ -249,7 +260,7 @@ class LiveScreen:
             scale = image.width / self.size[0]
             for x0, y0, x1, y1 in areas:
                 box: list[JsonValue] = [v / scale for v in (x0, y0, x1 - x0, y1 - y0)]
-                part = await asyncio.to_thread(piece, image, (x0, y0, x1, y1))
+                part = await asyncio.to_thread(piece, image, (x0, y0, x1, y1), scale)
                 await self._send_picture({"type": "patch", "y": y, "box": box}, part)
         self._changed(share_of(areas, image) if areas else 1.0, whole=areas is None)
 
@@ -261,35 +272,43 @@ class LiveScreen:
         self.looked_at = 0
         self.wake.set()
 
-    async def _picture_since(self, at: float, y: float) -> bytes:
-        """Return the first picture painted after at of the page at y, asking for one when none is pushed."""
-        return base64.b64decode((await self._frame_since(at, y)).data)
-
-    async def _frame_since(self, at: float, y: float) -> Frame:
-        stream, give_up = self.stream, time.monotonic() + _PICTURE_SECONDS
-        while True:
-            frame = stream.frame
-            # The page's clock has whole milliseconds.
-            if frame and frame.at >= at - 0.002 and abs(frame.scroll_y - y) < _SAME_PLACE:
-                return frame
+    async def _picture_after(self, moved: Moved) -> bytes:
+        """Return the page as a move left it; raise _UserActedError once the user wants the page instead."""
+        stream, page = self.stream, self.stream.page
+        since = moved.at if moved.change == "place" else page.rested_at
+        give_up = time.monotonic() + _PICTURE_SECONDS
+        # A new look alone may have been pushed before the page could say so: that one is asked for.
+        while moved.change != "look":
+            if (frame := stream.frame) is not None and self._is_of(frame, since, moved.y):
+                return base64.b64decode(frame.data)
+            if page.waiting:
+                raise _UserActedError
             stream.painted.clear()
-            left = give_up - time.monotonic()
             try:
-                await asyncio.wait_for(stream.painted.wait(), max(left, 0.001))
+                await asyncio.wait_for(
+                    first_set(stream.painted, page.wanted), max(give_up - time.monotonic(), 0.001)
+                )
             except TimeoutError:
                 break
-        # Nothing to repaint: the page looks there as it did here.
-        return await self._still(at, y)
+        if page.waiting:
+            raise _UserActedError
+        return base64.b64decode((await self._still(moved.at, moved.y)).data)
+
+    @staticmethod
+    def _is_of(frame: Frame, since: float, y: float) -> bool:
+        # The page's clock has whole milliseconds.
+        return frame.at >= since - 0.002 and abs(frame.scroll_y - y) < _SAME_PLACE
 
     async def _still(self, at: float, y: float) -> Frame:
         """Ask for a picture of the page as it stands, painted or not."""
+        fitted = self.session.fit.applied(self.stream.target_id)
+        quality = quality_at(fitted.scale if fitted else 1.0)
         still = await cdp_call(
             self.session.mux,
             "Page.captureScreenshot",
-            {"format": "jpeg", "quality": 74, "optimizeForSpeed": True},
+            {"format": "jpeg", "quality": quality, "optimizeForSpeed": True},
             session_id=self.stream.page_session,
         )
-        fitted = self.session.fit.applied(self.stream.target_id)
         width, height = (fitted.width, fitted.height) if fitted else _OWN_SIZE
         return Frame(Screenshot.model_validate(still).data, at, y, width, height)
 
@@ -306,10 +325,26 @@ class LiveScreen:
             # The page ends sooner than the user had scrolled.
             self.y = round(moved.y)
             await self.say({"type": "jump", "y": self.y})
-        frame = await self._frame_since(moved.at, moved.y)
+        # Not waited for: what the user does next must not wait either.
+        self.back_at = time.monotonic()
+        self.due_at = self.back_at + (_PICTURE_SECONDS if moved.change == "place" else 0)
         page.rested_at = moved.at
         page.at_rest.set()
-        self.stream.paint(frame, self.stream.painted_at)
+        self.wake.set()
+
+    async def _catch_up(self) -> None:
+        """Ask for the picture of the page at rest that the engine did not push."""
+        page, now = self.stream.page, time.monotonic()
+        if self.due_at is None or not page.at_rest.is_set():
+            return
+        frame, rested_at = self.stream.frame, page.rested_at
+        if frame is not None and self._is_of(frame, rested_at, self.y):
+            self.due_at = None
+        elif now >= self.due_at:
+            self.due_at = None
+            still = await self._still(time.time(), self.y)
+            if page.at_rest.is_set() and page.rested_at == rested_at:
+                self.stream.paint(still, self.stream.painted_at)
 
     async def point(self, x: float, y: float) -> None:
         """Put the mouse on the page."""
@@ -334,6 +369,7 @@ class LiveScreen:
                 if self.stream.frame is None and time.monotonic() - self.opened_at > _FIRST_SECONDS:
                     # The engine pushes nothing of a page that was already drawn and stands still.
                     self.stream.paint(await self._still(time.time(), 0), time.monotonic())
+                await self._catch_up()
                 if self.user_drives and self._drives:
                     # Before the page is held: a slow link must not keep the user's own actions waiting.
                     await self.viewer.pace.ready()
@@ -341,6 +377,9 @@ class LiveScreen:
                 if self.to_point_at is not None:
                     look, self.to_point_at = self.to_point_at, None
                     await self._picture_hover(look)
+            except _UserActedError:
+                # What the user did puts the page back, and wakes this.
+                busy = False
             except PAGE_TROUBLE as exc:
                 # Between documents or closing: its next picture starts this again.
                 log.warning(
@@ -406,7 +445,8 @@ class LiveScreen:
         if self.opened:
             return False
         idle = now - self.acted_at
-        if missing and idle > _AFTER_ACTION_SECONDS:
+        shown_a_while = painted > _CALM_SECONDS or now - self.back_at > _TURN_SECONDS
+        if missing and idle > _AFTER_ACTION_SECONDS and shown_a_while:
             await self._picture_screen(missing[0])
             return True
         if idle > _AFTER_CHANGE_SECONDS and painted > _CALM_SECONDS:
@@ -443,10 +483,12 @@ class LiveScreen:
     async def _picture_screen(self, index: int) -> None:
         """Move the page to one screen, without the parts stuck to it, and send that."""
         page, visit = self.stream.page, self._visit
-        page.put_back = self.come_to_rest
+        page.put_back, rested = self.come_to_rest, page.at_rest.is_set()
         page.at_rest.clear()
         moved = await self.stream.view.go_to(index * self.size[1], "ahead")
-        jpeg = await self._picture_since(moved.at, moved.y)
+        if rested and moved.change == "none":
+            page.at_rest.set()
+        jpeg = await self._picture_after(moved)
         if visit is not self.stream.page_visit:
             return
         had, picture, y = self.screens.get(index), hash(jpeg), round(moved.y)
@@ -492,9 +534,11 @@ class LiveScreen:
             page.at_rest.clear()
             page.put_back = self.come_to_rest
             try:
-                pointed_at = await self.hover.picture(self._picture_since)
+                pointed_at = await self.hover.picture(self._picture_after)
             finally:
                 page.rested_at = (await self.stream.view.dress(None)).at
+                # What changed meanwhile was painted under the mouse: it is asked for once more.
+                self.due_at = time.monotonic()
                 page.at_rest.set()
         looks, body = await self.hover.differing(
             look, shown, pointed_at, shown.width / self.size[0]

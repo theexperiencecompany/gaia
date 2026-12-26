@@ -30,11 +30,16 @@ class Moved(BaseModel):
 
     y: float
     at: float
+    #: What it did to the page: a new place is always painted, a new look may have been before this answer, and none never is.
+    change: Literal["place", "look", "none"]
 
 
-class Place(Moved):
+class Place(BaseModel):
     """Where the page stands and how tall it is."""
 
+    model_config = ConfigDict(frozen=True)
+
+    y: float
     height: float
 
 
