@@ -902,15 +902,25 @@ def test_ratchet_install_survives_a_download_that_fails_once(tmp_path: Path) -> 
 
 
 def _db_tools(tmp_path: Path, squawk: str) -> subprocess.CompletedProcess[str]:
+    """Run db-tools with no network: the pins are read before anything is fetched."""
     mise = tmp_path / "mise.toml"
     mise.write_text(f'[tools]\n"github:sbdchd/squawk" = "{squawk}"\ntbls = "1.97.0"\n')
+    offline = tmp_path / "offline"
+    offline.mkdir()
+    curl = offline / "curl"
+    curl.write_text("#!/bin/sh\nexit 6\n")
+    curl.chmod(0o755)
     return subprocess.run(
         ["bash", str(SCRIPT), "db-tools"],
-        env={**os.environ, "RUNNER_TEMP": str(tmp_path), "DB_TOOLS_MISE": str(mise)},
+        env={
+            **os.environ,
+            "PATH": f"{offline}{os.pathsep}{os.environ['PATH']}",
+            "RUNNER_TEMP": str(tmp_path),
+            "DB_TOOLS_MISE": str(mise),
+        },
         capture_output=True,
         text=True,
-        # Downloads squawk+tbls: 60s timed out three times on disk-pressured home runners.
-        timeout=300,
+        timeout=60,
         check=False,
     )
 
@@ -928,6 +938,8 @@ def test_db_tools_has_a_pinned_sha256_for_what_the_repo_mise_pins(tmp_path: Path
     proc = _db_tools(tmp_path, repo_mise["github:sbdchd/squawk"])
 
     assert "no pinned sha256" not in proc.stderr
+    # Past the pins: Linux goes on to the download, anything else stops there.
+    assert "download 1/" in proc.stderr or "installs Linux builds only" in proc.stderr
 
 
 def _pip_allow(tmp_path: Path, *entries: dict[str, str]) -> str:
