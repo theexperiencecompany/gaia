@@ -46,6 +46,30 @@ def test_what_is_called_for_its_answer_is_offered_as_it_is(name: str) -> None:
     assert offer_last_action([plain]) == [plain]
 
 
+def test_an_action_that_takes_nothing_still_says_what_comes_after_it() -> None:
+    async def body() -> str:
+        """Do it."""
+        return ""
+
+    (offered,) = offer_last_action([tool("create_backup")(body)])
+
+    assert at(offered, "function", "parameters", "required") == ["then"]
+    assert list(at(offered, "function", "parameters", "properties")) == ["then", "ends_run_with"]
+
+
+def test_the_ending_is_a_whole_call_named_after_the_first_action_that_asked_for_it() -> None:
+    last = {"title": "milk", "then": "finish", "ends_run_with": "Added."}
+    reply = settle_last_action(
+        AIMessage("", tool_calls=[_call("edit", "a", title="x"), _call("create_todo", "b", **last)])
+    )
+    assert reply.tool_calls[-1] == {
+        "name": FINISH_TASK_NAME,
+        "args": {"result": "Added.", "outcome": "done"},
+        "id": "b_end",
+        "type": "tool_call",
+    }
+
+
 def test_a_tool_offered_as_an_action_keeps_its_own_schema() -> None:
     action = _tool("create_todo")
     offer_last_action([action])

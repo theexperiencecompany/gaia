@@ -10,7 +10,8 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from langchain_core.tools import StructuredTool
+from langchain_core.tools import BaseTool, StructuredTool
+import pytest
 import time_machine
 
 from app.agents.llm.image_codec import InlineImage
@@ -377,3 +378,22 @@ class TestTakeScreenshot:
         assert result[0]["type"] == "text"
         assert "not saved to the workspace" in result[0]["text"]
         assert result[1]["type"] == "image"
+
+
+@pytest.mark.parametrize(
+    ("desktop_tool", "args", "failure"),
+    [
+        (read_clipboard, {}, "read the clipboard"),
+        (write_clipboard, {"text": "x"}, "write to the clipboard"),
+        (open_app, {"app_name": "Safari"}, "open 'Safari'"),
+        (open_url, {"url": "https://example.com"}, "open the URL"),
+        (list_windows, {}, "list windows"),
+    ],
+)
+async def test_a_failure_the_app_gave_no_reason_for_says_so(
+    desktop_tool: BaseTool, args: dict[str, str], failure: str
+) -> None:
+    refused = AsyncMock(return_value=DesktopToolOutcome(ok=False))
+    with patch(f"{MODULE}.request_desktop_action", refused):
+        said = await tool_coroutine(desktop_tool, str)(config=_desktop_config(), **args)
+    assert said == f"Error: could not {failure}: unknown error"

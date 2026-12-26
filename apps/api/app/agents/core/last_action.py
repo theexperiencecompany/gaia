@@ -74,7 +74,7 @@ def _can_be_last(tool: BaseTool) -> bool:
     if tool.name in _NEVER_LAST:
         return False
     # execute runs reads too: an ending beside one is refused once it is known what ran.
-    return tool.name == EXECUTE_TOOL_NAME or voices_write_intent(tool.name, "")
+    return tool.name == EXECUTE_TOOL_NAME or voices_write_intent(tool.name)
 
 
 def offer_last_action(
