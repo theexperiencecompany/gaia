@@ -32,7 +32,10 @@ _ARGUMENTS: Final[dict[str, dict[str, object]]] = {
     },
     REPORT_ARG: {
         "type": "string",
-        "description": "With finish: your report. The run ends once this succeeds.",
+        "description": (
+            "With finish: your full report. Name each thing done with its details, times and "
+            "people, and what you assumed."
+        ),
     },
 }
 _NEVER_LAST = RUN_ENDING_TOOLS | STEP_LIST_TOOLS | TOOLS_RUN_FOR_THEIR_OUTPUT
