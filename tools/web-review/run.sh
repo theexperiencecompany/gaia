@@ -63,7 +63,12 @@ cmd_screens() {
   bash "$STACK" stop here; bash "$STACK" serve here
   wait "$browser" || die "the browser did not install"
   local code=0
-  node "$HERE/screens.mjs" --base http://localhost:3212 --out "$OUT" "$@" || code=$?
+  local signin=/login,/login/return,/signup,/desktop-login
+  if [[ "$*" == *phone* ]]; then
+    for v in free hold slow nogl; do echo "VARIANT $v"; FRAMES=$v node "$HERE/screens.mjs" --base http://localhost:3212 --out "$OUT" --sizes desktop --only "$signin" || true; done
+  else
+    echo "VARIANT rest"; EXCEPT=$signin node "$HERE/screens.mjs" --base http://localhost:3212 --out "$OUT" "$@" || code=$?
+  fi
   bash "$STACK" stop here
   return "$code"
 }
