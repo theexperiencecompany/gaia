@@ -19,12 +19,12 @@ from app.constants.llm import (
     FINISH_BESIDE_OTHER_CALLS,
 )
 from app.constants.mcp import (
-    MCP_ANNOTATIONS_METADATA_KEY,
     MCP_INTEGRATION_ID_METADATA_KEY,
     MCP_SERVER_NAME_METADATA_KEY,
 )
 from app.models.execute_models import ToolEffect
 from app.services.hil.tool_key import MCPToolIdentity
+from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from tests.factories import make_tool
 
 pytestmark = pytest.mark.unit
