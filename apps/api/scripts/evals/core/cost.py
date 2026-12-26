@@ -6,17 +6,24 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 import threading
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
 
-from .providers import ProviderConfig
+if TYPE_CHECKING:
+    from .providers import ProviderConfig
+
 
 #: Which case the LLM call being metered belongs to. A context variable, not
 #: an attribute, since one tracker serves a whole run with concurrent cases;
 #: asyncio copies context per task, so callbacks land in the right bucket.
 _CURRENT_CASE: ContextVar[str | None] = ContextVar("eval_current_case", default=None)
+
+
+def current_case_id() -> str | None:
+    """Return the case the running code belongs to, or None outside one."""
+    return _CURRENT_CASE.get()
 
 
 class EvalCostTracker(BaseCallbackHandler):
