@@ -42,8 +42,7 @@ export const BOTS: BotConfig[] = [
     id: "discord",
     icon: BOT_PLATFORM_ICONS.discord,
     name: "Discord",
-    description:
-      "Add GAIA to any server or chat one-on-one. Use slash commands, @mention in any channel, or DM for personal help.",
+    description: "@mention it in any channel, or DM it voice notes and files.",
     primaryAction: {
       label: "Add to Server",
       href: BOT_LINKS.discord,
@@ -59,7 +58,7 @@ export const BOTS: BotConfig[] = [
     id: "telegram",
     icon: BOT_PLATFORM_ICONS.telegram,
     name: "Telegram",
-    description: `Just open a chat with @${TELEGRAM_BOT_USERNAME} and start talking. No setup, no group required. It's just you and GAIA.`,
+    description: `Message @${TELEGRAM_BOT_USERNAME}, or @mention it in your group chats.`,
     primaryAction: {
       label: "Open in Telegram",
       href: BOT_LINKS.telegram,
@@ -75,8 +74,7 @@ export const BOTS: BotConfig[] = [
     id: "slack",
     icon: BOT_PLATFORM_ICONS.slack,
     name: "Slack",
-    description:
-      "Bring GAIA into your workspace. Delegate tasks, run workflows, and get answers, all inside Slack.",
+    description: "@mention it in a channel, type /gaia, or send it a DM.",
     primaryAction: {
       label: "Add to Workspace",
       href: BOT_LINKS.slack,
@@ -87,7 +85,7 @@ export const BOTS: BotConfig[] = [
     icon: BOT_PLATFORM_ICONS.whatsapp,
     name: "WhatsApp",
     description:
-      "Talk to GAIA on the app already on your phone. Ask questions, delegate tasks. No new accounts, no new habits.",
+      "Send it a voice note, a photo or a document, like any contact.",
     primaryAction: {
       label: "Open in WhatsApp",
       href: BOT_LINKS.whatsapp,
@@ -103,8 +101,7 @@ export const BOTS: BotConfig[] = [
     id: "imessage",
     icon: BOT_PLATFORM_ICONS.imessage,
     name: "iMessage",
-    description:
-      "Text GAIA from the Messages app already on your iPhone. Register your number once, then it's just another conversation in blue bubbles.",
+    description: "Another conversation in blue bubbles, right in Messages.",
     primaryAction: {
       label: "Connect Your Number",
       href: BOT_LINKS.imessage,
@@ -130,18 +127,15 @@ export const SELFHOST_BOT_COPY: Record<
   { description: string; actionLabel: string }
 > = {
   telegram: {
-    description:
-      "Chat with your GAIA from Telegram, one-on-one with your instance's bot.",
+    description: "Message your own instance's bot, one-on-one.",
     actionLabel: "Start Chatting",
   },
   discord: {
-    description:
-      "Add your instance's bot to a server. Use slash commands, @mention it in a channel, or DM it.",
+    description: "@mention your instance's bot in a server, or DM it.",
     actionLabel: "Add to Server",
   },
   slack: {
-    description:
-      "Delegate tasks, run workflows, and get answers from your instance's bot, inside Slack.",
+    description: "@mention your instance's bot in a channel, or DM it.",
     actionLabel: "Open Slack",
   },
 };
