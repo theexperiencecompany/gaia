@@ -14460,7 +14460,7 @@ export interface components {
          * @description What sits on its head.
          * @enum {string}
          */
-        MascotHeadwear: "fisherman-beanie" | "bucket-hat" | "dad-cap" | "beret" | "straw-hat" | "western-hat" | "laurel" | "crown" | "hoodie" | "bear-hood" | "cat-hood" | "grad-cap" | "santa" | "wizard" | "flower-crown" | "antlers" | "party-hat" | "bow" | "flower";
+        MascotHeadwear: "fisherman-beanie" | "bucket-hat" | "dad-cap" | "experience-cap" | "beret" | "straw-hat" | "western-hat" | "laurel" | "crown" | "hoodie" | "bear-hood" | "cat-hood" | "grad-cap" | "santa" | "wizard" | "flower-crown" | "antlers" | "party-hat" | "bow" | "flower";
         /**
          * MascotNeckwear
          * @description What hangs round its neck.
