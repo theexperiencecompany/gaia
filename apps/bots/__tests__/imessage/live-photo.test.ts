@@ -16,7 +16,9 @@ const frame = (n: number, caption: string): LivePhotoFrame => ({
 });
 
 /** A DM that keeps what was sent to it, the way Spectrum builds it. */
-function dm(sent: unknown = { id: "card-1", direction: "outbound" }) {
+function dm(
+  sent: unknown = { id: "card-1", direction: "outbound", content: {} },
+) {
   const contents: Content[] = [];
   const send = vi.fn(async (input: Parameters<Space["send"]>[0]) => {
     contents.push(...(await resolveContents([input])));
