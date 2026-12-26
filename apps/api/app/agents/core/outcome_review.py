@@ -44,8 +44,6 @@ from app.override.langgraph_bigtool.utils import State, WorkRecord
 #: WorkRecord lives beside State, which holds it; callers still read it from here.
 __all__ = ["WorkRecord"]
 
-_HELD_BACK_STATUSES = frozenset({"pending", "denied"})
-
 
 @dataclass(frozen=True)
 class _Work:
@@ -57,6 +55,11 @@ class _Work:
     has_media: bool = False
     #: The gate answered instead of the tool: the call is waiting on the user or was refused, so nothing ran.
     held_back: bool = False
+
+
+def answered_by_the_gate(message: ToolMessage) -> bool:
+    """Return whether the approval gate answered in the tool's place: pending, declined or failed, nothing ran."""
+    return HIL_STATUS_KWARG in message.additional_kwargs
 
 
 def is_successful_work(message: AnyMessage) -> bool:
@@ -75,7 +78,7 @@ def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
             extract_text_content(m.content),
             m.artifact,
             has_media_blocks(m.content),
-            m.additional_kwargs.get(HIL_STATUS_KWARG) in _HELD_BACK_STATUSES,
+            answered_by_the_gate(m),
         )
         for m in messages
         if isinstance(m, ToolMessage)
@@ -145,7 +148,7 @@ def effective_call(call: ToolCall) -> tuple[str, Mapping[str, object]]:
     return unwrap_execute_call(call["name"], call["args"])
 
 
-def _wakes_later(call: ToolCall) -> bool:
+def wakes_later(call: ToolCall) -> bool:
     """Return whether this successful call leaves something that wakes GAIA again."""
     name, args = effective_call(call)
     if name in OUTCOME_TRACKED_TODO_TOOLS:
@@ -153,9 +156,14 @@ def _wakes_later(call: ToolCall) -> bool:
     return False
 
 
+def subscribes(call: ToolCall) -> bool:
+    """Return whether this call sets a trigger watch that wakes GAIA again."""
+    return effective_call(call)[0] == OUTCOME_SUBSCRIBE_TOOL
+
+
 def _keeps_a_todo_awake(call: ToolCall) -> bool:
     """Return whether this call closes a todo or gives it its next check."""
-    return effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or _wakes_later(call)
+    return effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or wakes_later(call)
 
 
 def _briefed_with(delegation: Sequence[AnyMessage], tag: str) -> bool:
@@ -224,8 +232,11 @@ class _FinishArgs(BaseModel):
 def _finish_args(delegation: Sequence[AnyMessage]) -> _FinishArgs:
     """Return what the last finish_task call declared since the request was last continued; nothing when none did.
 
-    One called beside other calls declares nothing: it was refused before their results were read.
+    One refused beside other calls declares nothing: its result was written before theirs.
     """
+    refused = {
+        m.tool_call_id for m in delegation if isinstance(m, ToolMessage) and m.status == "error"
+    }
     for message in reversed(delegation):
         if _continues_the_request(message):
             break
@@ -234,7 +245,8 @@ def _finish_args(delegation: Sequence[AnyMessage]) -> _FinishArgs:
         finishes = [call for call in message.tool_calls if _is_finish_task(call)]
         if finishes:
             is_alone = len(finishes) == len(message.tool_calls)
-            return _FinishArgs.of(finishes[0]) if is_alone else _FinishArgs()
+            stands = is_alone or finishes[0]["id"] not in refused
+            return _FinishArgs.of(finishes[0]) if stands else _FinishArgs()
     return _FinishArgs()
 
 
@@ -301,12 +313,10 @@ def _unbacked(
     if (
         declared is OutcomeState.SCHEDULE
         and not _briefed_with(delegation, TODO_WAKES_AGAIN_TAG)
-        and not any(_wakes_later(c) for c in calls)
+        and not any(wakes_later(c) for c in calls)
     ):
         return "schedule was declared but no tracked todo was scheduled to wake GAIA"
-    if declared is OutcomeState.SUBSCRIBE and not any(
-        effective_call(c)[0] == OUTCOME_SUBSCRIBE_TOOL for c in calls
-    ):
+    if declared is OutcomeState.SUBSCRIBE and not any(map(subscribes, calls)):
         return "subscribe was declared but no trigger watch was set"
     return None
 
@@ -420,10 +430,9 @@ def finish_gate(state: State) -> str | None:
     list, its words and the work it did.
     """
     delegation, folded, todos = _state_evidence(state)
-    last = delegation[-1] if delegation else None
-    finishes = (
-        [c for c in last.tool_calls if _is_finish_task(c)] if isinstance(last, AIMessage) else []
-    )
+    # Not the last message: a finish_task beside actions is judged once their results are in.
+    last = next((m for m in reversed(delegation) if isinstance(m, AIMessage)), None)
+    finishes = [c for c in last.tool_calls if _is_finish_task(c)] if last is not None else []
     if len(finishes) > 1:
         return "finish_task was called more than once in one turn; call it once, with one outcome"
     if finishes:

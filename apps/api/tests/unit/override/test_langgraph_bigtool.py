@@ -72,6 +72,7 @@ from app.override.langgraph_bigtool.agent_config import (
     ToolRetrievalConfig,
 )
 from app.override.langgraph_bigtool.create_agent import (
+    FINISH_AFTER_ACTIONS_NODE,
     REJECT_UNBOUND_TOOLS_NODE,
     FinishTaskInput,
     _after_finish_task,
@@ -1006,12 +1007,9 @@ class TestAFinishBesideOtherCalls:
         state = _make_state(messages=[HumanMessage(content="go"), AIMessage("", tool_calls=calls)])
         return route.func(state, _make_config(), store=MagicMock())
 
-    def test_the_other_calls_run_and_the_finish_is_told_to_come_back_alone(self) -> None:
-        finish, tool_run = self._route(FINISH_TASK_NAME, "dummy_tool_a")
+    def test_the_other_calls_run_first_and_the_finish_waits_for_them(self) -> None:
+        (tool_run,) = self._route(FINISH_TASK_NAME, "dummy_tool_a")
 
-        assert finish.node == FINISH_TASK_NAME
-        assert finish.arg["refusal"] == FINISH_BESIDE_OTHER_CALLS
-        assert [call["name"] for call in finish.arg["calls"]] == [FINISH_TASK_NAME]
         assert (tool_run.node, tool_run.arg["tool_call"]["name"]) == ("tools", "dummy_tool_a")
 
     def test_an_unknown_tool_beside_a_finish_is_answered_too(self) -> None:
@@ -2946,7 +2944,7 @@ class TestTheToolsNodeEndsATurnOnlyAfterACallThatEndsIt:
 
         route, path_map = self._branch(deps, "tools")
 
-        assert path_map == ["agent", exit_node]
+        assert path_map == ["agent", FINISH_AFTER_ACTIONS_NODE, exit_node]
         assert route(_after_calls("react"), {}) == exit_node
         assert route(_after_calls("web_search"), {}) == "agent"
         assert route(_make_state(messages=[HumanMessage(content="hi")]), {}) == "agent"
@@ -2990,13 +2988,12 @@ class TestTheToolsNodeEndsATurnOnlyAfterACallThatEndsIt:
             == "agent"
         )
 
-    def test_without_turn_endings_the_tools_node_always_returns_to_the_model(self) -> None:
-        builder = MagicMock()
+    def test_without_turn_endings_the_tools_node_returns_to_the_model_or_a_finish_beside_it(
+        self,
+    ) -> None:
+        route, _path_map = self._branch(_make_deps(), "tools")
 
-        _wire_edges(builder, _make_deps())
-
-        assert ("tools", "agent") in [c.args for c in builder.add_edge.call_args_list]
-        assert all(c.args[0] != "tools" for c in builder.add_conditional_edges.call_args_list)
+        assert route(_after_calls("web_search"), {}) == "agent"
 
 
 class TestCreateAgentWiring:
@@ -3229,7 +3226,8 @@ class TestAfterTools:
     @staticmethod
     def route(state: State, config: RunnableConfig) -> str:
         # Built per call: a route made at import would outlive the mutant under test.
-        return _after_tools(turn_ending, "end_turn")(state, config)
+        deps = replace(_make_deps(), turn_ending=turn_ending)
+        return _after_tools(deps, "end_turn")(state, config)
 
     @staticmethod
     def _reacted(emoji: str, status: str) -> State:

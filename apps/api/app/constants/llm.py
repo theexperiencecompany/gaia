@@ -224,12 +224,36 @@ NO_PROGRESS_WRAPUP_NOTICE = (
 # finish_task and ask_user are how a run ends, not work it did: counting them would
 # let a run that only declared itself finished pass for one that did something.
 COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", *RUN_ENDING_TOOLS})
-# Why a finish_task sharing its step is refused: the other calls run, so its result was
-# written before theirs were known.
+# Why a finish_task sharing its step is refused: its result was written before theirs were known.
 FINISH_BESIDE_OTHER_CALLS = (
-    "finish_task was called beside other calls, so its result cannot rest on theirs. They "
-    "ran: read what they returned, then call finish_task alone"
+    "finish_task was called beside calls that answer something, so its result cannot rest on "
+    "theirs. They ran: read what they returned, then call finish_task alone"
 )
+FINISH_BESIDE_FAILED = (
+    "{tool}, called beside finish_task, failed. Read why, put it right or say so, then finish"
+)
+FINISH_BESIDE_HELD_BACK = (
+    "{tool}, called beside finish_task, has not run: its answer says whether it waits for the "
+    "user, was declined or could not be checked. Say where it stands, then finish"
+)
+# Joined to a result written in the same step as the run's last actions.
+FINISH_BESIDE_RETURNED = "\n\nWhat the last actions returned:\n{results}"
+# What one action's answer may add to that result: enough for its ids and links.
+FINISH_ACTION_RESULT_MAX_CHARS = 600
+# Tools a run calls for what they return, though they can also change something.
+TOOLS_RUN_FOR_THEIR_OUTPUT = frozenset(
+    {
+        "activate_integration",
+        "bash",
+        "browser_open",
+        "browser_python",
+        "browser_submit",
+        "deep_research",
+        "spawn_subagent",
+    }
+)
+# The run's own list of steps: its answers tell the user nothing.
+STEP_LIST_TOOLS = frozenset({"plan_tasks", "update_tasks"})
 # What the executor is told when the finish gate refuses its stop; {problem} names why.
 # Never bounded by a count: a run that keeps trying is stopped by the loop guard's signals.
 FINISH_GATE_REFUSAL = (

@@ -56,6 +56,7 @@ from app.agents.tools.todo_tools import open_todos
 from app.config.langfuse import emit_finish_observation
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
+    LAST_ACTION_RULE,
     NO_ANSWER_NOTICE,
     PLAYBOOK_TOOL_NAMES,
     RUN_STALLED_NOTICE,
@@ -1071,7 +1072,7 @@ def compose_executor_brief(
         lines = "\n".join(f"- {c}" for c in criteria)
         parts.append(
             "Definition of done (every item must be true before you finish):\n"
-            f"{lines}\n{DONE_EVIDENCE_RULE}"
+            f"{lines}\n{DONE_EVIDENCE_RULE}\n{LAST_ACTION_RULE}"
         )
     if playbook_check:
         parts.append(playbook_check.strip())

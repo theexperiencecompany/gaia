@@ -99,7 +99,7 @@ class TestWorkCalls:
             '{"id": "e1"}',
         )
 
-    @pytest.mark.parametrize("status", ["pending", "denied"])
+    @pytest.mark.parametrize("status", ["pending", "denied", "error"])
     def test_a_call_the_gate_answered_is_not_listed(self, status: str) -> None:
         thread = [_task(), *self._gated(status)]
 
@@ -115,11 +115,6 @@ class TestWorkCalls:
         calls = work_calls(State(messages=thread))
 
         assert [call["id"] for call, _ in calls] == ["c2"]
-
-    def test_a_call_with_some_other_status_note_is_listed(self) -> None:
-        thread = [_task(), *self._gated("error")]
-
-        assert [call["id"] for call, _ in work_calls(State(messages=thread))] == ["g1"]
 
 
 class TestReviewOutcome:
