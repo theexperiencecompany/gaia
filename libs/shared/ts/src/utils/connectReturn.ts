@@ -16,11 +16,12 @@ export function readConnectHandback(url: string): string | null {
   return new URLSearchParams(url.split("?")[1] ?? "").get("handback");
 }
 
-/** What an /integrations path asks for: one app's connect, or the list; null for any other path. */
+/** What an /integrations path asks for: one app's connect, one app opened, or the list; null for any other path. */
 export function readIntegrationsPath(
   path: string,
-): { connect: string | null } | null {
+): { connect: string | null; id: string | null } | null {
   const [pathname, query = ""] = path.split("?");
   if (pathname !== "/integrations") return null;
-  return { connect: new URLSearchParams(query).get("connect") };
+  const asked = new URLSearchParams(query);
+  return { connect: asked.get("connect"), id: asked.get("id") };
 }

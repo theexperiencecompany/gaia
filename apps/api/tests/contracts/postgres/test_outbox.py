@@ -10,12 +10,13 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
-from typing import ClassVar
+from typing import Any, ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests._harness.waits import never
 from tests.contracts.postgres.conftest import MakeUser, await_lock_wait
 from tests.contracts.postgres.test_payment_webhook_claim import _delivery
 
@@ -154,11 +155,16 @@ async def test_a_committed_row_runs_once_across_concurrent_drainers(
 
     await owe()
 
-    async def slow(payload: object) -> None:
-        await asyncio.sleep(0.05)
+    everyone_claimed = asyncio.Barrier(3)
+    claim_due = outbox_repository.claim_due
 
-    ran.side_effect = slow
-    results = await asyncio.gather(drain_outbox(), drain_outbox(), drain_outbox())
+    async def claim_with_the_others(*args: Any) -> list[OutboxDocument]:
+        claimed = await claim_due(*args)
+        await everyone_claimed.wait()
+        return claimed
+
+    with patch.object(outbox_repository, "claim_due", claim_with_the_others):
+        results = await asyncio.gather(drain_outbox(), drain_outbox(), drain_outbox())
 
     ran_for = sorted(str(call.args[0]["ticket_id"]) for call in ran.await_args_list)
     assert ran_for == sorted(keys)
@@ -582,10 +588,7 @@ async def test_one_drain_claims_at_most_a_batch_of_due_rows(
 async def test_an_effect_that_outruns_its_timeout_is_retried_with_the_timeout_as_its_error(
     pg_engine: AsyncEngine, ran: AsyncMock
 ) -> None:
-    async def hangs(payload: object) -> None:
-        await asyncio.sleep(5)
-
-    ran.side_effect = hangs
+    ran.side_effect = never
     await outbox_repository.add(_support_emails("T-slow"), user_id=None)
 
     with patch("app.services.outbox.drain.OUTBOX_EFFECT_TIMEOUT", timedelta(milliseconds=50)):
@@ -676,3 +679,25 @@ async def test_the_emails_naming_a_person_are_theirs_and_every_one_about_them(
     assert await outbox_repository.delete_emails_naming(gone, address) == len(naming)
     left = set(await _rows(pg_engine, "SELECT key FROM outbox"))
     assert left == {("T-kept",), ("a-longer-address",), ("someone-elses",)}
+
+
+async def test_a_day_is_used_up_by_the_emails_settled_in_it_and_those_still_to_go(
+    pg_engine: AsyncEngine,
+) -> None:
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO outbox (id, effect, key, payload, status, updated_at)"
+                " SELECT lpad(to_hex(n), 24, '0'), effect, n::text, '{}', status, at::timestamptz"
+                " FROM (VALUES (1, 'email', 'done', '2026-12-25 00:00Z'),"
+                " (2, 'account_deletion_email', 'failed', '2026-12-25 09:00Z'),"
+                " (3, 'email', 'pending', '2026-12-24 23:59:59Z'),"
+                " (4, 'email', 'done', '2026-12-24 23:59:59Z'),"
+                " (7, 'email', 'failed', '2026-12-24 09:00Z'),"
+                " (5, 'support_emails', 'done', '2026-12-25 09:00Z'),"
+                " (6, 'support_emails', 'pending', '2026-12-25 09:00Z'))"
+                " AS owed (n, effect, status, at)"
+            )
+        )
+
+    assert await outbox_repository.emails_using_day(datetime(2026, 12, 25, tzinfo=UTC)) == 3

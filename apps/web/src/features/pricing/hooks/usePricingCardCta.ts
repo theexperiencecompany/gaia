@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { LOGIN_PATH, SIGNUP_PATH } from "@/features/auth/constants";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import { signupCtaHref } from "@/features/auth/utils/signupCta";
 import { toast } from "@/lib/toast";
 import { writePendingCheckout } from "../lib/pendingCheckout";
 import {
@@ -57,7 +57,7 @@ export function usePricingCardCta({
   const onGetStarted = async () => {
     if (price === 0) {
       if (user?.user_id) router.push("/c");
-      else window.location.assign(signupCtaHref());
+      else router.push(SIGNUP_PATH);
       return;
     }
 
@@ -65,7 +65,7 @@ export function usePricingCardCta({
       // Carry the chosen plan across OAuth signup; useCheckoutResume picks it
       // up once authenticated and goes straight to the Dodo checkout.
       if (planId) writePendingCheckout(planId);
-      router.push("/login");
+      router.push(LOGIN_PATH);
       return;
     }
 

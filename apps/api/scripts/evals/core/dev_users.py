@@ -14,17 +14,9 @@ the grant races the paywall. Getting that wrong shows up as a report full of
 
 from __future__ import annotations
 
-import asyncio
-import subprocess
-import sys
-
 import httpx
 
 from app.models.user_models import OnboardingPreferences
-
-#: Where ``grant_pro_access.py`` lives, relative to ``apps/api`` (the cwd every
-#: eval script is run from).
-GRANT_SCRIPT = "scripts/grant_pro_access.py"
 
 #: The display name a minted dev user gets when a script does not care.
 DEFAULT_NAME = "Alex"
@@ -44,26 +36,26 @@ def dev_client(email: str) -> httpx.AsyncClient:
     )
 
 
+def _raise_refused(step: str, response: httpx.Response) -> None:
+    if response.is_error:
+        raise RuntimeError(f"{step} refused: HTTP {response.status_code}: {response.text[:200]}")
+
+
 async def mint(
     client: httpx.AsyncClient, api_url: str, email: str, name: str = DEFAULT_NAME
 ) -> None:
     """Create the dev user. Idempotent on the API side, so a re-run is safe."""
-    await client.post(f"{api_url}/api/v1/dev/users", json={"email": email, "name": name})
+    _raise_refused(
+        "dev user mint",
+        await client.post(f"{api_url}/api/v1/dev/users", json={"email": email, "name": name}),
+    )
 
 
-async def grant_pro(email: str) -> None:
-    """Give the dev user a subscription.
-
-    Run through the real script rather than writing a subscription row by hand: the eval
-    is meant to exercise the paid path the product uses, and a hand-written
-    subscription document is exactly the kind of drift that makes a green eval
-    lie about a broken paywall.
-    """
-    await asyncio.to_thread(
-        subprocess.run,
-        [sys.executable, GRANT_SCRIPT, "--email", email],
-        check=True,
-        capture_output=True,
+async def grant_pro(client: httpx.AsyncClient, api_url: str, email: str) -> None:
+    """Give the dev user a subscription through the API under test, whose database holds the user."""
+    _raise_refused(
+        "dev Pro grant",
+        await client.post(f"{api_url}/api/v1/dev/seed", json={"email": email, "pro": True}),
     )
 
 
@@ -93,6 +85,6 @@ async def provision(
     """
     async with httpx.AsyncClient(timeout=60.0) as client:
         await mint(client, api_url, email, name)
-        await grant_pro(email)
+        await grant_pro(client, api_url, email)
         if preferences is not None:
             await set_preferences(client, api_url, email, preferences)

@@ -1,8 +1,9 @@
 import "../../../styles/directory.css";
 import type { Metadata } from "next";
-import { Suspense } from "react";
 
 import JsonLd from "@/components/seo/JsonLd";
+import { LinkButton } from "@/components/shared/LinkButton";
+import { PageGaia } from "@/components/shared/PageGaia";
 import { MarketplaceDirectory } from "@/features/integrations/components/MarketplaceDirectory";
 import { marketplaceDirectoryPages } from "@/features/integrations/lib/marketplaceDirectoryPages";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
@@ -18,7 +19,7 @@ import {
   generateWebPageSchema,
   siteConfig,
 } from "@/lib/seo";
-import { IntegrationsPageClient } from "./client";
+import { MarketplaceBrowser } from "./client";
 
 const PAGE_TITLE = "AI Integration Marketplace: Connect Your Tools to GAIA";
 const PAGE_DESCRIPTION =
@@ -28,8 +29,8 @@ export const metadata: Metadata = generatePageMetadata({
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
   path: "/marketplace",
+  card: { title: "Integrations for your apps", pose: "plug" },
   markdown: true,
-  image: "/api/og/integrations",
   keywords: [
     "AI integration marketplace",
     "MCP integrations",
@@ -46,6 +47,8 @@ export const metadata: Metadata = generatePageMetadata({
   ],
 });
 
+const ADD_YOUR_OWN_URL =
+  "https://docs.heygaia.io/guides/adding-mcp-integrations";
 const TOP_INTEGRATIONS_IN_SCHEMA = 10;
 
 export default async function MarketplacePage() {
@@ -90,23 +93,34 @@ export default async function MarketplacePage() {
             : [webPageSchema, breadcrumbSchema]
         }
       />
-      <div className="min-h-screen pt-16 pb-16">
-        <div className="relative z-1 mx-auto mt-10 max-w-7xl px-6">
-          <div className="mb-12">
-            <h1 className="mb-4 font-serif text-5xl font-normal text-foreground md:text-7xl">
-              Integration Marketplace
-            </h1>
-            <p className="max-w-2xl text-lg font-light text-ink-muted">
+      <div className="pt-32">
+        <div className="mx-auto max-w-6xl px-3 sm:px-6">
+          <header className="mb-10 text-center">
+            <PageGaia pose="research" />
+            <h1 className="title-page mb-4">Integration Marketplace</h1>
+            <p className="mx-auto max-w-2xl text-lg text-ink-muted">
               Discover and automate your favorite tools with AI. Browse
               community-built MCP integrations to connect Gmail, Slack, Notion,
               GitHub, and many more services to your AI assistant.
             </p>
-          </div>
-          {/* useSearchParams opts the grid into client rendering; the header
-              and directory around it stay in the prerendered HTML. */}
-          <Suspense>
-            <IntegrationsPageClient />
-          </Suspense>
+          </header>
+          <MarketplaceBrowser integrations={[...native, ...community]} />
+          <aside className="mt-16 flex flex-col items-start justify-between gap-6 rounded-5xl bg-panel p-6 sm:flex-row sm:items-center sm:p-9">
+            <p className="max-w-xl text-pretty text-xl leading-snug font-semibold tracking-tight text-ink-faint">
+              <span className="text-ink-strong">Missing your app?</span> Nearly
+              anything with an MCP server can be connected, and you can publish
+              it for others.
+            </p>
+            <LinkButton
+              href={ADD_YOUR_OWN_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              size="lg"
+              variant="default-soft"
+            >
+              Learn how
+            </LinkButton>
+          </aside>
           {directoryPages[0] && (
             <MarketplaceDirectory
               hubPage={directoryPages[0]}

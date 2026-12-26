@@ -20,6 +20,7 @@ from app.models.outbox_models import (
     AccountDeletionWork,
     AppleEndedEmail,
     InboxDeskProvision,
+    MarketingContactRemoval,
     OutboundEmail,
     OutboxPayload,
     PaidPersonSync,
@@ -111,6 +112,10 @@ async def _revoke_provider_account(payload: ProviderAccountRevoke) -> None:
     await get_composio_service().delete_connected_account(payload.connected_account_id)
 
 
+async def _nothing_left(_payload: MarketingContactRemoval) -> None:
+    """Settle a removal the release before this one owed: the marketing list is gone."""
+
+
 def _effect(
     model: type[_P], run: Callable[[_P], Awaitable[None]]
 ) -> tuple[OutboxEffect, RunEffect]:
@@ -135,6 +140,7 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(ProviderAccountRevoke, _revoke_provider_account),
         _effect(AccountDeletionWork, run_deletion_work),
         _effect(AccountDeletionEmail, _send_deletion_email),
+        _effect(MarketingContactRemoval, _nothing_left),
     )
 )
 _UNHANDLED = set(OutboxEffect) - EFFECTS.keys()

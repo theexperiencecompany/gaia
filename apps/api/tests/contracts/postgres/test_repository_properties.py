@@ -34,7 +34,6 @@ from pydantic import (
 )
 from pydantic.fields import FieldInfo
 import pytest
-from redis.asyncio import Redis
 from sqlalchemy import (
     CheckConstraint,
     Float,
@@ -45,12 +44,12 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests._harness.worker_redis import worker_redis
 from tests.helpers import (
     create_test_engine,
     ensure_migrated_database,
     ensure_postgres_user,
     worker_database_url,
-    worker_redis_url,
 )
 
 from app.agents.skills.models import Skill
@@ -458,9 +457,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
         return engine
 
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
-    client: Redis = Redis.from_url(
-        worker_redis_url("redis://localhost:6379/0"), decode_responses=True
-    )
+    client = worker_redis()
     monkeypatch.setattr(redis_cache, "redis", client)
     yield Database(runner, engine)
     runner.run(client.aclose())

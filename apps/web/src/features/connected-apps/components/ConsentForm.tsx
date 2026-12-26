@@ -1,11 +1,11 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { AlertCircleIcon, CheckmarkCircle02Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { RedirectType, redirect, useSearchParams } from "next/navigation";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { loginHref } from "@/features/auth/utils/loginHref";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { CONSENT_PATH, CONSENT_REQUEST_PARAM } from "../constants";
 import { useConsentRequest } from "../hooks/useConsentRequest";
 import { ConsentCard } from "./ConsentCard";
@@ -56,7 +56,7 @@ export function ConsentForm() {
   if (consent.isLoading || !consent.prompt) {
     return (
       <div className="flex justify-center py-16">
-        <Spinner />
+        <MascotSpinner />
       </div>
     );
   }

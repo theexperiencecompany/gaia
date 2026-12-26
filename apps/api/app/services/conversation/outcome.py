@@ -40,14 +40,19 @@ class EntryOutcome:
     work: tuple[WorkFinished, ...]
     #: Every reply to it in order, those given while its work still ran too.
     said: tuple[Reply, ...] = ()
+    # A Stop dropped work it caused before that work's run logged its own end.
+    work_cut_off: bool = False
 
     @property
     def stopped(self) -> bool:
-        """Whether the user's Stop ended it: the entry itself, or the work it handed off."""
+        """Whether the user's Stop ended it: the entry itself, or the work it handed off; never a server going down."""
         return (
             self.settled is None
             or self.settled.outcome is ReplyOutcome.STOPPED
-            or any(work.outcome is WorkOutcome.CANCELLED for work in self.work)
+            or self.work_cut_off
+            or any(
+                work.outcome is WorkOutcome.CANCELLED and not work.interrupted for work in self.work
+            )
         )
 
     @property
@@ -57,6 +62,8 @@ class EntryOutcome:
             return STOPPED
         if self.settled.failure is not None:
             return self.settled.failure.value
+        if self.work_cut_off:
+            return STOPPED
         unfinished = [work for work in self.work if work.outcome is not WorkOutcome.DONE]
         if not unfinished:
             return None
@@ -83,8 +90,14 @@ def entry_outcome(
         e.entry for e in entries if isinstance(e.entry, WorkFinished) and e.entry.task_id in tasks
     )
     settled, reply = last_answer(entry_id, entries)
+    # No longer live, so work without an end logged was dropped by a Stop, whose run ends later.
+    ended = {work.task_id for work in finished}
     return EntryOutcome(
-        settled=settled, reply=reply, work=finished, said=said_to(entry_id, seq, entries)
+        settled=settled,
+        reply=reply,
+        work=finished,
+        said=said_to(entry_id, seq, entries),
+        work_cut_off=tasks != ended,
     )
 
 

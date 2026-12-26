@@ -5957,6 +5957,7 @@
               "briefs",
               "updates",
               "tips",
+              "news",
               "all"
             ],
             "title": "Topic",
@@ -6000,6 +6001,44 @@
           "source"
         ],
         "title": "NotificationViewed",
+        "type": "object"
+      }
+    },
+    {
+      "event": "nurture:reason_given",
+      "class": "NurtureReasonGiven",
+      "owner": "server",
+      "domain": "nurture",
+      "description": "A user who left at the price said why; recorded once per person.",
+      "previous_names": [],
+      "budget_per_user_day": 1,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "$defs": {
+          "WhyLeftReason": {
+            "description": "The one-tap answers to \"What stopped you?\".",
+            "enum": [
+              "too_expensive",
+              "unsure_what_it_does",
+              "payment_failed",
+              "not_now"
+            ],
+            "title": "WhyLeftReason",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A user who left at the price said why; recorded once per person.",
+        "properties": {
+          "reason": {
+            "$ref": "#/$defs/WhyLeftReason"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "NurtureReasonGiven",
         "type": "object"
       }
     },
@@ -6833,7 +6872,8 @@
               "notification",
               "billing",
               "support",
-              "account"
+              "account",
+              "news"
             ],
             "title": "Kind",
             "type": "string"
@@ -6883,7 +6923,8 @@
               "notification",
               "billing",
               "support",
-              "account"
+              "account",
+              "news"
             ],
             "title": "Kind",
             "type": "string"
@@ -7762,6 +7803,62 @@
           "topics_disabled"
         ],
         "title": "SettingsEmailTopicsToggled",
+        "type": "object"
+      }
+    },
+    {
+      "event": "settings:mascot_updated",
+      "class": "SettingsMascotUpdated",
+      "owner": "server",
+      "domain": "settings",
+      "description": "A user saved their own GAIA: the look they gave it, never the name.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user saved their own GAIA: the look they gave it, never the name.",
+        "properties": {
+          "is_first": {
+            "title": "Is First",
+            "type": "boolean"
+          },
+          "is_renamed": {
+            "title": "Is Renamed",
+            "type": "boolean"
+          },
+          "skin": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Skin",
+            "type": "string"
+          },
+          "accessory_count": {
+            "title": "Accessory Count",
+            "type": "integer"
+          },
+          "eye_style": {
+            "enum": [
+              "smooth",
+              "pixel"
+            ],
+            "title": "Eye Style",
+            "type": "string"
+          },
+          "has_eye_colour": {
+            "title": "Has Eye Colour",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_first",
+          "is_renamed",
+          "skin",
+          "accessory_count",
+          "eye_style",
+          "has_eye_colour"
+        ],
+        "title": "SettingsMascotUpdated",
         "type": "object"
       }
     },
@@ -9634,7 +9731,7 @@
       "domain": "todos",
       "description": "A trigger subscription was stored on a tracked todo.",
       "previous_names": [],
-      "budget_per_user_day": 10,
+      "budget_per_user_day": 100,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {

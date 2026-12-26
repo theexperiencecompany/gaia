@@ -20,3 +20,16 @@ Mixmax is a sales engagement tool that runs inside Gmail, installed as a Chrome 
 
 ## Not stated
 - Self-hosting, Outlook support, general inbox triage: not stated on the pages fetched.
+
+## Rechecked 2026-12-25
+Status: Live. The page said Mixmax does not sort incoming mail and omitted its AI inbox features and meeting notes, and it quoted Mixmax prices.
+
+- Mixmax has AI in the inbox including inbox categorization. "AI Compose, Smart Send, Signals, and Inbox Categorization" (https://www.mixmax.com/pricing)
+- Mixmax has AI meeting notes. "Your AI note taker: briefs, notes, and recaps for every call" (https://www.mixmax.com/pricing)
+- Mixmax connects to Claude and ChatGPT over MCP. "Mixmax runs an MCP server, so once you connect it, Claude or ChatGPT can read your Mixmax data and act on it." (https://www.mixmax.com/mcp)
+- Mixmax has its own rules engine, Agentic Workflows. "Agentic Workflows is Mixmax’s own rules engine: it automates work inside Mixmax on triggers you set up once." (https://www.mixmax.com/mcp)
+- Free tier has 50 recipients a month. "50 recipients a month" (https://www.mixmax.com/pricing)
+- 14-day trial. "Try Mixmax free for 14 days." (https://www.mixmax.com/pricing)
+- Over 40 native integrations. "40+ native integrations with the tools your team already uses." (https://www.mixmax.com/integrations)
+- It runs inside Gmail as a Chrome extension. "Add the extension, connect your Gmail, send." (https://www.mixmax.com/)
+- SOC 2 and GDPR on every plan. "The security big companies ask for — on every plan, including free." (https://www.mixmax.com/)

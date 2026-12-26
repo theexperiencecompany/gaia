@@ -10,12 +10,12 @@
 
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { paymentIntroLines } from "@shared/onboarding/copy";
 import { firstNameOf } from "@shared/utils/firstName";
 import * as m from "motion/react-m";
 import { type ReactNode, useMemo, useState } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { BillingPeriodTabs } from "@/features/pricing/components/BillingPeriodTabs";
 import { CheckoutConfirming } from "@/features/pricing/components/CheckoutConfirming";
 import { CheckoutFailed } from "@/features/pricing/components/CheckoutFailed";
@@ -41,7 +41,7 @@ export function Payment() {
 
   let paymentStep: ReactNode = null;
   if (isUnknown) {
-    paymentStep = <Spinner size="lg" aria-label="Checking your subscription" />;
+    paymentStep = <MascotSpinner label="Checking your subscription" />;
   } else if (returned && (failed || timedOut)) {
     // Declined, or nothing landed inside the confirmation budget: say so and hand the
     // plans back rather than spinning until the user gives up.

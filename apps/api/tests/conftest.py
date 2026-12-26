@@ -35,6 +35,7 @@ import pytest
 from redis.asyncio.connection import ConnectionPool
 from starlette.types import Receive, Scope, Send
 
+from tests._harness.waits import never
 from tests.hypothesis_profiles import load_profile as load_hypothesis_profile
 
 load_hypothesis_profile()
@@ -52,7 +53,9 @@ import tests.offline_env  # isort: skip  # noqa: F401 -- imported for its side e
 # time; without ENV set first it boots as production and fails.
 from app.agents.tools.core.registry import init_tool_registry
 from app.config.posthog import init_posthog
+from app.config.settings import settings
 from app.core.lazy_loader import MissingKeyStrategy, ProviderRegistry, providers
+import app.db.redis as redis_module
 from app.db.redis import AsyncRedisCommands, redis_cache
 from app.embeddings import engine as embeddings_engine
 from app.models.payment_models import (
@@ -193,10 +196,11 @@ class _FenceRedisPubSub:
     async def get_message(
         self, *_args: object, timeout: float | None = None, **_kwargs: object
     ) -> None:
-        # Honor the poll timeout as real pubsub does: sleep, then report no
-        # message. A tight return-None loop never suspends, so a while-True
-        # consumer could never be cancelled — cancel() needs a suspension point.
-        await asyncio.sleep(timeout if isinstance(timeout, (int, float)) and timeout > 0 else 0)
+        # As real pubsub does: nothing until the poll times out. A tight return-None loop never
+        # suspends, so a while-True consumer could never be cancelled.
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(timeout or 0):
+                await never()
 
     def __getattr__(self, name: str) -> Callable[..., Awaitable[None]]:
         async def _noop(*_args: object, **_kwargs: object) -> None:
@@ -287,9 +291,8 @@ for p in _patches:
 # that constructor before the patch started. The patch fences future
 # construction; re-point the singleton built at import so every path is fenced.
 if not _USE_REAL_SERVICES:
-    _redis_module = importlib.import_module("app.db.redis")
-    _redis_module.redis_cache.redis = _fence_redis_client
-    assert _redis_module.redis_cache.client is _fence_redis_client, (
+    redis_cache.redis = _fence_redis_client
+    assert redis_cache.client is _fence_redis_client, (
         "hermetic fence broken: redis_cache is not bound to the in-process fake"
     )
 
@@ -421,6 +424,51 @@ async def arq_queue() -> AsyncIterator[ArqRedis]:
     await server.aclose()
 
 
+#: The app's own client on real Redis, in place while no fixture has patched another in.
+_app_redis: AsyncRedisCommands | None = None
+#: The database the app dials when its test asked for no Postgres: never created, so refused by name.
+_NO_POSTGRES = "test_asked_for_no_postgres"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _own_stores(_hermetic_environment: None) -> Iterator[None]:
+    """Point the app, and every process a test starts, at this worker's own stores.
+
+    So a test shares none with another worker by forgetting to ask. A fixture, not import-time
+    setup: a forked worker learns its name after the imports ran.
+    """
+    if not _USE_REAL_SERVICES:
+        yield
+        return
+    from tests._harness.worker_redis import worker_redis
+    from tests.helpers import worker_database_url, worker_redis_url
+
+    global _app_redis
+    _app_redis = cast(AsyncRedisCommands, worker_redis())
+    redis_url, postgres_url = worker_redis_url(), worker_database_url(_NO_POSTGRES)
+    with pytest.MonkeyPatch.context() as patches:
+        patches.setenv("REDIS_URL", redis_url)
+        patches.setenv("DATABASE_URL", postgres_url)
+        patches.setenv("POSTGRES_URL", postgres_url)
+        patches.setattr(settings, "REDIS_URL", redis_url)
+        patches.setattr(settings, "POSTGRES_URL", postgres_url)
+        patches.setattr(redis_cache, "redis_url", redis_url)
+        patches.setattr(redis_module, "_new_client", worker_redis)
+        patches.setattr(redis_cache, "redis", _app_redis)
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _redis_client_per_test(_own_stores: None) -> None:
+    """Give the test an app Redis client of its own; one kept from another test is bound to a closed loop.
+
+    A client a module's or session's fixture patched in stays: its tests share that fixture's loop.
+    """
+    global _app_redis
+    if _app_redis is not None and redis_cache.redis is _app_redis:
+        redis_cache.redis = _app_redis = redis_module._new_client(redis_cache.redis_url)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _delivery_alert_fence() -> Iterator[None]:
     """Keep every failed publish's alert off the real ARQ queue.
@@ -508,7 +556,7 @@ def _default_rate_limit_off() -> None:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _env_pollution_guard(_hermetic_environment: Iterator[None]) -> Iterator[None]:
+def _env_pollution_guard(_hermetic_environment: None, _own_stores: None) -> Iterator[None]:
     """Fail if any test leaked os.environ mutations.
 
     Depends on the fence fixture so it tears down BEFORE the fence restores

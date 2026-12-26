@@ -27,13 +27,13 @@
     },
     {
       "feature": "Inbox triage",
-      "gaia": "With Gmail connected, goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk; urgent mail reaches you straight away; never sends mail",
+      "gaia": "With Gmail connected, goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk; urgent mail reaches you straight away; never sends mail on its own",
       "competitor": "The features page does not mention email; inbox access would have to come from tools or MCP servers you add"
     },
     {
       "feature": "Calendar",
       "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can propose which overlapping meetings to move, and you approve",
-      "competitor": "Has a calendar that models and reminders can use, per its features page; the page does not describe syncing with Google or Outlook calendars"
+      "competitor": "Has a calendar that models can use, with two-way CalDAV sync (iCloud, Fastmail, Nextcloud); Google is read-only by iCal link, and Outlook sync is not described"
     },
     {
       "feature": "Automations",
@@ -42,7 +42,7 @@
     },
     {
       "feature": "Tools and integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server; app integrations go through your own Composio project when self-hosted",
+      "gaia": "Built-in connections including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira and more, plus any MCP server; app integrations go through your own Composio project when self-hosted",
       "competitor": "Tools and functions, MCP and OpenAPI servers, and a community library of models, tools and functions"
     },
     {
@@ -57,7 +57,7 @@
     },
     {
       "feature": "Where it runs",
-      "gaia": "Hosted web app, desktop app for macOS, Windows and Linux, and chat on WhatsApp, Telegram and iMessage; self-host adds Telegram, Discord and Slack bots",
+      "gaia": "Hosted web app, desktop app for macOS, Windows and Linux, and chat on iMessage, WhatsApp, Telegram, Slack and Discord",
       "competitor": "Self-hosted via Docker or pip, with desktop builds for macOS, Windows and Linux"
     },
     {
@@ -80,11 +80,11 @@
     "Works on your inbox without being asked: every new Gmail message is sorted into reply, act, FYI or junk before your morning briefing",
     "Creates and moves events in Google Calendar and Outlook, and proposes which overlapping meetings to move",
     "Triggers workflows when something happens in Gmail, Calendar, GitHub, Slack or Linear, not only on a timer or webhook",
-    "Asks before doing anything beyond what you requested, with per-tool approval rules",
-    "Ready-made connections to 37 apps and any MCP server, with a hosted option that needs no server of your own"
+    "Checks with you before anything beyond what you asked for, with per-tool approval rules",
+    "Ready-made connections to Gmail, Google Calendar, Slack, Notion and more, plus any MCP server, with a hosted option that needs no server of your own"
   ],
   "competitorAdvantages": [
-    "A very large community: about 161,000 GitHub stars and a library of community tools and functions",
+    "A very large community: about 162,000 GitHub stars and a library of community tools and functions",
     "Model freedom: runs fully offline with Ollama or connects to OpenAI-compatible and Anthropic models",
     "A BSD-style licence with only a branding condition, plus enterprise options such as SSO, audit logs and air-gapped deployment",
     "Mature self-hosted features: knowledge bases, channels, notes, roles and groups"
@@ -93,7 +93,7 @@
   "faqs": [
     {
       "question": "Can Open WebUI triage my inbox?",
-      "answer": "Open WebUI's features page does not list email. It supports tools, functions and MCP servers, so you could add inbox access yourself, but nothing on the page describes a built-in inbox triage. GAIA's inbox desk does this once Gmail is connected: it sorts each new email into reply, act, FYI or junk, drafts replies and never sends mail."
+      "answer": "Open WebUI's features page does not list email. It supports tools, functions and MCP servers, so you could add inbox access yourself, but nothing on the page describes a built-in inbox triage. GAIA's inbox desk does this once Gmail is connected: it sorts each new email into reply, act, FYI or junk, drafts replies and never sends mail on its own."
     },
     {
       "question": "Can I self-host Open WebUI, and can I self-host GAIA?",

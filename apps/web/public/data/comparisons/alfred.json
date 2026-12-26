@@ -3,7 +3,7 @@
   "name": "alfred_",
   "domain": "get-alfred.ai",
   "tagline": "Email and calendar connector for the AI app you already use",
-  "description": "alfred_ is an MCP connector that lets Claude, ChatGPT, Gemini, Perplexity or Cursor search, read and act on your email, calendars and files. GAIA is a standalone proactive assistant that triages Gmail each day, manages your schedule and runs workflows across 37 integrations.",
+  "description": "alfred_ is an MCP connector that lets Claude, ChatGPT, Gemini, Perplexity or Cursor search, read and act on your email, calendars and files. GAIA is a standalone proactive assistant that triages Gmail each day, manages your schedule and runs workflows across Gmail, Calendar, Slack, Notion and more.",
   "metaTitle": "alfred_ Alternative: Proactive AI Assistant for Email",
   "metaDescription": "alfred_ connects your email and calendar to Claude or ChatGPT. GAIA is its own assistant: it triages Gmail, manages your calendar and runs workflows. Compare.",
   "keywords": [
@@ -21,7 +21,7 @@
   "rows": [
     {
       "feature": "Core approach",
-      "gaia": "Standalone proactive assistant that works inside your real tools: email, calendar, todos and 37 integrations, on a schedule or when something happens",
+      "gaia": "Standalone proactive assistant that works inside your real tools: email, calendar, todos, Slack, Notion and more, on a schedule or when something happens",
       "competitor": "MCP connector for an AI app you already use: you ask in Claude, ChatGPT, Gemini, Perplexity or Cursor and it searches, reads and acts on your email, calendars and files"
     },
     {
@@ -62,7 +62,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan",
-      "competitor": "One plan: $6.99 a month billed monthly or $59.88 a year ($4.99 a month); no free trial mentioned; you also need an account with the AI app you use it in (as of 2026-12-19)"
+      "competitor": "One paid plan, monthly or yearly, per person; no free trial listed; it works inside your AI app, including a free Claude plan"
     }
   ],
   "gaiaAdvantages": [
@@ -70,10 +70,10 @@
     "Turns email into todos with deadlines, a morning briefing and workflows that run when something happens in a connected app",
     "Reach it on WhatsApp, Telegram, iMessage, Discord, Slack, by voice, or from a desktop app with a wake word",
     "Long-term memory of your preferences and people that you can view, edit and delete",
-    "Source-available with a self-host option, so personal users can keep data on their own machine"
+    "Source-available with a self-host option, so personal users can run it on their own server with the AI model they choose"
   ],
   "competitorAdvantages": [
-    "Much cheaper: $4.99 a month billed yearly, on top of an AI app you may already pay for",
+    "One low-priced plan that works inside an AI app you may already use, including Claude's free plan",
     "Works with more mailboxes: Gmail, Outlook, iCloud, Yahoo and any IMAP account, up to six at once",
     "Lives inside Claude, ChatGPT, Gemini, Perplexity or Cursor, so there is no new app to learn",
     "Reads attachments and pulls files from Google Drive, OneDrive and SharePoint into drafts, and states a SOC 2 Type II audit"
@@ -86,7 +86,7 @@
     },
     {
       "question": "How much does alfred_ cost compared with GAIA?",
-      "answer": "alfred_'s pricing page (checked 2026-12-19) lists one plan at $6.99 a month billed monthly, or $59.88 a year ($4.99 a month), and no free trial. You also need an account with the AI app you use it in, and Perplexity connectors require a paid Perplexity plan. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan, and is a complete assistant on its own, not a connector."
+      "answer": "alfred_ has one paid plan, billed monthly or yearly per person, with no free trial listed. You also use it inside an AI app; Claude's free plan works, while Perplexity needs a paid plan. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan, and is a complete assistant on its own."
     },
     {
       "question": "Does alfred_ have its own app?",

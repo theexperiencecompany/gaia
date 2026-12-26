@@ -40,7 +40,7 @@ async def test_stopping_everything_turns_the_email_channel_off(
     set_schedule.assert_not_awaited()
 
 
-@pytest.mark.parametrize("topic", [EmailTopic.UPDATES, EmailTopic.TIPS])
+@pytest.mark.parametrize("topic", [EmailTopic.UPDATES, EmailTopic.TIPS, EmailTopic.NEWS])
 async def test_stopping_one_sort_leaves_email_on(
     users: AsyncMock, set_schedule: AsyncMock, topic: EmailTopic
 ) -> None:

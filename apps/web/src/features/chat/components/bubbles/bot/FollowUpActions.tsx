@@ -58,7 +58,7 @@ export default function FollowUpActions({
         >
           <GaiaButton
             className="text-xs transition-colors"
-            variant="outline"
+            variant="default-soft"
             tone="muted"
             hoverTone="foreground"
             size="sm"

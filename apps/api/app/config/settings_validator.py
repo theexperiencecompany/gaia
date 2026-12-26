@@ -218,7 +218,6 @@ class SettingsValidator:
                 name="Resend Email Service",
                 keys=[
                     "RESEND_API_KEY",
-                    "RESEND_AUDIENCE_ID",
                     "EMAIL_UNSUBSCRIBE_SECRET",
                     "EMAIL_FROM",
                 ],

@@ -21,3 +21,18 @@ Gmail and Outlook, Google Calendar, Slack and Microsoft Teams (chat with the ass
 
 ## Not stated
 - Self-hosting: not stated on fyxer.com as of 2026-12-19. Mobile apps: not stated on the pages fetched.
+
+## Rechecked 2026-12-25
+Status: Live. The page quoted Fyxer prices, omitted that its free plan does not sort email, listed HIPAA as general, and gave a GAIA integration count.
+
+- Fyxer is aimed at client-facing teams. "The AI assistant for" (https://www.fyxer.com/)
+- You chat with the assistant in Fyxer, Slack, Teams or email. "Simply chat with your assistant in Fyxer, Slack, Teams or email." (https://www.fyxer.com/)
+- Automatic labeling starts with Pro, not Free. "Automatic labeling starts with Pro; the Free plan doesn't sort your inbox for you." (https://www.fyxer.com/pricing)
+- Fyxer takes meeting notes on every plan. "On every plan, Fyxer can take notes in your meetings. Free records audio." (https://www.fyxer.com/pricing)
+- Fyxer never sends email. "No. Fyxer drafts replies in your inbox, and you decide what gets sent." (https://www.fyxer.com/pricing)
+- HIPAA is for Enterprise customers. "For Enterprise customers, HIPAA compliance is available too." (https://www.fyxer.com/pricing)
+- Enterprise offers private cloud or dedicated tenancy. "Your own environment Private cloud or a dedicated tenancy." (https://www.fyxer.com/pricing)
+- Sorting costs 0.2 credits per email. "Per labeled email, including historical sorting; 5 emails per credit" (https://www.fyxer.com/pricing)
+- New paid plans get unlimited credits for 3 months. "you'll also get unlimited credits for your first 3 months" (https://www.fyxer.com/pricing)
+- Flows are automated routines. "Put recurring tasks on autopilot" (https://www.fyxer.com/flows)
+- Trial is 7 days. "The free trial for Fyxer is 7 days, including for teams." (https://www.fyxer.com/pricing)

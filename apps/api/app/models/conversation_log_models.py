@@ -319,6 +319,8 @@ class WorkFinished(_Entry):
     continued_by_decision: bool = False
     # The run ended waiting on the user's answer to its question (ask_user).
     awaits_decision: bool = False
+    # Cancelled with its process going down, not by a Stop.
+    interrupted: bool = False
     # Read only: an entry logged before ask_user, whose run ended blocked on the user.
     blocked: bool = False
 
@@ -326,6 +328,13 @@ class WorkFinished(_Entry):
     def left_to_decision(self) -> bool:
         """Return whether the run ended leaving its proposals to the user, so its approvals still wait."""
         return self.continued_by_decision and self.outcome is WorkOutcome.DONE
+
+    @property
+    def shown_to_model(self) -> bool:
+        """Return whether the result says anything: stopped work, and work that delivered its own result, do not."""
+        if self.outcome is WorkOutcome.CANCELLED:
+            return False
+        return bool(self.report or self.note) or not self.nothing_for_user
 
 
 class WaitMet(_Entry):
@@ -552,6 +561,16 @@ class ConversationState(BaseModel):
         if any(item.pending_approvals for item in self.work):
             return DisplayState.AWAITING_APPROVAL
         return DisplayState.WORKING if self.work else DisplayState.IDLE
+
+    @property
+    def going_since(self) -> int | None:
+        """Return the seq of the entry behind the oldest thing not finished here, None when the conversation is idle."""
+        finished = {work.seq for work in self.finished_work}
+        causes = [work.cause_from for work in (*self.work, *self.finished_work)]
+        waiting = [seq for seq in self.unsettled_waking if seq not in finished]
+        oldest = min((*causes, *waiting), default=None)
+        # Work started in an empty log is caused from 0, and is itself the first entry.
+        return None if oldest is None else max(oldest, 1)
 
     @property
     def asking(self) -> tuple[str, ...]:

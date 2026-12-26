@@ -106,7 +106,7 @@ export default function ChatOptionsDropdown({
           aria-label={btnChildren ? undefined : "Chat options"}
           className="ml-auto"
           isIconOnly={!btnChildren}
-          variant={btnChildren ? "tertiary" : "ghost"}
+          variant={btnChildren ? "default-soft" : "ghost"}
           // size={btnChildren ? "md" : "sm"}
           size="sm"
         >

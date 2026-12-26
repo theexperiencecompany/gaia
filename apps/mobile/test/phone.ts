@@ -37,6 +37,7 @@ function openDatabase(name: string) {
 
 export const phoneModules = {
   secureStore: {
+    getItem: (key: string) => keychain.get(key) ?? null,
     getItemAsync: async (key: string) => keychain.get(key) ?? null,
     setItemAsync: async (key: string, value: string) =>
       void keychain.set(key, value),

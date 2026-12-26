@@ -12,7 +12,7 @@ import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
+from tests.contracts.postgres.conftest import MakeIntegration, MakeUser, await_lock_wait
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.db import INTEGRATION_SLUG_LOCK_CLASS, INTEGRATION_TOOLS_LOCK_CLASS
@@ -81,11 +81,6 @@ async def _holding_advisory_lock(
             {"lock_class": lock_class, "key": key},
         )
         yield
-
-
-async def _is_still_waiting(task: asyncio.Task[object]) -> bool:
-    await asyncio.sleep(0.3)
-    return not task.done()
 
 
 async def _scalar(engine: AsyncEngine, sql: str, **params: object) -> object:
@@ -433,7 +428,8 @@ class TestWrites:
             free_slug = await repo.publish(
                 free, created_by=owner, category="dev", name="Free Name", content=None
             )
-            still_waiting = await _is_still_waiting(waiting)
+            await await_lock_wait(pg_engine)
+            still_waiting = not waiting.done()
         held_slug = await asyncio.wait_for(waiting, timeout=5)
 
         assert still_waiting
@@ -866,7 +862,8 @@ class TestStoredTools:
         async with _holding_advisory_lock(pg_engine, INTEGRATION_TOOLS_LOCK_CLASS, held):
             waiting = asyncio.create_task(repo.store_tools(held, tool))
             await repo.store_tools(free, tool)
-            still_waiting = await _is_still_waiting(waiting)
+            await await_lock_wait(pg_engine)
+            still_waiting = not waiting.done()
         await asyncio.wait_for(waiting, timeout=5)
 
         assert still_waiting
@@ -886,7 +883,7 @@ class TestStoredTools:
         assert await repo.get_tools(iid) == second
 
     async def test_a_store_racing_an_uncommitted_store_of_the_same_id_replaces_it(
-        self, make_integration: MakeIntegration
+        self, make_integration: MakeIntegration, pg_engine: AsyncEngine
     ) -> None:
         """Regression: the API and the worker store one provider's tools at boot; the loser hit a duplicate key."""
         iid = await make_integration(_iid("boot"))
@@ -898,7 +895,7 @@ class TestStoredTools:
         async def first_process() -> None:
             await repo.store_tools(iid, first_tools)
             holding.set()
-            await asyncio.sleep(0.3)
+            await await_lock_wait(pg_engine)
 
         first = asyncio.create_task(first_process())
         await holding.wait()

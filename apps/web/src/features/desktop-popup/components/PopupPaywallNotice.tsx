@@ -38,7 +38,6 @@ export default function PopupPaywallNotice() {
       )}
 
       <GaiaButton
-        shape="pill"
         size="sm"
         className="font-medium"
         isPending={isOpeningCheckout}

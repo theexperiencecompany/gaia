@@ -160,7 +160,7 @@ export function SubscriptionSettings() {
           description="Switch between monthly and yearly billing."
         >
           <GaiaButton
-            variant="accent-soft"
+            variant="primary"
             size="sm"
             onPress={() =>
               openUpgradeModal(undefined, {

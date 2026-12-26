@@ -51,7 +51,7 @@
     },
     {
       "feature": "Integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom and Google Meet, plus any MCP server",
+      "gaia": "Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom, Google Meet and more, plus any MCP server",
       "competitor": "Google Calendar, Gmail, Outlook, Slack, Microsoft Teams, Notion, Jira, Calendly and more"
     },
     {
@@ -62,7 +62,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
-      "competitor": "Free: $0, syncs up to 3 calendars. Super $9.99/month, Pro $19.99/month, with yearly billing saving 30% and a 7-day free trial for first-time subscribers. Checked 2026-12-19"
+      "competitor": "A free Toki plan that syncs up to 3 calendars, paid Super and Pro plans, and a 7-day free trial for first-time subscribers"
     }
   ],
   "gaiaAdvantages": [
@@ -74,7 +74,7 @@
   "competitorAdvantages": [
     "Finds open matters on its own across email, calendar and Slack and follows up until they are closed",
     "Native apps on iPhone, Android, Apple Watch, Mac and Windows, plus Call Me, which phones you for an important reminder",
-    "Cheaper entry: a $0 plan, Super at $9.99/month and a 7-day free trial for first-time subscribers"
+    "Cheaper entry: a free Toki plan and a 7-day free trial of Super and Pro for first-time subscribers"
   ],
   "verdict": "Choose Toki if you want an app-first agent that finds and tracks open matters across your email and calendar, with booking links and call-you reminders. Choose GAIA if you want your assistant inside WhatsApp, Telegram or iMessage, a daily Gmail triage, workflows that run on events in your tools and the option to self-host for personal use.",
   "faqs": [
@@ -92,7 +92,7 @@
     },
     {
       "question": "How much does Toki cost compared with GAIA?",
-      "answer": "As of 2026-12-19, toki.com lists a free plan that syncs up to 3 calendars, Super at $9.99/month and Pro at $19.99/month, with a 7-day free trial for first-time subscribers and 30% off yearly billing. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan and no free trial, and self-hosting is free for personal and other noncommercial use only."
+      "answer": "Toki lists a free Toki plan that syncs up to 3 calendars, paid Super and Pro plans, a 7-day free trial for first-time subscribers and a discount for yearly billing. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan and no free trial, and self-hosting is free for personal and other noncommercial use only."
     }
   ],
   "relatedPersonas": [

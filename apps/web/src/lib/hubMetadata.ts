@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-
+import type { GaiaPose } from "@/config/gaiaPoses";
 import { generateLocalizedPageMetadata } from "@/i18n/getAlternates";
 import { hubPagePath } from "@/lib/hubPagination";
 
 /** The translated hubs whose namespaces carry hub_meta_* and hub_page_meta_* copy. */
 type HubNamespace = "automate" | "comparisons" | "glossary";
+
+const HUB_POSES: Record<HubNamespace, GaiaPose> = {
+  automate: "machine",
+  comparisons: "monocle",
+  glossary: "reading",
+};
 
 interface HubMetadataInput {
   readonly namespace: HubNamespace;
@@ -36,6 +42,7 @@ export async function hubMetadata({
       ? t("hub_page_meta_description", counts)
       : t("hub_meta_description"),
     path: hubPagePath(hubPath, page),
+    card: { title: t("hub_title"), pose: HUB_POSES[namespace] },
     markdown: !isLaterPage,
     keywords: [...keywords],
     locale,

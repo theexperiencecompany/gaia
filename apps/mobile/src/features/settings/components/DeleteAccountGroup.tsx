@@ -66,12 +66,12 @@ export function DeleteAccountGroup() {
             isPending={isPending}
             onPress={() => mutate()}
           >
-            <Text className="text-white">{ACCOUNT_DELETION_COPY.confirm}</Text>
+            <Text>{ACCOUNT_DELETION_COPY.confirm}</Text>
           </Button>
         }
       >
         {deletionFacts(status).map((fact) => (
-          <Text key={fact} className="text-base text-zinc-300">
+          <Text key={fact} className="text-base text-ink-body">
             {fact}
           </Text>
         ))}

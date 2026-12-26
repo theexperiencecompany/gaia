@@ -1,6 +1,7 @@
 "use client";
 
 import type { DeploymentStatus, ProviderFeature } from "@shared/api/generated";
+import { MCP_RESOURCE_PATH } from "@shared/constants/connectedApps";
 import { useQuery } from "@tanstack/react-query";
 import {
   type CredentialProvider,
@@ -31,9 +32,6 @@ export function useSetupStatus() {
     enabled: isSelfhostWeb(),
   });
 }
-
-/** The MCP resource every connected app is pointed at; the API mounts it at its origin's root (RFC 9728). */
-const MCP_RESOURCE_PATH = "/mcp";
 
 /** GAIA Cloud's profile; hosted GAIA never serves /setup/status. */
 const HOSTED_DEPLOYMENT: DeploymentStatus = {

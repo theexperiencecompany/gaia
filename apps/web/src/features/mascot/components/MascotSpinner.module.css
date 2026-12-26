@@ -1,0 +1,433 @@
+/* One loop, on one clock, so nothing starts or stops out of step:
+     0.0-1.4 s  four thin lines draw GAIA, already smiling
+     1.2-2.2 s  its colours rise inside them
+     2.0-3.4 s  its eyes open wide as it crouches and leaps, then it lands and hops once more
+     3.6-4.1 s  the colours fade into the same four lines
+     4.0-4.6 s  the lines run out, the next drawing already following them
+   All of it is CSS, so it plays before any of the page's scripts have arrived. */
+
+.spinner {
+  --loop: 4.6s;
+  --draw: cubic-bezier(0.42, 0, 0.42, 1);
+  --leave: cubic-bezier(0.45, 0, 0.8, 0.8);
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+  color: var(--line);
+}
+
+/* ---- The lines ---- */
+
+.lines {
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 var(--blur) var(--glow))
+    drop-shadow(0 0 calc(var(--blur) * 0.3) var(--glow));
+  animation: lines var(--loop) ease-in-out infinite;
+}
+/* Drawn over the dark visor and over the page alike. */
+.eyeLines {
+  stroke: var(--eye-line);
+}
+/* They give way to the colours, and are back in full before the colours go. */
+@keyframes lines {
+  0%,
+  40.44% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  46.32%,
+  72.79% {
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  78.68%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Every line counts as 1 long. Each has its own start, way round and pace. */
+.line {
+  stroke-dasharray: 1 2;
+  animation: ball var(--loop) infinite;
+}
+/* These two never let go: as the old line runs out, the new one is drawn right behind it. */
+.ball {
+  stroke-dasharray: 1 0.3;
+  animation-timing-function: linear;
+  animation-name: ball;
+}
+.visor {
+  stroke-dasharray: 1 0.45;
+  animation-timing-function: linear;
+  animation-name: visor;
+}
+.left {
+  animation-name: left;
+}
+.right {
+  animation-name: right;
+}
+.leftCheek {
+  animation-name: left-cheek;
+}
+.rightCheek {
+  animation-name: right-cheek;
+}
+@keyframes ball {
+  0% {
+    stroke-dashoffset: 0.8677;
+  }
+  1.56% {
+    stroke-dashoffset: 0.7768;
+  }
+  3.68% {
+    stroke-dashoffset: 0.6500;
+  }
+  5.79% {
+    stroke-dashoffset: 0.5232;
+  }
+  7.9% {
+    stroke-dashoffset: 0.4013;
+  }
+  10.02% {
+    stroke-dashoffset: 0.2889;
+  }
+  12.13% {
+    stroke-dashoffset: 0.1904;
+  }
+  14.25% {
+    stroke-dashoffset: 0.1095;
+  }
+  16.36% {
+    stroke-dashoffset: 0.0495;
+  }
+  18.47% {
+    stroke-dashoffset: 0.0125;
+  }
+  20.59% {
+    stroke-dashoffset: 0.0000;
+  }
+  86.76% {
+    stroke-dashoffset: 0.0000;
+  }
+  88.88% {
+    stroke-dashoffset: -0.0125;
+  }
+  90.99% {
+    stroke-dashoffset: -0.0495;
+  }
+  93.11% {
+    stroke-dashoffset: -0.1095;
+  }
+  95.22% {
+    stroke-dashoffset: -0.1904;
+  }
+  97.34% {
+    stroke-dashoffset: -0.2889;
+  }
+  99.45% {
+    stroke-dashoffset: -0.4013;
+  }
+  100% {
+    stroke-dashoffset: -0.4323;
+  }
+}
+@keyframes visor {
+  0% {
+    stroke-dashoffset: 1.1477;
+  }
+  0.41% {
+    stroke-dashoffset: 1.1278;
+  }
+  2.85% {
+    stroke-dashoffset: 1.0024;
+  }
+  5.29% {
+    stroke-dashoffset: 0.8664;
+  }
+  7.72% {
+    stroke-dashoffset: 0.7250;
+  }
+  10.16% {
+    stroke-dashoffset: 0.5836;
+  }
+  12.59% {
+    stroke-dashoffset: 0.4476;
+  }
+  15.03% {
+    stroke-dashoffset: 0.3222;
+  }
+  17.46% {
+    stroke-dashoffset: 0.2123;
+  }
+  19.9% {
+    stroke-dashoffset: 0.1222;
+  }
+  22.34% {
+    stroke-dashoffset: 0.0552;
+  }
+  24.77% {
+    stroke-dashoffset: 0.0139;
+  }
+  27.21% {
+    stroke-dashoffset: 0.0000;
+  }
+  88.24% {
+    stroke-dashoffset: 0.0000;
+  }
+  90.67% {
+    stroke-dashoffset: -0.0139;
+  }
+  93.11% {
+    stroke-dashoffset: -0.0552;
+  }
+  95.54% {
+    stroke-dashoffset: -0.1222;
+  }
+  97.98% {
+    stroke-dashoffset: -0.2123;
+  }
+  100% {
+    stroke-dashoffset: -0.3023;
+  }
+}
+@keyframes left {
+  0%,
+  11.76% {
+    stroke-dashoffset: 1;
+    animation-timing-function: var(--draw);
+  }
+  24.26%,
+  88.97% {
+    stroke-dashoffset: 0;
+    animation-timing-function: var(--leave);
+  }
+  99.26%,
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+@keyframes right {
+  0%,
+  14.71% {
+    stroke-dashoffset: 1;
+    animation-timing-function: var(--draw);
+  }
+  27.21%,
+  89.71% {
+    stroke-dashoffset: 0;
+    animation-timing-function: var(--leave);
+  }
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+@keyframes left-cheek {
+  0%,
+  19.12% {
+    stroke-dashoffset: 1;
+    animation-timing-function: var(--draw);
+  }
+  27.94%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes right-cheek {
+  0%,
+  22.06% {
+    stroke-dashoffset: 1;
+    animation-timing-function: var(--draw);
+  }
+  30.88%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---- The colours ---- */
+
+/* They rise inside the lines like water, with a slow wave on top. */
+.level {
+  animation: rise var(--loop) infinite;
+}
+@keyframes rise {
+  0%,
+  25.74% {
+    transform: translate(0, 458px);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.45, 1);
+  }
+  47.06%,
+  100% {
+    transform: translate(-520px, 0);
+  }
+}
+.colours {
+  animation: fade var(--loop) ease-in-out infinite;
+}
+@keyframes fade {
+  0%,
+  77.94% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  88.24%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---- The eyes ---- */
+
+/* Happy eyes are the same eyes with a cheek pushed up into each. Line and colour share the
+   movement, so one always lies exactly on the other. */
+.cheek {
+  transform: translateY(120px);
+  animation: cheek var(--loop) ease-in-out infinite;
+}
+@keyframes cheek {
+  0%,
+  43.38% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  }
+  51.47%,
+  100% {
+    transform: translateY(120px);
+  }
+}
+/* What only open eyes have: the light around them and the glint in them. */
+.awake {
+  animation: awake var(--loop) ease-in-out infinite;
+}
+@keyframes awake {
+  0%,
+  44.85% {
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  }
+  52.21%,
+  100% {
+    opacity: 1;
+  }
+}
+.gaze {
+  animation: gaze var(--loop) ease-in-out infinite;
+}
+@keyframes gaze {
+  0%,
+  10.29% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  19.12% {
+    transform: translate(-7px, -3px);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  30.88% {
+    transform: translate(7px, -3px);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  42.65% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  48.53% {
+    transform: translate(0, 6px);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  53.68% {
+    transform: translate(0, -12px);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  60.29% {
+    transform: translate(0, 5px);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  69.12%,
+  100% {
+    transform: none;
+  }
+}
+
+/* ---- The body ---- */
+
+/* It sways while it is drawn, then crouches, leaps, lands, takes a smaller hop and is calm.
+   It stands on its lowest point. This moves the whole drawing, so the compositor does it. */
+.body {
+  transform-origin: 50% 99%;
+  will-change: transform;
+  animation: body var(--loop) ease-in-out infinite;
+}
+@keyframes body {
+  0% {
+    transform: translateY(0%) rotate(0deg) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  11.03% {
+    transform: translateY(-1.5%) rotate(-2.5deg) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  25.74% {
+    transform: translateY(-1.5%) rotate(2.5deg) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  39.71% {
+    transform: translateY(0%) rotate(0deg) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  47.06% {
+    transform: translateY(0%) rotate(0deg) scale(1.06, 0.91);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.7, 0.6);
+  }
+  48.53% {
+    transform: translateY(0%) rotate(0deg) scale(0.97, 1.04);
+    animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1);
+  }
+  53.53% {
+    transform: translateY(-12%) rotate(0deg) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33);
+  }
+  58.53% {
+    transform: translateY(0%) rotate(0deg) scale(0.98, 1.03);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  }
+  60% {
+    transform: translateY(0%) rotate(0deg) scale(1.05, 0.935);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  62.06% {
+    transform: translateY(0%) rotate(0deg) scale(0.99, 1.015);
+    animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1);
+  }
+  64.85% {
+    transform: translateY(-3.5%) rotate(0deg) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33);
+  }
+  67.65% {
+    transform: translateY(0%) rotate(0deg) scale(0.995, 1.01);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  }
+  68.97% {
+    transform: translateY(0%) rotate(0deg) scale(1.018, 0.98);
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  73.53%,
+  100% {
+    transform: translateY(0%) rotate(0deg) scale(1, 1);
+  }
+}
+
+/* With motion turned down: GAIA, complete and still. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .spinner * {
+    animation: none;
+  }
+  .lines {
+    display: none;
+  }
+}
