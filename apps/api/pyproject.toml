@@ -11,8 +11,9 @@ dependencies = [
   "pydantic>=2.12.3",
   "stackprinter>=0.2.12",
   "beartype>=0.21.0",
-  "orjson>=3.11.6",
+  "meteorjson[orjson]>=3.13.0",
   "httpx==0.28.1",
+  "httpcore>=1.0.9",
   "slowapi>=0.1.9",
   "fastapi-cache2[redis]>=0.1.8",
   "aiolimiter>=1.2.1",
@@ -61,6 +62,26 @@ detect_secrets = "uvx detect-secrets scan --all-files"  # pragma: allowlist secr
 
 
 [dependency-groups]
+# What python -m app.browser_host imports, and nothing else: the Dockerfile's browser-host image
+# installs only this. Unpinned: the lock resolves each beside the backend group's own bounds.
+browser-host = [
+  "cryptography",
+  "fastapi",
+  "filelock",
+  "h2",
+  "httpcore",
+  "httpx",
+  "loguru",
+  "meteorjson[orjson]",
+  "pillow",
+  "playwright",
+  "psutil",
+  "pydantic-settings",
+  "python-dotenv",
+  "tldextract",
+  "uvicorn",
+  "websockets",
+]
 dev = [
   # the migration tool's load path is tested against the real schema (tests/contracts/postgres)
   "gaia-db-migration",
@@ -201,6 +222,7 @@ backend = [
   "composio>=0.13.1",
   "composio-langchain>=0.13.1",
   "composio-client>=1.39.0",
+  "app-store-server-library>=4.0.0",
   "dodopayments>=1.49.0",
   "standardwebhooks>=1.0.0",
   "mcp-use>=1.5.1",
@@ -236,10 +258,10 @@ backend = [
   "python-barcode>=0.16.1",
   "pdf417gen>=0.8.1",
   "alembic>=1.20.1",
-  "sqlalchemy[asyncio]>=2.0.45",
+  "sqlalchemy[asyncio]>=2.0.59",
 ]
 # The TLA+ protocol models under verification/python-protocols: tla-py translates them and runs TLC.
-verification = ["tla-python==0.4.0"]
+verification = ["tla-python==0.6.0"]
 
 # CrossHair proves the properties under verification/python-contracts; exact pin so a re-lock never changes what is proven.
 contracts = ["crosshair-tool==0.0.118"]

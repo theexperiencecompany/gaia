@@ -1,7 +1,7 @@
 "use client";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import "../../../../styles/marketing.css";
 
-import { Spinner } from "@heroui/react";
 import {
   Alert02Icon,
   CheckmarkCircle02Icon,
@@ -12,7 +12,6 @@ import * as m from "motion/react-m";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { RaisedButton } from "@/components/ui/raised-button";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { PaymentBackdrop } from "@/features/pricing/components/PaymentBackdrop";
 import { PostPaymentReceipt } from "@/features/pricing/components/PostPaymentReceipt";
@@ -149,34 +148,35 @@ export default function PaymentSuccessPage() {
 
       {status !== "error" && (
         <div className="relative z-10 mt-8 w-full max-w-sm">
-          <div className="rounded-3xl bg-zinc-900/60 p-8 text-center backdrop-blur-2xl">
+          <div className="rounded-3xl bg-glass p-8 text-center backdrop-blur-2xl">
             {status === "verifying" ? (
               <>
-                <Spinner size="lg" className="mb-5" />
-                <h1 className="mb-2 text-xl font-semibold text-white">
+                <div className="mb-5 flex justify-center">
+                  <MascotSpinner />
+                </div>
+                <h1 className="mb-2 text-xl font-semibold text-ink-strong">
                   Verifying payment
                 </h1>
-                <p className="text-balance text-sm font-light text-zinc-400">
+                <p className="text-balance text-sm font-light text-ink-muted">
                   Hang tight while we confirm your payment with Dodo.
                 </p>
               </>
             ) : (
               <>
                 <CheckmarkCircle02Icon className="mx-auto mb-5 size-16 text-accent" />
-                <h1 className="mb-2 text-2xl font-semibold text-white">
+                <h1 className="mb-2 text-2xl font-semibold text-ink-strong">
                   Welcome to GAIA
                 </h1>
-                <p className="mb-6 text-balance text-sm font-light text-zinc-400">
+                <p className="mb-6 text-balance text-sm font-light text-ink-muted">
                   You're all set, everything's unlocked. Let's go!
                 </p>
-                <RaisedButton
-                  color="#00bbff"
-                  className="w-full"
-                  onClick={() => router.push(continueDestination)}
+                <GaiaButton
+                  fullWidth
+                  onPress={() => router.push(continueDestination)}
                 >
                   {isMidOnboarding ? "Finish setting up" : "Continue to chat"}
                   <CircleArrowRight02Icon className="size-4" />
-                </RaisedButton>
+                </GaiaButton>
               </>
             )}
           </div>
@@ -205,26 +205,25 @@ export default function PaymentSuccessPage() {
       )}
 
       {status === "error" && (
-        <div className="relative z-10 w-full max-w-md rounded-3xl bg-zinc-900/60 p-8 text-center backdrop-blur-2xl">
-          <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-red-500/15">
-            <Alert02Icon className="size-8 text-red-400" />
+        <div className="relative z-10 w-full max-w-md rounded-3xl bg-glass p-8 text-center backdrop-blur-2xl">
+          <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-danger-soft">
+            <Alert02Icon className="size-8 text-danger" />
           </div>
-          <h1 className="mb-2 text-2xl font-semibold text-white">
+          <h1 className="mb-2 text-2xl font-semibold text-ink-strong">
             Payment not completed
           </h1>
-          <p className="mb-6 text-balance text-sm font-light text-zinc-400">
+          <p className="mb-6 text-balance text-sm font-light text-ink-muted">
             {errorMessage ?? "Something went wrong with your payment."}
           </p>
           <div className="flex flex-col gap-2">
-            <RaisedButton
-              color="#00bbff"
-              className="w-full"
-              onClick={handleTryAgain}
-              disabled={isRestarting}
+            <GaiaButton
+              fullWidth
+              onPress={handleTryAgain}
+              isDisabled={isRestarting}
             >
               {isRestarting ? "Starting checkout" : "Try again"}
               {!isRestarting && <RedoIcon className="size-4" />}
-            </RaisedButton>
+            </GaiaButton>
             <GaiaButton
               variant="default-soft"
               className="w-full"

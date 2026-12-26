@@ -10,10 +10,16 @@ __all__ = [
     "NotificationAgentSent",
     "NotificationActionExecuted",
     "NotificationBulkAction",
+    "NotificationPushDisabled",
+    "NotificationPushEnabled",
     "NotificationRead",
     "NotificationUnsubscribed",
     "NotificationViewed",
+    "UnsubscribedTopic",
 ]
+
+#: What an unsubscribe link stopped: EmailTopic's values, or all of it; kept equal by a test in apps/api.
+UnsubscribedTopic = Literal["briefs", "updates", "tips", "news", "all"]
 
 
 class NotificationRead(ServerEvent):
@@ -45,10 +51,12 @@ class NotificationActionExecuted(ServerEvent):
 
 
 class NotificationUnsubscribed(ServerEvent):
-    """A user unsubscribed from notification emails."""
+    """A user stopped some or all of GAIA's email from an unsubscribe link."""
 
     event: ClassVar[str] = "notification:unsubscribed"
     budget_per_user_day: ClassVar[int] = 10
+
+    topic: UnsubscribedTopic
 
 
 class NotificationAgentSent(ServerEvent):
@@ -63,6 +71,22 @@ class NotificationAgentSent(ServerEvent):
     outcome: Literal["sent", "folded_into_reply"]
     destination: ProactiveDestinationKind | None = None
     destination_basis: ProactiveDestinationBasis | None = None
+
+
+class NotificationPushEnabled(ServerEvent):
+    """A user turned GAIA's notifications on for a phone that had none of theirs."""
+
+    event: ClassVar[str] = "notification:push_enabled"
+    budget_per_user_day: ClassVar[int] = 10
+
+    platform: Literal["ios", "android"]
+
+
+class NotificationPushDisabled(ServerEvent):
+    """A user turned GAIA's notifications off for one phone, in the app or in the phone's own settings."""
+
+    event: ClassVar[str] = "notification:push_disabled"
+    budget_per_user_day: ClassVar[int] = 10
 
 
 class NotificationViewed(WebEvent):

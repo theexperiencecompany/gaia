@@ -1,4 +1,11 @@
-import { Box, Chip, shapeVariants, Text, toneVariants } from "@card-kit";
+import {
+  Box,
+  Chip,
+  shapeVariants,
+  Text,
+  toneVariants,
+  usePickedInk,
+} from "@card-kit";
 import {
   AiBrainIcon,
   AlertCircleIcon,
@@ -18,10 +25,10 @@ import { Priority } from "../types/todo";
 import { FIXED_LOCALE, formatDay } from "../utils/dateUtils";
 
 const PRIORITY_CHIP_CLASS: Record<Priority, string> = {
-  [Priority.HIGH]: "text-red-400 bg-red-400/10",
-  [Priority.MEDIUM]: "text-yellow-400 bg-yellow-400/10",
-  [Priority.LOW]: "text-blue-400 bg-blue-400/10",
-  [Priority.NONE]: "text-zinc-500",
+  [Priority.HIGH]: "text-danger bg-danger-soft",
+  [Priority.MEDIUM]: "text-warning bg-warning-soft",
+  [Priority.LOW]: "text-tag-blue bg-tag-blue-soft",
+  [Priority.NONE]: "text-ink-faint",
 };
 
 const MUTED = toneVariants({ tone: "muted" });
@@ -50,7 +57,8 @@ function MetaChip({
   className,
   tint,
   children,
-}: MetaChipProps) {
+}: Readonly<MetaChipProps>) {
+  const pickedInk = usePickedInk();
   return (
     <Chip
       size="sm"
@@ -66,7 +74,9 @@ function MetaChip({
         style={tint ? { color: tint } : undefined}
       />
       <Chip.Label>
-        <Text style={tint ? { color: tint } : undefined}>{children}</Text>
+        <Text style={tint ? { color: pickedInk(tint) } : undefined}>
+          {children}
+        </Text>
       </Chip.Label>
     </Chip>
   );
@@ -92,7 +102,7 @@ export function TodoRowMeta({
   scheduledLabel,
   isToday,
   isOverdue,
-}: TodoRowMetaProps) {
+}: Readonly<TodoRowMetaProps>) {
   const isTracked = isTrackedTodo(todo);
   const priority = todo.priority as Priority;
   const hasPriority = priority && priority !== Priority.NONE;

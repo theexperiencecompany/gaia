@@ -55,7 +55,10 @@ interface AddServerModalProps {
   isBusy: boolean;
 }
 
-export function AddServerModal({ onAdd, isBusy }: AddServerModalProps) {
+export function AddServerModal({
+  onAdd,
+  isBusy,
+}: Readonly<AddServerModalProps>) {
   const { isOpen, open, close, setOpen } = useOverlayState();
   const [type, setType] = useState<ServerType>("stdio");
   const [name, setName] = useState("");
@@ -103,7 +106,7 @@ export function AddServerModal({ onAdd, isBusy }: AddServerModalProps) {
               <Modal.Header>
                 <Modal.Heading>Add an MCP server</Modal.Heading>
               </Modal.Header>
-              <Modal.Body className="gap-3">
+              <Modal.Body className="flex flex-col gap-3">
                 <Select
                   className={fieldVariants({ labelPlacement: "inside" })}
                   selectedKey={type}

@@ -13,7 +13,10 @@ import {
   type OnboardingNeed,
   questions,
 } from "@shared/onboarding/questions";
-import { draftFromServerPreferences } from "@shared/onboarding/state/derive";
+import {
+  draftFromServerPreferences,
+  getStage,
+} from "@shared/onboarding/state/derive";
 import { initialState } from "@shared/onboarding/state/initial";
 import { reducer } from "@shared/onboarding/state/reducer";
 import { renderHook } from "@testing-library/react";
@@ -36,10 +39,10 @@ const onboardingBlock = (
   preferences,
 });
 
-const answeredOnServer = onboardingBlock({
-  profession: "founder",
-  needs: ["inbox", "reminders"],
-});
+const answeredOnServer: OnboardingData = {
+  ...onboardingBlock({ profession: "founder", needs: ["inbox", "reminders"] }),
+  steps_reached: ["started", "questions_answered"],
+};
 
 function renderWizard(onboarding: OnboardingData | undefined) {
   return renderHook(() => {
@@ -65,6 +68,73 @@ describe("a device with no draft resumes from the account's answers", () => {
     expect(result.current.selectedNeeds).toEqual(["inbox", "reminders"]);
     expect(result.current.preferencesPersisted).toBe(true);
   });
+
+  it.each([
+    [["questions_answered", "paid_reveal_seen"], "platformPick"],
+    [["questions_answered", "paywall_reached"], "paidReveal"],
+    [["questions_answered"], "customise"],
+  ] as const)("after steps %j a paying user is at %s", (steps, stage) => {
+    const { result } = renderWizard({
+      ...answeredOnServer,
+      steps_reached: [...steps],
+    });
+
+    expect(getStage(result.current, true, false)).toBe(stage);
+  });
+
+  it("never asks again somebody who dressed their GAIA on the phone", () => {
+    // This browser was left in the middle of the step.
+    savePersisted(USER, {
+      ...initialState,
+      questionIndex: questions.length,
+      preferencesPersisted: true,
+    });
+    const { result } = renderWizard(answeredOnServer);
+
+    expect(getStage(result.current, false, true)).toBe("payment");
+  });
+
+  it("does not send a run from before the customise step back to it", () => {
+    savePersisted(USER, {
+      ...initialState,
+      questionIndex: questions.length,
+      preferencesPersisted: true,
+    });
+    const [key] = Object.keys(localStorage);
+    const { mascotChosen: _, ...older } = JSON.parse(
+      localStorage.getItem(key) ?? "",
+    );
+    localStorage.setItem(key, JSON.stringify(older));
+
+    const { result } = renderWizard(answeredOnServer);
+
+    expect(getStage(result.current, false, false)).toBe("payment");
+  });
+
+  it("opens the customise step again after a reload in the middle of it", () => {
+    savePersisted(USER, {
+      ...initialState,
+      questionIndex: questions.length,
+      preferencesPersisted: true,
+    });
+
+    const { result } = renderWizard(answeredOnServer);
+
+    expect(getStage(result.current, true, false)).toBe("customise");
+  });
+
+  it.each([
+    [{ profession: "founder" }, 1],
+    [{ profession: "founder", needs: ["inbox" as const] }, 2],
+  ])(
+    "resumes part-way answers %j at question index %i",
+    (preferences, index) => {
+      const { result } = renderWizard(onboardingBlock(preferences));
+
+      expect(result.current.questionIndex).toBe(index);
+      expect(result.current.preferencesPersisted).toBe(false);
+    },
+  );
 
   it("still starts at question one for an account that has answered nothing", () => {
     const { result } = renderWizard(onboardingBlock({}));

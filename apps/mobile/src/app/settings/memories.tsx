@@ -8,6 +8,8 @@ import { Text } from "@/components/card-kit/elements";
 import { Field, TextEntry } from "@/components/card-kit/field";
 import { FormSheet } from "@/components/card-kit/sheet";
 import { showActions } from "@/components/card-kit/show-actions";
+import { GaiaNote } from "@/features/mascot/notes/GaiaNote";
+import { NOTES, nothingCalled } from "@/features/mascot/notes/notes";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -78,11 +80,23 @@ export default function MemoriesRoute() {
     if (list.hasFailed) return <SettingsError onRetry={list.refresh} />;
     if (list.memories.length === 0)
       return (
-        <Text className="py-8 text-center text-sm text-zinc-400">
-          {list.isSearching
-            ? "Nothing matches that."
-            : "Nothing yet. GAIA remembers what matters as you talk."}
-        </Text>
+        <GaiaNote
+          testID="memories-empty"
+          {...(list.isSearching
+            ? nothingCalled(list.query, "Try fewer words.")
+            : NOTES.noMemories)}
+          action={
+            list.isSearching
+              ? {
+                  label: "Show all memories",
+                  onPress: () => list.setQuery(""),
+                }
+              : {
+                  label: "Add a memory",
+                  onPress: () => setDraft({ id: null, content: "" }),
+                }
+          }
+        />
       );
     return (
       <SettingsGroup>
@@ -124,7 +138,7 @@ export default function MemoriesRoute() {
           >
             <Text>Newer</Text>
           </Button>
-          <Text className="text-sm text-zinc-400">
+          <Text className="text-sm text-ink-muted">
             {`${list.page} of ${list.totalPages}`}
           </Text>
           <Button

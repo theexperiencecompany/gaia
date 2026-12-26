@@ -7,10 +7,15 @@ import { pricingApi } from "@/features/pricing/api/pricingApi";
 interface ManageBillingButtonProps {
   /** Full-width in the actions stack; compact inside the billing section. */
   fullWidth?: boolean;
+  /** Names the job when the portal is opened for one. */
+  label?: string;
 }
 
 /** Opens the hosted billing portal (invoices, payment method, cancel, reactivation). */
-export function ManageBillingButton({ fullWidth }: ManageBillingButtonProps) {
+export function ManageBillingButton({
+  fullWidth,
+  label = "Manage billing",
+}: Readonly<ManageBillingButtonProps>) {
   const [isOpening, setIsOpening] = useState(false);
 
   const openPortal = async () => {
@@ -37,13 +42,13 @@ export function ManageBillingButton({ fullWidth }: ManageBillingButtonProps) {
 
   return (
     <GaiaButton
-      variant="accent-soft"
+      variant="default-soft"
       size="sm"
       className={fullWidth ? "w-full" : undefined}
       isPending={isOpening}
       onPress={openPortal}
     >
-      Manage billing
+      {label}
     </GaiaButton>
   );
 }

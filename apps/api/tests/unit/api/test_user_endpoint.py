@@ -5,7 +5,7 @@ routing, status codes, response bodies, auth, and validation.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import get_type_hints
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -17,7 +17,9 @@ from app.api.v1.endpoints.user import get_me
 from app.config.settings import settings
 from app.config.workos import workos_signing_keys
 from app.constants.auth import SESSION_HINT_COOKIE
+from app.constants.mascot import MascotEyeStyle, MascotSkin
 from app.models.briefing_state_models import BriefingStateDocument
+from app.models.mascot_models import Mascot
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import (
     AuthenticatedUser,
@@ -206,6 +208,30 @@ class TestQuietHours:
 
 class TestGetMe:
     """GET /api/v1/user/me."""
+
+    @pytest.fixture(autouse=True)
+    def stored_mascot(self) -> Iterator[AsyncMock]:
+        """Stand in for the stored GAIA: none until a test saves one."""
+        with patch("app.api.v1.endpoints.user.get_mascot", AsyncMock(return_value=None)) as stored:
+            yield stored
+
+    @patch(
+        "app.api.v1.endpoints.user.get_user_onboarding_status",
+        new_callable=AsyncMock,
+        return_value=ONBOARDING_STATUS,
+    )
+    async def test_the_users_gaia_comes_with_them_once_they_have_met_it(
+        self, mock_onboarding: AsyncMock, client: AsyncClient, stored_mascot: AsyncMock
+    ):
+        assert "mascot" not in (await client.get(f"{USER_BASE}/me")).json()
+
+        stored_mascot.return_value = Mascot(
+            name="Momo", skin=MascotSkin.KOI_POND, eye_style=MascotEyeStyle.PIXEL
+        )
+        body = (await client.get(f"{USER_BASE}/me")).json()
+
+        assert body["mascot"] == {"name": "Momo", "skin": "koi-pond", "eye_style": "pixel"}
+        stored_mascot.assert_awaited_with(FAKE_USER_ID)
 
     @patch(
         "app.api.v1.endpoints.user.get_user_onboarding_status",
@@ -730,6 +756,28 @@ class TestLogout:
         assert event["operation"] == "logout"
         assert event["outcome"] == "success"
         assert event["audit"] == [{"msg": "logged out", "actor": FAKE_USER_ID, "mode": "local"}]
+
+    @pytest.mark.parametrize("auth_mode", ["workos", "local"])
+    async def test_a_phone_signs_out_with_its_own_token_and_no_cookie(
+        self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch, auth_mode: str
+    ):
+        """A self-hosted server used to answer a phone's sign-out with success and end nothing."""
+        monkeypatch.setattr(settings, "AUTH_MODE", auth_mode)
+        with (
+            patch("app.api.v1.endpoints.user.sign_out_phone", AsyncMock()) as sign_out,
+            patch("app.api.v1.endpoints.user.capture") as mock_capture,
+        ):
+            async with captured_wide_event() as live:
+                response = await client.post(
+                    f"{USER_BASE}/logout", headers={"Authorization": "Bearer gmd_a-phone"}
+                )
+                event = dict(live)
+
+        assert (response.status_code, response.json()) == (200, {"logout_url": None})
+        sign_out.assert_awaited_once_with("gmd_a-phone")
+        mock_capture.assert_called_once_with(UserId(FAKE_USER_ID), UserLoggedOut())
+        assert event["operation"] == "logout"
+        assert event["audit"] == [{"msg": "logged out", "actor": FAKE_USER_ID, "mode": "phone"}]
 
     @patch("app.api.v1.endpoints.user.get_workos_client")
     async def test_logout_success(self, mock_workos: MagicMock, client: AsyncClient):

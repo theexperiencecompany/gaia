@@ -21,6 +21,7 @@ from app.core.lifespan import lifespan
 from app.services.conversation.stream_metrics import STREAM_BYTES_TOTAL
 from app.worker import build_main_worker
 from app.workers.brief_workers import build_brief_worker, build_scout_worker
+from app.workers.composio_webhook_worker import build_composio_webhook_worker
 from tests.helpers import series_labels
 
 
@@ -44,13 +45,12 @@ def _boot_patches(mocker: MockerFixture, services_ready: asyncio.Event | None = 
     mocker.patch("app.core.lifespan.build_runtime_ports")
     mocker.patch("app.core.lifespan.install_runtime_ports")
     mocker.patch("app.core.lifespan.start_browser_reaper")
-    mocker.patch("app.core.lifespan.start_revoke_listener")
-    mocker.patch("app.core.lifespan.start_up_listener")
+    for listener in ("device_revoke_listener", "device_up_listener", "runtime_config_listener"):
+        mocker.patch(f"app.core.lifespan.{listener}.start")
+        mocker.patch(f"app.core.lifespan.{listener}.stop", new=mocker.AsyncMock())
     # The real drain flips the process-wide flag that stops every later test from starting a step.
     mocker.patch("app.core.lifespan.drain_conversation_steps", new=mocker.AsyncMock())
     mocker.patch("app.core.lifespan.unified_shutdown", new=mocker.AsyncMock())
-    mocker.patch("app.core.lifespan.stop_up_listener", new=mocker.AsyncMock())
-    mocker.patch("app.core.lifespan.stop_revoke_listener", new=mocker.AsyncMock())
     mocker.patch("app.core.lifespan.stop_browser_reaper")
     mocker.patch("app.core.lifespan._CONTEXT_EXECUTOR.shutdown")
 
@@ -213,7 +213,7 @@ async def test_boot_creates_the_events_stream_series_at_zero(mocker: MockerFixtu
     STREAM_BYTES_TOTAL.clear()
 
     async with lifespan(FastAPI()):
-        assert ("2", "web") in series_labels("gaia_conversation_events_stream_bytes_total")
+        assert ("web",) in series_labels("gaia_conversation_events_stream_bytes_total")
 
 
 async def test_jobs_start_only_once_the_services_are_ready_and_the_runtime_is_installed(
@@ -237,6 +237,7 @@ async def test_jobs_start_only_once_the_services_are_ready_and_the_runtime_is_in
             build_main_worker,
             build_brief_worker,
             build_scout_worker,
+            build_composio_webhook_worker,
         )
 
 
@@ -255,6 +256,10 @@ async def test_shutdown_stops_the_jobs_before_tearing_the_services_down(
         new=mocker.AsyncMock(side_effect=lambda: order.append("drain")),
     )
     mocker.patch(
+        "app.core.lifespan.drain_background_tasks",
+        new=mocker.AsyncMock(side_effect=lambda grace: order.append(f"tasks within {grace}s")),
+    )
+    mocker.patch(
         "app.core.lifespan.unified_shutdown",
         new=mocker.AsyncMock(side_effect=lambda: order.append("services")),
     )
@@ -262,7 +267,7 @@ async def test_shutdown_stops_the_jobs_before_tearing_the_services_down(
     async with lifespan(FastAPI()):
         pass
 
-    assert order == ["jobs", "drain", "services"]
+    assert order == ["jobs", "drain", "tasks within 10.0s", "services"]
 
 
 async def test_shutdown_before_the_services_are_ready_starts_no_jobs(
@@ -363,7 +368,7 @@ async def test_maintenance_mode_starts_and_stops_nothing(mocker: MockerFixture) 
     startup = mocker.patch("app.core.lifespan.unified_startup", new=mocker.AsyncMock())
     workers_start = mocker.patch("app.core.lifespan.start_queue_workers")
     tap_start = mocker.patch("app.core.lifespan.start_dead_letter_tap")
-    revoke_start = mocker.patch("app.core.lifespan.start_revoke_listener")
+    revoke_start = mocker.patch("app.core.lifespan.device_revoke_listener.start")
     shutdown = mocker.patch("app.core.lifespan.unified_shutdown", new=mocker.AsyncMock())
     log_warning = mocker.patch("app.core.lifespan.log.warning")
 

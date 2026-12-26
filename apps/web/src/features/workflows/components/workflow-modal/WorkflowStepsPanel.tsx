@@ -1,5 +1,6 @@
 import { Dropdown, Skeleton } from "@heroui/react";
-import { AlertCircleIcon, RedoIcon } from "@icons";
+import { RedoIcon } from "@icons";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import type { Workflow } from "../../api/workflowApi";
@@ -7,7 +8,7 @@ import { REGENERATION_REASONS } from "../../constants/regeneration";
 import WorkflowSteps from "../shared/WorkflowSteps";
 import PanelHeader from "./PanelHeader";
 
-const DROPDOWN_ICON = "size-5 text-zinc-400 pointer-events-none shrink-0";
+const DROPDOWN_ICON = "size-5 text-ink-muted pointer-events-none shrink-0";
 
 interface WorkflowStepsPanelProps {
   workflow: Workflow | null;
@@ -27,47 +28,40 @@ export default function WorkflowStepsPanel({
   onRegenerateWithReason,
   onInitialGeneration,
   onClearError,
-}: WorkflowStepsPanelProps) {
+}: Readonly<WorkflowStepsPanelProps>) {
   if (regenerationError) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <div className="rounded-full bg-danger/15 p-3">
-          <AlertCircleIcon className="h-5 w-5 text-danger" />
-        </div>
-        <div>
-          <p className="text-sm font-medium text-danger">Generation failed</p>
-          <p className="mt-0.5 text-xs text-zinc-500">{regenerationError}</p>
-        </div>
+      <EmptyState
+        size="card"
+        pose="stuck"
+        title="That didn't work"
+        description={regenerationError}
+      >
         <GaiaButton variant="default-soft" size="sm" onPress={onClearError}>
           Try again
         </GaiaButton>
-      </div>
+      </EmptyState>
     );
   }
 
   if (!workflow?.steps || workflow.steps.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <div className="rounded-full bg-zinc-800/60 p-3">
-          <RedoIcon className="h-5 w-5 text-zinc-500" />
-        </div>
-        <div>
-          <p className="text-sm font-medium text-zinc-300">No steps yet</p>
-          <p className="mt-0.5 text-xs text-zinc-500">
-            Generate a plan for this workflow
-          </p>
-        </div>
+      <EmptyState
+        size="card"
+        pose="idea"
+        title="No steps yet"
+        description="GAIA works out the steps from your instructions."
+      >
         <GaiaButton
-          variant="accent-soft"
+          variant="primary"
           size="sm"
           isPending={isRegenerating}
           isDisabled={isRegenerating}
           onPress={onInitialGeneration}
         >
-          {!isRegenerating && <RedoIcon className="h-4 w-4" />}
           Generate steps
         </GaiaButton>
-      </div>
+      </EmptyState>
     );
   }
 

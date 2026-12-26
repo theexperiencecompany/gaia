@@ -13,7 +13,7 @@ BASH_COMMAND_INPUT = "command"
 
 _PUNCTUATION = ";<>|&\n"
 _REDIRECT_OPERATOR = re.compile(r"[<>]")
-_ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=", re.ASCII)
 _DURATION = re.compile(r"^\d+(\.\d+)?[smhd]?$")
 _REDIRECT = re.compile(r"^\d*[<>]")
 

@@ -31,11 +31,13 @@ from app.services.agent_lab.agents_home import (
 from app.services.sandbox import lifecycle, local_sandbox, script_run
 from app.services.sandbox.lifecycle import acquire_sandbox
 from app.services.sandbox.local_sandbox import (
+    LOCAL_SANDBOX_IMAGE,
     LocalDockerSandbox,
     get_local_sandbox,
     pop_local_sandbox,
 )
 from app.services.storage.juicefs import user_workspace_path
+from tests._harness.waits import until
 
 pytestmark = pytest.mark.skipif(
     shutil.which("docker") is None, reason="requires the docker CLI + daemon"
@@ -82,7 +84,7 @@ async def throwaway_workspace_volume(monkeypatch: pytest.MonkeyPatch) -> Any:
             f"{volume}:/v",
             "--entrypoint",
             "sh",
-            self.image,
+            LOCAL_SANDBOX_IMAGE,
             "-c",
             'mkdir -p "$@" && chown -R "$0" /v',
             f"{os.getuid()}:{os.getgid()}",
@@ -440,6 +442,8 @@ async def test_an_ephemeral_sandbox_is_removed_when_the_work_in_it_raises() -> N
 async def test_an_ephemeral_container_ends_itself_when_its_lifetime_runs_out() -> None:
     sandbox = local_sandbox.EphemeralDockerSandbox(_uid(), lifetime_seconds=2)
     await sandbox.ensure_started()
-    await asyncio.sleep(6)
 
-    assert (await sandbox._container_state()).exists is False
+    async def gone() -> bool:
+        return not (await sandbox._container_state()).exists
+
+    await until(gone, "the container ending itself", within=30)

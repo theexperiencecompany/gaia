@@ -1,6 +1,7 @@
 "use client";
 
-import { Priority } from "@shared/types";
+import type { Priority } from "@shared/types";
+import { applyPriority } from "@shared/utils";
 import { addDays } from "date-fns";
 import { useMemo } from "react";
 
@@ -69,40 +70,6 @@ function extractLabels(
   return result;
 }
 
-// Priority patterns: p1/p2/p3, high/medium/low, urgent/important
-function extractPriority(
-  cleanText: string,
-  commands: TextProcessorCommands,
-): string {
-  const numericMatch = cleanText.match(/\bp([123])\b/i);
-  if (numericMatch) {
-    const priorityNum = numericMatch[1];
-    commands.priority =
-      priorityNum === "1"
-        ? Priority.HIGH
-        : priorityNum === "2"
-          ? Priority.MEDIUM
-          : Priority.LOW;
-    return cleanText.replace(numericMatch[0], " ");
-  }
-
-  // Check for word-based priorities
-  const wordMatch = cleanText.match(
-    /\b(high|urgent|important|medium|normal|low)\b/i,
-  );
-  if (wordMatch) {
-    const priority = wordMatch[1].toLowerCase();
-    commands.priority = ["high", "urgent", "important"].includes(priority)
-      ? Priority.HIGH
-      : ["medium", "normal"].includes(priority)
-        ? Priority.MEDIUM
-        : Priority.LOW;
-    return cleanText.replace(wordMatch[0], " ");
-  }
-
-  return cleanText;
-}
-
 // Natural-language date patterns; last match wins for commands.dueDate.
 function extractDueDate(
   cleanText: string,
@@ -117,28 +84,28 @@ function extractDueDate(
   };
 
   // Today, tomorrow, yesterday
-  const todayMatch = result.match(/\btoday\b/i);
+  const todayMatch = /\btoday\b/i.exec(result);
   if (todayMatch) setDueDate(new Date(), todayMatch[0]);
 
-  const tomorrowMatch = result.match(/\btomorrow\b/i);
+  const tomorrowMatch = /\btomorrow\b/i.exec(result);
   if (tomorrowMatch) setDueDate(addDays(new Date(), 1), tomorrowMatch[0]);
 
-  const yesterdayMatch = result.match(/\byesterday\b/i);
+  const yesterdayMatch = /\byesterday\b/i.exec(result);
   if (yesterdayMatch) setDueDate(addDays(new Date(), -1), yesterdayMatch[0]);
 
   // "in X days" pattern
-  const inDaysMatch = result.match(/\bin\s+(\d+)\s+days?\b/i);
+  const inDaysMatch = /\bin\s+(\d+)\s+days?\b/i.exec(result);
   if (inDaysMatch) {
-    const days = parseInt(inDaysMatch[1], 10);
+    const days = Number.parseInt(inDaysMatch[1], 10);
     setDueDate(addDays(new Date(), days), inDaysMatch[0]);
   }
 
   // "next week" pattern
-  const nextWeekMatch = result.match(/\bnext\s+week\b/i);
+  const nextWeekMatch = /\bnext\s+week\b/i.exec(result);
   if (nextWeekMatch) setDueDate(addDays(new Date(), 7), nextWeekMatch[0]);
 
   // "this weekend" pattern (Saturday)
-  const weekendMatch = result.match(/\bthis\s+weekend\b/i);
+  const weekendMatch = /\bthis\s+weekend\b/i.exec(result);
   if (weekendMatch) {
     const today = new Date();
     const dayOfWeek = today.getDay(); // 0 = Sunday, 6 = Saturday
@@ -147,9 +114,10 @@ function extractDueDate(
   }
 
   // "next monday/tuesday/etc" pattern
-  const nextDayMatch = result.match(
-    /\bnext\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i,
-  );
+  const nextDayMatch =
+    /\bnext\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.exec(
+      result,
+    );
   if (nextDayMatch) {
     const dayName = nextDayMatch[1].toLowerCase();
     const dayIndex = [
@@ -183,7 +151,7 @@ export function useTextProcessor({
 
       let cleanText = extractProject(text, projects, commands);
       cleanText = extractLabels(cleanText, commands);
-      cleanText = extractPriority(cleanText, commands);
+      cleanText = applyPriority(cleanText, commands);
       cleanText = extractDueDate(cleanText, timezone, commands);
 
       // Clean up extra whitespace

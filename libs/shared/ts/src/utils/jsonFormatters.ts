@@ -28,7 +28,7 @@ function isTextContentObject(value: Record<string, unknown>): boolean {
 /**
  * Safely parse JSON string, returns null if invalid
  */
-function safeJsonParse(value: string): unknown | null {
+function safeJsonParse(value: string): unknown {
   try {
     return JSON.parse(value);
   } catch {
@@ -62,9 +62,7 @@ export function formatJsonLikeString(str: string): string {
   let escaped = false;
   const indent = "  ";
 
-  for (let i = 0; i < str.length; i++) {
-    const char = str[i];
-
+  for (const char of str) {
     // Handle escape sequences in strings
     if (escaped) {
       result += char;
@@ -182,13 +180,12 @@ function normalizeString(value: string): NormalizedValue {
   }
 
   // Handle Python TextContent string format: [TextContent(type='text', text='...')]
-  const textContentMatch = value.match(
-    /\[TextContent\([^)]*text='([\s\S]*)'\s*(?:,\s*\w+=\w+)*\)\]/,
-  );
+  const textContentMatch =
+    /\[TextContent\([^)]*text='([\s\S]*)'\s*(?:,\s*\w+=\w+)*\)\]/.exec(value);
   if (textContentMatch) {
     const extracted = textContentMatch[1]
-      .replace(/''/g, "'")
-      .replace(/\\'/g, "'");
+      .replaceAll("''", "'")
+      .replaceAll("\\'", "'");
     return normalizeExtractedText(extracted);
   }
 

@@ -9,6 +9,7 @@ import {
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { recoverFromChunkError } from "@/lib/chunkErrorRecovery";
 
 // Mermaid SDK init lives here, not CodeBlock, so it's only pulled into
 // the bundle when this renders; combined with `dynamic({ ssr: false })`,
@@ -22,19 +23,24 @@ let mermaidInitPromise: Promise<MermaidInstance> | null = null;
 function getMermaidInstance(): Promise<MermaidInstance> {
   if (mermaidInstance) return Promise.resolve(mermaidInstance);
   if (mermaidInitPromise) return mermaidInitPromise;
-  mermaidInitPromise = import("mermaid").then((mod) => {
-    mod.default.initialize({
-      startOnLoad: true,
-      theme: "dark",
-      flowchart: { useMaxWidth: true, htmlLabels: true, curve: "linear" },
-      gantt: { useMaxWidth: false },
-      journey: { useMaxWidth: false },
-      timeline: { useMaxWidth: false },
-      elk: { mergeEdges: false },
+  mermaidInitPromise = import("mermaid")
+    .then((mod) => {
+      mod.default.initialize({
+        startOnLoad: true,
+        theme: "dark",
+        flowchart: { useMaxWidth: true, htmlLabels: true, curve: "linear" },
+        gantt: { useMaxWidth: false },
+        journey: { useMaxWidth: false },
+        timeline: { useMaxWidth: false },
+        elk: { mergeEdges: false },
+      });
+      mermaidInstance = mod.default;
+      return mermaidInstance;
+    })
+    .catch((error: unknown) => {
+      mermaidInitPromise = null; // the next preview tries again
+      throw error;
     });
-    mermaidInstance = mod.default;
-    return mermaidInstance;
-  });
   return mermaidInitPromise;
 }
 
@@ -60,10 +66,15 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
   // module into every server render.
   useEffect(() => {
     let cancelled = false;
-    getMermaidInstance().then((m) => {
-      if (cancelled) return;
-      m.contentLoaded();
-    });
+    getMermaidInstance()
+      .then((m) => {
+        if (cancelled) return;
+        m.contentLoaded();
+      })
+      .catch((error: unknown) => {
+        if (recoverFromChunkError(error) === "reloading") return;
+        console.error("Failed to load mermaid:", error);
+      });
     return () => {
       cancelled = true;
     };
@@ -138,7 +149,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
     downloadLink.download = "mermaid-diagram.svg";
     document.body.appendChild(downloadLink);
     downloadLink.click();
-    document.body.removeChild(downloadLink);
+    downloadLink.remove();
     URL.revokeObjectURL(svgUrl);
   };
 
@@ -162,7 +173,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
   }, [handleWheel]);
 
   return (
-    <div className="relative h-[50vh] overflow-hidden bg-white p-4">
+    <div className="relative h-[50vh] overflow-hidden bg-sheet p-4">
       {/* Pan/zoom viewport — a custom application region, not a button (drag
           is not click): focusable, arrow keys pan, buttons zoom/reset. */}
       <div
@@ -193,7 +204,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
         <Tooltip>
           <GaiaButton
             aria-label="Zoom out"
-            variant="default-solid"
+            variant="default-soft"
             size="sm"
             onPress={handleZoomOut}
             isIconOnly
@@ -205,7 +216,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
         <Tooltip>
           <GaiaButton
             aria-label="Reset zoom"
-            variant="default-solid"
+            variant="default-soft"
             size="sm"
             onPress={resetZoom}
             isIconOnly
@@ -217,7 +228,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
         <Tooltip>
           <GaiaButton
             aria-label="Zoom in"
-            variant="default-solid"
+            variant="default-soft"
             size="sm"
             onPress={handleZoomIn}
             isIconOnly
@@ -230,7 +241,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
         <Tooltip>
           <GaiaButton
             aria-label="Reset pan and zoom"
-            variant="default-solid"
+            variant="default-soft"
             size="sm"
             onPress={() => {
               resetPan();
@@ -246,7 +257,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
         <Tooltip>
           <GaiaButton
             aria-label="Download diagram"
-            variant="default-solid"
+            variant="default-soft"
             size="sm"
             onPress={handleDownload}
             isIconOnly

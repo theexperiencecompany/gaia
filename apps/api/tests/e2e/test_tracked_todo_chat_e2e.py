@@ -841,10 +841,11 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         assert decided.json()["outcome"] == "denied"
         ledger = await approval_ledger_repository.get_by_approval_id(row.approval_id)
         assert ledger is not None and (ledger.outcome, ledger.action) == ("denied", None)
-        # Nothing resumes: the only job left is the tell that announced the approval when it was asked.
-        assert [job.function for job in await worker_pool.queued_jobs()] == [
-            notifications.TELL_TASK
-        ]
+        # Nothing resumes: what is left announced the approval, and asks if a phone rings for the report.
+        assert {job.function for job in await worker_pool.queued_jobs()} == {
+            notifications.TELL_TASK,
+            notifications.RING_FOR_REPLY_TASK,
+        }
         # The run the verdict started told the chat what was skipped.
         shown = await _shown(pg_engine, todo_id)
         parked, verdict = _reports(shown)

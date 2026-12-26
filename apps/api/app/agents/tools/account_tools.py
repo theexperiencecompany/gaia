@@ -28,11 +28,13 @@ from app.constants.hil import (
     ApprovalRule,
     PermissionScope,
 )
+from app.constants.integrations import ConnectEntry
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.decorators import enforce_rate_limit
 from app.models.agent_models import read_agent_configurable
 from app.models.brief_preference_models import BriefPreferenceKind
 from app.models.brief_settings_models import BriefFreeDelivery, BriefingSchedule
+from app.models.oauth_models import ConnectStart
 from app.services.account_fs import schedule_account_sync
 from app.services.account_settings import (
     select_voice,
@@ -56,6 +58,9 @@ from app.services.user_service import require_user
 from app.utils.errors import AppError
 from shared.py.analytics.catalog.settings import AccountSettingChanged
 from shared.py.wide_events import log
+
+AUTH_REQUIRED_ERROR = "Error: user authentication required."
+
 
 HIL_CONFIRM_NOTE = (
     "The approval check always asks the user to confirm before this runs. Never ask "
@@ -282,7 +287,13 @@ async def _manage_linked_account(
 ) -> str:
     if action == "generate_link":
         await enforce_rate_limit(user_id, LINK_GENERATION_FEATURE_KEY)
-        flow = await start_platform_connect(user_id, platform, phone=phone)
+        # The link is opened wherever the chat is, so it goes through GAIA's own page.
+        flow = await start_platform_connect(
+            user_id,
+            platform,
+            phone=phone,
+            start=ConnectStart(entry=ConnectEntry.LINK, through_link=True),
+        )
         parts = [f"To connect your {platform} account:"]
         if flow.instructions:
             parts.append(flow.instructions)
@@ -349,7 +360,7 @@ async def grant_standing_permission(
 ) -> str:
     user_id = user_id_from_config(config)
     if not user_id:
-        return "Error: user authentication required."
+        return AUTH_REQUIRED_ERROR
     # Only the run says which task it is: the model never names one.
     active_todo_id = read_agent_configurable(config).active_todo_id
     try:
@@ -382,7 +393,7 @@ async def revoke_standing_permission(config: RunnableConfig, permission_id: str,
     del words  # read by the approval gate as the user's consent, never by the revoke
     user_id = user_id_from_config(config)
     if not user_id:
-        return "Error: user authentication required."
+        return AUTH_REQUIRED_ERROR
     try:
         await revoke_permission(user_id, permission_id)
     except AppError as e:
@@ -457,7 +468,7 @@ async def list_brief_rules(config: RunnableConfig) -> str:
     """List the brief rules the user has set, each with its id."""
     user_id = user_id_from_config(config)
     if not user_id:
-        return "Error: user authentication required."
+        return AUTH_REQUIRED_ERROR
     rules = await rules_of(user_id)
     if not rules:
         return "No brief rules set."

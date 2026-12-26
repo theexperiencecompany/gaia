@@ -4,11 +4,19 @@ Email Constants.
 Constants for email processing and display.
 """
 
+from collections.abc import Mapping
 from datetime import timedelta
 from enum import StrEnum
-from typing import Literal
+import re
+from typing import Final, Literal
 
 from app.constants.log_tags import LogTag
+
+#: An address inside running text. The lookbehind starts a match only where a run begins: without
+#: it, a long unbroken run (inline base64) costs the square of its length.
+EMAIL_ADDRESS: Final[re.Pattern[str]] = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
+)
 
 # Per-message fields the Gmail fetch tools can project to: exactly the message view's wire keys.
 MessageFieldLiteral = Literal[
@@ -115,18 +123,33 @@ MAX_RESULTS = 500
 BATCH_SIZE = 50
 ONBOARDING_EMAIL_SCAN_LIMIT = 200
 
+
 # Outbound platform email (transactional sends via app/services/email)
+class EmailProviderName(StrEnum):
+    """Who sends GAIA's own email; EMAIL_PROVIDER names one."""
+
+    RESEND = "resend"
+    CLOUDFLARE = "cloudflare"
+
+
+#: Top-level domains no mailbox can be on (RFC 2606, RFC 6762). Evals and tests make users
+#: there; mailing them bounces, and bounces cost the sending domain its reputation.
+UNMAILABLE_TLDS: Final = frozenset({"example", "invalid", "local", "localhost", "test"})
+
 CONTACT_EMAIL = "aryan@heygaia.io"
 SUPPORT_EMAIL = "support@heygaia.io"
 # Where a self-hosted instance's users report bugs and request features instead.
 GAIA_GITHUB_ISSUES_URL = "https://github.com/theexperiencecompany/gaia/issues"
-FOUNDER_SENDER = f"Aryan from GAIA <{CONTACT_EMAIL}>"
+FOUNDER_NAME = "Aryan from GAIA"
+FOUNDER_SENDER = f"{FOUNDER_NAME} <{CONTACT_EMAIL}>"
 SUPPORT_SENDER = f"GAIA Support <{SUPPORT_EMAIL}>"
 # Notification and brief email; a self-host sends it from this mailbox at its own web domain.
 BRIEF_SENDER_NAME = "GAIA"
 BRIEF_SENDER_MAILBOX = "brief"
 #: GAIA Cloud's own mail domain.
 GAIA_MAIL_DOMAIN = "heygaia.io"
+#: A domain of its own, so complaints about a broadcast never reach sign-in codes and receipts.
+BROADCAST_SENDER = f"{FOUNDER_NAME} <aryan@news.{GAIA_MAIL_DOMAIN}>"
 
 
 def brief_sender(domain: str) -> str:
@@ -141,59 +164,79 @@ TWITTER_URL = "https://twitter.com/trygaia"
 FOUNDER_MEETING_URL = "https://cal.com/aryanranderiya"
 
 
-class SignupDelivery(StrEnum):
-    """The outbound effects a signup owes a new user, one per ESP round-trip.
+class EmailTopic(StrEnum):
+    """A sort of email a person can turn off on its own; the value is stored and signed into links."""
 
-    Each member's value is BOTH the users field stamped when that delivery
-    lands and the matching UserDocument attribute, so the job, the
-    repository and the recovery sweep name the field exactly once. Absence of
-    the stamp is the durable record that the delivery is still owed — it is what
-    find_undelivered_signup_ids selects on and what stops a re-run of a job
-    whose worker died mid-send from mailing the same person twice.
-    """
-
-    WELCOME_EMAIL = "welcome_email_sent_at"
-    MARKETING_CONTACT = "marketing_contact_added_at"
+    #: The daily and weekly briefs. Kept as the brief schedule's own email channel, never as a topic.
+    BRIEFS = "briefs"
+    #: Results and reminders someone asked to get by email.
+    UPDATES = "updates"
+    #: Getting started, badges, and the nudge after being away.
+    TIPS = "tips"
+    #: What is new in GAIA, and offers: broadcasts to many people.
+    NEWS = "news"
 
 
-# The ARQ task that owns both deliveries; named here so the enqueue side
+class EmailKind(StrEnum):
+    """What an email GAIA sends to a person is."""
+
+    WELCOME = "welcome"
+    GETTING_STARTED = "getting_started"
+    WIN_BACK = "win_back"
+    BADGE = "badge"
+    BRIEF = "brief"
+    NOTIFICATION = "notification"
+    BILLING = "billing"
+    SUPPORT = "support"
+    ACCOUNT = "account"
+    NEWS = "news"
+
+
+#: The topic that turns each kind off; None is always sent.
+EMAIL_TOPICS: Final[Mapping[EmailKind, EmailTopic | None]] = {
+    EmailKind.WELCOME: None,
+    EmailKind.GETTING_STARTED: EmailTopic.TIPS,
+    EmailKind.WIN_BACK: EmailTopic.TIPS,
+    EmailKind.BADGE: EmailTopic.TIPS,
+    EmailKind.BRIEF: EmailTopic.BRIEFS,
+    EmailKind.NOTIFICATION: EmailTopic.UPDATES,
+    EmailKind.BILLING: None,
+    EmailKind.SUPPORT: None,
+    EmailKind.ACCOUNT: None,
+    EmailKind.NEWS: EmailTopic.NEWS,
+}
+
+
+# The ARQ task that sends the welcome email; named here so the enqueue side
 # (services/email/signup_delivery.py) and the task module cannot drift.
 SIGNUP_EMAIL_TASK = "deliver_signup_emails"
 # One ARQ job per user. Signup's own enqueue and the recovery sweep derive the
 # same id, so a duplicate enqueue dedups to a no-op instead of a second send.
 SIGNUP_EMAIL_JOB_ID_TEMPLATE = "signupmail:{user_id}"
-# Resend drops a repeat send under this key for 24h, so a welcome email the
-# provider accepted but whose stamp write failed is not re-mailed by the hourly sweep.
+# The outbox owes one email per key, so a welcome email it took but whose stamp write
+# failed is not mailed again by the hourly sweep.
 WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "welcome-email:{user_id}"
-# The same 24h memory, so an outbox retry after a send whose outcome was never recorded
-# does not welcome a subscriber twice; the outbox's retries end well inside it.
+# So a replay of the billing effect does not welcome a subscriber twice.
 PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "pro-subscription-email:{subscription_id}"
-# Past Resend's 24h key memory a retry could be a second copy, so an older owed
-# welcome email is abandoned; the hour of margin covers queue-to-send latency.
+PAYING_TWICE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "paying-twice-email:{dodo_id}:{apple_id}"
+APPLE_ENDED_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "apple-ended-email:{subscription_id}"
+# An owed welcome email older than this is abandoned, well inside the week the outbox
+# remembers that one was sent.
 WELCOME_EMAIL_RESEND_WINDOW = timedelta(hours=23)
 # Bound on signup's Redis handoff. A lost enqueue is recovered by the sweep, so a
 # stalled Redis must cost the signup this long at most, not the OAuth callback.
 SIGNUP_EMAIL_ENQUEUE_TIMEOUT_SECONDS = 5
 # How far back the recovery sweep looks. This is a safety bound, not a tuning
-# knob: every account created before these stamps existed carries neither, so an
+# knob: every account created before this stamp existed lacks it, so an
 # unbounded window would re-mail the entire user base on the first run.
 SIGNUP_EMAIL_SWEEP_LOOKBACK_DAYS = 7
 # Capped per run so a backlog drains gradually rather than spiking the ESP; the
-# stamps make the next run resume with whoever is left.
+# stamp makes the next run resume with whoever is left.
 SIGNUP_EMAIL_SWEEP_MAX_USERS_PER_RUN = 200
 
-# A support request's emails: one ARQ job per email, so a retry resends only the email that failed.
-SUPPORT_TEAM_EMAIL_TASK = "send_support_team_email"
-SUPPORT_USER_EMAIL_TASK = "send_support_user_email"
-# The job id is what makes a duplicate enqueue a no-op: one job per ticket and recipient.
-SUPPORT_TEAM_EMAIL_JOB_ID_TEMPLATE = "supportmail:{ticket_id}:team:{support_email}"
-SUPPORT_USER_EMAIL_JOB_ID_TEMPLATE = "supportmail:{ticket_id}:user"
-# Resend drops a repeat send under this key for 24h, so a job that sent but died before
-# finishing does not mail the same person twice when ARQ runs it again.
 SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "support-email:{ticket_id}:{recipient}"
-SUPPORT_EMAIL_RETRY_DELAY = timedelta(seconds=30)
-# Delays double from the first (30s, 1m, 2m, 4m, 8m): about 15 minutes of provider outage is covered.
-SUPPORT_EMAIL_MAX_TRIES = 6
+# One email per request: deleting again after a restore is a new date, so a new email.
+ACCOUNT_DELETION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "account-deletion:{user_id}:{requested_at}"
 
 # Email profile previews (email links in chat markdown)
 MAILTO_PREFIX = "mailto:"

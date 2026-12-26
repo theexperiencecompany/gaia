@@ -37,6 +37,8 @@ from app.models.conversation_log_models import (
     Reaction,
     ReplySettled,
     UserMessage,
+    WorkFinished,
+    WorkOutcome,
 )
 from app.models.openui_artifact_models import ArtifactDelta, ArtifactKind
 from app.models.stream_events import (
@@ -259,10 +261,7 @@ def test_every_work_delta_round_trips_with_its_payload_type(payload: StreamPaylo
 
 _REPLY_DELTAS: list[ReplyDelta] = [
     BubbleTextDelta(bubble=1, text="more"),
-    CardsDelta(
-        tool_data=({"tool_name": "search", "data": {"q": "x"}},),
-        timeline=ToolTimeline(),
-    ),
+    CardsDelta(timeline=ToolTimeline()),
     FollowUpsDelta(follow_up_actions=("more",)),
 ]
 
@@ -325,3 +324,28 @@ def test_a_tool_output_payload_keeps_the_subagent_it_came_from() -> None:
     payload = ToolOutputPayload.of_message("c1", "ok", None, "sub-1")
 
     assert (payload.subagent_id, payload.exit_code, payload.failed) == ("sub-1", None, False)
+
+
+@pytest.mark.parametrize(
+    ("outcome", "report", "note", "nothing_for_user", "shown"),
+    [
+        (WorkOutcome.DONE, "", "", False, True),
+        (WorkOutcome.DONE, "", "", True, False),
+        (WorkOutcome.DONE, "sent", "", True, True),
+        (WorkOutcome.DONE, "", "checked", True, True),
+        (WorkOutcome.FAILED, "", "", False, True),
+        (WorkOutcome.CANCELLED, "sent", "checked", False, False),
+    ],
+)
+def test_a_result_is_shown_unless_stopped_or_already_delivered(
+    outcome: WorkOutcome, report: str, note: str, nothing_for_user: bool, shown: bool
+) -> None:
+    finished = WorkFinished(
+        id="f1",
+        task_id="t1",
+        outcome=outcome,
+        report=report,
+        note=note,
+        nothing_for_user=nothing_for_user,
+    )
+    assert finished.shown_to_model is shown

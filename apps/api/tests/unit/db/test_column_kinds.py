@@ -3,6 +3,7 @@
 from app.db.tables.column_kinds import (
     CLI_OWNED,
     DECLARED,
+    LEAVING,
     RECORDED,
     Author,
     ColumnKind,
@@ -13,6 +14,7 @@ from app.db.tables.column_kinds import (
     cli_owned,
     external_id,
     free_label,
+    leaving,
     own_handle,
     process_id,
     provider_vocabulary,
@@ -69,5 +71,14 @@ def test_cli_owned_marks_the_column_and_keeps_its_meaning() -> None:
     }
 
 
+def test_a_leaving_column_is_marked_and_the_database_is_not_changed_for_it() -> None:
+    assert leaving() == {"info": {LEAVING: True}}
+
+
 def test_the_info_keys_are_stable_strings() -> None:
-    assert (DECLARED, RECORDED, CLI_OWNED) == ("declared_kind", "recorded_fact", "cli_owned")
+    assert (DECLARED, RECORDED, CLI_OWNED, LEAVING) == (
+        "declared_kind",
+        "recorded_fact",
+        "cli_owned",
+        "leaving",
+    )

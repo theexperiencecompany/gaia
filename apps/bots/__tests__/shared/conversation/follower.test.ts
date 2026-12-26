@@ -165,7 +165,10 @@ describe.each([
     );
     await feed(follower, [
       screenFrame([inbound("u1", 1, "11"), inbound("u2", 2, "12")]),
-      ...answer(3, "r1", "About the first one.", "u1"),
+      ...answer(3, "r1", "About the first one.", {
+        id: "u1",
+        platformId: "11",
+      }),
     ]);
 
     expect(sent(calls)[0]).toEqual({
@@ -551,7 +554,12 @@ describe("history the follow started after", () => {
       key: `browser_task_data-${at}`,
       card: {
         tool_name: "browser_task_data",
-        data: { kind: "step", url: "about:blank", goal: `Step goal ${at}` },
+        data: {
+          kind: "step",
+          url: "https://example.test/",
+          goal: `Step goal ${at}`,
+          screenshot: `https://cdn.test/step-${at}.png`,
+        },
       },
     });
     const limit = {
@@ -588,21 +596,26 @@ describe("history the follow started after", () => {
         notices: calls.flatMap((call) =>
           call.op === "notice" ? call.bubbles : [],
         ),
+        steps: calls.flatMap((call) =>
+          call.op === "live-photo" || call.op === "live-photo-edit"
+            ? [call.caption]
+            : [],
+        ),
       };
     };
 
     it("renders only the browser steps it gains after it is first seen", async () => {
-      const { notices } = await followed([
+      const { steps } = await followed([
         screenFrame([], 6),
         updateFrame(work("running", [step(0), step(1)]), 7),
         updateFrame(work("running", [step(0), step(1), step(2)]), 7),
       ]);
 
-      expect(notices).toEqual(["Step goal 2"]);
+      expect(steps).toEqual(["Step goal 2"]);
     });
 
     it("delivers once the browser step and the usage limit of finished work that runs again", async () => {
-      const { notices } = await followed([
+      const { notices, steps } = await followed([
         // The finished work is unchanged since the floor, so the opening screen leaves it out.
         screenFrame([], 6),
         // It runs again: its first frame is its restart, showing what its earlier run showed.
@@ -612,7 +625,8 @@ describe("history the follow started after", () => {
         screenFrame([rerun], 7),
       ]);
 
-      expect(notices).toEqual(["Step goal 1", LIMIT_LINE]);
+      expect(steps).toEqual(["Step goal 1"]);
+      expect(notices).toEqual([LIMIT_LINE]);
     });
 
     it.each([
@@ -624,7 +638,7 @@ describe("history the follow started after", () => {
     ])(
       "delivers what finished work published when it ran again while the bot was away, on a screen of %s",
       async (_name, screen) => {
-        const { calls, notices } = await followed([
+        const { calls, notices, steps } = await followed([
           screenFrame([], 6),
           // The first screen to show the work names what it showed before.
           screenFrame(screen, 7, ONE_STEP_HELD),
@@ -632,7 +646,8 @@ describe("history the follow started after", () => {
         ]);
 
         expect(sent(calls)).toEqual([]);
-        expect(notices).toEqual(["Step goal 1", LIMIT_LINE]);
+        expect(steps).toEqual(["Step goal 1"]);
+        expect(notices).toEqual([LIMIT_LINE]);
       },
     );
 
@@ -935,13 +950,10 @@ describe("a notice and a reply's files", () => {
     ]);
 
     expect(
-      calls.flatMap((call) =>
-        call.op === "send"
-          ? [call.text]
-          : call.op === "file"
-            ? [call.path]
-            : [],
-      ),
+      calls.flatMap((call) => {
+        if (call.op === "send") return [call.text];
+        return call.op === "file" ? [call.path] : [];
+      }),
     ).toEqual(["Here is the report.", "out/report.pdf"]);
   });
 });
@@ -1264,7 +1276,7 @@ describe("a browser run on a work item", () => {
     updateFrame(running([session, step, sameFrame, handoff, result])),
   ];
 
-  it("shows each new step's photo and the recap once each, and leaves the hand-off's ask to the message GAIA writes", async () => {
+  it("shows a step's photo and the recap once each, and leaves the hand-off's ask to the message GAIA writes", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -1283,7 +1295,12 @@ describe("a browser run on a work item", () => {
     ]);
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
-      { op: "photo", url: SHOT, caption: "Opening example.test" },
+      {
+        op: "live-photo",
+        id: "p1",
+        url: SHOT,
+        caption: "Opening example.test",
+      },
       { op: "notice", bubbles: [REPLAY] },
     ]);
   });
@@ -1314,8 +1331,13 @@ describe("a browser run on a work item", () => {
       ),
     ]);
 
-    expect(calls.filter((call) => call.op === "photo")).toEqual([
-      { op: "photo", url: SHOT, caption: "Opening example.test" },
+    expect(calls.filter((call) => call.op === "live-photo")).toEqual([
+      {
+        op: "live-photo",
+        id: "p1",
+        url: SHOT,
+        caption: "Opening example.test",
+      },
     ]);
     expect(follower.resumeAfter).toBe(2);
   });
@@ -1356,12 +1378,17 @@ describe("a browser run on a work item", () => {
     await feed(follower, frames);
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
-      { op: "photo", url: SHOT, caption: "Opening example.test" },
+      {
+        op: "live-photo",
+        id: "p1",
+        url: SHOT,
+        caption: "Opening example.test",
+      },
       { op: "dm", bubbles: [REPLAY] },
     ]);
   });
 
-  it("sends a step photo the platform refused as its caption and link, and goes on", async () => {
+  it("sends nothing in place of a step photo the platform refused, and goes on", async () => {
     const { surface, calls } = recorder({
       refusePhoto: () => new Error("Bad Request: wrong file identifier"),
     });
@@ -1376,7 +1403,6 @@ describe("a browser run on a work item", () => {
 
     expect(follower.deliveryFailed).toBe(false);
     expect(calls.filter((call) => call.op === "notice")).toEqual([
-      { op: "notice", bubbles: [`Opening example.test\n${SHOT}`] },
       { op: "notice", bubbles: [REPLAY] },
     ]);
   });
@@ -1497,5 +1523,55 @@ describe("a follow's timings", () => {
     expect(event.first_message_ms as number).toBeGreaterThanOrEqual(
       event.events_first_frame_ms as number,
     );
+  });
+});
+
+describe("a reply in a shared Slack channel", () => {
+  const MENTION = "<@U1> ";
+
+  function channel() {
+    const { surface, calls } = recorder();
+    return { surface: { ...surface, replyPrefix: MENTION }, calls };
+  }
+
+  const twoBubbles = () => [
+    screenFrame([]),
+    insertFrame(replyItem("r1", 2, "On")),
+    replyDelta("a-r1", "r1", 0, "On"),
+    replyDelta("a-r1", "r1", 1, " it."),
+    replyDelta("a-r1", "r1", 2, "Done.", 1),
+    updateFrame(replyItem("r1", 2, ["On it.", "Done."], "answered")),
+  ];
+
+  it("names the asker once, on the first message, through every edit", async () => {
+    const { surface, calls } = channel();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      SLACK,
+      surface,
+      "c1",
+    );
+
+    await feed(follower, twoBubbles());
+
+    expect(screen(calls)).toEqual(["<@U1> On it.", "Done."]);
+    expect(takenBack(calls)).toEqual([]);
+  });
+
+  it("does not name them again when a restart delivers the rest", async () => {
+    const { surface, calls } = channel();
+    const follower = new ConversationFollower(
+      {
+        ...startAfter(0),
+        partialReply: { reply_id: "r1", bubbles: 1, open_message_ids: [] },
+      },
+      SLACK,
+      surface,
+      "c1",
+    );
+
+    await feed(follower, twoBubbles());
+
+    expect(screen(calls)).toEqual(["Done."]);
   });
 });

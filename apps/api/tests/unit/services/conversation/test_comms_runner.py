@@ -82,6 +82,8 @@ from shared.py.analytics.catalog.agents import AgentRunStarted
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext
 from shared.py.conversation_wire import ReplyOutcome, ReplyToMessageData
+from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import quiet
 from tests.e2e._harness.graph_run import RecordingFakeModel, comms_graph, memory_engine_of
 from tests.helpers import last_await
 from tests.unit.services.conversation.log_helpers import (
@@ -596,7 +598,9 @@ async def test_restart_leaves_no_interruption_marker(conversation_id: str) -> No
     assert INTERRUPTION_MARKER not in [str(m.content) for m in left]
 
 
-async def test_a_swallowed_cancel_is_sent_again_until_the_run_is_dead(conversation_id: str) -> None:
+async def test_a_swallowed_cancel_is_sent_again_until_the_run_is_dead(
+    conversation_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     model = gated("never", hold=[0])
     checking = asyncio.Event()
     swallowed: list[bool] = []
@@ -621,10 +625,14 @@ async def test_a_swallowed_cancel_is_sent_again_until_the_run_is_dead(conversati
             # Armed after start's own state read; the run task has not stepped yet.
             with patch.object(saver, "aget_tuple", pool_check_then_get):
                 await checking.wait()
-                await run.cancel(CancelReason.RESTART)
-    assert swallowed == [True]
-    # The first cancel was swallowed: the run carried on into the model call.
-    assert model.entered(0).is_set()
+                clock = LoopClock(monkeypatch)
+                cancelling = asyncio.create_task(run.cancel(CancelReason.RESTART))
+                # The first cancel was swallowed: the run carried on into the model call.
+                await model.entered(0).wait()
+                assert swallowed == [True]
+                assert not run.task.done()
+                clock.move(CONFIRM_SECONDS)
+                await cancelling
     assert run.task.done()
 
 
@@ -795,8 +803,8 @@ async def test_frames_owed_at_the_end_of_the_stream_reach_the_step_before_finish
     owed = Streamed(payload=ResponseEvent(response="owed tail"))
     real_finish = CommsEventMapper.finish
 
-    async def finish_owing(mapper: CommsEventMapper) -> list[RunEvent]:
-        return [owed, *await real_finish(mapper)]
+    def finish_owing(mapper: CommsEventMapper) -> list[RunEvent]:
+        return [owed, *real_finish(mapper)]
 
     async with comms_graph([], model=gated("hello there")) as graph:
         with patched_graph(graph), patch.object(CommsEventMapper, "finish", finish_owing):
@@ -894,13 +902,9 @@ async def test_a_workflow_fire_reads_as_its_run_request_with_its_trigger() -> No
 # --- the step driving this runner: the step scenarios a scripted model can play -------------
 
 
-async def _quick_tick() -> None:
-    await asyncio.sleep(0.01)
-
-
 def stepping(rt: Runtime, conversation_id: str) -> RuntimePorts:
     """Return the scenario doubles' ports with this runner in place of the scripted one."""
-    return replace(rt.ports, runner=runner(conversation_id), tick=_quick_tick)
+    return replace(rt.ports, runner=runner(conversation_id), tick=quiet)
 
 
 async def test_step_one_message_gets_one_reply(conversation_id: str) -> None:

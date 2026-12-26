@@ -57,7 +57,7 @@ from app.services.briefing.scouts.watch import (
     read_call,
     replay_scout_calls,
 )
-from app.services.workflow.playbook.evaluator import PlaceholderError, PlaybookUser
+from app.services.workflow.playbook.evaluator import PlaybookUser
 from app.services.workflow.playbook.parser import required_args
 from app.utils.errors import AppError
 from shared.py.wide_events import log
@@ -332,7 +332,7 @@ async def _try(run: _Run, call: LearnedCall, lookups: Mapping[str, _Lookup]) -> 
         source = call_source(recipe, answers)
         recipe = recipe.model_copy(update={"source": source})
         signals = read_call(run.integration, recipe, values)
-    except (AppError, PlaceholderError) as exc:
+    except AppError as exc:
         return f"failed: {_why(exc)}"
     if source is None and any((isinstance(a, str) and a.strip()) or _has_rows(a) for a in answers):
         return f"its answer holds no record GAIA can read ({_shape(answers[0])})"

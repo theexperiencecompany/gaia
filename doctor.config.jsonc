@@ -52,6 +52,31 @@
         "files": ["apps/desktop/resources/*.html"],
         "rules": ["react-doctor/no-unguarded-browser-global-at-module-scope"]
       },
+      // The sign-in page the desktop app bundles, for the same reason: its script
+      // runs only in the app's own window.
+      {
+        "files": ["**/src/first-launch/main.ts"],
+        "rules": ["react-doctor/no-unguarded-browser-global-at-module-scope"]
+      },
+      // `status` is read while drawing: it is what redirects, so the card never
+      // shows for a moment to somebody who is already signed in.
+      {
+        "files": ["**/desktop-login/desktop-login-client.tsx"],
+        "rules": ["react-doctor/rerender-state-only-in-handlers"]
+      },
+      // GAIA's title melts from one short line into the next. The blur lasts
+      // under a second on one line of text, and it is the approved look; the
+      // packaged app mostly ran at 80 to 120 frames a second with it.
+      {
+        "files": ["**/src/first-launch/title.ts", "**/src/sign-in/title.ts"],
+        "rules": ["react-doctor/no-large-animated-blur"]
+      },
+      // The one address parsed here is a constant, or electron-vite's own
+      // server address in development. No outside value reaches it.
+      {
+        "files": ["**/src/main/windows/sign-in.ts"],
+        "rules": ["react-doctor/no-unguarded-throwing-parse-call"]
+      },
       // The bridge `add`/setup wizard collects a URL server's headers and then
       // its name through interactive terminal prompts. server-sequential-
       // independent-await wants these two awaits wrapped in Promise.all, but

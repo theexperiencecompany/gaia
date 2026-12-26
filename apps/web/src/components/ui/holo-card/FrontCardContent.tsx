@@ -33,13 +33,13 @@ export const FrontCardContent: React.FC<FrontCardContentProps> = ({
         <div
           className={
             isStatic
-              ? "font-serif! text-4xl font-normal! text-white"
-              : "font-serif text-4xl text-white"
+              ? "font-serif! text-4xl font-normal! text-ink-strong"
+              : "font-serif text-4xl text-ink-strong"
           }
         >
           {card.name}
         </div>
-        <div className="mb-10 font-light text-white italic">
+        <div className="mb-10 font-light text-ink-strong italic">
           {card.personality_phrase}
         </div>
 
@@ -48,8 +48,8 @@ export const FrontCardContent: React.FC<FrontCardContentProps> = ({
             <span
               className={
                 isStatic
-                  ? "text-sm text-white/80"
-                  : "text-sm text-white/80 font-mono uppercase"
+                  ? "text-sm text-ink-body"
+                  : "text-sm text-ink-body font-mono uppercase"
               }
             >
               User #{card.account_number}
@@ -57,8 +57,8 @@ export const FrontCardContent: React.FC<FrontCardContentProps> = ({
             <span
               className={
                 isStatic
-                  ? "text-xs text-white/50"
-                  : "text-xs text-white/50 font-mono uppercase"
+                  ? "text-xs text-ink-faint"
+                  : "text-xs text-ink-faint font-mono uppercase"
               }
             >
               {card.member_since}

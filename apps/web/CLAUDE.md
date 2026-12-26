@@ -64,7 +64,7 @@ Components render. Hooks think.
 - **Named exports only.** No default exports for components, except `page.tsx`, which Next.js requires to default-export.
 - A component holds layout, conditional rendering, and event wiring — nothing else. All data fetching, transformation, side effects, and business logic live in custom hooks (`src/hooks/` or `src/features/<feature>/hooks/`, prefixed `use`).
 - Add `"use client"` **only** when the component uses browser APIs, event handlers, or hooks. Prefer Server Components; data-fetching belongs in Server Components, passed down as props.
-- Type props with an `interface` directly above the component; destructure props in the signature.
+- Type props with an `interface` directly above the component; destructure them in the signature as `}: Readonly<FooProps>) {`.
 - Keep components under ~150 lines — split if larger.
 - No prop drilling more than 2 levels — lift to Zustand or use composition.
 
@@ -156,7 +156,7 @@ Types are split into three directories:
 - Use `tailwind-merge` (`twMerge`) to merge conditional class names; use `clsx` for conditionals.
 - `tailwind-variants` (`tv()`) for variant-based component APIs; never `cva`.
 - HeroUI and Radix UI are both present — prefer HeroUI for standard UI primitives before reaching for Radix directly.
-- **Never use icon components as spinners** (e.g. `Loading02Icon` with `animate-spin`). Always use `<Spinner>` from `@heroui/react` for loading states, or `<Skeleton>` for content placeholders. Icon-based spinners look wrong and are not consistent with the design system.
+- **Never use icon components as spinners** (e.g. `Loading02Icon` with `animate-spin`). Use `<MascotSpinner>` (`@/features/mascot/components/MascotSpinner`) where a page, panel or pop-up is empty until it loads (`size="inline"` in a list, card or narrow column), `<Spinner>` from `@heroui/react` inside a button, row or chip, and `<Skeleton>` for content placeholders. Icon-based spinners look wrong and are not consistent with the design system.
 - Use Framer Motion (`motion/react`) for transitions; `AnimatePresence` is required for exit animations.
 - Design tokens, the chat tool-card contract, status colors, `cn()` / `tv()`, animation classes and easing live in **`DESIGN.md`** at the repo root — read it before writing UI, do not restate it here. Its **"How to write frontend code"** section is the one way to style a HeroUI component: a GAIA wrapper where one exists, layout classes, and the documented variants.
 
@@ -167,6 +167,7 @@ Always use HeroUI over raw HTML or custom implementations. HeroUI handles access
 | Need | HeroUI component (`@heroui/react`) | Never use |
 |---|---|---|
 | Button / icon button | `<GaiaButton variant=… onPress={…} isPending={…}>`, `<GaiaButton isIconOnly>` (`@/components/shared/GaiaButton`) | `<button>`, bare HeroUI `<Button>` |
+| Clickable row or card | `<Press onPress={…}>` (`@/components/card-kit/press`), styled by its caller | `<button>` |
 | Button that navigates | `<LinkButton href=… variant=…>` (`@/components/shared/LinkButton`) | `<a>` styled as a button |
 | Link | `<Link>` (or Next.js `Link`) | `<a>` |
 | Dropdown menu | `<Dropdown>` + `<Dropdown.Trigger>` + `<Dropdown.Popover>` + `<Menu>` / `<Menu.Item id textValue>` | Manual state + click-outside handler |
@@ -174,7 +175,7 @@ Always use HeroUI over raw HTML or custom implementations. HeroUI handles access
 | Modal / dialog | `<Modal>` + `<Modal.Backdrop>` / `<Modal.Container>` / `<Modal.Dialog>` + `Header` / `Body` / `Footer` | Custom overlay + z-index |
 | Open/close state | `useOverlayState` | Hand-rolled `isOpen` booleans for overlays |
 | Divider | `<Separator>` | `<hr>` |
-| Loading spinner | `<Spinner>` | Icon with `animate-spin` |
+| Loading spinner | `<MascotSpinner>` for an empty page or panel, `<Spinner>` inside a control or row | Icon with `animate-spin` |
 | Skeleton placeholder | `<Skeleton>` | Custom shimmer div |
 | Select / combobox | `<Select>` + `<Select.Trigger>` with `<GaiaSelectValue>` / `<Select.Popover>` + `<GaiaListBoxItem id textValue>`; `<ComboBox>` + `<ComboBoxInput>` | `<select>`, bare `Select.Value` / `ListBox.Item` |
 | Input / textarea | `<TextField>` + `<Label>` + `<Input>` / `<TextArea>` + `<FieldError>` | `<input>` / `<textarea>` |
@@ -196,14 +197,16 @@ v3 has no `color` on Button (colour folds into `variant`), no `radius`, no `clas
 
 Two lint checks hold this, and each names the fix when it fails:
 
-- `node scripts/ci/checks.mjs heroui-style-overrides` rejects a `className`/`style` on a HeroUI component or GAIA wrapper that sets colour, background, border colour, `rounded-*` or padding, written inline or held in a constant (same file or imported). Overrides that predate it are in `scripts/ci/baselines/heroui-style-overrides.txt`, each group with its reason; the file only shrinks.
+- `node scripts/ci/checks.mjs heroui-style-overrides` rejects a `className`/`style` on a HeroUI component or GAIA wrapper that sets colour, background, border colour, `rounded-*` or padding, written inline or held in a constant (same file or imported). There is no exception list.
 - `node scripts/ci/checks.mjs heroui-usage` rejects v2 HeroUI APIs (`@heroui/<component>` imports, `isLoading`/`onClick`/`startContent`/`endContent`/`radius`/`color` on Button, `classNames`, `labelPlacement` as a prop, the v2 variant names, `useDisclosure`/`HeroUIProvider`), a self-closing `Switch` or `Checkbox`, and a bare `Button`, `Select.Value` or `ListBox.Item` where a GAIA wrapper replaces it.
 
-`src/__tests__/css-token-completeness.test.ts` compiles `base.css` plus each area sheet and fails on any fallback-less `var(--x)` with no definition in both light and dark: a new token goes in `app/styles/tokens.css`; one HeroUI's react-aria layer sets inline is listed, with its source, in `HEROUI_RUNTIME_TOKENS`. `src/__tests__/tailwind-source-globs.test.ts` fails when `styles/generated/*.css` is stale (run `pnpm area-css`; the `area-css` commit hook regenerates and stages them on every web or `libs/shared/ts` source change) or a page imports no area stylesheet or two. `base.css` takes its sources the same way, from what the root `not-found`, `global-error` and `layout` reach (`generated/base.css`), so no stylesheet holds a hand-written `@source` file list. The built worker is checked for the result, whatever built the lists: `tests/worker` (via `e2e.worker.config.ts`) loads the key pages and a URL no page answers, and fails on a rendered class that Tailwind compiles to a utility and no stylesheet on the page defines.
+`src/__tests__/css-token-completeness.test.ts` compiles `base.css` plus each area sheet and fails on any fallback-less `var(--x)` with no definition in both light and dark: a new token goes in `app/styles/tokens.css`; one HeroUI's react-aria layer sets inline is listed, with its source, in `HEROUI_RUNTIME_TOKENS`. `src/__tests__/tailwind-source-globs.test.ts` fails when `styles/generated/*.css` is stale (run `pnpm area-css`; the `area-css` commit hook (which also regenerates the logo tones) regenerates and stages them on every web or `libs/shared/ts` source change) or a page imports no area stylesheet or two. `base.css` takes its sources the same way, from what the root `not-found`, `global-error` and `layout` reach (`generated/base.css`), so no stylesheet holds a hand-written `@source` file list. The built worker is checked for the result, whatever built the lists: `tests/worker` (via `e2e.worker.config.ts`) loads the key pages and a URL no page answers, and fails on a rendered class that Tailwind compiles to a utility and no stylesheet on the page defines.
 
-**Before merging a UI-heavy change, run the whole-app visual review:** `mise web:visual:review <base-ref> [head-ref]` (head defaults to `HEAD`). It seeds one local API, production-builds both refs, screenshots every app route and UI state, and writes `review.html` with each diff. It wraps the review harness's `run.sh`, and needs the full stack (run it on the M4, not a throttled laptop).
+**The merge queue looks at every rendered screen** (`web-screens`): each page, menu, fold and window, light and dark, at computer and phone width, held to `tools/web-review/rules.mjs`. Run it here with `mise web:screens [--only /c,/todos]`. A look that breaks a rule on purpose goes in `allowed.mjs` with its reason; a window whose button does not say it opens one goes in `windows.mjs`; a bug the rules missed goes in `planted.mjs` first, red, then gets its rule.
 
-**OpenUI components** must render **outside** the `imessage-bubble` wrapper, never inside it. Both use `bg-zinc-800`, so rendering inside makes them invisible against the bubble. See `apps/web/src/config/openui/CLAUDE.md` for the full OpenUI lifecycle and component checklist.
+**To compare a UI-heavy change with the version before it, run the whole-app visual review:** `mise web:visual:review <base-ref> [head-ref]` (head defaults to `HEAD`). It seeds one local API, production-builds both refs, screenshots every app route and UI state, and writes `review.html` with each diff. It wraps the review harness's `run.sh`, and needs the full stack (run it on the M4, not a throttled laptop).
+
+**OpenUI components** must render **outside** the `imessage-bubble` wrapper, never inside it. Both use `bg-card`, so rendering inside makes them invisible against the bubble. See `apps/web/src/config/openui/CLAUDE.md` for the full OpenUI lifecycle and component checklist.
 
 ## i18n
 

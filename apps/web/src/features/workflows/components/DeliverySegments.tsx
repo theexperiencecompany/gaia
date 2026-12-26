@@ -2,6 +2,7 @@
 
 import { WORKFLOW_DELIVERY_COPY } from "@gaia/shared";
 import type { WorkflowDelivery } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { Ref } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { cn } from "@/lib/utils";
@@ -29,12 +30,17 @@ export function DeliverySegments<D extends WorkflowDelivery>({
   firstRef,
   isInvalid = false,
   className,
-}: DeliverySegmentsProps<D>) {
+}: Readonly<DeliverySegmentsProps<D>>) {
   return (
     <fieldset
       aria-label={label}
       className={cn(
-        "flex flex-col gap-1 rounded-xl bg-zinc-800/60 p-1 sm:flex-row",
+        surfaceVariants({
+          tone: "panel",
+          size: "sm",
+          pad: "none",
+          className: "flex flex-col gap-1 p-1 sm:flex-row",
+        }),
         isInvalid && "ring-1 ring-danger",
         className,
       )}
@@ -46,13 +52,12 @@ export function DeliverySegments<D extends WorkflowDelivery>({
             key={delivery}
             ref={index === 0 ? firstRef : undefined}
             fullWidth
-            shape="md"
-            variant={isSelected ? "default-solid" : "ghost"}
-            tone={isSelected ? "strong" : "muted"}
+            variant={isSelected ? "default-soft" : "ghost"}
+            tone={isSelected ? "ink" : "muted"}
             aria-pressed={isSelected}
             isDisabled={isDisabled?.(delivery)}
             onPress={() => onChange(delivery)}
-            className={cn("h-9 font-medium", isSelected && "shadow-sm")}
+            className="h-9 font-medium"
           >
             {WORKFLOW_DELIVERY_COPY[delivery].label}
           </GaiaButton>

@@ -146,6 +146,9 @@ WITHHELD_EVENTS = frozenset(
         "Network.responseReceivedExtraInfo",
     }
 )
+#: A JavaScript dialog (alert, confirm, prompt, leave page) opening on a page, and closing.
+DIALOG_OPENING = "Page.javascriptDialogOpening"
+DIALOG_CLOSED = "Page.javascriptDialogClosed"
 #: A request's body: a sign-in posts the typed password there, in encodings no mask can list.
 REQUEST_WILL_BE_SENT = "Network.requestWillBeSent"
 WITHHELD_REQUEST_FIELDS = ("postData", "postDataEntries")

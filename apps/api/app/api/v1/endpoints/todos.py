@@ -69,6 +69,9 @@ from shared.py.analytics.catalog.todos import (
 )
 from shared.py.wide_events import TodoContext, log
 
+SUBTASK_NOT_FOUND = "Subtask not found"
+
+
 router = APIRouter()
 
 
@@ -114,13 +117,13 @@ async def get_todo_labels(
 
 
 # Main Todo CRUD Endpoints
-@router.get("/todos", response_model=TodoListResponse)
+@router.get("/todos")
 async def list_todos(
     # Depends(), not Query(): FastAPI doesn't flatten a query model through include_router,
     # so a Query()-bound model 422s every request; Depends() binds each field as a param.
     params: Annotated[TodoListParams, Depends()],
     window: Annotated[TodoDayWindow, Depends(get_todo_day_window)],
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> TodoListResponse:
     """
     List todos with comprehensive filtering and search options.
@@ -159,10 +162,10 @@ async def list_todos(
         ) from e
 
 
-@router.post("/todos", response_model=TodoResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/todos", status_code=status.HTTP_201_CREATED)
 @tiered_rate_limit("todo_operations")
 async def create_todo(
-    todo: TodoModel, user: AuthenticatedUser = Depends(get_current_user)
+    todo: TodoModel, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> TodoResponse:
     """Create a new todo. If no project is specified, it will be added to Inbox."""
     log.set(
@@ -192,10 +195,10 @@ async def create_todo(
 # These literal /todos/bulk paths MUST be declared before /todos/{todo_id}:
 # FastAPI matches in declaration order, so {todo_id} first would capture
 # /todos/bulk with todo_id="bulk" and 500 instead of running the bulk op.
-@router.put("/todos/bulk", response_model=BulkOperationResponse)
+@router.put("/todos/bulk")
 @tiered_rate_limit("todo_operations")
 async def bulk_update_todos(
-    request: BulkUpdateRequest, user: AuthenticatedUser = Depends(get_current_user)
+    request: BulkUpdateRequest, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> BulkOperationResponse:
     """
     Bulk update multiple todos with the same changes.
@@ -226,10 +229,10 @@ async def bulk_update_todos(
         ) from e
 
 
-@router.post("/todos/bulk/move", response_model=BulkOperationResponse)
+@router.post("/todos/bulk/move")
 @tiered_rate_limit("todo_operations")
 async def bulk_move_todos(
-    request: BulkMoveRequest, user: AuthenticatedUser = Depends(get_current_user)
+    request: BulkMoveRequest, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> BulkOperationResponse:
     """Move multiple todos to a different project."""
     log.set(
@@ -252,11 +255,11 @@ async def bulk_move_todos(
         ) from e
 
 
-@router.delete("/todos/bulk", response_model=BulkOperationResponse)
+@router.delete("/todos/bulk")
 @tiered_rate_limit("todo_operations")
 async def bulk_delete_todos(
-    todo_ids: list[str] = Body(..., min_length=1, max_length=100),
-    user: AuthenticatedUser = Depends(get_current_user),
+    todo_ids: Annotated[list[str], Body(min_length=1, max_length=100)],
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> BulkOperationResponse:
     """Delete multiple todos."""
     log.set(
@@ -273,11 +276,11 @@ async def bulk_delete_todos(
 
 
 # Special mark complete endpoint for convenience
-@router.post("/todos/bulk/complete", response_model=BulkOperationResponse)
+@router.post("/todos/bulk/complete")
 @tiered_rate_limit("todo_operations")
 async def bulk_complete_todos(
-    todo_ids: list[str] = Body(..., min_length=1, max_length=100),
-    user: AuthenticatedUser = Depends(get_current_user),
+    todo_ids: Annotated[list[str], Body(min_length=1, max_length=100)],
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> BulkOperationResponse:
     """Mark multiple todos as completed (convenience endpoint)."""
     log.set(
@@ -297,9 +300,9 @@ async def bulk_complete_todos(
         ) from e
 
 
-@router.get("/todos/{todo_id}", response_model=TodoResponse)
+@router.get("/todos/{todo_id}")
 async def get_todo(
-    todo_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    todo_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> TodoResponse:
     """Get a specific todo by ID."""
     log.set(user={"id": user.user_id}, todo={"operation": "get", "id": todo_id})
@@ -340,10 +343,12 @@ async def open_todo_conversation_endpoint(
     return TodoConversationResponse(conversation_id=conversation_id)
 
 
-@router.put("/todos/{todo_id}", response_model=TodoResponse)
+@router.put("/todos/{todo_id}")
 @tiered_rate_limit("todo_operations")
 async def update_todo(
-    todo_id: str, updates: TodoUpdateRequest, user: AuthenticatedUser = Depends(get_current_user)
+    todo_id: str,
+    updates: TodoUpdateRequest,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> TodoResponse:
     """Update a todo."""
     log.set(
@@ -387,7 +392,9 @@ async def update_todo(
 
 @router.delete("/todos/{todo_id}", status_code=status.HTTP_204_NO_CONTENT)
 @tiered_rate_limit("todo_operations")
-async def delete_todo(todo_id: str, user: AuthenticatedUser = Depends(get_current_user)) -> None:
+async def delete_todo(
+    todo_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
+) -> None:
     """Delete a todo."""
     log.set(user={"id": user.user_id}, todo={"operation": "delete", "id": todo_id})
     try:
@@ -407,7 +414,7 @@ async def delete_todo(todo_id: str, user: AuthenticatedUser = Depends(get_curren
 async def generate_workflow(
     todo_id: str,
     user_id: Annotated[str, Depends(get_user_id)],
-    user_timezone: str = Depends(get_user_timezone_from_preferences),
+    user_timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
 ) -> TodoWorkflowGenerationResponse:
     """Generate a workflow for a todo (background generation + WebSocket notification).
 
@@ -552,9 +559,9 @@ async def get_workflow_status(
 
 
 # Project Endpoints
-@router.get("/projects", response_model=list[ProjectResponse])
+@router.get("/projects")
 async def list_projects(
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> list[ProjectResponse]:
     """List all projects with todo counts."""
     log.set(user={"id": user.user_id}, todo={"operation": "list_projects"})
@@ -567,10 +574,10 @@ async def list_projects(
         ) from e
 
 
-@router.post("/projects", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/projects", status_code=status.HTTP_201_CREATED)
 @tiered_rate_limit("todo_operations")
 async def create_project(
-    project: ProjectCreate, user: AuthenticatedUser = Depends(get_current_user)
+    project: ProjectCreate, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> ProjectResponse:
     """Create a new project."""
     log.set(user={"id": user.user_id}, todo={"operation": "create_project"})
@@ -585,12 +592,12 @@ async def create_project(
         ) from e
 
 
-@router.put("/projects/{project_id}", response_model=ProjectResponse)
+@router.put("/projects/{project_id}")
 @tiered_rate_limit("todo_operations")
 async def update_project(
     project_id: str,
     updates: UpdateProjectRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ProjectResponse:
     """Update a project. Cannot update the default Inbox project."""
     log.set(
@@ -620,7 +627,7 @@ async def update_project(
 @router.delete("/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 @tiered_rate_limit("todo_operations")
 async def delete_project(
-    project_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    project_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> None:
     """Delete a project. All todos will be moved to Inbox. Cannot delete Inbox."""
     log.set(
@@ -649,12 +656,13 @@ async def delete_project(
 # Subtask Management Endpoints
 @router.post(
     "/todos/{todo_id}/subtasks",
-    response_model=TodoResponse,
     status_code=status.HTTP_201_CREATED,
 )
 @tiered_rate_limit("todo_operations")
 async def create_subtask(
-    todo_id: str, subtask: SubtaskCreateRequest, user: AuthenticatedUser = Depends(get_current_user)
+    todo_id: str,
+    subtask: SubtaskCreateRequest,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> TodoResponse:
     """Add a new subtask to a todo."""
     log.set(
@@ -714,13 +722,13 @@ async def edit_subscription_gate_endpoint(
     return todo
 
 
-@router.put("/todos/{todo_id}/subtasks/{subtask_id}", response_model=TodoResponse)
+@router.put("/todos/{todo_id}/subtasks/{subtask_id}")
 @tiered_rate_limit("todo_operations")
 async def update_subtask(
     todo_id: str,
     subtask_id: str,
     updates: SubtaskUpdateRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> TodoResponse:
     """Update a specific subtask."""
     log.set(
@@ -742,7 +750,7 @@ async def update_subtask(
 
         # Verify subtask exists (a non-matching id updates nothing but still succeeds)
         if not any(s.id == subtask_id for s in updated_todo.subtasks):
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND)
 
         capture(UserId(user.user_id), TodosUpdated(is_subtask=True))
         (response,) = await todo_responses(user.user_id, [updated_todo])
@@ -756,10 +764,10 @@ async def update_subtask(
         ) from e
 
 
-@router.delete("/todos/{todo_id}/subtasks/{subtask_id}", response_model=TodoResponse)
+@router.delete("/todos/{todo_id}/subtasks/{subtask_id}")
 @tiered_rate_limit("todo_operations")
 async def delete_subtask(
-    todo_id: str, subtask_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    todo_id: str, subtask_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> TodoResponse:
     """Delete a specific subtask."""
     log.set(
@@ -777,7 +785,7 @@ async def delete_subtask(
 
         # If the subtask is still present, nothing was removed → it did not exist.
         if any(s.id == subtask_id for s in updated_todo.subtasks):
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND)
 
         capture(UserId(user.user_id), TodosUpdated(is_subtask=True))
         (response,) = await todo_responses(user.user_id, [updated_todo])
@@ -791,10 +799,10 @@ async def delete_subtask(
         ) from e
 
 
-@router.post("/todos/{todo_id}/subtasks/{subtask_id}/toggle", response_model=TodoResponse)
+@router.post("/todos/{todo_id}/subtasks/{subtask_id}/toggle")
 @tiered_rate_limit("todo_operations")
 async def toggle_subtask_completion(
-    todo_id: str, subtask_id: str, user: AuthenticatedUser = Depends(get_current_user)
+    todo_id: str, subtask_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> TodoResponse:
     """Toggle the completion status of a subtask (convenience endpoint)."""
     log.set(
@@ -811,7 +819,7 @@ async def toggle_subtask_completion(
 
         subtask = next((s for s in todo.subtasks if s.id == subtask_id), None)
         if not subtask:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND)
 
         updated_todo = await todo_repository.set_subtask_fields(
             todo_id,

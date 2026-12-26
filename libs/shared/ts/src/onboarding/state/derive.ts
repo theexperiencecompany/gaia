@@ -1,7 +1,7 @@
 import type { OnboardingStatusResponse } from "../../api/generated";
 /**
- * Linear stage cursor over the fixed queue (Q1/Q2 saved, payment, receipt, platform
- * pick, chat handoff) — forward only, never sideways. `getStage` returns the
+ * Linear stage cursor over the fixed queue (questions saved, their own GAIA, payment,
+ * receipt, platform pick, chat handoff) — forward only, never sideways. `getStage` returns the
  * first stage not yet past; payment's "done" lives outside this state (true
  * when the backend reports the user subscribed). `isPaid` must be definitive —
  * while unknown, `useIsPaid().isPaid` is false, parking the user on payment's neutral loading state rather than skipping an unchecked gate.
@@ -38,11 +38,12 @@ export function canSubmitNeeds(s: OnboardingState): boolean {
 }
 
 /**
- * The answers the account already gave, as a wizard draft — what a browser
+ * How far the account already got, as a wizard draft — what a browser
  * with no cache resumes from, instead of re-asking Q1/Q2 and overwriting them.
  *
  * `null` means the account has answered nothing (also the signal a local
- * draft's `preferencesPersisted` is stale). `GET /user/me` reports unset
+ * draft's `preferencesPersisted` is stale). Answers given part-way resume at
+ * the next question. `GET /user/me` reports unset
  * onboarding as `preferences: {}`, never a missing field, so presence alone says nothing — a recorded profession is the first thing saved.
  */
 export function draftFromServerPreferences(
@@ -52,6 +53,14 @@ export function draftFromServerPreferences(
   if (!preferences?.profession) return null;
 
   const otherNeed = preferences.other_need ?? "";
+  // Each answer is saved as it is given, so a profession alone no longer means
+  // the questions are over: the server's stamp does.
+  const reached = onboarding?.steps_reached ?? [];
+  const answered =
+    onboarding?.completed || reached.includes("questions_answered");
+  const hasSeenReceipt = reached.includes("paid_reveal_seen");
+  const pickedNeeds = (preferences.needs?.length ?? 0) > 0 || otherNeed !== "";
+  const resumeAt = pickedNeeds ? 2 : 1;
   return {
     responses: {
       [FIELD_NAMES.PROFESSION]: preferences.profession,
@@ -59,19 +68,27 @@ export function draftFromServerPreferences(
         ? { [FIELD_NAMES.HEARD_FROM]: preferences.heard_from }
         : {}),
     },
-    questionIndex: questions.length,
+    questionIndex: answered ? questions.length : resumeAt,
     // A need the API no longer accepts must not come back as a chip.
     selectedNeeds: (preferences.needs ?? []).filter(isKnownNeed),
     otherNeed,
     otherNeedOpen: otherNeed !== "",
-    preferencesPersisted: true,
+    preferencesPersisted: answered,
+    mascotChosen: reached.includes("paywall_reached") || hasSeenReceipt,
+    paidRevealAcked: hasSeenReceipt,
   };
 }
 
-export function getStage(s: OnboardingState, isPaid: boolean): Stage {
+/** hasOwnGaia: they made one before, on any device, so they are not asked again. */
+export function getStage(
+  s: OnboardingState,
+  isPaid: boolean,
+  hasOwnGaia: boolean,
+): Stage {
   // The answers must be stored before the paywall: the link opener and the
   // first conversation are composed from them server-side.
   if (!isQuestionsComplete(s) || !s.preferencesPersisted) return "questions";
+  if (!s.mascotChosen && !hasOwnGaia) return "customise";
   if (!isPaid) return "payment";
   if (!s.paidRevealAcked) return "paidReveal";
   if (!s.platformsConfirmed) return "platformPick";
@@ -81,10 +98,11 @@ export function getStage(s: OnboardingState, isPaid: boolean): Stage {
 // One step per question, then one per stage after them.
 const STAGE_PROGRESS: Record<Stage, number> = {
   questions: 0,
-  payment: questions.length,
-  paidReveal: questions.length + 1,
-  platformPick: questions.length + 2,
-  chat: questions.length + 3,
+  customise: questions.length,
+  payment: questions.length + 1,
+  paidReveal: questions.length + 2,
+  platformPick: questions.length + 3,
+  chat: questions.length + 4,
 };
 
 export const PROGRESS_TOTAL_STEPS = STAGE_PROGRESS.chat;

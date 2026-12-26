@@ -16,16 +16,17 @@ description: >
 | Queue | gitea-mq, our fork `theexperiencecompany/gitea-mq` (image built there, `ghcr.io/theexperiencecompany/gitea-mq`) |
 | Server | Oracle micro VM, `ssh rex-oracle` (the founder's Mac only), `/opt/gitea-mq` (docker compose: `gitea-mq` + Postgres `db`), Caddy in front |
 | URL | `https://mq.heygaia.io` (dashboard, `/healthz`, `/webhook/github`) |
-| GitHub App | `gaia-merge-queue` (id 6304469), installed on gaia only. Needs Contents, Pull requests, Checks, Administration and Workflows (all write): without Workflows, GitHub refuses any PR that changes `.github/workflows/` |
+| GitHub App | `gaia-merge-queue` (id 6304469), installed on gaia only. Needs Contents, Pull requests, Checks, Administration, Actions and Workflows (all write): without Actions it cannot start or cancel runs, and without Workflows, GitHub refuses any PR that changes `.github/workflows/` |
 | Config | `/opt/gitea-mq/.env`; template and rebuild steps in `theexperiencecompany/gaia-infra` `merge-queue/`; secrets in Infisical `gaia` / `production` / `/merge-queue` |
 | Rulesets on gaia | `master` (required: `quality-gate`, `Validate PR Title`, threads resolved; App bypass) and `gitea-mq` (required: the `gitea-mq` status) |
 | Alerts (Slack) | Grafana `gaia-merge-queue-down` (healthz failing 5 min), `gaia-merge-queue-stuck` (a PR queued over 90 min), `gaia-merge-queue-landing-mismatch` (master differs from the tested tree) |
 | Sandbox | `theexperiencecompany/gaia-mq-sandbox`, with its own App and a queue on `gaia-home-server`: where every queue change is tested |
 
 Settings that matter: `GITEA_MQ_BATCH_MAX=5`, `GITEA_MQ_BATCH_JOIN_WINDOW=1m` (late join),
-`GITEA_MQ_BATCH_PARALLEL=2` (the next batch tests on top of the running one),
+`GITEA_MQ_BATCH_PARALLEL=1` (one batch at a time: two at once took 14 and 19 min, one alone 7),
 `GITEA_MQ_FAIL_FAST=true` (the first failed job ends the batch), `GITEA_MQ_REQUEUE_ON_PUSH=true`
 (a push keeps the label), `GITEA_MQ_LABEL_PREFIX=none` (no status labels),
+`GITEA_MQ_BLAME_WORKFLOW=ci.yml` (find the culprit by testing each PR alone; empty only splits),
 `GITEA_MQ_CHECK_TIMEOUT=75m`, `GITEA_MQ_SKIP_QUEUE_IF_UP_TO_DATE=false` (never land on the
 PR's own fast checks), `GITEA_MQ_BATCH_LAND=squash-each` (each PR lands as its own GitHub
 squash merge: one commit per PR, the PR shows Merged).
@@ -41,15 +42,19 @@ The image tag is in `/opt/gitea-mq/docker-compose.yml`.
    CI runs on that push. ci.yml treats it as a merge-queue run: `CI_EVENT=merge_group`,
    `QUEUE_BASE_REF=master` (one definition at the top of ci.yml). A stack is a batch of its own,
    tested as one diff, so stacking doesn't shorten mutation (`shipping` skill, "Stacks").
-   While N tests, batch N+1 is built on N's tip; if N fails, N+1 is rebuilt.
+   The next batch is built when N ends.
 4. Just before landing, every PR's threads and required checks are read again.
 5. Green: gitea-mq squash-merges each PR through GitHub, in queue order, pinned to the head
    it tested, then checks master's tree equals the tested tree. A PR GitHub refuses is
    ejected with GitHub's own message and the rest are retested. master's push run finds the
    green batch run by identical tree (`verdict.py queue-verified`) and deploys without
    re-testing. A stack lands with one GitHub stack merge, also one commit per PR.
-6. Red: gitea-mq splits the batch to find the PR that broke it, lands the rest, ejects the
-   culprit with a comment.
+6. Red: gitea-mq finds the PR that broke it. It starts ci.yml on every PR alone, twice and all
+   at once, limited to the checks that failed (`-f base=master -f only=[…]`, on branches
+   `gitea-mq-alone/<batch>-<build>/<pr>-<n>`). A PR that fails both times is ejected with a comment
+   and the rest is tested again together. When none does, the failure was random or needs two PRs
+   together: the batch gets one more build, then is split in halves until the culprit is alone.
+   Splitting is also the fallback whenever the runs give no answer.
 
 ## Seeing what's going on (no ssh needed)
 
@@ -90,6 +95,8 @@ container drops its old logs.
 | Ejected for missing `workflows` permission | The App lost the Workflows permission | Org settings → GitHub Apps → gaia-merge-queue → Permissions → Workflows: read and write, then accept it on the installation |
 | Ejected for a merge conflict that `git merge-tree origin/master <head>` says is clean | Not a conflict: read the full GitHub message in the ejection comment and the log line | Fix that cause; never re-queue blindly |
 | Grey cancelled runs on master | Each squash merge pushes master once; `runner.py cancel-superseded` cancels all but the last | Expected; the last one deploys |
+| `gitea-mq` says "testing each PR alone" for over 30 min | The runs on `gitea-mq-alone/…` never finished | It splits the batch by itself after 30 min; look at those runs |
+| Log: `PR could not be tested alone; bisecting instead` | The App lacks Actions: write, or ci.yml refused the check's name | The log line has GitHub's message |
 | Everything slow, nothing ejected | Batch CI waiting for runners | `mise ci:status` on the batch run; check runner waits |
 | Queue empty but PRs labelled | Server down or webhooks failing | `curl …/healthz`, the logs, GitHub App → Advanced → recent deliveries |
 

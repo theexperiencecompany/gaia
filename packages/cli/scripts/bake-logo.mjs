@@ -230,7 +230,7 @@ function bake(H) {
   for (let L = Math.ceil(minL / SCALE_STEP) * SCALE_STEP; L <= maxL + 1e-9; L += SCALE_STEP) {
     const ss = supersampled(grid, L);
     const P = prefix(ss);
-    const inkTotal = P.reduce((s, Pk) => s + Pk[Pk.length - 1], 0) / (SS * SS);
+    const inkTotal = P.reduce((s, Pk) => s + Pk.at(-1), 0) / (SS * SS);
     const logoH = (L * VB_H) / VB_W / PIXEL_ASPECT;
     // The logo spans [SS, SS + L*SS) in the canvas; grid origins keep it (nearly) inside.
     for (let oy = 0; oy <= Math.round((2 + H - logoH) * SS) && oy + H * SS <= ss.height; oy += OFFSET_STEP)
@@ -309,7 +309,7 @@ function ansi256Palette() {
       const lab = oklab(xterm(i));
       ranked.push({ i, lab, d: dist(t, lab) });
     }
-    return ranked.sort((a, b) => a.d - b.d || a.i - b.i).slice(0, CANDIDATES_PER_FILL);
+    return ranked.toSorted((a, b) => a.d - b.d || a.i - b.i).slice(0, CANDIDATES_PER_FILL);
   });
   let best = null;
   for (const a of candidates[0])
@@ -377,7 +377,8 @@ function installerLine(topRow, bottomRow, variant, palette) {
     const top = fill(ch);
     const bottom = fill(bottomRow[x]);
     if (variant === "plain") {
-      const glyph = top && bottom ? "both" : top ? "top" : bottom ? "bottom" : "none";
+      let glyph = bottom ? "bottom" : "none";
+      if (top) glyph = bottom ? "both" : "top";
       return { ch: CELL_GLYPHS[glyph], fg: null, bg: null };
     }
     if (!top && !bottom) return { ch: " ", fg: null, bg: null };

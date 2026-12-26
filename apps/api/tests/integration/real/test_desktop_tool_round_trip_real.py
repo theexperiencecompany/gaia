@@ -5,15 +5,14 @@ receives the pushed request, runs it over IPC, and POSTs the result.
 """
 
 import asyncio
-import contextlib
 from typing import Any, cast
 
 from fastapi import WebSocket
 import pytest
 
 from app.agents.tools.desktop_tools import read_clipboard
-from app.constants.websocket import DESKTOP_TOOL_REQUEST_MESSAGE
-from app.core.websocket_broadcast_listener import _consume
+from app.constants.websocket import DESKTOP_TOOL_REQUEST_MESSAGE, WEBSOCKET_BROADCAST_CHANNEL
+from app.core.websocket_broadcast_listener import websocket_broadcast_listener
 from app.core.websocket_manager import websocket_manager
 from app.services.desktop.bridge import relay_desktop_result
 from tests.tool_helpers import tool_coroutine
@@ -51,12 +50,10 @@ class DesktopApp:
 @pytest.fixture
 async def listening(real_redis):
     """Run this replica's broadcast listener, as the API process does."""
-    listener = asyncio.create_task(_consume())
-    await asyncio.sleep(0.1)
+    websocket_broadcast_listener.start()
+    await real_redis.wait_for_listener(WEBSOCKET_BROADCAST_CHANNEL)
     yield
-    listener.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await listener
+    await websocket_broadcast_listener.stop()
 
 
 @pytest.fixture

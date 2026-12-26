@@ -2,9 +2,9 @@
 
 import { Skeleton } from "@heroui/react";
 import { CancelIcon, ZapIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { RaisedButton } from "@/components/ui/raised-button";
 import type { PaywallCopy } from "@/features/pricing/constants";
 
 const STORAGE_KEY = "sidebar-promo-collapsed:v1";
@@ -22,7 +22,7 @@ export function SidebarPromo({
   isPriceLoading,
   copy,
   onUpgrade,
-}: SidebarPromoProps) {
+}: Readonly<SidebarPromoProps>) {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   useEffect(() => {
@@ -46,7 +46,7 @@ export function SidebarPromo({
 
   return (
     <div
-      className={`flex flex-col justify-center transition-all duration-200 group/pricingsidebar ${isCollapsed ? "w-full px-1 mb-2 mt-1" : "mb-2 h-fit w-fit rounded-2xl bg-zinc-800 p-4 pt-1"}`}
+      className={`flex flex-col justify-center transition-all duration-200 group/pricingsidebar ${isCollapsed ? "w-full px-1 mb-2 mt-1" : surfaceVariants({ className: "mb-2 h-fit w-fit pt-1" })}`}
     >
       {!isCollapsed && (
         <>
@@ -54,12 +54,11 @@ export function SidebarPromo({
             <div className="font-medium text-sm">{copy.heading}</div>
             <GaiaButton
               aria-label="Dismiss"
-              shape="pill"
               isIconOnly
               variant="ghost"
               size="sm"
               tone="muted"
-              hoverTone="white"
+              hoverTone="strong"
               inset="none"
               className="relative left-3 group-hover/pricingsidebar:opacity-100 opacity-0 transition"
               onPress={() => handleCollapse()}
@@ -68,7 +67,7 @@ export function SidebarPromo({
             </GaiaButton>
           </div>
           {price !== null ? (
-            <p className="text-xs text-zinc-400">{copy.sidebarBody(price)}</p>
+            <p className="text-xs text-ink-muted">{copy.sidebarBody(price)}</p>
           ) : (
             isPriceLoading && (
               <Skeleton className="mt-1 h-8 w-full rounded-lg" />
@@ -77,15 +76,15 @@ export function SidebarPromo({
         </>
       )}
 
-      <RaisedButton
-        className={`w-full rounded-xl! ${isCollapsed ? "" : "mt-2"}`}
-        color="#00bbff"
-        size={"sm"}
-        onClick={onUpgrade}
+      <GaiaButton
+        fullWidth
+        className={isCollapsed ? undefined : "mt-2"}
+        size="sm"
+        onPress={onUpgrade}
       >
-        <ZapIcon fill="black" width={17} height={17} />
+        <ZapIcon fill="currentColor" width={17} height={17} />
         {copy.cta}
-      </RaisedButton>
+      </GaiaButton>
     </div>
   );
 }

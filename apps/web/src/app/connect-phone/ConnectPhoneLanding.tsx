@@ -21,7 +21,7 @@ export function ConnectPhoneLanding({
   code,
   apiOrigin,
   installUrl,
-}: ConnectPhoneLandingProps) {
+}: Readonly<ConnectPhoneLandingProps>) {
   const deepLink = useMemo(
     () =>
       code
@@ -44,7 +44,7 @@ export function ConnectPhoneLanding({
   return (
     <main
       data-testid="connect-phone-landing"
-      className="flex min-h-dvh flex-col items-center justify-between bg-primary-bg px-6 pb-10 pt-24 text-center text-white"
+      className="flex min-h-dvh flex-col items-center justify-between bg-page px-6 pb-10 pt-24 text-center text-ink-strong"
     >
       <div className="flex flex-1 flex-col items-center justify-center gap-2">
         <Image
@@ -57,7 +57,7 @@ export function ConnectPhoneLanding({
         <h1 className="text-2xl font-semibold">
           {deepLink ? "Finish signing in" : "This link has no code"}
         </h1>
-        <p className="max-w-xs text-pretty text-zinc-400">
+        <p className="max-w-xs text-pretty text-ink-muted">
           {deepLink
             ? "Open GAIA to sign in on this phone."
             : "On your computer, open Settings, then Link mobile, and scan the code there."}
@@ -77,7 +77,7 @@ export function ConnectPhoneLanding({
           </LinkButton>
           <p
             data-testid="connect-phone-install-steps"
-            className="text-pretty text-sm text-zinc-500"
+            className="text-pretty text-sm text-ink-faint"
           >
             {installUrl ? (
               <>

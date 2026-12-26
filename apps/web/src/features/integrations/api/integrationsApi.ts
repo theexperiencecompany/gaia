@@ -1,14 +1,30 @@
 import type { UpdateIntegrationAccountRequest } from "@shared/api/generated";
 import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { api } from "@/lib/api/typed";
+import { getElectronAPI } from "@/lib/electron/api";
 import { sanitizeRedirectUrl } from "@/lib/url-safety";
 import type {
   AddIntegrationOutcome,
-  CommunityIntegration,
   ConnectIntegrationOutcome,
   CreateCustomIntegrationRequest,
   IntegrationConnectOptions,
 } from "../types";
+
+/** The desktop app signs in through the person's own browser, on a GAIA link that browser may finish. */
+const signInPlace = () => (getElectronAPI() ? "desktop" : "web");
+
+/** Go to an app's sign-in: this tab leaves for it, while the desktop app stays and opens a browser. */
+function leaveForSignIn(redirectUrl: string): "redirecting" | "opened" {
+  const safeUrl = sanitizeRedirectUrl(redirectUrl);
+  if (!safeUrl) throw new Error("Invalid redirect URL received from server");
+  const desktop = getElectronAPI();
+  if (desktop) {
+    desktop.openExternal(safeUrl);
+    return "opened";
+  }
+  window.location.href = safeUrl;
+  return "redirecting";
+}
 
 export const integrationsApi = {
   /**
@@ -70,6 +86,7 @@ export const integrationsApi = {
         path: { integration_id: integrationId.toLowerCase() },
         body: {
           redirect_path: redirectPath,
+          return_to: signInPlace(),
           bearer_token: bearerToken,
           account_id: accountId,
         },
@@ -77,12 +94,7 @@ export const integrationsApi = {
     );
 
     if (response.status === "redirect" && response.redirectUrl) {
-      const safeUrl = sanitizeRedirectUrl(response.redirectUrl);
-      if (!safeUrl) {
-        throw new Error("Invalid redirect URL received from server");
-      }
-      window.location.href = safeUrl;
-      return { ...response, status: "redirecting" };
+      return { ...response, status: leaveForSignIn(response.redirectUrl) };
     }
 
     if (response.status === "error") {
@@ -174,17 +186,6 @@ export const integrationsApi = {
     }),
 
   /**
-   * Get community integrations for the public marketplace
-   */
-  getCommunityIntegrations: (params?: {
-    sort?: "popular" | "recent" | "name";
-    category?: string;
-    limit?: number;
-    offset?: number;
-    search?: string;
-  }) => api.get("/api/v1/integrations/community", { query: params }),
-
-  /**
    * Get public integration details by integration ID (no auth required)
    */
   getPublicIntegration: (integrationId: string) =>
@@ -217,17 +218,16 @@ export const integrationsApi = {
       "/api/v1/integrations/public/{integration_id}/add",
       {
         path: { integration_id: integrationId },
-        body: { redirect_path: redirectPath, bearer_token: bearerToken },
+        body: {
+          redirect_path: redirectPath,
+          return_to: signInPlace(),
+          bearer_token: bearerToken,
+        },
       },
     );
 
     if (response.status === "redirect" && response.redirectUrl) {
-      const safeUrl = sanitizeRedirectUrl(response.redirectUrl);
-      if (!safeUrl) {
-        throw new Error("Invalid redirect URL received from server");
-      }
-      window.location.href = safeUrl;
-      return { ...response, status: "redirecting" };
+      return { ...response, status: leaveForSignIn(response.redirectUrl) };
     }
 
     // Return bearer_required as a special status instead of throwing
@@ -240,34 +240,6 @@ export const integrationsApi = {
     }
 
     return response;
-  },
-
-  /**
-   * Get native (platform) integrations for the public marketplace.
-   * Fetches from the public /integrations/config endpoint and normalizes
-   * to CommunityIntegration shape for card/list compatibility.
-   */
-  getNativeIntegrations: async (): Promise<CommunityIntegration[]> => {
-    const response = await integrationsApi.getIntegrationConfig();
-    return response.integrations
-      .filter((i) => i.source === "platform" && i.available !== false)
-      .sort((a, b) => (b.displayPriority ?? 0) - (a.displayPriority ?? 0))
-      .map((i) => ({
-        integrationId: i.id,
-        slug: i.slug,
-        name: i.name,
-        description: i.description,
-        category: i.category,
-        // The config endpoint carries no icon or tool list; cards resolve the
-        // icon by slug and the tool list is fetched per integration on demand.
-        iconUrl: null,
-        cloneCount: 0,
-        toolCount: 0,
-        tools: [],
-        publishedAt: null,
-        creator: null,
-        source: "platform" as const,
-      }));
   },
 
   /**

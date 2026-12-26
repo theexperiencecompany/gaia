@@ -1,10 +1,11 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { Home01Icon } from "@icons";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { track } from "@/lib/analytics";
 import {
   isChunkLoadError,
@@ -36,7 +37,10 @@ function readResetAttempt(): { key: string; at: number } | null {
  * error is contained to its route group (keeping the shell/nav alive) instead
  * of bubbling to `global-error.tsx` and replacing the whole document.
  */
-export default function RouteError({ error, reset }: RouteErrorProps) {
+export default function RouteError({
+  error,
+  reset,
+}: Readonly<RouteErrorProps>) {
   const router = useRouter();
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
@@ -102,18 +106,19 @@ export default function RouteError({ error, reset }: RouteErrorProps) {
   if (isChunk && !failedRecoveryErrors.has(error)) {
     return (
       <div className="flex min-h-[60vh] w-full items-center justify-center p-6">
-        <Spinner color="accent" />
+        <MascotSpinner />
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-2 p-6 text-center">
-      <h1 className="text-2xl font-bold text-white">Something went wrong</h1>
-      <p className="max-w-md text-zinc-400">
-        An unexpected error occurred. Please try again or return home.
-      </p>
-      <div className="flex items-center gap-3 pt-4">
+    <EmptyState
+      pose="stuck"
+      title="Something went wrong"
+      description="An unexpected error occurred. Please try again or return home."
+      className="min-h-[60vh] justify-center"
+    >
+      <div className="flex items-center gap-3">
         <GaiaButton
           isDisabled={isPending}
           onPress={handleTryAgain}
@@ -129,6 +134,6 @@ export default function RouteError({ error, reset }: RouteErrorProps) {
           Home
         </GaiaButton>
       </div>
-    </div>
+    </EmptyState>
   );
 }

@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 
 import pytest
+from tests._harness.waits import quiet
 from tests.helpers import captured_wide_event
 
 from app.constants.sandbox import CODE_EXECUTION_DISABLED_MESSAGE
@@ -55,6 +56,25 @@ def _selfhost_no_key(*, local_code_sandbox: bool = True) -> Generator[None]:
 # --------------------------------------------------------------------------
 # routing
 # --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("opted_in", "e2b_key", "builds"),
+    [(True, None, 1), (True, "k", 0), (False, None, 0)],
+    ids=["local", "an E2B key runs code instead", "not opted in"],
+)
+async def test_the_image_is_built_ahead_only_where_local_sandboxes_run(
+    opted_in: bool, e2b_key: str | None, builds: int
+) -> None:
+    ensure = AsyncMock()
+    with (
+        _selfhost_no_key(local_code_sandbox=opted_in),
+        patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value=e2b_key)),
+        patch.object(lifecycle, "ensure_local_sandbox_image", ensure),
+    ):
+        await lifecycle.warm_local_sandbox_image()
+
+    assert ensure.await_count == builds
 
 
 async def test_use_local_sandbox_requires_selfhost_and_no_resolvable_key() -> None:
@@ -283,7 +303,7 @@ async def test_concurrent_local_acquires_for_one_user_serialize(
     async def worker(tag: str) -> None:
         async with lifecycle.acquire_sandbox(uid):
             order.append(f"enter-{tag}")
-            await asyncio.sleep(0.02)
+            await quiet()
             order.append(f"exit-{tag}")
 
     with _selfhost_no_key():

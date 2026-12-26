@@ -87,7 +87,7 @@ export default function RightSide({
   selectedTool,
   setvoiceModeActive,
   onVoiceModeHover,
-}: RightSideProps) {
+}: Readonly<RightSideProps>) {
   const { selectedWorkflow } = useWorkflowSelection();
   const { selectedCalendarEvent } = useCalendarEventSelection();
   const { uploadedFiles } = useComposerFiles();
@@ -147,8 +147,8 @@ export default function RightSide({
       {isVoiceAvailable && (
         <Tooltip>
           <GaiaButton
-            variant="default-solid"
-            shape="pill"
+            variant="default-soft"
+            tone="muted"
             isIconOnly
             aria-label="Voice Mode"
             className="h-9 min-h-9 w-9 max-w-9 min-w-9"
@@ -156,7 +156,7 @@ export default function RightSide({
             onMouseEnter={onVoiceModeHover}
             onPress={() => setvoiceModeActive()}
           >
-            <AudioWave01Icon className="text-zinc-400" />
+            <AudioWave01Icon />
           </GaiaButton>
           <Tooltip.Content
             className={overlayVariants({ surface: "accent" })}

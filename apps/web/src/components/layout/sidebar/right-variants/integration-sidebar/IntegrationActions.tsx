@@ -2,6 +2,11 @@
 
 import { RemoveCircleIcon, Unlink04Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import {
+  type DialogCopy,
+  getDisconnectDialogCopy,
+  usesBearerAuth,
+} from "@shared/integrations";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -25,42 +30,6 @@ async function shareMarketplaceLink(slug: string): Promise<void> {
   } catch {
     toast.error("Failed to copy link to clipboard");
   }
-}
-
-/** Title / message / confirm-label copy for a confirmation dialog. */
-interface DialogCopy {
-  title: string;
-  message: string;
-  confirmText: string;
-}
-
-// Custom integrations are removed (permanently deleted if owned); native
-// integrations are disconnected (revoke access) or removed if not yet
-// connected. The confirm text doubles as the action button label.
-function getDisconnectDialogCopy(
-  name: string,
-  isCustom: boolean,
-  isOwnIntegration: boolean,
-  isConnected: boolean,
-): DialogCopy {
-  if (isCustom) {
-    const message = isOwnIntegration
-      ? `Remove ${name}? This permanently deletes the integration and its tools, and can't be undone.`
-      : `Remove ${name} from your workspace? You can add it again from the marketplace later.`;
-    return { title: "Remove Integration", message, confirmText: "Remove" };
-  }
-  if (!isConnected) {
-    return {
-      title: "Remove Integration",
-      message: `Remove ${name} from your workspace? You can add it again anytime.`,
-      confirmText: "Remove",
-    };
-  }
-  return {
-    title: "Disconnect Integration",
-    message: `Are you sure you want to disconnect ${name}? This will revoke access and you'll need to reconnect to use this integration again.`,
-    confirmText: "Disconnect",
-  };
 }
 
 // Delete/remove copy for a not-yet-connected custom integration: own ones are
@@ -137,12 +106,6 @@ async function runPublishToggle(
   await toggle();
 }
 
-// Bearer-auth integrations collect their token through a modal instead of
-// connecting directly.
-function usesBearerAuth(integration: MyIntegrationItem): boolean {
-  return integration.authType === "bearer" && Boolean(integration.requiresAuth);
-}
-
 function getDisconnectIcon(isCustom: boolean) {
   return isCustom ? (
     <RemoveCircleIcon width={18} height={18} className="outline-0!" />
@@ -175,7 +138,7 @@ export function IntegrationActions({
   onDelete,
   onPublish,
   onUnpublish,
-}: IntegrationActionsProps) {
+}: Readonly<IntegrationActionsProps>) {
   const queryClient = useQueryClient();
   const { isOwnIntegration, isForkedIntegration } =
     useIntegrationOwnership(integration);

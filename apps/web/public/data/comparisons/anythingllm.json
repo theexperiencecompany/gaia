@@ -26,7 +26,7 @@
     },
     {
       "feature": "Email",
-      "gaia": "With Gmail connected, goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk; urgent mail reaches you straight away; never sends mail",
+      "gaia": "With Gmail connected, goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk; urgent mail reaches you straight away; never sends mail on its own",
       "competitor": "Gmail Agent skill can search, read, draft, send and reply to email and archive or trash threads; actions that change your inbox need your approval; set up through a Google Apps Script you deploy; single-user mode only"
     },
     {
@@ -51,13 +51,13 @@
     },
     {
       "feature": "Integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server; app integrations go through your own Composio project when self-hosted",
+      "gaia": "Built-in connections including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira and more, plus any MCP server; app integrations go through your own Composio project when self-hosted",
       "competitor": "MCP servers and custom agent skills; built-in skills include Gmail, Google Calendar, Outlook, SQL, file system and document generation"
     },
     {
       "feature": "Where it runs",
-      "gaia": "Hosted web app, desktop app for macOS, Windows and Linux, and chat on WhatsApp, Telegram and iMessage; self-host adds Telegram, Discord and Slack bots",
-      "competitor": "Desktop app, Docker self-host with multi-user roles, managed cloud, and an Android app listed on the homepage"
+      "gaia": "Hosted web app, desktop app for macOS, Windows and Linux, and chat on iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "Desktop app, Docker self-host with multi-user roles, managed cloud, and an Android app and a Telegram bot"
     },
     {
       "feature": "Licence and self-hosting",
@@ -67,7 +67,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan; self-hosting is free for noncommercial use, plus your own model costs",
-      "competitor": "Desktop and Docker self-host are free downloads; AnythingLLM Cloud lists Basic at $50/month, Pro at $99/month and custom Enterprise pricing, monthly billing, as of 2026-12-19"
+      "competitor": "AnythingLLM Desktop and Docker self-host are free; Desktop Pro is an optional subscription; AnythingLLM Cloud has Basic, Pro and custom Enterprise plans"
     }
   ],
   "gaiaAdvantages": [
@@ -75,7 +75,7 @@
     "Starts workflows when something happens in Gmail, Calendar, GitHub, Slack or Linear, not only on a timer",
     "Self-hosted GAIA supports several members invited by an admin, while AnythingLLM's email, calendar and scheduled-job skills are single-user mode only",
     "Goes ahead with actions that match what you asked and checks with you before anything else, with per-tool rules in settings",
-    "Hosted Pro plan at ${{PRO_MONTHLY_PRICE}}/month, below AnythingLLM Cloud's listed $50/month Basic plan"
+    "One hosted Pro plan at ${{PRO_MONTHLY_PRICE}}/month covers Gmail, calendar and workflows with nothing to run"
   ],
   "competitorAdvantages": [
     "MIT licence with no noncommercial restriction, plus a free desktop app and free Docker self-host",
@@ -95,7 +95,7 @@
     },
     {
       "question": "Is AnythingLLM free, and what does it cost to host?",
-      "answer": "The desktop app is a free download and Docker self-hosting is free. AnythingLLM Cloud lists Basic at $50/month and Pro at $99/month, with Enterprise on request, as of 2026-12-19. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month and there is no free hosted plan. Self-hosting GAIA is free only for personal and other noncommercial use."
+      "answer": "The desktop app and Docker self-hosting are free, and an optional Desktop Pro subscription lifts limits on its Magic features. AnythingLLM Cloud has Basic, Pro and Enterprise plans. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month and there is no free hosted plan. Self-hosting GAIA is free only for personal and other noncommercial use."
     },
     {
       "question": "Is AnythingLLM open source, and is GAIA?",
@@ -103,7 +103,7 @@
     },
     {
       "question": "Which is better for chatting with my own documents?",
-      "answer": "AnythingLLM. Document chat with source citations is a core feature, and it can run fully on your computer. GAIA connects to Google Docs, Drive and Sheets, and its memory search runs locally, but it is built around acting in your email, calendar and todos."
+      "answer": "AnythingLLM. Document chat with source citations is a core feature, and it can run fully on your computer. GAIA connects to Google Docs, Drive and Sheets, but it is built around acting in your email, calendar and todos."
     }
   ],
   "relatedPersonas": [

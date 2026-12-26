@@ -6,13 +6,16 @@ that every caller gets that event, and that cancellation stays a clean exit.
 """
 
 import asyncio
+import contextlib
 from unittest.mock import patch
 
 import pytest
 
-from app.utils.background_tasks import spawn_background_task
-from shared.py.wide_events import log, wide_task
-from tests.helpers import WideEventRecorder
+from app.utils import background_tasks
+from app.utils.background_tasks import drain_background_tasks, spawn_background_task
+from shared.py.wide_events import log, spawn_logged_task, wide_task
+from tests._harness.waits import never, quiet
+from tests.helpers import WideEventRecorder, captured_wide_event
 
 
 class _HeartbeatLost(RuntimeError):
@@ -68,7 +71,7 @@ class TestSpawnBackgroundTaskFailureEvent:
     async def test_a_cancelled_task_emits_nothing_and_stays_cancelled(self) -> None:
         recorder = WideEventRecorder()
         with patch("shared.py.wide_events._loguru", recorder):
-            task = spawn_background_task(asyncio.sleep(60), name="keepalive")
+            task = spawn_background_task(never(), name="keepalive")
             await asyncio.sleep(0)
             task.cancel()
             await _settle(task)
@@ -96,3 +99,103 @@ class TestSpawnBackgroundTaskFailureEvent:
             await _settle(task)
 
         assert seen == [True]
+
+
+class TestDrainBackgroundTasks:
+    @pytest.fixture(autouse=True)
+    def _only_this_tests_tasks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(background_tasks, "_background_tasks", set())
+
+    async def test_a_running_task_and_the_one_it_starts_both_finish(self) -> None:
+        saved: list[str] = []
+
+        async def follow_up() -> None:
+            await quiet()
+            saved.append("follow-up")
+
+        async def store_memory() -> None:
+            await quiet()
+            saved.append("memory")
+            spawn_background_task(follow_up())
+
+        spawn_background_task(store_memory())
+
+        assert await drain_background_tasks(5) == 0
+        assert saved == ["memory", "follow-up"]
+
+    async def test_a_task_past_the_grace_is_cancelled_and_cleans_up_first(self) -> None:
+        cleaned: list[str] = []
+
+        async def long_run() -> None:
+            try:
+                await never()
+            finally:
+                await quiet()
+                cleaned.append("released")
+
+        task = spawn_background_task(long_run(), name="long_run")
+        async with captured_wide_event() as event:
+            assert await drain_background_tasks(0.02) == 1
+
+        assert task.cancelled()
+        assert cleaned == ["released"]
+        [warning] = event["warnings"]
+        assert warning["msg"] == "background tasks cut off by the shutdown"
+        assert warning["tasks"] == ["long_run"]
+
+    async def test_logged_work_a_finished_task_left_behind_is_waited_for_too(self) -> None:
+        """An MCP connect ends once it spawned the task that saves the tools it found."""
+        saved: list[str] = []
+
+        async def post_connect() -> None:
+            await quiet()
+            saved.append("tools")
+
+        async def connect() -> None:
+            spawn_logged_task("mcp_post_connect", post_connect())
+
+        spawn_background_task(connect())
+
+        assert await drain_background_tasks(5) == 0
+        assert saved == ["tools"]
+
+    async def test_logged_work_past_the_grace_is_cut_off_by_name(self) -> None:
+        task = spawn_logged_task("canvas_reindex", never())
+        async with captured_wide_event() as event:
+            assert await drain_background_tasks(0.02) == 1
+
+        assert task.cancelled()
+        [warning] = event["warnings"]
+        assert warning["tasks"] == ["canvas_reindex"]
+
+    async def test_an_endless_task_is_neither_waited_for_nor_cancelled(self) -> None:
+        heartbeat = spawn_background_task(never(), endless=True)
+
+        async with asyncio.timeout(1):
+            assert await drain_background_tasks(30) == 0
+
+        assert not heartbeat.done()
+        heartbeat.cancel()
+
+    async def test_a_task_that_ignores_its_cancel_does_not_hold_the_shutdown(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(background_tasks, "BACKGROUND_CANCEL_SECONDS", 0.02)
+        release = asyncio.Event()
+
+        async def stubborn() -> None:
+            while not release.is_set():
+                with contextlib.suppress(asyncio.CancelledError):
+                    await release.wait()
+
+        task = spawn_background_task(stubborn())
+        await asyncio.sleep(0)
+        async with asyncio.timeout(1):
+            assert await drain_background_tasks(0) == 1
+        release.set()
+        await task
+
+    async def test_nothing_running_returns_at_once(self) -> None:
+        async with captured_wide_event() as event:
+            assert await drain_background_tasks(5) == 0
+        assert "warnings" not in event

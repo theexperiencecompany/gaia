@@ -1,11 +1,16 @@
 "use client";
 
-import { Modal, Spinner } from "@heroui/react";
+import { Modal } from "@heroui/react";
 import { AlertCircleIcon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
-import { modalVariants } from "@/components/shared/controlVariants";
+import {
+  hairlineVariants,
+  modalVariants,
+} from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { MarkdownRenderer } from "@/features/chat";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
 interface MarkdownViewerModalProps {
   isOpen: boolean;
@@ -31,26 +36,22 @@ function renderBody({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-16">
-        <Spinner size="md" />
+        <MascotSpinner />
       </div>
     );
   }
   if (hasError) {
     return (
       <div className="flex flex-col items-center gap-2 py-12 text-center">
-        <AlertCircleIcon width={28} height={28} className="text-red-400" />
-        <p className="text-sm text-zinc-400">{errorMessage}</p>
+        <AlertCircleIcon width={28} height={28} className="text-danger" />
+        <p className="text-sm text-ink-muted">{errorMessage}</p>
       </div>
     );
   }
   if (content) {
     return <MarkdownRenderer content={content} className="text-sm" />;
   }
-  return (
-    <p className="py-8 text-center text-sm text-zinc-500">
-      No content available.
-    </p>
-  );
+  return <EmptyState size="card" pose="reading" title="Nothing to read here" />;
 }
 
 const MarkdownViewerModal: React.FC<MarkdownViewerModalProps> = ({
@@ -74,21 +75,22 @@ const MarkdownViewerModal: React.FC<MarkdownViewerModalProps> = ({
           <Modal.Dialog
             className={modalVariants({
               size: "3xl",
-              className: "bg-zinc-900 border border-zinc-800",
+              surface: "inset",
+              className: hairlineVariants(),
             })}
           >
             <Modal.CloseTrigger aria-label="Close" />
-            <Modal.Header className="border-b border-zinc-800 pb-3">
+            <Modal.Header className={hairlineVariants({ side: "bottom" })}>
               <Modal.Heading
                 className={toneVariants({
-                  tone: "bright",
+                  tone: "ink",
                   className: "text-sm font-medium",
                 })}
               >
                 {title}
               </Modal.Heading>
             </Modal.Header>
-            <Modal.Body className="py-4">
+            <Modal.Body>
               {renderBody({ isLoading, hasError, errorMessage, content })}
             </Modal.Body>
           </Modal.Dialog>

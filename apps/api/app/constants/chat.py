@@ -1,6 +1,7 @@
 """Chat constants."""
 
 from enum import StrEnum
+from typing import Final
 
 from shared.py.analytics.catalog.attribution import EntrySurface
 
@@ -91,6 +92,10 @@ _SOURCE_DISPLAY_NAMES: dict["ConversationSource", str] = {
 }
 
 
+#: A conversation's description until its title is written.
+UNTITLED_CONVERSATION: Final = "New Chat"
+
+
 class SourceCategory(StrEnum):
     """Generalized origin of a graph invocation.
 
@@ -148,7 +153,7 @@ USER_CHAT_SOURCES: frozenset[ConversationSource] = (
 
 _ENTRY_SURFACES: dict[ConversationSource, EntrySurface] = {
     ConversationSource.WEB: EntrySurface.WEB,
-    ConversationSource.MOBILE: EntrySurface.WEB,
+    ConversationSource.MOBILE: EntrySurface.MOBILE,
     ConversationSource.DESKTOP: EntrySurface.DESKTOP,
     ConversationSource.VOICE: EntrySurface.VOICE,
     ConversationSource.MCP: EntrySurface.MCP,

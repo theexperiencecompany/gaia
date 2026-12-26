@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from app.config.settings import settings
-from app.constants.email import SUPPORT_SENDER
+from app.constants.email import SUPPORT_SENDER, EmailKind
 from app.constants.short_links import (
     ACTIVE_CONTENT_REPORT_THRESHOLD,
     MAX_RESOLVE_MISSES,
@@ -19,6 +19,8 @@ from app.db.redis import redis_cache
 from app.db.repositories.link_reports import link_report_repository
 from app.db.repositories.short_links import short_link_repository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import current_unit, unit_of_work
+from app.models.email_models import EmailMessage
 from app.models.short_link_models import (
     LinkReport,
     RenderMode,
@@ -28,7 +30,6 @@ from app.models.short_link_models import (
     ShortLinkUpdate,
 )
 from app.services.analytics_service import capture
-from app.services.email.models import EmailMessage
 from app.services.email.service import send_email
 from app.services.links.access import is_open
 from app.services.links.content import delete_snapshot
@@ -83,7 +84,9 @@ async def _email_support(subject: str, opening: str, link: ShortLink) -> None:
     )
     for address in SUPPORT_EMAILS:
         await send_email(
-            EmailMessage(sender=SUPPORT_SENDER, to=[address], subject=subject, html=html)
+            EmailMessage(sender=SUPPORT_SENDER, to=[address], subject=subject, html=html),
+            kind=EmailKind.SUPPORT,
+            user_id=None,
         )
 
 
@@ -104,11 +107,16 @@ def _announce_taken_down(link: ShortLink, reason: Literal["reports_threshold", "
     )
 
 
+@unit_of_work
 async def _suspend(link: ShortLink, reporters: int) -> None:
     await short_link_repository.update(
         link.slug, user_id=link.user_id, update=ShortLinkUpdate(suspended=True)
     )
-    _announce_taken_down(link, "reports_threshold")
+
+    async def announce() -> None:
+        _announce_taken_down(link, "reports_threshold")
+
+    current_unit().after_commit(announce)
     log.error(
         "short_link.suspended",
         user_id=link.user_id,
@@ -136,6 +144,7 @@ async def _queue_review(link: ShortLink, reporters: int) -> None:
     )
 
 
+@unit_of_work
 async def report(
     link: ShortLink, reason: ReportReason, reporter_key: str, *, reporter_id: str | None
 ) -> None:
@@ -158,12 +167,18 @@ async def report(
     )
     if not added:
         return
-    capture(
-        UserId(link.user_id),
-        ShortLinkReported(
-            target_type=link.target.type.value, reason=reason.value, reporter_signed_in=signed_in
-        ),
-    )
+
+    async def reported() -> None:
+        capture(
+            UserId(link.user_id),
+            ShortLinkReported(
+                target_type=link.target.type.value,
+                reason=reason.value,
+                reporter_signed_in=signed_in,
+            ),
+        )
+
+    current_unit().after_commit(reported)
     if link.suspended or not signed_in:
         return
     threshold = _threshold(link)

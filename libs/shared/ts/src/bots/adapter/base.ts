@@ -101,6 +101,7 @@ import { recordDeliveryReport } from "./delivery-report";
 import { buildFollowSurface } from "./follow-surface";
 import { UserIdentities } from "./identity";
 import { resolveIncomingMedia } from "./incoming-media";
+import type { LivePhotos } from "./live-photo";
 import {
   deliverOutboundFile,
   type OutboundDeliveryDeps,
@@ -144,6 +145,12 @@ export abstract class BaseBotAdapter {
    * (WhatsApp); the outbound consumer sends a template outside it.
    */
   protected readonly outboundNotifications?: OutboundNotifications;
+
+  /**
+   * Set by a platform that can edit a photo message; a browser run's steps are shown
+   * in one, and not at all where this is unset.
+   */
+  protected readonly livePhotos?: LivePhotos;
 
   /** GAIA API client shared across all command handlers. */
   protected gaia!: GaiaClient;
@@ -416,9 +423,7 @@ export abstract class BaseBotAdapter {
   /**
    * Delivers a file artifact to `destinationId`, addressed by `isChannel` like
    * {@link deliverOutbound}: fetches the bytes under this platform's size cap,
-   * then hands them to the platform's {@link sendOutboundFile}. A browser run's
-   * step photos always go to the requester's DM: its live link and screenshots
-   * are private.
+   * then hands them to the platform's {@link sendOutboundFile}.
    */
   protected deliverOutboundFile(
     destinationId: string,
@@ -786,6 +791,7 @@ export abstract class BaseBotAdapter {
       {
         delivery: this.outboundDelivery,
         outboundNotifications: this.outboundNotifications,
+        livePhotos: this.livePhotos,
         analyticsFor: (id) => this.analyticsFor(id),
       },
       surface,

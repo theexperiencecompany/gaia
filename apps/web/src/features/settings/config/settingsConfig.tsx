@@ -13,6 +13,7 @@ import {
   News01Icon,
   NoteEditIcon,
   NotificationIcon,
+  PaintBoardIcon,
   PlugSocketIcon,
   PuzzleIcon,
   SmartPhone01Icon,
@@ -68,6 +69,13 @@ export const settingsPageItems: SettingsMenuItem[] = [
     href: "/settings/account",
   },
   {
+    key: "gaia",
+    label: "Your GAIA",
+    icon: PaintBoardIcon,
+    href: "/settings/gaia",
+    isNew: true,
+  },
+  {
     key: "linked-accounts",
     label: "Linked Accounts",
     icon: Link04Icon,
@@ -88,7 +96,7 @@ export const settingsPageItems: SettingsMenuItem[] = [
         alt=""
         width={18}
         height={18}
-        className="mr-1 rounded-[4px] object-contain"
+        className="mr-1 rounded-sm object-contain"
         unoptimized
       />
     ),

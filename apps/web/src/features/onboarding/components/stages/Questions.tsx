@@ -37,14 +37,16 @@ interface QuestionsProps {
   answersSave: AnswersSave;
 }
 
-function AnswersSaveStatus({ answersSave }: { answersSave: AnswersSave }) {
+function AnswersSaveStatus({
+  answersSave,
+}: Readonly<{ answersSave: AnswersSave }>) {
   if (answersSave.status === "error") {
     return (
       <m.div className="flex flex-col items-start gap-3" {...MOTION_FADE_UP}>
         <OnboardingBotBubble lines={[ANSWERS_SAVE_FAILED_MESSAGE]} />
         <OnboardingCTAButton
           className="sm:ml-10.75"
-          onClick={answersSave.retry}
+          onPress={() => answersSave.retry()}
         >
           {FINISH_RETRY_LABEL}
         </OnboardingCTAButton>
@@ -64,7 +66,7 @@ export function QuestionsReply({
   state,
   dispatch,
   answersSave,
-}: QuestionsProps) {
+}: Readonly<QuestionsProps>) {
   const currentQuestion = questions[state.questionIndex];
   // The reply only shows up once GAIA has finished "typing" the question.
   const gaiaDone = usePaceDone(questionRevealKey(currentQuestion?.id ?? ""));

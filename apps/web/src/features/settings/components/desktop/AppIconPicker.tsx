@@ -29,14 +29,12 @@ export function AppIconPicker({
             aria-label={`${icon.label} app icon`}
             aria-pressed={isSelected}
             onPress={() => onSelect(icon.id)}
+            isSelected={isSelected}
+            inset="slim"
+            // Overrides HeroUI's fixed icon-button size to fill the grid cell.
             className={cn(
-              // 22% radius ≈ the macOS app-icon squircle, so flat square
-              // sources match the default (pre-rounded) GAIA icon. Override
-              // HeroUI's fixed icon-button size to fill the grid cell.
-              "h-auto w-full min-w-0 aspect-square overflow-hidden rounded-[24%] p-1 transition-all",
-              isSelected
-                ? "ring-2 ring-accent"
-                : "ring-2 ring-transparent hover:scale-105",
+              "h-auto w-full min-w-0 aspect-square overflow-hidden transition-all",
+              !isSelected && "hover:scale-105",
             )}
           >
             {/* Data-URL previews from the main process — the Next.js optimizer
@@ -46,7 +44,7 @@ export function AppIconPicker({
               alt={`${icon.label} app icon`}
               width={128}
               height={128}
-              className="aspect-square h-full w-full rounded-[22%] object-cover"
+              className="aspect-square h-full w-full rounded-app-icon object-cover"
               unoptimized
             />
           </GaiaButton>

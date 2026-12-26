@@ -4,8 +4,8 @@ import asyncio
 from collections.abc import Iterator
 from datetime import date
 import hashlib
-from typing import Any, get_args
-from unittest.mock import AsyncMock, MagicMock, patch
+from typing import get_args
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
@@ -30,6 +30,7 @@ from shared.py.analytics.catalog.artifacts import (
     ArtifactFailureReasonName,
     ArtifactKindName,
 )
+from tests._harness.waits import never
 from tests.helpers import captured_wide_event, last_await
 
 _SVC = "app.services.openui_artifacts.create"
@@ -242,7 +243,8 @@ async def test_the_success_is_counted_and_logged_with_its_timings(
     with (
         patch(f"{_SVC}.write_program", AsyncMock(return_value=_reply("root = A"))),
         patch(f"{_SVC}.validate_program", AsyncMock(return_value=_verdict("root = A", []))),
-        patch(f"{_SVC}.time.perf_counter", side_effect=[10.0, 10.5]),
+        # the module's name only: patching time.perf_counter also feeds these readings to other callers
+        patch(f"{_SVC}.time", Mock(perf_counter=Mock(side_effect=[10.0, 10.5]))),
     ):
         async with captured_wide_event() as event:
             await create_openui_artifact(REQUEST, "Atlas", AsyncMock())
@@ -314,10 +316,6 @@ async def test_a_refusal_keeps_the_whole_request_in_the_log_for_reading(
 async def test_a_generation_past_its_time_limit_fails_as_a_timeout(
     capture: MagicMock, repo: MagicMock
 ) -> None:
-    async def never(*_: Any) -> GeneratedReply:
-        await asyncio.sleep(30)
-        raise AssertionError("unreachable")
-
     with (
         patch(f"{_SVC}.ARTIFACT_GENERATION_TIMEOUT_SECONDS", 0.05),
         patch(f"{_SVC}.write_program", never),

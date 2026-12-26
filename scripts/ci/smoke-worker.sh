@@ -23,8 +23,9 @@ BASE_URL="http://127.0.0.1:${PORT}"
 DEFAULT_ROUTES=(
   # A prerendered page, through the entrypoint the edge caches.
   "/pricing GAIA Pricing: Pro Plan, Monthly or Yearly"
-  # A landing page the worker renders per request: the outage's first 500.
+  # The sign-in page everybody is served saved, and the one the worker renders per request.
   "/login Login | GAIA"
+  "/login?error=1 Login | GAIA"
   # A second landing page, so one page's own breakage is not the only signal.
   "/contact Contact the GAIA Team: Get Help or Send Feedback"
   # Outside [locale]: the root app tree, with its own layout.
@@ -98,19 +99,9 @@ for entry in "${ROUTES[@]}"; do
   fail=1
 done
 
-# Three browsers at once: e2e runs one file's tests in order, and 23 page visits took 54 s.
-SHARDS=3
-browsers=()
-for ((shard = 1; shard <= SHARDS; shard++)); do
-  SMOKE_BASE_URL="$BASE_URL" pnpm exec e2e run --config e2e.worker.config.ts \
-    --shard "$shard/$SHARDS" --output ".e2e/worker/shard-$shard" &
-  browsers+=("$!")
-done
-for browser in "${browsers[@]}"; do
-  if ! wait "$browser"; then
-    echo "::error::the browser check failed on the booted worker"
-    fail=1
-  fi
-done
+if ! ( cd "$REPO_ROOT" && SMOKE_BASE_URL="$BASE_URL" pnpm exec e2e run --config e2e.worker.config.ts ); then
+  echo "::error::the browser check failed on the booted worker"
+  fail=1
+fi
 
 exit "$fail"

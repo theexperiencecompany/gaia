@@ -61,7 +61,7 @@ rules:
     status: "covered-by:apps/web/src/__tests__/onboarding-submit-no-retry.test.tsx"
 
   - id: web_onboarding.stage_queue_order
-    rule: "The stages run in their fixed order, answered questions wait until the answers are stored, and an unpaid user is parked on payment."
+    rule: "The stages run in their fixed order, answered questions wait until the answers are stored, making GAIA their own comes before the plans and never twice, and an unpaid user is parked on payment."
     source: "apps/web/src/__tests__/onboarding-stage-machine.test.ts:36"
     code: "libs/shared/ts/src/onboarding/state/derive.ts:71"
     kind: sequence

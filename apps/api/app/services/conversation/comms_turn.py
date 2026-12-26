@@ -19,9 +19,9 @@ from app.constants.chat import (
 from app.constants.conversation import (
     DECIDED_APPROVAL_LINE,
     DECIDED_APPROVALS_NOTE,
+    SETTLED_AS,
     WORKFLOW_RUN_REQUEST,
 )
-from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversations import conversation_repository
 from app.helpers.agent_helpers import (
     AgentIdentity,
@@ -48,6 +48,7 @@ from app.services.conversation.comms_runner import CommsTurn, step_turn_ref
 from app.services.conversation.log_store_base import not_found
 from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
 from app.services.conversation.runtime import runtime_ports
+from app.services.conversation.settled_asks import settled_asks
 from app.services.conversation.todo_wake import todo_runs_reported
 from app.services.conversation.turns_before import turns_before
 from app.services.conversation.workspace import schedule_last_active_touch
@@ -80,11 +81,8 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         source = await _reply_surface(claim, said)
         pinned = next((message for message in reversed(said) if message.selected_tool), None)
         # Work that finished with no one asking switched no surface, so it gets no presence note.
-        presence = (
-            await presence_before(claim.user_id, said[-1] if said else None)
-            if said or fired
-            else None
-        )
+        last_said = said[-1] if said else None
+        presence = await presence_before(claim.user_id, last_said) if said or fired else None
         if said:
             schedule_last_active_touch(claim.user_id, claim.conversation_id)
         todo_id = await conversation_repository.get_todo_id(
@@ -181,22 +179,16 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
 
 
 async def _decided_note(claim: StepClaim, batch: Batch) -> list[AnyMessage]:
-    """Tell a reply which of its finished work's requests the user already answered, so it never asks them again."""
+    """Tell a reply how its finished work's requests were settled, so it never asks them again or calls a skipped one done."""
     seqs = {logged.seq for logged in batch.waking if isinstance(logged.entry, WorkFinished)}
     if not seqs:
         return []
     state = await runtime_ports().log.state(claim.conversation_id, claim.user_id)
-    decided = [
-        approval_id
-        for work in state.finished_work
-        if work.seq in seqs
-        for approval_id in work.decided_approvals
-    ]
-    rows = [await approval_ledger_repository.get_by_approval_id(approval) for approval in decided]
+    finished = [work for work in state.finished_work if work.seq in seqs]
     lines = [
-        DECIDED_APPROVAL_LINE.format(summary=row.summary, outcome=row.outcome)
-        for row in rows
-        if row is not None and row.outcome is not None
+        DECIDED_APPROVAL_LINE.format(summary=row.summary, settled=SETTLED_AS[row.outcome])
+        for row in await settled_asks(claim.conversation_id, claim.user_id, finished)
+        if row.outcome is not None
     ]
     if not lines:
         return []

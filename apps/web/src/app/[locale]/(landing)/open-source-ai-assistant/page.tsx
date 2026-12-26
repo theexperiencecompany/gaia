@@ -1,3 +1,4 @@
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../styles/content.css";
 import type { Metadata } from "next";
 
@@ -25,6 +26,7 @@ export const metadata: Metadata = generatePageMetadata({
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
   path: "/open-source-ai-assistant",
+  card: { title: "All of the code is public", pose: "dev" },
   markdown: true,
   keywords: [
     "open source AI assistant",
@@ -82,10 +84,11 @@ export default function OpenSourceAIAssistantPage() {
         ]}
       />
       <header className="mx-auto max-w-5xl px-6 pt-36 text-center">
-        <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
+        <PageGaia pose="dev" />
+        <h1 className="title-page mb-4">
           Self-Hosted AI Assistant, Source Code Included
         </h1>
-        <p className="mx-auto max-w-2xl text-xl text-zinc-400">
+        <p className="mx-auto max-w-2xl text-xl text-ink-muted">
           Looking for an open source AI assistant you can run yourself? GAIA's
           full source is public under the PolyForm Noncommercial license, so you
           can self-host it free for personal use. It manages your email,

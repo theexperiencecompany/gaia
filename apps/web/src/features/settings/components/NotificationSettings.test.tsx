@@ -29,16 +29,26 @@ vi.mock("@/lib/toast", () => ({
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }));
 
-const { getChannels, putChannels, getLinks, fetchPriority, updatePriority } =
-  vi.hoisted(() => ({
-    getChannels: vi.fn(),
-    putChannels: vi.fn(),
-    getLinks: vi.fn(),
-    fetchPriority: vi.fn(),
-    updatePriority: vi.fn(),
-  }));
+const {
+  getChannels,
+  putChannels,
+  getTopics,
+  putTopics,
+  getLinks,
+  fetchPriority,
+  updatePriority,
+} = vi.hoisted(() => ({
+  getChannels: vi.fn(),
+  putChannels: vi.fn(),
+  getTopics: vi.fn(),
+  putTopics: vi.fn(),
+  getLinks: vi.fn(),
+  fetchPriority: vi.fn(),
+  updatePriority: vi.fn(),
+}));
 const READS: Record<string, () => unknown> = {
   "/api/v1/notifications/preferences/channels": () => getChannels(),
+  "/api/v1/notifications/preferences/email-topics": () => getTopics(),
   "/api/v1/platform-links": () => getLinks(),
   "/api/v1/user/chat-channel-priority": () => fetchPriority(),
 };
@@ -47,8 +57,10 @@ vi.mock("@/lib/api/typed", () => ({
     get: (path: string) => READS[path](),
     patch: (_path: string, init: { body: { priority: string[] } }) =>
       updatePriority(init.body.priority),
-    put: (_path: string, init: { body: Partial<ChannelPreferences> }) =>
-      putChannels(init.body),
+    put: (path: string, init: { body: Record<string, boolean> }) =>
+      path.endsWith("/email-topics")
+        ? putTopics(init.body)
+        : putChannels(init.body),
     post: vi.fn(),
     delete: vi.fn(),
   },
@@ -97,9 +109,10 @@ describe("NotificationSettings", () => {
     vi.clearAllMocks();
     mockLinked("telegram");
     getChannels.mockResolvedValue(ALL_ON);
-    fetchPriority.mockResolvedValue({ priority: [] });
+    getTopics.mockResolvedValue({ updates: true, tips: true, news: true });
+    fetchPriority.mockResolvedValue({ priority: [], phone_reachable: false });
     updatePriority.mockImplementation((priority: string[]) =>
-      Promise.resolve({ priority }),
+      Promise.resolve({ priority, phone_reachable: false }),
     );
   });
 
@@ -139,7 +152,7 @@ describe("NotificationSettings", () => {
     expect(
       await screen.findByRole("button", { name: "Try again" }),
     ).toBeTruthy();
-    expect(screen.queryByText("Text me first on")).toBeNull();
+    expect(screen.queryByText("Message me on")).toBeNull();
   });
 
   it("renders the stored preferences after a successful retry", async () => {
@@ -187,6 +200,56 @@ describe("NotificationSettings", () => {
     expect(await screen.findByText(EMAIL_CHANNEL_DESCRIPTION)).toBeTruthy();
   });
 
+  it.each([
+    ["updates", "Email me results and reminders"],
+    ["tips", "Email me tips and check-ins"],
+    ["news", "Email me news and offers"],
+  ])(
+    "turns %s off on their own, and back on when the save fails",
+    async (topic, name) => {
+      putTopics.mockRejectedValue(new Error("boom"));
+      render(<NotificationSettings />);
+      const choice = (await screen.findByRole("switch", {
+        name,
+      })) as HTMLInputElement;
+
+      fireEvent.click(choice);
+
+      await waitFor(() =>
+        expect(putTopics).toHaveBeenCalledWith({ [topic]: false }),
+      );
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(choice.checked).toBe(true);
+      expect(putChannels).not.toHaveBeenCalled();
+    },
+  );
+
+  it("shows a stored choice, never a guess, and points briefs at their own settings", async () => {
+    getTopics
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce({ updates: true, tips: false, news: true });
+    render(<NotificationSettings />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
+    const tips = (await screen.findByRole("switch", {
+      name: "Email me tips and check-ins",
+    })) as HTMLInputElement;
+    expect(tips.checked).toBe(false);
+    expect(
+      screen.getByRole("link", { name: "Brief settings" }).getAttribute("href"),
+    ).toBe("/settings/briefings");
+  });
+
+  it("hides what to email once email is off", async () => {
+    getChannels.mockResolvedValue({ ...ALL_ON, email: false });
+    render(<NotificationSettings />);
+
+    await findChannels();
+
+    expect(screen.queryByRole("region", { name: "Emails" })).toBeNull();
+  });
+
   it("shows each chat app's link status and groups the rest into one row to Linked Accounts", async () => {
     render(<NotificationSettings />);
 
@@ -227,19 +290,20 @@ describe("NotificationSettings", () => {
     await (await findChannels()).findByRole("switch", {
       name: "Enable Telegram notifications",
     });
-    expect(screen.queryByText("Text me first on")).toBeNull();
+    expect(screen.queryByText("Message me on")).toBeNull();
   });
 
   it("puts the chosen platform first and keeps the rest of the order", async () => {
     mockLinked("telegram", "whatsapp", "slack");
     fetchPriority.mockResolvedValue({
       priority: ["discord", "telegram", "whatsapp", "slack"],
+      phone_reachable: false,
     });
 
     render(<NotificationSettings />);
     const channels = await findChannels();
-    expect(await channels.findByText("Text me first on")).toBeTruthy();
-    const trigger = channels.getByRole("button", { name: /Text me first on/ });
+    expect(await channels.findByText("Message me on")).toBeTruthy();
+    const trigger = channels.getByRole("button", { name: /Message me on/ });
     await waitFor(() => expect(trigger.textContent).toContain("Telegram"));
 
     fireEvent.click(trigger);
@@ -254,5 +318,29 @@ describe("NotificationSettings", () => {
       ]),
     );
     await waitFor(() => expect(trigger.textContent).toContain("Slack"));
+  });
+
+  it("offers a phone with notifications on as a place, and leaves its switch to the phone", async () => {
+    fetchPriority.mockResolvedValue({
+      priority: ["mobile", "telegram"],
+      phone_reachable: true,
+    });
+
+    render(<NotificationSettings />);
+    const channels = await findChannels();
+    expect(
+      await channels.findByText(/Each phone has its own switch/),
+    ).toBeTruthy();
+    // Email and Telegram: the phone's own switch is on the phone.
+    expect(channels.getAllByRole("switch")).toHaveLength(2);
+
+    const trigger = channels.getByRole("button", { name: /Message me on/ });
+    await waitFor(() => expect(trigger.textContent).toContain("Phone"));
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: "Telegram" }));
+
+    await waitFor(() =>
+      expect(updatePriority).toHaveBeenCalledWith(["telegram", "mobile"]),
+    );
   });
 });

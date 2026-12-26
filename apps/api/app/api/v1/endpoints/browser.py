@@ -75,7 +75,7 @@ async def decide_browser_handoff(
     return HandoffDecisionResponse(handoff_id=handoff_id, status=resolved)
 
 
-@router.get("/sessions/{session_id}/live-view-token", response_model=LiveViewTokenResponse)
+@router.get("/sessions/{session_id}/live-view-token")
 async def get_live_view_token(
     session_id: str,
     user_id: Annotated[str, Depends(get_user_id)],
@@ -97,7 +97,7 @@ async def get_live_view_token(
     return LiveViewTokenResponse(token=token, expires_in=TAKEOVER_TOKEN_TTL_SECONDS)
 
 
-@router.get("/tasks", response_model=list[BrowserTaskResponse])
+@router.get("/tasks")
 async def list_browser_tasks_endpoint(
     user_id: Annotated[str, Depends(get_user_id)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -119,7 +119,7 @@ async def delete_browser_task_endpoint(
     await delete_browser_task(user_id, task_id)
 
 
-@router.get("/logins", response_model=list[BrowserLoginResponse])
+@router.get("/logins")
 async def list_browser_logins_endpoint(
     user_id: Annotated[str, Depends(get_user_id)],
 ) -> list[BrowserLoginResponse]:
@@ -164,7 +164,7 @@ async def clear_browser_logins_endpoint(
     )
 
 
-@router.post("/import/token", response_model=ImportTokenResponse)
+@router.post("/import/token")
 async def mint_browser_import_token(
     user_id: Annotated[str, Depends(get_user_id)],
 ) -> ImportTokenResponse:
@@ -187,7 +187,7 @@ def _client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-@router.post("/import", response_model=BrowserImportResponse)
+@router.post("/import")
 async def import_browser_sessions(
     payload: BrowserImportRequest, request: Request
 ) -> BrowserImportResponse:

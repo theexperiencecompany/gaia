@@ -14,6 +14,7 @@ from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_UNLISTED_CONNECT_MAX
 from app.services.mcp.mcp_client import MCPClient, get_mcp_client
 from app.services.mcp.tool_naming import stamp_tool_metadata
+from tests._harness.waits import never
 from tests.helpers import captured_wide_event
 
 pytestmark = pytest.mark.unit
@@ -192,14 +193,10 @@ class TestToolsSetupAfterOauth:
     ) -> None:
         client = MCPClient(USER_ID)
 
-        async def hang(integration_id: str) -> list[BaseTool]:
-            await asyncio.sleep(60)
-            return []
-
         with (
             patch(f"{_MODULE}._spawn_background", _closing_spawn(None, [])),
             patch(f"{_MODULE}.MCP_TOOLS_SETUP_TIMEOUT_SECONDS", 0.01),
-            patch.object(client, "connect", hang),
+            patch.object(client, "connect", never),
         ):
             await client.connect_after_oauth(INTEGRATION_ID)
 

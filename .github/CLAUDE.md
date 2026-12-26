@@ -20,7 +20,7 @@ work behind a runner's setup.
   `test-mutation` on the changed modules (a survivor ejects the PR from its batch), the
   integration, bridge and browser slices (the regression-proof of a test that
   needs services rides integration, so it stays queue-only; a test only the
-  service-free slices own is proven by lint-python's `ci:regression-proof` on
+  service-free slices own is proven by verify-contracts' `ci:regression-proof` on
   every push, `pytest.sh regression-proof --services false|true` either way,
   with the same outcomes, including "cannot run on base" for a test tree that
   does not collect there), `web-e2e-screen` and `bot-harness-e2e` (the
@@ -38,7 +38,7 @@ work behind a runner's setup.
   and a tier that runs no test-python never starts the job.
 - **Verified tier: master deploys the commit the queue tested.** GitHub
   fast-forwards master to the group commit it tested, so a master push whose SHA
-  has a green `merge_group` run of ci.yml (`verdict.py queue-verified`, its one
+  has a queue run of ci.yml whose gate passed (`verdict.py queue-verified`, its one
   owner; an unreadable API means the full tier, never verified) runs no check
   lane: `nx_affected.outputs` keeps only what a deploy job waits on
   (`SHIPPED_TASKS`: the web bundle and the usercontent Worker) and the
@@ -79,7 +79,23 @@ to route through and no runner-kind branch in any lane.
   group and cancel-in-progress the new push waits for the old run to FINISH
   cancelling. Superseded runs are cancelled through the API instead, by
   `detect`'s first step (`scripts/ci/runner.py cancel-superseded`), so a new
-  push starts at once.
+  push starts at once. A stack push starts two runs on one commit: the second
+  waits for the first, because a cancelled run leaves a red gate on the commit.
+- **A manual run waits in one of three lines** (`ci-manual-1` to `-3`, `queue: max`, so none is
+  dropped) and takes 4 backend slices, 4 mutation shards and 2 shards of each e2e suite at a time.
+  `pending` means it is in line. **It names the checks it needs**
+  (`-f base=master -f only='["mutation","test-python (unit-a)"]'`, the names as GitHub shows them,
+  `scripts/ci/lib/only_checks.py`): the queue runs everything for every PR, and full runs by hand
+  took 62% of all machine time on 2026-12-23 while merges waited. `-f all=true` is the way to every
+  check, for the rare change to the pipeline itself; a second one on a branch skips what its earlier
+  manual runs proved (`verdict.py passed-jobs`).
+- **A batch spreads over ~38 machines, not 44**: setup is 41% of a batch's machine time, and its
+  end is set by the longest job (selfhost-e2e, 5-6 min). So a matrix takes the fewest machines that
+  still end before that job: 10 for the 13 backend slices (longest first in `test-slices.json`), 3
+  for the web screens, 4 for the bots. Do not add a shard to a lane that is not the last to end.
+- **The merge queue's own limited runs** (branches `gitea-mq-alone/`) skip the lines and the limits:
+  when a batch fails, it repeats the failed checks on each PR by itself to find the one that broke it. A name no job answers to fails the run: running
+  nothing would read as a pass. A pooled slice brings its whole pool, whose files are packed anew.
 - **What keeps fork code from secrets is GitHub, not routing**: a fork's
   `pull_request` run gets no Actions secrets and a read-only token, and the
   repo's fork-PR approval policy holds every outside collaborator's workflow
@@ -311,6 +327,12 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
 
 ## Known constraints & facts (measured 2026-07)
 
+- **Everything has a time limit, set near its real time.** Each ci.yml job's `timeout-minutes` is
+  about twice its slowest of 40 green runs (`test_workflow_time_limits.py` holds them at 20 or
+  under); one backend test gets 30 s, 90 s with services (`pytest.sh slice`); the commit hook's
+  lints get 4 s of CPU (`tools/lints/test_run_staged.py`); `speed.py` opens an issue when a step,
+  a batch, a deploy or a PR's wait from shipped to merged gets slower. Fix what is slow; do not
+  raise a limit to get green.
 - Branch protection targets `quality-gate` and `Validate PR Title`
   (pr-title.yml; it runs on a merge group and passes there, since the title
   was validated on the PR), not individual lanes — lanes can be added/removed
@@ -350,6 +372,11 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
   couldn't save it because the recreated container got re-poisoned instantly.
   Ready also means the broker can declare and delete a vhost: `ping` passed on
   a broken metadata store and every suite then died after 30 vhost attempts.
+- **No slice of a pool is cut by hand.** Slices with a `"pool"` in
+  `test-slices.json` (`unit-*`, `contracts-*`) name the pool's folders; `detect`
+  packs their files by the seconds the newest green queue batch recorded
+  per file, and fails if the plan drops or repeats one. A slice may join a pool
+  only when it sets up the same things as the others.
 - Wall-clock per PR ≈ the slowest `test-python` slice; the slices run
   concurrently on separate runners, so the lane costs `max(slice)`, not their sum.
 - `setup-node-pnpm`'s `filter` shrinks an install when it names a package and its

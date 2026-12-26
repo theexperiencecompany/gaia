@@ -344,15 +344,15 @@
    "size_adjust": null
   },
   {
-   "family": "Aeonik Extended",
-   "file": "aeonik-extended-600.woff2",
+   "family": "GAIA Soft",
+   "file": "gaia-soft-600.woff2",
    "weight": 600,
    "style": "normal",
    "size_adjust": null
   },
   {
-   "family": "Aeonik Extended",
-   "file": "aeonik-extended-700.woff2",
+   "family": "GAIA Soft",
+   "file": "gaia-soft-700.woff2",
    "weight": 700,
    "style": "normal",
    "size_adjust": null
@@ -814,12 +814,26 @@
    }
   },
   {
-   "file": "aeonik-extended-600.woff2",
-   "url": "apps/web/src/app/fonts/aeonik/AeonikExtendedProTRIAL-SemiBold.woff2"
+   "file": "gaia-soft-600.woff2",
+   "url": "apps/web/src/app/fonts/gaia-soft/GaiaSoftExtended.woff2",
+   "sha256": "6ca505f96df11c6f4fe834c6a4e07a24322b1366132139b8b306814eb22f9c8d",
+   "version": "Version 1.000",
+   "pins": {
+    "EXTD": 100,
+    "SOFT": 100,
+    "wght": 600
+   }
   },
   {
-   "file": "aeonik-extended-700.woff2",
-   "url": "apps/web/src/app/fonts/aeonik/AeonikExtendedPro-Bold.woff2"
+   "file": "gaia-soft-700.woff2",
+   "url": "apps/web/src/app/fonts/gaia-soft/GaiaSoftExtended.woff2",
+   "sha256": "6ca505f96df11c6f4fe834c6a4e07a24322b1366132139b8b306814eb22f9c8d",
+   "version": "Version 1.000",
+   "pins": {
+    "EXTD": 100,
+    "SOFT": 100,
+    "wght": 700
+   }
   }
  ]
 }

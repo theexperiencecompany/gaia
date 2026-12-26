@@ -14,7 +14,6 @@ polled to a deadline: an HTTP health route, or the workers' ARQ health keys.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 import os
@@ -22,11 +21,11 @@ from pathlib import Path
 import signal
 import subprocess  # nosec B404 -- starts this repo's own processes with a fixed argv, never a shell
 import sys
-import time
 
 import httpx
 
 from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
+from tests._harness.waits import until
 from tests.helpers import pick_free_port
 
 API_ROOT = Path(__file__).resolve().parents[5]
@@ -37,7 +36,6 @@ READY_SECONDS = 120.0
 _SERVE_MODULE = "tests.integration.real.browser._stack.serve"
 #: Runs each process so it dies with this one, however this one dies (guard.py).
 _GUARD_MODULE = "tests.integration.real.browser._stack.guard"
-_POLL_SECONDS = 0.2
 #: The lines of a process log a failing test's report carries.
 LOG_TAIL_LINES = 80
 _STOP_GRACE_SECONDS = 10
@@ -99,13 +97,14 @@ class StackProcess:
 
     async def wait_until(self, ready: Callable[[], Awaitable[bool]], what: str) -> None:
         """Wait until ready() holds, failing at once if the process exits first."""
-        deadline = time.monotonic() + READY_SECONDS
-        while time.monotonic() < deadline:
+
+        async def alive_and_ready() -> bool:
             self.assert_alive()
-            if await ready():
-                return
-            await asyncio.sleep(_POLL_SECONDS)
-        raise StackProcessError(f"{self.name} never {what}\n{self.tail()}")
+            return await ready()
+
+        await until(
+            alive_and_ready, f"{self.name} {what}", within=READY_SECONDS, every=0.2, seen=self.tail
+        )
 
     async def wait_healthy(self, url: str, headers: Mapping[str, str] | None = None) -> None:
         """Wait until url answers 200: the process serves HTTP with its startup done."""

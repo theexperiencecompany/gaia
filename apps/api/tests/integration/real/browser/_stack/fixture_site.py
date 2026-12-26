@@ -55,6 +55,8 @@ WINDOWS_HEADING = "Opening a new window"
 IFRAME_TEXT = "Your content goes here."
 FORM_RECEIVED = "Received!"
 APPLICATION_RECEIVED = "Application received"
+#: What a person holding the browser does by hand; the page's title says what it last took.
+BY_HAND = "/by-hand"
 #: The multi-page application's pages, in order, and where its final submit posts.
 APPLY_PAGES = ("/apply", "/apply/2", "/apply/3")
 APPLY_SUBMIT = "/apply/submit"
@@ -262,6 +264,8 @@ class FixtureSite:
                 Route("/form", self._form),
                 Route("/submitted-form.html", self._submitted),
                 Route("/dynamic_loading", self._dynamic),
+                Route(BY_HAND, self._by_hand),
+                Route("/sign-in-popup", self._sign_in_popup),
                 Route("/windows", self._windows),
                 Route("/windows/new", self._new_window),
                 Route("/nested_frames", self._nested_frames),
@@ -311,6 +315,47 @@ class FixtureSite:
 <label>Date picker <input type="text" name="my-date" placeholder="mm/dd/yyyy"></label>
 <button type="submit">Submit</button>
 </form>""",
+        )
+
+    async def _by_hand(self, request: Request) -> Response:
+        boxes = "".join('<input class="code" maxlength="1" size="1">' for _ in range(6))
+        return _page(
+            "By hand",
+            f"""<style>body > * {{ position: absolute; left: 20px; margin: 0; }}</style>
+<select id="list" style="top:20px;width:200px;height:40px"><option>One</option>
+<optgroup label="More"><option disabled>Two</option><option>Three</option></optgroup></select>
+<input id="day" type="date" min="2026-01-01" style="top:80px;width:200px;height:40px">
+<div style="top:140px">{boxes}</div>
+<input id="plain" style="top:200px;width:200px;height:40px">
+<button id="ask" style="top:260px;width:200px;height:40px"
+  onclick="document.title = 'confirmed ' + confirm('Delete it?')">Ask</button>
+<button id="name" style="top:320px;width:200px;height:40px"
+  onclick="document.title = 'named ' + prompt('Your name?', 'Sam')">Name</button>
+<button style="top:380px;width:200px;height:40px"
+  onclick="open('/sign-in-popup', 'signin', 'width=500,height=600')">Sign in</button>
+<select id="covered" style="top:440px;width:200px;height:40px"><option>Hidden</option></select>
+<div style="top:440px;width:200px;height:40px;background:#eee">A cover</div>
+<script>
+const say = (text) => {{ document.title = text; }};
+list.onchange = () => say('list ' + list.value);
+day.onchange = () => say('day ' + day.value);
+plain.oninput = () => say('plain ' + plain.value);
+const code = [...document.querySelectorAll('.code')];
+code[0].addEventListener('paste', (e) => {{
+  e.preventDefault();
+  const digits = e.clipboardData.getData('text').trim();
+  code.forEach((box, i) => {{ box.value = digits[i] || ''; }});
+  say('code ' + code.map((box) => box.value).join(''));
+}});
+window.onmessage = (e) => say('signed in ' + e.data);
+</script>""",
+        )
+
+    async def _sign_in_popup(self, request: Request) -> Response:
+        return _page(
+            "Popup",
+            """<button style="position:absolute;left:20px;top:20px;width:200px;height:40px"
+onclick="opener.postMessage('ok', '*'); window.close()">Allow</button>""",
         )
 
     async def _submitted(self, request: Request) -> Response:

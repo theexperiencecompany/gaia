@@ -12,7 +12,7 @@ is read through get_activity_dates instead.
 
 hil_preferences and nurture are composed too: standing permissions, tool overrides and nurture
 events are child-table rows, each change one set-based statement, so concurrent changes land.
-notification_channel_prefs and feature_flags stay JSONB, merged in place by one UPDATE.
+notification_channel_prefs, email_topic_prefs and feature_flags stay JSONB, merged in place by one UPDATE.
 """
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
@@ -26,14 +26,12 @@ from sqlalchemy import (
     ColumnElement,
     Select,
     Text,
-    and_,
     cast,
     delete,
     func,
     inspect,
     literal,
     literal_column,
-    not_,
     or_,
     select,
     update as sql_update,
@@ -43,14 +41,15 @@ from sqlalchemy.engine import RowMapping
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.cache import USER_CACHE_PREFIX
-from app.constants.email import SignupDelivery
-from app.constants.notifications import DEFAULT_CHANNEL_PREFERENCES, NotificationChannel
+from app.constants.email import EmailTopic
+from app.constants.notifications import DEFAULT_CHANNEL_PREFERENCES
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import DESCENDING
 from app.db.repositories.postgres_cached_base import CachedPostgresRepository
 from app.db.tables import metadata
+from app.db.tables.account_deletions import AccountDeletionRow
 from app.db.tables.identity import (
     UserHilToolOverrideRow,
     UserNurtureEventRow,
@@ -62,6 +61,7 @@ from app.db.tables.identity import (
 )
 from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
+from app.db.user_predicates import seen_between, takes_email
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences, StandingPermission
 from app.models.nurture_models import NurtureHistoryEntry, NurtureState
@@ -96,6 +96,7 @@ _PLATFORM_LINKS = "platform_links"
 _HIL_TOOL_OVERRIDES = "hil_tool_overrides"
 _STANDING_PERMISSIONS = "standing_permissions"
 _NURTURE_HISTORY = "nurture_history"
+_DELETION = "deletion"
 _STANDING_PERMISSION_REACH = "user_standing_permissions_reach_key"
 #: Onboarding columns that are not OnboardingSubdocument fields of the same name.
 _ONBOARDING_KEYS_ONLY = ("user_id", "updated_at")
@@ -198,6 +199,15 @@ def _nurture_history_subquery() -> ColumnElement[object]:
     )
 
 
+def _deletion_subquery() -> ColumnElement[object]:
+    return typed_sql(
+        select(func.jsonb_build_object("erase_after", AccountDeletionRow.erase_after))
+        .where(AccountDeletionRow.user_id == _OUTER_USER_ID)
+        .scalar_subquery()
+        .label(_DELETION)
+    )
+
+
 def _hil_preferences(row: RowMapping) -> HILPreferences | None:
     """Compose the preferences from the users columns and the override and permission rows; None when the user set none."""
     mode = row[_USER_COLUMNS.hil_mode]
@@ -284,24 +294,6 @@ def _link_records(
     return links, connected or None
 
 
-def _activity_window(status: ActivityStatus, now: datetime) -> ColumnElement[bool]:
-    """Match users whose last-seen instant (last_active_at, else created_at) is in status."""
-    after, until = status_window(status, now)
-
-    def within(column: Column[object]) -> ColumnElement[bool]:
-        bounds: list[ColumnElement[bool]] = []
-        if after is not None:
-            bounds.append(column > after)
-        if until is not None:
-            bounds.append(column <= until)
-        return and_(*bounds)
-
-    return or_(
-        within(_USER_COLUMNS.last_active_at),
-        and_(UserRow.last_active_at.is_(None), within(_USER_COLUMNS.created_at)),
-    )
-
-
 def _jsonb_merge(column: Column[object], patch: Mapping[str, object]) -> ColumnElement[object]:
     """Column's object with patch's keys set over it (a jsonb || merge of a subdocument patch)."""
     base = func.coalesce(column, cast(literal({}, JSONB), JSONB))
@@ -343,6 +335,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             _ONBOARDING,
             _PLATFORM_LINKS,
             "platform_links_connected_at",
+            _DELETION,
         }
     )
 
@@ -359,6 +352,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             _onboarding_subquery(),
             _steps_subquery(),
             _links_subquery(),
+            _deletion_subquery(),
         ]
 
     @override
@@ -387,6 +381,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         links, connected_at = _link_records(row[_PLATFORM_LINKS])
         fields[_PLATFORM_LINKS] = links
         fields["platform_links_connected_at"] = connected_at
+        fields[_DELETION] = row[_DELETION]
         return UserDocument.model_validate(fields)
 
     @override
@@ -395,6 +390,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         if (
             doc.onboarding is not None
             or doc.platform_links
+            or doc.deletion is not None
             or doc.nurture is not None
             or (
                 preferences is not None
@@ -402,8 +398,8 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             )
         ):
             raise ValueError(
-                "a new user's onboarding, platform links, tool overrides, standing permissions"
-                " and nurture history are written by their own methods"
+                "a new user's onboarding, platform links, deletion, tool overrides, standing"
+                " permissions and nurture history are written by their own methods"
             )
         values = super()._row_values(doc)
         values["hil_mode"] = None if preferences is None else preferences.mode
@@ -432,21 +428,20 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         )
         stored = await self._one(statement)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
+
+    @unit_of_work
+    async def refresh(self, user_id: str) -> UserDocument | None:
+        """Refresh the user's cache on commit, after account_deletions changed what it composes."""
+        return await self._refresh(user_id)
 
     async def _refresh(self, user_id: str) -> UserDocument | None:
         """Read the user as this unit left it and refresh its cache on commit: a child write's tail."""
         stored = await self._fetch(user_id)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
-
-    async def _lock_user(self, user_id: str) -> None:
-        """Lock the user's row for this unit, so child writes take turns and each caches the whole user."""
-        # pragma: no mutate start — the row lock is the point; the selected column is not read
-        await self._scalars(select(UserRow.id).where(UserRow.id == user_id).with_for_update())
-        # pragma: no mutate end
 
     async def _ensure_onboarding(self, user_id: str) -> bool:
         """Create the user's onboarding row unless it exists; False when there is no such user."""
@@ -497,7 +492,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         )
         created = await self._one(claim)
         if created is not None:
-            await self._after_write([created], [])
+            await self._after_write([created])
             return created, True
         existing = await self._find_one(UserRow.email == canonical_email(doc.email))
         if existing is None:
@@ -544,6 +539,15 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                         str(counted[0])
                     )  # pragma: no mutate — no table has two cascading keys to users yet
         return counts
+
+    async def lock(self, user_id: str) -> bool:
+        """Hold the user's row until the caller's unit of work ends; False when there is no such user."""
+        # pragma: no mutate start — the row lock is the point; which column is selected is not read
+        held = await self._scalars(
+            select(UserRow.id).where(UserRow.id == user_id).with_for_update()
+        )
+        # pragma: no mutate end
+        return bool(held)
 
     async def get_hours(self, user_id: str) -> UserHours | None:
         """Read only the user's timezone and quiet hours, as a migration may: never the whole user."""
@@ -599,7 +603,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     def _status_where(
         self, status: ActivityStatus, among: Collection[str] | None
     ) -> list[ColumnElement[bool]]:
-        where = [_activity_window(status, _now())]
+        where = [seen_between(*status_window(status, _now()))]
         if among is not None:
             where.append(UserRow.id.in_(list(among)))
         return where
@@ -627,12 +631,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         Send eligibility (timezone hour, frequency caps, step windows) is decided per user per
         run, not by this query.
         """
-        email_off = UserRow.notification_channel_prefs.contains(
-            {NotificationChannel.EMAIL.value: False}
-        )
         return await self._find(
             UserRow.created_at >= created_since,
-            or_(UserRow.notification_channel_prefs.is_(None), not_(email_off)),
+            takes_email(),
             *(() if after is None else (UserRow.id > after,)),
             sort=[("id", 1)],  # pragma: no mutate — any non-descending direction sorts ascending
             limit=limit,
@@ -641,16 +642,16 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     async def find_undelivered_signup_ids(
         self, created_since: datetime, *, limit: int
     ) -> list[str]:
-        """Ids of recent signups still missing at least one delivery stamp.
+        """Ids of recent signups whose welcome email was never stamped.
 
-        created_since is load-bearing: every account that predates the stamps is missing both,
+        created_since is load-bearing: every account that predates the stamp is missing it,
         so an unbounded window would hand the entire user base to the recovery sweep.
         """
         statement = (
             select(UserRow.id)
             .where(
                 UserRow.created_at >= created_since,
-                or_(*(self._column(delivery.value).is_(None) for delivery in SignupDelivery)),
+                UserRow.welcome_email_sent_at.is_(None),
             )
             .order_by(*self._order_by([("created_at", DESCENDING)]))
             .limit(limit)
@@ -660,7 +661,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     def _backfill_where(self, eligible_before: datetime) -> list[ColumnElement[bool]]:
         # An id is ordered by its creation second, so the launch cutoff is an id bound.
         return [
-            _activity_window(ActivityStatus.ACTIVE, _now()),
+            seen_between(*status_window(ActivityStatus.ACTIVE, _now())),
             UserRow.id < object_id_floor(eligible_before),
             UserRow.memory_backfilled.is_(None),
         ]
@@ -895,7 +896,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             columns["hil_mode"] = mode
         if never_auto_tools is not None:
             columns["hil_never_auto_tools"] = never_auto_tools
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         if columns:
             await self._set(user_id, columns)
         if tool_overrides is not None:
@@ -952,7 +953,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         statement = grant.on_conflict_do_update(
             constraint=_STANDING_PERMISSION_REACH, set_={"grant": grant.excluded.grant}
         ).returning(*(_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields))
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         rows = await self._rows(statement)
         if not rows:
             raise LookupError(f"no user {user_id} to hold a standing permission")
@@ -972,7 +973,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             )
             .returning(*(_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields))
         )
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         rows = await self._rows(revoke)
         if rows:
             await self._refresh(user_id)
@@ -981,7 +982,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     @unit_of_work
     async def set_hil_tool_override(self, user_id: str, tool_name: str, ask: bool | None) -> None:
         """Set (ask = True/False) or clear (ask = None) one HIL tool override, touching only its row."""
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         if ask is None:
             await self._rowcount(
                 delete(UserHilToolOverrideRow).where(
@@ -1025,6 +1026,19 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 {
                     "notification_channel_prefs": _jsonb_merge(
                         _USER_COLUMNS.notification_channel_prefs, preferences
+                    )
+                },
+            )
+
+    async def set_email_topics(self, user_id: str, topics: Mapping[EmailTopic, bool]) -> None:
+        """Turn the given email topics on or off; unlisted topics are left untouched."""
+        if topics:
+            await self._set(
+                user_id,
+                {
+                    "email_topic_prefs": _jsonb_merge(
+                        _USER_COLUMNS.email_topic_prefs,
+                        {topic.value: on for topic, on in topics.items()},
                     )
                 },
             )
@@ -1079,29 +1093,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 UserRow.id == user_id
             ),
         )
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         await self._rowcount(event)
         await self._refresh(user_id)
-
-    async def claim_limit_email_slot(self, user_id: str, *, stale_before: datetime) -> bool:
-        """Take the weekly limit-email slot; False when it is already taken.
-
-        One conditional UPDATE matches only a user whose marker is missing or older than
-        stale_before, so exactly one caller wins.
-        """
-        claimed = await self._set(
-            user_id,
-            {"last_limit_email_sent": _now()},
-            or_(
-                UserRow.last_limit_email_sent.is_(None),
-                UserRow.last_limit_email_sent < stale_before,
-            ),
-        )
-        return claimed is not None
-
-    async def release_limit_email_slot(self, user_id: str, previous: datetime | None) -> None:
-        """Put the weekly marker back after a claimed send failed, so the week is not burned."""
-        await self._set(user_id, {"last_limit_email_sent": previous})
 
     async def record_activity_tier_promotion(
         self, user_id: str, tier: str, lower_tiers: list[str]
@@ -1120,17 +1114,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             ),
         )
 
-    async def stamp_signup_deliveries(
-        self, user_id: str, deliveries: Iterable[SignupDelivery]
-    ) -> bool:
-        """Record signup deliveries as settled; False when no such user exists.
-
-        Written on each delivery's own success, once the ESP has accepted it. A False is a
-        delivery that landed for a user who has since been deleted.
-        """
-        now = _now()
-        stored = await self._set(user_id, {delivery.value: now for delivery in deliveries})
-        return stored is not None
+    async def stamp_welcome_email(self, user_id: str) -> bool:
+        """Record the welcome email as settled; False when no such user exists."""
+        return await self._set(user_id, {"welcome_email_sent_at": _now()}) is not None
 
     async def mark_memory_backfilled(self, user_id: str) -> None:
         """Stamp the memory-backfill marker so the daily cron won't re-select the user."""

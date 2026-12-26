@@ -8,6 +8,7 @@ import type { OnboardingNeed } from "../questions";
 
 export type Stage =
   | "questions"
+  | "customise"
   | "payment"
   | "paidReveal"
   | "platformPick"
@@ -33,6 +34,8 @@ export interface OnboardingState {
    */
   preferencesPersisted: boolean;
 
+  /** Whether they are past making GAIA their own without having made one: skipped, or already at the plans. */
+  mascotChosen: boolean;
   paidRevealAcked: boolean;
   platformsConfirmed: boolean;
   connectedPlatform: string | null;
@@ -52,11 +55,14 @@ export interface OnboardingState {
 export type Action =
   | { type: "draftChoice"; value: string | null }
   | { type: "answer"; field: string; value: string }
+  /** Undo the last answer: the question before, with what was picked still picked. */
+  | { type: "back" }
   | { type: "toggleNeed"; value: OnboardingNeed }
   | { type: "setOtherNeed"; value: string }
   | { type: "toggleOtherNeed" }
   | { type: "submitNeeds" }
   | { type: "preferencesPersisted" }
+  | { type: "mascotChosen" }
   | { type: "ackPaidReveal" }
   | { type: "platformConnected"; platform: string }
   | { type: "skipPlatforms" }

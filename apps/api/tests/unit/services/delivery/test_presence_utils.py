@@ -6,8 +6,15 @@ import time
 
 import pytest
 
+from app.constants.chat import ConversationSource
 from app.models.presence_models import PresenceSnapshot
-from app.services.delivery.presence_utils import format_utc, note_is_due
+from app.services.delivery.chat_channel import ChatChannel, InApp, Phone, ProactiveTarget
+from app.services.delivery.presence_utils import (
+    destination_phrase,
+    format_utc,
+    note_is_due,
+    own_messages_phrase,
+)
 from shared.py.analytics.catalog.attribution import EntrySurface
 
 pytestmark = pytest.mark.unit
@@ -28,6 +35,41 @@ def kolkata_clock(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 class TestFormatUtc:
     def test_renders_utc_whatever_the_host_timezone(self, kolkata_clock: None) -> None:
         assert format_utc(EPOCH) == "2026-10-24 16:55 UTC"
+
+
+class TestWhereItsMessagesLand:
+    @pytest.mark.parametrize(
+        ("target", "lands", "land", "place"),
+        [
+            (
+                ChatChannel(ConversationSource.TELEGRAM, "tg-1"),
+                "goes",
+                "go",
+                "to Telegram, first in their chat order",
+            ),
+            (
+                Phone(),
+                "goes",
+                "go",
+                "to the GAIA app on their phone, first in their chat order",
+            ),
+            (
+                InApp(),
+                "only shows",
+                "only show",
+                "in the GAIA app (no phone or chat app reaches them)",
+            ),
+        ],
+        ids=["chat-app", "phone", "app-only"],
+    )
+    def test_the_agent_is_told_the_one_place(
+        self, target: ProactiveTarget, lands: str, land: str, place: str
+    ) -> None:
+        assert destination_phrase(target) == f"{lands} {place}"
+        assert own_messages_phrase(target) == (
+            "Messages you send on your own (reminders, tracked todo updates, workflow results)"
+            f" {land} {place}."
+        )
 
 
 class TestNoteIsDue:

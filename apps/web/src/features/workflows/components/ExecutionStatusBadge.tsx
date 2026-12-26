@@ -6,9 +6,9 @@ import type { WorkflowExecution } from "../types/workflowExecutionTypes";
 
 export function ExecutionStatusBadge({
   status,
-}: {
+}: Readonly<{
   status: WorkflowExecution["status"];
-}) {
+}>) {
   switch (status) {
     case "success":
       return (
@@ -43,6 +43,17 @@ export function ExecutionStatusBadge({
           variant="soft"
         >
           <Chip.Label>Skipped</Chip.Label>
+        </Chip>
+      );
+    case "stopped":
+      return (
+        <Chip
+          className={shapeVariants({ shape: "sm" })}
+          size="sm"
+          color="default"
+          variant="soft"
+        >
+          <Chip.Label>Stopped</Chip.Label>
         </Chip>
       );
     case "running":

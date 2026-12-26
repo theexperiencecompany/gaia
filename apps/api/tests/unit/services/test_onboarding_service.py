@@ -33,6 +33,7 @@ from app.constants.onboarding import (
 from app.models.user_models import (
     BioStatus,
     OnboardingAnswers,
+    OnboardingDraft,
     OnboardingNeed,
     OnboardingPhase,
     OnboardingPreferences,
@@ -50,10 +51,12 @@ from app.services.onboarding.intelligence_job import (
 from app.services.onboarding.onboarding_service import (
     complete_onboarding,
     complete_onboarding_on_platform_link,
+    get_own_onboarding_status,
     get_user_onboarding_status,
     record_onboarding_step,
     reset_onboarding,
     save_onboarding_answers,
+    save_onboarding_draft,
     update_onboarding_preferences,
 )
 from shared.py.analytics import Dedupe, UserId
@@ -985,6 +988,7 @@ class TestResetOnboarding:
             await reset_onboarding(sample_user_id)
 
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "User not found"
 
 
 @pytest.fixture
@@ -1164,6 +1168,21 @@ class TestIsIntelligenceJobLive:
 
 
 class TestGetUserOnboardingStatus:
+    @pytest.mark.parametrize("has_used", [True, False])
+    async def test_says_whether_the_user_has_used_gaia(
+        self, mock_repo: MagicMock, has_used: bool, sample_user_id: str
+    ) -> None:
+        mock_repo.get.return_value = UserDocument.model_validate(
+            {"email": "user@example.com", "id": sample_user_id}
+        )
+        with patch(f"{SERVICE}.conversation_repository") as conversations:
+            conversations.has_used_gaia = AsyncMock(return_value=has_used)
+            result = await get_own_onboarding_status(sample_user_id)
+
+        assert result.has_used_gaia is has_used
+        conversations.has_used_gaia.assert_awaited_once_with(sample_user_id)
+        mock_repo.get.assert_awaited_once_with(sample_user_id)
+
     async def test_returns_status(self, mock_repo: MagicMock, sample_user_id: str) -> None:
         mock_repo.get.return_value = UserDocument.model_validate(
             {
@@ -1279,6 +1298,33 @@ class TestLocalAuthOnboardingSynthesis:
 
         assert result.completed is False
         assert result.phase is None
+
+
+class TestSaveOnboardingDraft:
+    async def test_only_what_was_answered_is_written_and_nothing_is_stamped(
+        self, sample_user_id: str
+    ) -> None:
+        with (
+            patch(f"{SERVICE}.user_repository") as repo,
+            patch(f"{SERVICE}.record_onboarding_step") as stamp,
+        ):
+            repo.update_onboarding_preferences = AsyncMock(
+                return_value=UserDocument(id=sample_user_id, email="user@example.com")
+            )
+            await save_onboarding_draft(sample_user_id, OnboardingDraft(profession="founder"))
+
+        _, written = last_await(repo.update_onboarding_preferences).args
+        assert written.model_dump(exclude_unset=True) == {"profession": "founder"}
+        stamp.assert_not_called()
+
+    async def test_a_missing_account_is_a_404(self, sample_user_id: str) -> None:
+        with patch(f"{SERVICE}.user_repository") as repo:
+            repo.update_onboarding_preferences = AsyncMock(return_value=None)
+            with pytest.raises(HTTPException) as refused:
+                await save_onboarding_draft(sample_user_id, OnboardingDraft(profession="founder"))
+
+        assert (refused.value.status_code, refused.value.detail) == (404, "User not found")
+        assert last_await(repo.update_onboarding_preferences).args[0] == sample_user_id
 
 
 class TestSaveOnboardingAnswers:
@@ -1519,6 +1565,7 @@ class TestUpdateOnboardingPreferences:
                 sample_user_id, OnboardingPreferences(profession="Designer")
             )
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "User not found"
 
     async def test_partial_patch_merges_only_sent_fields(
         self, mock_repo: MagicMock, sample_user_id: str
@@ -1632,6 +1679,10 @@ class TestOnboardingServiceLogPins:
                     "preferences": {"profession": "Engineer", "response_style": "casual"},
                     "first_message_conversation_id": "conv-9",
                     GETTING_STARTED_CONVERSATION_ID_FIELD: "conv-started",
+                    "steps_reached": {
+                        "paid_reveal_seen": "2025-01-01T00:01:00Z",
+                        "started": "2025-01-01T00:00:00Z",
+                    },
                 },
             }
         )
@@ -1646,6 +1697,7 @@ class TestOnboardingServiceLogPins:
         # Separately addressable: this is the id the web redirects into, and it
         # must not be shadowed by the legacy holo-card one.
         assert status.getting_started_conversation_id == "conv-started"
+        assert status.steps_reached == ["started", "paid_reveal_seen"]
 
     async def test_get_status_generic_error_raises_500_with_exact_detail(
         self, mock_repo: MagicMock, sample_user_id: str

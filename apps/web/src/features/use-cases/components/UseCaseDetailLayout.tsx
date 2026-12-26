@@ -4,7 +4,7 @@ import {
   type PageCrumb,
 } from "@/components/seo/PageBreadcrumbs";
 
-import { RaisedButton } from "@/components/ui/raised-button";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import type {
   CommunityWorkflow,
   Workflow,
@@ -42,13 +42,13 @@ export default function UseCaseDetailLayout({
   detailedContent,
   steps,
   relatedUseCases,
-}: UseCaseDetailLayoutProps) {
+}: Readonly<UseCaseDetailLayoutProps>) {
   const description =
     ("detailed_description" in workflow && workflow.detailed_description) ||
     workflow.description;
 
   return (
-    <div className="flex min-h-screen w-full justify-center overflow-y-auto pt-34 pb-20 relative z-[1]">
+    <div className="flex min-h-screen w-full justify-center overflow-y-auto pt-34 pb-20 relative z-1">
       {/* max-w-7xl + px matches FinalSection's container so the page content
           and the CTA below it share one edge. */}
       <div className="mx-auto w-full max-w-7xl space-y-5 px-4 sm:px-6">
@@ -58,12 +58,10 @@ export default function UseCaseDetailLayout({
           <div className="flex-1 space-y-2">
             <div className="flex items-center gap-4">
               {icon}
-              <h1 className="text-5xl font-normal text-foreground">
-                {workflow.title}
-              </h1>
+              <h1 className="title-page">{workflow.title}</h1>
             </div>
             {description && (
-              <p className="text-lg leading-relaxed text-zinc-500 max-w-5xl mt-6">
+              <p className="text-lg leading-relaxed text-ink-faint max-w-5xl mt-6">
                 {description}
               </p>
             )}
@@ -71,19 +69,18 @@ export default function UseCaseDetailLayout({
 
           <div className="flex items-center gap-3">
             <ShareButton id={slug} />
-            <RaisedButton
-              color="#00bbff"
+            <GaiaButton
               className="shrink-0"
-              onClick={() => {
+              onPress={() => {
                 track("use_cases:clicked", {
                   use_case_id: slug,
                 });
                 onCreateWorkflow();
               }}
-              disabled={isCreating}
+              isDisabled={isCreating}
             >
               {isCreating ? "Creating..." : "Add to your GAIA"}
-            </RaisedButton>
+            </GaiaButton>
           </div>
         </div>
 

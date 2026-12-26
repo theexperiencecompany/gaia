@@ -9,6 +9,7 @@ import { buildReceiptDetails } from "@/features/pricing/utils/receiptDetails";
 const proMonthly: Plan = {
   id: "plan_pro",
   dodo_product_id: "pdt_pro_monthly",
+  apple_product_id: null,
   name: "Pro",
   plan_type: "pro",
   amount: 3000,
@@ -49,6 +50,10 @@ function status(
     can_upgrade: true,
     can_downgrade: false,
     has_ever_subscribed: false,
+    seller: null,
+    price: null,
+    next_billing_cycle: null,
+    also_paying: null,
     has_subscription: null,
     plan_type: null,
     status: null,

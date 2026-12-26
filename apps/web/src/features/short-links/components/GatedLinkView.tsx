@@ -1,8 +1,8 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { ApiError } from "@shared/api";
 import { useEffect, useState } from "react";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
 import { openLinkInBrowser } from "../api/linkViewerApi";
 import type { GatedOutcome, LinkResolution } from "../types";
@@ -29,7 +29,7 @@ async function resolveGated(slug: string): Promise<LinkResolution> {
  * so an owner-only link, or one its owner turned off, answered the
  * server as it answers a stranger.
  */
-export function GatedLinkView({ slug }: { slug: string }) {
+export function GatedLinkView({ slug }: Readonly<{ slug: string }>) {
   const [outcome, setOutcome] = useState<GatedOutcome | null>(null);
 
   useEffect(() => {
@@ -52,8 +52,8 @@ export function GatedLinkView({ slug }: { slug: string }) {
   const resolution = outcome?.resolution;
   if (!resolution) {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-primary-bg">
-        <Spinner size="lg" />
+      <main className="flex min-h-dvh items-center justify-center bg-page">
+        <MascotSpinner />
       </main>
     );
   }

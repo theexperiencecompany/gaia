@@ -11,7 +11,7 @@ export function PricingCardHeader({
   title,
   description,
   isCurrentPlan,
-}: PricingCardHeaderProps) {
+}: Readonly<PricingCardHeaderProps>) {
   return (
     <div className="flex flex-col gap-1.5 p-6 pb-4">
       {/* Reserve the same vertical space on both cards for the label row */}
@@ -25,7 +25,7 @@ export function PricingCardHeader({
       </div>
 
       {/* Description — always reserve two lines to keep cards aligned */}
-      <p className="line-clamp-2 min-h-[2lh] text-sm font-light leading-relaxed text-zinc-400">
+      <p className="line-clamp-2 min-h-[2lh] text-sm font-light leading-relaxed text-ink-muted">
         {description ?? "\u00A0"}
       </p>
     </div>

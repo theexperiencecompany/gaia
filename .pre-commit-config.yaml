@@ -29,8 +29,10 @@ repos:
         # The edition-explorer asset bundle is one vendored file of base64
         # fonts and public-domain artwork (~530KB). Same rationale as the
         # lockfiles and i18n bundles already listed: generated/vendored bulk
-        # that is reviewed once, not edited by hand.
-        exclude: ^(mcp\.txt|pnpm-lock\.yaml|apps/web/pnpm-lock\.yaml|apps/api/uv.lock|uv.lock|apps/api/openapi\.json|libs/shared/ts/src/api/generated/schema\.d\.ts|apps/web/public/.*|apps/api/app/services/briefing/editions/explorer/assets/assets\.json|.*\.(png|jpg|jpeg|gif|webp|svg)|.*/i18n/.*\.json)$
+        # that is reviewed once, not edited by hand. The mascot animation and
+        # the music of the desktop and phone openings are finished media, like the images.
+        # The mascot player is compiled by libs/mascot-player/build.sh.
+        exclude: ^(mcp\.txt|pnpm-lock\.yaml|apps/web/pnpm-lock\.yaml|apps/api/uv.lock|uv.lock|apps/api/openapi\.json|libs/shared/ts/src/api/generated/schema\.d\.ts|apps/web/public/.*|apps/mobile/assets/sounds/.*\.m4a|apps/desktop/src/first-launch/assets/.*|libs/mascot-player/player\.wasm|apps/api/app/services/briefing/editions/explorer/assets/assets\.json|.*\.(png|jpg|jpeg|gif|webp|svg)|.*/i18n/.*\.json)$
         priority: 0
       - id: check-ast
         exclude: ^(mcp\.txt|apps/web/pnpm-lock\.yaml|apps/api/uv.lock)$
@@ -135,16 +137,18 @@ repos:
 
       # Each web area stylesheet @sources exactly the files its routes reach, so a new,
       # moved or newly imported component changes it; the web build's prebuild fails on a
-      # stale one. The regenerated sheets are build outputs of the change, so they are restaged.
+      # stale one. Each logo's light treatment is generated the same way.
+      # The regenerated sheets are build outputs of the change, so they are restaged.
       - id: area-css
-        name: web area stylesheets list every file their routes reach
+        name: web generated stylesheets (area sources, logo tones) are current
         entry: >-
           mise exec -- bash -c 'set -e; pnpm --filter ./apps/web --silent area-css;
-          regenerated=$(git status --porcelain -- apps/web/src/app/styles/generated | cut -c4-);
-          if [ -n "$regenerated" ]; then echo "area-css regenerated and staged:"; echo
-          "$regenerated"; git add -- $regenerated; else echo "area-css: already in sync"; fi'
+          pnpm --filter ./apps/web --silent image-tones;
+          regenerated=$(git status --porcelain -- apps/web/src/app/styles/generated libs/shared/ts/src/icons/logo-tones.generated.json | cut -c4-);
+          if [ -n "$regenerated" ]; then echo "generated stylesheets restaged:"; echo
+          "$regenerated"; git add -- $regenerated; else echo "generated stylesheets: already in sync"; fi'
         language: system
-        files: '^(apps/web/src/.*\.(tsx?|jsx?|mjs|css)|libs/shared/ts/src/.*\.(tsx?|jsx?|mjs)|apps/web/scripts/generate-area-css\.mjs|apps/web/tsconfig\.json)$'
+        files: '^(apps/web/src/.*\.(tsx?|jsx?|mjs|css)|libs/shared/ts/src/.*\.(tsx?|jsx?|mjs)|apps/web/scripts/generate-(area-css|image-tones)\.mjs|apps/web/public/(images/(icons|logos|brands)|brand)/.*\.(png|webp|svg)|apps/web/tsconfig\.json)$'
         pass_filenames: false
 
       - id: generate-changelog-pages
@@ -157,7 +161,8 @@ repos:
       - id: biome-check
         name: Biome check (lint + format + imports)
         # pnpm exec, not npx: the same binary CI runs (pnpm-lock.yaml pins it),
-        # never one npx resolves from the registry.
+        # never one npx resolves from the registry. Import cycles need a whole-repo
+        # scan, so they are quality:circular's (ci:circular), not this hook's.
         entry: mise exec -- pnpm exec biome check --write --no-errors-on-unmatched --files-ignore-unknown=true
         language: system
         files: \.(js|jsx|ts|tsx|json|css|html)$
@@ -166,6 +171,13 @@ repos:
         # One process over every staged file; batches ran one per core, each resolving its own env.
 
         require_serial: true
+
+      - id: design
+        name: Design system (colours, sizes and looks come from the theme; .oxlintrc.json)
+        entry: mise exec -- pnpm run --silent quality:design
+        language: system
+        files: ^(apps/web/src|libs/shared/ts/src)/.*\.(ts|tsx|css)$
+        pass_filenames: false
 
       - id: doc-comments
         name: Doc comments state the contract (JSDoc / line-comment content gate)

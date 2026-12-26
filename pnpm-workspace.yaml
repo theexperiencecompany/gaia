@@ -6,6 +6,7 @@ packages:
   - libs/shared/*
   - tools/artifact-validate
   - tools/heroui-migration
+  - tools/web-review
   - verification/typescript
 
 # ─── Supply-chain hardening ───────────────────────────────────────────────────
@@ -51,6 +52,7 @@ onlyBuiltDependencies:
   - "@heroui/shared-utils" # postinstall generates its runtime utils
   - "@parcel/watcher"      # native fs watcher (prebuild download / node-gyp)
   - "@sentry/cli"          # downloads the sentry-cli binary
+  - "@shopify/react-native-skia" # postinstall copies its prebuilt binaries to where the native builds look
   - "@swc/core"            # native binding, falls back to wasm without it
   - canvas                 # native (cairo) addon
   - core-js                # postinstall (funding banner + feature detection)

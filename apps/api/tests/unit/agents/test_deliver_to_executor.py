@@ -28,7 +28,7 @@ from app.agents.core.background.executor_queue import (
     release_lock_if_owned,
 )
 from app.agents.core.background.session import ExecutorRun, RunKind, get_session
-from app.constants.agents import AgentTag
+from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
     EXECUTOR_BUSY_TTL,
@@ -122,13 +122,33 @@ class TestMidFinalizeWorkGetsARun:
         append_mock.assert_not_awaited()
 
 
-class TestTaggedWorkTravelsThroughTheInbox:
-    async def test_an_idle_conversation_gets_the_entry_framed_and_a_carry_run(self) -> None:
-        # A subagent result must reach the model framed as a subagent result, so it is
-        # never the run's bare task, even when the conversation is idle.
+class TestTaggedWorkArrivesFramed:
+    async def test_an_idle_conversation_starts_a_run_for_the_framed_task(self) -> None:
         start, append = _seams(started=[True])
         with start as start_mock, append as append_mock:
             await er.deliver_to_executor(
+                CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, tag=AgentTag.HIL_DECISION
+            )
+
+        assert start_mock.await_args.args[2] == wrap_agent_payload(AgentTag.HIL_DECISION, TASK)
+        append_mock.assert_not_awaited()
+
+    async def test_a_live_run_absorbs_it_under_its_own_tag_framed_once(self) -> None:
+        start, append = _seams(started=[False, False])
+        with start, append as append_mock:
+            await er.deliver_to_executor(
+                CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, tag=AgentTag.HIL_DECISION
+            )
+
+        assert append_mock.await_args.args[1:] == (TASK, AgentTag.HIL_DECISION)
+
+
+class TestWorkLeftInTheInbox:
+    async def test_an_idle_conversation_gets_the_entry_and_a_carry_run(self) -> None:
+        # Kept in the inbox even when idle: a run that dies before its first step must not lose it.
+        start, append = _seams(started=[True])
+        with start as start_mock, append as append_mock:
+            await er.leave_for_executor(
                 CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, tag=AgentTag.SUBAGENT_RESULT
             )
 

@@ -11,6 +11,7 @@ import {
   News01Icon,
   ZapIcon,
 } from "@icons";
+import { toMajorUnits } from "@shared/utils/money";
 import React from "react";
 import { ChevronLeft } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
@@ -18,12 +19,11 @@ import { ShortcutKeysDisplay } from "@/config/keyboardShortcuts";
 import { getNavigationShortcut } from "@/config/keyboardShortcutsData";
 import { paywallCopyFor } from "@/features/pricing/constants";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
+import { usePaywallAction } from "@/features/pricing/hooks/usePaywallAction";
 import { useProMonthlyPlan } from "@/features/pricing/hooks/useProMonthlyPlan";
-import { toMajorUnits } from "@/features/pricing/utils/money";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { usePathname } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
-import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 import { SidebarPromo } from "./SidebarPromo";
 
 type SidebarNavigation = EventProperties["navigation:sidebar_clicked"];
@@ -69,9 +69,9 @@ const buttonData: SidebarButton[] = [
 
 export default function SidebarTopButtons() {
   const pathname = usePathname();
-  const { isPaid, isUnknown, hasEverSubscribed } = useIsPaid();
+  const { isPaid, isUnknown, hasEverSubscribed, paymentFailed } = useIsPaid();
   const { plan: monthlyPlan, isLoading: isPriceLoading } = useProMonthlyPlan();
-  const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
+  const act = usePaywallAction();
   // Self-host instances have no billing — the promo makes no sense there.
   const billingHidden = !useDeployment().bills;
 
@@ -85,9 +85,9 @@ export default function SidebarTopButtons() {
       <LinkButton
         href="/c"
         size="sm"
-        variant="ghost"
+        variant="nav"
         tone="muted"
-        hoverTone="dim"
+        hoverTone="body"
         className="w-full justify-start gap-2 text-sm"
       >
         <ChevronLeft className="size-4" />
@@ -113,13 +113,8 @@ export default function SidebarTopButtons() {
         <SidebarPromo
           price={price}
           isPriceLoading={isPriceLoading}
-          copy={paywallCopyFor(hasEverSubscribed)}
-          onUpgrade={() =>
-            openUpgradeModal(undefined, {
-              dismissible: true,
-              source: "sidebar",
-            })
-          }
+          copy={paywallCopyFor({ hasEverSubscribed, paymentFailed })}
+          onUpgrade={() => act({ dismissible: true, source: "sidebar" })}
         />
       )}
 
@@ -133,10 +128,10 @@ export default function SidebarTopButtons() {
                 <LinkButton
                   href={route}
                   size="sm"
-                  variant={isRouteActive(route) ? "default-soft" : "ghost"}
-                  tone={isRouteActive(route) ? "dim" : "muted"}
-                  hoverTone={isRouteActive(route) ? "none" : "dim"}
-                  className="group-topbtns focus-visible:outline-none w-full justify-start text-sm"
+                  variant={isRouteActive(route) ? "nav-active" : "nav"}
+                  tone={isRouteActive(route) ? "body" : "muted"}
+                  hoverTone={isRouteActive(route) ? "none" : "body"}
+                  className="w-full justify-start text-sm"
                   onClick={() => {
                     track("navigation:sidebar_clicked", {
                       destination: route,
@@ -145,22 +140,22 @@ export default function SidebarTopButtons() {
                   }}
                 >
                   <div className="flex w-full items-center gap-2">
-                    <div className="flex w-[17px] min-w-[17px] items-center justify-center">
-                      <span className="group-topbtns-hover:text-white text-xs">
+                    <div className="flex w-4.25 min-w-4.25 items-center justify-center">
+                      <span className="text-xs">
                         {React.cloneElement(icon, {
                           width: 18,
                           height: 18,
                         })}
                       </span>
                     </div>
-                    <span className="w-[calc(100%-45px)] max-w-[200px] truncate text-left">
+                    <span className="w-[calc(100%-45px)] max-w-50 truncate text-left">
                       {label}
                     </span>
                   </div>
                 </LinkButton>
                 <Tooltip.Content placement="right" offset={1} showArrow>
                   {shortcut ? (
-                    <span className="flex items-center gap-2 text-sm text-zinc-400 font-light py-1 px-2">
+                    <span className="flex items-center gap-2 text-sm text-ink-muted font-light py-1 px-2">
                       <span className="text-xs">Go to {label}</span>
                       <ShortcutKeysDisplay keys={shortcut.keys} />
                     </span>
@@ -173,11 +168,6 @@ export default function SidebarTopButtons() {
           );
         })}
       </div>
-
-      {/*
-      <div className="mb-3 px-1">
-        <Separator className="bg-zinc-800" />
-      </div> */}
     </div>
   );
 }

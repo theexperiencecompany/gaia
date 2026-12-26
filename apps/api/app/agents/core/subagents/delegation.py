@@ -26,7 +26,7 @@ from app.agents.core.agent_utils import (
     format_subagent_start_event,
 )
 from app.agents.core.background.bg_results import release_bg_dispatch, try_claim_bg_dispatch
-from app.agents.core.background.executor_runner import deliver_to_executor
+from app.agents.core.background.executor_runner import leave_for_executor
 from app.agents.core.background.folded_stream import close_folded_stream, open_folded_stream
 from app.agents.core.background.run_stop import stop_requested
 from app.agents.core.background.running_registry import RunningSubagents
@@ -338,7 +338,7 @@ async def _land(delegation: Delegation, result: str) -> None:
 async def _announce(delegation: Delegation, text: str) -> None:
     """Put an entry in the executor inbox, starting a run to read it when none is live."""
     try:
-        await deliver_to_executor(
+        await leave_for_executor(
             delegation.conversation_id,
             run_user_from_configurable(delegation.parent_configurable),
             text,

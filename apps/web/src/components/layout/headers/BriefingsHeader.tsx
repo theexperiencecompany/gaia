@@ -23,7 +23,7 @@ export default function BriefingsHeader() {
           size="sm"
           variant="ghost"
           tone="muted"
-          hoverTone="strong"
+          hoverTone="ink"
         >
           <EarthIcon className="size-4" />
           Postmarks
@@ -36,7 +36,7 @@ export default function BriefingsHeader() {
             isIconOnly
             aria-label="Briefing settings"
             tone="muted"
-            hoverTone="strong"
+            hoverTone="ink"
           >
             <Settings01Icon className="size-4" />
           </LinkButton>

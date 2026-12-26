@@ -109,7 +109,18 @@ _FILE_LOCAL_RULES = frozenset(
         "wide_events_logging",
     }
 )
-MAX_WORKERS = 8
+# Rules that index the whole app to judge one file: `--staged`, the commit hook, leaves them out.
+_WHOLE_APP_RULES = frozenset(
+    {
+        "after_commit_effects",
+        "dead_columns",
+        "dead_model_fields",
+        "repository_mapping",
+        "unit_required",
+    }
+)
+# Each worker copies the trees it touches: 8 peaked at 3.8 GB and were no faster.
+MAX_WORKERS = 4
 MIN_FILES_FOR_PARALLEL = 200
 CHUNKS_PER_WORKER = 2
 
@@ -197,11 +208,13 @@ def _tasks(
     ]
 
 
-def _report(results: dict[str, list[_TaskResult]]) -> tuple[int, list[str]]:
+def _report(
+    rules: tuple[ModuleType, ...], results: dict[str, list[_TaskResult]]
+) -> tuple[int, list[str]]:
     """Report each rule's outcome in RULES order; return the violation total and crash list."""
     total = 0
     crashed: list[str] = []
-    for module in RULES:
+    for module in rules:
         ordered = sorted(results[module.__name__], key=lambda result: result.chunk)
         crash = next((result.crash for result in ordered if result.crash is not None), None)
         if crash is not None:
@@ -236,6 +249,10 @@ def _crash_location(exc: Exception) -> str:
     return f"{shown}:{lineno}" if isinstance(lineno, int) else shown
 
 
+def _rules(staged: bool) -> tuple[ModuleType, ...]:
+    return tuple(r for r in RULES if not (staged and r.__name__ in _WHOLE_APP_RULES))
+
+
 def _parse_args(argv: list[str]) -> tuple[list[Path], Path | None]:
     """Split ``--repo-root PATH`` (or ``--repo-root=PATH``) out of the positional paths."""
     repo_root: Path | None = None
@@ -253,8 +270,12 @@ def _parse_args(argv: list[str]) -> tuple[list[Path], Path | None]:
 
 
 def main(argv: list[str]) -> int:
-    """Run every rule over the given paths; return non-zero on any violation or crash."""
-    paths, repo_root = _parse_args(argv)
+    """Run every rule over the given paths; return non-zero on any violation or crash.
+
+    --staged runs only the rules that read just the files they are handed.
+    """
+    rules = _rules("--staged" in argv)
+    paths, repo_root = _parse_args([arg for arg in argv if arg != "--staged"])
     files = iter_python_files(paths)
     # A rule that sets INCLUDES_TESTS governs the test tree too (the
     # docstring/comment rules); every other rule keeps the non-test list.
@@ -262,12 +283,13 @@ def main(argv: list[str]) -> int:
 
     workers = _worker_count(len(files))
     tasks: list[_Task] = []
-    for module in RULES:
+    for module in rules:
         scope = files_with_tests if getattr(module, "INCLUDES_TESTS", False) else files
         tasks.extend(_tasks(module, scope, repo_root, workers))
 
     if workers > 1:
-        _preload(files_with_tests)
+        # The rules that read the tests too parse those as they go (read_module).
+        _preload(files)
         with ProcessPoolExecutor(
             max_workers=workers, mp_context=multiprocessing.get_context("fork")
         ) as pool:
@@ -278,10 +300,10 @@ def main(argv: list[str]) -> int:
     results: dict[str, list[_TaskResult]] = {}
     for outcome in outcomes:
         results.setdefault(outcome.module, []).append(outcome)
-    total, crashed = _report(results)
+    total, crashed = _report(rules, results)
 
     if total or crashed:
-        summary = f"{total} custom-lint violation(s) across {len(RULES)} rule(s)"
+        summary = f"{total} custom-lint violation(s) across {len(rules)} rule(s)"
         if crashed:
             summary += f"; {len(crashed)} rule(s) crashed: {', '.join(crashed)}"
         print(
@@ -291,7 +313,7 @@ def main(argv: list[str]) -> int:
         _write_summary(False, total, len(crashed), len(files))
         return 1
 
-    print(f"custom python lints: {len(RULES)} rules passed on {len(files)} files")
+    print(f"custom python lints: {len(rules)} rules passed on {len(files)} files")
     _write_summary(True, 0, 0, len(files))
     return 0
 

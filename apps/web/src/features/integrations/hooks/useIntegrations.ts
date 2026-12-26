@@ -1,6 +1,7 @@
 import type { EventProperties } from "@gaia/shared/analytics/events";
 import { ApiError } from "@shared/api";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { byConnectionStateThenName } from "@shared/integrations";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -10,6 +11,7 @@ import { toast } from "@/lib/toast";
 import { integrationsApi } from "../api/integrationsApi";
 import { integrationQueries } from "../api/queries";
 import { integrationKeys, invalidateIntegrationCaches } from "../api/queryKeys";
+import { finishInBrowserMessage } from "../constants/connect";
 import type {
   ConnectIntegrationOutcome,
   CreateCustomIntegrationRequest,
@@ -17,7 +19,6 @@ import type {
   IntegrationConnectOptions,
   IntegrationStatus,
 } from "../types";
-import { byConnectionStateThenName } from "../utils/catalog";
 
 /** The failure's status and machine code for integration:error; never its message, which can echo user input. */
 function integrationFailure(
@@ -144,6 +145,8 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         } else if (result.status === "redirecting") {
           // OAuth redirect in progress - dismiss toast, browser will navigate
           toast.dismiss(toastId);
+        } else if (result.status === "opened") {
+          toast.info(finishInBrowserMessage(integrationName), { id: toastId });
         } else {
           // Handle unexpected status (e.g., failed, pending, etc.)
           toast.error(`Connection failed: ${result.status}`, { id: toastId });

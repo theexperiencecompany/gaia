@@ -5,7 +5,6 @@ import SuspenseLoader from "@/components/shared/SuspenseLoader";
 import { useHeader } from "@/hooks/layout/useHeader";
 import { usePathname } from "@/i18n/navigation";
 
-import CalendarHeader from "./CalendarHeader";
 import ChatHeader from "./ChatHeader";
 import SettingsHeader from "./SettingsHeader";
 import TodosHeader from "./TodosHeader";
@@ -15,11 +14,10 @@ export default function HeaderManager() {
   const { header } = useHeader();
 
   const defaultHeader = useMemo(() => {
-    if (pathname.startsWith("/calendar")) return <CalendarHeader />;
     if (pathname.startsWith("/c")) return <ChatHeader />;
     if (pathname.startsWith("/todos"))
       return (
-        <Suspense fallback={<SuspenseLoader />}>
+        <Suspense fallback={<SuspenseLoader size="inline" />}>
           <TodosHeader />
         </Suspense>
       );

@@ -17,6 +17,7 @@ from app.models.trigger_config import (
     WorkflowTriggerResponse,
 )
 from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import error_responses
 from app.services.triggers import get_handler_by_name
 from app.services.workflow.trigger_service import TriggerService
 from shared.py.wide_events import log
@@ -26,7 +27,7 @@ router = APIRouter(prefix="/triggers")
 
 @router.get("/schema")
 async def get_trigger_schemas(
-    _: AuthenticatedUser = Depends(get_current_user),
+    _: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> list[WorkflowTriggerResponse]:
     """
     Get all available workflow trigger schemas.
@@ -41,10 +42,10 @@ async def get_trigger_schemas(
     return triggers
 
 
-@router.get("/options")
+@router.get("/options", responses=error_responses({404: "Handler not found for trigger"}))
 async def get_trigger_options(
     params: Annotated[TriggerOptionsParams, Query()],
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> TriggerOptionsResponse:
     """Dynamic options for a trigger configuration field; handlers that do not
     page or search ignore ``page`` and ``search``."""

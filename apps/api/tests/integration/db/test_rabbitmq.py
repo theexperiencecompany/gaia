@@ -2,19 +2,14 @@
 
 Patches aio_pika.connect_robust at the AMQP boundary so no real broker
 connection is ever made.  All other code paths — idempotency guards, delivery
-mode, auto-connect, auto-declare, retry logic — run through the real
-RabbitMQPublisher implementation.
+mode, auto-connect — run through the real RabbitMQPublisher implementation.
 
 Design invariants (tests are written to enforce these):
 - Removing the if self.connection is None guard  → test_connect_is_idempotent FAILS
-- Removing durable=True                          → test_declare_queue_creates_queue FAILS
-- Removing the if queue_name not in … guard      → test_declare_queue_is_idempotent FAILS
-- Removing delivery_mode=PERSISTENT              → test_publish_message_is_persistent FAILS
 """
 
-from unittest.mock import AsyncMock, call, patch
+from unittest.mock import AsyncMock, patch
 
-import aio_pika
 import pytest
 
 from app.db.rabbitmq import RabbitMQPublisher
@@ -113,186 +108,30 @@ class TestConnect:
 
 
 # ---------------------------------------------------------------------------
-# 2. declare_queue()
+# 2. publish_outbound()
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.integration
-class TestDeclareQueue:
-    async def test_declare_queue_creates_queue(
+class TestPublishOutbound:
+    async def test_a_fresh_publisher_connects_and_sends_the_body_it_was_given(
         self,
         publisher: RabbitMQPublisher,
         mock_connection: AsyncMock,
         mock_channel: AsyncMock,
     ):
-        """Must fail if durable=True is removed from the production declare_queue() call."""
-        with _patch_connect_robust(mock_connection):
-            await publisher.connect()
-            await publisher.declare_queue("test_queue")
-
-        mock_channel.declare_queue.assert_called_once_with("test_queue", durable=True)
-
-    async def test_declare_queue_is_idempotent(
-        self,
-        publisher: RabbitMQPublisher,
-        mock_connection: AsyncMock,
-        mock_channel: AsyncMock,
-    ):
-        """Must fail if the queue_name not in self.declared_queues guard is removed."""
-        with _patch_connect_robust(mock_connection):
-            await publisher.connect()
-            await publisher.declare_queue("test_queue")
-            await publisher.declare_queue("test_queue")
-
-        mock_channel.declare_queue.assert_called_once()
-
-    async def test_declare_queue_tracks_different_queues_independently(
-        self,
-        publisher: RabbitMQPublisher,
-        mock_connection: AsyncMock,
-        mock_channel: AsyncMock,
-    ):
-        """Each distinct queue name must be declared exactly once."""
-        with _patch_connect_robust(mock_connection):
-            await publisher.connect()
-            await publisher.declare_queue("queue_a")
-            await publisher.declare_queue("queue_b")
-            await publisher.declare_queue("queue_a")  # duplicate — skipped
-
-        assert mock_channel.declare_queue.call_count == 2
-        calls = mock_channel.declare_queue.call_args_list
-        assert call("queue_a", durable=True) in calls
-        assert call("queue_b", durable=True) in calls
-
-    async def test_declare_queue_no_op_when_not_connected(
-        self,
-        publisher: RabbitMQPublisher,
-    ):
-        """declare_queue() when channel is None must not raise."""
-        # publisher.channel is None here — no connect() called
-        await publisher.declare_queue("orphan_queue")  # must not raise
-        assert "orphan_queue" not in publisher.declared_queues
-
-
-# ---------------------------------------------------------------------------
-# 3. publish()
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.integration
-class TestPublish:
-    async def test_publish_sends_message_to_correct_queue(
-        self,
-        publisher: RabbitMQPublisher,
-        mock_connection: AsyncMock,
-        mock_channel: AsyncMock,
-    ):
-        """publish() must route the message via default_exchange.publish with routing_key matching the queue name."""
-        with _patch_connect_robust(mock_connection):
-            await publisher.connect()
-            await publisher.publish("test_queue", b"hello")
-
-        mock_channel.default_exchange.publish.assert_called_once()
-        _, kwargs = mock_channel.default_exchange.publish.call_args
-        assert kwargs.get("routing_key") == "test_queue"
-
-    async def test_publish_message_is_persistent(
-        self,
-        publisher: RabbitMQPublisher,
-        mock_connection: AsyncMock,
-        mock_channel: AsyncMock,
-    ):
-        """Must fail if delivery_mode=aio_pika.DeliveryMode.PERSISTENT is removed from publish()."""
-        with _patch_connect_robust(mock_connection):
-            await publisher.connect()
-            await publisher.publish("test_queue", b"durable payload")
-
-        mock_channel.default_exchange.publish.assert_called_once()
-        positional_args, _ = mock_channel.default_exchange.publish.call_args
-        message = positional_args[0]
-        assert message.delivery_mode == aio_pika.DeliveryMode.PERSISTENT
-
-    async def test_publish_auto_connects_if_not_connected(
-        self,
-        publisher: RabbitMQPublisher,
-        mock_connection: AsyncMock,
-    ):
-        """publish() on a fresh publisher must trigger auto-connect without an explicit connect() call first."""
-        with patch(
-            "aio_pika.connect_robust",
-            new=AsyncMock(return_value=mock_connection),
-        ) as mock_robust:
-            await publisher.publish("auto_connect_queue", b"payload")
+        payload = b'{"event": "user.created", "id": 42}'
+        with _patch_connect_robust(mock_connection) as mock_robust:
+            await publisher.publish_outbound("outbound.telegram", payload)
 
         mock_robust.assert_called_once()
-        assert publisher.connection is mock_connection
-
-    async def test_publish_auto_declares_queue_if_not_declared(
-        self,
-        publisher: RabbitMQPublisher,
-        mock_connection: AsyncMock,
-        mock_channel: AsyncMock,
-    ):
-        """publish() to an undeclared queue must trigger an automatic declare_queue() call before publishing."""
-        with _patch_connect_robust(mock_connection):
-            await publisher.connect()
-            assert "auto_declared" not in publisher.declared_queues
-
-            await publisher.publish("auto_declared", b"data")
-
-        mock_channel.declare_queue.assert_called_once_with("auto_declared", durable=True)
-        assert "auto_declared" in publisher.declared_queues
-
-    async def test_publish_message_body_matches_input(
-        self,
-        publisher: RabbitMQPublisher,
-        mock_connection: AsyncMock,
-        mock_channel: AsyncMock,
-    ):
-        """The bytes passed to publish() must appear verbatim in the Message."""
-        payload = b'{"event": "user.created", "id": 42}'
-        with _patch_connect_robust(mock_connection):
-            await publisher.connect()
-            await publisher.publish("events", payload)
-
-        positional_args, _ = mock_channel.default_exchange.publish.call_args
-        message = positional_args[0]
+        (message,), kwargs = mock_channel.default_exchange.publish.call_args
         assert message.body == payload
-
-    async def test_retry_logic_on_publish_failure(
-        self,
-        publisher: RabbitMQPublisher,
-        mock_connection: AsyncMock,
-        mock_channel: AsyncMock,
-    ):
-        """If the first publish attempt raises, publish() must call ensure_connected() and retry once before succeeding."""
-        # First publish call raises; second succeeds (default AsyncMock)
-        first_call = True
-
-        async def _publish_side_effect(message, *, routing_key):
-            nonlocal first_call
-            if first_call:
-                first_call = False
-                raise RuntimeError("simulated broker error")
-
-        mock_channel.default_exchange.publish.side_effect = _publish_side_effect
-
-        # is_connected() must return True so ensure_connected() doesn't
-        # reset state between attempts; we only want the retry path tested.
-        mock_connection.is_closed = False
-        mock_channel.is_closed = False
-
-        with _patch_connect_robust(mock_connection):
-            await publisher.connect()
-            # Must not raise — retry path kicks in
-            await publisher.publish("retry_queue", b"important")
-
-        # publish was attempted twice: once (failed) + once (success)
-        assert mock_channel.default_exchange.publish.call_count == 2
+        assert kwargs == {"routing_key": "outbound.telegram"}
 
 
 # ---------------------------------------------------------------------------
-# 4. close()
+# 3. close()
 # ---------------------------------------------------------------------------
 
 
@@ -333,7 +172,7 @@ class TestClose:
 
 
 # ---------------------------------------------------------------------------
-# 5. is_connected() / ensure_connected()
+# 4. is_connected() / ensure_connected()
 # ---------------------------------------------------------------------------
 
 
@@ -343,7 +182,7 @@ class TestIsConnected:
         self,
         publisher: RabbitMQPublisher,
     ):
-        result = await publisher.is_connected()
+        result = publisher.is_connected()
         assert result is False
 
     async def test_is_connected_returns_true_after_connect(
@@ -355,7 +194,7 @@ class TestIsConnected:
         with _patch_connect_robust(mock_connection):
             await publisher.connect()
 
-        result = await publisher.is_connected()
+        result = publisher.is_connected()
         assert result is True
 
     async def test_is_connected_returns_false_when_connection_closed(
@@ -369,7 +208,7 @@ class TestIsConnected:
             await publisher.connect()
 
         mock_connection.is_closed = True
-        result = await publisher.is_connected()
+        result = publisher.is_connected()
         assert result is False
 
     async def test_is_connected_returns_false_when_channel_closed(
@@ -383,7 +222,7 @@ class TestIsConnected:
             await publisher.connect()
 
         mock_channel.is_closed = True
-        result = await publisher.is_connected()
+        result = publisher.is_connected()
         assert result is False
 
     async def test_ensure_connected_reconnects_when_connection_lost(

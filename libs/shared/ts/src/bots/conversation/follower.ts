@@ -280,7 +280,7 @@ export class ConversationFollower {
       this.stale = true;
       return Promise.reject(new StaleScreen());
     }
-    if (outcome.view !== before) this.enqueue(() => this.render(frame));
+    if (outcome.view !== before) void this.enqueue(() => this.render(frame));
     return this.rendered();
   }
 
@@ -289,10 +289,11 @@ export class ConversationFollower {
     return this.failed !== null;
   }
 
-  /** Stop typing and previews; nothing renders after this. */
+  /** Stop typing, previews and photo edits; nothing renders after this. */
   close(): void {
     this.closed = true;
     this.clearPreview();
+    for (const run of this.browserRuns.values()) run.stop();
     this.stopTyping?.();
     this.stopTyping = null;
   }
@@ -440,7 +441,10 @@ export class ConversationFollower {
             item.asking.some(({ approval_id }) => !this.asked.has(approval_id))
           )
             await this.askApproval();
-          await this.browserRun(item.id).render(browserCards(item.timeline));
+          await this.browserRun(item.id).render(
+            browserCards(item.timeline),
+            !LIVE_WORK_STATUS.has(item.status),
+          );
           await this.tellLimit(item.id, item.timeline);
           if (!LIVE_WORK_STATUS.has(item.status)) {
             await this.renderTimelineCards(
@@ -587,8 +591,12 @@ export class ConversationFollower {
     let run = this.browserRuns.get(itemId);
     if (!run) {
       const { requester } = this.surface;
-      run = new BrowserProgress(requester, async (lines) => {
-        await this.sendLines(lines, requester);
+      run = new BrowserProgress(requester, {
+        notify: async (lines) => {
+          await this.sendLines(lines, requester);
+        },
+        enqueue: (call) => this.enqueue(call),
+        editIntervalMs: this.options.editIntervalMs,
       });
       this.browserRuns.set(itemId, run);
     }
@@ -827,23 +835,6 @@ export class ConversationFollower {
       : null;
   }
 
-  /**
-   * The platform message of the user message a reply quotes, which the reply names. An API
-   * from before it did sends no name: the message is then read off the screen, when held.
-   */
-  private quoteTarget(reply: ReplyItem): string | null {
-    if (!reply.quote) return null;
-    if (reply.quote_platform_message_id !== undefined)
-      return reply.quote_platform_message_id;
-    const { id } = reply.quote;
-    const found = this.view.items.find((item) => item.id === id);
-    if (found?.kind !== SCREEN_ITEM_KIND.USER) {
-      logger.info("reply_quote_unknown", { message_id: id });
-      return null;
-    }
-    return found.message.platform_message_id;
-  }
-
   private newDelivery(reply: ReplyItem): ReplyDelivery {
     const { platform, streaming } = this.options;
     const { partialReply } = this.start;
@@ -857,7 +848,7 @@ export class ConversationFollower {
     return new ReplyDelivery(
       { live: streaming, platform, render: PLATFORM_MARKDOWN[platform] },
       this.surface,
-      this.quoteTarget(reply),
+      reply.quote_platform_message_id ?? null,
       earlier,
       async (bubbles, openMessageIds) => {
         this.progress =

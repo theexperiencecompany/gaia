@@ -1,8 +1,10 @@
 import { Kbd, TextArea, Tooltip } from "@heroui/react";
 import { ArrowUp02Icon, AttachmentIcon, PlusSignIcon, ToolsIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type React from "react";
 import { useRef, useState } from "react";
 import {
+  fillVariants,
   inputVariants,
   overlayVariants,
 } from "@/components/shared/controlVariants";
@@ -81,7 +83,7 @@ const DummyComposer: React.FC<{
       {/* Composer */}
       <div className="searchbar_container relative w-full pb-1">
         {/* Slash dropdown — absolute, overlays upward into messages area */}
-        <div className="searchbar absolute bottom-full z-200 -mb-3 w-full max-w-lg">
+        <div className="searchbar absolute bottom-full z-menu -mb-3 w-full max-w-lg">
           <DummySlashCommandDropdown
             isVisible={isSlashDropdownOpen}
             onClose={() => setIsSlashDropdownOpen(false)}
@@ -91,11 +93,10 @@ const DummyComposer: React.FC<{
         {/* Integration Banner - uses searchbar class to match composer width */}
         {!hideIntegrationBanner && (
           <GaiaButton
-            variant="default-soft"
-            shape="pill"
-            tone="subtle"
+            variant="panel"
+            tone="ghost"
             hoverTone="muted"
-            className="searchbar absolute -top-4 z-0 flex h-fit bg-zinc-800/40 text-xs hover:bg-zinc-800/70"
+            className="absolute -top-4 z-0 flex h-fit text-xs"
             onPress={handleIntegrationsClick}
             aria-label="Connect your tools to GAIA"
           >
@@ -126,7 +127,12 @@ const DummyComposer: React.FC<{
         {/* Main Composer */}
         <div
           ref={composerRef}
-          className={`relative z-2 rounded-3xl bg-zinc-800 px-1 pt-1 pb-2 ${fullWidth ? "w-full" : "searchbar"}`}
+          className={surfaceVariants({
+            tone: "input",
+            size: "lg",
+            pad: "none",
+            className: `relative z-2 px-1 pt-1 pb-2 ${fullWidth ? "w-full" : "searchbar"}`,
+          })}
         >
           {/* Textarea Input */}
           <form
@@ -152,8 +158,8 @@ const DummyComposer: React.FC<{
                 onChange={(e) => handleInputChange(e.target.value)}
                 onKeyDown={handleKeyPress}
               />
-              <div className="flex items-center gap-1 text-xs text-nowrap text-zinc-400">
-                <Kbd className="bg-zinc-700">/</Kbd>
+              <div className="flex items-center gap-1 text-xs text-nowrap text-ink-muted">
+                <Kbd className={fillVariants({ fill: "control" })}>/</Kbd>
                 for tools
               </div>
             </div>
@@ -166,29 +172,26 @@ const DummyComposer: React.FC<{
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <ShadcnButton
-                    size="icon"
-                    className="group relative h-9 w-9 rounded-full border-none bg-zinc-700 p-0 hover:bg-zinc-600/90"
+                    size="round"
+                    variant="control"
+                    className="group relative"
                     aria-label="Add context or attach files"
                   >
-                    <PlusSignIcon className="min-h-[23px] min-w-[23px] text-zinc-400!" />
+                    <PlusSignIcon className="min-h-5.75 min-w-5.75" />
                     <span
                       className="absolute -top-0 -right-0 h-2 w-2 rounded-full bg-accent opacity-0 transition"
                       aria-hidden="true"
                     />
                   </ShadcnButton>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  side="top"
-                  className="w-fit gap-2 rounded-xl border-none bg-zinc-900 p-1 text-white outline-2! outline-zinc-800!"
-                >
-                  <DropdownMenuItem className="cursor-pointer rounded-lg px-3 py-2 focus:bg-zinc-800 focus:text-white">
+                <DropdownMenuContent align="end" side="top" className="w-fit">
+                  <DropdownMenuItem className="cursor-pointer">
                     <Tooltip>
                       <Tooltip.Trigger className="w-full">
                         <div className="flex w-full items-center justify-between gap-3">
                           <div className="flex flex-col">
                             <div className="flex flex-row items-center gap-2">
-                              <AttachmentIcon className="min-h-[20px] min-w-[20px] text-accent" />
+                              <AttachmentIcon className="min-h-5 min-w-5 text-accent" />
                               <span>Attach Files</span>
                             </div>
                           </div>
@@ -197,7 +200,7 @@ const DummyComposer: React.FC<{
                       <Tooltip.Content
                         className={overlayVariants({ surface: "foreground" })}
                       >
-                        <div className="max-w-[270px]">
+                        <div className="max-w-67.5">
                           Upload and analyze documents, images or other files
                         </div>
                       </Tooltip.Content>
@@ -209,14 +212,15 @@ const DummyComposer: React.FC<{
               {/* Tools Button */}
               <Tooltip>
                 <Tooltip.Trigger aria-label="Browse all tools">
-                  <ShadcnButton
-                    size="icon"
-                    className={`group w- relative h-9 rounded-full border-none bg-zinc-700 p-0 text-zinc-400 hover:bg-zinc-600/90 ${isSlashDropdownOpen && "border-accent/50 bg-accent/20 text-accent"}`}
-                    onClick={handleSlashButtonClick}
+                  <GaiaButton
+                    isIconOnly
+                    variant="default-soft"
+                    className="relative size-9 min-w-9 overflow-visible"
+                    onPress={handleSlashButtonClick}
                     aria-label="Browse all tools"
                   >
                     <ToolsIcon
-                      className="min-h-[23px] min-w-[23px]"
+                      className="min-h-5.75 min-w-5.75"
                       width={30}
                       height={30}
                     />
@@ -226,7 +230,7 @@ const DummyComposer: React.FC<{
                         aria-hidden="true"
                       />
                     )}
-                  </ShadcnButton>
+                  </GaiaButton>
                 </Tooltip.Trigger>
                 <Tooltip.Content
                   className={overlayVariants({ surface: "accent" })}
@@ -240,11 +244,12 @@ const DummyComposer: React.FC<{
             </div>
 
             {/* Send Button */}
-            <ShadcnButton
+            <GaiaButton
               type="submit"
-              onClick={handleSend}
-              disabled={!message.trim()}
-              className="h-9 w-9 rounded-full bg-accent p-0 text-xl hover:bg-accent/90 disabled:opacity-50"
+              onPress={handleSend}
+              isDisabled={!message.trim()}
+              isIconOnly
+              className="size-9 min-w-9"
               aria-label="Send message"
             >
               <ArrowUp02Icon
@@ -252,7 +257,7 @@ const DummyComposer: React.FC<{
                 height={40}
                 className="min-h-5 min-w-5"
               />
-            </ShadcnButton>
+            </GaiaButton>
           </div>
         </div>
       </div>

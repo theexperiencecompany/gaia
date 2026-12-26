@@ -27,6 +27,9 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
 vi.mock("@/lib/toast", () => ({
   toast: { error: (...args: unknown[]) => toastError(...args) },
 }));
+vi.mock("@/i18n/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 import { BriefingScheduleSettings } from "@/features/settings/components/BriefingScheduleSettings";
@@ -84,7 +87,7 @@ const fakeApi = async (config: {
   }
   if (config.url.endsWith("/platform-links")) return ok({ platform_links: {} });
   if (config.url.endsWith("/user/chat-channel-priority")) {
-    return ok({ priority: [] });
+    return ok({ priority: [], phone_reachable: false });
   }
   if (!config.url.endsWith(SCHEDULE_PATH)) {
     throw new Error(`unexpected request ${config.method} ${config.url}`);

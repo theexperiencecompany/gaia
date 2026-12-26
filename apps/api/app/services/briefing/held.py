@@ -15,7 +15,7 @@ from app.constants.briefing import (
     BriefingRunOutcome,
     BriefItemSource,
 )
-from app.constants.notifications import LinkPurpose
+from app.constants.notifications import LinkPurpose, NotificationKind
 from app.constants.waits import WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -23,6 +23,10 @@ from app.db.repositories.pending_brief_items import pending_brief_items_reposito
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.brief_models import PendingBriefItemDocument
+from app.models.notification.details_models import (
+    HeldResultsNotification,
+    QuestionNotification,
+)
 from app.models.notification.notification_models import (
     NotificationSourceEnum,
     notification_id,
@@ -166,6 +170,7 @@ async def release_held_items(user_id: str, *, source_ids: Collection[str] | None
                     ),
                 ),
                 source=NotificationSourceEnum.BACKGROUND_JOB,
+                details=HeldResultsNotification(kind=NotificationKind.HELD_RESULTS),
             )
         )
     for doc in questions:
@@ -183,6 +188,9 @@ async def release_held_items(user_id: str, *, source_ids: Collection[str] | None
                     ),
                 ),
                 source=NotificationSourceEnum.BACKGROUND_JOB,
+                details=QuestionNotification(
+                    kind=NotificationKind.QUESTION, conversation_id=doc.conversation_id
+                ),
             )
         )
     released = await pending_brief_items_repository.consume(user_id, [doc.id for doc in held])

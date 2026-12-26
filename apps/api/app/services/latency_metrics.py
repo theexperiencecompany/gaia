@@ -228,6 +228,16 @@ _LLM_CALL_SECONDS = register_once(
     ),
 )
 
+_HISTORY_FOLD_WAIT_SECONDS = register_once(
+    "history_fold_wait_seconds",
+    lambda: Histogram(
+        name="history_fold_wait_seconds",
+        documentation="Time a run waited for its history summary; mode=prepared started it ahead",
+        labelnames=("agent", "mode"),
+        buckets=_TURN_BUCKETS,
+    ),
+)
+
 _GRAPH_NODE_SECONDS = register_once(
     "graph_node_seconds",
     lambda: Histogram(
@@ -316,7 +326,9 @@ class ChatTurnStatus(StrEnum):
 
 
 def _bool_label(value: bool | str) -> str:
-    return value if isinstance(value, str) else ("true" if value else "false")
+    if isinstance(value, str):
+        return value
+    return "true" if value else "false"
 
 
 def _observe(histogram: Histogram, amount: float, **labels: str) -> None:
@@ -485,6 +497,11 @@ def observe_llm_call(seconds: float, *, model: str, agent: str) -> None:
     _observe(_LLM_CALL_SECONDS, seconds, model=model, agent=agent)
 
 
+def observe_history_fold_wait(seconds: float, *, agent: str, mode: str) -> None:
+    """Record how long one history fold held its run up."""
+    _observe(_HISTORY_FOLD_WAIT_SECONDS, seconds, agent=agent, mode=mode)
+
+
 def observe_graph_node(seconds: float, *, node: str, agent: str) -> None:
     """Record one graph node's duration."""
     _observe(_GRAPH_NODE_SECONDS, seconds, node=node, agent=agent)
@@ -505,6 +522,7 @@ __all__ = [
     "observe_executor_run_total",
     "observe_executor_ttft",
     "observe_graph_node",
+    "observe_history_fold_wait",
     "observe_llm_call",
     "observe_llm_ttft",
     "observe_reaction_ack_decision",

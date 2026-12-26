@@ -19,6 +19,7 @@ import pytest
 from app.services.sandbox import pool as pool_module
 from app.services.sandbox.errors import SandboxAcquisitionError
 from app.services.sandbox.pool import SANDBOX_LOCK_KEY_PREFIX, SandboxPool
+from tests.integration.real.db_fixtures import LeaseRenewals
 
 
 @pytest.fixture
@@ -30,47 +31,56 @@ def fast_lease(monkeypatch):
 
 @pytest.mark.service
 class TestSandboxDistributedLock:
-    async def test_second_replica_waits_for_the_first(self, real_redis) -> None:
+    async def test_second_replica_waits_for_the_first(
+        self, real_redis, lock_refused: asyncio.Event
+    ) -> None:
         """Two pools (two replicas) must not hold the same user's lock at once."""
         user_id = "lock-user-serialize"
         order: list[str] = []
+        entered = asyncio.Event()
 
-        async def hold(pool: SandboxPool, tag: str, seconds: float) -> None:
-            async with pool.distributed_lock(user_id):
-                order.append(f"{tag}:enter")
-                await asyncio.sleep(seconds)
-                order.append(f"{tag}:exit")
+        async def first() -> None:
+            async with SandboxPool().distributed_lock(user_id):
+                order.append("A:enter")
+                entered.set()
+                await lock_refused.wait()
+                order.append("A:exit")
 
-        first, second = SandboxPool(), SandboxPool()
-        a = asyncio.create_task(hold(first, "A", 0.6))
-        await asyncio.sleep(0.1)
-        b = asyncio.create_task(hold(second, "B", 0.1))
-        await asyncio.gather(a, b)
+        async def second() -> None:
+            await entered.wait()
+            async with SandboxPool().distributed_lock(user_id):
+                order.append("B:enter")
 
-        assert order == ["A:enter", "A:exit", "B:enter", "B:exit"]
+        await asyncio.gather(first(), second())
 
-    async def test_holder_keeps_the_lease_past_its_ttl(self, real_redis, fast_lease) -> None:
+        assert order == ["A:enter", "A:exit", "B:enter"]
+
+    async def test_holder_keeps_the_lease_past_its_ttl(
+        self,
+        real_redis,
+        fast_lease,
+        lease_renewals: LeaseRenewals,
+        lock_refused: asyncio.Event,
+    ) -> None:
         """A holder still working after the lease expires must not be displaced."""
         user_id = "lock-user-renew"
-        overlap = False
-
-        async def holder(pool: SandboxPool) -> None:
-            async with pool.distributed_lock(user_id):
-                await asyncio.sleep(2.5)  # 2.5x the lease
-                nonlocal overlap
-                overlap = waiter_entered
-
+        entered = asyncio.Event()
         waiter_entered = False
 
-        async def waiter(pool: SandboxPool) -> None:
-            await asyncio.sleep(0.2)
-            async with pool.distributed_lock(user_id):
-                nonlocal waiter_entered
+        async def holder() -> None:
+            async with SandboxPool().distributed_lock(user_id):
+                entered.set()
+                await lock_refused.wait()
+                await lease_renewals.outlive(leases=2, lease_seconds=1, renew_seconds=0.3)
+                assert waiter_entered is False, "a second replica entered beside the holder"
+
+        async def waiter() -> None:
+            nonlocal waiter_entered
+            await entered.wait()
+            async with SandboxPool().distributed_lock(user_id):
                 waiter_entered = True
 
-        await asyncio.gather(holder(SandboxPool()), waiter(SandboxPool()))
-
-        assert overlap is False, "a second replica entered while the holder was still inside"
+        await asyncio.gather(holder(), waiter())
 
     async def test_lease_is_released_when_the_block_exits(self, real_redis) -> None:
         pool = SandboxPool()

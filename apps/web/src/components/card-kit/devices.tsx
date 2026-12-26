@@ -1,4 +1,5 @@
 import { CheckmarkCircle02Icon, ComputerIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useBridge } from "@/features/devices/hooks/useBridge";
@@ -11,20 +12,28 @@ import {
 export { devicesApi } from "@/features/devices/api/devicesApi";
 
 /** One-click connect for the machine the desktop app runs on — no CLI, no code. */
-function DesktopEnableCard({ platform }: { platform: NodeJS.Platform | null }) {
+function DesktopEnableCard({
+  platform,
+}: Readonly<{ platform: NodeJS.Platform | null }>) {
   const { status, busy, pair } = useBridge();
   const label = thisDeviceLabel(platform);
   const noun = platform === "darwin" ? "this Mac" : "this computer";
 
   if (status.paired && status.running) {
     return (
-      <div className="flex items-start gap-2 rounded-2xl bg-zinc-900 p-3">
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className: "flex items-start gap-2",
+        })}
+      >
         <CheckmarkCircle02Icon
           width={18}
           height={18}
           className="mt-0.5 shrink-0 text-success"
         />
-        <p className="text-sm text-zinc-300">
+        <p className="text-sm text-ink-body">
           {label} is connected. Ask me to run something on it, or add local
           servers in Settings &rarr; Devices.
         </p>
@@ -33,12 +42,18 @@ function DesktopEnableCard({ platform }: { platform: NodeJS.Platform | null }) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-zinc-900 p-3">
+    <div
+      className={surfaceVariants({
+        tone: "inset",
+        size: "sm",
+        className: "flex flex-col gap-2",
+      })}
+    >
       <div className="flex items-center gap-2">
         <ComputerIcon width={18} height={18} className="text-accent" />
-        <p className="text-sm font-medium text-zinc-100">Connect {noun}</p>
+        <p className="text-sm font-medium text-ink">Connect {noun}</p>
       </div>
-      <p className="text-xs font-light text-zinc-400">
+      <p className="text-xs font-light text-ink-muted">
         Connect the machine you&apos;re on right now — one click, runs inside
         this app.
       </p>

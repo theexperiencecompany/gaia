@@ -10,12 +10,13 @@ so no caller can forget it.
 import asyncio
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, TypedDict
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
 from tests._harness.context_sources import knowledge, memory
+from tests._harness.waits import quiet
 from tests.helpers import captured_wide_event
 from tests.integration_account_factories import (
     EXPIRED_AT,
@@ -39,6 +40,7 @@ from app.agents.context.fetchers import (
     build_new_user_guidance_block,
     build_open_items_block,
     build_provider_metadata_block,
+    build_said_before_block,
     build_tracked_todos_block,
     build_workspace_session_banner,
     format_active_todo_banner,
@@ -50,6 +52,7 @@ from app.agents.context.text import (
     MEMORY_IS_PAST_NOTE,
     MEMORY_RECALL_HEADER,
     MULTI_ACCOUNT_INSTRUCTION,
+    SAID_BEFORE_HEADER,
 )
 from app.agents.context.tiers import AgentTier
 from app.agents.prompts.new_user_prompts import (
@@ -64,9 +67,11 @@ from app.agents.workspace.paths import session_dir
 from app.constants.hil import OPEN_ITEMS_SHOWN
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
+from app.constants.memory import SAID_BEFORE_MAX_CHARS
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.db.repositories import cache
 from app.db.repositories.todos import todo_repository
+from app.db.vector.memory_chats import ChatPassage
 from app.memory.context import AGENDA_HEADING, RECENT_ACTIVITY_HEADING
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.models.memory_models import MemorySearchResult
@@ -166,6 +171,75 @@ class TestFastRecallBlock:
         assert event["errors"] == [
             {
                 "msg": "Memory fast lane failed",
+                "user_id": "user-7",
+                "error_type": "RuntimeError",
+                "error": "pg down",
+            }
+        ]
+
+
+_SAID_BEFORE = "app.memory.retrieval.said_before"
+
+
+def _said(content: str, *, hour: int = 9, closest: str = "") -> ChatPassage:
+    return ChatPassage(("old", date(2026, 3, 4)), time(hour, 5), 0, content, closest)
+
+
+@pytest.mark.unit
+class TestSaidBeforeBlock:
+    async def test_renders_the_users_past_words_oldest_first_and_cut_short(self) -> None:
+        long = "a" * (SAID_BEFORE_MAX_CHARS + 1)
+        lookup = AsyncMock(return_value=[_said(long, hour=18), _said("I make my own oat milk")])
+        turn = replace(ctx(user_id="user-7", query="coffee?"), conversation_id="conv-1")
+        with patch(_SAID_BEFORE, lookup):
+            async with captured_wide_event() as event:
+                block = await build_said_before_block(turn)
+
+        assert block == (
+            f"{SAID_BEFORE_HEADER}\n"
+            "- (2026-03-04 09:05) I make my own oat milk\n"
+            f"- (2026-03-04 18:05) {'a' * SAID_BEFORE_MAX_CHARS}"
+        )
+        lookup.assert_awaited_once_with("user-7", "coffee?", conversation_id="conv-1")
+        assert event["said_before"] == {"count": 2}
+
+    @pytest.mark.regression
+    async def test_an_aside_past_the_cut_is_still_shown(self) -> None:
+        """What made the message worth showing was the part cut off."""
+        long = "a" * (SAID_BEFORE_MAX_CHARS + 1)
+        said = _said(long, closest="By the way, I moved to Goa.")
+        with patch(_SAID_BEFORE, AsyncMock(return_value=[said])):
+            block = await build_said_before_block(ctx())
+
+        assert block.endswith(f"{'a' * SAID_BEFORE_MAX_CHARS} ... By the way, I moved to Goa.")
+
+    async def test_a_worker_looks_up_the_users_request_and_not_its_brief(self) -> None:
+        lookup = AsyncMock(return_value=[])
+        turn = replace(ctx(query="a long brief"), request_query="find me a hotel")
+        with patch(_SAID_BEFORE, lookup):
+            assert await build_said_before_block(turn) == ""
+
+        assert lookup.await_args is not None
+        assert lookup.await_args.args[1] == "find me a hotel"
+
+    @pytest.mark.parametrize("turn", [ctx(query=None), ctx(user_id=None)])
+    async def test_renders_nothing_without_both_a_user_and_a_request(
+        self, turn: SectionContext
+    ) -> None:
+        lookup = AsyncMock(return_value=[_said("never shown")])
+        with patch(_SAID_BEFORE, lookup):
+            assert await build_said_before_block(turn) == ""
+
+        lookup.assert_not_awaited()
+
+    async def test_a_failed_lookup_costs_only_its_section_and_is_logged(self) -> None:
+        with patch(_SAID_BEFORE, AsyncMock(side_effect=RuntimeError("pg down"))):
+            async with captured_wide_event() as event:
+                assert await build_said_before_block(ctx(user_id="user-7")) == ""
+
+        assert event["errors"] == [
+            {
+                "msg": "Past chats lookup failed",
                 "user_id": "user-7",
                 "error_type": "RuntimeError",
                 "error": "pg down",
@@ -922,7 +996,7 @@ class TestCoreContextSingleFlight:
         async def _core(user_id: str) -> str:
             nonlocal calls
             calls += 1
-            await asyncio.sleep(0.05)
+            await quiet()
             return f"Docs.\n\n{AGENDA_HEADING}\n- ship it\n\n{RECENT_ACTIVITY_HEADING}\n- reviewed"
 
         with patch("app.memory.engine.memory_engine.get_core_context", _core):
@@ -942,7 +1016,7 @@ class TestCoreContextSingleFlight:
 
         async def _core(user_id: str) -> str:
             seen.append(user_id)
-            await asyncio.sleep(0.05)
+            await quiet()
             return f"docs-for-{user_id}"
 
         with patch("app.memory.engine.memory_engine.get_core_context", _core):
@@ -976,7 +1050,7 @@ class TestCoreContextSingleFlight:
 
         async def _core(user_id: str) -> str:
             started.set()
-            await asyncio.sleep(0.05)
+            await quiet()
             return "Docs."
 
         with patch("app.memory.engine.memory_engine.get_core_context", _core):

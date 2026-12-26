@@ -21,6 +21,7 @@ import type {
   WebSite,
   WithContext,
 } from "schema-dts";
+import type { GaiaPose } from "@/config/gaiaPoses";
 import SEO_SNIPPET from "@/config/seoSnippet.json";
 import { SITE_URL } from "@/config/site";
 import {
@@ -178,6 +179,8 @@ export interface PageMetadataOptions {
   path: string;
   keywords?: string[];
   image?: string;
+  /** Draws the link preview from the page's own heading and GAIA pose, in place of `image`. */
+  card?: { title: string; pose: GaiaPose };
   type?: "website" | "article" | "profile";
   publishedTime?: string;
   modifiedTime?: string;
@@ -255,7 +258,10 @@ export function generatePageMetadata({
   description = siteConfig.description,
   path,
   keywords = [],
-  image = siteConfig.ogImage,
+  card,
+  image = card
+    ? `/api/og/page?${new URLSearchParams(card)}`
+    : siteConfig.ogImage,
   type = "website",
   publishedTime,
   modifiedTime,
@@ -269,11 +275,9 @@ export function generatePageMetadata({
   // The template appends " | GAIA" only where the brand is absent and the
   // suffix still fits the result snippet; otherwise the title renders as-is.
   const isHomepage = path === "/" || title === siteConfig.name;
-  const pageTitle = isHomepage
-    ? { absolute: siteConfig.homeTitle }
-    : takesBrandSuffix(title)
-      ? title
-      : { absolute: title };
+  let pageTitle: Metadata["title"] = { absolute: title };
+  if (isHomepage) pageTitle = { absolute: siteConfig.homeTitle };
+  else if (takesBrandSuffix(title)) pageTitle = title;
 
   // Full title for OpenGraph, suffixed by the same rule
   const fullTitle = isHomepage ? siteConfig.fullName : brandedTitle(title);
@@ -282,11 +286,7 @@ export function generatePageMetadata({
 
   // Image URL: Return relative path or absolute URL
   // Next.js metadataBase will resolve relative URLs automatically
-  const imageUrl = image.startsWith("http")
-    ? image
-    : image.startsWith("/")
-      ? image
-      : `/${image}`;
+  const imageUrl = /^(http|\/)/.test(image) ? image : `/${image}`;
 
   const metadata: Metadata = {
     title: pageTitle,
@@ -307,7 +307,6 @@ export function generatePageMetadata({
           width: 1200,
           height: 630,
           alt: `${title} - ${siteConfig.short_name}`,
-          type: "image/webp",
         },
       ],
       locale: "en_US",
@@ -555,16 +554,25 @@ export function generateProductSchema(): WithContext<SoftwareApplication> {
 /**
  * Generate Article/BlogPosting structured data (JSON-LD)
  */
-export function generateArticleSchema(
-  title: string,
-  description: string,
-  url: string,
-  image: string,
-  publishedDate: string,
-  modifiedDate: string,
-  authors: readonly PersonProfile[],
-  category?: string,
-): WithContext<Article> {
+export function generateArticleSchema({
+  title,
+  description,
+  url,
+  image,
+  publishedDate,
+  modifiedDate,
+  authors,
+  category,
+}: Readonly<{
+  title: string;
+  description: string;
+  url: string;
+  image: string;
+  publishedDate: string;
+  modifiedDate: string;
+  authors: readonly PersonProfile[];
+  category?: string;
+}>): WithContext<Article> {
   return {
     "@context": "https://schema.org",
     "@type": "BlogPosting",

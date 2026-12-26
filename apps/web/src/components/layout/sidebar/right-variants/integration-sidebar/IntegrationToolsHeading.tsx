@@ -2,6 +2,7 @@
 
 import { Chip } from "@heroui/react";
 import { Settings01Icon } from "@icons";
+import { TOOLS_SETUP_FAILED } from "@shared/integrations";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 
@@ -15,9 +16,6 @@ interface IntegrationToolsHeadingProps {
   onOpenPermissions: () => void;
 }
 
-const TOOLS_SETUP_FAILED =
-  "Couldn't load this integration's tools. Try reconnecting it.";
-
 /** The "Available tools" heading: the tool count and Permissions button, or a placeholder title while tools load. */
 export function IntegrationToolsHeading({
   toolCount,
@@ -26,10 +24,10 @@ export function IntegrationToolsHeading({
   isSettling,
   setupFailed,
   onOpenPermissions,
-}: IntegrationToolsHeadingProps) {
+}: Readonly<IntegrationToolsHeadingProps>) {
   if (showToolsSkeleton) {
     return (
-      <h2 className="mt-3 text-sm font-medium text-zinc-300 relative right-1">
+      <h2 className="mt-3 text-sm font-medium text-ink-body relative right-1">
         {isSettling ? "Setting up tools" : "Available tools"}
       </h2>
     );
@@ -37,7 +35,7 @@ export function IntegrationToolsHeading({
   if (toolCount === 0) {
     if (!setupFailed) return null;
     return (
-      <p className="mt-3 text-xs text-red-400 relative right-1">
+      <p className="mt-3 text-xs text-danger relative right-1">
         {TOOLS_SETUP_FAILED}
       </p>
     );
@@ -47,7 +45,7 @@ export function IntegrationToolsHeading({
     <div className="relative right-1 mt-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-sm font-medium text-zinc-300">Available tools</h2>
+          <h2 className="text-sm font-medium text-ink-body">Available tools</h2>
           {/* Sized off its own height so a one-digit count is a circle
               rather than the default pill, and longer counts grow. */}
           <Chip

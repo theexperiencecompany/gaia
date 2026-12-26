@@ -3,6 +3,7 @@
 import { Input, TextArea } from "@heroui/react";
 import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { inputVariants } from "@/components/shared/controlVariants";
 import type { Priority } from "@/types/features/todoTypes";
 import { TodoCheckbox } from "./shared/TodoCheckbox";
@@ -21,7 +22,7 @@ export function TodoSidebarTitle({
   priority,
   onToggleComplete,
   onSave,
-}: TodoSidebarTitleProps) {
+}: Readonly<TodoSidebarTitleProps>) {
   const [isEditing, setIsEditing] = useState(false);
   const save = (value: string) => {
     onSave(value);
@@ -59,22 +60,21 @@ export function TodoSidebarTitle({
               variant: "transparent",
               placeholder: "faint",
               className: toneVariants({
-                tone: "strong",
+                tone: "ink",
                 className: "border-0 text-2xl font-medium shadow-none",
               }),
             })}
           />
         ) : (
           <h1
-            className={`wrap-anywhere text-2xl leading-tight font-medium ${completed ? "text-zinc-500 line-through" : "text-zinc-100"}`}
+            className={`wrap-anywhere text-2xl leading-tight font-medium ${completed ? "text-ink-faint line-through" : "text-ink"}`}
           >
-            <button
-              type="button"
-              onClick={() => setIsEditing(true)}
-              className="w-full cursor-pointer text-left transition-colors hover:text-zinc-200"
+            <Press
+              onPress={() => setIsEditing(true)}
+              className="w-full cursor-pointer text-left transition-colors hover:text-ink"
             >
               {title}
-            </button>
+            </Press>
           </h1>
         )}
       </div>
@@ -92,7 +92,7 @@ export function TodoSidebarDescription({
   description,
   completed,
   onSave,
-}: TodoSidebarDescriptionProps) {
+}: Readonly<TodoSidebarDescriptionProps>) {
   const [isEditing, setIsEditing] = useState(false);
 
   if (isEditing) {
@@ -115,7 +115,7 @@ export function TodoSidebarDescription({
           variant: "subtle",
           placeholder: "faint",
           className: toneVariants({
-            tone: "bright",
+            tone: "ink",
             className: "max-h-40 shadow-none",
           }),
         })}
@@ -125,15 +125,14 @@ export function TodoSidebarDescription({
 
   return (
     <p
-      className={`text-sm leading-relaxed ${completed ? "text-zinc-600" : "text-zinc-400"}`}
+      className={`text-sm leading-relaxed ${completed ? "text-ink-ghost" : "text-ink-muted"}`}
     >
-      <button
-        type="button"
-        onClick={() => setIsEditing(true)}
-        className="w-full cursor-pointer text-left transition-colors hover:text-zinc-300"
+      <Press
+        onPress={() => setIsEditing(true)}
+        className="w-full cursor-pointer text-left transition-colors hover:text-ink-body"
       >
         {description || "Add a description..."}
-      </button>
+      </Press>
     </p>
   );
 }

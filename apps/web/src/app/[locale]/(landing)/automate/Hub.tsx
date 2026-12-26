@@ -1,10 +1,13 @@
 import { buttonVariants } from "@heroui/react";
 import { faviconUrl } from "@shared/cards/favicon";
+import { surfaceVariants } from "@shared/cards/surface";
 import Image, { type ImageProps } from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { HubPagination } from "@/components/seo/HubPagination";
+import { HubSectionHeader } from "@/components/seo/HubSectionHeader";
 import JsonLd from "@/components/seo/JsonLd";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { PageGaia } from "@/components/shared/PageGaia";
 import { getTranslatedCombos } from "@/features/integrations/data/getTranslatedCombo";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import {
@@ -153,21 +156,20 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
     <>
       <JsonLd data={[webPageSchema, breadcrumbSchema, itemListSchema]} />
 
-      <div className="mx-auto max-w-5xl px-6 pt-36 pb-24">
+      <div className="mx-auto max-w-6xl px-6 pt-36 pb-24">
         <header className="mb-16 text-center">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
-            {t("hub_title")}
-          </h1>
-          <p className="mx-auto max-w-2xl text-xl text-zinc-400">
+          <PageGaia pose="machine" />
+          <h1 className="title-page mb-4">{t("hub_title")}</h1>
+          <p className="mx-auto max-w-2xl text-xl text-ink-muted">
             {t("hub_subtitle")}
           </p>
-          <p className="mt-3 text-sm text-zinc-500">
+          <p className="mt-3 text-sm text-ink-faint">
             {t("combos_count", { count: allCombos.length })}
           </p>
         </header>
 
         {/* Letter jump nav */}
-        <div className="mb-12 flex flex-wrap gap-2">
+        <div className="mb-16 flex flex-wrap justify-center gap-2">
           {letters.map((letter) => {
             const targetPage = letterPages.get(letter) ?? 1;
             return (
@@ -178,7 +180,7 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
                     ? `#letter-${letter}`
                     : `${hubPageHref("/automate", targetPage)}#letter-${letter}`
                 }
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-800 text-sm font-medium text-zinc-400 transition hover:bg-zinc-700 hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-card text-sm font-medium text-ink-muted transition hover:bg-tint hover:text-ink-strong"
               >
                 {letter}
               </SiteLink>
@@ -188,16 +190,18 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
 
         {/* Grouped combos */}
         {pageLetters.map((letter, letterIndex) => (
-          <div key={letter} id={`letter-${letter}`} className="mb-12">
-            <h2 className="mb-4 border-b border-zinc-700 pb-2 text-xl font-semibold text-zinc-300">
-              {letter}
-            </h2>
+          <div key={letter} id={`letter-${letter}`} className="mb-16">
+            <HubSectionHeader title={letter} />
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {grouped[letter].map((combo, index) => (
                 <SiteLink
                   key={combo.slug}
                   href={`/automate/${combo.slug}`}
-                  className="group flex flex-col gap-3 rounded-3xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+                  className={surfaceVariants({
+                    size: "lg",
+                    className:
+                      "rounded-4xl group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+                  })}
                 >
                   <div className="flex items-center -space-x-2">
                     <ToolFavicon
@@ -215,10 +219,10 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
                       loading={hubCardLoading(letterIndex, index)}
                     />
                   </div>
-                  <h3 className="text-base font-medium text-white transition-colors group-hover:text-accent">
+                  <h3 className="text-base font-medium text-ink-strong transition-colors group-hover:text-accent">
                     {combo.toolA} + {combo.toolB}
                   </h3>
-                  <p className="line-clamp-2 text-sm leading-relaxed text-zinc-500">
+                  <p className="line-clamp-2 text-sm leading-relaxed text-ink-faint">
                     {combo.tagline}
                   </p>
                 </SiteLink>
@@ -234,11 +238,14 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
         />
 
         {/* CTA */}
-        <div className="mt-8 rounded-3xl bg-zinc-800 p-8 text-center">
-          <h2 className="mb-3 text-2xl font-semibold text-white">
-            {t("dont_see_your_combo")}
-          </h2>
-          <p className="mb-6 text-zinc-400">{t("dont_see_your_combo_desc")}</p>
+        <div
+          className={surfaceVariants({
+            size: "lg",
+            className: "rounded-4xl mt-8 text-center",
+          })}
+        >
+          <h2 className="title-part mb-3">{t("dont_see_your_combo")}</h2>
+          <p className="mb-6 text-ink-muted">{t("dont_see_your_combo_desc")}</p>
           <SiteLink
             className={buttonVariants({ variant: "primary" })}
             href="/marketplace"

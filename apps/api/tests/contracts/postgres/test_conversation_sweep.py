@@ -6,15 +6,18 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.helpers import ensure_postgres_conversation
-from tests.unit.services.conversation.log_helpers import notice, user
+from tests.unit.services.conversation.log_helpers import fired, notice, started, user
+from tests.unit.services.conversation.runtime_doubles import FakeClock
 from tests.unit.services.conversation.test_conversation_log_contract import UID
 
 from app.constants.chat import ConversationSource
 from app.db.repositories.conversation_entries import EMPTY_LOG_STATE
+from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.conversation_sweep import ConversationSweepRepository, SweepHead
 from app.models.conversation_log_models import LiveWork
 from app.services.conversation.log_store import ConversationLogStore
 
+OTHER = "65f1a2b3c4d5e6f708192a4d"
 _WORK = LiveWork(task_id="t1", cause_through=1, answers=(), pending_approvals=())
 
 
@@ -131,3 +134,39 @@ async def test_the_sweep_lists_in_key_order_whatever_order_the_heads_were_create
     heads = await ConversationSweepRepository().list_heads_to_sweep(10, None)
 
     assert _names(heads) == ["c-alpha", "c-mid", "c-zeta"]
+
+
+async def test_a_users_running_work_is_theirs_alone_oldest_cause_first_and_never_the_chat_they_are_in(
+    pg_engine: AsyncEngine,
+) -> None:
+    clock = FakeClock()
+    log = ConversationLogStore(ConversationLogRepository(), clock)
+    here = await _head(pg_engine, "here")
+    await log.append(here, UID, user("u-here"))
+    idle = await _head(pg_engine, "idle")
+    await log.append(idle, UID, notice("n1"))
+    # Its id sorts last, so only its earlier cause puts it first.
+    fire = await _head(pg_engine, "zz-fire")
+    await log.append(fire, UID, notice("n1"))
+    await log.append(fire, UID, fired("f1"))
+    clock.advance(60)
+    chat = await _head(pg_engine, "chat")
+    await log.append(chat, UID, user("u1"))
+    await log.append(chat, UID, started("work:t1", "t1", 1))
+    await ensure_postgres_conversation(pg_engine, "c-theirs", OTHER)
+    await log.append("c-theirs", OTHER, user("u-theirs"))
+
+    running = await ConversationSweepRepository().list_running_of(UID, besides=here)
+
+    assert [(r.head.conversation_id, r.cause.entry.id) for r in running] == [
+        (fire, "f1"),
+        (chat, "u1"),
+    ]
+
+
+async def test_a_user_with_nothing_running_gets_nothing(
+    pg_engine: AsyncEngine, log: ConversationLogStore
+) -> None:
+    await log.append(await _head(pg_engine, "idle"), UID, notice("n1"))
+
+    assert await ConversationSweepRepository().list_running_of(UID, besides="c-none") == []

@@ -44,7 +44,7 @@ def mock_user_repo():
         mock_repo.create = AsyncMock()
         mock_repo.get_or_create_by_email = AsyncMock()
         mock_repo.set_bio_status = AsyncMock()
-        mock_repo.stamp_signup_deliveries = AsyncMock()
+        mock_repo.stamp_welcome_email = AsyncMock()
         yield mock_repo
 
 
@@ -443,12 +443,11 @@ class TestStoreUserInfo:
 
         await store_user_info("Bob", "bob@test.com", None, auth_method=None)
 
-        # A real signup is created owing both deliveries. Stamping here instead
-        # would mark them settled before the ESP was ever called, and the sweep
+        # A real signup is created owing its welcome email. Stamping here instead
+        # would mark it settled before the ESP was ever called, and the sweep
         # would have nothing left to recover when the queued job was lost.
         created = mock_user_repo.get_or_create_by_email.call_args.args[0]
         assert created.welcome_email_sent_at is None
-        assert created.marketing_contact_added_at is None
         # Not assert_awaited_once_with: enqueue_worker_job also attaches the
         # caller's trace id, which is not this test's subject.
         assert mock_redis_pool_manager.enqueue_job.await_args.args == (
@@ -481,8 +480,7 @@ class TestStoreUserInfo:
         # A naive local-clock stamp would land silently shifted; the stamp must be UTC.
         assert created.welcome_email_sent_at is not None
         assert created.welcome_email_sent_at.tzinfo is UTC
-        assert created.marketing_contact_added_at == created.welcome_email_sent_at
-        mock_user_repo.stamp_signup_deliveries.assert_not_awaited()
+        mock_user_repo.stamp_welcome_email.assert_not_awaited()
         mock_redis_pool_manager.enqueue_job.assert_not_awaited()
         mock_track_signup.assert_not_called()
 
@@ -626,9 +624,10 @@ class TestHandleOAuthConnection:
                 integration_config=config,
                 background_tasks=MagicMock(),
                 connected_account_id="ca_new",
+                replaces_account_id="acct_1",
             )
 
-        mock_record_account.assert_awaited_once_with("user123", config, "ca_new")
+        mock_record_account.assert_awaited_once_with("user123", config, "ca_new", "acct_1")
         publish.assert_awaited_once_with(
             IntegrationConnection(
                 user_id="user123",

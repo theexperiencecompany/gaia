@@ -16,7 +16,7 @@ export default function ChatBubble_Actions_Image({
   fullWidth = false,
   setOpenImage,
   image_data,
-}: ChatBubbleActionsImageProps) {
+}: Readonly<ChatBubbleActionsImageProps>) {
   const downloadFromSrc = async () => {
     try {
       // Get current date and time for filename
@@ -50,7 +50,7 @@ export default function ChatBubble_Actions_Image({
       downloadLink.click();
 
       // Cleanup
-      document.body.removeChild(downloadLink);
+      downloadLink.remove();
       window.URL.revokeObjectURL(blobUrl);
     } catch (error) {
       console.error("Error downloading image:", error);
@@ -71,17 +71,16 @@ export default function ChatBubble_Actions_Image({
       <Tooltip>
         <GaiaButton
           aria-label={fullWidth ? undefined : "Download image"}
-          className={fullWidth ? "h-fit w-fit px-3 py-2" : "h-fit w-fit"}
-          shape={fullWidth ? "sm" : "default"}
+          className="h-fit w-fit"
           isIconOnly={!fullWidth}
           style={{ minWidth: "22px" }}
           variant={fullWidth ? "primary" : "text"}
-          inset={fullWidth ? "default" : "none"}
+          inset={fullWidth ? "snug" : "none"}
           tone={fullWidth ? "default" : "faint"}
           onPress={downloadFromSrc}
         >
           <DownloadSquare01Icon className={`cursor-pointer`} height="22" />
-          <span className="text-black">{fullWidth ? "Download" : ""}</span>
+          {fullWidth && "Download"}
         </GaiaButton>
         <Tooltip.Content
           className={overlayVariants({

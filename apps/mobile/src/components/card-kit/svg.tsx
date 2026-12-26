@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import NativeSvg, { Path, type SvgProps } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
 import { cn } from "@/lib/utils";
+import { useIconColor } from "./icon-color";
 import { useInheritedTextStyle } from "./text-style";
 
 export interface IconProps
@@ -14,7 +15,9 @@ export interface IconProps
 
 export function Svg({ className, width, height, color, ...props }: IconProps) {
   const inherited = useInheritedTextStyle();
-  const style = useResolveClassNames(cn("text-white", inherited, className));
+  const classes = cn("text-ink-strong", inherited, className);
+  const style = useResolveClassNames(classes);
+  const ownColor = useIconColor(classes);
   const transform = style.transform
     ? { transform: style.transform }
     : undefined;
@@ -23,7 +26,7 @@ export function Svg({ className, width, height, color, ...props }: IconProps) {
       {...props}
       width={(style.width as SvgProps["width"]) ?? width}
       height={(style.height as SvgProps["height"]) ?? height}
-      color={color && color !== "currentColor" ? color : style.color}
+      color={color && color !== "currentColor" ? color : ownColor}
       style={transform}
     />
   );

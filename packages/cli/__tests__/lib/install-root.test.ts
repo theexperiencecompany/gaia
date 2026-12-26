@@ -99,7 +99,7 @@ describe("describeInstall", () => {
 describe("detectSetupMode", () => {
   it("reads a quoted SETUP_MODE", async () => {
     const dir = checkout("quoted", 'SETUP_MODE="selfhost"\n');
-    expect(await detectSetupMode(dir)).toBe("selfhost");
+    expect(detectSetupMode(dir)).toBe("selfhost");
   });
 
   it("falls back to where POSTGRES_URL points when SETUP_MODE is absent", async () => {
@@ -111,8 +111,8 @@ describe("detectSetupMode", () => {
       "old-dev",
       "POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres\n", // pragma: allowlist secret
     );
-    expect(await detectSetupMode(selfhost)).toBe("selfhost");
-    expect(await detectSetupMode(dev)).toBe("developer");
+    expect(detectSetupMode(selfhost)).toBe("selfhost");
+    expect(detectSetupMode(dev)).toBe("developer");
   });
 
   it("ignores a commented-out line", async () => {
@@ -120,16 +120,16 @@ describe("detectSetupMode", () => {
       "commented",
       "# POSTGRES_URL=postgresql://postgres@postgres:5432/langgraph\nPOSTGRES_URL=postgresql://gaia@db.example.com:5432/gaia\n",
     );
-    expect(await detectSetupMode(dir)).toBeNull();
+    expect(detectSetupMode(dir)).toBeNull();
   });
 
   it("says nothing when the .env names no mode", async () => {
     const dir = checkout("unknown", "OPENAI_API_KEY=sk-test\n");
-    expect(await detectSetupMode(dir)).toBeNull();
+    expect(detectSetupMode(dir)).toBeNull();
   });
 
   it("says nothing for an unconfigured checkout", async () => {
-    expect(await detectSetupMode(checkout("bare"))).toBeNull();
+    expect(detectSetupMode(checkout("bare"))).toBeNull();
   });
 });
 

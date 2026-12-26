@@ -2,6 +2,7 @@
 
 import { Kbd, Modal } from "@heroui/react";
 import { useEffect, useEffectEvent, useRef } from "react";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 interface ConfirmationDialogProps {
@@ -26,7 +27,7 @@ export function ConfirmationDialog({
   isLoading = false,
   onConfirm,
   onCancel,
-}: ConfirmationDialogProps) {
+}: Readonly<ConfirmationDialogProps>) {
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   // Track if confirm was just pressed to avoid triggering onCancel
   const confirmPressedRef = useRef(false);
@@ -36,7 +37,7 @@ export function ConfirmationDialog({
     if (e.key === "Enter") {
       e.preventDefault();
       confirmPressedRef.current = true;
-      onConfirm();
+      void onConfirm();
     } else if (e.key === "Escape") {
       e.preventDefault();
       onCancel();
@@ -70,7 +71,7 @@ export function ConfirmationDialog({
 
   const handleConfirmPress = () => {
     confirmPressedRef.current = true;
-    onConfirm();
+    void onConfirm();
   };
 
   return (
@@ -85,9 +86,9 @@ export function ConfirmationDialog({
             </Modal.Body>
             <Modal.Footer>
               <GaiaButton
-                variant="tertiary"
-                tone="dim"
-                className="hover:bg-zinc-700"
+                variant="default-soft"
+                tone="body"
+                className={fillVariants({ hoverFill: "tint" })}
                 onPress={() => {
                   onCancel();
                   handleOpenChange(false);

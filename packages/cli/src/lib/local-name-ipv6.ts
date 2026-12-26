@@ -36,19 +36,17 @@ export function stableIpv6(
 ): string | null {
   const candidates = addresses
     .split("\n")
-    .map((line) =>
-      /^\d+:\s+(\S+)\s+inet6\s+([0-9a-f:]+)\/\d+\s+(.*)$/.exec(line),
-    )
-    .filter((match): match is RegExpExecArray => match !== null)
-    .map(([, device = "", address = "", flags = ""]) => ({
+    .map((line) => line.trim().split(/\s+/))
+    .filter(([, , family]) => family === "inet6")
+    .map(([, device = "", , cidr = "", ...flags]) => ({
       device,
-      address,
+      address: cidr.replace(/\/.*$/, ""),
       flags,
     }))
     .filter(
       ({ device, flags }) =>
         !DOCKER_BRIDGE_RE.test(device) &&
-        !UNSTABLE_FLAGS.some((flag) => flags.split(/\s+/).includes(flag)),
+        !UNSTABLE_FLAGS.some((flag) => flags.includes(flag)),
     );
   const preferred = candidates.find(({ device }) => device === defaultDevice);
   return (preferred ?? candidates[0])?.address ?? null;

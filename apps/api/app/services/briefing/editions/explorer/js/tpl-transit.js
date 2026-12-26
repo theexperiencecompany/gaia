@@ -242,7 +242,7 @@ ${legend}${conn}
 .t-boardingpass .grain { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: multiply; opacity: .1; }
 .t-boardingpass .guil { position: absolute; left: 0; right: 0; top: 150px; width: 100%; height: 200px; opacity: .5; pointer-events: none; }
 .t-boardingpass .top { position: relative; background: var(--liv); color: #ffffff; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center; }
-.t-boardingpass .air { font: 700 24px/1 'Aeonik Extended', 'TeX Gyre Heros', sans-serif; letter-spacing: .02em; }
+.t-boardingpass .air { font: 700 24px/1 'GAIA Soft', 'TeX Gyre Heros', sans-serif; letter-spacing: .02em; }
 .t-boardingpass .top small { display: block; font-size: 14px; font-weight: 700; letter-spacing: 0; margin-top: 6px; opacity: .9; }
 .t-boardingpass .top .r { text-align: right; font-size: 14px; font-weight: 700; letter-spacing: 0; }
 .t-boardingpass .top .r b { display: block; font-size: 19px; letter-spacing: .04em; margin-top: 4px; }
@@ -281,7 +281,7 @@ ${legend}${conn}
 .t-boardingpass .stub::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: linear-gradient(135deg, var(--desk) 50%, transparent 50%) 0 0 / 10px 6px repeat-x, linear-gradient(225deg, var(--desk) 50%, transparent 50%) 0 0 / 10px 6px repeat-x; }
 .t-boardingpass .hole { position: absolute; right: 26px; top: 20px; width: 18px; height: 18px; border-radius: 50%; background: var(--desk); box-shadow: inset 0 2px 3px rgba(0,0,0,.35); }
 .t-boardingpass .sh { display: flex; justify-content: space-between; align-items: baseline; padding-right: 40px; margin-bottom: 8px; }
-.t-boardingpass .sh b { font: 700 18px/1 'Aeonik Extended', 'TeX Gyre Heros', sans-serif; }
+.t-boardingpass .sh b { font: 700 18px/1 'GAIA Soft', 'TeX Gyre Heros', sans-serif; font-variant-ligatures: no-contextual; }
 .t-boardingpass .it > span:last-child { text-wrap: pretty; }
 .t-boardingpass { --rs-font: 'TeX Gyre Heros', sans-serif; --rs-ink: #1b1c22; --rs-muted: #5b5c63; --rs-acc: var(--accOn); --rs-kick: var(--accOn); --rs-kick-case: none; --rs-kick-track: 0; --rs-base: 15px; }
 .t-boardingpass .bsec { padding-block: 0; }
@@ -315,14 +315,14 @@ ${legend}${conn}
       const W = 444; // the card's measure inside its section padding
       const cal = ed.blocks.find((b) => b.kind === "calendar" && !b.events.some((e) => e.day));
       // Departure and arrival are the day's first and last timed starts, the rows shown or not.
-      const dep = cal && cal.first ? cal.first : ed.time24;
+      const dep = cal?.first ? cal.first : ed.time24;
       const last = cal ? cal.last || "EOD" : "—";
       const arr = last === dep ? "EOD" : last;
       // The pass is never cut: reading blocks ride its body, charts and the goal a flight log card
       // from the same airline lying under it, and a closing group of GAIA's done work the stub.
       const reading = ed.blocks.filter((b) => b.kind !== "chart" && b.kind !== "progress");
       const tail = reading[reading.length - 1];
-      const onStub = tail && tail.kind === "items" && tail.items.every((it) => it.outcome) ? tail : null;
+      const onStub = tail?.kind === "items" && tail.items.every((it) => it.outcome) ? tail : null;
       const ST = { font: face, size: 14, weight: 400, valueWeight: 700, ink, soft: grey };
       const head = (l, r) => `<div class="bph"><span class="lbl">${l}</span><span class="lbl">${r}</span></div>`;
       const key = (c, fills) =>
@@ -352,8 +352,8 @@ ${legend}${conn}
       const figs = [
         s && { v: s.done, l: "done yesterday", sub: s.you && s.gaia ? `you ${s.you} · GAIA ${s.gaia}` : "" },
         ed.awaiting && { v: ed.awaiting, l: "need you", sub: "" },
-        s && s.mail && { v: s.mail, l: "emails handled", sub: "" },
-        s && s.focus && { v: esc(s.focus), l: "focus", sub: "" },
+        s?.mail && { v: s.mail, l: "emails handled", sub: "" },
+        s?.focus && { v: esc(s.focus), l: "focus", sub: "" },
       ].filter(Boolean);
       const fig = (f) => `<div><b>${f.v}</b><span class="lbl">${f.l}</span>${f.sub ? `<span class="lbl sub">${f.sub}</span>` : ""}</div>`;
       const stats = figs.length

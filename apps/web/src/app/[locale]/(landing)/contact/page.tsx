@@ -1,3 +1,4 @@
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../styles/marketing.css";
 import type { Metadata } from "next";
 
@@ -21,6 +22,7 @@ export const metadata: Metadata = generatePageMetadata({
   title,
   description,
   path: "/contact",
+  card: { title: "Talk to us", pose: "plane" },
   markdown: true,
   keywords: [
     "Contact GAIA",
@@ -34,13 +36,13 @@ export const metadata: Metadata = generatePageMetadata({
 
 export default async function ContactPage({
   searchParams,
-}: {
+}: Readonly<{
   searchParams: Promise<{
     type?: string;
     title?: string;
     description?: string;
   }>;
-}) {
+}>) {
   const params = await searchParams;
   const validTypes = Object.values(SUPPORT_REQUEST_TYPES) as string[];
   const initialType =
@@ -63,24 +65,19 @@ export default async function ContactPage({
   return (
     <>
       <JsonLd data={[contactSchema, webPageSchema, breadcrumbSchema]} />
-      <div className="flex min-h-screen w-full flex-col items-center justify-center bg-linear-to-b from-zinc-900 to-black px-4 py-16 sm:px-6 lg:px-8">
+      <div className="flex w-full flex-col items-center px-3 pt-32 pb-16 sm:px-6">
         <header className="text-center">
-          <h1 className="font-serif text-4xl sm:text-6xl lg:text-8xl font-light tracking-tight text-balance">
-            Contact us
-          </h1>
-          <p className="mt-3 text-zinc-400">
+          <PageGaia pose="ring" />
+          <h1 className="title-page">Contact us</h1>
+          <p className="mt-4 text-balance text-lg text-ink-muted">
             Get in touch with our team for support, feature requests, or general
             inquiries.
           </p>
         </header>
 
-        <section className="mt-16 grid w-full max-w-5xl gap-10 md:grid-cols-[250px_1fr]">
-          <aside className="border-zinc-800 md:border-r md:pr-10">
-            <ContactSidebar />
-          </aside>
-
-          <section>
-            <h2 id="inquiries-heading" className="mb-4 text-lg font-medium">
+        <section className="mt-12 grid w-full max-w-6xl gap-4 lg:grid-cols-[1.75fr_1fr]">
+          <section className="rounded-5xl bg-panel p-6 sm:p-10">
+            <h2 id="inquiries-heading" className="title-part mb-6">
               Send us a message
             </h2>
             <ContactForm
@@ -89,6 +86,10 @@ export default async function ContactPage({
               initialDescription={params.description}
             />
           </section>
+
+          <aside className="rounded-5xl bg-panel p-6 sm:p-10">
+            <ContactSidebar />
+          </aside>
         </section>
       </div>
     </>

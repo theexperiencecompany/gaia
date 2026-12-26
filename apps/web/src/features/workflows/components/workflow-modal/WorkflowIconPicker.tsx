@@ -6,8 +6,8 @@ import {
   inputVariants,
   overlayVariants,
 } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { cn } from "@/lib/utils";
 import {
   searchWorkflowIcons,
   WORKFLOW_ICON_CATALOG,
@@ -18,7 +18,6 @@ import {
 } from "../../constants/workflowIconCatalog";
 import {
   DEFAULT_WORKFLOW_ICON_COLOR,
-  WORKFLOW_ICON_BG_ALPHA,
   WORKFLOW_ICON_COLORS,
 } from "../../constants/workflowIconStyle";
 import type { WorkflowFormData } from "../../schemas/workflowFormSchema";
@@ -34,7 +33,7 @@ interface IconGridProps {
   onPick: (def: WorkflowIconDef) => void;
 }
 
-function IconGrid({ icons, selectedName, onPick }: IconGridProps) {
+function IconGrid({ icons, selectedName, onPick }: Readonly<IconGridProps>) {
   return (
     <div className="grid grid-cols-8 gap-1">
       {icons.map((def) => (
@@ -42,8 +41,8 @@ function IconGrid({ icons, selectedName, onPick }: IconGridProps) {
           <GaiaButton
             isIconOnly
             size="sm"
-            variant={selectedName === def.name ? "default-solid" : "ghost"}
-            tone="dim"
+            variant={selectedName === def.name ? "default-soft" : "ghost"}
+            tone="body"
             aria-label={workflowIconLabel(def.name)}
             onPress={() => onPick(def)}
           >
@@ -59,7 +58,7 @@ function IconGrid({ icons, selectedName, onPick }: IconGridProps) {
 export default function WorkflowIconPicker({
   control,
   isReadOnly = false,
-}: WorkflowIconPickerProps) {
+}: Readonly<WorkflowIconPickerProps>) {
   const { field: iconField } = useController({ control, name: "icon" });
   const { field: colorField } = useController({ control, name: "icon_color" });
   const [isOpen, setIsOpen] = useState(false);
@@ -82,7 +81,6 @@ export default function WorkflowIconPicker({
     ? WORKFLOW_ICON_MAP.get(iconField.value)
     : undefined;
   const color = colorField.value ?? DEFAULT_WORKFLOW_ICON_COLOR;
-  const tintedBg = { backgroundColor: `${color}${WORKFLOW_ICON_BG_ALPHA}` };
 
   const pickIcon = (def: WorkflowIconDef) => {
     iconField.onChange(def.name);
@@ -95,10 +93,14 @@ export default function WorkflowIconPicker({
     if (!selected) return null;
     return (
       <div
-        className="-mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg"
-        style={tintedBg}
+        className="-mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg bg-picked-soft"
+        style={{ "--picked": color }}
       >
-        <selected.Icon size={20} style={{ color }} />
+        <selected.Icon
+          size={20}
+          className="text-picked"
+          style={{ "--picked": color }}
+        />
       </div>
     );
   }
@@ -113,50 +115,43 @@ export default function WorkflowIconPicker({
     >
       <GaiaButton
         isIconOnly
-        variant={selected ? "default-soft" : "tertiary"}
+        variant={selected ? "picked-soft" : "default-soft"}
         aria-label={selected ? "Change workflow icon" : "Add workflow icon"}
         className="-mt-0.5 size-10 min-w-10 shrink-0"
-        style={selected ? tintedBg : undefined}
+        style={{ "--picked": color }}
       >
         {selected ? (
-          <selected.Icon size={20} style={{ color }} />
+          <selected.Icon size={20} />
         ) : (
-          <PlusSignIcon className="size-5 text-zinc-500" />
+          <PlusSignIcon className="size-5" />
         )}
       </GaiaButton>
       <Popover.Content
         placement="bottom start"
-        className={overlayVariants({ surface: "raised", className: "w-80" })}
+        className={overlayVariants({ className: "w-80" })}
       >
         <div className="flex w-full flex-col gap-3 p-3">
-          <div className="flex items-center gap-2 rounded-lg bg-zinc-900 px-2">
-            <Search01Icon className="size-4 shrink-0 text-zinc-500" />
+          <div className="flex items-center gap-2 rounded-lg bg-panel px-2">
+            <Search01Icon className="size-4 shrink-0 text-ink-faint" />
             <Input
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search icons..."
-              className={inputVariants({
-                size: "sm",
-                className: "bg-transparent",
-              })}
+              className={inputVariants({ size: "sm", variant: "transparent" })}
             />
           </div>
 
           <div className="flex items-center justify-between gap-1">
             {WORKFLOW_ICON_COLORS.map((swatch) => (
               <GaiaButton
-                shape="pill"
-                variant="default-solid"
+                variant="picked"
                 key={swatch}
                 isIconOnly
                 aria-label={`Use color ${swatch}`}
-                className={cn(
-                  "size-6 min-w-6 shrink-0",
-                  color === swatch &&
-                    "ring-2 ring-white/80 ring-offset-2 ring-offset-zinc-800",
-                )}
-                style={{ backgroundColor: swatch }}
+                isSelected={color === swatch}
+                className="size-6 min-w-6 shrink-0"
+                style={{ "--picked": swatch }}
                 onPress={() => colorField.onChange(swatch)}
               />
             ))}
@@ -165,13 +160,13 @@ export default function WorkflowIconPicker({
           <div className="flex max-h-64 flex-col gap-2 overflow-y-auto">
             {!isSearching && (
               <>
-                <p className="text-xs font-medium text-zinc-500">Suggested</p>
+                <p className="text-xs font-medium text-ink-faint">Suggested</p>
                 <IconGrid
                   icons={suggested}
                   selectedName={iconField.value}
                   onPick={pickIcon}
                 />
-                <p className="text-xs font-medium text-zinc-500">All icons</p>
+                <p className="text-xs font-medium text-ink-faint">All icons</p>
               </>
             )}
             <IconGrid
@@ -182,9 +177,7 @@ export default function WorkflowIconPicker({
           </div>
 
           {results.length === 0 && (
-            <p className="py-4 text-center text-xs text-zinc-500">
-              No icons match your search
-            </p>
+            <EmptyState size="line" title="No icons match your search" />
           )}
 
           {selected && (

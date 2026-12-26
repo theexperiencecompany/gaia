@@ -9,12 +9,14 @@ import {
 } from "react-native";
 import { AttachmentIcon, Cancel01Icon } from "@/components/icons";
 import { removeAttachment } from "@/features/chat/attachments";
-import { type Attachment, useDraftStore } from "@/features/chat/draft-store";
-import { colors, fonts } from "@/ui/theme";
+import { type Attachment, useWritten } from "@/features/chat/draft-store";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 
 const TILE = 64;
 
 function AttachmentTile({ file }: { file: Attachment }) {
+  const colors = useColors();
+  const styles = useStyles();
   const isUploading = file.uploaded === null;
   return (
     <View
@@ -55,7 +57,8 @@ function AttachmentTile({ file }: { file: Attachment }) {
 
 /** The files on the message being written. */
 export function AttachmentStrip() {
-  const attachments = useDraftStore((state) => state.attachments);
+  const styles = useStyles();
+  const { attachments } = useWritten();
   if (attachments.length === 0) return null;
   return (
     <ScrollView
@@ -71,7 +74,7 @@ export function AttachmentStrip() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   strip: { gap: 8, paddingHorizontal: 14, paddingTop: 14 },
   tile: {
     width: TILE,
@@ -105,4 +108,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "rgba(0,0,0,0.65)",
   },
-});
+}));

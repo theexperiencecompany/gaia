@@ -9,7 +9,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, renderHook, waitFor } from "@testing-library/react";
 import type React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getSubscriptionStatus = vi.fn();
 const paidSessionHook = vi.fn();
@@ -68,6 +68,11 @@ import { useEntitlement } from "@/features/pricing/hooks/useEntitlement";
 import ProvidersLayout from "@/layouts/ProvidersLayout";
 
 let queryClient: QueryClient;
+
+// The layout fetches it after rendering; still loading when the file ends, it fails the whole run.
+beforeAll(async () => {
+  await import("@/features/landing/components/motionFeatures");
+});
 
 function wrapper({ children }: { children: React.ReactNode }) {
   return (

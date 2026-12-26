@@ -7,7 +7,6 @@ import { Track } from "livekit-client";
 import * as React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
-import { shapeVariants } from "@/components/shared/shape";
 import {
   type UseAgentControlBarProps,
   useAgentControlBar,
@@ -35,7 +34,7 @@ export function AgentControlBar({
   className,
   onDisconnect,
   ...props
-}: AgentControlBarProps) {
+}: Readonly<AgentControlBarProps>) {
   const [isDisconnecting, setIsDisconnecting] = React.useState(false);
   const [devices, setDevices] = React.useState<MediaDeviceInfo[]>([]);
   const [activeDeviceId, setActiveDeviceId] = React.useState<string | null>(
@@ -108,7 +107,7 @@ export function AgentControlBar({
     setActiveDeviceId(id);
   }, [room?.localParticipant, microphoneToggle.enabled]);
 
-  const onLeave = async () => {
+  const onLeave = () => {
     setIsDisconnecting(true);
     handleDisconnect();
     setIsDisconnecting(false);
@@ -131,15 +130,15 @@ export function AgentControlBar({
       {...props}
     >
       <VoiceControlPill>
-        <ButtonGroup className={shapeVariants({ shape: "pill" })}>
+        <ButtonGroup>
           <GaiaButton
             isIconOnly
             aria-label={micLive ? "Mute microphone" : "Unmute microphone"}
             isPending={microphoneToggle.pending}
             isDisabled={preConnectCapture}
             onPress={handleMicPress}
-            variant="tertiary"
-            tone="white"
+            variant="default-soft"
+            tone="strong"
             className="h-12 w-14 transition-colors"
           >
             <MicStateIcon className="h-6 w-6" />
@@ -148,7 +147,7 @@ export function AgentControlBar({
             <GaiaButton
               isIconOnly
               aria-label="Select microphone"
-              variant="tertiary"
+              variant="default-soft"
               tone="muted"
               className="h-12 w-9 transition-colors"
             >
@@ -157,7 +156,7 @@ export function AgentControlBar({
             <Dropdown.Popover placement="top end">
               <Menu
                 aria-label="Audio input devices"
-                className="max-w-[300px]"
+                className="max-w-75"
                 selectionMode="single"
                 disallowEmptySelection
                 selectedKeys={activeDeviceId ? [activeDeviceId] : []}

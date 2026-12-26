@@ -17,6 +17,7 @@ project and a standalone nested one, so discovery and staleness are both real.
 from __future__ import annotations
 
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,7 @@ import shutil
 import subprocess
 import tarfile
 import textwrap
+import threading
 import tomllib
 from typing import Any
 
@@ -342,6 +344,10 @@ def test_pip_failing_with_nothing_to_show_is_an_error(tmp_path: Path) -> None:
     assert proc.returncode == 2
 
 
+# uv export has no such flags; --no-emit-workspace below leaves our own packages out.
+SYNC_ONLY_FLAGS = ("--inexact", "--no-install-workspace")
+
+
 def _requirement_names(export: str) -> set[str]:
     return {line.split("==")[0] for line in export.splitlines() if "==" in line}
 
@@ -389,7 +395,7 @@ def test_pip_audits_every_package_an_image_installs(tmp_path: Path, dockerfile: 
             [
                 "uv",
                 "export",
-                *[arg for arg in sync.split() if arg != "--inexact"],
+                *[arg for arg in sync.split() if arg not in SYNC_ONLY_FLAGS],
                 "--no-emit-workspace",
             ],
             cwd=repo_root,
@@ -845,6 +851,53 @@ def test_semgrep_scan_that_errors_is_never_a_pass(tmp_path: Path, semgrep_repo: 
     assert "the scan itself failed (exit 2)" in proc.stderr
 
 
+# --- ratchet ----------------------------------------------------------------
+
+
+def test_ratchet_install_survives_a_download_that_fails_once(tmp_path: Path) -> None:
+    """A single HTTP error on the download ejected a merge queue batch."""
+    stub = tmp_path / "ratchet"
+    stub.write_text("#!/usr/bin/env bash\necho ratchet-stub\n")
+    stub.chmod(0o755)
+    archive = tmp_path / "ratchet.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(stub, arcname="ratchet-stub-build/ratchet")
+    served: list[int] = []
+
+    class FailsOnce(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            served.append(503 if not served else 200)
+            self.send_response(served[-1])
+            self.end_headers()
+            if served[-1] == 200:
+                self.wfile.write(archive.read_bytes())
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FailsOnce)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        proc = subprocess.run(
+            ["bash", str(SCRIPT), "ratchet"],
+            env={
+                **os.environ,
+                "RUNNER_TEMP": str(tmp_path),
+                "GITHUB_PATH": str(tmp_path / "github-path"),
+                "RATCHET_RELEASE_URL": f"http://127.0.0.1:{server.server_port}/ratchet.tar.gz",
+                "RATCHET_SHA256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+            },
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+
+    assert proc.returncode == 0, proc.stderr
+    assert served == [503, 200]
+    assert (tmp_path / "bin" / "ratchet").read_text() == stub.read_text()
+    assert (tmp_path / "github-path").read_text() == f"{tmp_path / 'bin'}\n"
+
+
 # --- db-tools ---------------------------------------------------------------
 
 
@@ -957,7 +1010,7 @@ def test_pip_allowlist_entry_with_an_impossible_date_fails_the_lane(tmp_path: Pa
 
 
 def _trivy(
-    tmp_path: Path, root: Path, *, exit_code: int = 0
+    tmp_path: Path, root: Path, *, exit_code: int = 0, warning: str = ""
 ) -> tuple[subprocess.CompletedProcess[str], list[str], list[str]]:
     """Run `audit.sh trivy` against a docker stub; return the run, its argv and the files it was shown."""
     bin_dir = tmp_path / "bin"
@@ -972,6 +1025,7 @@ def _trivy(
           shift
         done
         (cd "$src" && find . -type f | sort) > {tmp_path}/scanned
+        printf '%s\\n' '{warning}' >&2
         exit {exit_code}
         """)
     )
@@ -1032,6 +1086,16 @@ def test_trivy_finding_fails_naming_the_fix(tmp_path: Path, trivy_repo: Path) ->
 
     assert proc.returncode == 1
     assert "trivy: findings" in proc.stderr
+
+
+def test_trivy_skipping_a_lockfile_it_cannot_read_is_never_a_pass(
+    tmp_path: Path, trivy_repo: Path
+) -> None:
+    warning = 'WARN [uv] Failed to parse uv lockfile err="failed to parse uv.lock"'
+    proc, _, _ = _trivy(tmp_path, trivy_repo, warning=warning)
+
+    assert proc.returncode == 1
+    assert "could not read the lockfile" in proc.stderr
 
 
 def test_trivy_scan_that_errors_is_never_a_pass(tmp_path: Path, trivy_repo: Path) -> None:
