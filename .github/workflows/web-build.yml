@@ -76,11 +76,12 @@ jobs:
           DEPLOYS: ${{ github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
         shell: bash
         run: |
-          # A production bundle missing a public value ships a dead link or silent analytics.
+          # A production bundle missing a public value ships a dead link or silent analytics, and one
+          # built without the token prerenders only a sample of the marketplace.
           if [ "$DEPLOYS" = "true" ]; then
-            missing=$(for name in ${!NEXT_PUBLIC_@}; do [ -n "${!name}" ] || echo "$name"; done)
+            missing=$(for name in ${!NEXT_PUBLIC_@} INTERNAL_API_TOKEN; do [ -n "${!name}" ] || echo "$name"; done)
             if [ -n "$missing" ]; then
-              echo "::error::Empty in the production environment's variables: ${missing//$'\n'/ }. Set them under Settings → Environments → production."
+              echo "::error::Empty in the production environment's variables: ${missing//$'\n'/ }. Set them (INTERNAL_API_TOKEN is a secret) under Settings → Environments → production."
               exit 1
             fi
           fi
