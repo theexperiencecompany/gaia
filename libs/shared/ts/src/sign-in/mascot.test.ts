@@ -4,6 +4,7 @@ import { wakeMascot } from "./mascot";
 import type { MascotFiles } from "./mascot.types";
 
 const ANIMATION = "the animation";
+const realFetch = fetch;
 
 /** A player that only keeps what it is given to play, and where it is told to load itself from. */
 function recorder() {
@@ -93,7 +94,9 @@ it("uses the downloads the page started, and asks for neither file again", async
 
   expect(fetched).not.toHaveBeenCalled();
   expect(played).toEqual([ANIMATION, ANIMATION]);
-  expect(loadedFrom).toEqual([expect.stringMatching(/^blob:/), loadedFrom[0]]);
+  expect(loadedFrom).toEqual([expect.stringMatching(/^blob:/)]);
+  // Let go once the player has it, or the page holds a megabyte for good.
+  await expect(realFetch(loadedFrom[0])).rejects.toThrow();
 });
 
 it("asks for a file itself when the page's own download of it failed", async () => {

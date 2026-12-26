@@ -18,10 +18,10 @@ async function pageDownload(url: string): Promise<Response | undefined> {
   return file?.ok ? file : undefined;
 }
 
-/** Remembers what a file came to, for every GAIA on the page; a failed one is asked for again. */
-function oncePerFile<T>(load: (url: string) => Promise<T>) {
+/** Loads each file once for every GAIA on the page; one that failed is asked for again. */
+function oncePerFile<T>() {
   const loads = new Map<string, Promise<T>>();
-  return (url: string): Promise<T> => {
+  return (url: string, load: (url: string) => Promise<T>): Promise<T> => {
     const known = loads.get(url);
     if (known) return known;
     const file = load(url);
@@ -31,7 +31,10 @@ function oncePerFile<T>(load: (url: string) => Promise<T>) {
   };
 }
 
-const animation = oncePerFile(async (url): Promise<ArrayBuffer> => {
+const animations = oncePerFile<ArrayBuffer>();
+const players = oncePerFile<void>();
+
+async function unpack(url: string): Promise<ArrayBuffer> {
   const file = (await pageDownload(url)) ?? (await fetch(url));
   if (!file.ok || !file.body)
     throw new Error(`GAIA's animation did not load: ${file.status}`);
@@ -39,27 +42,34 @@ const animation = oncePerFile(async (url): Promise<ArrayBuffer> => {
     return file.arrayBuffer();
   const unpacked = file.body.pipeThrough(new DecompressionStream("gzip"));
   return new Response(unpacked).arrayBuffer();
-});
+}
 
-/** Where the player loads its wasm from: it takes only an address, so the page's download gets a local one. */
-const playerAddress = oncePerFile(async (url) => {
+/** The player takes only an address for its wasm, so the page's download is given a local one while it loads. */
+async function startPlayer(
+  { RuntimeLoader }: MascotFiles["player"]["code"],
+  url: string,
+): Promise<void> {
   const file = await pageDownload(url);
-  return file ? URL.createObjectURL(await file.blob()) : url;
-});
+  const address = file ? URL.createObjectURL(await file.blob()) : url;
+  RuntimeLoader.setWasmUrl(address);
+  RuntimeLoader.setWasmFallbackUrl(null);
+  try {
+    await RuntimeLoader.awaitInstance();
+  } finally {
+    if (file) URL.revokeObjectURL(address);
+  }
+}
 
 async function open(
   canvas: HTMLCanvasElement,
   files: MascotFiles,
 ): Promise<Rive> {
-  const { Alignment, Fit, Layout, Rive, RuntimeLoader } = files.player.code;
-  RuntimeLoader.setWasmFallbackUrl(null);
+  const { code, wasm } = files.player;
+  const { Alignment, Fit, Layout, Rive } = code;
   // Together: the player compiles while the animation is still arriving.
   const [buffer] = await Promise.all([
-    animation(files.animation),
-    playerAddress(files.player.wasm).then((address) => {
-      RuntimeLoader.setWasmUrl(address);
-      return RuntimeLoader.awaitInstance();
-    }),
+    animations(files.animation, unpack),
+    players(wasm, (url) => startPlayer(code, url)),
   ]);
   return new Promise((resolve, reject) => {
     const rive = new Rive({
