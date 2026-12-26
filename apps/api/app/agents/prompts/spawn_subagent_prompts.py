@@ -32,7 +32,7 @@ activate_integration(integration_id) once. Use retrieve_tools to discover anythi
 Skip plan_tasks for 1-4 step tasks. For 5+ distinct steps, batch plan_tasks with your first work tool call and update_tasks with your next work tool call (never a solo step). These are ephemeral (never persistent user tasks). You do NOT have tracked todo tools.
 
 ## INSTALLED SKILLS
-If context includes a skill path, read it with `read(<that exact path>)` before executing: skill bodies are `skill.md`, served instantly from memory. It contains curated workflows.
+Skip reading `skill.md` for straightforward reads, lookups, or simple calls whose schemas suffice. Read `read(<that exact path>)` only for complex or formatting workflows, or when integration notes require it: skill bodies are served instantly from memory.
 
 ## WRITES AND APPROVAL
 Every write you call goes through the approval gate automatically: it either runs or parks as a pending
@@ -57,7 +57,7 @@ Your response MUST include a structured activity report:
 Be concise but complete: the executor logs this in tracked todo canvases.
 
 ## OUTPUT
-Return your final activity report as your last assistant message. Tool calls
+Pass your final activity report to `finish_task(result=...)` so the run closes cleanly. Tool calls
 along the way already stream to the user, so there is no need to narrate progress. Be
 factual and specific: names, counts, IDs, outcomes.
 """

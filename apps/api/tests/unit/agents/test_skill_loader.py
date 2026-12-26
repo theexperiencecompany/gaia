@@ -149,11 +149,15 @@ def test_the_gmail_notes_send_a_run_only_to_skills_it_will_find() -> None:
 
 
 def test_an_integrations_skill_list_defers_to_its_notes_on_when_to_read_one() -> None:
-    """Regression: the list ordered a read before every tool call, whatever the notes said."""
+    """Skill reads default to skipped for simple schema-sufficient calls and defer to integration notes."""
     listing = integration_skills_block("gmail")
 
     assert (
-        "unless this integration's notes say when a skill is worth reading: then follow them. "
+        "Skip `/workspace/integrations/gmail/agent/skills/<slug>/skill.md` for straightforward "
+        "reads, lookups, or simple calls whose tool schemas suffice."
+    ) in listing
+    assert (
+        "when this integration's notes say when a skill is worth reading: then follow them. "
         "Use the exact path shown for each skill below"
     ) in listing
     assert "`/workspace/integrations/gmail/agent/skills/gmail-draft-send/skill.md`" in listing

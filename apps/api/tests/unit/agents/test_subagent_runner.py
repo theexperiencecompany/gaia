@@ -1792,6 +1792,69 @@ class TestPrepareExecutorExecution:
             assert not any(isinstance(m, RemoveMessage) for m in msgs)
             assert not any(isinstance(m, ToolMessage) for m in msgs)
 
+    @pytest.mark.asyncio
+    async def test_named_connected_providers_auto_open_up_to_two(self):
+        gmail = _make_subagent("gmail", "gm", "gmail_agent", "gmail")
+        slack = _make_subagent("slack", "sl", "slack_agent", "slack")
+        notion = _mcp_subagent("notion", requires_auth=True)
+        build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
+        get_graph, build, system, assemble = self._prepare_patches(build_config)
+        with (
+            get_graph,
+            build,
+            system,
+            assemble,
+            patch(
+                "app.agents.core.subagents.subagent_runner.providers_named_in",
+                return_value=[gmail, slack, notion],
+            ),
+            patch(
+                "app.agents.core.subagents.subagent_runner.get_connected_integration_ids",
+                new_callable=AsyncMock,
+                return_value={"gmail", "notion"},
+            ) as mock_connected,
+        ):
+            ctx, error = await prepare_executor_execution(
+                task="check messages",
+                configurable={
+                    "user_id": "u1",
+                    "thread_id": "t1",
+                    "user_request": "check Gmail, Slack, and Notion",
+                },
+            )
+
+        assert error is None
+        mock_connected.assert_awaited_once_with("u1")
+        assert present(present(ctx).initial_state)["opens_with"] == ["gmail", "notion"]
+
+    @pytest.mark.asyncio
+    async def test_two_handed_integrations_skip_auto_open_lookup(self):
+        build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
+        get_graph, build, system, assemble = self._prepare_patches(build_config)
+        with (
+            get_graph,
+            build,
+            system,
+            assemble,
+            patch(
+                "app.agents.core.subagents.subagent_runner.get_connected_integration_ids",
+                new_callable=AsyncMock,
+            ) as mock_connected,
+        ):
+            ctx, error = await prepare_executor_execution(
+                task="check messages",
+                configurable={
+                    "user_id": "u1",
+                    "thread_id": "t1",
+                    "integration_ids": ["gmail", "todos"],
+                    "user_request": "check Slack and Notion",
+                },
+            )
+
+        assert error is None
+        mock_connected.assert_not_awaited()
+        assert present(present(ctx).initial_state)["opens_with"] == ["gmail", "todos"]
+
 
 # ---------------------------------------------------------------------------
 # reasoning: streamed per delta, persisted per block

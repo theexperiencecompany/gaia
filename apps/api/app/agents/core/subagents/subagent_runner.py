@@ -46,7 +46,7 @@ from app.agents.core.interruption import record_interruption
 from app.agents.core.run_progress import StallSignal, stuck_cycle, turn_signature
 from app.agents.core.run_watcher import RunWatcher, WatchAction, WatchState, watcher_for
 from app.agents.core.stream_utils import extract_tool_entries_from_update
-from app.agents.core.subagents.registry import get_subagent_by_id
+from app.agents.core.subagents.registry import get_subagent_by_id, providers_named_in
 from app.agents.llm.lane import AgentRole, dev_option
 from app.agents.llm.multimodal import extract_text_content
 from app.agents.llm.reasoning import extract_reasoning_delta
@@ -103,6 +103,7 @@ from app.models.stream_events import ReasoningPayload, ToolOutputPayload
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE, State
 from app.services.conversation.quiet_thread import cache_expired, stale_executor_history
 from app.services.files import FileService
+from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.latency_metrics import observe_subagent_run
 from app.utils.tool_events import normalize_custom_event
 from shared.py.wide_events import log
@@ -1122,6 +1123,27 @@ async def _executor_cold_updates(
     return stale_executor_history(messages)
 
 
+_AUTO_OPENS_WITH_CAP = 2
+
+
+async def _extend_opens_with_named(
+    opens_with: list[str], text: str, user_id: str | None
+) -> list[str]:
+    """Auto-add up to two connected integrations named in the request when opens_with is short."""
+    if not user_id or len(opens_with) >= _AUTO_OPENS_WITH_CAP:
+        return opens_with
+    candidates = [sa.id for sa in providers_named_in(text) if sa.id not in opens_with]
+    if not candidates:
+        return opens_with
+    connected = await get_connected_integration_ids(user_id)
+    for sa_id in candidates:
+        if sa_id in connected:
+            opens_with.append(sa_id)
+            if len(opens_with) >= _AUTO_OPENS_WITH_CAP:
+                break
+    return opens_with
+
+
 async def prepare_executor_execution(
     task: str,
     configurable: AgentConfigurable,
@@ -1194,6 +1216,7 @@ async def prepare_executor_execution(
     )
 
     # The app of the tool the user picked opens with those the run was handed.
+    verbatim_request = configurable.get("user_request")
     enhanced_task = task
     opens_with = list(configurable.get("integration_ids") or [])
     tool_category = configurable.get("tool_category")
@@ -1204,6 +1227,7 @@ async def prepare_executor_execution(
             enhanced_task = (
                 f"{task}\n\nThe user picked the '{selected_tool}' tool for this: use it."
             )
+    opens_with = await _extend_opens_with_named(opens_with, verbatim_request or task, user_id)
 
     # The executor owns send_notification but only sees the task text comms
     # writes, so inject the notification mode here (keyed off this run's own
@@ -1227,7 +1251,6 @@ async def prepare_executor_execution(
     # The unenhanced task keeps the picked tool and the notification rules out of semantic search;
     # request_query lets the executor reuse the recall comms made on the same message.
     # Cold-wake cleanup runs alongside context assembly so it adds no wall-clock wait.
-    verbatim_request = configurable.get("user_request")
     built_messages, cold_updates = await asyncio.gather(
         build_initial_messages(
             system_message=system_message,
