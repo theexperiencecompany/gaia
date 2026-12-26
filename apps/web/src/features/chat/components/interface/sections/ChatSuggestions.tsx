@@ -29,7 +29,7 @@ export function ChatSuggestions({ first }: Readonly<ChatSuggestionsProps>) {
         const Icon = STARTER_ICONS[icon];
         return (
           // Its line, not its words: the words change in place.
-          <div key={`line-${String(line)}`} className="h-12">
+          <div key={`line-${String(line)}`} className="min-h-12">
             <AnimatePresence mode="wait" initial={false}>
               <m.div
                 key={prompt}
@@ -45,7 +45,7 @@ export function ChatSuggestions({ first }: Readonly<ChatSuggestionsProps>) {
                   shape="md"
                   onPress={() => appendToInput(prompt)}
                   tone="ink"
-                  className="h-12 justify-start gap-3.5 text-base font-medium"
+                  className="h-auto min-h-12 justify-start gap-3.5 text-left text-base font-medium whitespace-normal"
                 >
                   <Icon size={20} className="shrink-0 text-ink-faint" />
                   {prompt}

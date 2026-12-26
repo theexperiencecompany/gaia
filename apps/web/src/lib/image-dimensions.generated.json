@@ -1051,6 +1051,14 @@
     "width": 2917,
     "height": 2596
   },
+  "/images/logos/gaia_wordmark_on_dark.webp": {
+    "width": 480,
+    "height": 140
+  },
+  "/images/logos/gaia_wordmark_on_light.webp": {
+    "width": 480,
+    "height": 140
+  },
   "/images/logos/logo.svg": {
     "width": 2441,
     "height": 2400
@@ -1070,14 +1078,6 @@
   "/images/logos/text_w_logo_white.webp": {
     "width": 2968,
     "height": 866
-  },
-  "/images/logos/wordmark_on_dark.webp": {
-    "width": 480,
-    "height": 140
-  },
-  "/images/logos/wordmark_on_light.webp": {
-    "width": 480,
-    "height": 140
   },
   "/images/readme/cloud.webp": {
     "width": 2400,

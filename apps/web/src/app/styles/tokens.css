@@ -104,7 +104,7 @@ html {
   --flip-on-dark: invert(1);
   --show-on-light: none;
   --show-on-dark: block;
-  --wordmark: url("/images/logos/wordmark_on_dark.webp");
+  --wordmark: url("/images/logos/gaia_wordmark_on_dark.webp");
   --image-edge: transparent;
 }
 :root.light {
@@ -112,7 +112,7 @@ html {
   --flip-on-dark: none;
   --show-on-light: block;
   --show-on-dark: none;
-  --wordmark: url("/images/logos/wordmark_on_light.webp");
+  --wordmark: url("/images/logos/gaia_wordmark_on_light.webp");
   --image-edge: rgb(50 48 44 / 0.1);
 }
 .flip-on-dark {
