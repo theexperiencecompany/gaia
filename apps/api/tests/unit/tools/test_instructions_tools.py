@@ -257,5 +257,7 @@ class TestUpdateIntegrationInstructions:
             based_on_revision=0,
         )
 
-        assert result.startswith("Error: not saved: the instructions for 'slack' changed after you read")
+        assert result.startswith(
+            "Error: not saved: the instructions for 'slack' changed after you read"
+        )
         assert await svc.get_instructions(uid, "slack") == "only #eng"

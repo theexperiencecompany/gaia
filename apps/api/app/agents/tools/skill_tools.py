@@ -388,7 +388,9 @@ async def save_learned_skill(
     except ValueError as e:
         log.set(tool={"name": "save_learned_skill", "action": "save", "error": "invalid_spec"})
         log.error(f"{LogTag.TOOL} Learned-skill save rejected", error=str(e), user_id=user_id)
-        return "Error: failed to save skill: the recipe is invalid (check the name and step fields)."
+        return (
+            "Error: failed to save skill: the recipe is invalid (check the name and step fields)."
+        )
     except Exception:
         return _learned_skill_persist_failed(user_id)
 

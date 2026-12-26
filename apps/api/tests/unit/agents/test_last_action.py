@@ -30,7 +30,16 @@ def test_an_action_must_say_what_comes_after_it(name: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["search_todos", "read", "bash", "run_on_device", "update_tasks", FINISH_TASK_NAME, ASK_USER_TOOL_NAME]
+    "name",
+    [
+        "search_todos",
+        "read",
+        "bash",
+        "run_on_device",
+        "update_tasks",
+        FINISH_TASK_NAME,
+        ASK_USER_TOOL_NAME,
+    ],
 )
 def test_what_is_called_for_its_answer_is_offered_as_it_is(name: str) -> None:
     plain = _tool(name)
@@ -80,7 +89,7 @@ def test_without_both_a_finish_and_a_report_the_run_goes_on(said: dict[str, obje
 def test_a_call_too_broken_to_run_beside_the_last_action_keeps_the_run_going() -> None:
     """The run ended as done, and nobody learned that the second to-do was never added."""
     last = _call("create_todo", title="milk", then="finish", ends_run_with="Both added.")
-    broken = InvalidToolCall(name="create_todo", args='{"title": "eg', id="c2", error=None)
+    broken = InvalidToolCall(name="create_todo", args='{"title": "eg', id="c2", error=None, type="invalid_tool_call")
 
     reply = settle_last_action(AIMessage("", tool_calls=[last], invalid_tool_calls=[broken]))
 

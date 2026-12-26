@@ -570,7 +570,7 @@ class TestUpdateTrackedTodoValidation:
                 config=_config(), todo_id="628b49d96dcde97a430dd4f5", scheduled_at=""
             )
         assert result == (
-            "Not updated: an open tracked todo needs a next step, so it can never be forgotten.\n"
+            "Error: not updated: an open tracked todo needs a next step, so it can never be forgotten.\n"
             "- recurrence needs scheduled_at: either clear recurrence or provide scheduled_at.\n"
             "Now: Thu 01 Oct 2026, 14:30 IST. Nothing was saved."
         )
@@ -2521,7 +2521,7 @@ class TestCreateThreadTrackedTodo:
             )
 
         assert result == (
-            "Not fully created: Todo 628b49d96dcde97a430dd4f5 could not watch its thread (no Gmail) and could not be "
+            "Error: not fully created: Todo 628b49d96dcde97a430dd4f5 could not watch its thread (no Gmail) and could not be "
             "removed, so it is kept without its watch. Complete it with complete_tracked_todo "
             "(todo_id=628b49d96dcde97a430dd4f5) before creating this todo again."
         )

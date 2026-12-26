@@ -352,7 +352,7 @@ class TestManageSkill:
         result = await tool_coroutine(manage_skill)(
             config=_cfg(), skill_name="pdf-processing", action="uninstall"
         )
-        assert "Failed to uninstall" in result
+        assert "Error: failed to uninstall" in result
 
     @patch(f"{MODULE}.get_skill_by_name", new_callable=AsyncMock, return_value=None)
     async def test_skill_not_found(self, mock_get: AsyncMock) -> None:
