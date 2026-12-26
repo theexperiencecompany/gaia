@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.10.0](https://github.com/theexperiencecompany/gaia/compare/cli-v0.9.0...cli-v0.10.0) (2026-12-26)
+
+
+### Features
+
+* **account:** erasing an account is one retryable operation, not a script ([#2659](https://github.com/theexperiencecompany/gaia/issues/2659)) ([7607164](https://github.com/theexperiencecompany/gaia/commit/76071648f1fda0429e5d2758a7db5aeea21cdc18))
+* **db:** move GAIA from MongoDB to Postgres ([#2232](https://github.com/theexperiencecompany/gaia/issues/2232)) ([9d2225d](https://github.com/theexperiencecompany/gaia/commit/9d2225da82a0eff2816f0d0dd4524be9319a8511))
+* **web:** connected apps consent page and Settings section ([#2201](https://github.com/theexperiencecompany/gaia/issues/2201)) ([b9a429a](https://github.com/theexperiencecompany/gaia/commit/b9a429a7a5331945d6e6474fae5f1d827fa5b4a1))
+
+
+### Bug Fixes
+
+* **security:** harden auth, sandboxes, SSRF and secret handling ([#2280](https://github.com/theexperiencecompany/gaia/issues/2280)) ([b7575e5](https://github.com/theexperiencecompany/gaia/commit/b7575e595edf6f2cd366ea65575b2fb8b6f1d527))
+* **selfhost-e2e:** never overwrite the developer's ~/.gaia/config.json ([#2461](https://github.com/theexperiencecompany/gaia/issues/2461)) ([73631b0](https://github.com/theexperiencecompany/gaia/commit/73631b0247b440a87a994f6a224e870fe4ccc835))
+* **selfhost-e2e:** start the stub on macOS and run the lane locally ([#2462](https://github.com/theexperiencecompany/gaia/issues/2462)) ([88991c3](https://github.com/theexperiencecompany/gaia/commit/88991c3d71f323a34e38d1f3a5eefbb91ad7b61d))
+
+
+### Performance Improvements
+
+* **ci:** image builds reuse the published build cache ([#2501](https://github.com/theexperiencecompany/gaia/issues/2501)) ([926b105](https://github.com/theexperiencecompany/gaia/commit/926b1052661ac77f716b74fdad53c02e611a9e75))
+* **selfhost:** gaia up and its test finish sooner ([#2551](https://github.com/theexperiencecompany/gaia/issues/2551)) ([07c54f0](https://github.com/theexperiencecompany/gaia/commit/07c54f09ca58badc886597d653cc9281ae468125))
+* **selfhost:** the first code run no longer waits, and a source build makes each image once ([#2593](https://github.com/theexperiencecompany/gaia/issues/2593)) ([8d0afd6](https://github.com/theexperiencecompany/gaia/commit/8d0afd6ced094d2eb885618ce1368e5743777c03))
+
 ## [0.9.0](https://github.com/theexperiencecompany/gaia/compare/cli-v0.8.0...cli-v0.9.0) (2026-12-06)
 
 
