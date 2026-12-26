@@ -293,6 +293,15 @@ OPEN_ITEMS_ANSWER_LINE = (
     "recorded, say back in a few words what you took it as."
 )
 OPEN_ITEMS_REVOKE_LINE = 'If a step is no longer needed, withdraw it with execute(tool_name="revoke", data={"id": "<id>"}).'
+#: Hands a task's run a call the user approved and code has made.
+TASK_APPROVED_DONE_NOTE = (
+    "The user approved this and it is done, so do not do it again: {action}. Its result: {detail}"
+)
+#: Hands a task's run a call the user approved that did not go through.
+TASK_APPROVED_NOT_DONE_NOTE = (
+    "The user approved this: {action}. It was tried and this came of it: {detail} Do not try it "
+    "again or another way; say plainly what did not go through."
+)
 #: Hands a task's run the user's no.
 TASK_DENIED_NOTE = (
     "The user did not approve: {action}.{said} It was not done and must not be tried another way. "

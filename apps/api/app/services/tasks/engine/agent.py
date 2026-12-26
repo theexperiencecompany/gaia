@@ -48,6 +48,7 @@ from app.models.workflow_models import TriggerType
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil.their_words import words_for_task
 from app.services.quiet_hours import message_class
+from app.services.tasks.engine.approved import notes_of
 from app.services.tasks.engine.delivering import as_read, deliver
 from app.services.tasks.engine.prompt import brief_run, how_to_end
 from app.services.tasks.engine.shortcuts import (
@@ -116,7 +117,7 @@ async def _go_on_with_answer(
     """Hand the user's answers to the run that asked, or to a new one when none did."""
     answers = [TaskAnswer.model_validate(event.payload) for event in events]
     answer, chat_id = answers[0], answers[0].conversation_id
-    notes = "\n\n".join(each.note for each in answers)
+    notes = "\n\n".join(await notes_of(run, answers))
     approved = [each.approved for each in answers if each.approved is not None]
     return await _run(
         task,

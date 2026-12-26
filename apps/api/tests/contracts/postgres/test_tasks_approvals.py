@@ -17,12 +17,15 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
 from tests.helpers import present
 
+from app.agents.core.background.todo_run import TodoRunRequest
+from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.constants.tasks import RunCause, TaskNeed
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.models.agent_models import AgentConfigurableView
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
+from app.models.execute_models import DispatchError, DispatchErrorKind
 from app.models.hil_models import (
     ApprovalDescription,
     ApprovalDetail,
@@ -40,6 +43,7 @@ from app.services.hil.errors import UnknownResumeOwnerError
 from app.services.hil.resume import resume_task_after_approval
 from app.services.question_service import ask_question, open_question_of, resume_with_answer
 from app.services.tasks import asks, reading
+from app.services.tasks.engine import agent
 from app.services.tasks.engine.starting import run_now
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome, ApprovalStatus
 
@@ -88,8 +92,12 @@ def decided() -> Iterator[dict[str, ApprovalDecided]]:
     async def status(_conversation: str, _user: str, approval_id: str, _now: datetime) -> object:
         return ApprovalStatus.APPROVED if approval_id in taken else ApprovalStatus.WAITING
 
+    async def decision(_conversation: str, _user: str, approval_id: str) -> ApprovalDecided | None:
+        return taken.get(approval_id)
+
     with (
         patch.object(ledger_decide, "record_approval_decided", record),
+        patch.object(ledger_decide, "logged_decision", decision),
         patch.object(ledger_decide, "logged_status", status),
         patch.object(ledger_decide, "stopped_since_decided", AsyncMock(return_value=False)),
     ):
@@ -195,8 +203,64 @@ async def test_a_yes_goes_on_with_exactly_what_was_approved(world: World) -> Non
     task = await _one_off(world)
     approval = await _asks(world, task)
     assert await _answer(approval, ApprovalOutcome.APPROVED)
-    note = await _note_of_next_run(world, task)
-    assert f"APPROVAL_READY {approval}: the user approved Send Sam the quote" in note
+    handed = await _handed_to_next_run(world, task)
+    assert (handed.approval_id, handed.note) == (approval, "Send Sam the quote")
+
+
+async def test_a_yes_with_a_change_is_the_agents_to_make_with_the_change(world: World) -> None:
+    task = await _one_off(world)
+    approval = await _asks(world, task)
+    await _answer(approval, ApprovalOutcome.APPROVED, "make it 10% cheaper")
+    handed = await _handed_to_next_run(world, task)
+    assert handed.approval_id is None
+    assert f"APPROVAL_READY {approval}: the user approved Send Sam the quote" in handed.note
+
+
+async def test_what_was_approved_is_done_once_by_code_and_the_agent_is_told_what_came_of_it(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made: list[tuple[str, object]] = []
+    briefs: list[str] = []
+
+    async def _dispatch(*, tool_name: str, data: object, **_: object) -> ToolExecutionResult:
+        made.append((tool_name, data))
+        if tool_name == "SLACK_SEND_MESSAGE":
+            error = DispatchError(
+                kind=DispatchErrorKind.NOT_CONNECTED, detail="No such channel", hint="Connect it"
+            )
+            return ToolExecutionResult(ok=False, resolved_name=tool_name, error=error)
+        return ToolExecutionResult(ok=True, resolved_name=tool_name, output="sent as m1")
+
+    async def _executor(request: TodoRunRequest) -> None:
+        briefs.append(request.task)
+
+    monkeypatch.setattr(ledger_decide, "dispatch_tool", _dispatch)
+    monkeypatch.setattr(ledger_decide, "_settle_terminal", AsyncMock())
+    monkeypatch.setattr(agent, "run_on_executor", _executor)
+    task = await _one_off(world)
+    first = await _asks(world, task, "Email Dana")
+    second = await _card(task, "Tell the team", tool_name="SLACK_SEND_MESSAGE")
+    refused = await _card(task, "Email Omar")
+    await _answer(first, ApprovalOutcome.APPROVED)
+    await _answer(second, ApprovalOutcome.APPROVED)
+    await _answer(refused, ApprovalOutcome.DENIED)
+
+    world.now = max(world.now, datetime.now(UTC)) + MINUTE
+    await world.tick()
+    run = await world.live(task)
+    events = await task_event_repository.of_run(run.id)
+    stored = await reading.require_task(ME, task)
+    await agent.do_with_agent(stored, run, events)
+    sent = [("GMAIL_SEND_EMAIL", {"to": "sam@acme.com"})]
+    assert made == [*sent, ("SLACK_SEND_MESSAGE", {"to": "sam@acme.com"})]
+    assert "it is done, so do not do it again: Email Dana. Its result: sent as m1" in briefs[0]
+    assert "Tell the team. It was tried and this came of it: No such channel" in briefs[0]
+    assert "The user did not approve: Email Omar." in briefs[0]
+
+    # The run broke off after the calls and starts over: nothing goes out twice.
+    await agent.do_with_agent(stored, run, events)
+    assert len(made) == 2
+    assert "it is done, so do not do it again: Email Dana." in briefs[1]
 
 
 async def test_answers_given_together_go_on_in_one_run_and_typed_words_in_their_own(
@@ -389,7 +453,7 @@ async def test_a_task_opened_again_at_once_keeps_its_card(world: World) -> None:
     await _carry_out_what_is_owed(world)
     assert (await _row(approval)).outcome is None
     assert await _answer(approval, ApprovalOutcome.APPROVED)
-    assert "APPROVAL_READY" in await _note_of_next_run(world, task)
+    assert (await _handed_to_next_run(world, task)).approval_id == approval
 
 
 async def test_an_ask_made_after_the_task_was_ticked_off_is_taken_back_too(world: World) -> None:
@@ -448,7 +512,7 @@ async def test_a_paused_tasks_card_still_works(world: World) -> None:
     await world.change(task, is_paused=True)
     await _carry_out_what_is_owed(world)
     assert await _answer(approval, ApprovalOutcome.APPROVED)
-    assert "APPROVAL_READY" in await _note_of_next_run(world, task)
+    assert (await _handed_to_next_run(world, task)).approval_id == approval
 
 
 async def test_a_yes_for_something_that_is_no_task_fails_loud(

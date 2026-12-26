@@ -566,6 +566,8 @@ class TaskAnswer(BaseModel):
     conversation_id: str | None = None
     #: What was approved, in a line its chat shows; None for any other answer.
     approved: str | None = None
+    #: The call a plain yes lets run. It is made before anyone goes on, and note then says what it was.
+    approval_id: str | None = None
     #: The question a run asked and what they typed to it, theirs for the run that goes on with it.
     answered: TypedAnswer | None = None
     #: The task's fixed job found it does not do this itself; note is the whole of the agent's brief.

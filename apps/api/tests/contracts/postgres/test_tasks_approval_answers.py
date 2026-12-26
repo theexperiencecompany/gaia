@@ -20,7 +20,6 @@ from app.services.hil import resume
 from app.services.hil.errors import UnknownResumeOwnerError
 from app.services.hil.prompts import TASK_DENIED_NOTE, TASK_EXPIRED_NOTE
 from app.services.hil.resume import resume_task_after_approval, tell_task_no
-from app.services.hil.ticket import approval_ticket
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import HilResumed
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
@@ -73,7 +72,7 @@ async def _kept(world: World, task: str) -> list[tuple[str, dict[str, object]]]:
         return [(str(key), dict(payload)) for key, payload in rows]
 
 
-async def test_a_yes_is_kept_once_with_its_ticket_for_the_chat_that_asked(
+async def test_a_yes_is_kept_once_with_the_call_it_allows_for_the_chat_that_asked(
     world: World, counted: MagicMock
 ) -> None:
     task = await world.make()
@@ -83,9 +82,10 @@ async def test_a_yes_is_kept_once_with_its_ticket_for_the_chat_that_asked(
         await resume_task_after_approval(card, YES)
 
     said = TaskAnswer(
-        note=approval_ticket(card, YES),
+        note="Send Sam the quote",
         conversation_id=CHAT,
         approved="Send Sam the quote",
+        approval_id="ap_1",
         answered=TypedAnswer(question="Which seat?", words="Aisle please"),
     )
     assert await _kept(world, task) == [("approval:ap_1", said.model_dump())]
