@@ -57,6 +57,8 @@ export default function FileViewerPanel({
     error,
   } = useFileText(source, !isImage && !isPdf);
   const fileUrl = fileViewerSourceUrl(source);
+  const held = source.kind === "held" ? source : undefined;
+  const isAwaited = held !== undefined && held.url === undefined;
   const [copied, setCopied] = useState(false);
   const closeSidebar = useCloseRightSidebar();
   const drawsClose = usePanelDrawsClose();
@@ -197,7 +199,7 @@ export default function FileViewerPanel({
             variant="ghost"
             onPress={handleDownload}
             aria-label="Download file"
-            isDisabled={!isImage && !isPdf && content === null}
+            isDisabled={isAwaited || (!isImage && !isPdf && content === null)}
           >
             <Download01Icon size={16} />
           </GaiaButton>
@@ -222,8 +224,9 @@ export default function FileViewerPanel({
         <FileViewerBody
           isImage={isImage}
           isPdf={isPdf}
-          loading={loading}
-          error={error}
+          pages={held?.pages}
+          loading={loading || isAwaited}
+          error={error || (held?.hasFailed ?? false)}
           content={content}
           contentType={contentType}
           filename={filename}

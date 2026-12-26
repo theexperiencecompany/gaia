@@ -8,7 +8,7 @@ import { useGiveAnswer } from "@/features/tasks/hooks/useGiveAnswer";
 import { useGivenAnswer } from "@/features/tasks/hooks/useGivenAnswer";
 import type { Kept } from "@/features/tasks/hooks/useKeptEdits";
 import { useTaskChat } from "@/features/tasks/hooks/useTaskChat";
-import { ticksOf } from "@/features/tasks/model/askEdits";
+import { filesLeftOut, ticksOf } from "@/features/tasks/model/askEdits";
 import type {
   AskingTask,
   Rewrite,
@@ -100,6 +100,8 @@ export function useAskAnswer(
             ? [[id, own[id]] as const]
             : [],
         );
+        const without =
+          decision === "approve" ? filesLeftOut(task, ticked, kept) : [];
         keep(
           await tasksApi.decide(task.id, {
             approval_ids: ticked,
@@ -108,6 +110,7 @@ export function useAskAnswer(
             ...(ticked.length === 1
               ? { words: changed[0]?.[1] }
               : { words_for: Object.fromEntries(changed) }),
+            ...(without.length > 0 ? { without_files: without } : {}),
           }),
         );
         remember(

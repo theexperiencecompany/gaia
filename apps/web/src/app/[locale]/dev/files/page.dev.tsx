@@ -15,6 +15,7 @@ import FilePreview, {
   type UploadedFilePreview,
 } from "@/features/chat/components/files/FilePreview";
 import { FileTypeIcon } from "@/features/chat/components/files/FileTypeIcon";
+import { AskFilesShowcase } from "@/features/tasks/dev/flows/AskFilesShowcase";
 import type { AttachedFileData } from "@/types/shared/fileTypes";
 
 const SESSION_ID = "dev-files-showcase";
@@ -201,6 +202,13 @@ export default function FilesShowcasePage() {
             <div className="max-w-3xl">
               <FileListCard events={GENERATED_FILES} />
             </div>
+          </Section>
+
+          <Section
+            title="Files on what GAIA asks"
+            note="The real cards under a mail or a result: what is in each at a glance, a press opens it, and the cross leaves it out."
+          >
+            <AskFilesShowcase />
           </Section>
 
           <Section

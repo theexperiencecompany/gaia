@@ -78,6 +78,7 @@ const ASKING = {
     happened: null,
     prompt: "Which flowers?",
     mails: [],
+    files: [],
     choices: ["Roses", "Tulips"],
     actions: [],
     facts: [],

@@ -45,7 +45,7 @@ from app.models.task_models import (
 )
 from app.models.task_record_models import RunRecord, moment_of
 from app.models.workflow_execution_models import RunEndReason, RunMode
-from app.services.question_service import settle_asked_back
+from app.services.question_service import settle_asked_back, show_with_question
 from app.services.scheduler_metrics import (
     ScheduledTaskKind,
     ScheduledTaskOutcome,
@@ -117,6 +117,7 @@ async def finish(run: TaskRunDocument, result: RunResult, now: datetime) -> bool
     if result.is_waiting:
         # Its calls stop where it asked, so no playbook is written from them.
         end = end.model_copy(update={"task_hash": None})
+        await show_with_question(task, result.made)
     if await task_run_repository.close(run.id, end) is None:
         return False
     if result.status == "skipped":
@@ -183,6 +184,7 @@ async def _leave_to_read(task: TaskDocument, result: RunResult) -> None:
             happened=record.ready,
             question=READ_QUESTION,
             result=result.told,
+            files=result.made,
         )
     )
 

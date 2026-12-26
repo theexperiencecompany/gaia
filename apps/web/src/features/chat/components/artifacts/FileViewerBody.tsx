@@ -108,6 +108,30 @@ export function FileContentRenderer({
   );
 }
 
+/** A document read page by page, each as wide as there is room for. */
+function FilePages({
+  pages,
+  filename,
+}: Readonly<{ pages: string[]; filename: string }>) {
+  const numbered = pages.map((picture, at) => ({ picture, number: at + 1 }));
+  return (
+    <ol className="space-y-3 bg-sunken p-3">
+      {numbered.map(({ picture, number }) => (
+        <li key={number}>
+          <Image
+            src={picture}
+            alt={`${filename}, page ${number}`}
+            width={1100}
+            height={1600}
+            className="h-auto w-full rounded-xl bg-sheet"
+            unoptimized
+          />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 interface FileViewerBodyProps {
   isImage: boolean;
   isPdf: boolean;
@@ -118,6 +142,8 @@ interface FileViewerBodyProps {
   filename: string;
   /** URL the browser loads images and PDFs from directly. */
   fileUrl: string;
+  /** A document's pages as pictures, where the browser's own viewer is no use. */
+  pages?: string[];
   viewMode: ViewMode;
 }
 
@@ -130,8 +156,24 @@ export function FileViewerBody({
   contentType,
   filename,
   fileUrl,
+  pages,
   viewMode,
 }: Readonly<FileViewerBodyProps>) {
+  if (error) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <p className="text-sm text-danger">Failed to load file</p>
+      </div>
+    );
+  }
+  if (pages) return <FilePages pages={pages} filename={filename} />;
+  if (loading) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <MascotSpinner />
+      </div>
+    );
+  }
   if (isImage) {
     return (
       <div className="flex h-full items-center justify-center bg-sunken p-4">
@@ -157,20 +199,6 @@ export function FileViewerBody({
         className="h-full w-full bg-sheet"
         sandbox=""
       />
-    );
-  }
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <MascotSpinner />
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <p className="text-sm text-danger">Failed to load file</p>
-      </div>
     );
   }
   if (content === null) {

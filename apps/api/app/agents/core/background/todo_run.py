@@ -74,7 +74,7 @@ from app.services.hil.their_words import TheirWords
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.user_preferences_utils import onboarding_preferences
-from shared.py.conversation_wire import ReplyOutcome
+from shared.py.conversation_wire import ImageData, ReplyOutcome, ToolDataEntry
 from shared.py.wide_events import log
 
 TODO_EXECUTOR_TASK_NAME = "task-executor-run"
@@ -117,6 +117,9 @@ class FinishedTodoRun(BaseModel):
     asked: bool = False
     #: How it leaves the task; None when it was cut short of saying so, or replayed.
     record: RunRecord | None = None
+    #: The cards of what it did, and the image it made: where the files it made are read from.
+    cards: tuple[ToolDataEntry, ...] = ()
+    image: ImageData | None = None
     #: URGENT when an event the trigger gate let through quiet hours woke the run.
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
 
@@ -373,6 +376,8 @@ def _finished_run(request: TodoRunRequest, task_id: str, outcome: EntryOutcome) 
         nothing_for_user=work.nothing_for_user,
         asked=work.awaits_decision,
         record=work.record,
+        cards=work.tool_data,
+        image=work.image,
         message_class=run.message_class,
     )
 

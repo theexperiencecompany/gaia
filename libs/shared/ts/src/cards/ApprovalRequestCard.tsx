@@ -109,7 +109,11 @@ export function ApprovalRequestCard({
   const ageSeconds = approvalAgeSeconds(data.asked_at, openedAt);
   const isOld = needsReconfirm(ageSeconds);
   const { description } = data;
-  const facts = description.details.filter((detail) => !detail.expandable);
+  const files = (description.files ?? []).map(({ name }) => name).join(", ");
+  const facts = [
+    ...description.details.filter((detail) => !detail.expandable),
+    ...(files ? [{ label: "Files", value: files }] : []),
+  ];
   // What would go out in the user's name is read before the yes, never behind a tap.
   const written = description.details.flatMap((detail) => detail.written ?? []);
   const longText = description.details.filter(

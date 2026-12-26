@@ -80,11 +80,12 @@ async def _asks(
     summary: str = "Send Sam the quote",
     answered: TypedAnswer | None = None,
     tool_name: str = "GMAIL_SEND_EMAIL",
+    **says: str,
 ) -> str:
     """Start the task and have its run stop to ask before it acts."""
     if task not in await world.running():
         await world.tick()
-    approval = await _card(task, summary, answered, tool_name)
+    approval = await _card(task, summary, answered, tool_name, **says)
     await world.play(task, WAITING)
     return approval
 
@@ -94,6 +95,7 @@ async def _card(
     summary: str = "Send Sam the quote",
     answered: TypedAnswer | None = None,
     tool_name: str = "GMAIL_SEND_EMAIL",
+    **says: str,
 ) -> str:
     chat = await get_or_create_task_conversation(ME, task, "Task")
     return await approval_ledger_repository.register(
@@ -102,7 +104,7 @@ async def _card(
             user_id=ME,
             fingerprint=summary,
             tool_name=tool_name,
-            args={"to": "sam@acme.com"},
+            args={"to": "sam@acme.com", **says},
             summary=summary,
             owner_run_type="task",
             owner_id=task,
@@ -510,18 +512,11 @@ async def _from_the_phone(task_id: str, ids: list[str], words_for: dict[str, str
 @pytest.mark.parametrize("say_yes", [_in_the_app, _from_the_phone])
 async def test_each_of_several_goes_out_in_the_words_the_user_gave_it(
     world: World,
-    monkeypatch: pytest.MonkeyPatch,
     say_yes: Callable[[str, list[str], dict[str, str]], Awaitable[None]],
 ) -> None:
     task = await _one_off(world)
-    first = await _asks(world, task, "Email Dana")
-    second = await _card(task, "Email Raj")
-    reworded: dict[str, str] = {}
-
-    async def _put(row: ApprovalLedgerDocument, words: str) -> None:
-        reworded[row.approval_id] = words
-
-    monkeypatch.setattr(allowing, "_put_in_their_words", _put)
+    first = await _asks(world, task, "Email Dana", body="Hi Dana")
+    second = await _card(task, "Email Raj", body="Hi Raj")
     with analytics_context(worker_context(Trigger.INTERACTIVE)):
         await say_yes(task, [first, second], {second: "Hi Raj!"})
     async with world.db.begin() as connection:
@@ -529,7 +524,7 @@ async def test_each_of_several_goes_out_in_the_words_the_user_gave_it(
             text("DELETE FROM outbox WHERE effect = 'approval_answer' RETURNING payload")
         )
     await allowing.give_held_answer(ApprovalAnswer.model_validate(payload))
-    assert reworded == {second: "Hi Raj!"}
+    assert [(await _row(each)).args["body"] for each in (first, second)] == ["Hi Dana", "Hi Raj!"]
     assert [(await _row(each)).outcome for each in (first, second)] == ["approved", "approved"]
 
 

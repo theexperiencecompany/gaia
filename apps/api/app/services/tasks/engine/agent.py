@@ -59,6 +59,7 @@ from app.services.tasks.engine.shortcuts import (
     replay,
     trusted_playbook,
 )
+from app.services.tasks.made_files import files_made
 from app.services.tasks.state import is_repeating, starts_again
 from app.utils.auth_utils import require_owner
 from app.utils.general_utils import clip_text
@@ -255,14 +256,16 @@ async def _done(
             record=record,
         )
     delivery = await _tell(task, finished, is_repeating=is_repeating)
+    chat_id = finished.conversation_id
     return RunResult(
         status="success",
         is_waiting=finished.asked,
         summary=clip_text(finished.result_text.strip(), TASK_RUN_SUMMARY_MAX_CHARS) or None,
         trace=trace,
-        conversation_id=finished.conversation_id,
+        conversation_id=chat_id,
         delivery=delivery,
         told=None if delivery is None else await as_read(task.user_id, finished.write_up),
+        made=await files_made(task.user_id, chat_id, finished.cards, finished.image),
         record=record,
     )
 

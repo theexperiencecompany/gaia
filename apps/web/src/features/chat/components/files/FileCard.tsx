@@ -1,22 +1,15 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { Cancel01Icon } from "@icons";
-import {
-  getFileTypeExtension,
-  getFormattedFileType,
-} from "@shared/cards/file-types";
-import { formatFileSize } from "@shared/utils";
-import Image from "next/image";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Press } from "@/components/card-kit/press";
-import { GaiaButton } from "@/components/shared/GaiaButton";
-import { FileTypeIcon } from "@/features/chat/components/files/FileTypeIcon";
-import { isPrivateBlobUrl } from "@/lib/privateBlob";
+import { FileCornerButton } from "@/features/chat/components/files/FileCornerButton";
+import {
+  FileLine,
+  type FileLineProps,
+} from "@/features/chat/components/files/FileLine";
 import { cn } from "@/lib/utils";
-
-const ICON_SIZE = 36;
 
 /**
  * The surface the card sits on. Depth comes from one layer up: on the chat
@@ -29,15 +22,9 @@ const SURFACE_CLASSES = {
 
 export type FileCardSurface = keyof typeof SURFACE_CLASSES;
 
-export interface FileCardProps {
-  name: string;
-  /** MIME type when known; the extension of `name` is the fallback. */
-  mimeType?: string;
-  sizeBytes?: number;
-  /** Shown in place of the type icon (composer image uploads). */
-  thumbnailUrl?: string;
+export interface FileCardProps
+  extends Omit<FileLineProps, "hint" | "isHovered" | "fact"> {
   surface?: FileCardSurface;
-  isUploading?: boolean;
   onPress?: () => void;
   onRemove?: () => void;
   /** One overflow menu trigger, shown on hover, focus and touch screens and while its menu is open. */
@@ -46,72 +33,20 @@ export interface FileCardProps {
 
 /** One file, everywhere: composer uploads, user attachments and the files GAIA makes. */
 export function FileCard({
-  name,
-  mimeType = "",
-  sizeBytes,
-  thumbnailUrl,
   surface = "page",
-  isUploading = false,
   onPress,
   onRemove,
   actions,
+  ...file
 }: Readonly<FileCardProps>) {
   const [isHovered, setIsHovered] = useState(false);
-  const extension = getFileTypeExtension(mimeType, name);
-  const sizeLabel =
-    sizeBytes !== undefined
-      ? formatFileSize(sizeBytes)
-      : getFormattedFileType(mimeType, name);
-  const meta = isUploading ? "Uploading" : sizeLabel;
-
-  let fileIcon: ReactNode;
-  if (isUploading) {
-    fileIcon = (
-      <span className="flex size-9 shrink-0 items-center justify-center">
-        <Spinner size="sm" />
-      </span>
-    );
-  } else if (thumbnailUrl) {
-    fileIcon = (
-      <Image
-        src={thumbnailUrl}
-        unoptimized={isPrivateBlobUrl(thumbnailUrl)}
-        alt={name}
-        width={ICON_SIZE}
-        height={ICON_SIZE}
-        className="size-9 shrink-0 rounded-lg object-cover outline outline-1 -outline-offset-1 outline-line"
-      />
-    );
-  } else {
-    fileIcon = (
-      <FileTypeIcon
-        extension={extension}
-        size={ICON_SIZE}
-        isHovered={isHovered}
-      />
-    );
-  }
-
+  const { name } = file;
   const body = (
-    <>
-      {fileIcon}
-      <span className="flex min-w-0 flex-1 flex-col text-left">
-        <span className="truncate text-sm font-medium text-ink">{name}</span>
-        <span
-          className={cn(
-            "text-xs text-ink-muted tabular-nums",
-            onPress && "group-hover/file:hidden",
-          )}
-        >
-          {meta}
-        </span>
-        {onPress && (
-          <span className="hidden text-xs text-ink-faint group-hover/file:inline">
-            Click to open
-          </span>
-        )}
-      </span>
-    </>
+    <FileLine
+      {...file}
+      isHovered={isHovered}
+      hint={onPress && "Click to open"}
+    />
   );
 
   return (
@@ -146,16 +81,9 @@ export function FileCard({
       )}
 
       {onRemove && (
-        <GaiaButton
-          isIconOnly
-          size="sm"
-          variant="default-soft"
-          aria-label={`Remove ${name}`}
-          onPress={onRemove}
-          className="absolute -top-1.5 -right-1.5 z-10 h-6 w-6 min-w-0 opacity-0 transition-opacity group-hover/file:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-        >
+        <FileCornerButton isQuiet label={`Remove ${name}`} onPress={onRemove}>
           <Cancel01Icon size={12} />
-        </GaiaButton>
+        </FileCornerButton>
       )}
     </div>
   );

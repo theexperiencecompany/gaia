@@ -541,6 +541,12 @@ class TaskAskRow(Base):
         server_default="[]",
         comment="The answers to pick from with what tells each apart, read whole",
     )
+    files: Mapped[list[dict[str, JsonValue]]] = mapped_column(
+        jsonb(),
+        nullable=False,
+        server_default="[]",
+        comment="What GAIA made that is looked at with it, each with where it is kept, read whole",
+    )
     answered: Mapped[list[dict[str, JsonValue]]] = mapped_column(
         jsonb(),
         nullable=False,

@@ -5,5 +5,12 @@ export const askingTask = (ask: Partial<AskingTask["ask"]>): AskingTask =>
   ({
     id: "t1",
     when: { kind: "at" },
-    ask: { kind: "question", actions: [], mails: [], choices: [], ...ask },
+    ask: {
+      kind: "question",
+      actions: [],
+      mails: [],
+      choices: [],
+      files: [],
+      ...ask,
+    },
   }) as unknown as AskingTask;

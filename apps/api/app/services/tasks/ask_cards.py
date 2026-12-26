@@ -121,6 +121,7 @@ async def _decide(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> Non
             decision="approve" if is_yes else "deny",
             words=request.words if is_yes else None,
             words_for=request.words_for,
+            without_files=request.without_files,
         ),
     )
 

@@ -8,6 +8,7 @@ import email.policy
 from email.utils import getaddresses, parseaddr
 from typing import cast
 
+from app.constants.ask_files import FILE_ID_CHARS
 from app.constants.email import MessageFieldLiteral
 from app.models.composio_schemas.gmail import (
     BodyProcessingLiteral,
@@ -26,7 +27,8 @@ from app.models.integrations.gmail import (
     GmailThreadView,
 )
 from app.models.integrations.gmail_messages import RelayedGmailMessage
-from app.models.mail_models import DraftEmail
+from app.models.mail_models import DraftEmail, DraftFile
+from app.services.hil.fingerprint import canonical_digest
 from app.utils.email_body_normalizer import html_to_text, normalize_email_body
 from shared.py.wide_events import log
 
@@ -37,6 +39,7 @@ from shared.py.wide_events import log
 # Gmail omits ``mimeType`` on some parts; RFC 2045 makes text/plain the default.
 _DEFAULT_MIME_TYPE = "text/plain"
 _HTML_MIME_TYPE = "text/html"
+_UNKNOWN_FILE_TYPE = "application/octet-stream"
 
 
 # The synthesized EmailMessage stores already-DECODED content, so the
@@ -449,14 +452,23 @@ def draft_email(message: RelayedGmailMessage, thread_participants: list[str]) ->
         cc=_addresses(parser.cc),
         bcc=_addresses(parser.bcc),
         subject=parser.subject,
-        attachments=[
-            part.filename
-            for part in _attachment_parts(message.payload or GmailMessagePart())
-            if part.filename
-        ],
+        files=[file for file, _ in draft_files(message)],
         body=parser.text_content.strip(),
         thread_participants=thread_participants,
     )
+
+
+def draft_files(message: RelayedGmailMessage) -> list[tuple[DraftFile, GmailMessagePart]]:
+    """Return each file on a draft with the part of its message that holds it, in the order they stand there."""
+    files: list[tuple[DraftFile, GmailMessagePart]] = []
+    for at, part in enumerate(_attachment_parts(message.payload or GmailMessagePart())):
+        name, size = part.filename or "", part.body.size if part.body else None
+        type_ = part.mime_type or _UNKNOWN_FILE_TYPE
+        # Gmail numbers attachments anew on every read, so one is known by its place and what it is.
+        id_ = canonical_digest([at, name, type_, size])[:FILE_ID_CHARS]
+        file = DraftFile(id=id_, name=name, type=type_, size_bytes=size)
+        files.append((file, part))
+    return files
 
 
 def _draft_view(draft: GmailDraftDetailData) -> GmailDraftView:

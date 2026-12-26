@@ -2,6 +2,7 @@ import type {
   AskAction,
   AskDraft,
   AskFact,
+  AskFile,
   AskMail,
   AskOption,
   AskStep,
@@ -58,6 +59,7 @@ export function asks(
       draft: null,
       elsewhere: null,
       facts: [],
+      files: [],
       found: null,
       group: GROUPS[ask.kind],
       happened: null,
@@ -195,14 +197,39 @@ export const option = (
   facts: Object.entries(facts).map(([label, value]) => ({ label, value })),
 });
 
+/** A file on an ask, as it was when it was asked about. */
+export const file = (
+  name: string,
+  type: string,
+  more: Partial<AskFile> = {},
+): AskFile => ({
+  id: nextId("file"),
+  name,
+  type,
+  size_bytes: 48_213,
+  pages: null,
+  glance: null,
+  render: "download",
+  artifact: null,
+  can_open: true,
+  can_leave_out: true,
+  ...more,
+});
+
 /** An email GAIA would send. */
-export const email = (to: string, about: string, body: string): AskAction => ({
+export const email = (
+  to: string,
+  about: string,
+  body: string,
+  files: AskFile[] = [],
+): AskAction => ({
   id: nextId("action"),
   app: "gmail",
   headline: `Email ${to} about “${about}”`,
   name: /^Hi (\w+),/.exec(body)?.[1] ?? null,
   to,
   about,
+  files,
   details: [
     {
       label: "Message",
@@ -226,6 +253,7 @@ export const action = (
   name: null,
   to: null,
   about: null,
+  files: [],
   details: [
     ...Object.entries(facts).map(([label, value]) => ({ label, value })),
     ...(written

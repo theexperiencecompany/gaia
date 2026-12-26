@@ -1324,15 +1324,18 @@ class TestDraftEmail:
             cc=["aryan@acme.com"],
             bcc=["board@acme.com"],
             subject="Re: deck",
-            attachments=["deck.pdf"],
+            files=draft.files,
             body="Hi Vee, the deck is attached.",
             thread_participants=["vee@fund.com"],
         )
+        assert [(file.name, file.type, file.size_bytes) for file in draft.files] == [
+            ("deck.pdf", "application/pdf", 9)
+        ]
 
     def test_a_draft_with_no_recipients_yet_names_none(self) -> None:
         draft = mail_templates.draft_email(_mime_message({"Subject": "idea"}, _TEXT_PART), [])
 
-        assert (draft.to, draft.cc, draft.bcc, draft.attachments) == ([], [], [], [])
+        assert (draft.to, draft.cc, draft.bcc, draft.files) == ([], [], [], [])
 
     def test_a_message_is_between_its_sender_recipients_and_copies(self) -> None:
         message = _mime_message(

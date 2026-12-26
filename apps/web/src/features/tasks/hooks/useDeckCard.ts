@@ -3,7 +3,7 @@
 import { useAskEdits } from "@/features/tasks/hooks/useAskEdits";
 import type { Deck } from "@/features/tasks/hooks/useDeck";
 import { useKeptEdits } from "@/features/tasks/hooks/useKeptEdits";
-import { keyOf, ticksOf } from "@/features/tasks/model/askEdits";
+import { filesLeftOut, keyOf, ticksOf } from "@/features/tasks/model/askEdits";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import {
   laterOf,
@@ -30,6 +30,8 @@ export function useDeckCard(task: AskingTask, { rewrite, say }: CardDeck) {
   );
   const edits: CardEdits = { ...kept.edits, ticked: ticks.ticked };
   const saying = sayingOf(task, edits);
+  const yes = yesOf(task, edits);
+  const without = filesLeftOut(task, ticks.ticked, kept);
 
   /** Changes what the card says, or answers it when it says nothing of its own. */
   const onSay = async (words: string): Promise<boolean> => {
@@ -58,7 +60,10 @@ export function useDeckCard(task: AskingTask, { rewrite, say }: CardDeck) {
     fields,
     ticks,
     isChanging: made.isChanging,
-    yes: yesOf(task, edits),
+    yes:
+      yes?.body && without.length > 0
+        ? { ...yes, body: { ...yes.body, without_files: without } }
+        : yes,
     needed: neededOf(task, edits),
     no: noOf(task, edits),
     later: laterOf(task),

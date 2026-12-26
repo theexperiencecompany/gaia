@@ -10,6 +10,10 @@ export interface Forced {
   undo?: string;
   /** What GAIA did for the task before. */
   runs?: TaskRunResponse[];
+  /** What the files on it look like, by their id: the board asks no server. */
+  pictures?: Readonly<Record<string, string[]>>;
+  /** What is in them, for those that are read whole. */
+  whole?: Readonly<Record<string, string>>;
 }
 
 /** Something the user sees: one of our own screens fed with a task, or a text in a chat app. */

@@ -12,6 +12,7 @@ import type { TriggerRequest } from "@/features/tasks/model/toRequest";
 import { api } from "@/lib/api/typed";
 
 const TASK = "/api/v1/tasks/{task_id}";
+const ASK_FILE = `${TASK}/ask/files/{file_id}` as const;
 
 export const tasksApi = {
   list: ({ search, includeDone }: TaskListQuery, doneBefore?: string) =>
@@ -137,6 +138,21 @@ export const tasksApi = {
     api.post(`${TASK}/ask/instead`, {
       path: { task_id: taskId },
       body,
+    }),
+
+  /** One of the files on what a task asks, whole; it opens while the task waits for an answer. */
+  askFile: (taskId: string, fileId: string) =>
+    api.blob(ASK_FILE, {
+      path: { task_id: taskId, file_id: fileId },
+      silent: true,
+    }),
+
+  /** The first pages of such a file, or the image it is, as pictures. */
+  askFilePages: (taskId: string, fileId: string, most?: number) =>
+    api.get(`${ASK_FILE}/pages`, {
+      path: { task_id: taskId, file_id: fileId },
+      query: { most },
+      silent: true,
     }),
 
   /** Leaves out the mails that reached nobody; that finishes a task with nothing else left. */

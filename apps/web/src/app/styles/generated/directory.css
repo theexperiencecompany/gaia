@@ -56,6 +56,7 @@
 @source "../../../lib/internalApiHeaders.ts";
 @source "../../../lib/privateBlob.ts";
 @source "../../../lib/queryClient.ts";
+@source "../../../lib/saveBlob.ts";
 @source "../../../lib/selfhost.ts";
 @source "../../../lib/seo.ts";
 @source "../../../lib/serverApiBaseUrl.ts";

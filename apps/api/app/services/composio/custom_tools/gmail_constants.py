@@ -21,9 +21,10 @@ GMAIL_BATCH_MODIFY_CAP = 1000
 
 # ``users.me.messages.get`` format values: "full" includes the MIME payload
 # (needed only when the body will be returned); "metadata" returns headers +
-# labels + snippet only.
+# labels + snippet only; "raw" is the whole message as it is sent, base64url.
 GMAIL_FORMAT_FULL = "full"
 GMAIL_FORMAT_METADATA = "metadata"
+GMAIL_FORMAT_RAW = "raw"
 
 # Bounded fan-out for the per-message GET calls within one list page. The
 # handler runs sync (off-loop), so a small thread pool turns up to

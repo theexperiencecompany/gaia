@@ -715,6 +715,13 @@
             "title": "Details",
             "type": "array"
           },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/AskedFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
           "headline": {
             "title": "Headline",
             "type": "string"
@@ -1788,6 +1795,13 @@
             "title": "Details",
             "type": "array"
           },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/AskFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
           "headline": {
             "title": "Headline",
             "type": "string"
@@ -1826,7 +1840,8 @@
           "name",
           "to",
           "about",
-          "details"
+          "details",
+          "files"
         ],
         "title": "AskAction",
         "type": "object"
@@ -1962,6 +1977,110 @@
           "said_at"
         ],
         "title": "AskFact",
+        "type": "object"
+      },
+      "AskFile": {
+        "description": "A file on an ask, as its card shows it.",
+        "properties": {
+          "artifact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArtifactKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_leave_out": {
+            "default": false,
+            "title": "Can Leave Out",
+            "type": "boolean"
+          },
+          "can_open": {
+            "title": "Can Open",
+            "type": "boolean"
+          },
+          "glance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Glance"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "render": {
+            "$ref": "#/components/schemas/RenderMode",
+            "default": "download"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "size_bytes",
+          "pages",
+          "glance",
+          "render",
+          "id",
+          "artifact",
+          "can_open",
+          "can_leave_out"
+        ],
+        "title": "AskFile",
+        "type": "object"
+      },
+      "AskFilePages": {
+        "description": "A file as pictures of its pages, or of the one image it is.",
+        "properties": {
+          "pictures": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pictures",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pictures"
+        ],
+        "title": "AskFilePages",
         "type": "object"
       },
       "AskGroup": {
@@ -2244,6 +2363,83 @@
           "is_talk"
         ],
         "title": "AskStep",
+        "type": "object"
+      },
+      "AskedFile": {
+        "description": "A file a gated call sends, as it was when the user was asked about the call.",
+        "properties": {
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          },
+          "glance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Glance"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "render": {
+            "$ref": "#/components/schemas/RenderMode",
+            "default": "download"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "size_bytes",
+          "pages",
+          "glance",
+          "render",
+          "id",
+          "digest"
+        ],
+        "title": "AskedFile",
         "type": "object"
       },
       "AsksNotification": {
@@ -15628,6 +15824,15 @@
             },
             "maxItems": 200,
             "title": "Approval Ids",
+            "type": "array"
+          },
+          "without_files": {
+            "description": "With a yes, the files it goes without, by their ids on the ask",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Without Files",
             "type": "array"
           },
           "words": {
@@ -30032,6 +30237,14 @@
             "title": "Facts",
             "type": "array"
           },
+          "files": {
+            "description": "What GAIA made to look at with it; what an action sends is on that action",
+            "items": {
+              "$ref": "#/components/schemas/AskFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
           "found": {
             "anyOf": [
               {
@@ -30153,6 +30366,7 @@
           "facts",
           "draft",
           "result",
+          "files",
           "commits",
           "connects",
           "after",
@@ -30473,6 +30687,15 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "without_files": {
+            "description": "With a yes, the files it goes without, by their ids on the ask",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Without Files",
+            "type": "array"
           },
           "words": {
             "anyOf": [
@@ -39172,6 +39395,199 @@
           }
         },
         "summary": "Answer Link Ask",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/asks/link/{task_id}/files/{file_id}": {
+      "get": {
+        "description": "Return one of the files on a card opened from a message, whole, while it waits for an answer.",
+        "operationId": "tasks_get_link_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The token after the # of the link",
+            "in": "header",
+            "name": "x-gaia-ask-link",
+            "required": true,
+            "schema": {
+              "description": "The token after the # of the link",
+              "title": "X-Gaia-Ask-Link",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Nothing that waits for an answer has that file on it"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Link File",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/asks/link/{task_id}/files/{file_id}/pages": {
+      "get": {
+        "description": "Return one of those files as pictures of its first pages; none for a type nobody draws.",
+        "operationId": "tasks_get_link_file_pages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The pages to draw at most",
+            "in": "query",
+            "name": "most",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "The pages to draw at most",
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Most",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The token after the # of the link",
+            "in": "header",
+            "name": "x-gaia-ask-link",
+            "required": true,
+            "schema": {
+              "description": "The token after the # of the link",
+              "title": "X-Gaia-Ask-Link",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskFilePages"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Nothing that waits for an answer has that file on it"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Link File Pages",
         "tags": [
           "Tasks"
         ]
@@ -60662,6 +61078,177 @@
           }
         },
         "summary": "Watch Elsewhere",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/files/{file_id}": {
+      "get": {
+        "description": "Return one of the files on what a task asks, whole, while it waits for an answer.",
+        "operationId": "tasks_get_ask_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Nothing that waits for an answer has that file on it"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Ask File",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/files/{file_id}/pages": {
+      "get": {
+        "description": "Return one of those files as pictures of its first pages; none for a type nobody draws.",
+        "operationId": "tasks_get_ask_file_pages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The pages to draw at most",
+            "in": "query",
+            "name": "most",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "The pages to draw at most",
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Most",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskFilePages"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Nothing that waits for an answer has that file on it"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Ask File Pages",
         "tags": [
           "Tasks"
         ]

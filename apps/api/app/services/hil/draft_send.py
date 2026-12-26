@@ -59,8 +59,11 @@ def shown_args(call: GatedCall, sent: SentDraft | None) -> Mapping[str, object]:
 
 
 def draft_digest(draft: DraftEmail) -> str:
-    """Canonical digest of the draft content shown at approval time, to catch later edits."""
-    return canonical_digest(_draft_fields(draft))
+    """Canonical digest of the draft shown at approval time, its files included, to catch later edits."""
+    shown = _draft_fields(draft)
+    if draft.files:
+        shown["files"] = [file.id for file in draft.files]
+    return canonical_digest(shown)
 
 
 def draft_send_call(draft: DraftEmail, summary: str) -> JudgedCall:
@@ -74,9 +77,13 @@ def draft_send_call(draft: DraftEmail, summary: str) -> JudgedCall:
             sender=draft.sender or JEV_DRAFT_SENDER_UNKNOWN
         ),
         # The sender is the account, not a recipient, so it is never grounded as one.
-        args=draft.model_dump(
-            exclude={"sender", "thread_participants", "thread_id"}, exclude_defaults=True
-        ),
+        args={
+            **draft.model_dump(
+                exclude={"sender", "thread_participants", "thread_id", "files"},
+                exclude_defaults=True,
+            ),
+            **({"attachments": [file.name for file in draft.files]} if draft.files else {}),
+        },
         summary=summary,
         grounded_targets=tuple(draft.thread_participants),
     )

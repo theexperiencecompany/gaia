@@ -231,6 +231,8 @@ class ApprovalAnswer(OutboxPayload):
     words: str | None = None
     #: The same for several: the words of each one they changed, by its approval.
     words_for: dict[str, str] = Field(default_factory=dict)
+    #: The files it goes without, by the ids their cards have.
+    without_files: list[str] = Field(default_factory=list)
     #: The answer it is, by the time it was held back to.
     answer_at: AwareDatetime
     #: Who gave it and where, so it is counted as theirs.

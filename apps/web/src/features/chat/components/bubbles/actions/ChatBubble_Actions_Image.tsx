@@ -3,6 +3,7 @@ import { Cancel01Icon, DownloadSquare01Icon } from "@icons";
 import type React from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { saveBlob } from "@/lib/saveBlob";
 import { toast } from "@/lib/toast";
 import type { ImageData } from "@/types/features/toolDataTypes";
 
@@ -35,23 +36,7 @@ export default function ChatBubble_Actions_Image({
       if (!response.ok) {
         throw new Error(`Image download failed with HTTP ${response.status}`);
       }
-      const blob = await response.blob();
-
-      // Create URL from blob
-      const blobUrl = window?.URL.createObjectURL(blob);
-
-      // Create download link
-      const downloadLink = document.createElement("a");
-      downloadLink.href = blobUrl;
-      downloadLink.download = fileName;
-
-      // Trigger download
-      document.body.appendChild(downloadLink);
-      downloadLink.click();
-
-      // Cleanup
-      downloadLink.remove();
-      window.URL.revokeObjectURL(blobUrl);
+      saveBlob(await response.blob(), fileName);
     } catch (error) {
       console.error("Error downloading image:", error);
       toast.error("Failed to download image", {

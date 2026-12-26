@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.mail_groups import ReplyKind
 from app.constants.tasks import MailFate
+from app.models.ask_file_models import AskFile, MadeFile
 from app.models.document_models import OwnedDocument
 from app.models.field_types import NonBlankStr
 from app.models.hil_models import ApprovalDetail
@@ -111,6 +112,7 @@ class AskAction(ResponseModel):
     to: str | None = None
     about: str | None = None
     details: list[ApprovalDetail] = Field(default_factory=list)
+    files: list[AskFile] = Field(default_factory=list)
 
 
 class AskSentMail(ResponseModel):
@@ -184,6 +186,8 @@ class KeptAsk(OwnedDocument):
     found: str | None = None
     #: The answers to pick from side by side, when facts tell them apart.
     options: list[AskOption] = Field(default_factory=list)
+    #: The files, artifacts and images GAIA made that are to be looked at with it.
+    files: list[MadeFile] = Field(default_factory=list)
     #: What the user answered to earlier questions of the task; the next ask of it takes them over.
     answered: list[AskStep] = Field(default_factory=list)
     #: A yes agrees to or promises something in the user's name, so it is theirs to weigh by itself.
@@ -218,3 +222,4 @@ class KeptAskUpdate(BaseModel):
     send_at: datetime | None = None
     problem: str | None = None
     answered: list[AskStep] | None = None
+    files: list[MadeFile] | None = None

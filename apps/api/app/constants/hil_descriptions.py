@@ -107,6 +107,17 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
             _EMAIL_BODY,
         ),
     ),
+    "OUTLOOK_SEND_EMAIL": ToolDescription(
+        "Send an email",
+        ("email", " {recipients}", " about {title}"),
+        (
+            DetailField("To", ("to",), DetailRole.RECIPIENTS),
+            DetailField("Cc", ("cc_emails",)),
+            DetailField("Bcc", ("bcc_emails",)),
+            _EMAIL_SUBJECT,
+            _EMAIL_BODY,
+        ),
+    ),
     "GMAIL_DELETE_MESSAGE": ToolDescription(
         "Permanently delete an email", ("permanently delete an email",)
     ),

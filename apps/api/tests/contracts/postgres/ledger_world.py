@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.services.conversation.work_log import DecisionTaken
 from app.services.hil import gate, ledger_decide, second_try
-from app.services.tasks import asks, undelivered
+from app.services.tasks import ask_files, asks, undelivered
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome, ApprovalStatus
 
 
@@ -67,6 +67,11 @@ def pretend_requests() -> Generator[dict[str, ApprovalRequested]]:
     ) -> dict[str, ApprovalRequested]:
         return {id_: asked[id_] for id_ in approval_ids if id_ in asked}
 
+    async def read_one(
+        _conversation: str, _user: str, approval_id: str
+    ) -> ApprovalRequested | None:
+        return asked.get(approval_id)
+
     with (
         patch.object(gate, "record_approval_requested", record),
         patch.object(gate, "announce_approval", lambda *_args, **_kwargs: None),
@@ -74,5 +79,7 @@ def pretend_requests() -> Generator[dict[str, ApprovalRequested]]:
         patch.object(asks, "logged_requests", read),
         patch.object(undelivered, "logged_requests", read),
         patch.object(second_try, "logged_requests", read),
+        patch.object(ask_files, "logged_request", read_one),
+        patch.object(ledger_decide, "logged_request", read_one),
     ):
         yield asked

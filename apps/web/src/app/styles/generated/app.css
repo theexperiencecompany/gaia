@@ -101,6 +101,7 @@
 @source "../../../lib/internalApiHeaders.ts";
 @source "../../../lib/privateBlob.ts";
 @source "../../../lib/queryClient.ts";
+@source "../../../lib/saveBlob.ts";
 @source "../../../lib/selfhost.ts";
 @source "../../../lib/seo.ts";
 @source "../../../lib/serverApiBaseUrl.ts";
@@ -1243,6 +1244,7 @@
 @source "../../../features/tasks/hooks/useAppName.ts";
 @source "../../../features/tasks/hooks/useAskAnswer.ts";
 @source "../../../features/tasks/hooks/useAskEdits.ts";
+@source "../../../features/tasks/hooks/useAskFiles.ts";
 @source "../../../features/tasks/hooks/useAskKeys.ts";
 @source "../../../features/tasks/hooks/useAskToken.ts";
 @source "../../../features/tasks/hooks/useChatAsks.ts";
@@ -1272,6 +1274,7 @@
 @source "../../../features/tasks/model/actionModel.ts";
 @source "../../../features/tasks/model/askButtons.ts";
 @source "../../../features/tasks/model/askEdits.ts";
+@source "../../../features/tasks/model/askFiles.ts";
 @source "../../../features/tasks/model/askModel.ts";
 @source "../../../features/tasks/model/askStory.ts";
 @source "../../../features/tasks/model/askTime.ts";
@@ -1432,8 +1435,11 @@
 @source "../../../features/chat/components/composer/SendStopButton.tsx";
 @source "../../../features/chat/components/composer/SlashCommandDropdown.tsx";
 @source "../../../features/chat/components/files/FileCard.tsx";
+@source "../../../features/chat/components/files/FileCornerButton.tsx";
 @source "../../../features/chat/components/files/FileDropModal.tsx";
+@source "../../../features/chat/components/files/FileLine.tsx";
 @source "../../../features/chat/components/files/FilePreview.tsx";
+@source "../../../features/chat/components/files/FilePreviewCard.tsx";
 @source "../../../features/chat/components/files/FileTypeIcon.tsx";
 @source "../../../features/chat/components/image/GeneratedImageSheet.tsx";
 @source "../../../features/chat/components/interface/ChatPage.tsx";
@@ -1677,6 +1683,11 @@
 @source "../../../features/setup-wizard/components/steps/done/SkippedProviderCard.tsx";
 @source "../../../features/setup-wizard/components/steps/done/starterPrompts.ts";
 @source "../../../features/setup-wizard/components/steps/done/StarterPromptsCard.tsx";
+@source "../../../features/tasks/components/asks/files/AskFileLook.tsx";
+@source "../../../features/tasks/components/asks/files/AskFiles.tsx";
+@source "../../../features/tasks/components/asks/files/AskFileViewer.tsx";
+@source "../../../features/tasks/components/asks/files/FileNames.tsx";
+@source "../../../features/tasks/components/asks/files/FirstWords.tsx";
 @source "../../[locale]/(main)/settings/devices/approve/page.tsx";
 @source "../../../features/chat/components/bubbles/bot/TextBubble/index.tsx";
 @source "../../../features/chat/components/bubbles/bot/TextBubble/ToolRenderers.tsx";

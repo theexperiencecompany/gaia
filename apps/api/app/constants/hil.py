@@ -130,6 +130,12 @@ HIL_INSTEAD_LINE = 0.5
 GMAIL_SENDING_TOOLS = frozenset(
     {GMAIL_SEND_DRAFT_TOOL, "GMAIL_SEND_EMAIL", "GMAIL_REPLY_TO_THREAD"}
 )
+#: Outlook names the files of a mail as paths or links, not as references with a name.
+OUTLOOK_TOOLS_WITH_FILES = frozenset({"OUTLOOK_SEND_EMAIL", "OUTLOOK_CREATE_DRAFT"})
+#: Mails whose files can stay behind; for any other call the file is what it is for.
+MAILS_WITH_FILES = GMAIL_SENDING_TOOLS | OUTLOOK_TOOLS_WITH_FILES
+#: How an approval says that some of its files were left out.
+WITHOUT_FILES = "{summary}, without {names}"
 HIL_JUDGE_MAX_PRIOR_CALLS = 8
 HIL_JUDGE_MAX_PRIOR_OUTPUT_CHARS = 300
 

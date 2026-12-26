@@ -1,7 +1,7 @@
 "use client";
 
 import type { Kept } from "@/features/tasks/hooks/useKeptEdits";
-import { during, ownWordsOf } from "@/features/tasks/model/askEdits";
+import { during, filesOf, ownWordsOf } from "@/features/tasks/model/askEdits";
 import type { Rewrite } from "@/features/tasks/model/askModel.types";
 import { sameChangeOf } from "@/features/tasks/model/sameChange";
 
@@ -17,6 +17,7 @@ export function useAskEdits(kept: Kept, rewrite: Rewrite) {
       words,
       onWords: (changed?: string) => kept.change(() => ({ words: changed })),
       own,
+      files: filesOf(kept),
       picked,
       onPick: (choice: string) => kept.change(() => ({ picked: choice })),
       onRewrite,

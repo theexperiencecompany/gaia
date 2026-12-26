@@ -11,6 +11,7 @@ import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import { usePaymentHistory } from "@/features/settings/hooks/usePaymentHistory";
 import { formatDate } from "@/features/settings/utils/subscriptionSummary";
+import { saveBlob } from "@/lib/saveBlob";
 
 /** How Dodo names a charge the card turned down. */
 const FAILED = "failed";
@@ -24,12 +25,7 @@ interface SubscriptionBillingSectionProps {
 /** Fetch the PDF through the authenticated client and save it (a desktop session's auth never reaches an OS browser). */
 async function saveInvoice(paymentId: string) {
   const blob = await pricingApi.downloadInvoice(paymentId);
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `invoice-${paymentId}.pdf`;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  saveBlob(blob, `invoice-${paymentId}.pdf`);
 }
 
 /** The dated facts about a subscription, its portal action, and its charges. */

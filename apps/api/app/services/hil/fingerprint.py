@@ -1,5 +1,6 @@
 """Canonical fingerprints for approval dedup (exact bytes, never fuzzy)."""
 
+from collections.abc import Sequence
 import hashlib
 import json
 
@@ -18,6 +19,7 @@ def approval_fingerprint(
     account: str | None = None,
     *,
     draft_hash: str | None = None,
+    file_hashes: Sequence[str] = (),
     grant: str | None = None,
 ) -> str:
     """Stable id for one exact call: same bytes in, same id out.
@@ -35,6 +37,9 @@ def approval_fingerprint(
         call["account"] = account
     if draft_hash:
         call["draft"] = draft_hash
+    # The same path with other bytes in it is another call.
+    if file_hashes:
+        call["files"] = list(file_hashes)
     # An outside app's call is its grant's: one app's approval never answers another's.
     if grant:
         call["grant"] = grant

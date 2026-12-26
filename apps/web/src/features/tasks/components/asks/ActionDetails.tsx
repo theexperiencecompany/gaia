@@ -1,7 +1,7 @@
 import type { AskAction } from "@shared/api/generated";
 import type { ReactNode } from "react";
-
 import { FactList } from "@/features/tasks/components/asks/FactList";
+import { AskFiles } from "@/features/tasks/components/asks/files/AskFiles";
 import { OwnText } from "@/features/tasks/components/asks/OwnText";
 import { MessageField } from "@/features/tasks/components/MessageField";
 import { INSTEAD } from "@/features/tasks/constants";
@@ -35,6 +35,7 @@ export function ActionDetails({
 }) {
   const { to, about } = action;
   const written = writtenOf(action);
+  const files = <AskFiles files={action.files} />;
   const facts = [
     ...(to && !hasHeading ? [{ label: "To", value: to }] : []),
     ...(to && about && !hasHeading ? [{ label: "About", value: about }] : []),
@@ -61,15 +62,19 @@ export function ActionDetails({
             }
             isShared={isShared}
             afterChange={afterChange}
+            files={files}
           />
         </div>
       ) : (
-        onInstead && (
-          <MessageField
-            label={INSTEAD}
-            onSend={(words) => onInstead(action.id, words)}
-          />
-        )
+        <>
+          {files}
+          {onInstead && (
+            <MessageField
+              label={INSTEAD}
+              onSend={(words) => onInstead(action.id, words)}
+            />
+          )}
+        </>
       )}
     </div>
   );

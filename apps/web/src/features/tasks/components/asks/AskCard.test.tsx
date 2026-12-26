@@ -34,6 +34,7 @@ const emails = (count: number) =>
     headline: `Email person ${at + 1}`,
     to: null,
     about: null,
+    files: [],
     details: [{ label: "Message", value: `Words for ${at + 1}` }],
   }));
 
@@ -52,6 +53,7 @@ const asking = (count: number) =>
       facts: [],
       choices: [],
       mails: [],
+      files: [],
       actions: emails(count),
     },
   }) as unknown as AskingTask;

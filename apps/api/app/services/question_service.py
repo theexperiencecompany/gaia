@@ -31,6 +31,7 @@ from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.agent_config import AgentConfigurableView
+from app.models.ask_file_models import MadeFile
 from app.models.task_ask_models import (
     AskMail,
     AskOption,
@@ -133,6 +134,18 @@ async def list_in_short(
             mail=heard,
             options=list(options),
         )
+    )
+
+
+@unit_of_work
+async def show_with_question(task: TaskDocument, files: list[MadeFile]) -> None:
+    """Have a task's page show what its run made beside the question the run stopped at, when it asks one."""
+    question = await open_question_of(task.user_id, WaiterKind.TASK, task.id) if files else None
+    if question is None:
+        return
+    await _kept_with(question)
+    await task_ask_repository.update(
+        task.id, user_id=task.user_id, update=KeptAskUpdate(files=files)
     )
 
 
