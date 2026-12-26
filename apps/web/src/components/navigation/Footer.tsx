@@ -35,13 +35,14 @@ export default function Footer() {
       <div className="relative">
         <ValleySky />
         {/* Above the blur at the bottom of the screen (z-10) and below the navbar (z-nav). */}
-        <footer className="relative isolate z-20 overflow-x-clip [--above:6.75rem] [--ground:0] [--melt:15rem] sm:[--above:4.625rem] sm:[--ground:1] sm:[--melt:23rem]">
+        {/* The room under the card is padding: a margin there falls out of the footer and leaves a strip of bare page under the valley. */}
+        <footer className="relative isolate z-20 overflow-x-clip pb-3 sm:pb-6 [--above:6.75rem] [--ground:0] [--melt:15rem] sm:[--above:4.625rem] sm:[--ground:1] sm:[--melt:23rem]">
           <Valley>
             <div className="mx-auto w-[88%] max-w-[92rem] pt-36 sm:w-[89%] sm:pt-43">
               <FooterWordmark />
             </div>
           </Valley>
-          <div className="on-media relative mx-3 mt-24 mb-3 rounded-4xl bg-footer-glass px-6 pt-12 pb-8 backdrop-blur-2xl backdrop-saturate-150 sm:mx-6 sm:mt-24 sm:mb-6 sm:rounded-5xl sm:px-12 sm:pt-16">
+          <div className="on-media relative mx-3 mt-24 rounded-4xl bg-footer-glass px-6 pt-12 pb-8 backdrop-blur-2xl backdrop-saturate-150 sm:mx-6 sm:rounded-5xl sm:px-12 sm:pt-16">
             <FooterLinks />
             <FooterBar />
           </div>

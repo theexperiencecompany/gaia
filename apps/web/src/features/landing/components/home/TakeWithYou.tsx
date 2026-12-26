@@ -88,7 +88,7 @@ export function TakeWithYou() {
             <StoreButton
               store="Google Play"
               href={appConfig.site.mobileApps.googlePlay}
-              device="Android phone"
+              device="Android"
             >
               <Image
                 src="/images/icons/google_play.svg"

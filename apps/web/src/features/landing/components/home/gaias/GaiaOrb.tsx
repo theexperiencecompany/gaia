@@ -5,6 +5,7 @@ import type { MascotActivity } from "@shared/mascot/state";
 import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
 import { Press } from "@/components/card-kit/press";
+import { bounce } from "@/features/landing/components/home/gaias/bounce";
 import {
   nextSkin,
   type Skin,
@@ -24,14 +25,6 @@ const MascotCanvas = dynamic(
 
 const RESTING: MascotActivity = { state: "idle" };
 const LABEL = "Give this GAIA another look";
-const BOUNCE: Keyframe[] = [
-  { transform: "none", easing: "ease-out" },
-  { transform: "translateY(4%) scale(1.1, 0.88)", offset: 0.14 },
-  { transform: "translateY(-34%) scale(0.95, 1.06)", offset: 0.42 },
-  { transform: "translateY(2%) scale(1.07, 0.93)", offset: 0.7 },
-  { transform: "translateY(-7%)", offset: 0.85 },
-  { transform: "none" },
-];
 
 interface GaiaOrbProps {
   /** Its place in the visit's order of skins. */
@@ -68,8 +61,7 @@ function Orb({
 
   const change = () => {
     setSkin(nextSkin(skin));
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-      ballRef.current?.animate(BOUNCE, { duration: 620 });
+    bounce(ballRef.current);
   };
 
   const wakeUp = () => {
