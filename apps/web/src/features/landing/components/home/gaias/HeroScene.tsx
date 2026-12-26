@@ -33,6 +33,9 @@ const SCENES = [
 const behind = (scene: Scene, layer: number) =>
   DEPTHS.slice(0, layer).reduce((sum, depth) => sum + scene[depth].length, 0);
 
+/** Further out than this there is only room on a wide screen. */
+const WIDE_ONLY = 768;
+
 interface InPlaceProps {
   item: InScene;
   depth: Depth;
@@ -48,7 +51,10 @@ function InPlace({
 }: Readonly<InPlaceProps>) {
   return (
     <div
-      className="absolute animate-home-float motion-reduce:animate-none"
+      className={cn(
+        "absolute animate-home-float motion-reduce:animate-none",
+        Math.abs(x) > WIDE_ONLY && "max-2xl:hidden",
+      )}
       style={{
         top: y - size / 2,
         left: `calc(50% + ${x - size / 2}px)`,
@@ -65,7 +71,7 @@ function InPlace({
         style={{ rotate: `${tilt}deg` }}
       >
         {app ? (
-          <AppIcon app={app} size={size} />
+          <AppIcon app={app} size={size} turn={turn} />
         ) : (
           <GaiaOrb turn={turn} size={size} />
         )}
