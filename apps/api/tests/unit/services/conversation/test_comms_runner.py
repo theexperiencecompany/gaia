@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 import re
 from typing import Any, TypeVar
 from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
@@ -22,7 +23,12 @@ from langchain_core.runnables.config import RunnableConfig, ensure_config
 from pydantic import PrivateAttr
 import pytest
 
-from app.agents.context.slots import DYNAMIC_CONTEXT_MARKER, TIME_CONTEXT_MARKER, mark
+from app.agents.context.slots import (
+    DYNAMIC_CONTEXT_MARKER,
+    MEMORY_RECALL_MARKER,
+    TIME_CONTEXT_MARKER,
+    mark,
+)
 from app.agents.core.graph_manager import CompiledAgentGraph, GraphManager
 from app.agents.core.interruption import INTERRUPTION_MARKER
 from app.agents.core.messages import MessageAttachments, MessageScope
@@ -1135,6 +1141,29 @@ async def test_the_turn_context_is_keyed_on_the_batchs_oldest_input(conversation
             left = await thread_of(graph, conversation_id)
     context_ids = [m.id for m in left if not m.additional_kwargs.get(LOG_SEQ) and m.id]
     assert context_ids[:3] == ["log:u1:turn:0", "log:u1:turn:1", "log:u1:turn:2"]
+
+
+@pytest.mark.parametrize(
+    ("quiet", "recalled"),
+    [(timedelta(minutes=29), ["NOTE 1", "NOTE 2"]), (timedelta(minutes=31), ["NOTE 2"])],
+)
+async def test_a_turn_after_the_cache_expired_sends_only_its_own_recall_note(
+    conversation_id: str, quiet: timedelta, recalled: list[str]
+) -> None:
+    model = gated("first answer", "second answer")
+    async with comms_graph([], model=model) as graph:
+        with patched_graph(graph):
+            for turn, later in ((1, timedelta()), (2, quiet)):
+                note = mark(SystemMessage(content=f"NOTE {turn}"), MEMORY_RECALL_MARKER)
+                with patch("app.services.conversation.comms_runner.datetime") as clock:
+                    clock.now.return_value = datetime.now(UTC) + later
+                    run = await runner(conversation_id, [note]).start(
+                        claim(conversation_id), batch(logged(turn, user(f"u{turn}"))), (), LEDGER
+                    )
+                await collect(run)
+    prompt = [str(m.content) for m in model._prompts[1]]
+    assert [text for text in prompt if text.startswith("NOTE")] == recalled
+    assert "first answer" in prompt
 
 
 async def test_a_run_reads_the_comms_graph_and_builds_its_turn_from_the_batch(
