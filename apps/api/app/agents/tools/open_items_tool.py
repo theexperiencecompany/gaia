@@ -1,7 +1,6 @@
 """The comms agent's one way to answer what waits on the user: an approval, a workflow draft or a question."""
 
 from collections.abc import Sequence
-import re
 from typing import Annotated, Literal
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
@@ -12,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.core.agent_utils import ToolCallView
 from app.agents.llm.multimodal import extract_text_content
-from app.constants.conversation import LOG_SEQ, MESSAGE_HANDLE
+from app.constants.conversation import LOG_SEQ, USER_MESSAGE_OPENING
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.hil import ANSWER_OPEN_ITEM_TOOL_NAME, ApprovalDecision
 from app.models.agent_models import get_user_id, read_agent_configurable
@@ -25,7 +24,6 @@ from app.services.hil.open_items import (
 from shared.py.wide_events import log
 
 # A user's message opens with its handle, "[#7] "; GAIA's own notes in the thread do not.
-_USER_MESSAGE = re.compile(re.escape(MESSAGE_HANDLE).replace(r"\{seq\}", r"\d+"))
 #: What the agent is told after an answer, by its outcome; {summary} is the item as the user saw it.
 TAKEN_RESULT = (
     "Recorded their answer to “{summary}”. Say back in a few words what you took it as (like "
@@ -159,7 +157,7 @@ def _user_seqs(messages: Sequence[AnyMessage]) -> list[int]:
         for message in messages
         if isinstance(message, HumanMessage)
         and isinstance(seq := message.additional_kwargs.get(LOG_SEQ), int)
-        and _USER_MESSAGE.match(extract_text_content(message.content))
+        and USER_MESSAGE_OPENING.match(extract_text_content(message.content))
     ]
 
 

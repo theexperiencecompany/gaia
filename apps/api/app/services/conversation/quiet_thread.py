@@ -13,11 +13,12 @@ from langchain_core.messages import AnyMessage, RemoveMessage
 
 from app.agents.context.slots import PromptSlot, slot_of
 from app.constants.agents import AgentTag
+from app.constants.conversation import USER_MESSAGE_OPENING
 from app.constants.llm_ledger import PROMPT_CACHE_LIFETIME_SECONDS
 
 #: How to deliver one result: spent once the turn that reported it has replied.
 _DELIVERY_INSTRUCTIONS = re.compile(
-    rf"\s*<{AgentTag.DELIVERY_INSTRUCTIONS}>.*?</{AgentTag.DELIVERY_INSTRUCTIONS}>", re.DOTALL
+    rf"\s{{0,2}}<{AgentTag.DELIVERY_INSTRUCTIONS}>.*?</{AgentTag.DELIVERY_INSTRUCTIONS}>", re.DOTALL
 )
 
 
@@ -35,7 +36,7 @@ def spent_notes(
     """Return the update that sheds earlier turns' recall notes and delivery instructions from thread.
 
     Every turn writes its own recall note, so an older one only repeats it or is out of date.
-    A message arriving again replaces its own copy and is left alone.
+    A message arriving again replaces its own copy and is left alone, as is what the user wrote.
     """
     returning = {message.id for message in arriving}
     update: list[AnyMessage | RemoveMessage] = []
@@ -44,7 +45,11 @@ def spent_notes(
             continue
         if slot_of(message) is PromptSlot.MEMORY_RECALL:
             update.append(RemoveMessage(id=message.id))
-        elif message.type == "human" and isinstance(message.content, str):
+        elif (
+            message.type == "human"
+            and isinstance(message.content, str)
+            and not USER_MESSAGE_OPENING.match(message.content)
+        ):
             text = _DELIVERY_INSTRUCTIONS.sub("", message.content)
             if text != message.content:
                 update.append(message.model_copy(update={"content": text}))

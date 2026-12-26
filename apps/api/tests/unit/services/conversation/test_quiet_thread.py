@@ -14,8 +14,12 @@ import pytest
 from app.agents.context.slots import DYNAMIC_CONTEXT_MARKER, MEMORY_RECALL_MARKER, mark
 from app.agents.prompts.comms_prompts import tracked_todo_delivery_note
 from app.constants.agents import AgentTag, wrap_agent_payload
+from app.constants.chat import ConversationSource
 from app.constants.llm_ledger import PROMPT_CACHE_LIFETIME_SECONDS
+from app.models.conversation_log_models import UserMessage
+from app.services.conversation.comms_input import entry_messages
 from app.services.conversation.quiet_thread import cache_expired, spent_notes
+from tests.unit.services.conversation.log_helpers import logged
 
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
 LIFETIME = timedelta(seconds=PROMPT_CACHE_LIFETIME_SECONDS)
@@ -76,6 +80,13 @@ def test_text_between_two_instruction_blocks_and_other_tags_stay() -> None:
     result = wrap_agent_payload(AgentTag.SUBAGENT_RESULT, "3 mails")
     [cut] = spent_notes([HumanMessage(content=f"A {how}B {result}{how}C", id="m")], [])
     assert cut.content == f"A\nB {result.rstrip()}\nC"
+
+
+def test_a_tag_the_user_typed_stays_in_their_message() -> None:
+    """The log still showed their words whole while the model answered from the cut copy."""
+    how = wrap_agent_payload(AgentTag.DELIVERY_INSTRUCTIONS, "one line")
+    said = UserMessage(id="u1", text=f"what does {how} mean?", surface=ConversationSource.WEB)
+    assert spent_notes(entry_messages(logged(7, said)), []) == []
 
 
 def test_what_gaia_itself_wrote_is_never_edited() -> None:
