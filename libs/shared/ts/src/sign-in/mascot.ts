@@ -7,15 +7,20 @@ import type { MascotFiles, MascotHandle } from "./mascot.types";
 /** How GAIA Cloud labels an animation it sends unpacked, the browser having undone a tighter packing. */
 const UNPACKED_TYPE = "application/x-rive";
 
-/** The page's own download of a file, once; nothing when it started none, or lost it. */
-async function pageDownload(url: string): Promise<Response | undefined> {
+/** The page's own download of a file, once; nothing when it started none, or lost it on the way. */
+async function pageDownload(url: string): Promise<Blob | undefined> {
   const files = window.gaiaFiles;
   if (!files) return undefined;
   const address = new URL(url, window.location.href).href;
   const download = files[address];
   delete files[address];
-  const file = await download?.catch(() => undefined);
-  return file?.ok ? file : undefined;
+  try {
+    const file = await download;
+    return file?.ok ? await file.blob() : undefined;
+  } catch {
+    // The caller asks for it again, and reports it if that fails too.
+    return undefined;
+  }
 }
 
 /** Loads each file once for every GAIA on the page; one that failed is asked for again. */
@@ -34,13 +39,17 @@ function oncePerFile<T>() {
 const animations = oncePerFile<ArrayBuffer>();
 const players = oncePerFile<void>();
 
-async function unpack(url: string): Promise<ArrayBuffer> {
-  const file = (await pageDownload(url)) ?? (await fetch(url));
-  if (!file.ok || !file.body)
+async function fetchAnimation(url: string): Promise<Blob> {
+  const file = await fetch(url);
+  if (!file.ok)
     throw new Error(`GAIA's animation did not load: ${file.status}`);
-  if (file.headers.get("content-type") === UNPACKED_TYPE)
-    return file.arrayBuffer();
-  const unpacked = file.body.pipeThrough(new DecompressionStream("gzip"));
+  return file.blob();
+}
+
+async function unpack(url: string): Promise<ArrayBuffer> {
+  const file = (await pageDownload(url)) ?? (await fetchAnimation(url));
+  if (file.type === UNPACKED_TYPE) return file.arrayBuffer();
+  const unpacked = file.stream().pipeThrough(new DecompressionStream("gzip"));
   return new Response(unpacked).arrayBuffer();
 }
 
@@ -50,13 +59,18 @@ async function startPlayer(
   url: string,
 ): Promise<void> {
   const file = await pageDownload(url);
-  const address = file ? URL.createObjectURL(await file.blob()) : url;
-  RuntimeLoader.setWasmUrl(address);
   RuntimeLoader.setWasmFallbackUrl(null);
+  if (!file) {
+    RuntimeLoader.setWasmUrl(url);
+    await RuntimeLoader.awaitInstance();
+    return;
+  }
+  const address = URL.createObjectURL(file);
   try {
+    RuntimeLoader.setWasmUrl(address);
     await RuntimeLoader.awaitInstance();
   } finally {
-    if (file) URL.revokeObjectURL(address);
+    URL.revokeObjectURL(address);
   }
 }
 

@@ -99,25 +99,42 @@ it("uses the downloads the page started, and asks for neither file again", async
   await expect(realFetch(loadedFrom[0])).rejects.toThrow();
 });
 
-it("asks for a file itself when the page's own download of it failed", async () => {
-  vi.stubGlobal(
-    "fetch",
-    async () =>
-      new Response(ANIMATION, {
-        headers: { "content-type": "application/x-rive" },
-      }),
+/** Its headers arrive, then the line drops. */
+const cutOff = async () =>
+  new Response(
+    new ReadableStream({
+      pull: (body) => body.error(new TypeError("network error")),
+    }),
   );
-  started({
-    "lost.riv": Promise.reject(new TypeError("offline")),
-    "lost.wasm": Promise.resolve(new Response("", { status: 503 })),
-  });
-  const { played, loadedFrom, player } = recorder();
+const refused = async () => new Response("", { status: 503 });
+const offline = () => Promise.reject(new TypeError("offline"));
 
-  await wakeMascot({} as HTMLCanvasElement, {
-    animation: "lost.riv",
-    player: { ...player, wasm: "lost.wasm" },
-  }).catch(() => undefined);
+it.each([
+  ["never answered", { animation: offline, player: offline }],
+  ["was refused", { animation: refused, player: refused }],
+  ["broke off", { animation: cutOff, player: cutOff }],
+])(
+  "asks for a file itself when the page's own download %s",
+  async (how, early) => {
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(ANIMATION, {
+          headers: { "content-type": "application/x-rive" },
+        }),
+    );
+    started({
+      [`${how}.riv`]: early.animation(),
+      [`${how}.wasm`]: early.player(),
+    });
+    const { played, loadedFrom, player } = recorder();
 
-  expect(played).toEqual([ANIMATION]);
-  expect(loadedFrom).toEqual(["lost.wasm"]);
-});
+    await wakeMascot({} as HTMLCanvasElement, {
+      animation: `${how}.riv`,
+      player: { ...player, wasm: `${how}.wasm` },
+    }).catch(() => undefined);
+
+    expect(played).toEqual([ANIMATION]);
+    expect(loadedFrom).toEqual([`${how}.wasm`]);
+  },
+);

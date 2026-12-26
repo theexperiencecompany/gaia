@@ -15,19 +15,21 @@ for (const { page, alive } of PAGES) {
     app,
     browser,
   }) => {
+    const asked: string[] = [];
+    await browser.route(
+      /\/(player\.[^/]*\.wasm|gaia\.riv\.[^/]*)$/,
+      (route) => {
+        asked.push(
+          route.request.url.includes("/player.") ? "player" : "animation",
+        );
+        return route.continue();
+      },
+    );
+
     await app.open(page);
     // Drawn, so whatever was going to ask for the files has.
     await expect(browser.locator(alive).first()).toBeVisible();
 
-    const asked = await browser.evaluate(() =>
-      performance
-        .getEntriesByType("resource")
-        .map((entry) => new URL(entry.name))
-        .filter((url) => url.origin === location.origin)
-        .map((url) => /(player|gaia)\.[^/]*\.(wasm|gz)$/.exec(url.pathname))
-        .flatMap((file) => (file ? [`${file[1]}.${file[2]}`] : []))
-        .sort(),
-    );
-    expect(asked).toEqual(["gaia.gz", "player.wasm"]);
+    expect(asked.sort()).toEqual(["animation", "player"]);
   });
 }
