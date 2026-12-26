@@ -2,7 +2,7 @@
  * A browser run on a chat platform, rendered from its work item's cards: one photo
  * that each new step replaces in place under the caption the API wrote for it, a note
  * shown on the session card, and the recap link once the run ends. A platform that
- * cannot edit a message shows no steps: a message per step floods the chat.
+ * can change nothing it sent shows no steps: a message per step floods the chat.
  *
  * Shown in the requester's own chat, even for a run asked for in a group: the link
  * drives their browser and a step photo can show a signed-in page. The step is
