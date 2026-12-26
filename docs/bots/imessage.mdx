@@ -53,9 +53,10 @@ Spectrum's shared line won't deliver to a number the project hasn't registered. 
 
 ## Platform behavior
 
-User-facing limits (phone number only, DMs only, plain text, Pro only) are in the [iMessage guide](/guides/imessage-bot). Two details matter when developing:
+User-facing limits (phone number only, DMs only, plain text, Pro only) are in the [iMessage guide](/guides/imessage-bot). Three details matter when developing:
 
 - Outbound sends go through the space: `im.space.create(handle).send(...)`. There is no REST send endpoint.
+- A browser task shows as one app card that updates as GAIA moves between pages. Photon's shared lines accept only its own Spectrum card, so the card carries that name.
 - Voice notes are unsupported because the webhook payload carries no attachment id for them.
 
 ## Docker note

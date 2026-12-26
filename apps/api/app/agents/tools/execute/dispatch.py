@@ -598,7 +598,7 @@ async def _dispatch_ticket(
         return ToolExecutionResult(
             ok=True,
             resolved_name=tool_name,
-            output=f'Name the ticket: {tool_name} needs data {{"id": "<approval_id>"}}.',
+            output=f'Error: name the ticket. {tool_name} needs data {{"id": "<approval_id>"}}.',
         )
     if tool_name == TICKET_APPROVE_NAME:
         result = await redeem_approved(
@@ -612,7 +612,7 @@ async def _dispatch_ticket(
             TICKET_EXECUTED_RECEIPT.format(approval_id=approval_id, action=result.action)
             + result.detail
             if result.ok
-            else f"Could not run '{approval_id}': {result.detail}"
+            else f"Error: could not run '{approval_id}': {result.detail}"
         )
     elif tool_name == TICKET_REVOKE_NAME:
         text = await revoke_ticket(

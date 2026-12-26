@@ -64,7 +64,9 @@ Use this to modify reminder schedule, recurrence, or payload. Useful for resched
 
 Args:
     reminder_id (str): The ID of the reminder to update.
-    repeat (str, optional): New 5-field cron for recurrence; fires at most once an hour.
+    scheduled_at (str, optional): New time it fires next (YYYY-MM-DD HH:MM:SS, the user's local time).
+    timezone_offset (str, optional): Timezone offset for scheduled_at in (+|-)HH:MM format.
+    repeat (str, optional): New 5-field cron for recurrence; fires at most once an hour. Sets the next fire too, so to change the time of every run send it alone.
     max_occurrences (int, optional): New limit on runs.
     stop_after (str, optional): New expiration date/time (YYYY-MM-DD HH:MM:SS format).
     stop_after_timezone_offset (str, optional): Timezone offset for stop_after in (+|-)HH:MM format.

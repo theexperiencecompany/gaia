@@ -54,9 +54,13 @@ export interface ConversationSurface {
   startTyping: (answering: string | null) => () => void;
 }
 
-/** A photo message whose image and caption are swapped in place. */
+/** A photo message whose image and caption are swapped in place; page names the web page shown. */
 export interface SentPhoto {
-  replace: (url: string, caption: string) => Promise<void>;
+  replace: (
+    url: string,
+    caption: string,
+    page: string | undefined,
+  ) => Promise<void>;
 }
 
 /** A chat only the requester reads: their DM, which is the chat itself when they follow in one. */
@@ -64,7 +68,11 @@ export interface PrivateSurface {
   /** Sends rendered bubbles; where proactive messages are restricted they go as one. */
   sendNotice: (bubbles: string[]) => Promise<void>;
   /** Posts the image at url (a browser step's screenshot) as a photo later steps replace; absent where a message cannot be edited. */
-  postLivePhoto?: (url: string, caption: string) => Promise<SentPhoto>;
+  postLivePhoto?: (
+    url: string,
+    caption: string,
+    page: string | undefined,
+  ) => Promise<SentPhoto>;
 }
 
 /** The GAIA web pages a follower links to from a chat platform. */

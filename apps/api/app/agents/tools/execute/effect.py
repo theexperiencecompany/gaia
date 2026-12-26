@@ -151,7 +151,7 @@ def _has_write_intent(words: list[str], *, past_tense: bool) -> bool:
     return any(WRITE_INTENT_TOKENS & _base_forms(word, past_tense=past_tense) for word in words)
 
 
-def voices_write_intent(name: str, description: str) -> bool:
+def voices_write_intent(name: str, description: str = "") -> bool:
     """Whether the name or description carries a write-intent token.
 
     A description's past participles describe data ("issues created this week"), so only

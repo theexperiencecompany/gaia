@@ -15,6 +15,7 @@ import {
   friendlyMediaError,
   hashLogIdentifier,
   type IncomingAttachment,
+  type LivePhotos,
   MEDIA_READ_TIMEOUT_MS,
   MediaReadTimeoutError,
   mediaKindFromMime,
@@ -44,6 +45,7 @@ import {
 } from "spectrum-ts";
 import { imessage } from "spectrum-ts/providers/imessage";
 import { IMESSAGE_SERVER_PORT, RECENT_MESSAGE_IDS_MAX } from "./constants";
+import { imessageLivePhotos } from "./live-photo";
 
 interface ImessageConfig {
   projectId: string;
@@ -100,6 +102,10 @@ async function readMediaBytes(
 export class ImessageAdapter extends BaseBotAdapter {
   readonly platform: PlatformName = "imessage";
   protected readonly defaultServerPort = IMESSAGE_SERVER_PORT;
+
+  protected override readonly livePhotos: LivePhotos = imessageLivePhotos(
+    (handle) => this.im.space.create(handle),
+  );
 
   private spectrumApp: SpectrumApp | null = null;
   private imInstance: ImessageInstance | null = null;

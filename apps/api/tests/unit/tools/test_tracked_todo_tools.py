@@ -570,7 +570,7 @@ class TestUpdateTrackedTodoValidation:
                 config=_config(), todo_id="628b49d96dcde97a430dd4f5", scheduled_at=""
             )
         assert result == (
-            "Not updated: an open tracked todo needs a next step, so it can never be forgotten.\n"
+            "Error: not updated: an open tracked todo needs a next step, so it can never be forgotten.\n"
             "- recurrence needs scheduled_at: either clear recurrence or provide scheduled_at.\n"
             "Now: Thu 01 Oct 2026, 14:30 IST. Nothing was saved."
         )
@@ -839,7 +839,7 @@ class TestCreateTrackedTodoValidation:
             result = await tool_coroutine(create_tracked_todo, str)(config=_config(), title="t")
 
         assert result == (
-            "Not created: an open tracked todo needs a next step, so it can never be forgotten.\n"
+            "Error: not created: an open tracked todo needs a next step, so it can never be forgotten.\n"
             "- waiting_on is missing: pick one.\n"
             "- scheduled_at is missing.\n"
             "Now: Thu 01 Oct 2026, 14:30 IST. Nothing was saved."
@@ -1350,7 +1350,7 @@ class TestScheduleExecutionAfterCreate:
         ):
             error = await _schedule_execution_after_create("628b49d96dcde97a430dd4f5", _FUTURE)
         assert error == (
-            "Tracked todo created (ID: 628b49d96dcde97a430dd4f5) but scheduling failed: arq connection lost. "
+            "Error: the tracked todo was created (ID: 628b49d96dcde97a430dd4f5) but scheduling failed: arq connection lost. "
             "The todo exists but will NOT execute automatically."
         )
         mock_log.warning.assert_called_once_with(
@@ -2329,7 +2329,7 @@ class TestCreateThreadTrackedTodo:
         )
 
     _REFUSAL = (
-        "Not created: this thread already has an open tracked todo. Update it with "
+        "Error: not created: this thread already has an open tracked todo. Update it with "
         "update_tracked_todo and its canvas.md instead of creating another.\n"
     )
 
@@ -2521,7 +2521,7 @@ class TestCreateThreadTrackedTodo:
             )
 
         assert result == (
-            "Not fully created: Todo 628b49d96dcde97a430dd4f5 could not watch its thread (no Gmail) and could not be "
+            "Error: not fully created: Todo 628b49d96dcde97a430dd4f5 could not watch its thread (no Gmail) and could not be "
             "removed, so it is kept without its watch. Complete it with complete_tracked_todo "
             "(todo_id=628b49d96dcde97a430dd4f5) before creating this todo again."
         )
@@ -2763,7 +2763,7 @@ class TestSubTodoTools:
                 scheduled_at=_FUTURE_ISO,
             )
 
-        assert result == f"Not created: {refusal.message} Nothing was saved."
+        assert result == f"Error: not created: {refusal.message} Nothing was saved."
         schedule.assert_not_awaited()
 
     async def test_an_existing_todo_is_moved_under_an_accepted_parent(self):

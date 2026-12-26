@@ -1,6 +1,6 @@
 """Reminder LangChain tools."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 import json
 from typing import Annotated, cast
 
@@ -17,6 +17,7 @@ from app.models.reminder_models import (
     ReminderStatus,
     ReminderUpdate,
     StaticReminderPayload,
+    parse_local_datetime,
 )
 from app.services.reminder_service import reminder_scheduler
 from app.templates.docstrings.reminder_tool_docs import (
@@ -27,8 +28,8 @@ from app.templates.docstrings.reminder_tool_docs import (
     SEARCH_REMINDERS,
     UPDATE_REMINDER,
 )
+from app.utils.errors import ReminderRingsTwiceError, ReminderTimePassedError
 from app.utils.schedule import InvalidScheduleError, validate_recurring_schedule
-from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 
@@ -197,15 +198,15 @@ async def delete_reminder_tool(
         return {"error": str(e)}
 
 
-def _parse_tool_stop_after(stop_after: str, offset: str | None) -> datetime:
-    """Parse the agent's stop_after; it stays naive unless the user named an offset."""
-    try:
-        parsed = datetime.fromisoformat(stop_after)
-    except ValueError as e:
-        raise ValueError(
-            f"Invalid stop_after format: {stop_after}. Use YYYY-MM-DD HH:MM:SS format."
-        ) from e
-    return parsed.replace(tzinfo=Timezone.parse_strict(offset).tzinfo) if offset else parsed
+def _move(update: ReminderUpdate, moved_to: datetime) -> None:
+    """Set the reminder again for a time still to come, whatever stopped it before."""
+    if moved_to <= datetime.now(UTC):
+        raise ReminderTimePassedError(
+            message=f"{moved_to.isoformat()} has passed", fix="Pick a time still to come."
+        )
+    update.scheduled_at = moved_to
+    update.status = ReminderStatus.SCHEDULED
+    update.pause_reason = None
 
 
 # Define update_reminder_tool
@@ -215,6 +216,15 @@ def _parse_tool_stop_after(stop_after: str, offset: str | None) -> datetime:
 async def update_reminder_tool(
     config: RunnableConfig,
     reminder_id: Annotated[str, "The unique identifier of the reminder to update"],
+    scheduled_at: Annotated[
+        str | None,
+        "The new clock time it fires next, YYYY-MM-DD HH:MM:SS, in the user's local time. "
+        "Moves a reminder; one that already fired or was paused is set again.",
+    ] = None,
+    timezone_offset: Annotated[
+        str | None,
+        "(+|-)HH:MM for scheduled_at, only when the user names a timezone.",
+    ] = None,
     repeat: Annotated[
         str | None,
         "5-field cron (minute hour day month weekday) for recurring reminders; fires at most once an hour (optional)",
@@ -245,12 +255,17 @@ async def update_reminder_tool(
         # fields land in model_fields_set, which exclude_unset relies on to
         # avoid nulling fields this update never mentions.
         update = ReminderUpdate()
+        home = home_timezone_from_config(config)
+        if scheduled_at:
+            _move(update, parse_local_datetime(scheduled_at, timezone_offset, home, "scheduled_at"))
         if repeat is not None:
             update.repeat = validate_recurring_schedule(repeat)
         if max_occurrences is not None:
             update.max_occurrences = max_occurrences
         if stop_after:
-            update.stop_after = _parse_tool_stop_after(stop_after, stop_after_timezone_offset)
+            update.stop_after = parse_local_datetime(
+                stop_after, stop_after_timezone_offset, home, "stop_after"
+            )
         if payload is not None:
             update.payload = StaticReminderPayload.model_validate(payload)
 
@@ -262,6 +277,8 @@ async def update_reminder_tool(
     except InvalidScheduleError as e:
         log.warning(f"{LogTag.TOOL} Reminder schedule refused", schedule_rejection=e.reason.value)
         return e.as_tool_error()
+    except (ReminderRingsTwiceError, ReminderTimePassedError) as e:
+        return {"error": f"{e.message}. {e.fix}"}
     except Exception as e:
         log.exception(f"{LogTag.TOOL} Exception occurred while updating reminder")
         return {"error": str(e)}

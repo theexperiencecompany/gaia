@@ -123,6 +123,16 @@ class RepositoryMisconfiguredError(AppError):
 
 
 @dataclass
+class ReminderRingsTwiceError(AppError):
+    """A repeating reminder moved earlier would ring at the new time and again at the old one."""
+
+
+@dataclass
+class ReminderTimePassedError(AppError):
+    """A reminder was moved to a time that is already gone."""
+
+
+@dataclass
 class SearchUnavailableError(AppError):
     """No provider could run a web search, so nothing is known about what it would have found."""
 

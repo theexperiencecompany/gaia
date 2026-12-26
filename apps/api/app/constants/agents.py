@@ -178,6 +178,10 @@ DONE_EVIDENCE_RULE = (
 )
 
 
+#: Closes a brief's definition of done: read right before acting, it is what makes the model use then=finish.
+LAST_ACTION_RULE = "On the call that completes this, set then=finish and write ends_run_with."
+
+
 class TimeHorizon(StrEnum):
     """How long a delegated request needs attention; comms sets it on call_executor."""
 
