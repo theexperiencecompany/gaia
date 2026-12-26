@@ -87,6 +87,14 @@ STILL_OPEN_NOTE = (
     "If you already answered one, just name it with answered and write nothing more. Otherwise "
     "answer it and name it, or hand it to call_executor.]"
 )
+#: Said to a run that tried to end with a finished result it never told the user. The way out turns on
+#: what the result says of itself: told to compare it with an earlier one, models hid changed facts.
+UNTOLD_RESULT_NOTE = (
+    "[You ended without a word, so the user has not heard the finished work's result above: an "
+    'earlier "on it" does not tell them. Tell them now, even when it looks like one you told them '
+    "before: a changed date, count, name or status is news. The one exception is a result that "
+    "itself says nothing has changed since the last check: then call stay_silent and write no text.]"
+)
 STILL_OPEN_LINE = '#{seq} "{text}"'
 #: Suffix of the id of the still-open note, after the batch's anchor.
 STILL_OPEN_NOTE_SUFFIX = ":still-open"
