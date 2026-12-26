@@ -8,6 +8,7 @@ import pytest
 
 from app.agents.core.last_action import offer_last_action, settle_last_action
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
+from tests.helpers import at
 
 
 def _tool(name: str) -> BaseTool:
@@ -22,11 +23,10 @@ def _tool(name: str) -> BaseTool:
 def test_an_action_must_say_what_comes_after_it(name: str) -> None:
     (offered,) = offer_last_action([_tool(name)])
 
-    assert isinstance(offered, dict)
-    schema = offered["function"]["parameters"]
-    assert schema["required"] == ["title", "then"]
-    assert schema["properties"]["then"]["enum"] == ["finish", "continue"]
-    assert list(schema["properties"]) == ["title", "then", "ends_run_with"]
+    assert at(offered, "function", "parameters", "required") == ["title", "then"]
+    asked = at(offered, "function", "parameters", "properties")
+    assert asked["then"]["enum"] == ["finish", "continue"]
+    assert list(asked) == ["title", "then", "ends_run_with"]
 
 
 @pytest.mark.parametrize(
