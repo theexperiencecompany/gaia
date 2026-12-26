@@ -72,6 +72,8 @@ const TODO_WAKE_KINDS = {
   schedule: "schedule",
   trigger: "trigger",
   approval: "approval",
+  answer: "answer",
+  manual: "manual",
   watch_expired: "watch_expired",
 } as const satisfies { [Kind in TaskWakeKind]: Kind };
 
@@ -79,6 +81,8 @@ const TodoRunWakeSchema = z.object({
   kind: z.enum(TODO_WAKE_KINDS),
   trigger_names: z.array(z.string()),
   approval_summary: z.string().nullable(),
+  // A run logged before answers were kept has none.
+  answered: z.string().nullable().default(null),
 }) satisfies z.ZodType<TodoRunWake>;
 
 const id = z.string().min(1);

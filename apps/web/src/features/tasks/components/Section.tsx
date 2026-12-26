@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
-/** A part of the panel that opens in place. Closed it is one quiet line; open, one filled block. */
+/** A part of the page that opens in place. Closed it is one quiet line; open, one filled block. */
 export function Section({
   title,
   after,

@@ -9,7 +9,7 @@ import { AskDue } from "@/features/tasks/components/asks/AskDue";
 import { StepButton } from "@/features/tasks/components/asks/StepButton";
 import type { DueWords } from "@/features/tasks/model/askModel.types";
 
-/** Where this ask stands among all that wait for you. */
+/** Where this task stands among those listed with it. */
 export interface AskPlace {
   at: number;
   of: number;
@@ -17,7 +17,7 @@ export interface AskPlace {
   onNext?: () => void;
 }
 
-/** The page every ask is read on: where you are, the question as its title, the rest, and the answers at its foot. */
+/** The page every task is read on: where you are, its title, the rest, and what you can do at its foot. */
 export function AskFrame({
   place,
   heading,
@@ -31,7 +31,7 @@ export function AskFrame({
   heading: ReactNode;
   due?: DueWords;
   onClose: () => void;
-  /** Opens the task's own settings; unset for several tasks at once. */
+  /** Shows or hides the task's own settings; unset where they show already, or belong to several tasks. */
   onDetails?: () => void;
   dock: ReactNode;
   children: ReactNode;
@@ -54,9 +54,11 @@ export function AskFrame({
           Tasks
         </GaiaButton>
         <div className="flex items-center gap-1">
-          <span className="px-2 text-sm tabular-nums text-ink-muted">
-            {place.at} of {place.of}
-          </span>
+          {place.of > 1 && (
+            <span className="px-2 text-sm tabular-nums text-ink-muted">
+              {place.at} of {place.of}
+            </span>
+          )}
           {/* A phone has no room for these beside the answers. */}
           <StepButton
             label="Previous"

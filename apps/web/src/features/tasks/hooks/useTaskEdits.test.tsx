@@ -174,7 +174,7 @@ describe("useTaskEdits", () => {
     expect(page.task.priority).toBe("none");
   });
 
-  it("saves the last words when the panel closes before the pause", async () => {
+  it("saves the last words when the page closes before the pause", async () => {
     const page = open();
     page.edit({ title: "Pack light" });
     page.unmount();

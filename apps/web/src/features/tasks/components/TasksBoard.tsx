@@ -4,9 +4,9 @@ import { Skeleton } from "@heroui/react";
 import type { TaskCreateRequest } from "@shared/api/generated";
 import { useDeferredValue, useEffect, useState } from "react";
 
-import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
+import type { AskPlace } from "@/features/tasks/components/asks/AskFrame";
 import { AskList } from "@/features/tasks/components/asks/AskList";
 import { AskPage } from "@/features/tasks/components/asks/AskPage";
 import { QuickRepliesPage } from "@/features/tasks/components/asks/QuickRepliesPage";
@@ -16,9 +16,7 @@ import { ReplyOffer } from "@/features/tasks/components/inbox/ReplyOffer";
 import { NewTodoRow } from "@/features/tasks/components/NewTask";
 import NewTaskModal from "@/features/tasks/components/NewTaskModal";
 import OwnerSection from "@/features/tasks/components/OwnerSection";
-import { PanelFocus } from "@/features/tasks/components/PanelFocus";
-import { SelectedTask } from "@/features/tasks/components/selectedTask";
-import TaskPanel from "@/features/tasks/components/TaskPanel";
+import { TaskPage } from "@/features/tasks/components/page/TaskPage";
 import TasksMovedBanner from "@/features/tasks/components/TasksMovedBanner";
 import { TASKS_PATH } from "@/features/tasks/constants";
 import {
@@ -26,7 +24,6 @@ import {
   useTaskActions,
   useTasks,
 } from "@/features/tasks/hooks/useTasks";
-import { isFixedInSettings } from "@/features/tasks/model/askButtons";
 import {
   groupsOf,
   isAsking,
@@ -39,6 +36,7 @@ import type { Assignee, Task } from "@/features/tasks/model/taskModel.types";
 import {
   appsIn,
   DEFAULT_VIEW,
+  listed,
   matchesView,
   type TaskView,
 } from "@/features/tasks/model/viewModel";
@@ -55,15 +53,17 @@ function showInAddress(taskId: string | null) {
   window.history.replaceState(null, "", taskId ? `${root}/${taskId}` : root);
 }
 
-/** The task open in the sidebar, which may be one the list doesn't hold. */
+/** The task open on its page, which may be one the list doesn't hold. */
 function OpenedTask({
   id,
   row,
+  place,
   onOpen,
   onClose,
 }: {
   id: string;
   row?: Task;
+  place: AskPlace;
   onOpen: (task: { id: string }) => void;
   onClose: () => void;
 }) {
@@ -76,11 +76,7 @@ function OpenedTask({
   }, [isMissing, onClose]);
   if (!task) return null;
   return (
-    <RightSidebarPanel mode="sidebar" onClose={onClose}>
-      <PanelFocus taskId={id}>
-        <TaskPanel saved={task} onOpen={onOpen} onDeleted={onClose} />
-      </PanelFocus>
-    </RightSidebarPanel>
+    <TaskPage saved={task} place={place} onOpen={onOpen} onClose={onClose} />
   );
 }
 
@@ -104,7 +100,7 @@ function LoadingRows() {
   );
 }
 
-/** The Tasks page: sections of rows, and the sidebar a row opens into. */
+/** The Tasks page: sections of rows, and the page a row opens. */
 export default function TasksBoard({
   initialOpenId,
 }: {
@@ -126,8 +122,6 @@ export default function TasksBoard({
   const { toggleDone, keep } = useTaskActions();
 
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
-  /** The open task shows its settings, though something on it waits for you. */
-  const [isDetails, setIsDetails] = useState(false);
   /** A to-do typed straight into your list, from that section's plus. */
   const [isTyping, setIsTyping] = useState(false);
   /** The new-task modal; a section's plus fixes who does it, the header's leaves it to the sentence. */
@@ -139,12 +133,7 @@ export default function TasksBoard({
     setIsTyping(false);
     setComposing(null);
     setOpenId(task.id);
-    setIsDetails(false);
     showInAddress(task.id);
-  };
-  const openAsk = (item: AskItem) => {
-    open(item);
-    setIsDetails(!isQuickReplies(item) && isFixedInSettings(item));
   };
   const close = () => {
     setOpenId(null);
@@ -171,20 +160,31 @@ export default function TasksBoard({
   const topLevel = shown.filter(isListed);
   const mine = topLevel.filter((task) => isYours(task) && !isAsking(task));
   const gaias = topLevel.filter((task) => !isYours(task) && !isAsking(task));
-  const at = isDetails
-    ? -1
-    : needsYou.findIndex((item) => openId && isIn(item, openId));
-  const asked = needsYou[at];
-  const onStepTo = (item?: AskItem) => item && (() => open(item));
-  const place = {
-    at: at + 1,
-    of: needsYou.length,
-    onBack: onStepTo(needsYou[at - 1]),
-    onNext: onStepTo(needsYou[at + 1]),
+  /** The rows of the section the open one is in, from top to bottom. */
+  const around = [mine, gaias]
+    .map((tasks) => {
+      const { dated, undated, repeating } = listed(tasks, view);
+      return [...dated, ...undated, ...repeating];
+    })
+    .find((rows) => rows.some((task) => task.id === openId));
+  const asked = needsYou.find((item) => openId && isIn(item, openId));
+  /** Where the open one stands among those listed with it, and the way to its neighbours. */
+  const placeAmong = (items: { id: string }[], id?: string): AskPlace => {
+    const at = items.findIndex((item) => item.id === id);
+    const to = (item?: { id: string }) => item && (() => open(item));
+    return {
+      at: at + 1,
+      of: at < 0 ? 0 : items.length,
+      onBack: to(items[at - 1]),
+      onNext: at < 0 ? undefined : to(items[at + 1]),
+    };
   };
+  const place = placeAmong(needsYou, asked?.id);
+  const isOpen = openId !== null && openId !== QUICK_REPLIES_ID;
+  const isTaskOpen = isOpen && !asked && !isPending;
 
   return (
-    <SelectedTask.Provider value={openId ?? undefined}>
+    <>
       {asked &&
         (isQuickReplies(asked) ? (
           <QuickRepliesPage item={asked} place={place} onClose={close} />
@@ -194,17 +194,17 @@ export default function TasksBoard({
             task={asked}
             place={place}
             onClose={close}
-            onDetails={() => setIsDetails(true)}
+            onOpen={open}
           />
         ))}
-      {/* Kept mounted under an ask's page, so going back finds the list where it was. */}
+      {/* Kept mounted under a task's page, so going back finds the list where it was. */}
       <main
         className={cn(
           "h-full w-full overflow-y-auto text-ink",
-          asked && "hidden",
+          (asked || isTaskOpen) && "hidden",
         )}
       >
-        <div className="mx-auto w-full max-w-4xl space-y-11 px-5 pb-32 pt-16">
+        <div className="mx-auto w-full max-w-4xl space-y-11 px-5 pb-32 pt-6">
           <h1 className="sr-only">Tasks</h1>
           <TasksMovedBanner tasks={tasks} />
           <section className="space-y-4">
@@ -218,7 +218,7 @@ export default function TasksBoard({
               onStart={() => open(needsYou[0])}
             />
             {needsYou.length > 0 && (
-              <AskList groups={askGroups} onOpenPage={openAsk} />
+              <AskList groups={askGroups} onOpenPage={open} />
             )}
           </section>
 
@@ -283,7 +283,7 @@ export default function TasksBoard({
                   id="gaia"
                   view={view}
                   title="What GAIA is doing"
-                  repeatingTitle="Repeating workflows"
+                  repeatingTitle="Repeating"
                   emptyLine="Nothing yet. Hand it anything."
                   tasks={gaias}
                   onToggleDone={tick}
@@ -317,15 +317,16 @@ export default function TasksBoard({
       )}
 
       {/* An ask opens on its page, which waits for the list to say it is one. */}
-      {openId && openId !== QUICK_REPLIES_ID && !asked && !isPending && (
+      {isTaskOpen && (
         <OpenedTask
           key={openId}
           id={openId}
           row={tasks.find((task) => task.id === openId)}
+          place={placeAmong(around ?? [], openId)}
           onOpen={open}
           onClose={close}
         />
       )}
-    </SelectedTask.Provider>
+    </>
   );
 }

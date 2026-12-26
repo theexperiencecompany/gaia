@@ -157,6 +157,7 @@ function panelOf(
       related: [],
       children: [],
       isByGaia: false,
+      isFromChat: false,
       isReadOnly: false,
       isPublished: false,
       isInbox: false,
@@ -172,13 +173,14 @@ function panelOf(
     related: task.related,
     children: task.subtasks.map((child) => toTask(child, titleOf)),
     isByGaia: task.origin === "system",
+    isFromChat: task.origin === "chat",
     isReadOnly: task.reads_only_from_apps,
     isPublished: task.is_published,
     isInbox: task.is_inbox,
   };
 }
 
-/** The API's task as the page draws it; an opened one carries its panel's parts too. */
+/** The API's task as the page draws it; an opened one carries the rest of its page too. */
 export function toTask(
   task: TaskResponse | TaskDetailResponse,
   titleOf: (id: string) => string | undefined = () => undefined,
@@ -210,6 +212,9 @@ export function toTask(
     goingOut: task.going_out ?? undefined,
     waitingFor: task.waiting_for ?? undefined,
     nextCheck: checks[0],
+    nextRun: task.triggers
+      .flatMap((trigger) => trigger.next_fire_at ?? [])
+      .toSorted()[0],
     apps: task.apps.map((app) => ({
       id: app.integration_id,
       name: app.name,
@@ -272,6 +277,7 @@ export function toRun(run: TaskRunResponse): TaskRun {
   return {
     id: run.id,
     at: runTime(run.started_at),
+    startedAt: run.started_at,
     outcome,
     summary: run.summary || RUN_SUMMARY[outcome],
     trace: run.calls.map((call, at) => ({

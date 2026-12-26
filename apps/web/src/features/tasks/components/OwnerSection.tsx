@@ -6,9 +6,8 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TaskRows } from "@/features/tasks/components/TaskRows";
 import TaskSection from "@/features/tasks/components/TaskSection";
 import { useAppName } from "@/features/tasks/hooks/useAppName";
-import { isRepeating } from "@/features/tasks/model/taskModel";
 import type { Task } from "@/features/tasks/model/taskModel.types";
-import { sorted, type TaskView } from "@/features/tasks/model/viewModel";
+import { listed, type TaskView } from "@/features/tasks/model/viewModel";
 
 /**
  * One owner's tasks. Open ones first, today's finished ones crossed out below,
@@ -42,32 +41,10 @@ export default function OwnerSection({
 }) {
   const appName = useAppName();
   const isSearching = view.query.trim() !== "";
-  const open = sorted(
-    tasks.filter((task) => task.state !== "done"),
-    view.sort,
-  );
-  const done = tasks.filter((task) => task.state === "done");
-  const doneToday = done.filter((task) => task.isDoneToday);
-  const earlier =
-    view.showDone || isSearching
-      ? done.filter((task) => !task.isDoneToday)
-      : [];
-  const repeating = open.filter((task) => isRepeating(task.when));
-  const running = repeating.filter((task) => task.state !== "paused");
-  const turnedOff = repeating.filter((task) => task.state === "paused");
-  // With nothing running, the ones switched off are the whole list, so they show.
-  const shownRepeating =
-    view.showOff || isSearching || running.length === 0
-      ? [...running, ...turnedOff]
-      : running;
-  const oneOff = open.filter((task) => !isRepeating(task.when));
-  // By date, a new task is typed where undated ones begin and lands there; otherwise on top.
-  const isDated = (task: Task) =>
-    view.sort === "due" && task.when.order !== undefined;
-  const dated = oneOff.filter(isDated);
-  const undated = oneOff.filter((task) => !isDated(task));
-  const isEmpty =
-    open.length + doneToday.length + earlier.length === 0 && !draftRow;
+  const open = tasks.filter((task) => task.state !== "done");
+  const { dated, undated, repeating } = listed(tasks, view);
+  // A repeat you switched off still counts, though the view may hide its row.
+  const isEmpty = open.length + undated.length === 0 && !draftRow;
   // A search leaves out a section it finds nothing in; the page says so if that is all of them.
   if (isEmpty && isSearching) return null;
 
@@ -100,18 +77,14 @@ export default function OwnerSection({
       )}
       <TaskRows tasks={dated} onToggleDone={onToggleDone} onOpen={onOpen} />
       {draftRow}
-      <TaskRows
-        tasks={[...undated, ...doneToday, ...earlier]}
-        onToggleDone={onToggleDone}
-        onOpen={onOpen}
-      />
-      {shownRepeating.length > 0 && (
+      <TaskRows tasks={undated} onToggleDone={onToggleDone} onOpen={onOpen} />
+      {repeating.length > 0 && (
         <>
           <h3 className="px-2 pt-6 pb-1 text-sm font-medium text-ink-muted">
             {repeatingTitle}
           </h3>
           <TaskRows
-            tasks={shownRepeating}
+            tasks={repeating}
             onToggleDone={onToggleDone}
             onOpen={onOpen}
           />

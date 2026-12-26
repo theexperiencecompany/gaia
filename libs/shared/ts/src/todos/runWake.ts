@@ -22,6 +22,10 @@ export function describeTodoRunWake(wake: TodoRunWake): string {
       return wake.approval_summary
         ? `You approved: ${wake.approval_summary}`
         : "You approved it";
+    case "answer":
+      return wake.answered ? `You answered: ${wake.answered}` : "You answered";
+    case "manual":
+      return "You started it";
     case "watch_expired":
       return `Watch ${wake.trigger_names.map(eventLabel).join(" and ")} ended without firing`;
   }

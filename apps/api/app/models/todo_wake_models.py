@@ -14,3 +14,5 @@ class TodoRunWake(BaseModel):
     trigger_names: list[str]
     #: The call the user approved, for an APPROVAL run; None otherwise.
     approval_summary: str | None
+    #: What the user typed or picked, for an ANSWER run.
+    answered: str | None = None

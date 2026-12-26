@@ -54,7 +54,7 @@ export function useTasks(query: TaskListQuery) {
   return { ...list, tasks };
 }
 
-/** One task with everything its panel shows; the row it was opened from stands in until it arrives. */
+/** One task with everything its page shows; the row it was opened from stands in until it arrives. */
 export function useTask(taskId: string, row?: Task) {
   const detail = useQuery({
     queryKey: taskKeys.detail(taskId),

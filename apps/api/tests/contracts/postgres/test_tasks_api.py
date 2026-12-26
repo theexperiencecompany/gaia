@@ -156,6 +156,8 @@ async def test_a_task_runs_when_it_is_told_to_and_its_runs_are_listed(
         assert task["state"] != "running"
         task = await page.ask("POST", f"/tasks/{task['id']}/runs", 201)
     assert task["state"] == "running"
+    # Handed over to start now, it is a one-off that ends; one with no start waits to be asked again.
+    assert [each["kind"] for each in task["triggers"]] == (["at"] if starts_now else [])
     (run,) = (await page.ask("GET", f"/tasks/{task['id']}/runs"))["runs"]
     queued.assert_awaited_once_with(run["id"])
     before = {"before": run["started_at"]}

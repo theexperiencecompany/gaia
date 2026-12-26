@@ -105,7 +105,7 @@ export default function ViewMenu({
             value={view.query}
             onChange={(query) => set({ query })}
             placeholder="Search tasks"
-            className="mb-1.5"
+            className="mb-1.5 w-full"
           />
           <Row label="Sort by">
             <PickMenu
@@ -160,7 +160,7 @@ export default function ViewMenu({
             onChange={(showDone) => set({ showDone })}
           />
           <ToggleRow
-            label="Show disabled"
+            label="Show paused"
             isOn={view.showOff}
             onChange={(showOff) => set({ showOff })}
           />

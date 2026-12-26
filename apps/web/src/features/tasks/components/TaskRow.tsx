@@ -9,7 +9,11 @@ import { type ChipTone, MetaChip } from "@/features/tasks/components/MetaChip";
 import TaskCheckbox from "@/features/tasks/components/TaskCheckbox";
 import { TaskGlyph } from "@/features/tasks/components/TaskGlyph";
 import { WhenChip } from "@/features/tasks/components/WhenChip";
-import { needLabel, offLabel } from "@/features/tasks/model/statusModel";
+import {
+  doingLabel,
+  needLabel,
+  offLabel,
+} from "@/features/tasks/model/statusModel";
 import { isYours, takesPriority } from "@/features/tasks/model/taskModel";
 import type { Priority, Task } from "@/features/tasks/model/taskModel.types";
 import { cn } from "@/lib/utils";
@@ -18,8 +22,6 @@ interface TaskRowProps {
   task: Task;
   onToggleDone: (task: Task) => void;
   onOpen: (task: Task) => void;
-  /** The task shown in the sidebar. */
-  isSelected?: boolean;
 }
 
 const PRIORITY_TAG: Record<
@@ -53,11 +55,21 @@ function Leading({ task, onToggleDone }: TaskRowProps) {
 function When({ task }: { task: Task }) {
   // A task that is switched off has no next run to show.
   if (task.state === "paused") return <MetaChip>{offLabel(task)}</MetaChip>;
+  const doing = doingLabel(task);
+  if (doing)
+    return (
+      <span
+        data-full={doing}
+        className="max-w-72 truncate text-sm text-ink-muted"
+      >
+        {doing}
+      </span>
+    );
   return <WhenChip when={task.when} isReminder={task.isReminder} />;
 }
 
 export default function TaskRow(props: TaskRowProps) {
-  const { task, onOpen, isSelected } = props;
+  const { task, onOpen } = props;
   const isDone = task.state === "done";
   const need = needLabel(task);
   const priority =
@@ -69,7 +81,6 @@ export default function TaskRow(props: TaskRowProps) {
     <li className="relative" onPointerEnter={titleWhenClipped}>
       <GaiaButton
         aria-label={`Open ${task.title}`}
-        aria-current={isSelected || undefined}
         variant="row"
         inset="none"
         onPress={() => onOpen(task)}

@@ -1,3 +1,4 @@
+import { isRepeating } from "@/features/tasks/model/taskModel";
 import type {
   Assignee,
   Task,
@@ -69,3 +70,44 @@ export const isDefaultView = (view: TaskView) =>
   (Object.keys(DEFAULT_VIEW) as (keyof TaskView)[]).every(
     (key) => view[key] === DEFAULT_VIEW[key],
   );
+
+/** One owner's rows in the order they are listed. */
+export interface Listed {
+  /** By date, a new task is typed where undated ones begin and lands there; otherwise on top. */
+  dated: Task[];
+  /** The undated ones, then today's finished ones, then older ones when the view shows them. */
+  undated: Task[];
+  /** Repeating ones never finish, so they stand apart, the ones switched off last. */
+  repeating: Task[];
+}
+
+/** Puts one owner's tasks in the order they are read in. */
+export function listed(tasks: Task[], view: TaskView): Listed {
+  const isSearching = view.query.trim() !== "";
+  const open = sorted(
+    tasks.filter((task) => task.state !== "done"),
+    view.sort,
+  );
+  const done = tasks.filter((task) => task.state === "done");
+  const earlier =
+    view.showDone || isSearching
+      ? done.filter((task) => !task.isDoneToday)
+      : [];
+  const oneOff = open.filter((task) => !isRepeating(task.when));
+  const isDated = (task: Task) =>
+    view.sort === "due" && task.when.order !== undefined;
+  const repeating = open.filter((task) => isRepeating(task.when));
+  const running = repeating.filter((task) => task.state !== "paused");
+  const turnedOff = repeating.filter((task) => task.state === "paused");
+  // With nothing running, the ones switched off are the whole list, so they show.
+  const isAllShown = view.showOff || isSearching || running.length === 0;
+  return {
+    dated: oneOff.filter(isDated),
+    undated: [
+      ...oneOff.filter((task) => !isDated(task)),
+      ...done.filter((task) => task.isDoneToday),
+      ...earlier,
+    ],
+    repeating: isAllShown ? [...running, ...turnedOff] : running,
+  };
+}

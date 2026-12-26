@@ -1,4 +1,3 @@
-import type { BlindReason } from "@shared/api/generated";
 import {
   differenceInCalendarDays,
   differenceInMinutes,
@@ -135,20 +134,6 @@ export function ago(iso: string): string {
   if (days === 1) return "yesterday";
   return format(parseISO(iso), "MMM d");
 }
-
-/** Why GAIA can't see it, in a few words, and the one fix it suggests. */
-export const BLIND: Record<
-  BlindReason,
-  {
-    label: (where: string) => string;
-    fix: "Reconnect" | "Retry" | "Change";
-  }
-> = {
-  signed_out: { label: (where) => `Signed out of ${where}`, fix: "Reconnect" },
-  blocked: { label: (where) => `Blocked by ${where}`, fix: "Retry" },
-  page_changed: { label: (where) => `${where} changed`, fix: "Change" },
-  unreachable: { label: (where) => `${where} isn't answering`, fix: "Retry" },
-};
 
 /** How a watch's end reads on its row: after an alert, on a date, or by its expiry. */
 export function watchEndsLabel(when: TaskWhen): string | undefined {

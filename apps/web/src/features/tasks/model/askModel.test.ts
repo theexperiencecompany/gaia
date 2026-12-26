@@ -6,6 +6,7 @@ import {
   cutAtFacts,
   dueWords,
   groupsOf,
+  lineOf,
   wordsOf,
 } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
@@ -81,6 +82,19 @@ describe("groupsOf", () => {
       ["Decide", ["choice"]],
       ["Reply", ["soon", "later", "undated"]],
     ]);
+  });
+});
+
+describe("lineOf", () => {
+  it("says what came up before the question only while both fit a line", () => {
+    const question = "Check them?";
+    const short = "10 emails are ready to send.";
+    expect(lineOf({ about: "", happened: short, question })).toBe(
+      `${short} ${question}`,
+    );
+    const long = "I looked through your calendar and found no dates for it.";
+    expect(lineOf({ about: "", happened: long, question })).toBe(question);
+    expect(lineOf({ about: "", question })).toBe(question);
   });
 });
 

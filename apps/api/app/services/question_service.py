@@ -15,6 +15,7 @@ from app.agents.prompts.wait_prompts import (
     SHOWN_WITH_THE_QUESTION,
     question_answered_brief,
 )
+from app.config.oauth_config import get_integration_by_id
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
@@ -201,6 +202,24 @@ async def resume_with_answer(
     return True
 
 
+def _as_they_read_it(question: str, shown: KeptAsk | None) -> str:
+    """Return a question with GAIA's lines that stood beside it, which say what a bare "Yes" allows.
+
+    Never the message it is about: that is somebody else's text, and permission is read from this.
+    """
+    if shown is None:
+        return question
+    beside = [shown.happened, shown.because]
+    if shown.mail is not None:
+        app = get_integration_by_id(shown.mail.app)
+        where = app.name if app is not None else shown.mail.app
+        beside.append(
+            f"{shown.mail.from_name} asked this in {where} and waits for the answer there"
+        )
+    lines = [line.rstrip(".") + "." for line in beside if line and line not in question]
+    return " ".join([*lines, question])
+
+
 def _answered(question: str, answer: str, at: datetime) -> AskStep:
     """Return an answer as a step of its task's story: in the line when it is short, else behind it."""
     is_short = len(answer) <= _ANSWER_LINE_MAX_CHARS and "\n" not in answer
@@ -247,7 +266,7 @@ async def _answer_task(
             user_id=question.user_id,
             update=KeptAskUpdate(answered=[*kept.answered, step][-_ANSWERS_KEPT:]),
         )
-    is_about_it = kept is not None and kept.question in question.subject_name
+    about = kept if kept is not None and kept.question in question.subject_name else None
     return await task_event_repository.answer(
         question.user_id,
         question.waiter_id,
@@ -255,9 +274,9 @@ async def _answer_task(
         TaskAnswer(
             note=question_answered_brief(question.subject_name, answer),
             conversation_id=question.subject_id if has_thread else None,
-            shown=_shown_with(kept) if kept and is_about_it and not has_thread else None,
+            shown=_shown_with(about) if about is not None and not has_thread else None,
             answered=(
-                TypedAnswer(question=question.subject_name, words=typed)
+                TypedAnswer(question=_as_they_read_it(question.subject_name, about), words=typed)
                 if typed is not None
                 else None
             ),

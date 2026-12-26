@@ -8,8 +8,13 @@ import type {
 import { ago } from "@/features/tasks/model/watchModel";
 import { checkDay } from "@/features/tasks/model/whenModel";
 
+/** Words that begin with a capital only where they begin a line: "Every day", not "Dana" or "Jan 6". */
+const OPENER =
+  /^(?:Every|Weekdays|Weekends|Today|Tomorrow|The|An?|Your|Their|Someone)\b/;
+
+/** A phrase as it reads inside a sentence. */
 const uncapitalised = (text: string) =>
-  text.charAt(0).toLowerCase() + text.slice(1);
+  text.replace(OPENER, (word) => word.toLowerCase());
 
 /** Where a task stands right now: what is happening, and when GAIA looks next. */
 export interface Now {
@@ -18,7 +23,7 @@ export interface Now {
   isPaused?: boolean;
 }
 
-/** Why GAIA paused it, where nothing else in the panel says so. */
+/** Why GAIA paused it, where nothing else on its page says so. */
 const PAUSED: Partial<Record<PauseReason, string>> = {
   trigger_retired: "Its trigger no longer exists",
   invalid_schedule: "Its schedule needs fixing",
@@ -27,7 +32,7 @@ const PAUSED: Partial<Record<PauseReason, string>> = {
 };
 
 /** Says what the icon beside it means; nothing when a card or a banner below already does. */
-export function nowOf(task: Task): Now | undefined {
+function nowOf(task: Task): Now | undefined {
   const paused = task.pauseReason && PAUSED[task.pauseReason];
   if (paused) return { text: paused, isPaused: true };
   if (task.state === "paused" || task.state === "done") return undefined;
@@ -68,9 +73,9 @@ export function needLabel(task: Task): string | undefined {
   return app ? `${verb} ${app.name}` : `${verb} an app`;
 }
 
-/** What a task that is switched off is called: a repeat is disabled, a one-off stopped. */
+/** What a task that is switched off is called: a repeat is paused, a one-off stopped. */
 export const offLabel = (task: Pick<Task, "when">) =>
-  isRepeating(task.when) ? "Disabled" : "Stopped";
+  isRepeating(task.when) ? "Paused" : "Stopped";
 
 const STARTS: Record<WhenKind, string> = {
   anytime: "Runs when you ask",
@@ -81,7 +86,50 @@ const STARTS: Record<WhenKind, string> = {
   follow: "Runs after another task",
 };
 
-/** What a GAIA task is doing, or how it starts, in words, for the panel's tile to say on hover. */
+/** Where GAIA's task stands, read after its name on the task's page: "GAIA is working on it". */
+export function standingOf(task: Task): Now {
+  const { when, state, nextRun } = task;
+  if (state === "done") return { text: "finished this" };
+  if (state === "paused")
+    return {
+      text: "waits until you resume this",
+      detail: nowOf(task)?.text,
+    };
+  if (state === "running") return { text: "is working on it" };
+  if (when.watch) {
+    const { reading } = when.watch;
+    return reading
+      ? {
+          text: `last saw ${reading.value}`,
+          detail: `checked ${ago(reading.at)}`,
+        }
+      : { text: "is watching for it" };
+  }
+  if (state === "waiting") {
+    const { waitingFor, nextCheck } = task;
+    return {
+      text: waitingFor
+        ? `is waiting for ${uncapitalised(waitingFor)}`
+        : "is waiting",
+      detail: nextCheck && `looks again ${checkDay(nextCheck)}`,
+    };
+  }
+  if (when.kind === "event") return { text: "starts when it happens" };
+  if (isRepeating(when) && nextRun)
+    return { text: `works on this again ${checkDay(nextRun)}` };
+  if (when.label) return { text: `starts ${uncapitalised(when.label)}` };
+  return { text: "starts when you ask" };
+}
+
+/** What GAIA is doing with a task, for its row; nothing where the time or the reading beside it says so. */
+export function doingLabel(task: Task): string | undefined {
+  if (task.assignee !== "gaia" || task.state === "paused") return undefined;
+  if (task.state === "running") return "Working on it";
+  if (task.when.label) return undefined;
+  return task.state === "waiting" ? nowOf(task)?.text : STARTS.anytime;
+}
+
+/** What a GAIA task is doing, or how it starts, in words, for its tile to say on hover. */
 export function glyphLabel(task: Task): string {
   if (task.state === "paused") return offLabel(task);
   if (task.state === "running") return "Working on it";

@@ -411,6 +411,7 @@ class TestLedgerAutoParity:
                 tool_name=allowed_tool,
                 approval_id="ap_before",
                 summary="Add the dinner at 7 PM",
+                args={"at": "7 PM"},
                 feedback="Make it 8 PM",
             )
         )
@@ -431,11 +432,14 @@ class TestLedgerAutoParity:
             )
 
         judged = last_await(judge).args[1]
-        typed = ["plan it", "Make it 8 PM"] if counts else ["plan it"]
+        reply = "Yes, but with this change: Make it 8 PM"
+        typed = ["plan it", reply] if counts else ["plan it"]
         assert judged.user_messages == typed
-        asked = APPROVED_WITH_CHANGE_ASK.format(action="Add the dinner at 7 PM")
+        asked = APPROVED_WITH_CHANGE_ASK.format(
+            action="Add the dinner at 7 PM", details='{"at": "7 PM"}'
+        )
         lines = [(line["speaker"], line["text"]) for line in judged.conversation]
-        assert lines == ([("assistant", asked), ("user", "Make it 8 PM")] if counts else [])
+        assert lines == ([("assistant", asked), ("user", reply)] if counts else [])
 
     async def test_auto_misaligned_call_still_registers(self) -> None:
         ledger = _ledger()

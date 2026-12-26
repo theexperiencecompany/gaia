@@ -14,7 +14,7 @@ export const APPROVAL_COPY = {
   reconfirmApprove: "Yes, still approve",
   back: "Back",
   showAllDetails: "Show all details",
-  feedbackPlaceholder: "Tell GAIA why (optional)",
+  feedbackPlaceholder: "Change something (optional)",
   approve: "Approve",
   deny: "Deny",
   moreOptions: "More approval options",

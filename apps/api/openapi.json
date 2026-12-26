@@ -32076,11 +32076,13 @@
         "type": "object"
       },
       "TaskWakeKind": {
-        "description": "What woke a task's run: its schedule, a watched event, an approval, or a watch ending unmet.",
+        "description": "What woke a task's run: its schedule, a watched event, the user, or a watch ending unmet.",
         "enum": [
           "schedule",
           "trigger",
           "approval",
+          "answer",
+          "manual",
           "watch_expired"
         ],
         "title": "TaskWakeKind",
@@ -33231,6 +33233,17 @@
       "TodoRunWake": {
         "description": "What woke one run of a task, shown on the user's side of its chat.",
         "properties": {
+          "answered": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered"
+          },
           "approval_summary": {
             "anyOf": [
               {

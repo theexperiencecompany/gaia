@@ -54,6 +54,15 @@ describe("describeTodoRunWake", () => {
     ).toBe("You approved: send the reply");
   });
 
+  it("says what the user answered, and that they started it themselves", () => {
+    expect(
+      describeTodoRunWake({ ...wake, kind: "answer", answered: "Riverside" }),
+    ).toBe("You answered: Riverside");
+    expect(describeTodoRunWake({ ...wake, kind: "manual" })).toBe(
+      "You started it",
+    );
+  });
+
   it("still says the user approved when there is no summary", () => {
     expect(describeTodoRunWake({ ...wake, kind: "approval" })).toBe(
       "You approved it",

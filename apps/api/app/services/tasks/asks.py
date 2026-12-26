@@ -28,9 +28,9 @@ _TO_PUT_RIGHT = {
     TaskNeed.BROKEN_LINK: ("The task {what} waited for was deleted.", "Choose when it starts?"),
 }
 _UNNAMED_APP = "an app it uses"
-#: A watch that can't see its source, with why when it is known.
+#: A watch that can't see its source, and why when it is known.
 _BLIND = "GAIA can't see {label} right now."
-_BLIND_BECAUSE = "GAIA can't see {label}: {why}."
+_BLIND_BECAUSE = "{why}. GAIA keeps trying."
 _LOOK_ELSEWHERE = "Look somewhere else?"
 #: The same for several calls a task stopped at.
 _MANY_MAILS = ("{count} emails are ready to send.", "Check them?")
@@ -191,8 +191,10 @@ def shown_fix(
 ) -> TaskAskResponse:
     """Return what the user has to put right before a task can go on, as it is shown."""
     app = _app_in_the_way(apps)
+    because = None
     if need is TaskNeed.BLIND:
-        happened, question = _out_of_sight(triggers), _LOOK_ELSEWHERE
+        happened, because = _out_of_sight(triggers)
+        question = _LOOK_ELSEWHERE
     else:
         name = app.name if app is not None else _UNNAMED_APP
         happened, question = _to_put_right(need, _quoted(task), name)
@@ -202,6 +204,7 @@ def shown_fix(
         id=task.id,
         happened=happened,
         prompt=question,
+        because=because,
         connects=app.integration_id if app is not None else None,
         choices=[],
     )
@@ -216,17 +219,19 @@ def _quoted(task: TaskDocument) -> str:
     return f"“{task.title}”"
 
 
-def _out_of_sight(triggers: Sequence[TaskTriggerDocument]) -> str:
-    """Say which source a task's watch can't see, and why; the one out of sight longest when several are."""
+def _out_of_sight(triggers: Sequence[TaskTriggerDocument]) -> tuple[str, str | None]:
+    """Say which source a task's watch can't see, then why; the one out of sight longest when several are."""
     blind = [
         (t.watch.blind_since, t.watch)
         for t in triggers
         if t.watch is not None and t.watch.blind_since is not None
     ]
     _, watch = min(blind, key=itemgetter(0))
+    happened = _BLIND.format(label=watch.source.label)
     if watch.blind_why is None:
-        return _BLIND.format(label=watch.source.label)
-    return _BLIND_BECAUSE.format(label=watch.source.label, why=watch.blind_why.removesuffix("."))
+        return happened, None
+    why = watch.blind_why.removesuffix(".")
+    return happened, _BLIND_BECAUSE.format(why=why[:1].upper() + why[1:])
 
 
 def shown_ask(task: TaskDocument, ask: TaskAsk, zone: tzinfo, now: datetime) -> TaskAskResponse:

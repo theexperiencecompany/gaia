@@ -1,10 +1,10 @@
 "use client";
 
 import { Kbd } from "@heroui/react";
-import { ArrowLeft02Icon, ArrowRight02Icon, Clock01Icon } from "@icons";
+import { Clock01Icon } from "@icons";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { StepButton } from "@/features/tasks/components/asks/StepButton";
+import { Dock } from "@/features/tasks/components/page/Dock";
 import type { AskButton } from "@/features/tasks/model/askButtons";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 
@@ -28,12 +28,9 @@ export function AskDock({
   const { modifierKeyName } = usePlatform();
   const hasAnswers = main || deny || onTomorrow;
   return (
-    <div className="flex items-center justify-center gap-3">
-      <StepButton label="Previous" onStep={onBack} className="@max-md:hidden">
-        <ArrowLeft02Icon className="size-5" />
-      </StepButton>
+    <Dock onBack={onBack} onNext={onNext}>
       {hasAnswers && (
-        <div className="flex h-13 min-w-0 items-center gap-1.5 rounded-full bg-card p-1.5">
+        <>
           {main && (
             <GaiaButton
               variant="primary"
@@ -73,11 +70,8 @@ export function AskDock({
               <span className="@md:hidden">Tomorrow</span>
             </GaiaButton>
           )}
-        </div>
+        </>
       )}
-      <StepButton label="Next" onStep={onNext} className="@max-md:hidden">
-        <ArrowRight02Icon className="size-5" />
-      </StepButton>
-    </div>
+    </Dock>
   );
 }

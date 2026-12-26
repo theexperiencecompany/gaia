@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** The name of a part of the panel, with its count at the far end when it has one. */
+/** The name of a part of the page, with its count at the far end when it has one. */
 export function SectionTitle({
   children,
   count,

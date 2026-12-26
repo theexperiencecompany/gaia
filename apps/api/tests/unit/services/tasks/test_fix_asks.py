@@ -56,27 +56,28 @@ _AT = TaskTriggerDocument.model_validate(
 
 
 @pytest.mark.parametrize(
-    ("triggers", "happened"),
+    ("triggers", "because"),
     [
         (
             [_blind("Camera House", 5, "the shop turns GAIA away.")],
-            "GAIA can't see Camera House: the shop turns GAIA away.",
+            "The shop turns GAIA away. GAIA keeps trying.",
         ),
-        ([_blind("Camera House", 5)], "GAIA can't see Camera House right now."),
+        ([_blind("Camera House", 5)], None),
         (
             [_AT, _watch("Photo Hut"), _blind("Lens World", 2), _blind("Camera House", 5)],
-            "GAIA can't see Camera House right now.",
+            None,
         ),
     ],
     ids=["with why", "why unknown", "the longest of several"],
 )
 def test_a_watch_out_of_sight_says_what_and_why(
-    triggers: list[TaskTriggerDocument], happened: str
+    triggers: list[TaskTriggerDocument], because: str | None
 ) -> None:
     ask = shown_fix(TASK, TaskNeed.BLIND, [], triggers)
-    assert (ask.group, ask.happened, ask.prompt) == (
+    assert (ask.group, ask.happened, ask.because, ask.prompt) == (
         AskGroup.FIX,
-        happened,
+        "GAIA can't see Camera House right now.",
+        because,
         "Look somewhere else?",
     )
 

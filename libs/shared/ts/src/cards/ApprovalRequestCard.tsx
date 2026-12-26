@@ -110,7 +110,11 @@ export function ApprovalRequestCard({
   const isOld = needsReconfirm(ageSeconds);
   const { description } = data;
   const facts = description.details.filter((detail) => !detail.expandable);
-  const longText = description.details.filter((detail) => detail.expandable);
+  // What would go out in the user's name is read before the yes, never behind a tap.
+  const written = description.details.flatMap((detail) => detail.written ?? []);
+  const longText = description.details.filter(
+    (detail) => detail.expandable && !detail.written,
+  );
   const integrationIcon = data.integration_name
     ? toolkitIcon(data.integration_name, 20)
     : null;
@@ -214,6 +218,20 @@ export function ApprovalRequestCard({
       )}
 
       {facts.length > 0 && detailRows(facts)}
+
+      {written.map((text) => (
+        <Box
+          key={text}
+          className={surfaceVariants({
+            tone: "inset",
+            size: "sm",
+            className:
+              "mt-2 max-h-60 overflow-y-auto whitespace-pre-line text-sm leading-snug text-ink",
+          })}
+        >
+          {text}
+        </Box>
+      ))}
 
       {description.details.length === 0 || showAllArgs ? (
         <>

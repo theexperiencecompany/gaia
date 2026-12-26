@@ -67,6 +67,29 @@ describe("ApprovalRequestSection ledger UX", () => {
     expect(screen.getByText("th_42")).toBeDefined();
   });
 
+  it("shows the words that would go out without a tap", () => {
+    const written = "Yes, Friday off is approved.";
+    render(
+      <ApprovalRequestCard
+        data={card({
+          description: {
+            action: "Send a Slack message",
+            headline: "Send a Slack message to Jo",
+            details: [
+              {
+                label: "Message",
+                value: `“${written}”`,
+                expandable: true,
+                written,
+              },
+            ],
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(written)).toBeDefined();
+  });
+
   it("shows every argument when the server has no labelled details", () => {
     render(
       <ApprovalRequestCard

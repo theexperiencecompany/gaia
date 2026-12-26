@@ -37,7 +37,10 @@ export function useAskAnswer(
         );
       }),
     reply: (text: string) =>
-      give(async () => keep(await tasksApi.answer(task.id, text))),
+      give(async () => {
+        keep(await tasksApi.answer(task.id, text));
+        toast.success("GAIA is on it");
+      }),
     rewrite: async (now: string, change: string, to?: string) => {
       const { text } = await tasksApi.rewrite(task.id, {
         text: now,
@@ -83,7 +86,7 @@ export function useAskAnswer(
         },
         { isAll: task.ask.actions.length === 1 },
       ),
-    /** Opens the chat about it, with your words ready to send. */
+    /** Says it in the chat about it, and opens that. */
     talk: async (text: string): Promise<boolean> => {
       try {
         await openChat(task, text);
@@ -95,6 +98,14 @@ export function useAskAnswer(
     },
     markRead: () => give(async () => keep(await tasksApi.markRead(task.id))),
     tomorrow: () => give(async () => keep(await tasksApi.askTomorrow(task.id))),
+    /** It goes no further, and asks for nothing until you resume it. */
+    stop: () =>
+      give(async () => {
+        keep(await tasksApi.update(task.id, { is_paused: true }));
+        offerUndo("Stopped", async () => [
+          await tasksApi.update(task.id, { is_paused: false }),
+        ]);
+      }),
     signIn: () => {
       if (task.ask.connects) void connectIntegration(task.ask.connects);
     },

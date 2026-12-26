@@ -2,7 +2,7 @@ import { Cancel01Icon, SparklesIcon } from "@icons";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
-/** The one thing GAIA offers to take off your to-do, at the foot of its panel until you answer. */
+/** The one thing GAIA offers to take off your to-do, on its page until you answer. */
 export function TaskOffer({
   offer,
   onAccept,
@@ -15,7 +15,7 @@ export function TaskOffer({
   return (
     <section
       aria-label="GAIA's suggestion"
-      className="mx-3 rounded-2xl border border-dashed border-accent/50 p-3"
+      className="rounded-2xl border border-dashed border-accent/50 p-3"
     >
       <div className="flex h-5 items-center gap-1.5 text-sm text-accent">
         <SparklesIcon className="size-3.5" />

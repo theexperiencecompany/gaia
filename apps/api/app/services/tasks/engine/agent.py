@@ -69,6 +69,7 @@ _IN_GMAIL = (
     ExternalRefSource.INBOX_DESK,
     ExternalRefSource.MAIL_QUESTION,
 )
+_WAKES = {RunCause.MANUAL: TaskWakeKind.MANUAL}
 _TRIGGER_TYPES = {
     RunCause.MANUAL: TriggerType.MANUAL,
     RunCause.SCHEDULE: TriggerType.SCHEDULE,
@@ -126,7 +127,14 @@ async def _go_on_with_answer(
             words=f"{notes}\n\n{how_to_end(task, triggers)}"
             if chat_id is not None
             else await brief_run(task, run, [], opens_with=answer),
-            todo_run=_named(task, run, [], triggers, approved="; ".join(approved) or None),
+            todo_run=_named(
+                task,
+                run,
+                [],
+                triggers,
+                approved="; ".join(approved) or None,
+                answered=answer.answered.words if answer.answered is not None else None,
+            ),
             chat_id=chat_id
             or await get_or_create_task_conversation(task.user_id, task.id, task.title),
             is_repeating=is_repeating(triggers),
@@ -327,11 +335,16 @@ def _named(
     triggers: Sequence[TaskTriggerDocument],
     *,
     approved: str | None = None,
+    answered: str | None = None,
 ) -> TodoRun:
     """Name the run as its chat shows it: what woke it, and whether it is worth interrupting for."""
     names = {trigger.id: trigger.trigger_name or trigger.kind.value for trigger in triggers}
     woke = sorted({names[event.trigger_id] for event in events if event.trigger_id in names})
-    kind = TaskWakeKind.TRIGGER if woke else TaskWakeKind.SCHEDULE
+    kind = TaskWakeKind.TRIGGER if woke else _WAKES.get(run.cause, TaskWakeKind.SCHEDULE)
+    if answered:
+        kind = TaskWakeKind.ANSWER
+    if approved:
+        kind = TaskWakeKind.APPROVAL
     return TodoRun(
         todo_id=task.id,
         run_id=run.id,
@@ -341,9 +354,10 @@ def _named(
         else _TRIGGER_TYPES.get(run.cause, TriggerType.SCHEDULED_TODO),
         runs_once=not starts_again(triggers),
         wake=TodoRunWake(
-            kind=TaskWakeKind.APPROVAL if approved else kind,
+            kind=kind,
             trigger_names=woke,
             approval_summary=approved,
+            answered=answered,
         ),
         attribution=current_analytics_context().attribution,
         message_class=message_class(any(event.interrupts_because for event in events)),

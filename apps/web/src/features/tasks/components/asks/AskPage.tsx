@@ -1,5 +1,8 @@
 "use client";
 
+import { useState } from "react";
+
+import { Unfold } from "@/components/shared/Unfold";
 import { AskContent } from "@/features/tasks/components/asks/AskContent";
 import { AskDock } from "@/features/tasks/components/asks/AskDock";
 import {
@@ -9,13 +12,16 @@ import {
 import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
 import { Story } from "@/features/tasks/components/asks/Story";
+import { TaskSettings } from "@/features/tasks/components/page/TaskSettings";
 import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import { useAskEdits } from "@/features/tasks/hooks/useAskEdits";
 import { useAskKeys } from "@/features/tasks/hooks/useAskKeys";
 import { useKeptEdits } from "@/features/tasks/hooks/useKeptEdits";
+import { useTaskPage } from "@/features/tasks/hooks/useTaskPage";
 import {
   canWait,
   denyButton,
+  isAboutStart,
   mainButton,
 } from "@/features/tasks/model/askButtons";
 import { keyOf } from "@/features/tasks/model/askEdits";
@@ -27,15 +33,23 @@ import { storyOf } from "@/features/tasks/model/askStory";
 export function AskPage({
   task,
   place,
+  onOpen,
   onClose,
-  onDetails,
 }: {
   task: AskingTask;
   place: AskPlace;
+  onOpen: (task: { id: string }) => void;
   onClose: () => void;
-  onDetails: () => void;
 }) {
   const { ask } = task;
+  const page = useTaskPage(task, onClose);
+  const [isSettings, setIsSettings] = useState(false);
+  const [isWhenOpen, setIsWhenOpen] = useState(false);
+  /** What is put right in its settings is put right here, without leaving the page. */
+  const onFix = () => {
+    setIsSettings(true);
+    setIsWhenOpen(isAboutStart(task));
+  };
   const kept = useKeptEdits(keyOf(task));
   const answer = useAskAnswer(
     task,
@@ -43,7 +57,7 @@ export function AskPage({
     place.onNext ?? place.onBack ?? onClose,
   );
   const edits = useAskEdits(kept, answer.rewrite);
-  const main = mainButton(task, answer, edits.made, onDetails);
+  const main = mainButton(task, answer, edits.made, onFix);
   const { before, now } = storyOf(task);
   useAskKeys({
     onYes: main?.isDisabled ? undefined : main?.onPress,
@@ -57,7 +71,7 @@ export function AskPage({
       heading={<AskHeading words={wordsOf(task)} facts={ask.facts} />}
       due={dueWords(task)}
       onClose={onClose}
-      onDetails={onDetails}
+      onDetails={() => setIsSettings(!isSettings)}
       dock={
         <AskDock
           main={main}
@@ -69,19 +83,31 @@ export function AskPage({
         />
       }
     >
-      <Story steps={before}>
-        <GaiaSays part={now} facts={ask.facts} after={ask.after}>
-          <AskContent
-            task={task}
-            ticks={answer.ticks}
-            found={now.found}
-            onReply={answer.reply}
-            onAskGaia={answer.talk}
-            onChange={answer.allowWithChange}
-            {...edits.fields}
-          />
-        </GaiaSays>
-      </Story>
+      <div>
+        <Unfold isOpen={isSettings}>
+          <div className="pb-8">
+            <TaskSettings
+              page={page}
+              isWhenOpen={isWhenOpen}
+              onWhenOpen={setIsWhenOpen}
+              onOpen={onOpen}
+            />
+          </div>
+        </Unfold>
+        <Story steps={before}>
+          <GaiaSays part={now} facts={ask.facts} after={ask.after}>
+            <AskContent
+              task={task}
+              ticks={answer.ticks}
+              found={now.found}
+              onReply={answer.reply}
+              onAskGaia={answer.talk}
+              onChange={answer.allowWithChange}
+              {...edits.fields}
+            />
+          </GaiaSays>
+        </Story>
+      </div>
     </AskFrame>
   );
 }

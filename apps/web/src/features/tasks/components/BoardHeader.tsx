@@ -43,9 +43,7 @@ export function BoardHeader({
           />
         )}
         <div className="ml-auto flex items-center gap-1">
-          <span className="@max-md:hidden">
-            <ViewMenu view={view} apps={apps} onChange={onView} />
-          </span>
+          <ViewMenu view={view} apps={apps} onChange={onView} />
           <LinkButton
             href={EXPLORE_PATH}
             size="sm"

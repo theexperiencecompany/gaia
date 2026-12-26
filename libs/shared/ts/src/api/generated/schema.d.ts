@@ -20616,10 +20616,10 @@ export interface components {
         };
         /**
          * TaskWakeKind
-         * @description What woke a task's run: its schedule, a watched event, an approval, or a watch ending unmet.
+         * @description What woke a task's run: its schedule, a watched event, the user, or a watch ending unmet.
          * @enum {string}
          */
-        TaskWakeKind: "schedule" | "trigger" | "approval" | "watch_expired";
+        TaskWakeKind: "schedule" | "trigger" | "approval" | "answer" | "manual" | "watch_expired";
         /**
          * TaskWatch
          * @description What a watch trigger reads and the last thing it was sure it saw.
@@ -21076,6 +21076,8 @@ export interface components {
          * @description What woke one run of a task, shown on the user's side of its chat.
          */
         TodoRunWake: {
+            /** Answered */
+            answered?: string | null;
             /** Approval Summary */
             approval_summary: string | null;
             kind: components["schemas"]["TaskWakeKind"];

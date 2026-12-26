@@ -81,6 +81,15 @@ export function wordsOf(item: AskItem): AskWords {
   return { about: title, happened: happened ?? undefined, question };
 }
 
+/** What a row says under its name: more than this is read on its card. */
+const LINE_MAX_CHARS = 60;
+
+/** What is asked, short enough for one line of a list: what came up goes first when it is long. */
+export function lineOf({ happened, question }: AskWords): string {
+  const whole = [happened, question].filter(Boolean).join(" ");
+  return whole.length > LINE_MAX_CHARS ? question : whole;
+}
+
 /** Names said out before the rest become a count. */
 const NAMES_SAID = 3;
 

@@ -123,7 +123,7 @@ export function useTaskEdits(saved: Task): {
             result = await carryOut(task.id, change);
         if (result) keep(result);
       } catch {
-        // What did go through before the refusal is read back, so the panel shows what is true.
+        // What did go through before the refusal is read back, so the page shows what is true.
         await queryClient.invalidateQueries({ queryKey: taskKeys.all });
       }
       // Anything typed since is a newer value and stays; a line still being written has not been saved.
@@ -165,7 +165,7 @@ export function useTaskEdits(saved: Task): {
     [flush],
   );
 
-  // Closing the panel saves what was still waiting for a pause.
+  // Closing the page saves what was still waiting for a pause.
   useEffect(() => flush, [flush]);
 
   return {

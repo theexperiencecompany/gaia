@@ -97,6 +97,7 @@ from app.services.hil.policy import (
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.prompts import (
     APPROVED_WITH_CHANGE_ASK,
+    APPROVED_WITH_CHANGE_REPLY,
     APPS_READ_ONLY_REFUSAL_TEMPLATE,
     GATE_ERROR_TEMPLATE,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
@@ -108,6 +109,7 @@ from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
 from app.services.hil.utils import (
     GatedApproval,
     GatedCall,
+    args_preview,
     configurable_of,
     is_proxied,
     prior_tool_calls,
@@ -477,14 +479,17 @@ async def _with_their_change(context: GateContext, call: GatedCall) -> GateConte
     allowed = await approval_ledger_repository.find_amended(call.amends, context.conversation_id)
     if allowed is None or allowed.feedback is None or allowed.tool_name != call.name:
         return context
-    asked = APPROVED_WITH_CHANGE_ASK.format(action=allowed.summary)
+    asked = APPROVED_WITH_CHANGE_ASK.format(
+        action=allowed.summary, details=args_preview(allowed.args)
+    )
+    said = APPROVED_WITH_CHANGE_REPLY.format(change=allowed.feedback)
     return replace(
         context,
-        user_messages=[*context.user_messages, allowed.feedback],
+        user_messages=[*context.user_messages, said],
         conversation=(
             *context.conversation,
             ConversationLine(speaker="assistant", text=asked),
-            ConversationLine(speaker="user", text=allowed.feedback),
+            ConversationLine(speaker="user", text=said),
         ),
     )
 
@@ -684,6 +689,15 @@ async def _auto_ledger_verdict(
         return _AutoVerdict(runs=True)
     note = f" Auto mode wasn't sure: {decision.reason}" if decision.reason else ""
     return _AutoVerdict(asked=True, note=note, user_reason=decision.user_reason)
+
+
+async def _account_to_name(user_id: str, call: GatedCall) -> str | None:
+    """Return the account a call acts as when the user has several to tell it from, else None."""
+    integration = get_integration_by_tool_slug(call.name)
+    if call.account is None or integration is None:
+        return call.account
+    record = await get_account_record(user_id, integration.id)
+    return None if record is not None and len(record.accounts) == 1 else call.account
 
 
 def _live_envelope_message(
@@ -1023,7 +1037,7 @@ async def ask_once(
         call.name,
         shown_args(call, sent),
         integration_name,
-        call.account,
+        await _account_to_name(ledger_call.user_id, call),
         amended_args=amended_args,
         clock=ledger_call.clock,
     )

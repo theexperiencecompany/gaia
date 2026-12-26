@@ -15,7 +15,7 @@ const dim = (app: TaskAppRef) =>
 /**
  * The apps GAIA uses for this task (integration_ids): one by name, several as their
  * logos, all named in the list it opens. One that isn't connected is dimmed here;
- * AppTrouble says what that stops.
+ * what that stops is asked of you.
  */
 export default function TaskApps({ task }: { task: Task }) {
   const { apps } = task;

@@ -48,7 +48,7 @@ export default function TaskNote({
           variant: "inline",
           placeholder: "faint",
           className: toneVariants({
-            tone: "faint",
+            tone: "body",
             className: cn(
               "field-sizing-content block w-full resize-none text-sm leading-relaxed",
               isFolded && "max-h-[8lh] overflow-hidden",

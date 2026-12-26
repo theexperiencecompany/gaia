@@ -78,11 +78,14 @@ TRIGGER_EVENTS_PROMPT_MAX_CHARS: Final[int] = MAX_MESSAGE_LENGTH // 5
 
 
 class TaskWakeKind(StrEnum):
-    """What woke a task's run: its schedule, a watched event, an approval, or a watch ending unmet."""
+    """What woke a task's run: its schedule, a watched event, the user, or a watch ending unmet."""
 
     SCHEDULE = "schedule"
     TRIGGER = "trigger"
     APPROVAL = "approval"
+    ANSWER = "answer"
+    #: The user pressed run.
+    MANUAL = "manual"
     WATCH_EXPIRED = "watch_expired"
 
 

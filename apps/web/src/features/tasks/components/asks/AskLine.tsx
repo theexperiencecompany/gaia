@@ -6,15 +6,15 @@ import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import { Unfold } from "@/components/shared/Unfold";
-import { titleWhenClipped } from "@/features/tasks/components/clippedTitle";
 import { MetaChip } from "@/features/tasks/components/MetaChip";
+import { lineOf } from "@/features/tasks/model/askModel";
 import type { AskWords, DueWords } from "@/features/tasks/model/askModel.types";
 import { cn } from "@/lib/utils";
 
 /** One ask in the list: what it is about, and under it what is asked. Pressing it opens the rest underneath. */
 export function AskLine({
   mark,
-  words: { about, happened, question },
+  words,
   due,
   isOpen,
   onToggle,
@@ -28,10 +28,11 @@ export function AskLine({
   /** The card it opens. */
   children: ReactNode;
 }) {
+  const { about, happened, question } = words;
   const asked = [happened, question].filter(Boolean).join(" ");
   return (
     <li>
-      <div className="relative" onPointerEnter={titleWhenClipped}>
+      <div className="relative">
         <GaiaButton
           aria-expanded={isOpen}
           aria-label={[about, asked, due?.text].filter(Boolean).join(" ")}
@@ -48,17 +49,15 @@ export function AskLine({
             <div className="min-w-0 flex-1">
               <p
                 dir="auto"
-                data-full={about}
                 className="truncate text-left font-medium text-ink @max-xl:line-clamp-2 @max-xl:whitespace-normal"
               >
                 {about}
               </p>
               <p
                 dir="auto"
-                data-full={asked}
-                className="truncate text-left text-ink-muted @max-xl:line-clamp-2 @max-xl:whitespace-normal"
+                className="max-w-md truncate text-left text-ink-muted"
               >
-                {asked}
+                {lineOf(words)}
               </p>
             </div>
             {due && (

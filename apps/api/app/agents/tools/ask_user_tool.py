@@ -85,8 +85,8 @@ async def ask_user(
     happened: Annotated[
         str | None,
         "What came up, as one short sentence read right before the question: 'Notion has two "
-        "workspaces called Acme.' With what you already tried when that helps them answer. Leave "
-        "it out when the question says it all.",
+        "workspaces called Acme.' Say it to them, never about runs, notes or searches of yours: "
+        "'I found no dates for the visit.' Leave it out when the question says it all.",
     ] = None,
     choices: Annotated[
         list[str] | None, "The options to pick from, when the answer is one of a few."

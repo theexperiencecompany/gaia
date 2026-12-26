@@ -142,6 +142,7 @@ export interface TaskRun {
   id: string;
   /** When it started, as it reads. */
   at: string;
+  startedAt: string;
   outcome: "success" | "failed" | "stopped" | "skipped" | "running";
   summary: string;
   trace: RunCall[];
@@ -194,6 +195,8 @@ export interface Task {
   waitingFor?: string;
   /** When GAIA looks again by itself (ISO). */
   nextCheck?: string;
+  /** When GAIA works on it next, of the starts it has now. */
+  nextRun?: string;
   apps: TaskAppRef[];
   /** Unset when you switched it off yourself. */
   pauseReason?: PauseReason;
@@ -207,6 +210,8 @@ export interface Task {
   parentId?: string;
   parentTitle?: string;
   isByGaia: boolean;
+  /** It was asked for in a chat, rather than set up on the page. */
+  isFromChat: boolean;
   /** A colour alone tints the mark its state gives it. */
   icon?: { name?: string; color: string };
   checklist: ChecklistItem[];

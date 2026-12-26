@@ -1,9 +1,11 @@
 import { Chip } from "@heroui/react";
 import {
+  BubbleChatIcon,
   CheckmarkCircle02Icon,
   Clock01Icon,
   FlashIcon,
   HourglassOffIcon,
+  PlayIcon,
 } from "@icons";
 import type { TodoRunWake } from "@shared/api/generated";
 import { describeTodoRunWake } from "@shared/todos";
@@ -17,6 +19,8 @@ const WAKE_ICONS = {
   schedule: Clock01Icon,
   trigger: FlashIcon,
   approval: CheckmarkCircle02Icon,
+  answer: BubbleChatIcon,
+  manual: PlayIcon,
   watch_expired: HourglassOffIcon,
 } satisfies Record<TodoRunWake["kind"], typeof Clock01Icon>;
 

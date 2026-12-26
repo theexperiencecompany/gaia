@@ -617,7 +617,7 @@ function WhenEditor({
   );
 }
 
-/** The When editor under whatever opens it: a row's value, or a fact in the panel. */
+/** The When editor under whatever opens it: a row's value, or a fact on its page. */
 export function WhenPopover({
   when,
   onChange,

@@ -20,11 +20,15 @@ export interface AskButton {
   isDisabled?: boolean;
 }
 
-/** Nothing on its card can put it right: a page GAIA can't see, a start that is gone, an app nobody named. */
-export const isFixedInSettings = ({ ask }: AskingTask) =>
-  ask.kind === "blind" ||
-  ask.kind === "broken_link" ||
-  ((ask.kind === "connect" || ask.kind === "reconnect") && !ask.connects);
+/** What starts it is the trouble: a page GAIA can't see, or a task that is gone. */
+export const isAboutStart = ({ ask: { kind, connects } }: AskingTask) =>
+  kind === "broken_link" || (kind === "blind" && !connects);
+
+/** Nothing on its card can put it right, only its settings can. */
+export const isFixedInSettings = (task: AskingTask) =>
+  isAboutStart(task) ||
+  ((task.ask.kind === "connect" || task.ask.kind === "reconnect") &&
+    !task.ask.connects);
 
 /** What opens the settings that put it right. */
 function fixLabel({ ask: { kind } }: AskingTask) {
@@ -88,6 +92,7 @@ export function mainButton(
       return { label: "Mark as read", onPress: () => void answer.markRead() };
     case "connect":
     case "reconnect":
+    case "blind":
       return {
         label: ask.kind === "connect" ? "Connect" : "Sign in",
         onPress: answer.signIn,
@@ -104,6 +109,8 @@ export function denyButton(
 ): AskButton | undefined {
   if (task.ask.kind === "question" && isYesNo(task))
     return { label: "No", onPress: () => void answer.reply("No") };
+  if (task.ask.kind === "blind")
+    return { label: "Stop watching", onPress: () => void answer.stop() };
   const ticked = answer.ticks.ticked.length;
   if (task.ask.kind !== "approval" || ticked === 0) return undefined;
   return {
