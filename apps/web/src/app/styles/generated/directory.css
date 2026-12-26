@@ -308,6 +308,7 @@
 @source "../../../features/tasks/icons/taskIconCatalog.data.ts";
 @source "../../../features/tasks/icons/taskIconCatalog.ts";
 @source "../../../features/tasks/icons/taskIconStyle.ts";
+@source "../../../features/tasks/model/failureModel.ts";
 @source "../../../features/tasks/model/toTask.ts";
 @source "../../../features/tasks/model/watchModel.ts";
 @source "../../../features/tasks/model/whenModel.ts";

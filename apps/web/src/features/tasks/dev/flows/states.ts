@@ -1,5 +1,6 @@
 import type { TaskRunResponse } from "@shared/api/generated";
 
+import { MONDAY_NUMBERS, RETURNED } from "@/features/tasks/dev/flows/failures";
 import type { Round, StateCell } from "@/features/tasks/dev/flows/flow.types";
 import {
   action,
@@ -48,18 +49,11 @@ const run = (fields: Partial<TaskRunResponse>): TaskRunResponse => ({
   conversation_id: null,
   duration_seconds: 40,
   end_reason: null,
-  error_message: null,
   started_at: new Date(Date.now() - 600_000).toISOString(),
   status: "success",
   summary: null,
   ...fields,
 });
-const FAILED = run({
-  status: "failed",
-  end_reason: "agent_error",
-  error_message: "Google Sheets didn't answer, so no rows were read.",
-});
-
 const FLIGHTS = asks("Book the flight to Lisbon", {
   kind: "question",
   happened: "Three flights get you there before noon.",
@@ -142,10 +136,6 @@ const ROUND = asks("Seed round outreach", {
   actions: LETTERS,
   story: [youAsked("Email the investors in this sheet about our seed round.")],
 });
-const ROUND_DONE = plain("Seed round outreach", {
-  state: "done",
-  completed_at: new Date().toISOString(),
-});
 const MINA = asks("Start Mina on Monday", {
   kind: "approval",
   happened: "GAIA wants to do 3 things.",
@@ -206,14 +196,12 @@ const REPEAT = {
   is_repeating: true,
   run_count: 6,
 } as const;
-const latest = (last: TaskRunResponse, isUnseen = false) => ({
+const latest = (last: TaskRunResponse) => ({
   latest_run: {
     id: last.id,
     started_at: last.started_at,
     status: last.status,
     summary: last.summary,
-    error_message: last.error_message,
-    is_unseen_failure: isUnseen,
   },
 });
 
@@ -376,15 +364,8 @@ export const CELLS: StateCell[] = [
   {
     kind: "many",
     state: "failed",
-    verdict: "missing",
-    round: "first",
-    problem: "If 4 go out and 1 bounces, nothing on the page says which one.",
-    fix: "The same list with a tick or a cross on each, and “Try Jonas again”.",
-    shows: {
-      on: "page",
-      task: ROUND_DONE,
-      runs: [run({ summary: "Sent the emails" })],
-    },
+    verdict: "good",
+    shows: { on: "page", task: RETURNED },
   },
 
   // Several things at once
@@ -495,15 +476,8 @@ export const CELLS: StateCell[] = [
   {
     kind: "task",
     state: "failed",
-    verdict: "missing",
-    round: "first",
-    problem:
-      "It failed this morning, and the list looks as if nothing happened.",
-    fix: "“Didn't work” in red on its row, with why and “Try again” when you open it.",
-    shows: {
-      on: "row",
-      task: plain("Monday numbers", { ...REPEAT, ...latest(FAILED, true) }),
-    },
+    verdict: "good",
+    shows: { on: "row", task: MONDAY_NUMBERS },
   },
   {
     kind: "task",

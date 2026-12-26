@@ -116,7 +116,6 @@ const FIELDS: {
     icon_color: icon?.color ?? null,
   }),
   offer: () => ({ dismisses_suggestion: true }),
-  latestRun: (run) => ({ seen_run_id: run?.id ?? null }),
   // Switching one back on, the server works out where it stands.
   state: (state) =>
     state === "done" || state === "open"

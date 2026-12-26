@@ -302,6 +302,21 @@ TASK_APPROVED_NOT_DONE_NOTE = (
     "The user approved this: {action}. It was tried and this came of it: {detail} Do not try it "
     "again or another way; say plainly what did not go through."
 )
+#: Hands a task's run a mail the user approved whose address was wrong, refused at once or come back later.
+MAIL_UNDELIVERED_NOTE = (
+    "The user approved this mail and it reached nobody: {action}. {why} Never send it to that address "
+    "again. Look for the right one: where the address came from, their mail and contacts, the website "
+    "of where this person works. When you find one, send the very same words there; the user is asked "
+    "first. When you find none, only say so and do not ask the user for it: GAIA's own card does. The "
+    "rest of the task is done as it was."
+)
+#: Hands a task's run what the user said to do about mails that reached nobody.
+MAIL_AGAIN_NOTE = (
+    "These mails the user approved reached nobody: {action}. They were asked what to do and wrote: "
+    '"{words}". Do that now. An address is where the very same words go; leave out whoever they say '
+    "to leave out."
+)
+MAIL_AGAIN_ASK = "This reached nobody: {action}. Where should it go?"
 #: Hands a task's run the user's no.
 TASK_DENIED_NOTE = (
     "The user did not approve: {action}. It was not done and must not be tried another way. "

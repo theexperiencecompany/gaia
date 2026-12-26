@@ -36,17 +36,19 @@ from app.constants.hil import (
     CONNECTED_APP_OWNER,
     DECISION_HANDOFF_LEASE,
     DECISION_OUTCOME,
+    GMAIL_SENDING_TOOLS,
     STAMPS_CHANGED,
     ApprovalDecision,
 )
 from app.constants.log_tags import LogTag
+from app.constants.tasks import MailTrouble
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import AllowedEffect, DispatchErrorKind, Exposure
-from app.models.hil_models import ApprovalLedgerDocument
+from app.models.hil_models import ApprovalLedgerDocument, MailEnd
 from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.outbox_models import TaskAsksWithdrawal
 from app.models.user_models import AuthenticatedUser
@@ -88,6 +90,7 @@ from app.services.hil.resume import (
 from app.services.hil.stamps import stamped
 from app.services.hil.ticket import amend_instruction, approval_ticket
 from app.services.mail.draft_reader import read_gmail_draft
+from app.services.mail.trouble import refused, went_out
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import (
     ApprovalDecided as ApprovalDecidedEvent,
@@ -136,6 +139,8 @@ class RedeemResult:
     detail: str
     # The stored call's own dispatch result; None when it never reached dispatch.
     result: ToolExecutionResult | None = None
+    #: What became of the mail it was; None for any other call.
+    mail: MailEnd | None = None
 
 
 async def decide_ledger(
@@ -575,7 +580,9 @@ async def _dispatch_and_finish(
             space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
     except Exception as e:
-        await approval_ledger_repository.finish_action(approval_id, ActionResult.UNKNOWN)
+        await approval_ledger_repository.finish_action(
+            approval_id, ActionResult.UNKNOWN, _mail_end(row, ActionResult.UNKNOWN)
+        )
         cause = f"{type(e).__name__}: {e}"
         log.error(
             f"{LogTag.HIL} Ticket redeem raised; reconciled as UNKNOWN, never retried",
@@ -606,21 +613,40 @@ async def _dispatch_and_finish(
             result.error.detail if result.error is not None else "unknown error",
         )
     return await _finish_and_settle(
-        approval_id, row, action, ok=result.ok, detail=detail, result=result
+        row,
+        action,
+        ok=result.ok,
+        detail=detail,
+        result=result,
+        mail=_mail_end(row, action, result),
     )
 
 
+def _mail_end(
+    row: ApprovalLedgerDocument, action: ActionResult, result: ToolExecutionResult | None = None
+) -> MailEnd | None:
+    """Return what became of the mail a call was to send; None for a call that sends none."""
+    if row.tool_name not in GMAIL_SENDING_TOOLS:
+        return None
+    if action is ActionResult.UNKNOWN:
+        return MailEnd(is_undelivered=True, why=MailTrouble.UNSURE)
+    if result is not None and result.ok:
+        return went_out(result.output)
+    return refused(result.error if result is not None else None)
+
+
 async def _finish_and_settle(
-    approval_id: str,
     row: ApprovalLedgerDocument,
     action: ActionResult,
     *,
     ok: bool,
     detail: str,
     result: ToolExecutionResult | None = None,
+    mail: MailEnd | None = None,
 ) -> RedeemResult:
     """Commit a terminal action via CAS and settle the approval only when this caller wins."""
-    committed = await approval_ledger_repository.finish_action(approval_id, action)
+    approval_id = row.approval_id
+    committed = await approval_ledger_repository.finish_action(approval_id, action, mail)
     if not committed:
         # A reconciler moved the row under us (stalled cutoff fired
         # mid-redeem): report what the ledger actually says, not what we
@@ -642,7 +668,9 @@ async def _finish_and_settle(
             result=result,
         )
     await _settle_terminal(row, action)
-    return RedeemResult(ok=ok, approval_id=approval_id, action=action, detail=detail, result=result)
+    return RedeemResult(
+        ok=ok, approval_id=approval_id, action=action, detail=detail, result=result, mail=mail
+    )
 
 
 async def _verify_approved_draft(
@@ -650,6 +678,7 @@ async def _verify_approved_draft(
 ) -> RedeemResult | None:
     """Refuse to send a draft whose content changed or became unreadable after approval."""
     draft_id = ""
+    why = None
     try:
         draft_id = GmailSendDraftArguments.model_validate(row.args).draft_id
         current = await read_gmail_draft(row.user_id, draft_id, account=row.account)
@@ -659,12 +688,19 @@ async def _verify_approved_draft(
         if draft_digest(current) == row.approved_draft_digest:
             return None
         reason = "The draft changed after it was approved; ask for approval again before sending."
+        why = MailTrouble.CHANGED
     log.warning(
         f"{LogTag.HIL} Refused draft send after post-approval change",
         approval_id=approval_id,
         draft_id=draft_id,
     )
-    return await _finish_and_settle(approval_id, row, ActionResult.FAILED, ok=False, detail=reason)
+    return await _finish_and_settle(
+        row,
+        ActionResult.FAILED,
+        ok=False,
+        detail=reason,
+        mail=MailEnd(is_undelivered=True, why=why),
+    )
 
 
 async def _settle_terminal(row: ApprovalLedgerDocument, action: ActionResult) -> None:
@@ -955,7 +991,7 @@ async def reconcile_conversation_ledger(conversation_id: str) -> None:
     cutoff = datetime.now(UTC) - timedelta(minutes=STALLED_EXECUTING_MINUTES)
     for stalled in await approval_ledger_repository.list_stalled_executing(cutoff, conversation_id):
         if await approval_ledger_repository.finish_action(
-            stalled.approval_id, ActionResult.UNKNOWN
+            stalled.approval_id, ActionResult.UNKNOWN, _mail_end(stalled, ActionResult.UNKNOWN)
         ):
             log.error(
                 f"{LogTag.HIL} Ledger execution stalled; reconciled as UNKNOWN, never retried",

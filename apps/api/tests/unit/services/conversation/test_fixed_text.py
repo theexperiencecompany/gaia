@@ -104,6 +104,17 @@ pytestmark = pytest.mark.unit
             "“Backup” didn't go through after 2 tries. It's stopped until you take a look.",
         ),
         (
+            RunNotDone(
+                title="Numbers",
+                attempts=3,
+                after=RunAfter.STOPPED,
+                why="Google Sheets didn't answer.",
+            ),
+            "Numbers didn't go through",
+            "“Numbers” didn't go through after 3 tries. Google Sheets didn't answer. It's stopped "
+            "until you take a look.",
+        ),
+        (
             RunNotDone(title="Invoices", attempts=1, after=RunAfter.STOPPED),
             "Invoices didn't go through",
             "“Invoices” didn't go through. It's stopped until you take a look.",

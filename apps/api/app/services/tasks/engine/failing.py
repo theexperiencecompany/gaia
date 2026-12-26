@@ -1,6 +1,13 @@
-"""Telling the user a task could not be done, once for a run of failures and not once for each."""
+"""A run that did not work: why, in the user's words, and telling them once for a run of failures."""
 
+from http import HTTPStatus
+from typing import Final
+
+from pydantic import BaseModel
+
+from app.config.oauth_config import get_integration_by_toolkit
 from app.constants.notifications import TASKS_PATH, LinkPurpose, NotificationKind
+from app.constants.tasks import CUT_OFF, DIDNT_ANSWER, SIGNED_OUT, TOOK_TOO_LONG
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
@@ -13,7 +20,40 @@ from app.models.notification.notification_models import (
 from app.models.outbox_models import Owed, TellOwed
 from app.models.task_models import RunResult, TaskDocument, TaskRunDocument
 from app.models.tell_models import RunAfter, RunNotDone, Tell, TellLink
+from app.models.workflow_execution_models import RunEndReason
 from app.services.system_workflows.registry import behaviour_of
+from app.services.tasks.errors import BrokeOffError
+from app.utils.errors import AppError, IntegrationNotConnectedError
+
+#: Why a run ended early, where how it ended says it all.
+_ENDED_EARLY: Final = {RunEndReason.TIMED_OUT: TOOK_TOO_LONG, RunEndReason.INTERRUPTED: CUT_OFF}
+
+
+class _FailedCall(BaseModel):
+    """What the error of a call to an app says of that call."""
+
+    toolkit: str | None = None
+
+
+def why_it_broke(reason: RunEndReason, error: BaseException | None = None) -> str | None:
+    """Return why a run broke off as its user reads it; None when all that is known is technical."""
+    if isinstance(error, BrokeOffError):
+        return error.why
+    if isinstance(error, IntegrationNotConnectedError):
+        name = error.integration_name
+        return SIGNED_OUT.format(app=name) if name is not None else None
+    if isinstance(error, AppError):
+        return _went_silent(error)
+    return _ENDED_EARLY.get(reason)
+
+
+def _went_silent(error: AppError) -> str | None:
+    """Say which app a call to it got no answer from; None for any other error."""
+    toolkit = _FailedCall.model_validate({**error.meta, **error.public}).toolkit
+    if error.status_code < HTTPStatus.INTERNAL_SERVER_ERROR or toolkit is None:
+        return None
+    app = get_integration_by_toolkit(toolkit)
+    return DIDNT_ANSWER.format(app=app.name) if app is not None else None
 
 
 async def owe_the_bad_news(
@@ -38,6 +78,7 @@ async def owe_the_bad_news(
                 title=task.title,
                 after=RunAfter.NEXT_OCCURRENCE if runs_again else RunAfter.STOPPED,
                 attempts=tries,
+                why=result.summary,
             ),
         ),
         links=(TellLink(purpose=LinkPurpose.OPEN_TASK, url=f"{TASKS_PATH}/{task.id}"),),

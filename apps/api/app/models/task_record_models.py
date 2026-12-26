@@ -12,7 +12,7 @@ from app.constants.task_work import (
     NEXT_CHECK_DURATION_UNITS,
     WaitingOn,
 )
-from app.constants.tasks import READY_MAX_CHARS, ResultKind
+from app.constants.tasks import RUN_LINE_MAX_CHARS, ResultKind
 from app.models.field_types import LEFT_OUT_IF_BLANK, NonBlankStr
 
 
@@ -47,6 +47,12 @@ def _is_a_moment(said: str) -> str:
 
 #: A part that may be left out. That is how a record says nothing, so the model sees no null.
 _MaybeSaid = Annotated[NonBlankStr | None, LEFT_OUT_IF_BLANK, WithJsonSchema({"type": "string"})]
+#: The same for one line the user reads.
+_MaybeALine = Annotated[
+    Annotated[NonBlankStr, StringConstraints(max_length=RUN_LINE_MAX_CHARS)] | None,
+    LEFT_OUT_IF_BLANK,
+    WithJsonSchema({"type": "string", "maxLength": RUN_LINE_MAX_CHARS}),
+]
 
 
 class TaskRecord(BaseModel):
@@ -87,14 +93,17 @@ class RunRecord(TaskRecord):
         "an answer, a comparison, a document, slides. deed: you did something for them: sent, "
         "booked, paid, saved, changed. nothing: it was no longer needed, or there was nothing to find",
     )
-    ready: Annotated[
-        Annotated[NonBlankStr, StringConstraints(max_length=READY_MAX_CHARS)] | None,
-        LEFT_OUT_IF_BLANK,
-        WithJsonSchema({"type": "string", "maxLength": READY_MAX_CHARS}),
-    ] = Field(
+    ready: _MaybeALine = Field(
         default=None,
         description="With leaves reading: what you found or made, said to them in one plain sentence "
         "of at most 90 characters: 'Riverside is the cheapest of your five venues.'",
+    )
+    failed: _MaybeALine = Field(
+        default=None,
+        description="Only when this run could not do its work and a later try might: an app did not "
+        "answer, a page would not open. Why, said to them in one plain sentence of at most 90 "
+        "characters: 'Google Sheets didn't answer.' GAIA then tries again or tells them, so your "
+        "result is not sent. Never for finding nothing, or for news that has not come yet",
     )
     check_again: Annotated[
         Annotated[str, AfterValidator(_is_a_moment)] | None,

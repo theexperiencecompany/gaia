@@ -32,6 +32,7 @@ from app.constants.hil import (
     ApprovalDecision,
 )
 from app.constants.log_tags import LogTag
+from app.constants.tasks import MailTrouble
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import (
     AllowedEffect,
@@ -40,7 +41,7 @@ from app.models.execute_models import (
     Exposure,
     ToolEffect,
 )
-from app.models.hil_models import ApprovalLedgerDocument
+from app.models.hil_models import ApprovalLedgerDocument, MailEnd
 from app.models.outbox_models import TaskAsksWithdrawal
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
@@ -106,6 +107,11 @@ RUN_CONFIG: RunnableConfig = {
 UNKNOWN_FINISHED = (
     "This approval is finished: its call may or may not have run, and this id never runs again."
 )
+
+
+#: What is kept of a mail whose call ended with nobody knowing whether it went out, and of one refused for no reason we know.
+NOBODY_KNOWS = MailEnd(is_undelivered=True, why=MailTrouble.UNSURE)
+NOT_SENT = MailEnd(is_undelivered=True)
 
 
 @pytest.fixture(autouse=True)
@@ -553,7 +559,7 @@ class TestConversationFlagSync:
         ):
             await reconcile_conversation_ledger("conv-1")
 
-        repo.finish_action.assert_awaited_once_with("ap_old", ActionResult.UNKNOWN)
+        repo.finish_action.assert_awaited_once_with("ap_old", ActionResult.UNKNOWN, NOBODY_KNOWS)
         deliver.assert_not_awaited()
         assert wake.await_count == 1
 
@@ -613,7 +619,7 @@ class TestRedeemExecution:
         ):
             result = await redeem_approved("ap_abc", **self._redeem_kwargs())
 
-        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.UNKNOWN)
+        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.UNKNOWN, NOBODY_KNOWS)
         assert result.ok is False
         assert result.action == ActionResult.UNKNOWN
         assert "never auto-retried" in result.detail
@@ -765,7 +771,7 @@ class TestRedeemExecution:
         ):
             result = await redeem_approved("ap_abc", **self._redeem_kwargs())
 
-        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.UNKNOWN)
+        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.UNKNOWN, NOBODY_KNOWS)
         assert result.action is ActionResult.UNKNOWN
         assert "RuntimeError: boom" in result.detail
         assert "This approval is finished" in result.detail
@@ -913,7 +919,7 @@ class TestRedeemTerminalStates:
                 run_config=RUN_CONFIG,
             )
 
-        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.EXECUTED)
+        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.EXECUTED, MailEnd())
         assert result.ok is True
         assert result.action == ActionResult.EXECUTED
         assert "deleted xyz" in result.detail
@@ -943,7 +949,7 @@ class TestRedeemTerminalStates:
                 run_config=RUN_CONFIG,
             )
 
-        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED)
+        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED, NOT_SENT)
         assert result.ok is False
         assert result.action == ActionResult.FAILED
         assert "bad date" in result.detail
@@ -973,7 +979,7 @@ class TestRedeemTerminalStates:
                 run_config=RUN_CONFIG,
             )
 
-        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.UNKNOWN)
+        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.UNKNOWN, NOBODY_KNOWS)
         assert result.ok is False
         assert result.action == ActionResult.UNKNOWN
         assert "No connected accounts" in result.detail
@@ -2087,6 +2093,7 @@ class TestRedeemOutcomes:
             action=ActionResult.EXECUTED,
             detail="sent",
             result=ran,
+            mail=MailEnd(),
         )
         seams.repo.claim_executing.assert_awaited_once_with("ap_1")
         seams.dispatch.assert_awaited_once_with(
@@ -2774,7 +2781,11 @@ class TestDraftSendVerificationAtRedeem:
             == "The draft changed after it was approved; ask for approval again before sending."
         )
         dispatch.assert_not_awaited()
-        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED)
+        repo.finish_action.assert_awaited_once_with(
+            "ap_abc",
+            ActionResult.FAILED,
+            MailEnd(is_undelivered=True, why=MailTrouble.CHANGED),
+        )
         settle_term.assert_awaited_once_with(row, ActionResult.FAILED)
 
     async def test_failed_draft_check_does_not_overwrite_reconciler_unknown(
@@ -2856,7 +2867,7 @@ class TestDraftSendVerificationAtRedeem:
         assert res.action == ActionResult.FAILED
         assert "LookupError" in res.detail
         dispatch.assert_not_awaited()
-        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED)
+        repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED, NOT_SENT)
 
 
 def _app_doc(approval_id: str, tool_name: str) -> ApprovalLedgerDocument:

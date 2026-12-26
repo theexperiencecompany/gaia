@@ -16,7 +16,7 @@ const GAP_PX = 6;
 /** Room kept at the end of the first line for "2 more". */
 const MORE_PX = 84;
 
-/** How many of the chips fit on a line, and how wide they are together. */
+/** How many of the chips fit on a line, how wide they are together, and how wide one may be. */
 function fitIn(room: number, widths: number[]) {
   const upTo = (count: number) =>
     widths
@@ -25,7 +25,12 @@ function fitIn(room: number, widths: number[]) {
   let shown = widths.length;
   if (upTo(shown) > room)
     while (shown > 1 && upTo(shown) + GAP_PX + MORE_PX > room) shown -= 1;
-  return { width: Math.ceil(upTo(shown)) + 1, hidden: widths.length - shown };
+  return {
+    width: Math.ceil(upTo(shown)) + 1,
+    hidden: widths.length - shown,
+    // Held to the line and never to the chips shown: a chip as wide as those changes how many fit.
+    widest: widths.length > 1 ? room - GAP_PX - MORE_PX : room,
+  };
 }
 
 /** Chips on one line. Those that don't fit wait behind "2 more" at its end, which stays where it is when they come. */
@@ -45,7 +50,11 @@ export function ChipRow({ children }: { children: ReactNode }) {
       ),
     );
     setFit((now) =>
-      now?.width === next.width && now.hidden === next.hidden ? now : next,
+      now?.width === next.width &&
+      now.hidden === next.hidden &&
+      now.widest === next.widest
+        ? now
+        : next,
     );
   }, []);
 
@@ -63,10 +72,13 @@ export function ChipRow({ children }: { children: ReactNode }) {
       <div
         ref={chips}
         className={cn(
-          "flex shrink-0 flex-wrap gap-1.5",
+          "flex shrink-0 flex-wrap gap-1.5 *:max-w-(--widest)! *:shrink-0",
           !isOpen && "h-8 overflow-hidden",
         )}
-        style={{ width: fit?.width }}
+        style={{
+          width: fit?.width,
+          "--widest": fit ? `${fit.widest}px` : "none",
+        }}
       >
         {children}
       </div>

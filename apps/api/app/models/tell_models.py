@@ -203,6 +203,8 @@ class RunNotDone(WireModel):
     after: RunAfter
     #: How many tries it had.
     attempts: int
+    #: Why the last one did not work, as a sentence; None when nobody knows.
+    why: str | None = None
 
 
 TellFact = Annotated[

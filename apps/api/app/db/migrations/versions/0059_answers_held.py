@@ -1,4 +1,4 @@
-"""Hold the user's answer to an approval or a question for a moment, so it can be taken back.
+"""Hold the user's answer to an approval or a question for a moment, and keep what became of a mail it sent.
 
 Revision ID: 0059_answers_held
 Revises: 0058_watches_that_prove
@@ -6,6 +6,7 @@ Create Date: 2026-12-25
 """
 
 from collections.abc import Sequence
+from typing import Any
 
 from alembic import op
 import sqlalchemy as sa
@@ -17,6 +18,36 @@ depends_on: str | Sequence[str] | None = None
 
 #: What holds an answer: a call GAIA stopped at, and a question it asked.
 _ANSWERED = ("approval_ledger", "waits")
+#: What a mail the user said yes to leaves behind: where it went, and why it reached nobody.
+_MAIL_COLUMNS: tuple[tuple[str, sa.types.TypeEngine[Any], str], ...] = (
+    ("sent_thread_id", sa.Text(), "An id the integration the row names issues; not a row of ours"),
+    (
+        "undelivered_at",
+        sa.DateTime(timezone=True),
+        "When a mail it was to send is known to have reached nobody",
+    ),
+    ("undelivered_why", sa.Text(), "Why that mail reached nobody; NULL when nobody knows"),
+    (
+        "undelivered_settled_at",
+        sa.DateTime(timezone=True),
+        "The user left that mail out or said what to do instead, or a later one took its place",
+    ),
+    (
+        "replaces_id",
+        sa.Text(),
+        "The approval whose mail reached nobody, which this one sends again",
+    ),
+)
+_TROUBLES = (
+    "changed",
+    "inbox_full",
+    "limit",
+    "no_such_address",
+    "signed_out",
+    "too_large",
+    "turned_away",
+    "unsure",
+)
 _EFFECTS = (
     "account_deletion",
     "account_deletion_email",
@@ -53,9 +84,52 @@ def upgrade() -> None:
             ),
         )
     _admit((*_EFFECTS, "approval_answer", "question_answer"))
+    _keep_what_became_of_a_mail()
+
+
+def _keep_what_became_of_a_mail() -> None:
+    for name, kind, comment in _MAIL_COLUMNS:
+        op.add_column("approval_ledger", sa.Column(name, kind, nullable=True, comment=comment))
+    op.create_foreign_key(
+        op.f("approval_ledger_replaces_id_user_id_fkey"),
+        "approval_ledger",
+        "approval_ledger",
+        ["replaces_id", "user_id"],
+        ["approval_id", "user_id"],
+        ondelete="SET NULL (replaces_id)",
+    )
+    listed = ", ".join(f"'{trouble}'" for trouble in _TROUBLES)
+    for name, rule in (
+        ("undelivered_why", f"undelivered_why IN ({listed})"),
+        (
+            "undelivered_whole",
+            "undelivered_at IS NOT NULL"
+            " OR (undelivered_why IS NULL AND undelivered_settled_at IS NULL)",
+        ),
+        ("replaces_another", "replaces_id <> approval_id"),
+    ):
+        op.create_check_constraint(op.f(f"approval_ledger_{name}_check"), "approval_ledger", rule)
+    for name, columns, where in (
+        ("user_id_sent_thread_id", ["user_id", "sent_thread_id"], "sent_thread_id IS NOT NULL"),
+        (
+            "user_id_undelivered",
+            ["user_id", "conversation_id"],
+            "undelivered_at IS NOT NULL AND undelivered_settled_at IS NULL",
+        ),
+        ("replaces_id_user_id", ["replaces_id", "user_id"], "replaces_id IS NOT NULL"),
+    ):
+        op.create_index(
+            f"ix_approval_ledger_{name}",
+            "approval_ledger",
+            columns,
+            postgresql_where=sa.text(where),
+        )
 
 
 def downgrade() -> None:
+    # Its checks, its key and its indexes go with the columns.
+    for name, _, _ in reversed(_MAIL_COLUMNS):
+        op.drop_column("approval_ledger", name)
     op.execute("DELETE FROM outbox WHERE effect IN ('approval_answer', 'question_answer')")
     _admit(_EFFECTS)
     for table in _ANSWERED:

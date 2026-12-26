@@ -17,6 +17,7 @@ from app.services.tasks.asks import asks_of
 from app.services.tasks.errors import nothing_asked, rule_broken
 from app.services.tasks.instead import do_instead
 from app.services.tasks.jobs.mail_thread import sending
+from app.services.tasks.resending import leave_out
 
 
 async def cards_of(user_id: str, timezone: str) -> list[TaskResponse]:
@@ -68,6 +69,9 @@ async def _say_yes(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> No
 
 
 async def _decide(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> None:
+    if ask.kind is TaskNeed.UNDELIVERED and request.answer is LinkAnswer.NO:
+        await leave_out(user_id, ask.task_id)
+        return
     if ask.kind is not TaskNeed.APPROVAL:
         raise nothing_asked()
     is_yes = request.answer is LinkAnswer.YES
@@ -89,7 +93,7 @@ async def _hear(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> None:
     match ask.kind:
         case TaskNeed.QUESTION:
             await talking.answer(user_id, ask.task_id, words)
-        case TaskNeed.APPROVAL:
+        case TaskNeed.APPROVAL | TaskNeed.UNDELIVERED:
             await do_instead(user_id, ask.task_id, request.approval_ids, words)
         case _:
             raise rule_broken("Open the task in GAIA to talk about this")

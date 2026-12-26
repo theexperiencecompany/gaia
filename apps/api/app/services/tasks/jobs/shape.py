@@ -15,7 +15,8 @@ from langchain_core.tools import BaseTool
 
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
 from app.agents.tools.execute.resolver import resolve_tool
-from app.constants.tasks import RunCause
+from app.config.oauth_config import get_integration_by_tool_slug
+from app.constants.tasks import DIDNT_ANSWER, RunCause
 from app.models.execute_models import AllowedEffect, DispatchErrorKind, Exposure
 from app.models.outbox_models import TaskMessage
 from app.models.task_models import TaskDocument, TaskEventDocument, TaskRunDocument
@@ -23,6 +24,7 @@ from app.models.user_models import UserDocument
 from app.models.workflow_models import TriggerType
 from app.services.hil.policy import call_policy
 from app.services.quiet_hours import message_class
+from app.services.tasks.errors import BrokeOffError
 from app.services.tasks.jobs.names import JobName
 from app.utils.timezone import Timezone
 
@@ -86,11 +88,15 @@ class NeedsApprovalError(Exception):
     """The user wants to be asked before this call, which only the agent's gate can do."""
 
 
-class JobWriteFailedError(Exception):
+class JobWriteFailedError(BrokeOffError):
     """An app, or the task's own reach, refused a write the job made."""
 
     def __init__(self, tool: str, kind: DispatchErrorKind | None) -> None:
-        super().__init__(f"{tool} failed: {kind.value if kind is not None else 'unknown'}")
+        silent = get_integration_by_tool_slug(tool) if kind is DispatchErrorKind.TIMEOUT else None
+        super().__init__(
+            f"{tool} failed: {kind.value if kind is not None else 'unknown'}",
+            DIDNT_ANSWER.format(app=silent.name) if silent is not None else None,
+        )
         self.kind = kind
 
 

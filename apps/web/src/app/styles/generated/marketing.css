@@ -655,6 +655,7 @@
 @source "../../../features/tasks/api/tasksApi.ts";
 @source "../../../features/tasks/components/AppIcon.tsx";
 @source "../../../features/tasks/components/clippedTitle.ts";
+@source "../../../features/tasks/components/FailedRow.tsx";
 @source "../../../features/tasks/components/MetaChip.tsx";
 @source "../../../features/tasks/components/TaskCheckbox.tsx";
 @source "../../../features/tasks/components/TaskGlyph.tsx";
@@ -665,9 +666,11 @@
 @source "../../../features/tasks/components/WatchIcon.tsx";
 @source "../../../features/tasks/components/WhenChip.tsx";
 @source "../../../features/tasks/hooks/useTasks.ts";
+@source "../../../features/tasks/hooks/useTryAgain.ts";
 @source "../../../features/tasks/icons/taskIconCatalog.data.ts";
 @source "../../../features/tasks/icons/taskIconCatalog.ts";
 @source "../../../features/tasks/icons/taskIconStyle.ts";
+@source "../../../features/tasks/model/failureModel.ts";
 @source "../../../features/tasks/model/statusModel.ts";
 @source "../../../features/tasks/model/taskModel.ts";
 @source "../../../features/tasks/model/toTask.ts";

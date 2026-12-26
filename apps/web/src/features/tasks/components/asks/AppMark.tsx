@@ -2,6 +2,7 @@ import {
   ChatQuestion01Icon,
   CheckListIcon,
   File02Icon,
+  MailBlock01Icon,
   Unlink01Icon,
   ViewOffSlashIcon,
 } from "@icons";
@@ -37,6 +38,7 @@ const KIND_ICONS: Record<TaskNeed, ComponentType> = {
   broken_link: Unlink01Icon,
   connect: Unlink01Icon,
   reconnect: Unlink01Icon,
+  undelivered: MailBlock01Icon,
 };
 
 /** Room a logo keeps round it, so it stands no bigger than a Mac icon of the same size. */

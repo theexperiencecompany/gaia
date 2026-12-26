@@ -424,11 +424,11 @@ async def test_runs_page_back_and_a_failure_is_flagged_until_it_is_seen(db: Asyn
         "failed": False,
     }
     opened = await reading.get_task(ME, task.id)
-    assert opened.latest_run is not None
-    assert (opened.run_count, opened.latest_run.is_unseen_failure) == (25, True)
+    assert opened.failure is not None
+    assert (opened.run_count, opened.failure.is_unseen) == (25, True)
     seen = await _edit(task.id, seen_run_id="run-24")
-    assert seen.latest_run is not None
-    assert not seen.latest_run.is_unseen_failure
+    assert seen.failure is not None
+    assert not seen.failure.is_unseen
 
 
 # ---- what a task can't be ----

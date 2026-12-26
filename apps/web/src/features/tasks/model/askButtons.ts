@@ -1,6 +1,6 @@
 import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import type { QuickAnswer } from "@/features/tasks/hooks/useQuickAnswer";
-import { areMessages } from "@/features/tasks/model/actionModel";
+import { areMessages, mailsBy } from "@/features/tasks/model/actionModel";
 import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
@@ -54,6 +54,17 @@ export function decideLabel(
   return isOne ? said : `${said} to ${count}`;
 }
 
+/** "Leave Jonas out": the no to sending mails that reached nobody somewhere else. */
+export function leaveOutLabel({ ask: { mails } }: AskingTask): string {
+  const [first, ...others] = mailsBy(mails).lost;
+  if (others.length > 0) return "Leave them out";
+  return first?.name ? `Leave ${first.name} out` : "Leave it out";
+}
+
+/** It sends mails again that reached nobody, once you say yes to where. */
+export const isSecondTry = ({ ask }: AskingTask) =>
+  ask.kind === "approval" && ask.mails.length > 0;
+
 /** The one thing an ask wants from you; unset when it is answered in words. */
 export function mainButton(
   task: AskingTask,
@@ -73,8 +84,12 @@ export function mainButton(
       };
     case "approval": {
       const ticked = answer.ticks.ticked.length;
+      const [{ to }] = ask.actions;
       return {
-        label: decideLabel("yes", task, ticked),
+        label:
+          isSecondTry(task) && ask.actions.length === 1 && to
+            ? `Send to ${to}`
+            : decideLabel("yes", task, ticked),
         onPress: () => void answer.decide("approve", own),
         isDisabled: isChanging || ticked === 0,
       };
@@ -88,6 +103,12 @@ export function mainButton(
         onPress: () => picked && void answer.reply(picked),
         isDisabled: !picked,
       };
+    case "undelivered": {
+      const [again] = ask.choices;
+      return again === undefined
+        ? undefined
+        : { label: again, onPress: () => void answer.resend(again) };
+    }
     case "read":
       return { label: "Mark as read", onPress: () => void answer.markRead() };
     case "connect":
@@ -111,10 +132,17 @@ export function denyButton(
     return { label: "No", onPress: () => void answer.reply("No") };
   if (task.ask.kind === "blind")
     return { label: "Stop watching", onPress: () => void answer.stop() };
+  if (task.ask.kind === "undelivered")
+    return {
+      label: leaveOutLabel(task),
+      onPress: () => void answer.leaveOut(),
+    };
   const ticked = answer.ticks.ticked.length;
   if (task.ask.kind !== "approval" || ticked === 0) return undefined;
   return {
-    label: decideLabel("no", task, ticked),
+    label: isSecondTry(task)
+      ? leaveOutLabel(task)
+      : decideLabel("no", task, ticked),
     onPress: () => void answer.decide("deny"),
   };
 }

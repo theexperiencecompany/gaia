@@ -38,6 +38,14 @@ export const tasksApi = {
       body,
     }),
 
+  /** Says that a failed run was seen. Nobody asked for it, so nobody hears when it fails. */
+  markSeen: (taskId: string, runId: string) =>
+    api.patch(TASK, {
+      path: { task_id: taskId },
+      body: { seen_run_id: runId },
+      silent: true,
+    }),
+
   remove: (taskId: string) =>
     api.delete(TASK, {
       path: { task_id: taskId },
@@ -116,6 +124,12 @@ export const tasksApi = {
     api.post(`${TASK}/ask/instead`, {
       path: { task_id: taskId },
       body,
+    }),
+
+  /** Leaves out the mails that reached nobody; that finishes a task with nothing else left. */
+  leaveOut: (taskId: string) =>
+    api.post(`${TASK}/ask/leave-out`, {
+      path: { task_id: taskId },
     }),
 
   /** Takes that yes or no back while it is still held. */

@@ -5673,6 +5673,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/ask/leave-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave Undelivered Out
+         * @description Leave out the mails of a task that reached nobody, which finishes it when nothing else is left.
+         */
+        post: operations["tasks_leave_undelivered_out"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/ask/read": {
         parameters: {
             query?: never;
@@ -6851,6 +6871,12 @@ export interface components {
             status?: "success";
         };
         /**
+         * AfterFailure
+         * @description What GAIA does by itself about a run that did not work.
+         * @enum {string}
+         */
+        AfterFailure: "tries_again" | "comes_round" | "when_it_happens" | "stopped";
+        /**
          * AgentMessageNotification
          * @description What GAIA chose to tell the user, or was asked to.
          */
@@ -7424,6 +7450,8 @@ export interface components {
             headline: string;
             /** Id */
             id: string;
+            /** Name */
+            name: string | null;
             /** To */
             to: string | null;
         };
@@ -7523,6 +7551,25 @@ export interface components {
             said: string;
             /** Thread Id */
             thread_id: string;
+        };
+        /**
+         * AskSentMail
+         * @description One of the mails the user said yes to on a task, and what became of it.
+         */
+        AskSentMail: {
+            /** Again Id */
+            again_id: string | null;
+            fate: components["schemas"]["MailFate"];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string | null;
+            /** Sent At */
+            sent_at: string | null;
+            /** To */
+            to: string;
+            /** Trouble */
+            trouble: string | null;
         };
         /**
          * AsksNotification
@@ -13820,6 +13867,12 @@ export interface components {
             logout_url: string | null;
         };
         /**
+         * MailFate
+         * @description What became of a mail the user said yes to, as far as anybody knows.
+         * @enum {string}
+         */
+        MailFate: "went_out" | "returned" | "refused" | "unsure";
+        /**
          * MailGroup
          * @description What a mail is to the user, in the order the page shows them.
          * @enum {string}
@@ -19914,6 +19967,11 @@ export interface components {
             /** @description The mail it is about, as it came in */
             mail: components["schemas"]["AskMail"] | null;
             /**
+             * Mails
+             * @description Every mail they had said yes to, when one reached nobody; those that did not first
+             */
+            mails: components["schemas"]["AskSentMail"][];
+            /**
              * Options
              * @description The choices side by side, when facts tell them apart
              */
@@ -20107,6 +20165,8 @@ export interface components {
             due_on: string | null;
             /** Due Time */
             due_time: string | null;
+            /** @description Set while the newest run did not work and nothing newer runs */
+            failure: components["schemas"]["TaskFailure"] | null;
             /** Flags */
             flags: components["schemas"]["TaskFlag"][];
             /** @description The reply on its way out with no yes asked; null when none is */
@@ -20176,6 +20236,42 @@ export interface components {
          */
         TaskDocumentKind: "canvas" | "activity" | "log";
         /**
+         * TaskFailure
+         * @description The task's newest run, when it did not work: why, and what GAIA does about it.
+         */
+        TaskFailure: {
+            /** @description What GAIA does next by itself */
+            after: components["schemas"]["AfterFailure"];
+            /**
+             * After At
+             * @description When it does that; null when it has no time or does nothing
+             */
+            after_at: string | null;
+            /**
+             * At
+             * Format: date-time
+             * @description When it broke off
+             */
+            at: string;
+            /**
+             * Is Unseen
+             * @description Whether the user has yet to open it
+             */
+            is_unseen: boolean;
+            /**
+             * May Be Half Done
+             * @description Whether it may have sent or changed something before it broke off
+             */
+            may_be_half_done: boolean;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Why
+             * @description Why, as a sentence the user reads; null when only that it didn't work is known
+             */
+            why: string | null;
+        };
+        /**
          * TaskFlag
          * @description What GAIA read about a mail thread's task.
          * @enum {string}
@@ -20217,12 +20313,8 @@ export interface components {
          * @description The task's newest run.
          */
         TaskLatestRun: {
-            /** Error Message */
-            error_message: string | null;
             /** Id */
             id: string;
-            /** Is Unseen Failure */
-            is_unseen_failure: boolean;
             /**
              * Started At
              * Format: date-time
@@ -20258,7 +20350,7 @@ export interface components {
          * @description What a task needs from the user before it can go on.
          * @enum {string}
          */
-        TaskNeed: "approval" | "question" | "draft" | "read" | "connect" | "reconnect" | "blind" | "broken_link";
+        TaskNeed: "approval" | "question" | "draft" | "read" | "connect" | "reconnect" | "blind" | "broken_link" | "undelivered";
         /**
          * TaskNote
          * @description A file GAIA keeps about a task.
@@ -20334,6 +20426,8 @@ export interface components {
             due_on: string | null;
             /** Due Time */
             due_time: string | null;
+            /** @description Set while the newest run did not work and nothing newer runs */
+            failure: components["schemas"]["TaskFailure"] | null;
             /** Flags */
             flags: components["schemas"]["TaskFlag"][];
             /** @description The reply on its way out with no yes asked; null when none is */
@@ -20447,8 +20541,6 @@ export interface components {
             /** Duration Seconds */
             duration_seconds: number | null;
             end_reason: components["schemas"]["RunEndReason"] | null;
-            /** Error Message */
-            error_message: string | null;
             /** Id */
             id: string;
             /**
@@ -20458,7 +20550,10 @@ export interface components {
             started_at: string;
             /** Status */
             status: string;
-            /** Summary */
+            /**
+             * Summary
+             * @description What came of it; of one that didn't work, why, when that is known
+             */
             summary: string | null;
         };
         /**
@@ -23196,6 +23291,7 @@ export type ActivityDay = components['schemas']['ActivityDay'];
 export type AddIntegrationResponse = components['schemas']['AddIntegrationResponse'];
 export type AddUserIntegrationRequest = components['schemas']['AddUserIntegrationRequest'];
 export type AddUserIntegrationResponse = components['schemas']['AddUserIntegrationResponse'];
+export type AfterFailure = components['schemas']['AfterFailure'];
 export type AgentMessageNotification = components['schemas']['AgentMessageNotification'];
 export type AllClearMoment = components['schemas']['AllClearMoment'];
 export type AllowanceNotification = components['schemas']['AllowanceNotification'];
@@ -23236,6 +23332,7 @@ export type AskGroup = components['schemas']['AskGroup'];
 export type AskMail = components['schemas']['AskMail'];
 export type AskOption = components['schemas']['AskOption'];
 export type AskReply = components['schemas']['AskReply'];
+export type AskSentMail = components['schemas']['AskSentMail'];
 export type AsksNotification = components['schemas']['AsksNotification'];
 export type AskStep = components['schemas']['AskStep'];
 export type AttachmentDisplay = components['schemas']['AttachmentDisplay'];
@@ -23612,6 +23709,7 @@ export type LoadedConversation = components['schemas']['LoadedConversation'];
 export type LoginProvider = components['schemas']['LoginProvider'];
 export type LoginRequest = components['schemas']['LoginRequest'];
 export type LogoutResponse = components['schemas']['LogoutResponse'];
+export type MailFate = components['schemas']['MailFate'];
 export type MailGroup = components['schemas']['MailGroup'];
 export type MailMoment = components['schemas']['MailMoment'];
 export type ManagedAt = components['schemas']['ManagedAt'];
@@ -23977,6 +24075,7 @@ export type TaskDecideRequest = components['schemas']['TaskDecideRequest'];
 export type TaskDelivery = components['schemas']['TaskDelivery'];
 export type TaskDetailResponse = components['schemas']['TaskDetailResponse'];
 export type TaskDocumentKind = components['schemas']['TaskDocumentKind'];
+export type TaskFailure = components['schemas']['TaskFailure'];
 export type TaskFlag = components['schemas']['TaskFlag'];
 export type TaskGoingOut = components['schemas']['TaskGoingOut'];
 export type TaskInsteadRequest = components['schemas']['TaskInsteadRequest'];
@@ -41103,6 +41202,55 @@ export interface operations {
                 "application/json": components["schemas"]["TaskInsteadRequest"];
             };
         };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_leave_undelivered_out: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Client Error */
             "4XX": {

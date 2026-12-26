@@ -81,6 +81,8 @@ class TaskNeed(StrEnum):
     BLIND = "blind"
     #: The task it was to follow was deleted, so nothing will ever start it.
     BROKEN_LINK = "broken_link"
+    #: A mail they said yes to reached nobody, and GAIA has no other address for it.
+    UNDELIVERED = "undelivered"
 
 
 class AskGroup(StrEnum):
@@ -112,15 +114,69 @@ class ResultKind(StrEnum):
 #: What the user is asked of finished work, and how long it waits to be read before it is only a done task.
 READ_QUESTION: Final[str] = "Take a look?"
 READ_WITHIN: Final[timedelta] = timedelta(days=3)
-#: The one line on what is ready. The run is asked for 90, so one that says a little more is kept.
-READY_MAX_CHARS: Final[int] = 160
+#: The one line a run has for the user: what is ready, or why it did not work. It is asked for 90, so
+#: one that says a little more is kept.
+RUN_LINE_MAX_CHARS: Final[int] = 160
 
 #: How long a mail the user said yes to is held back, for them to take it back.
 SEND_HOLD: Final[timedelta] = timedelta(seconds=8)
+#: How long after a mail went out it is still known by its address when it comes back on another thread.
+MAIL_COMES_BACK_WITHIN: Final[timedelta] = timedelta(days=7)
 #: How long a link in a message opens what waits for the user, with no sign-in.
 ASK_LINK_LIFE: Final[timedelta] = timedelta(days=3)
 #: The most approvals one answer is for: every one a list read returns.
 TASK_APPROVALS_AT_ONCE: Final[int] = 200
+
+
+#: Why a run did not work, where code knows it; {app} is an app by its name.
+DIDNT_ANSWER: Final[str] = "{app} didn't answer."
+SIGNED_OUT: Final[str] = "{app} is signed out."
+TOOK_TOO_LONG: Final[str] = "It took too long, so I stopped it."
+CUT_OFF: Final[str] = "It was cut off before it finished."
+GOT_STUCK: Final[str] = "I got stuck and stopped."
+NO_SUCH_ADDRESS: Final[str] = "The address doesn't exist."
+
+
+class AfterFailure(StrEnum):
+    """What GAIA does by itself about a run that did not work."""
+
+    #: The same work again, at a time.
+    TRIES_AGAIN = "tries_again"
+    #: Its own next time comes round.
+    COMES_ROUND = "comes_round"
+    #: What starts it happens again; nobody knows when.
+    WHEN_IT_HAPPENS = "when_it_happens"
+    #: Nothing, until the user does something.
+    STOPPED = "stopped"
+
+
+class MailTrouble(StrEnum):
+    """Why a mail the user said yes to did not reach anybody."""
+
+    NO_SUCH_ADDRESS = "no_such_address"
+    INBOX_FULL = "inbox_full"
+    #: Their mail server would not take it.
+    TURNED_AWAY = "turned_away"
+    TOO_LARGE = "too_large"
+    #: Gmail sends no more for them today.
+    LIMIT = "limit"
+    SIGNED_OUT = "signed_out"
+    #: The draft was changed after the user said yes to it.
+    CHANGED = "changed"
+    #: Gmail never said whether it went out.
+    UNSURE = "unsure"
+
+
+class MailFate(StrEnum):
+    """What became of a mail the user said yes to, as far as anybody knows."""
+
+    WENT_OUT = "went_out"
+    #: It went out and came back.
+    RETURNED = "returned"
+    #: It never went out.
+    REFUSED = "refused"
+    #: Gmail never said.
+    UNSURE = "unsure"
 
 
 class TriggerKind(StrEnum):

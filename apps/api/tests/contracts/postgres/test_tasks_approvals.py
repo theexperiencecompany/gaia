@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 from pydantic import ValidationError
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.ledger_world import pretend_decisions
 from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
 from tests.helpers import present
 
@@ -38,7 +39,6 @@ from app.models.task_ask_models import AskAction
 from app.models.task_models import RunResult, TaskAnswer, TaskRunUpdate
 from app.models.typed_answer import TypedAnswer
 from app.schemas.tasks import LinkAnswer, LinkAnswerRequest, TaskDecideRequest
-from app.services.conversation.work_log import DecisionTaken
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil import ledger_decide
 from app.services.hil.errors import UnknownResumeOwnerError
@@ -49,7 +49,7 @@ from app.services.tasks.engine import agent
 from app.services.tasks.engine.starting import run_now
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import analytics_context, worker_context
-from shared.py.approvals import ApprovalDecider, ApprovalOutcome, ApprovalStatus
+from shared.py.approvals import ApprovalDecider, ApprovalOutcome
 
 WAITING = RunResult(status="success", summary="Waiting for your approval", is_waiting=True)
 DAILY = {"kind": "schedule", "cron": "0 9 * * *"}
@@ -70,41 +70,7 @@ async def world(pg_engine: AsyncEngine, make_user: MakeUser) -> World:
 
 @pytest.fixture(autouse=True)
 def decided() -> Iterator[dict[str, ApprovalDecided]]:
-    """Take each approval's first decision and read it back for every later one."""
-    taken: dict[str, ApprovalDecided] = {}
-
-    async def record(
-        _conversation: str,
-        _user: str,
-        approval_id: str,
-        outcome: ApprovalOutcome,
-        decider: ApprovalDecider | None,
-        *,
-        feedback: str | None = None,
-    ) -> DecisionTaken:
-        is_first = approval_id not in taken
-        if is_first:
-            taken[approval_id] = ApprovalDecided(
-                id=f"approval:{approval_id}:decided",
-                approval_id=approval_id,
-                outcome=outcome,
-                decider=decider,
-                feedback=feedback,
-            )
-        return DecisionTaken(stands=taken[approval_id], taken=is_first)
-
-    async def status(_conversation: str, _user: str, approval_id: str, _now: datetime) -> object:
-        return ApprovalStatus.APPROVED if approval_id in taken else ApprovalStatus.WAITING
-
-    async def decision(_conversation: str, _user: str, approval_id: str) -> ApprovalDecided | None:
-        return taken.get(approval_id)
-
-    with (
-        patch.object(ledger_decide, "record_approval_decided", record),
-        patch.object(ledger_decide, "logged_decision", decision),
-        patch.object(ledger_decide, "logged_status", status),
-        patch.object(ledger_decide, "stopped_since_decided", AsyncMock(return_value=False)),
-    ):
+    with pretend_decisions() as taken:
         yield taken
 
 

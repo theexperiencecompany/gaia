@@ -21,6 +21,8 @@ export interface AskWords {
   /** Unset when what it is about already says it. */
   happened?: string;
   question: string;
+  /** What its row says under its name, where that is not simply all of it. */
+  line?: string;
 }
 
 /** One group of Needs you, and its lines. */

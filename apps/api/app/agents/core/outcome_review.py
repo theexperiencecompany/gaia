@@ -51,8 +51,8 @@ __all__ = ["WorkRecord"]
 
 _HELD_BACK_STATUSES = frozenset({"pending", "denied"})
 _NO_RECORD = (
-    "a run of a task ends with finish_task and its record: log, now_true, and done or check_again "
-    "when nothing else starts the task again"
+    "a run of a task ends with finish_task and its record: log, now_true, and done, check_again or "
+    "failed when nothing else starts the task again"
 )
 _RECORD_OF_NO_TASK = (
     "record is for a run of a task, and this is not one: leave it out, and keep notes on a task "
@@ -189,15 +189,17 @@ def _left_asleep(
     """Name how this run left its task with no next step, if it did.
 
     A run briefed with the re-arm tag has nothing else to wake it, so it must finish the task or
-    say when to look next. Creating a task without a next step is refused in code.
+    say when to look next; one that failed leaves that to GAIA's retries. Creating a task without a
+    next step is refused in code.
     """
-    if record.done or record.check_again or not _briefed_with(delegation, TASK_REARM_TAG):
+    has_said = record.done or record.check_again or record.failed
+    if has_said or not _briefed_with(delegation, TASK_REARM_TAG):
         return None
     if any(_keeps_a_task_awake(w.call) for w in _work_done(delegation, folded)):
         return None
     return (
         "the record leaves the task open with no next check, so nothing will look at it again: "
-        "say done or check_again"
+        "say done, check_again or failed"
     )
 
 
@@ -332,6 +334,8 @@ def _record_of(
         )
     if record.done and record.check_again:
         return "the record says both done and check_again: a finished task is not looked at again"
+    if record.done and record.failed:
+        return "the record says both done and failed: a task that failed is not finished"
     if record.done and _briefed_with(delegation, TASK_STAYS_TAG):
         return "this task stays after a run, so its record cannot say done"
     return _left_asleep(delegation, folded, record) or record
@@ -344,8 +348,11 @@ def _unbacked(
     folded: Sequence[WorkRecord],
     todos: Sequence[Step],
 ) -> str | None:
-    """Name why this delegation's evidence does not back the declared outcome, if it does not."""
-    if declared is None:
+    """Name why this delegation's evidence does not back the declared outcome, if it does not.
+
+    A task's run that says it failed claims nothing, so nothing has to back it.
+    """
+    if declared is None or (record is not None and record.failed):
         return None
     work = _work_done(delegation, folded)
     calls = [w.call for w in work]
@@ -485,7 +492,8 @@ def finish_gate(state: State) -> str | None:
         return "finish_task was called more than once in one turn; call it once, with one outcome"
     if finishes:
         review = review_outcome(delegation, folded, todos)
-        if review.declared is None:
+        has_failed = review.record is not None and review.record.failed is not None
+        if review.declared is None and not has_failed:
             return "finish_task declared no valid outcome"
         return review.problem
     if still_open := open_steps(todos):

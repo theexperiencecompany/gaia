@@ -15,6 +15,7 @@ from app.agents.core.background.todo_run import (
     TodoRunCancelledError,
     TodoRunFailedError,
     TodoRunRequest,
+    TodoRunStuckError,
 )
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.task_work import TaskWakeKind
@@ -344,7 +345,7 @@ async def test_an_answer_goes_on_in_the_chat_that_asked(world: SimpleNamespace) 
     request = _handed(world)
     assert (request.conversation_id, request.fresh_thread, request.continues) == ("c9", False, None)
     assert request.todo_run.wake == TodoRunWake(
-        kind=TaskWakeKind.APPROVAL, trigger_names=[], approval_summary="Sent it"
+        kind=TaskWakeKind.APPROVAL, trigger_names=[], approval_summary="Sent it", answered="yes"
     )
     assert request.answered == TypedAnswer(question="Send it?", words="yes")
     world.chat.assert_not_awaited()
@@ -437,8 +438,13 @@ async def test_a_run_that_waits_for_an_approval_says_so(world: SimpleNamespace) 
 
 @pytest.mark.parametrize(
     ("trace", "changed"),
-    [([READ], False), ([READ, SENT], True), ([], False)],
-    ids=["it only read", "it sent something", "it did nothing"],
+    [
+        ([READ], False),
+        ([READ, SENT], True),
+        ([], False),
+        ([RecordedCall(tool_name="retrieve_tools"), RecordedCall(tool_name="plan_steps")], False),
+    ],
+    ids=["it only read", "it sent something", "it did nothing", "it only got ready"],
 )
 async def test_a_run_that_broke_is_safe_to_try_again_only_if_it_changed_nothing(
     world: SimpleNamespace, trace: list[RecordedCall], changed: bool
@@ -456,6 +462,13 @@ async def test_a_run_that_broke_is_safe_to_try_again_only_if_it_changed_nothing(
         trace=trace,
         conversation_id="c1",
     )
+
+
+async def test_a_run_that_got_stuck_says_so_to_the_user(world: SimpleNamespace) -> None:
+    world.executor.side_effect = TodoRunStuckError("the run stalled with no report")
+    ended = await do_with_agent(A_TASK, A_RUN, [])
+    assert ended is not None
+    assert ended.summary == "I got stuck and stopped."
 
 
 async def test_a_run_they_stopped_is_never_tried_again(world: SimpleNamespace) -> None:

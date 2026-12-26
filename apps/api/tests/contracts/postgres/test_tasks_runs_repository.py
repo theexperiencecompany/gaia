@@ -161,7 +161,8 @@ async def test_the_newest_run_of_each_task_is_read_with_how_many_there_were() ->
             started_at=NOW - day * DAY,
             **FAILED,
             summary=f"Tried {day} days ago",
-            error_message=f"It broke {day} days ago",
+            changed_something=False,
+            retry_at=NOW + DAY if day == 0 else None,
         )
         for day in (2, 0, 1)
     ]
@@ -173,12 +174,19 @@ async def test_the_newest_run_of_each_task_is_read_with_how_many_there_were() ->
             id=newest,
             status="failed",
             started_at=NOW,
+            completed_at=NOW,
             summary="Tried 0 days ago",
-            error_message="It broke 0 days ago",
+            changed_something=False,
+            retry_at=NOW + DAY,
             run_count=3,
         ),
         MINE_TOO: LatestRun(
-            task_id=MINE_TOO, id=other, status="success", started_at=NOW, run_count=1
+            task_id=MINE_TOO,
+            id=other,
+            status="success",
+            started_at=NOW,
+            completed_at=NOW,
+            run_count=1,
         ),
     }
     assert await runs.latest(ME, []) == {}

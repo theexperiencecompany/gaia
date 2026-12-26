@@ -467,6 +467,7 @@ function fakeTask(
     due_at: null,
     due_on: null,
     due_time: null,
+    failure: null,
     flags: [],
     icon: null,
     icon_color: null,

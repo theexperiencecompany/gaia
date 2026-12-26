@@ -7,6 +7,7 @@ import type {
 } from "@shared/api/generated";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { DEFAULT_TASK_ICON_COLOR } from "@/features/tasks/icons/taskIconStyle";
+import { FAILED_WITH_NO_WORD } from "@/features/tasks/model/failureModel";
 import type {
   Task,
   TaskEnds,
@@ -231,12 +232,7 @@ export function toTask(
           }
         : undefined,
     progress: task.progress,
-    latestRun: task.latest_run
-      ? {
-          id: task.latest_run.id,
-          isUnseenFailure: task.latest_run.is_unseen_failure,
-        }
-      : undefined,
+    failure: task.failure ?? undefined,
     runCount: task.run_count,
     delivery: task.delivery ?? "now",
     channel: task.delivery_channel ?? undefined,
@@ -256,25 +252,16 @@ const OUTCOMES: Record<string, TaskRun["outcome"]> = {
 
 const RUN_SUMMARY: Record<TaskRun["outcome"], string> = {
   success: "Done",
-  failed: "Didn't work",
+  failed: FAILED_WITH_NO_WORD,
   stopped: "You stopped it",
   skipped: "Skipped",
   running: "Working on it",
 };
 
-/** "Today, 8:00 AM", "Yesterday, 8:00 AM", "Dec 2, 8:00 AM". */
-function runTime(iso: string): string {
-  const at = parseISO(iso);
-  const away = differenceInCalendarDays(new Date(), at);
-  const day = ["Today", "Yesterday"][away] ?? format(at, "MMM d");
-  return `${day}, ${format(at, "h:mm a")}`;
-}
-
 export function toRun(run: TaskRunResponse): TaskRun {
   const outcome = OUTCOMES[run.status] ?? "skipped";
   return {
     id: run.id,
-    at: runTime(run.started_at),
     startedAt: run.started_at,
     outcome,
     summary: run.summary || RUN_SUMMARY[outcome],
@@ -284,7 +271,6 @@ export function toRun(run: TaskRunResponse): TaskRun {
       text: call.label,
       hasFailed: call.failed,
     })),
-    error: run.error_message ?? undefined,
     conversationId: run.conversation_id ?? undefined,
   };
 }

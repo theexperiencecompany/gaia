@@ -1,3 +1,4 @@
+import type { TaskFailure } from "@shared/api/generated";
 import { describe, expect, it } from "vitest";
 
 import type { Task } from "@/features/tasks/model/taskModel.types";
@@ -30,6 +31,29 @@ describe("listed", () => {
     expect(idsOf(rows.dated)).toEqual(["dated"]);
     expect(idsOf(rows.undated)).toEqual(["undated", "done today"]);
     expect(idsOf(rows.repeating)).toEqual(["repeats"]);
+  });
+
+  it("puts what did not work on top, a repeat too, until it needs no look any more", () => {
+    const broken = (fields: Partial<TaskFailure>) => ({
+      state: "standing" as const,
+      when: daily,
+      failure: {
+        is_unseen: true,
+        after: "tries_again",
+        ...fields,
+      } as TaskFailure,
+    });
+    const rows = listed(
+      [
+        task("dated", { when: { kind: "at", order: 1 } as Task["when"] }),
+        task("new", broken({})),
+        task("seen, tries again", broken({ is_unseen: false })),
+        task("seen, stopped", broken({ is_unseen: false, after: "stopped" })),
+      ],
+      DEFAULT_VIEW,
+    );
+    expect(idsOf(rows.dated)).toEqual(["new", "seen, stopped", "dated"]);
+    expect(idsOf(rows.repeating)).toEqual(["seen, tries again"]);
   });
 
   it("hides repeats you switched off only while others run", () => {

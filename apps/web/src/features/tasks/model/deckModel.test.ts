@@ -2,13 +2,14 @@ import type { AskAction } from "@shared/api/generated";
 import { describe, expect, it } from "vitest";
 
 import { askingTask } from "@/__tests__/helpers/askingTask";
-import { sayingOf, yesOf } from "@/features/tasks/model/deckModel";
+import { noOf, sayingOf, yesOf } from "@/features/tasks/model/deckModel";
 import type { CardEdits } from "@/features/tasks/model/deckModel.types";
 
 const mail = (id: string, written: string | null = `Hi ${id}`): AskAction => ({
   id,
   headline: `Email ${id}`,
   app: "gmail",
+  name: null,
   to: `${id}@x.co`,
   about: "Seed round",
   details: [{ label: "Says", value: written ?? "2 PM", written }],
@@ -65,5 +66,56 @@ describe("the line under a card", () => {
       label: "Say what to do instead",
     });
     expect(sayingOf(task, edits([]))).toBeUndefined();
+  });
+});
+
+describe("mails that reached nobody, on the phone", () => {
+  const lost = (id: string, name: string | null, again_id: string | null) => ({
+    id,
+    name,
+    to: `${id}@x.co`,
+    sent_at: null,
+    trouble: `${id}@x.co doesn't exist`,
+    fate: "refused" as const,
+    again_id,
+  });
+
+  it("sends one again to the address GAIA found, or leaves that person out", () => {
+    const task = askingTask({
+      kind: "approval",
+      actions: [mail("jonas")],
+      mails: [lost("old", "Jonas", "jonas")],
+    });
+    expect(yesOf(task, edits(["jonas"]))).toMatchObject({
+      label: "Send again",
+      body: { answer: "yes", approval_ids: ["jonas"] },
+    });
+    expect(noOf(task, edits(["jonas"]))).toMatchObject({
+      label: "Leave Jonas out",
+      body: { answer: "no", approval_ids: ["jonas"] },
+    });
+  });
+
+  it("takes an address in words, and offers to send again only where that helps", () => {
+    const wrong = askingTask({
+      kind: "undelivered",
+      mails: [lost("old", null, null)],
+    });
+    expect(yesOf(wrong, edits([]))).toBeUndefined();
+    expect(sayingOf(wrong, edits([]))?.texts).toBeUndefined();
+    expect(noOf(wrong, edits([]))).toEqual({
+      label: "Leave it out",
+      body: { answer: "no" },
+    });
+    const full = askingTask({
+      kind: "undelivered",
+      choices: ["Send again"],
+      mails: [lost("a", "Ana", null), lost("b", "Ben", null)],
+    });
+    expect(yesOf(full, edits([]))?.body).toEqual({
+      answer: "say",
+      words: "Send again",
+    });
+    expect(noOf(full, edits([]))?.label).toBe("Leave them out");
   });
 });

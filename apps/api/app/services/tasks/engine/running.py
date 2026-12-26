@@ -14,6 +14,7 @@ from app.db.unit_of_work import unit_of_work
 from app.models.task_models import RunResult, TaskDocument, TaskEventDocument, TaskRunDocument
 from app.models.workflow_execution_models import RunEndReason
 from app.services.tasks.engine.checks import refusal
+from app.services.tasks.engine.failing import why_it_broke
 from app.services.tasks.engine.finishing import (
     begin,
     finish,
@@ -86,7 +87,7 @@ async def _closed_if_it_breaks(run: TaskRunDocument) -> AsyncGenerator[None]:
         await asyncio.shield(_break_off(run, why))
         raise
     except Exception as error:
-        await _break_off(run, RunEndReason.AGENT_ERROR)
+        await _break_off(run, RunEndReason.AGENT_ERROR, error)
         log.error("tasks.run_failed", run_id=run.id, error_type=type(error).__name__)
         raise
 
@@ -120,18 +121,24 @@ async def _work_showing_life(
 
 
 @unit_of_work
-async def _break_off(run: TaskRunDocument, reason: RunEndReason) -> None:
+async def _break_off(
+    run: TaskRunDocument, reason: RunEndReason, error: Exception | None = None
+) -> None:
     """Close a run that broke, to be tried again only when doing it over is known to be safe."""
     stored = await task_run_repository.get_any(run.id)
     if stored is not None:
-        await finish(run, _failed(reason, may_repeat=is_safe_to_repeat(stored)), datetime.now(UTC))
+        result = _failed(reason, error, may_repeat=is_safe_to_repeat(stored))
+        await finish(run, result, datetime.now(UTC))
 
 
-def _failed(reason: RunEndReason, *, may_repeat: bool = False) -> RunResult:
+def _failed(
+    reason: RunEndReason, error: Exception | None = None, *, may_repeat: bool = False
+) -> RunResult:
     """End a run that broke off; what it had already done is not known, unless it may be repeated."""
     return RunResult(
         status="failed",
         end_reason=reason,
         changed_something=not may_repeat,
-        error_message="It stopped before it finished",
+        summary=why_it_broke(reason, error),
+        error_message=type(error).__name__ if error is not None else None,
     )

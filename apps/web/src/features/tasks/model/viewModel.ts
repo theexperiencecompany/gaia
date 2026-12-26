@@ -1,3 +1,4 @@
+import { standsOut } from "@/features/tasks/model/failureModel";
 import { isRepeating } from "@/features/tasks/model/taskModel";
 import type {
   Assignee,
@@ -73,7 +74,7 @@ export const isDefaultView = (view: TaskView) =>
 
 /** One owner's rows in the order they are listed. */
 export interface Listed {
-  /** By date, a new task is typed where undated ones begin and lands there; otherwise on top. */
+  /** What did not work and wants a look, then by date; a new task is typed where undated ones begin and lands there, otherwise on top. */
   dated: Task[];
   /** The undated ones, then today's finished ones, then older ones when the view shows them. */
   undated: Task[];
@@ -93,16 +94,18 @@ export function listed(tasks: Task[], view: TaskView): Listed {
     view.showDone || isSearching
       ? done.filter((task) => !task.isDoneToday)
       : [];
-  const oneOff = open.filter((task) => !isRepeating(task.when));
+  const failed = open.filter(standsOut);
+  const rest = open.filter((task) => !standsOut(task));
+  const oneOff = rest.filter((task) => !isRepeating(task.when));
   const isDated = (task: Task) =>
     view.sort === "due" && task.when.order !== undefined;
-  const repeating = open.filter((task) => isRepeating(task.when));
+  const repeating = rest.filter((task) => isRepeating(task.when));
   const running = repeating.filter((task) => task.state !== "paused");
   const turnedOff = repeating.filter((task) => task.state === "paused");
   // With nothing running, the ones switched off are the whole list, so they show.
   const isAllShown = view.showOff || isSearching || running.length === 0;
   return {
-    dated: oneOff.filter(isDated),
+    dated: [...failed, ...oneOff.filter(isDated)],
     undated: [
       ...oneOff.filter((task) => !isDated(task)),
       ...done.filter((task) => task.isDoneToday),

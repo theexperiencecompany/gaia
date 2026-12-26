@@ -10,6 +10,7 @@ from app.constants.hil import (
     LedgerOwner,
     PermissionScope,
 )
+from app.constants.tasks import MailTrouble
 from app.models.document_models import Document, StoredDocument
 from app.models.field_types import ClassifierFingerprint, Int32, NonBlankStr
 from app.models.typed_answer import TypedAnswer
@@ -179,9 +180,22 @@ class ApprovalProposal(BaseModel):
     # Hash of the shown draft fields when GMAIL_SEND_DRAFT was read at ask time;
     # verified again at redeem so edits after approval cannot slip through.
     approved_draft_digest: str | None = None
+    #: The approval whose mail reached nobody, which this call sends again.
+    replaces_id: str | None = None
     # The logged live work the approval holds; its request and every ending are log entries.
     # None only on rows registered before every run was logged work.
     task_id: str | None = None
+
+
+class MailEnd(BaseModel):
+    """What became of the mail an allowed call was to send, as soon as the call was over."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The Gmail thread it went out on.
+    thread_id: str | None = None
+    is_undelivered: bool = False
+    why: MailTrouble | None = None
 
 
 class ApprovalLedgerDocument(Document, ApprovalProposal):
@@ -211,6 +225,12 @@ class ApprovalLedgerDocument(Document, ApprovalProposal):
     reply_to: str | None = None
     #: The user answered it on its task; the answer counts from then unless they take it back.
     answer_at: datetime | None = None
+    #: Where the mail it sent went out, and when and why it is known to have reached nobody.
+    sent_thread_id: str | None = None
+    undelivered_at: datetime | None = None
+    undelivered_why: MailTrouble | None = None
+    #: The user left that mail out or said what to do instead, or a later one took its place.
+    undelivered_settled_at: datetime | None = None
 
     @property
     def standing(self) -> str:

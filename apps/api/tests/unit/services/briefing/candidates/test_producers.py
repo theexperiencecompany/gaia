@@ -1085,15 +1085,15 @@ class TestReminders:
         assert str(second.seen_as) == f"task:{dentist.id}"
 
 
-def _run(run_id: str, task_id: str, hours_ago: int, error: str | None = None) -> TaskRunDocument:
-    """Return a run that failed with error, or succeeded without one."""
+def _run(run_id: str, task_id: str, hours_ago: int, why: str | None = None) -> TaskRunDocument:
+    """Return a run that failed and says why, or succeeded without a word."""
     return make_task_run(
         id=run_id,
         task_id=task_id,
         user_id=USER_ID,
-        status="success" if error is None else "failed",
+        status="success" if why is None else "failed",
         started_at=NOW - timedelta(hours=hours_ago),
-        error_message=error,
+        summary=why,
     )
 
 

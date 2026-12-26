@@ -104,6 +104,7 @@ from app.services.hil.prompts import (
     RULE_NOT_ASKED_REFUSAL,
 )
 from app.services.hil.reply_grammar import read_plain_reply
+from app.services.hil.second_try import is_a_second_try, replaced_by
 from app.services.hil.standing_permissions import permissions_reaching
 from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
 from app.services.hil.utils import (
@@ -266,6 +267,13 @@ async def _policy_verdict(
         )
         return _gate_error_message(call)
 
+    if (
+        policy != "ask"
+        and context.owner_run_type == "task"
+        and await is_a_second_try(call.name, context.conversation_id)
+    ):
+        # The user allowed another address; whether this one is right is theirs to say.
+        policy = "ask"
     if policy == "allow":
         return None
     if configurable.get("read_only"):
@@ -895,8 +903,9 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
             always_asks=asks_every_time(ask.call.name, ask.call.args),
         ),
     )
+    replaces = await replaced_by(proposal, ask.description, ask.call.amends)
     registered = await approval_ledger_repository.register(
-        proposal.model_copy(update={"task_id": ask.task_id}), ap_id
+        proposal.model_copy(update={"task_id": ask.task_id, "replaces_id": replaces}), ap_id
     )
     if registered != ap_id:
         await record_approval_decided(

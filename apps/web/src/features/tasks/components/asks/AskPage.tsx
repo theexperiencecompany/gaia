@@ -11,6 +11,7 @@ import {
 } from "@/features/tasks/components/asks/AskFrame";
 import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
+import { MailCounts } from "@/features/tasks/components/asks/MailCounts";
 import { Story } from "@/features/tasks/components/asks/Story";
 import { TaskSettings } from "@/features/tasks/components/page/TaskSettings";
 import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
@@ -28,6 +29,12 @@ import { keyOf } from "@/features/tasks/model/askEdits";
 import { dueWords, wordsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { storyOf } from "@/features/tasks/model/askStory";
+
+/** What an ask is titled with on its page, where chips under it count the mails its first sentence is about. */
+const headingWords = (task: AskingTask) =>
+  task.ask.mails.length > 0
+    ? { ...wordsOf(task), happened: undefined }
+    : wordsOf(task);
 
 /** One ask on a page of its own: what led to it, what GAIA prepared, what a yes sets off, and the answers. */
 export function AskPage({
@@ -68,8 +75,9 @@ export function AskPage({
   return (
     <AskFrame
       place={place}
-      heading={<AskHeading words={wordsOf(task)} facts={ask.facts} />}
+      heading={<AskHeading words={headingWords(task)} facts={ask.facts} />}
       due={dueWords(task)}
+      counts={ask.mails.length > 0 && <MailCounts mails={ask.mails} />}
       settings={
         <Unfold isOpen={isSettings}>
           <div className="pt-3">
@@ -104,6 +112,7 @@ export function AskPage({
             onReply={answer.reply}
             onAskGaia={answer.talk}
             onInstead={answer.instead}
+            onResend={answer.resend}
             {...edits.fields}
           />
         </GaiaSays>

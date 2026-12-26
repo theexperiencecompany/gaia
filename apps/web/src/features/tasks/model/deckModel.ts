@@ -6,7 +6,12 @@ import {
   taskPath,
 } from "@/features/tasks/constants";
 import { writtenOf } from "@/features/tasks/model/actionModel";
-import { canWait, decideLabel } from "@/features/tasks/model/askButtons";
+import {
+  canWait,
+  decideLabel,
+  isSecondTry,
+  leaveOutLabel,
+} from "@/features/tasks/model/askButtons";
 import {
   groupsOf,
   isAsking,
@@ -64,7 +69,9 @@ export function yesOf(
     case "approval":
       if (ticked.length === 0) return undefined;
       return {
-        label: decideLabel("yes", task, ticked.length),
+        label: isSecondTry(task)
+          ? "Send again"
+          : decideLabel("yes", task, ticked.length),
         body: {
           answer: "yes",
           approval_ids: ticked,
@@ -75,6 +82,12 @@ export function yesOf(
     case "question":
       if (isYesNo(task)) return saying("Yes");
       return picked === undefined ? undefined : saying(picked);
+    case "undelivered": {
+      const [again] = ask.choices;
+      return again === undefined
+        ? undefined
+        : { label: again, body: { answer: "say", words: again } };
+    }
     case "read":
       return { label: "Got it", body: { answer: "yes" } };
     case "connect":
@@ -109,9 +122,13 @@ export function noOf(
   { ticked }: CardEdits,
 ): Throw | undefined {
   if (task.ask.kind === "question" && isYesNo(task)) return saying("No");
+  if (task.ask.kind === "undelivered")
+    return { label: leaveOutLabel(task), body: { answer: "no" } };
   if (task.ask.kind !== "approval" || ticked.length === 0) return undefined;
   return {
-    label: decideLabel("no", task, ticked.length),
+    label: isSecondTry(task)
+      ? leaveOutLabel(task)
+      : decideLabel("no", task, ticked.length),
     body: { answer: "no", approval_ids: ticked },
     undoable: "Left undone",
   };
@@ -146,6 +163,7 @@ export function sayingOf(
 ): Saying | undefined {
   const { kind } = task.ask;
   if (kind === "question") return { label: "Answer in your own words" };
+  if (kind === "undelivered") return { label: "Or give another address" };
   if (kind !== "draft" && (kind !== "approval" || edits.ticked.length === 0))
     return undefined;
   const texts = textsOf(task, edits);

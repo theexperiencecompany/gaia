@@ -14,14 +14,15 @@ from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import ColumnElement, func, inspect, or_, select, update as sql_update
+from sqlalchemy import ColumnElement, and_, func, inspect, or_, select, update as sql_update
 
-from app.constants.hil import HELD_ANSWER_LOST_AFTER, LedgerOwner
-from app.constants.tasks import SEND_HOLD
+from app.constants.hil import GMAIL_SENDING_TOOLS, HELD_ANSWER_LOST_AFTER, LedgerOwner
+from app.constants.tasks import SEND_HOLD, MailTrouble
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import ASCENDING, DESCENDING, PostgresRepository
 from app.db.tables.conversations import APPROVAL_LIVE, ApprovalLedgerRow, ConversationRow
-from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
+from app.db.unit_of_work import unit_of_work
+from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal, MailEnd
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
 #: The most rows one list read returns.
@@ -29,6 +30,11 @@ _LIST_LIMIT = 200
 _OLDEST_FIRST = [("created_at", ASCENDING)]
 _NEWEST_FIRST = [("created_at", DESCENDING)]
 _BUMP_VERSION: dict[str, object] = {"v": ApprovalLedgerRow.v + 1}
+#: A mail that reached nobody and that nothing was done about. The partial index's predicate.
+_UNDELIVERED = and_(
+    ApprovalLedgerRow.undelivered_at.is_not(None),
+    ApprovalLedgerRow.undelivered_settled_at.is_(None),
+)
 
 
 def new_approval_id() -> str:
@@ -170,14 +176,126 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         """Drop what the user had typed to the run that asked, once the run it resumes has it."""
         await self._transition(approval_id, {"answered": None})
 
-    async def finish_action(self, approval_id: str, result: ActionResult) -> bool:
-        """Record what an executing action came to, exactly once."""
+    @unit_of_work
+    async def finish_action(
+        self, approval_id: str, result: ActionResult, mail: MailEnd | None = None
+    ) -> bool:
+        """Record what an executing action came to, exactly once, with what became of the mail it was.
+
+        One sent in place of a mail that had reached nobody settles that one, however it went itself.
+        """
+        ended: dict[str, object] = {}
+        if mail is not None:
+            ended = {
+                "sent_thread_id": mail.thread_id,
+                "undelivered_at": func.now() if mail.is_undelivered else None,
+                "undelivered_why": mail.why,
+            }
         finished = await self._transition(
             approval_id,
-            {"action": result.value, **_BUMP_VERSION},
+            {"action": result.value, **ended, **_BUMP_VERSION},
             ApprovalLedgerRow.action == ActionResult.EXECUTING.value,
         )
+        if finished is not None and finished.replaces_id is not None:
+            await self.settle_undelivered([finished.replaces_id])
         return finished is not None
+
+    async def came_back(
+        self,
+        user_id: str,
+        *,
+        thread_id: str | None,
+        address: str | None,
+        since: datetime,
+        why: MailTrouble | None,
+    ) -> ApprovalLedgerDocument | None:
+        """Mark the mail a delivery failure is about as undelivered and return it; None when it is none of these.
+
+        It is known by its thread; by its address when the notice came on another, among those since.
+        """
+        mine = (
+            ApprovalLedgerRow.user_id == user_id,
+            ApprovalLedgerRow.tool_name.in_(GMAIL_SENDING_TOOLS),
+            ApprovalLedgerRow.action == ActionResult.EXECUTED.value,
+        )
+        sent = None
+        if thread_id is not None:
+            sent = await self._find_one(
+                *mine, ApprovalLedgerRow.sent_thread_id == thread_id, sort=_NEWEST_FIRST
+            )
+        if sent is None and address is not None:
+            sent = await self._find_one(
+                *mine,
+                ApprovalLedgerRow.executing_started_at >= since,
+                ApprovalLedgerRow.summary.icontains(address, autoescape=True),
+                sort=_NEWEST_FIRST,
+            )
+        if sent is None:
+            return None
+        return await self._transition(
+            sent.approval_id,
+            {"undelivered_at": func.now(), "undelivered_why": why, **_BUMP_VERSION},
+            ApprovalLedgerRow.undelivered_at.is_(None),
+        )
+
+    async def settle_undelivered(self, approval_ids: Collection[str]) -> None:
+        """Say these mails that reached nobody are dealt with."""
+        await self._rowcount(
+            sql_update(ApprovalLedgerRow)
+            .where(ApprovalLedgerRow.approval_id.in_(sorted(approval_ids)), _UNDELIVERED)
+            .values(undelivered_settled_at=func.now())
+        )
+
+    async def undelivered(self, conversation_id: str) -> list[ApprovalLedgerDocument]:
+        """Return the mails of a chat that reached nobody and that nothing was done about, oldest first."""
+        return await self._find(
+            ApprovalLedgerRow.conversation_id == conversation_id, _UNDELIVERED, sort=_OLDEST_FIRST
+        )
+
+    async def undelivered_of_task(self, user_id: str, task_id: str) -> list[ApprovalLedgerDocument]:
+        """Return those of the chats a task has."""
+        chats = select(ConversationRow.conversation_id).where(
+            ConversationRow.task_id == task_id, ConversationRow.user_id == user_id
+        )
+        return await self._find(
+            ApprovalLedgerRow.user_id == user_id,
+            ApprovalLedgerRow.conversation_id.in_(chats),
+            _UNDELIVERED,
+            sort=_OLDEST_FIRST,
+        )
+
+    async def mails_of_tasks_with_trouble(
+        self, user_id: str
+    ) -> dict[str, list[ApprovalLedgerDocument]]:
+        """Return the mails sent for each task of the user's that has one that reached nobody, in the order they went.
+
+        The newest there are, those that were dealt with too: a later one may stand in their place.
+        """
+        troubled = (
+            select(ConversationRow.task_id)
+            .join(ApprovalLedgerRow)
+            .where(ApprovalLedgerRow.user_id == user_id, _UNDELIVERED)
+        )
+        rows = await self._rows(
+            self._document_select()
+            .add_columns(ConversationRow.task_id)
+            .join(ConversationRow)
+            .where(
+                ApprovalLedgerRow.user_id == user_id,
+                ConversationRow.task_id.in_(troubled),
+                ApprovalLedgerRow.tool_name.in_(GMAIL_SENDING_TOOLS),
+                ApprovalLedgerRow.action.is_not(None),
+                ApprovalLedgerRow.action != ActionResult.EXECUTING.value,
+            )
+            .order_by(
+                ApprovalLedgerRow.executing_started_at.desc(), ApprovalLedgerRow.approval_id.desc()
+            )
+            .limit(_LIST_LIMIT)
+        )
+        mails: dict[str, list[ApprovalLedgerDocument]] = {}
+        for row in reversed(rows):
+            mails.setdefault(str(row[_CHAT.task_id]), []).append(self._to_model(row))
+        return mails
 
     async def claim_executing(self, approval_id: str) -> bool:
         """Start an approved row's action and stamp the claim time, atomically.

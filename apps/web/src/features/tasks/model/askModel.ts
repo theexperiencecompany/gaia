@@ -78,6 +78,9 @@ export function wordsOf(item: AskItem): AskWords {
   const { happened, prompt: question } = ask;
   if (happened && (ask.mail || ask.draft))
     return { about: asHeading(happened), question };
+  // Which mails reached nobody is the news; where they go now is on the card.
+  if (happened && ask.mails.length > 0)
+    return { about: title, happened, question, line: happened };
   return { about: title, happened: happened ?? undefined, question };
 }
 
@@ -85,7 +88,8 @@ export function wordsOf(item: AskItem): AskWords {
 const LINE_MAX_CHARS = 60;
 
 /** What is asked, short enough for one line of a list: what came up goes first when it is long. */
-export function lineOf({ happened, question }: AskWords): string {
+export function lineOf({ happened, question, line }: AskWords): string {
+  if (line) return line;
   const whole = [happened, question].filter(Boolean).join(" ");
   return whole.length > LINE_MAX_CHARS ? question : whole;
 }

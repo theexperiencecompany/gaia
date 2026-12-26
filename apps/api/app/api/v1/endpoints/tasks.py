@@ -39,6 +39,7 @@ from app.services.tasks.engine.starting import run_now
 from app.services.tasks.errors import nothing_asked
 from app.services.tasks.instead import do_instead
 from app.services.tasks.jobs.mail_thread import sending
+from app.services.tasks.resending import leave_out
 from app.services.tasks.watching.planning import read_sentence
 from shared.py.wide_events import log
 
@@ -236,6 +237,15 @@ async def do_this_instead(
         user_task={"operation": "instead", "id": task_id, "count": len(request.approval_ids)},
     )
     await do_instead(user_id, task_id, request.approval_ids, request.words)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/ask/leave-out")
+@tiered_rate_limit(_WRITES)
+async def leave_undelivered_out(task_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Leave out the mails of a task that reached nobody, which finishes it when nothing else is left."""
+    log.set(user={"id": user_id}, user_task={"operation": "leave_out", "id": task_id})
+    await leave_out(user_id, task_id)
     return await reading.get_task(user_id, task_id)
 
 

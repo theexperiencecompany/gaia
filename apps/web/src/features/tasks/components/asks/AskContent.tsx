@@ -5,6 +5,7 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
 import { ActionDetails } from "@/features/tasks/components/asks/ActionDetails";
 import { ActionList } from "@/features/tasks/components/asks/ActionList";
+import { AskMails } from "@/features/tasks/components/asks/AskMails";
 import { ChoiceTable } from "@/features/tasks/components/asks/ChoiceTable";
 import { DraftMail } from "@/features/tasks/components/asks/DraftMail";
 import { Folded } from "@/features/tasks/components/asks/Folded";
@@ -40,6 +41,8 @@ export function AskContent({
   onReply,
   onAskGaia,
   onInstead,
+  onResend,
+  onLeaveOut,
 }: {
   task: AskingTask;
   ticks: Ticks;
@@ -61,10 +64,16 @@ export function AskContent({
   /** Takes what you say of a result to the chat about it. */
   onAskGaia?: (text: string) => Promise<boolean>;
   onInstead?: AskAnswer["instead"];
+  /** Says where mails that reached nobody should go; unset where that has a place of its own. */
+  onResend?: AskAnswer["resend"];
+  /** Leaves those mails out; unset where a button beside the others does. */
+  onLeaveOut?: () => void;
 }) {
   const { ask, when } = task;
-  const { draft, result, actions } = ask;
-  const options = isYesNo(task) ? [] : optionsOf(task);
+  const { draft, result, actions, mails } = ask;
+  // A yes or a no, and sending a mail again, are buttons.
+  const isPressed = isYesNo(task) || ask.kind === "undelivered";
+  const options = isPressed ? [] : optionsOf(task);
   const answer = ask.kind === "question" && onReply && (
     <MessageField
       label={
@@ -117,7 +126,18 @@ export function AskContent({
           )}
         </div>
       )}
-      {actions.length === 1 && (
+      {mails.length > 0 && (
+        <AskMails
+          task={task}
+          isLostOnly={size !== "page"}
+          own={own}
+          onRewrite={onRewrite}
+          onResend={onResend}
+          onLeaveOut={onLeaveOut}
+        />
+      )}
+      {/* The one that sends a mail again stands under that mail. */}
+      {actions.length === 1 && mails.length === 0 && (
         <div className={CARD}>
           <ActionDetails
             action={actions[0]}

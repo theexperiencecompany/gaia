@@ -9,6 +9,7 @@ import type {
   Priority,
   TaskAskResponse,
   TaskDelivery,
+  TaskFailure,
   TaskFlag,
   TaskGoingOut,
   TaskLink,
@@ -140,13 +141,10 @@ export interface RunCall {
 
 export interface TaskRun {
   id: string;
-  /** When it started, as it reads. */
-  at: string;
   startedAt: string;
   outcome: "success" | "failed" | "stopped" | "skipped" | "running";
   summary: string;
   trace: RunCall[];
-  error?: string;
   conversationId?: string;
 }
 
@@ -216,7 +214,8 @@ export interface Task {
   icon?: { name?: string; color: string };
   checklist: ChecklistItem[];
   progress: TaskProgress;
-  latestRun?: { id: string; isUnseenFailure: boolean };
+  /** The newest run did not work: why, and what GAIA does about it. */
+  failure?: TaskFailure;
   runCount: number;
   delivery: Delivery;
   /** The one place a "now" result goes to; unset is the user's usual one. */

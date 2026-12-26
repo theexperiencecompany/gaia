@@ -44,7 +44,8 @@ _TRIGGER = (
     "expires_at",
     "webhook_url",
 )
-_RUN = ("status", "started_at", "summary", "error_message")
+_RUN = ("status", "started_at", "summary")
+_FAILURE = ("why", "after", "after_at")
 
 #: A task as a tool shows it: only what it has.
 Shown = dict[str, object]
@@ -73,6 +74,10 @@ def show_row(task: TaskResponse, timezone: str) -> Shown:
         shown["last_run"] = _only_said(
             {name: getattr(task.latest_run, name) for name in _RUN},
             zone,
+        )
+    if task.failure is not None:
+        shown["did_not_work"] = _only_said(
+            {name: getattr(task.failure, name) for name in _FAILURE}, zone
         )
     if task.assignee is TaskAssignee.GAIA:
         shown["folder"] = folder_of(task.id, task.title)

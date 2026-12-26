@@ -1164,6 +1164,7 @@
 @source "../../../features/tasks/components/editorField.ts";
 @source "../../../features/tasks/components/EventPane.tsx";
 @source "../../../features/tasks/components/EventSettings.tsx";
+@source "../../../features/tasks/components/FailedRow.tsx";
 @source "../../../features/tasks/components/MessageField.tsx";
 @source "../../../features/tasks/components/MetaChip.tsx";
 @source "../../../features/tasks/components/NewTask.tsx";
@@ -1227,6 +1228,7 @@
 @source "../../../features/tasks/hooks/useKeptEdits.ts";
 @source "../../../features/tasks/hooks/useQuickAnswer.ts";
 @source "../../../features/tasks/hooks/useReplyHabits.ts";
+@source "../../../features/tasks/hooks/useSeenFailure.ts";
 @source "../../../features/tasks/hooks/useSendPlaces.ts";
 @source "../../../features/tasks/hooks/useTakeBack.ts";
 @source "../../../features/tasks/hooks/useTaskChat.ts";
@@ -1234,6 +1236,7 @@
 @source "../../../features/tasks/hooks/useTaskPage.ts";
 @source "../../../features/tasks/hooks/useTasks.ts";
 @source "../../../features/tasks/hooks/useTasksWebSocket.ts";
+@source "../../../features/tasks/hooks/useTryAgain.ts";
 @source "../../../features/tasks/hooks/useWatchReading.ts";
 @source "../../../features/tasks/icons/taskIconCatalog.data.ts";
 @source "../../../features/tasks/icons/taskIconCatalog.ts";
@@ -1250,6 +1253,7 @@
 @source "../../../features/tasks/model/chatRuns.ts";
 @source "../../../features/tasks/model/checklist.ts";
 @source "../../../features/tasks/model/deckModel.ts";
+@source "../../../features/tasks/model/failureModel.ts";
 @source "../../../features/tasks/model/filledSections.ts";
 @source "../../../features/tasks/model/firstTriggerData.ts";
 @source "../../../features/tasks/model/inboxModel.ts";
@@ -1493,6 +1497,7 @@
 @source "../../../features/tasks/components/asks/AskItemLine.tsx";
 @source "../../../features/tasks/components/asks/AskLine.tsx";
 @source "../../../features/tasks/components/asks/AskList.tsx";
+@source "../../../features/tasks/components/asks/AskMails.tsx";
 @source "../../../features/tasks/components/asks/AskOver.tsx";
 @source "../../../features/tasks/components/asks/AskPage.tsx";
 @source "../../../features/tasks/components/asks/ChatAskCard.tsx";
@@ -1505,6 +1510,8 @@
 @source "../../../features/tasks/components/asks/Folded.tsx";
 @source "../../../features/tasks/components/asks/FullPageButton.tsx";
 @source "../../../features/tasks/components/asks/GaiaSays.tsx";
+@source "../../../features/tasks/components/asks/MailCounts.tsx";
+@source "../../../features/tasks/components/asks/MailList.tsx";
 @source "../../../features/tasks/components/asks/MarkTile.tsx";
 @source "../../../features/tasks/components/asks/OwnText.tsx";
 @source "../../../features/tasks/components/asks/QuickRepliesCard.tsx";

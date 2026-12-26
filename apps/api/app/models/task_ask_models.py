@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.mail_groups import ReplyKind
+from app.constants.tasks import MailFate
 from app.models.document_models import OwnedDocument
 from app.models.field_types import NonBlankStr
 from app.models.hil_models import ApprovalDetail
@@ -102,10 +103,31 @@ class AskAction(ResponseModel):
     headline: str
     #: The app it acts in, by its integration id; None for one of GAIA's own.
     app: str | None = None
+    #: Who a message greets, by name; None when it greets nobody or is no message.
+    name: str | None = None
     #: Who it goes to, and what it is called or about; None where the call has no such thing.
     to: str | None = None
     about: str | None = None
     details: list[ApprovalDetail] = Field(default_factory=list)
+
+
+class AskSentMail(ResponseModel):
+    """One of the mails the user said yes to on a task, and what became of it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The approval that sent it.
+    id: str
+    #: Who it is to: by the name it greets them with, when it does, and the address.
+    name: str | None
+    to: str
+    fate: MailFate
+    #: When it went out; None when it never did.
+    sent_at: datetime | None
+    #: Why nobody has it, as a few words; None when it went out.
+    trouble: str | None
+    #: The approval in the same ask that sends it again.
+    again_id: str | None = None
 
 
 class AskReply(ResponseModel):

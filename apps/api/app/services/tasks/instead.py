@@ -32,15 +32,19 @@ from app.services.hil.ledger_decide import decide_ledger_batch
 from app.services.hil.prompts import TASK_INSTEAD_NOTE, TASK_NOT_APPROVED_ASK
 from app.services.tasks.errors import nothing_asked
 from app.services.tasks.keeping_up import state_changed
+from app.services.tasks.resending import go_on_as_they_say
 from shared.py.wide_events import log
 
 
 async def do_instead(user_id: str, task_id: str, chosen: Sequence[str], words: str) -> None:
-    """Have GAIA do what the user wrote in place of what it asked for; raise when none of it still waits.
+    """Have GAIA do what the user wrote in place of what it asked for or did not get done; raise when nothing waits.
 
     chosen names some of several approvals; empty means all the task waits on.
     """
     waiting = (await approval_ledger_repository.pending_by_task(user_id)).get(task_id, [])
+    if not waiting and not chosen:
+        await go_on_as_they_say(user_id, task_id, words)
+        return
     asked = [row for row in waiting if not chosen or row.approval_id in chosen]
     if not asked:
         raise nothing_asked()

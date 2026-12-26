@@ -159,7 +159,8 @@ async def test_work_that_breaks_is_closed_as_failed_said_so_and_raised(world: Wo
 
     broken = await _closed(run)
     assert (broken.status, broken.end_reason) == ("failed", RunEndReason.AGENT_ERROR)
-    assert (broken.error_message, broken.completed_at) == ("It stopped before it finished", NOW)
+    assert (broken.error_message, broken.completed_at) == ("KeyError", NOW)
+    assert broken.summary is None
     [failure] = [error for error in event["errors"] if error["msg"] == "tasks.run_failed"]
     assert (failure["run_id"], failure["error_type"]) == (run.id, "KeyError")
 
