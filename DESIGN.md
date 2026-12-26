@@ -474,7 +474,7 @@ The shape language is **soft and rounded**. Cards default to `rounded-2xl` (16px
 | Dark cards — outer | `rounded-2xl` (16px) |
 | Dark cards — inner items | `rounded-2xl` or `rounded-xl` (12px) |
 | Images | `rounded-3xl` (24px) |
-| HeroUI buttons and fields | no class: the size's radius; `shape` (`sm`, `md`, `lg`, `xl`, `pill`, `sharp`) to fix it |
+| HeroUI buttons and fields | no class: buttons are round, a field takes its size's radius; `shape` (`sm`, `md`, `lg`, `xl`, `pill`, `sharp`) fixes a field's |
 | HeroUI chips | no class: a pill at weight 400, v2's chip default; `shape` (`sm`, `md`, `lg`) where v2 set `radius` |
 | Badges, pills | `rounded-full` |
 | Context menus | `rounded-xl` (12px) |
@@ -506,10 +506,10 @@ On any HeroUI component or GAIA wrapper you may use layout utilities: `w-*`, `h-
 
 | Prop / option | Means | Values | Where |
 |---|---|---|---|
-| `variant` | the fill | Button: HeroUI's `primary`, `secondary`, `tertiary`, `ghost`, `danger`, `danger-soft`, `outline` plus GAIA's `default-solid`, `default-soft`, `accent-soft`, `success-soft`, `warning-soft`, `text`, `scrim` (a control laid over a picture). Field: `default`, `bare`, `transparent`, `underlined`, `translucent`, `subtle`. Tabs: `solid`, `light`, `underlined`. Accordion: `light`, `shadow` | `GaiaButton variant=`, `inputVariants`, `tabsVariants`, `accordionVariants` |
+| `variant` | the fill | Button: HeroUI's `primary` (raised, the one main button), `ghost`, `danger`, `danger-soft` plus GAIA's `default-soft` (every other button), `success-soft`, `warning-soft`, `text`, `scrim` (a control laid over a picture), `nav`, `nav-active`, `nav-accent` (sidebar rows only). Field: `default`, `bare`, `transparent`, `underlined`, `translucent`, `subtle`. Tabs: `solid`, `light`, `underlined`. Accordion: `light`, `shadow` | `GaiaButton variant=`, `inputVariants`, `tabsVariants`, `accordionVariants` |
 | `color` | semantic colour where HeroUI has a `color` prop | `accent`, `success`, `warning`, `danger`, `default` | `Chip color=`, `tabsVariants`, `sliderVariants` |
 | `size` | dimensions | `sm`, `md`, `lg`; Modal `xl`–`5xl` | the component's `size=`, `inputVariants`, `modalVariants` |
-| `shape` | corners | `default` (the size's radius), `sharp` 2px, `sm` 8px, `md` 12px, `xl` 16px, `pill` | `GaiaButton shape=`, `shapeVariants` |
+| `shape` | corners | `default` (the size's radius), `sharp` 2px, `sm` 8px, `md` 12px, `xl` 16px, `pill` | `shapeVariants`; buttons have none, they are always round |
 | `tone` | text colour | `strong`, `ink`, `body`, `muted`, `faint`, `ghost` (the ink roles), `accent` | `GaiaButton tone=`, `toneVariants` |
 | `hoverTone` | text colour on hover | `none`, `foreground`, `white`, `strong`, `bright`, `dim`, `muted`, `accent` | `GaiaButton hoverTone=`; `toneVariants({ interactive: true })` brightens to white |
 | `placeholder` | field placeholder colour | the tone scale, `dim` to `ghost` | `inputVariants` |
@@ -525,7 +525,7 @@ On any HeroUI component or GAIA wrapper you may use layout utilities: `w-*`, `h-
 A variant function goes on `className`, with any layout classes passed through it:
 
 ```tsx
-<GaiaButton variant="tertiary" size="sm" tone="muted" hoverTone="foreground">Cancel</GaiaButton>
+<GaiaButton variant="default-soft" size="sm" tone="muted" hoverTone="foreground">Cancel</GaiaButton>
 <Chip className={toneVariants({ tone: "dim", className: "shrink-0" })}>Draft</Chip>
 <Input className={inputVariants({ variant: "translucent", placeholder: "faint" })} />
 ```
@@ -669,7 +669,8 @@ Every control and overlay. "How to write frontend code" above lists the wrappers
 
 | Component | Standard usage |
 |---|---|
-| `GaiaButton` | Every button. `default-solid` (`control`) is the neutral filled button for secondary actions on dark cards, where HeroUI's `tertiary` (`card`) disappears into the card; `default-soft` is v2's flat button (a see-through grey); `success-soft` / `warning-soft` / HeroUI's `danger-soft` are status text on its tint; `accent-soft` is a highlighted non-primary action; `text` is the small inline text action |
+| `GaiaButton` | Every button, always with round ends. `primary` is raised and there is one to a row; `default-soft` is every other button; `success-soft` / `warning-soft` / HeroUI's `danger-soft` carry a meaning; `ghost` and `text` have no fill. An icon inside takes the colour of the words. `checks.mjs heroui-usage` fails anything else |
+| `EmptyState` | Every place with nothing in it, nothing found or a failed load: a `pose` of GAIA, a title, a line and a way out. `size` is `page`, `card` or `line` (words alone, in a menu or a list) |
 | `Chip` | Status badges · `variant="soft"` with `color`, text in `<Chip.Label>` |
 | `Accordion` | Expandable card sections · `accordionVariants` |
 | `Tabs` | Tabbed card content · `tabsVariants` |
@@ -686,8 +687,8 @@ v2's sizes on v3's components: each value is a `--gaia-*` token in `apps/web/src
 | Button height | 32px | 40px | 48px |
 | Button min-width | 64px | 80px | 96px |
 | Button text | 12px | 14px | 16px |
-| Button radius | 8px | 12px | 14px |
-| Icon-only button | 32px square, 8px radius | 40px square | 48px square |
+| Button radius | round ends | round ends | round ends |
+| Icon-only button | 32px circle | 40px circle | 48px circle |
 | Chip min-height | 24px | 28px | 32px |
 | Chip text | 12px | 14px | 16px |
 | Chip radius | full | full | full |

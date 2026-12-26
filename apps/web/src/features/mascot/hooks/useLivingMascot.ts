@@ -1,10 +1,14 @@
 import { lookKey } from "@shared/mascot/composeLook";
 import type { MascotLook } from "@shared/mascot/options";
 import { wakeMascot } from "@shared/sign-in/mascot";
-import type { Activity, MascotHandle } from "@shared/sign-in/mascot.types";
+import type {
+  HandsFullActivity,
+  MascotHandle,
+} from "@shared/sign-in/mascot.types";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { MASCOT_FILES } from "@/features/mascot/config/files";
 import { createDresser } from "@/features/mascot/lib/dresser";
+import { createHands } from "@/features/mascot/lib/hands";
 import { followPointer } from "@/features/mascot/lib/pointer";
 
 /** How far from its middle, in balls, the pointer has GAIA looking as far as it can. */
@@ -33,6 +37,7 @@ function runWhileVisible(mascot: MascotHandle, ball: HTMLElement) {
 interface Living {
   mascot: MascotHandle;
   dress: ReturnType<typeof createDresser>;
+  fillHands: ReturnType<typeof createHands>;
 }
 
 /** Bring the canvas's GAIA to life; not ready until it is dressed and can be shown. */
@@ -40,7 +45,7 @@ export function useLivingMascot(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   ballRef: RefObject<HTMLElement | null>,
   look: MascotLook,
-  activity: Activity,
+  activity: HandsFullActivity,
 ): { isReady: boolean; mascot: MascotHandle | null } {
   const [living, setLiving] = useState<Living | null>(null);
   const [isReady, setIsReady] = useState(false);
@@ -56,7 +61,7 @@ export function useLivingMascot(
     if (!canvas) return;
     let hasLeft = false;
     let awake: MascotHandle | null = null;
-    wakeMascot(canvas, MASCOT_FILES)
+    wakeMascot(canvas, { ...MASCOT_FILES, sharesContext: true })
       .then((mascot) => {
         if (hasLeft) {
           mascot.sleep();
@@ -69,7 +74,13 @@ export function useLivingMascot(
             if (!hasLeft) mascot.wear(...worn);
           },
         });
-        setLiving({ mascot, dress });
+        const fillHands = createHands({
+          grip: mascot.grip,
+          give: (picture) => {
+            if (!hasLeft) mascot.give(picture);
+          },
+        });
+        setLiving({ mascot, dress, fillHands });
       })
       // The still stays up in its place.
       .catch((error: unknown) =>
@@ -108,7 +119,15 @@ export function useLivingMascot(
       );
   }, [living, key]);
 
-  useEffect(() => mascot?.act(activity), [mascot, activity]);
+  useEffect(() => {
+    if (!living) return;
+    living.mascot.act(activity);
+    living
+      .fillHands(activity)
+      .catch((error: unknown) =>
+        console.error("[mascot] a picture did not load", error),
+      );
+  }, [living, activity]);
 
   return { isReady, mascot };
 }

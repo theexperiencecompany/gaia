@@ -8,6 +8,7 @@ import {
   hairlineVariants,
   modalVariants,
 } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { MarkdownRenderer } from "@/features/chat";
 import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
@@ -50,11 +51,7 @@ function renderBody({
   if (content) {
     return <MarkdownRenderer content={content} className="text-sm" />;
   }
-  return (
-    <p className="py-8 text-center text-sm text-ink-faint">
-      No content available.
-    </p>
-  );
+  return <EmptyState size="card" pose="reading" title="Nothing to read here" />;
 }
 
 const MarkdownViewerModal: React.FC<MarkdownViewerModalProps> = ({

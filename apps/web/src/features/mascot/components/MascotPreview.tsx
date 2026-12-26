@@ -40,12 +40,12 @@ export function MascotPreview({ edit }: Readonly<{ edit: MascotDraft }>) {
         />
       </TextField>
       <div className="flex items-center justify-center gap-2">
-        <GaiaButton variant="tertiary" size="sm" onPress={edit.surprise}>
+        <GaiaButton variant="default-soft" size="sm" onPress={edit.surprise}>
           <ShuffleIcon className="size-4" />
           Surprise me
         </GaiaButton>
         <GaiaButton
-          variant="tertiary"
+          variant="default-soft"
           size="sm"
           isIconOnly
           aria-label="Undo changes"

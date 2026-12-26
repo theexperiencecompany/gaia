@@ -2,7 +2,7 @@
 
 import { Skeleton } from "@heroui/react";
 
-import { RaisedButton } from "@/components/ui/raised-button";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 
 import { useConnectLinkPreview } from "../hooks/useConnectLinkPreview";
 import { ConnectLinkExpired } from "./ConnectLinkExpired";
@@ -61,9 +61,9 @@ export function ConnectLinkCard({
       <p className="mb-6 text-sm text-ink-faint">
         This link works once and expires an hour after it was sent.
       </p>
-      <RaisedButton type="submit" size="lg" className="w-full font-medium">
+      <GaiaButton type="submit" size="lg" fullWidth className="font-medium">
         {preview ? `Continue to ${preview.integration_name}` : "Continue"}
-      </RaisedButton>
+      </GaiaButton>
     </form>
   );
 }

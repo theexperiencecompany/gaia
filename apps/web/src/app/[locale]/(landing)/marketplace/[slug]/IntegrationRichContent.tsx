@@ -33,13 +33,11 @@ export function IntegrationRichContent({
           className={surfaceVariants({
             tone: "panel",
             size: "lg",
-            className: "space-y-6",
+            className: "rounded-4xl space-y-6",
           })}
         >
           <div>
-            <h2 className="text-2xl font-medium text-foreground mb-2">
-              How it works
-            </h2>
+            <h2 className="title-part mb-2">How it works</h2>
             <p className="text-ink-muted text-sm leading-relaxed">
               Set up the automation in three simple steps, no code required.
             </p>
@@ -69,13 +67,11 @@ export function IntegrationRichContent({
           className={surfaceVariants({
             tone: "panel",
             size: "lg",
-            className: "space-y-4",
+            className: "rounded-4xl space-y-4",
           })}
         >
           <div>
-            <h2 className="text-2xl font-medium text-foreground mb-2">
-              Frequently asked questions
-            </h2>
+            <h2 className="title-part mb-2">Frequently asked questions</h2>
             <p className="text-ink-muted text-sm leading-relaxed">
               Everything you need to know about connecting it to GAIA.
             </p>
@@ -89,10 +85,10 @@ export function IntegrationRichContent({
         className={surfaceVariants({
           tone: "panel",
           size: "lg",
-          className: "space-y-4",
+          className: "rounded-4xl space-y-4",
         })}
       >
-        <h2 className="text-2xl font-medium text-foreground">
+        <h2 className="title-part">
           GAIA connects this integration with your entire stack
         </h2>
         <p className="text-ink-muted text-sm leading-relaxed max-w-2xl">
@@ -101,7 +97,7 @@ export function IntegrationRichContent({
           communication, productivity, and more, letting you build cross-tool
           automations in plain English without writing a single line of code.
         </p>
-        <LinkButton variant="accent-soft" href={directoryHref}>
+        <LinkButton variant="default-soft" href={directoryHref}>
           Browse all integrations
           <ArrowRight02Icon className="h-3.5 w-3.5" aria-hidden="true" />
         </LinkButton>

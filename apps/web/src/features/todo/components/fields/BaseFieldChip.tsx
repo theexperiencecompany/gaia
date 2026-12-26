@@ -2,10 +2,8 @@
 
 import { Popover } from "@heroui/react";
 import { useState } from "react";
-import {
-  GaiaButton,
-  type GaiaButtonVariant,
-} from "@/components/shared/GaiaButton";
+import type { GaiaButtonVariant } from "@/components/shared/buttonVariants.types";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import { cn } from "@/lib/utils";
 
@@ -30,9 +28,9 @@ interface BaseFieldChipProps {
 type FieldChipVariant = NonNullable<BaseFieldChipProps["variant"]>;
 
 const VALUE_VARIANT = {
-  default: "tertiary",
-  secondary: "tertiary",
-  primary: "accent-soft",
+  default: "default-soft",
+  secondary: "default-soft",
+  primary: "default-soft",
   success: "success-soft",
   warning: "warning-soft",
   danger: "danger-soft",
@@ -63,8 +61,8 @@ export default function BaseFieldChip({
       }}
     >
       <GaiaButton
-        variant={hasValue ? VALUE_VARIANT[variant] : "tertiary"}
-        tone={hasValue ? "default" : "faint"}
+        variant={hasValue ? VALUE_VARIANT[variant] : "default-soft"}
+        tone={hasValue ? "default" : "muted"}
         hoverTone={hasValue ? "none" : "muted"}
         size="sm"
         aria-label={`${label} selection. Current value: ${valueLabel}`}
@@ -72,11 +70,7 @@ export default function BaseFieldChip({
       >
         {icon}
         <span className="max-w-30 truncate">
-          {hasValue ? (
-            value
-          ) : (
-            <span className="text-ink-muted">{placeholder}</span>
-          )}
+          {hasValue ? value : placeholder}
         </span>
         <ChevronDown
           width={14}

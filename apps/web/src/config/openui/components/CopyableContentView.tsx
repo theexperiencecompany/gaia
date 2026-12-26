@@ -34,19 +34,16 @@ export function CopyableContentView(
     return (
       <GaiaButton
         size="sm"
-        variant="tertiary"
-        shape="pill"
+        variant="default-soft"
         onPress={copy}
         aria-label={copied ? "Copied" : "Copy content"}
         className="inline-flex items-center gap-1.5 transition-colors min-w-0"
       >
-        <span className="font-mono text-xs text-ink truncate">
-          {props.content}
-        </span>
+        <span className="font-mono text-xs truncate">{props.content}</span>
         {copied ? (
-          <CheckmarkCircle02Icon className="w-3.5 h-3.5 shrink-0 text-success" />
+          <CheckmarkCircle02Icon className="w-3.5 h-3.5 shrink-0" />
         ) : (
-          <Copy01Icon className="w-3 h-3 shrink-0 text-ink-faint" />
+          <Copy01Icon className="w-3 h-3 shrink-0" />
         )}
       </GaiaButton>
     );
@@ -78,7 +75,7 @@ export function CopyableContentView(
           className="shrink-0 aspect-square min-w-7 w-7 h-7"
         >
           {copied ? (
-            <CheckmarkCircle02Icon className="w-4 h-4 text-success" />
+            <CheckmarkCircle02Icon className="w-4 h-4" />
           ) : (
             <Copy01Icon className="w-3.5 h-3.5" />
           )}

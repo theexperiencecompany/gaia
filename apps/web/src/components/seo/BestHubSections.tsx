@@ -1,4 +1,5 @@
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
+import { PageGaia } from "@/components/shared/PageGaia";
 import { fillCurrentYear } from "@/lib/feature-data";
 import type { BestHubConfig } from "./bestAssistantHubConfig";
 
@@ -18,9 +19,8 @@ export function BestHubBreadcrumb({ config }: BestHubConfigProps) {
 export function BestHubHeader({ config }: BestHubConfigProps) {
   return (
     <header className="mb-12">
-      <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
-        {fillCurrentYear(config.heading)}
-      </h1>
+      <PageGaia pose="laurel" isLeft />
+      <h1 className="title-page mb-4">{fillCurrentYear(config.heading)}</h1>
       <p className="text-xl leading-relaxed text-ink-muted">
         {config.subheading}
       </p>

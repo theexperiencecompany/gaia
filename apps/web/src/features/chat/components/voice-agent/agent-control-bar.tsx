@@ -7,7 +7,6 @@ import { Track } from "livekit-client";
 import * as React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
-import { shapeVariants } from "@/components/shared/shape";
 import {
   type UseAgentControlBarProps,
   useAgentControlBar,
@@ -131,14 +130,14 @@ export function AgentControlBar({
       {...props}
     >
       <VoiceControlPill>
-        <ButtonGroup className={shapeVariants({ shape: "pill" })}>
+        <ButtonGroup>
           <GaiaButton
             isIconOnly
             aria-label={micLive ? "Mute microphone" : "Unmute microphone"}
             isPending={microphoneToggle.pending}
             isDisabled={preConnectCapture}
             onPress={handleMicPress}
-            variant="tertiary"
+            variant="default-soft"
             tone="strong"
             className="h-12 w-14 transition-colors"
           >
@@ -148,7 +147,7 @@ export function AgentControlBar({
             <GaiaButton
               isIconOnly
               aria-label="Select microphone"
-              variant="tertiary"
+              variant="default-soft"
               tone="muted"
               className="h-12 w-9 transition-colors"
             >

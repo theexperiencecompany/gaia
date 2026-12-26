@@ -29,6 +29,7 @@ async function open(
       autoplay: true,
       autoBind: true,
       enableRiveAssetCDN: false,
+      useOffscreenRenderer: files.sharesContext ?? false,
       layout: new Layout({ fit: Fit.Contain, alignment: Alignment.Center }),
       onLoad: () => resolve(rive),
       onLoadError: () => reject(new Error("GAIA's animation did not load")),
@@ -66,6 +67,22 @@ export async function wakeMascot(
       setChoice("state", state);
       setText("mood", mood ?? "");
       setText("face", pixels ?? "");
+    },
+    grip: ({ size, turns, mood }) => {
+      setNumber("heldSize", size);
+      setNumber("heldTurn", turns);
+      setText("heldMood", mood);
+    },
+    give: (picture) => {
+      const hand = settings.image("held");
+      if (picture && hand) hand.value = picture;
+      setText("heldAs", picture ? "hold" : "");
+    },
+    carry: ({ isHeld, rush, tumble }) => {
+      const carried = settings.boolean("carried");
+      if (carried) carried.value = isHeld;
+      setNumber("rush", rush);
+      setNumber("tumble", tumble);
     },
     lookTowards: (x, y) => {
       setNumber("lookX", x);

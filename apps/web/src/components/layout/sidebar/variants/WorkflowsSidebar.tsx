@@ -4,6 +4,7 @@ import { Kbd, Tooltip, useOverlayState } from "@heroui/react";
 import { ZapIcon } from "@icons";
 import { type ReactNode, useRef, useState } from "react";
 import { Press } from "@/components/card-kit/press";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import CreateWorkflowModal from "@/features/workflows/components/CreateWorkflowModal";
@@ -36,9 +37,7 @@ export default function WorkflowsSidebar() {
       </div>
     );
   } else if (workflows.length === 0) {
-    workflowRows = (
-      <p className="text-xs text-ink-faint px-2 py-2">No workflows yet</p>
-    );
+    workflowRows = <EmptyState size="line" title="No workflows yet" />;
   } else {
     workflowRows = workflows.map((workflow) => (
       <Press
@@ -65,8 +64,7 @@ export default function WorkflowsSidebar() {
       <div className="flex flex-col gap-3">
         <Tooltip>
           <GaiaButton
-            variant="accent-soft"
-            tone="accent"
+            variant="nav-accent"
             size="sm"
             fullWidth
             className="mb-2 flex justify-start text-sm font-medium"

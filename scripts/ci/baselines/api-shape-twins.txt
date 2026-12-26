@@ -23,17 +23,11 @@ apps/web/src/components/ui/map.tsx:MapArcDatum=GmailMessageSummary
 # onto the typed client; expected to go with it.
 apps/web/src/features/integrations/components/MCPIntegrationModal.tsx:MCPFormData=CreateCustomIntegrationRequest
 apps/web/src/features/landing/components/demo/constants.ts:DummyIntegration=DeviceResponse
-apps/web/src/features/landing/components/demo/integrations-demo/integrationsDemoConstants.ts:DemoIntegration=MyIntegrationItem
-apps/web/src/features/landing/components/demo/todos-demo/todosDemoConstants.types.ts:DemoProject=ProjectResponse
-apps/web/src/features/landing/components/demo/todos-demo/todosDemoConstants.types.ts:DemoSubTask=SubTaskInput
-apps/web/src/features/landing/components/demo/todos-demo/todosDemoConstants.types.ts:DemoTodo=SubTaskInput
-apps/web/src/features/landing/components/demo/todos-demo/todosDemoConstants.types.ts:DemoWorkflowStep=PublicWorkflowStep
 # growth approved by aryanranderiya on 2026-11-27: static landing-page demo data whose field names coincide with a tool card; not API data
 apps/web/src/features/landing/components/features/demos/MCPSupportDemo.tsx:Tool=CalendarListCard
 apps/web/src/features/landing/components/features/demos/SkillsDemo.tsx:DemoSkill=MyIntegrationItem
 apps/web/src/features/landing/components/sections/ComparisonGrid.tsx:CompetitorInfo=ComposioCatalogEntry
 apps/web/src/features/landing/data/featuresData.types.ts:FeatureBenefit=CreateWorkflowRequest
-apps/web/src/features/memory/components/MemoryEmptyState.tsx:MemoryEmptyStateProps=CreateWorkflowRequest
 apps/web/src/features/memory/components/MemoryManagement.tsx:OverviewStat=SkillTarget
 apps/web/src/features/skills/components/SkillPreviewModal.tsx:SkillPreview=BuiltinSkillInfo
 apps/web/src/features/support/hooks/useContactSupport.ts:ContactFormData=Body_support_submit_support_request_with_attachments

@@ -14,6 +14,7 @@ export async function SelfhostLogin({
   if ((await resolveInstanceAuthMode()) === "local") {
     return (
       <AuthShell
+        pose="wink"
         title="Welcome back"
         subtitle="Sign in to your self-hosted GAIA instance."
       >

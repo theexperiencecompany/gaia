@@ -49,7 +49,6 @@ export function DevSkipOnboarding() {
     <div className="fixed bottom-4 left-4 z-nav">
       <GaiaButton
         variant="warning-soft"
-        shape="pill"
         size="sm"
         isPending={loading}
         onPress={skip}

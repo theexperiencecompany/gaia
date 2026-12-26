@@ -5,6 +5,7 @@ import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
 import FAQAccordion from "@/components/seo/FAQAccordion";
+import { PageGaia } from "@/components/shared/PageGaia";
 import SectionHeader from "@/features/landing/components/demo/founders-demo/SectionHeader";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import PersonaSEOSection from "@/features/landing/components/sections/PersonaSEOSection";
@@ -108,7 +109,8 @@ export default function InboxZeroAiClient() {
   return (
     <div className="w-full">
       {/* Hero */}
-      <section className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 pb-16 pt-24 text-center">
+      <section className="relative flex flex-col items-center px-6 pt-32 pb-6 text-center">
+        <PageGaia pose="email" />
         <m.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -121,7 +123,7 @@ export default function InboxZeroAiClient() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-display text-ink-strong sm:text-6xl md:text-7xl"
+          className="title-page relative z-10 mb-6 max-w-4xl"
         >
           Reach Inbox Zero with AI
         </m.h1>
@@ -158,7 +160,7 @@ export default function InboxZeroAiClient() {
               delay={i * 0.08}
               className={surfaceVariants({
                 tone: "panel",
-                className: "flex items-start gap-3",
+                className: "rounded-4xl flex items-start gap-3",
               })}
             >
               <span className="mt-0.5 shrink-0 text-danger">✕</span>
@@ -183,7 +185,7 @@ export default function InboxZeroAiClient() {
               className={surfaceVariants({
                 tone: "panel",
                 size: "lg",
-                className: "flex gap-5",
+                className: "rounded-4xl flex gap-5",
               })}
             >
               <span className="shrink-0 font-mono text-3xl font-bold text-ink-ghost">
@@ -212,9 +214,7 @@ export default function InboxZeroAiClient() {
         <div className="w-full max-w-3xl">
           <div className="grid gap-4 sm:grid-cols-2">
             <AnimatedCard className="rounded-2xl border border-danger-soft bg-danger-soft p-6 text-left">
-              <p className="mb-4 text-sm font-semibold uppercase tracking-wide text-danger">
-                Before
-              </p>
+              <p className="mb-4 text-sm font-semibold text-danger">Before</p>
               <ul className="space-y-3">
                 {beforeItems.map((item) => (
                   <li
@@ -233,9 +233,7 @@ export default function InboxZeroAiClient() {
               delay={0.1}
               className="rounded-2xl border border-success-soft bg-success-soft p-6 text-left"
             >
-              <p className="mb-4 text-sm font-semibold uppercase tracking-wide text-success">
-                After
-              </p>
+              <p className="mb-4 text-sm font-semibold text-success">After</p>
               <ul className="space-y-3">
                 {afterItems.map((item) => (
                   <li
@@ -268,7 +266,7 @@ export default function InboxZeroAiClient() {
                 delay={index * 0.1}
                 className={surfaceVariants({
                   tone: "panel",
-                  className: "flex items-start gap-4",
+                  className: "rounded-4xl flex items-start gap-4",
                 })}
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tag-violet-soft text-sm font-semibold text-tag-violet">
@@ -306,7 +304,7 @@ export default function InboxZeroAiClient() {
           className={surfaceVariants({
             tone: "panel",
             size: "lg",
-            className: "w-full max-w-3xl text-left",
+            className: "rounded-4xl w-full max-w-3xl text-left",
           })}
         >
           <div className="mb-4 flex flex-wrap gap-2">
@@ -332,7 +330,7 @@ export default function InboxZeroAiClient() {
 
       {/* FAQ */}
       <section className="mx-auto w-full max-w-3xl px-6 py-20 sm:py-28">
-        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-ink-strong sm:text-5xl">
+        <h2 className="title-section mb-2 text-center">
           Frequently asked questions
         </h2>
         <p className="mb-10 text-center text-ink-muted">

@@ -39,3 +39,10 @@ test("words on a gradient answer to the pixels round them", () => {
   assert.equal(judge(run([90, 110, 170, 1]), sky, "light").length, 1);
   assert.equal(judge(run([10, 10, 20, 1]), sky, "light").length, 0);
 });
+
+test("an icon wears the full colour, except in a button, where it matches its words", () => {
+  const [word, bright] = [[179, 38, 30, 1], [226, 87, 76, 1]];
+  const icon = { cls: "icon", text: "", left: 0, top: 0, right: 16, bottom: 16, colour: word, opacity: 1 };
+  assert.deepEqual(rules({ darkened: [[word, bright]], icons: [icon] }, WHITE), ["an icon wears the word's darker shade"]);
+  assert.deepEqual(rules({ darkened: [[word, bright]], icons: [{ ...icon, isWorded: true }] }, WHITE), []);
+});

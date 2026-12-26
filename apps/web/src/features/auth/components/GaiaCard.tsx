@@ -5,8 +5,8 @@ import { mountSignIn } from "@shared/sign-in/mount";
 import { OFFLINE } from "@shared/sign-in/refusals";
 import { type Ways, wayInHtml } from "@shared/sign-in/way-in";
 import { useEffect, useRef } from "react";
-import { preload } from "react-dom";
 import { MASCOT_FILES } from "@/features/mascot/config/files";
+import { preloadMascot } from "@/features/mascot/lib/preloadMascot";
 import { StillCard } from "./StillCard";
 
 // Most people take Google, which is a link: what the emailed code needs is asked for only here.
@@ -38,13 +38,7 @@ export function GaiaCard({
   next,
 }: Readonly<GaiaCardProps>) {
   const card = useRef<HTMLDivElement>(null);
-  // The animation is most of the page's weight: it starts with the page, behind what the card needs.
-  for (const file of [MASCOT_FILES.animation, MASCOT_FILES.player.wasm])
-    preload(file, {
-      as: "fetch",
-      crossOrigin: "anonymous",
-      fetchPriority: "low",
-    });
+  preloadMascot();
 
   useEffect(() => {
     const root = card.current;
