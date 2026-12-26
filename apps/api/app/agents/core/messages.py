@@ -129,9 +129,7 @@ async def build_turn_context(query: str, scope: MessageScope) -> TurnContext:
 
     # The recall block and the clock are written into the thread with this turn and
     # stay where they are, so the next turn's request begins with this one.
-    chain: list[AnyMessage] = [system_msg, assembled.stable]
-    if assembled.volatile is not None:
-        chain.append(assembled.volatile)
+    chain: list[AnyMessage] = [system_msg, *assembled.messages()]
     return TurnContext(
         chain=chain,
         presence=note,

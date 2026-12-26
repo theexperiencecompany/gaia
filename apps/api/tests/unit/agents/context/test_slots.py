@@ -8,6 +8,7 @@ import pytest
 from app.agents.context.slots import (
     LEADING_SLOTS,
     PRESENCE_NOTE_MARKER,
+    SECTION_DEDUPE_MARKER,
     PromptSlot,
     has_marker,
     is_gaia_authored_note,
@@ -27,6 +28,7 @@ class TestSlotOf:
             ("dynamic_context", PromptSlot.DYNAMIC_STABLE),
             ("memory_message", PromptSlot.DYNAMIC_STABLE),
             ("memory_recall", PromptSlot.MEMORY_RECALL),
+            (SECTION_DEDUPE_MARKER, PromptSlot.MEMORY_CORE),
             ("onboarding_context", PromptSlot.ONBOARDING),
         ],
     )
@@ -83,6 +85,7 @@ class TestTheLayout:
             PromptSlot.APP_GUIDE,
             PromptSlot.DYNAMIC_STABLE,
             PromptSlot.ONBOARDING,
+            PromptSlot.MEMORY_CORE,
             PromptSlot.MEMORY_RECALL,
             PromptSlot.CONVERSATION,
             PromptSlot.TIME,
@@ -106,10 +109,11 @@ class TestGaiaAuthoredNotes:
         "message",
         [
             mark(HumanMessage(content="[Surface change]"), PRESENCE_NOTE_MARKER),
+            SystemMessage(content="core", additional_kwargs={SECTION_DEDUPE_MARKER: "core_memory"}),
             SystemMessage(content="recall", additional_kwargs={"memory_recall": True}),
             HumanMessage(content="[Current UTC Time]", additional_kwargs={"time_context": True}),
         ],
-        ids=["presence", "recall", "clock"],
+        ids=["presence", "core", "recall", "clock"],
     )
     def test_turn_notes_are_gaia_authored(self, message: AnyMessage) -> None:
         assert is_gaia_authored_note(message)

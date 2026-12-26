@@ -3285,6 +3285,14 @@ class TestAfterTools:
         ("content", "status"),
         [
             ("Not dispatched: nothing new was asked.", "success"),
+            (
+                "Not dispatched: nothing new was asked. This turn reports work that already finished; tell the user its result and what they need to do. Start work only when they ask.",
+                "success",
+            ),
+            (
+                "Not dispatched: the user stopped this request, or this turn was replaced by a newer one. Do not say the work is underway.",
+                "success",
+            ),
             ("Error: refused hand-off", "success"),
             ("Error starting task: boom", "success"),
             ("Internal error: missing thread_id", "success"),

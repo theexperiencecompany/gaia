@@ -17,22 +17,23 @@
     ## Available skills
     - inbox-triage
 
-[2] system markers=memory_recall
-    What you remember about this user (memory core):
+[2] system
+    Memory core:
     - Prefers short answers.
-    
-    From our previous conversations (bracketed dates say when something happened / was last mentioned). These are records of the past. They can answer questions about remembered facts, but never show that something asked for now has been done, or that live state (what a page, inbox or account shows now) is still current.
+
+[3] system markers=memory_recall
+    From past conversations (dates show when). Past records only: never proof a current action ran or live state is unchanged.
     - Ships on Fridays [mentioned 2026-02-01]
     
-    About Gaia (your identity and capabilities):
+    About Gaia:
     - GAIA can run scheduled workflows.
     
     Tracked: ship the context refactor
 
-[3] human
+[4] human
     Task:
     summarise my unread mail
 
-[4] human markers=time_context
+[5] human markers=time_context
     [Current UTC Time: Tuesday, March 17, 2026, 14:30 UTC]
     [User Local Time (Asia/Kolkata): Tuesday, March 17, 2026, 20:00]

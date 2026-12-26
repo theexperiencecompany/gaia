@@ -430,3 +430,22 @@ async def test_call_executor_ends_the_turn_and_retry_resets_answered() -> None:
     assert retry_mapper._answered is True
     await retry_mapper.map(ending(REACT_TOOL_NAME, emoji="bad-emoji", message_id=1))
     assert retry_mapper._answered is False
+
+    acked_mapper = CommsEventMapper("u-1", WEB_RUN)
+    acked = ending(
+        CALL_EXECUTOR_NAME,
+        "On it.",
+        task="Check inbox",
+        for_messages=[1],
+        acceptance_criteria=["Inbox summarized"],
+        desired_outcome="Surface urgent mail",
+        time_horizon="one_shot",
+    )
+    assert ModelOutput(has_tool_calls=False) in await acked_mapper.map(acked)
+    acked_done = acked_mapper.finish()[-1]
+    assert isinstance(acked_done, Finished)
+    assert isinstance(acked_done.outcome, Replied)
+    assert acked_done.outcome.text == "On it."
+    await acked_mapper.map(ending(REACT_TOOL_NAME, emoji="bad-emoji", message_id=1))
+    assert acked_mapper._answered is False
+    assert acked_mapper._answer == ""

@@ -162,6 +162,7 @@ class CommsEventMapper:
             self._answer = extract_text_content(answer.content)
         else:
             self._answered = False
+            self._answer = ""
         return [ModelOutput(has_tool_calls=has_tool_calls)]
 
     def _outcome(self) -> RunOutcome:

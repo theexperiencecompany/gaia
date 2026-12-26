@@ -21,7 +21,13 @@ from langchain_core.messages import AnyMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 
-from app.agents.context.slots import LEADING_SLOTS, PromptSlot, slot_of
+from app.agents.context.slots import (
+    LEADING_SLOTS,
+    SECTION_DEDUPE_MARKER,
+    SECTION_DIGEST_MARKER,
+    PromptSlot,
+    slot_of,
+)
 from app.agents.llm.multimodal import extract_text_content
 from app.constants.log_tags import LogTag
 from app.models.agent_models import config_agent_name
@@ -73,9 +79,16 @@ def build_request(thread: list[AnyMessage]) -> AppendOnlyRequest:
     guides: list[AnyMessage] = []
     stale: list[AnyMessage] = []
     rest: list[AnyMessage] = []
+    seen_dedupe: dict[str, str] = {}
     for message in thread:
         slot = slot_of(message)
         if slot not in LEADING_SLOTS:
+            dedupe_key = message.additional_kwargs.get(SECTION_DEDUPE_MARKER)
+            if isinstance(dedupe_key, str):
+                digest = str(message.additional_kwargs.get(SECTION_DIGEST_MARKER, ""))
+                if seen_dedupe.get(dedupe_key) == digest:
+                    continue
+                seen_dedupe[dedupe_key] = digest
             rest.append(message)
             continue
         if slot is PromptSlot.APP_GUIDE:

@@ -8,6 +8,7 @@ now one function; a tier is an argument to it.
 
 import asyncio
 from dataclasses import dataclass
+import hashlib
 
 from langchain_core.messages import SystemMessage
 
@@ -17,6 +18,8 @@ from app.agents.context.slots import (
     DYNAMIC_CONTEXT_MARKER,
     LEGACY_DYNAMIC_MARKER,
     MEMORY_RECALL_MARKER,
+    SECTION_DEDUPE_MARKER,
+    SECTION_DIGEST_MARKER,
     PromptSlot,
     mark,
 )
@@ -33,23 +36,34 @@ from app.services.latency_metrics import (
 )
 from shared.py.wide_events import log
 
+_DEDUPE_SECTIONS: frozenset[SectionId] = frozenset(
+    {SectionId.CORE_MEMORY, SectionId.AGENDA_ACTIVITY}
+)
+
+
+def _section_digest(text: str) -> str:
+    return hashlib.blake2b(text.encode(), digest_size=4).hexdigest()
+
 
 @dataclass(frozen=True)
 class AssembledContext:
-    """The two system messages a tier's dynamic context becomes.
+    """The system messages a tier's dynamic context becomes.
 
     stable holds what changes only when the user edits a preference or
-    connects an integration, and leads every request. volatile holds what was
-    retrieved against this turn and is written into the thread with the turn,
-    so later requests extend it rather than replace it. volatile is None
-    when there is nothing per-turn to say.
+    connects an integration, and leads every request. deduped holds
+    slow-changing memory-core sections that stay in the thread and are skipped
+    on later turns while unchanged. volatile holds what was retrieved against
+    this turn and is written into the thread with the turn, so later requests
+    extend it rather than replace it. volatile is None when empty.
     """
 
     stable: SystemMessage
     volatile: SystemMessage | None
+    deduped: tuple[SystemMessage, ...] = ()
 
     def messages(self) -> list[SystemMessage]:
-        return [self.stable] if self.volatile is None else [self.stable, self.volatile]
+        base = [self.stable, *self.deduped]
+        return base if self.volatile is None else [*base, self.volatile]
 
 
 async def _render_section(section: Section, ctx: SectionContext) -> tuple[SectionId, str]:
@@ -110,9 +124,29 @@ async def _gather_sections(ctx: SectionContext) -> AssembledContext:
     clipped = [s for s in volatile_sections if len(rendered[s.id]) > s.max_chars]
     for section in clipped:
         rendered[section.id] = rendered[section.id][: section.max_chars] + SECTION_CLIPPED_MARKER
+    deduped: list[SystemMessage] = []
+    deduped_chars = 0
+    for section in volatile_sections:
+        if section.id not in _DEDUPE_SECTIONS:
+            continue
+        text = rendered[section.id]
+        if not text:
+            continue
+        msg = SystemMessage(
+            content=text,
+            additional_kwargs={
+                SECTION_DEDUPE_MARKER: section.id.value,
+                SECTION_DIGEST_MARKER: _section_digest(text),
+            },
+        )
+        deduped.append(msg)
+        deduped_chars += len(text)
     volatile_text = VOLATILE_SECTION_JOIN.join(
-        text for section in volatile_sections if (text := rendered[section.id])
+        text
+        for section in volatile_sections
+        if section.id not in _DEDUPE_SECTIONS and (text := rendered[section.id])
     )
+    total_recall_chars = deduped_chars + len(volatile_text)
 
     log.set(
         dynamic_context={
@@ -127,8 +161,8 @@ async def _gather_sections(ctx: SectionContext) -> AssembledContext:
             "has_active_todo": bool(ctx.active_todo_id),
             "execution_mode": ctx.execution_mode,
             "stable_chars": len(stable_text),
-            "memory_recall_chars": len(volatile_text),
-            "has_memory_recall": bool(volatile_text),
+            "memory_recall_chars": total_recall_chars,
+            "has_memory_recall": bool(total_recall_chars),
             "clipped_sections": [section.id.value for section in clipped],
         }
     )
@@ -145,6 +179,7 @@ async def _gather_sections(ctx: SectionContext) -> AssembledContext:
             if volatile_text
             else None
         ),
+        deduped=tuple(deduped),
     )
 
 

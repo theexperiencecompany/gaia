@@ -58,6 +58,7 @@ from app.agents.middleware.completion import (
 from app.agents.middleware.executor import MiddlewareExecutor
 from app.agents.middleware.loop_guard import LoopGuardMiddleware
 from app.agents.middleware.runtime_adapter import BigtoolToolRuntime
+from app.agents.tools.executor_tool import _NOT_STARTED_STOPPED, NOTHING_NEW_ASKED
 from app.agents.tools.invocation import invoke_tool, invoke_tool_sync
 from app.constants.agents import (
     MAX_PLAYBOOK_DECISION_NUDGES,
@@ -958,6 +959,14 @@ def _answered_by_a_stop(message: AnyMessage) -> bool:
 
 
 _HANDOFF_REFUSAL_PREFIXES = ("Error:", "Error ", "Not dispatched:", "Internal error:")
+_HANDOFF_REFUSAL_EXACT = frozenset({NOTHING_NEW_ASKED, _NOT_STARTED_STOPPED})
+
+
+def _handoff_refused(result: ToolMessage) -> bool:
+    if result.name != CALL_EXECUTOR_NAME:
+        return False
+    text = extract_text_content(result.content)
+    return text in _HANDOFF_REFUSAL_EXACT or text.startswith(_HANDOFF_REFUSAL_PREFIXES)
 
 
 def _after_tools(turn_ending: TurnEnding, exit_node: str) -> Callable[[State, RunnableConfig], str]:
@@ -976,13 +985,7 @@ def _after_tools(turn_ending: TurnEnding, exit_node: str) -> Callable[[State, Ru
         failed = any(
             isinstance(result, ToolMessage)
             and result.tool_call_id in call_ids
-            and (
-                tool_call_failed(result)
-                or (
-                    result.name == CALL_EXECUTOR_NAME
-                    and extract_text_content(result.content).startswith(_HANDOFF_REFUSAL_PREFIXES)
-                )
-            )
+            and (tool_call_failed(result) or _handoff_refused(result))
             for result in state["messages"]
         )
         still_owing = handed_off and has_open_work(config)

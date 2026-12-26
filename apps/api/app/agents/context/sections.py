@@ -370,7 +370,7 @@ SECTIONS: tuple[Section, ...] = (
         ALL_TIERS,
         5,
         build_core_memory_block,
-        max_chars=8_500,
+        max_chars=4_200,
     ),
     Section(
         SectionId.AGENDA_ACTIVITY,
@@ -378,7 +378,7 @@ SECTIONS: tuple[Section, ...] = (
         ALL_TIERS,
         10,
         build_agenda_and_activity_block,
-        max_chars=6_000,
+        max_chars=2_200,
     ),
     # Comms answers the user, so its memories come from the fast lane and never
     # hold up the reply; the worker tiers run off that path and keep deep recall.

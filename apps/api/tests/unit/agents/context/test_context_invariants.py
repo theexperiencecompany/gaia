@@ -40,6 +40,8 @@ from app.agents.context.slots import (
     LEADING_SLOTS,
     LEGACY_DYNAMIC_MARKER,
     MEMORY_RECALL_MARKER,
+    SECTION_DEDUPE_MARKER,
+    SECTION_DIGEST_MARKER,
     PromptSlot,
     is_gaia_authored_note,
     slot_of,
@@ -396,7 +398,7 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
             assembled = await assemble_context(COMMS_CONTEXT)
 
         stable = text_of(assembled.stable)
-        volatile = text_of(assembled.volatile)
+        volatile = "\n\n".join(text_of(m) for m in (*assembled.deduped, assembled.volatile) if m)
         # The memory core in FULL — documents included — now declares the
         # volatile slot, so "Prefers short answers" belongs below, not here. See
         # the sibling test for the measurement that moved it.
@@ -425,7 +427,7 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
             assembled = await assemble_context(COMMS_CONTEXT)
 
         stable = text_of(assembled.stable)
-        volatile = text_of(assembled.volatile)
+        volatile = "\n\n".join(text_of(m) for m in (*assembled.deduped, assembled.volatile) if m)
         # Nothing from the memory core may sit in the cached prefix.
         assert "Prefers short answers" not in stable
         assert "Current agenda" not in stable
@@ -449,8 +451,8 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
     ) -> None:
         """One cut through the joined block dropped its middle, the recalled memories, in 861 of 866 prod runs."""
         long_known = (
-            f"## About the user\n{'u' * 4_000}\n\n## Assistant conventions\n{'c' * 4_000}\n\n"
-            f"## Current agenda\n{'a' * 3_000}\n\n## Recent activity\n{'r' * 700}"
+            f"## About the user\n{'u' * 2_200}\n\n## Assistant conventions\n{'c' * 1_800}\n\n"
+            f"## Current agenda\n{'a' * 1_500}\n\n## Recent activity\n{'r' * 400}"
         )
         sources = replace(
             RICH_SOURCES,
@@ -461,10 +463,10 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
         with fake_context_sources(sources):
             assembled = await assemble_context(replace(COMMS_CONTEXT, tier=tier))
 
-        volatile = text_of(assembled.volatile)
+        volatile = "\n\n".join(text_of(m) for m in (*assembled.deduped, assembled.volatile) if m)
         assert "Ships on Fridays" in volatile
         assert "I ship from Lisbon" in volatile
-        for whole in ("u" * 4_000, "c" * 4_000, "a" * 3_000, "r" * 700):
+        for whole in ("u" * 2_200, "c" * 1_800, "a" * 1_500, "r" * 400):
             assert whole in volatile
 
     @staticmethod
@@ -514,7 +516,9 @@ class TestTheAssemblyIsRecordedOnTheWideEvent:
             "has_active_todo": False,
             "execution_mode": "interactive",
             "stable_chars": len(text_of(assembled.stable)),
-            "memory_recall_chars": len(text_of(assembled.volatile)),
+            "memory_recall_chars": sum(
+                len(text_of(m)) for m in (*assembled.deduped, assembled.volatile) if m
+            ),
             "has_memory_recall": True,
             "clipped_sections": [],
         }
@@ -597,3 +601,89 @@ class TestAWorkerTierRecordsItsOwnSections:
                 await assemble_context(COMMS_CONTEXT)
 
         assert event["dynamic_context"]["has_skills"] is False
+
+
+@pytest.mark.unit
+class TestCrossTurnMemoryCoreDeduplication:
+    """Unchanged core_memory / agenda_activity messages stay in checkpoint but are skipped from later turns."""
+
+    @staticmethod
+    def _core(body: str, msg_id: str, key: str = "core_memory") -> SystemMessage:
+        import hashlib
+
+        return SystemMessage(
+            id=msg_id,
+            content=body,
+            additional_kwargs={
+                MEMORY_RECALL_MARKER: True,
+                SECTION_DEDUPE_MARKER: key,
+                SECTION_DIGEST_MARKER: hashlib.blake2b(body.encode(), digest_size=4).hexdigest(),
+            },
+        )
+
+    def test_unchanged_second_turn_is_omitted_without_pruning_checkpoint(self) -> None:
+        from app.agents.core.nodes.manage_system_prompts import build_request
+
+        thread: list[AnyMessage] = [
+            SystemMessage(content="static"),
+            self._core("Memory core: A", "c1"),
+            HumanMessage(content="turn 1"),
+            AIMessage(content="reply 1"),
+            self._core("Memory core: A", "c2"),
+            HumanMessage(content="turn 2"),
+        ]
+        req = build_request(thread)
+        assert [m.id for m in req.messages if m.id in {"c1", "c2"}] == ["c1"]
+        assert "c2" not in req.pruned_ids
+
+    def test_changed_third_turn_emits_fresh_core_memory(self) -> None:
+        from app.agents.core.nodes.manage_system_prompts import build_request
+
+        thread: list[AnyMessage] = [
+            SystemMessage(content="static"),
+            self._core("Memory core: A", "c1"),
+            HumanMessage(content="turn 1"),
+            self._core("Memory core: A", "c2"),
+            HumanMessage(content="turn 2"),
+            self._core("Memory core: B", "c3"),
+            HumanMessage(content="turn 3"),
+        ]
+        req = build_request(thread)
+        assert [m.id for m in req.messages if m.id in {"c1", "c2", "c3"}] == ["c1", "c3"]
+
+    def test_after_fold_removes_first_copy_second_copy_resurfaces(self) -> None:
+        from app.agents.core.nodes.manage_system_prompts import build_request
+
+        # Turn 1 (c1) was folded away; c2 remains in checkpoint and must emit again.
+        thread: list[AnyMessage] = [
+            SystemMessage(content="static"),
+            HumanMessage(
+                content="Summary of turn 1", additional_kwargs={"lc_source": "summarization"}
+            ),
+            self._core("Memory core: A", "c2"),
+            HumanMessage(content="turn 2"),
+        ]
+        req = build_request(thread)
+        assert [m.id for m in req.messages if m.id == "c2"] == ["c2"]
+
+    def test_reverting_to_an_earlier_version_emits_it_again(self) -> None:
+        from app.agents.core.nodes.manage_system_prompts import build_request
+
+        thread: list[AnyMessage] = [
+            SystemMessage(content="static"),
+            self._core("Memory core: A", "c1"),
+            self._core("Memory core: B", "c2"),
+            self._core("Memory core: A", "c3"),
+        ]
+        req = build_request(thread)
+        assert [m.id for m in req.messages if m.id in {"c1", "c2", "c3"}] == ["c1", "c2", "c3"]
+
+    async def test_assemble_emits_dedupe_markers_for_core_and_agenda(self) -> None:
+        core = "## About the user\nAda\n\n## Current agenda\n- Ship"
+        with fake_context_sources(replace(RICH_SOURCES, core_memory=core)):
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        keys = [m.additional_kwargs.get(SECTION_DEDUPE_MARKER) for m in assembled.deduped]
+        assert keys == ["core_memory", "agenda_activity"]
+        assert all(m.additional_kwargs.get(SECTION_DIGEST_MARKER) for m in assembled.deduped)
+        assert all(slot_of(m) is PromptSlot.MEMORY_CORE for m in assembled.deduped)

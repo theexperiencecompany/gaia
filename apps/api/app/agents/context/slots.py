@@ -24,6 +24,8 @@ M = TypeVar("M", bound=BaseMessage)
 #: it does not rely on where an emitter happened to put it.
 DYNAMIC_CONTEXT_MARKER = "dynamic_context"
 MEMORY_RECALL_MARKER = "memory_recall"
+SECTION_DEDUPE_MARKER = "section_dedupe"
+SECTION_DIGEST_MARKER = "section_digest"
 TIME_CONTEXT_MARKER = "time_context"
 #: Holds the id of the integration a guide teaches: its notes, skills and tool schemas,
 #: the same for every user, written only before a thread's first model call.
@@ -71,9 +73,10 @@ class PromptSlot(IntEnum):
     APP_GUIDE = 1
     DYNAMIC_STABLE = 2
     ONBOARDING = 3
-    MEMORY_RECALL = 4
-    CONVERSATION = 5
-    TIME = 6
+    MEMORY_CORE = 4
+    MEMORY_RECALL = 5
+    CONVERSATION = 6
+    TIME = 7
 
 
 #: Lifted to the front of every request, latest copy only, stale copies pruned
@@ -107,7 +110,7 @@ def is_gaia_authored_note(message: AnyMessage) -> bool:
     return (
         has_marker(message, PRESENCE_NOTE_MARKER)
         or has_marker(message, REACTION_NOTE_MARKER)
-        or slot_of(message) in (PromptSlot.MEMORY_RECALL, PromptSlot.TIME)
+        or slot_of(message) in (PromptSlot.MEMORY_CORE, PromptSlot.MEMORY_RECALL, PromptSlot.TIME)
     )
 
 
@@ -121,6 +124,7 @@ def mark(message: M, *names: str) -> M:
 #: A system message's slot by the first marker it carries, in this order.
 _SLOT_BY_MARKER: tuple[tuple[str, PromptSlot], ...] = (
     (APP_GUIDE_MARKER, PromptSlot.APP_GUIDE),
+    (SECTION_DEDUPE_MARKER, PromptSlot.MEMORY_CORE),
     (MEMORY_RECALL_MARKER, PromptSlot.MEMORY_RECALL),
     (ONBOARDING_MARKER, PromptSlot.ONBOARDING),
     (DYNAMIC_CONTEXT_MARKER, PromptSlot.DYNAMIC_STABLE),

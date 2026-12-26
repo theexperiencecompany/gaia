@@ -245,7 +245,7 @@ SAID_BEFORE_MIN_SIMILARITY = 0.30
 # A miss is a reply that has forgotten them, and prod turns wait 0.8 s (p50) to 3.4 s (p95) on
 # their context anyway: a lookup like it runs past 1 s on 1.7% of turns.
 SAID_BEFORE_BUDGET_SECONDS = 2.0
-SAID_BEFORE_MAX_CHARS = 400
+SAID_BEFORE_MAX_CHARS = 260
 MEMORY_VECTOR_MODEL = HOSTED_EMBEDDING_MODEL.name
 HOSTED_EMBEDDING_TIMEOUT_SECONDS = 30.0
 HOSTED_EMBEDDING_RETRIES = 2
@@ -295,7 +295,7 @@ AGENDA_CATEGORY_PATH = "agenda"
 # How many agenda items the always-injected block renders (the rest stay
 # searchable). Sized so a real backlog arrives whole rather than cut to a
 # handful — a commitment the agent cannot see is one it silently drops.
-AGENDA_INJECTED_ITEM_CAP = 30
+AGENDA_INJECTED_ITEM_CAP = 15
 
 # Reconciliation looks at this many nearest existing memories per new fact —
 # with 5, older duplicates fell outside the window and stayed live forever,
@@ -372,7 +372,7 @@ CONSOLIDATION_FACTS_LIMIT = 500
 # Hard cap on a core document, enforced after rewrite (one retry, then the
 # previous version stands) — prompt-only enforcement let agenda.md reach 4,886.
 # Matches CORE_CONTEXT_SECTION_MAX_CHARS to avoid trimming or clipping documents.
-DOCUMENT_TARGET_MAX_CHARS = 4000
+DOCUMENT_TARGET_MAX_CHARS = 2200
 
 # /workspace/memory projection: journal pages older than this are dropped
 # from the on-disk view (Postgres keeps the full history).
@@ -502,9 +502,9 @@ CORE_CONTEXT_TRUNC_MARKER = "\n…[document clipped to bound prompt size]…\n"
 # journal, so each section has its own budget. A runaway backstop, NOT a diet —
 # bounds sit above a healthy document (measured: agenda.md reached 4,886).
 CORE_CONTEXT_SECTION_MAX_CHARS: dict[MemoryDocType, int] = {
-    MemoryDocType.USER_MD: 4_000,
-    MemoryDocType.MEMORY_MD: 4_000,
-    MemoryDocType.AGENDA_MD: 3_000,
+    MemoryDocType.USER_MD: 2_200,
+    MemoryDocType.MEMORY_MD: 1_800,
+    MemoryDocType.AGENDA_MD: 1_500,
 }
 
 

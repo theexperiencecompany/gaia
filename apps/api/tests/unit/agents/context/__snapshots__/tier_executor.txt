@@ -187,26 +187,27 @@
     APPROVALS: the approval gate owns confirmation. Call the tool directly; never ask the user to confirm in prose or with ask_user. If a call returns PENDING, the request is already with the user, so leave it for them to decide.
     Session directory: /workspace/sessions/conv-1
     Public artifact URL: a file at `artifacts/<name>` is served at https://api.heygaia.io/api/v1/sessions/conv-1/artifacts/<name>
-    CONNECTED INTEGRATIONS (live snapshot of the user's currently connected accounts as of this turn; this is the latest connected set, so trust it over retrieve_tools for what is connected). To act on one, call activate_integration with the id in parentheses, then use its tools yourself. If the user asks for an integration that is NOT listed here, STILL call activate_integration on it: that call is what shows the user the connect card. Telling the user to connect WITHOUT calling it leaves them hunting for a button that was never rendered. An app you have no id for is added with connect_integration (skill gaia-integrations). Built-in integrations (reminders, todos, gaia_knowledge_guide, docgen) are always available and are not listed here:
+    CONNECTED INTEGRATIONS (live snapshot; trust over retrieve_tools). Call activate_integration(<id>) to use one, or to show the connect card for an unlisted app. Unknown app id -> connect_integration (skill gaia-integrations). Built-ins (reminders, todos, gaia_knowledge_guide, docgen) are always available:
     - Gmail (gmail): composing emails, sending messages, reading inbox, organizing with labels, managing drafts, handling attachments, searching emails, server-side paginating inbox scans with timeframe shortcuts (today/7d/this_week), and automating email workflows
     ## Available skills
     - inbox-triage
 
-[2] system markers=memory_recall
-    What you remember about this user (memory core):
+[2] system
+    Memory core:
     - Prefers short answers.
-    
-    From our previous conversations (bracketed dates say when something happened / was last mentioned). These are records of the past. They can answer questions about remembered facts, but never show that something asked for now has been done, or that live state (what a page, inbox or account shows now) is still current.
+
+[3] system markers=memory_recall
+    From past conversations (dates show when). Past records only: never proof a current action ran or live state is unchanged.
     - Ships on Fridays [mentioned 2026-02-01]
     
-    About Gaia (your identity and capabilities):
+    About Gaia:
     - GAIA can run scheduled workflows.
     
     Tracked: ship the context refactor
 
-[3] human
+[4] human
     summarise my unread mail
 
-[4] human markers=time_context
+[5] human markers=time_context
     [Current UTC Time: Tuesday, March 17, 2026, 14:30 UTC]
     [User Local Time (Asia/Kolkata): Tuesday, March 17, 2026, 20:00]
