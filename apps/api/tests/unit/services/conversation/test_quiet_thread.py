@@ -43,11 +43,11 @@ def test_only_earlier_recall_notes_go_and_everything_said_stays() -> None:
     thread: list[AnyMessage] = [
         SystemMessage(content="STATIC", id="static"),
         mark(SystemMessage(content="SETTINGS", id="dynamic"), DYNAMIC_CONTEXT_MARKER),
+        _recall(None),
+        _recall("again"),
         _recall("old"),
         HumanMessage(content="hi", id="log:u1"),
         AIMessage(content="hello", id="reply"),
-        _recall(None),
-        _recall("again"),
     ]
     update = spent_notes(thread, [_recall("again")])
     assert update == [RemoveMessage(id="old")]
