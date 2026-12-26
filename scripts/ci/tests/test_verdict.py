@@ -99,6 +99,24 @@ def test_a_pass_on_base_still_fails_the_lane(
     assert "PASS on base" in capsys.readouterr().out
 
 
+def test_a_rejected_test_is_named_in_its_finding(tmp_path: Path) -> None:
+    """A test that passed has no traceback, and pytest's report gives no file: its name is all there is."""
+    junit = tmp_path / "junit.xml"
+    junit.write_text(
+        '<testsuites><testsuite name="pytest">'
+        '<testcase classname="tests.unit.test_x" name="test_bug[GET-/a]"/>'
+        "</testsuite></testsuites>"
+    )
+
+    args = [str(junit), "--path-prefix", "apps/api/", "--out", str(tmp_path / "v")]
+    assert verdict.cmd_regression_proof_verdict(args) == 1
+
+    (written,) = (tmp_path / "v").glob("*.json")
+    (finding,) = json.loads(written.read_text())["findings"]
+    assert "tests.unit.test_x::test_bug[GET-/a]" in finding["message"]
+    assert finding["file"] == ""
+
+
 # ---------------------------------------------------------------------------
 # The verdict contract: emit writes all three at once, consolidate reads them.
 # ---------------------------------------------------------------------------
