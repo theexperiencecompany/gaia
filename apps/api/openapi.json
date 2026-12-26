@@ -22246,11 +22246,6 @@
       },
       "PhoneFirstStepsResponse": {
         "properties": {
-          "collapsed": {
-            "description": "Whether the user collapsed the checklist to its header",
-            "title": "Collapsed",
-            "type": "boolean"
-          },
           "steps": {
             "description": "The user's four steps in order: Gmail among them if they set up without it, their calendar if they had it",
             "items": {
@@ -22261,8 +22256,7 @@
           }
         },
         "required": [
-          "steps",
-          "collapsed"
+          "steps"
         ],
         "title": "PhoneFirstStepsResponse",
         "type": "object"

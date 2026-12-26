@@ -6,7 +6,6 @@ import {
   TaskAddIcon,
 } from "@icons";
 import { FIRST_JOB_PROMPT } from "@shared/chat";
-import type { Transition } from "motion/react";
 import type React from "react";
 import type { FirstStepKey } from "@/types/features/firstStepsTypes";
 
@@ -16,24 +15,8 @@ export const FIRST_STEPS_QUERY_KEY = ["first-steps"] as const;
  * completed in another tab or on a bot shows up without a reload. */
 export const FIRST_STEPS_POLL_INTERVAL_MS = 60_000;
 
-/** Route trees where the floating widget must stay hidden: the onboarding
- * wizard, the dashboard (which shows the full-width card), and settings, whose
- * full-width rows would sit under the panel. */
-export const FIRST_STEPS_WIDGET_HIDDEN_ROUTES: readonly string[] = [
-  "/onboarding",
-  "/dashboard",
-  "/settings",
-];
-
-/** Under 300ms and ease-out, per the house animation rules. Shared by the
- * chevron, the collapse and the rows so all three move as one gesture. */
-export const FIRST_STEPS_TRANSITION: Transition = {
-  duration: 0.2,
-  ease: [0.25, 1, 0.5, 1],
-};
-
-/** Small enough to read as one motion rather than five. */
-export const FIRST_STEPS_ROW_STAGGER_SECONDS = 0.03;
+/** The dashboard has the steps as a card of its own. */
+export const FIRST_STEPS_DASHBOARD_ROUTE = "/dashboard";
 
 export type FirstStepAction =
   | { kind: "chat"; prompt: string }

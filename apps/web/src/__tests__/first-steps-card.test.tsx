@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The checklist's contract: rows mirror server state and are actions, not
- * toggles; the chevron persists the collapse in both directions.
+ * toggles.
  */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -9,7 +9,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetchFirstSteps = vi.fn();
-const setCollapsed = vi.fn();
 const push = vi.fn();
 const appendToInput = vi.fn();
 const track = vi.fn();
@@ -18,7 +17,6 @@ let pathname = "/dashboard";
 vi.mock("@/features/first-steps/api/firstStepsApi", () => ({
   firstStepsApi: {
     fetch: () => fetchFirstSteps(),
-    setCollapsed: (collapsed: boolean) => setCollapsed(collapsed),
   },
 }));
 
@@ -44,7 +42,6 @@ import { FirstStepsCard } from "@/features/first-steps/components/FirstStepsCard
 import type { FirstStepsResponse } from "@/types/features/firstStepsTypes";
 
 const TWO_DONE: FirstStepsResponse = {
-  collapsed: false,
   steps: [
     { key: "hand_over_job", done: true },
     { key: "connect_gmail", done: true },
@@ -60,7 +57,6 @@ describe("FirstStepsCard", () => {
     vi.clearAllMocks();
     pathname = "/dashboard";
     fetchFirstSteps.mockResolvedValue(TWO_DONE);
-    setCollapsed.mockResolvedValue({ ...TWO_DONE, collapsed: true });
     queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false },
@@ -138,7 +134,6 @@ describe("FirstStepsCard", () => {
 
   it("stays hidden once every step is done", async () => {
     fetchFirstSteps.mockResolvedValue({
-      collapsed: false,
       steps: TWO_DONE.steps.map((s) => ({ ...s, done: true })),
     });
     renderCard();

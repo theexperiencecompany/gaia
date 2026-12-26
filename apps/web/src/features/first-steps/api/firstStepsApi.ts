@@ -8,12 +8,4 @@ export const firstStepsApi = {
       silent: true,
       background: true,
     }),
-
-  // Both directions persist, so a checklist expanded on one device stays
-  // expanded on the next.
-  setCollapsed: (collapsed: boolean) =>
-    api.post("/api/v1/user/first-steps/collapse", {
-      body: { collapsed },
-      silent: true,
-    }),
 };

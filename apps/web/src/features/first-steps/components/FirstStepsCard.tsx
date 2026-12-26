@@ -11,10 +11,6 @@ import { useFirstSteps } from "@/features/first-steps/hooks/useFirstSteps";
  * The dashboard's activation card — one cell of the grid, built from the same
  * `BaseCardView` as every card beside it, so it cannot drift out of alignment
  * with them.
- *
- * No collapse control here, unlike the floating widget: this card sits in the
- * page flow with nothing underneath it to get out of the way, and the persisted
- * collapse is specifically about the panel that overlays the app.
  */
 export function FirstStepsCard() {
   const { steps, isVisible } = useFirstSteps();

@@ -24,6 +24,7 @@ import { UNPAID_APP_ROUTES } from "@/features/auth/constants";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import useFetchUser from "@/features/auth/hooks/useFetchUser";
 import { useOnboardingGuard } from "@/features/auth/hooks/useOnboardingGuard";
+import { FirstStepsMenu } from "@/features/first-steps";
 import { MaintenanceScreen } from "@/features/maintenance/components/MaintenanceScreen";
 import { useAppSessionEnabled } from "@/features/pricing/hooks/useEntitlement";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
@@ -106,6 +107,7 @@ const ShellTitleBar = ({ collapsed, showControls }: ShellTitleBarProps) => {
             }
           />
           <HeaderManager />
+          <FirstStepsMenu />
         </>
       )}
     </header>

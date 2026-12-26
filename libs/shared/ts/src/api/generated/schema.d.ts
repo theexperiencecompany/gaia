@@ -16894,11 +16894,6 @@ export interface components {
         /** PhoneFirstStepsResponse */
         PhoneFirstStepsResponse: {
             /**
-             * Collapsed
-             * @description Whether the user collapsed the checklist to its header
-             */
-            collapsed: boolean;
-            /**
              * Steps
              * @description The user's four steps in order: Gmail among them if they set up without it, their calendar if they had it
              */

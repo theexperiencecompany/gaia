@@ -29,6 +29,7 @@
 @import "@heroui/styles/components/number-field.css" layer(components);
 @import "@heroui/styles/components/popover.css" layer(components);
 @import "@heroui/styles/components/progress-bar.css" layer(components);
+@import "@heroui/styles/components/progress-circle.css" layer(components);
 @import "@heroui/styles/components/radio.css" layer(components);
 @import "@heroui/styles/components/radio-group.css" layer(components);
 @import "@heroui/styles/components/scroll-shadow.css" layer(components);
@@ -818,7 +819,7 @@
 @source "../../../features/first-steps/api/firstStepsApi.ts";
 @source "../../../features/first-steps/components/FirstStepRow.tsx";
 @source "../../../features/first-steps/components/FirstStepsCard.tsx";
-@source "../../../features/first-steps/components/FirstStepsWidget.tsx";
+@source "../../../features/first-steps/components/FirstStepsMenu.tsx";
 @source "../../../features/first-steps/hooks/useFirstStepAction.ts";
 @source "../../../features/first-steps/hooks/useFirstSteps.ts";
 @source "../../../features/instructions/api/instructionsApi.ts";

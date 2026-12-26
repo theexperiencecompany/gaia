@@ -135,7 +135,7 @@ class TestCollapseFirstSteps:
 class TestGetPhoneFirstSteps:
     async def test_returns_the_phones_own_steps(self, client: AsyncClient) -> None:
         checklist = PhoneFirstStepsResponse(
-            steps=[PhoneFirstStep(key=PhoneFirstStepKey.SET_UP_GAIA, done=True)], collapsed=True
+            steps=[PhoneFirstStep(key=PhoneFirstStepKey.SET_UP_GAIA, done=True)]
         )
         with patch(
             f"{MODULE}.get_phone_first_steps", new_callable=AsyncMock, return_value=checklist
@@ -143,10 +143,7 @@ class TestGetPhoneFirstSteps:
             resp = await client.get(f"{URL}/phone")
 
         assert resp.status_code == 200
-        assert resp.json() == {
-            "steps": [{"key": "set_up_gaia", "done": True}],
-            "collapsed": True,
-        }
+        assert resp.json() == {"steps": [{"key": "set_up_gaia", "done": True}]}
         read.assert_awaited_once_with(USER_ID)
 
     async def test_the_read_is_recorded_on_the_wide_event(self) -> None:
@@ -154,8 +151,7 @@ class TestGetPhoneFirstSteps:
             steps=[
                 PhoneFirstStep(key=PhoneFirstStepKey.SET_UP_GAIA, done=True),
                 PhoneFirstStep(key=PhoneFirstStepKey.CONNECT_GMAIL, done=False),
-            ],
-            collapsed=False,
+            ]
         )
         with patch(
             f"{MODULE}.get_phone_first_steps", new_callable=AsyncMock, return_value=checklist

@@ -277,12 +277,6 @@ class TestGetPhoneFirstSteps:
         phone["briefing"].state_for.assert_awaited_once_with(USER_ID)
         phone["integration_rows"].get_for_user.assert_awaited_once_with(USER_ID, "gmail")
 
-    @pytest.mark.parametrize("collapsed", [True, False])
-    async def test_collapsed_is_read_from_the_user_document(self, phone, collapsed: bool) -> None:
-        phone["users"].get.return_value = _user(first_steps=FirstStepsState(collapsed=collapsed))
-
-        assert (await get_phone_first_steps(USER_ID)).collapsed is collapsed
-
     async def test_a_brief_nobody_set_is_not_picked(self, phone) -> None:
         phone["briefing"].state_for.return_value = BriefingStateDocument.model_validate(
             {"user_id": USER_ID, "schedule": {}}

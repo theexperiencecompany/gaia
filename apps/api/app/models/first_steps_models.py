@@ -43,7 +43,6 @@ class PhoneFirstStepsResponse(BaseModel):
         description="The user's four steps in order: Gmail among them if they set up without it, "
         "their calendar if they had it"
     )
-    collapsed: bool = Field(description="Whether the user collapsed the checklist to its header")
 
 
 class FirstStepsCollapseRequest(BaseModel):
