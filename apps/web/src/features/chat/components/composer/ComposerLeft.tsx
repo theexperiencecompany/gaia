@@ -65,7 +65,7 @@ export default function ComposerLeft({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="round" variant="control" className="group relative">
-            <PlusSignIcon className="min-h-5.75 min-w-5.75" />
+            <PlusSignIcon className="size-5" />
             <span
               className={`absolute -top-0 -right-0 h-2 w-2 rounded-full bg-accent transition ${currentMode ? "opacity-100" : "opacity-0"}`}
               aria-hidden="true"

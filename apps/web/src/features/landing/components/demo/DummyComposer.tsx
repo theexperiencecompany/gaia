@@ -177,7 +177,7 @@ const DummyComposer: React.FC<{
                     className="group relative"
                     aria-label="Add context or attach files"
                   >
-                    <PlusSignIcon className="min-h-5.75 min-w-5.75" />
+                    <PlusSignIcon className="size-5" />
                     <span
                       className="absolute -top-0 -right-0 h-2 w-2 rounded-full bg-accent opacity-0 transition"
                       aria-hidden="true"
@@ -215,15 +215,12 @@ const DummyComposer: React.FC<{
                   <GaiaButton
                     isIconOnly
                     variant="default-soft"
+                    tone="muted"
                     className="relative size-9 min-w-9 overflow-visible"
                     onPress={handleSlashButtonClick}
                     aria-label="Browse all tools"
                   >
-                    <ToolsIcon
-                      className="min-h-5.75 min-w-5.75"
-                      width={30}
-                      height={30}
-                    />
+                    <ToolsIcon width={20} height={20} />
                     {isSlashDropdownOpen && (
                       <span
                         className="absolute top-0 right-0 h-2 w-2 rounded-full bg-accent transition"
