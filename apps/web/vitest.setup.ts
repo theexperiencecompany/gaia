@@ -29,3 +29,34 @@ if (typeof window !== "undefined" && !("ResizeObserver" in globalThis)) {
     }
   };
 }
+
+// Nor can it tell what is on screen or what a visitor's system prefers. Here nothing scrolls into
+// view and motion is unwanted, so no GAIA comes to life. A test that needs either stubs its own.
+if (typeof window !== "undefined") {
+  globalThis.IntersectionObserver ??= class {
+    readonly root = null;
+    readonly rootMargin = "";
+    readonly scrollMargin = "";
+    readonly thresholds = [];
+    observe() {
+      // no-op: nothing is ever on screen
+    }
+    unobserve() {
+      // no-op: nothing is ever on screen
+    }
+    disconnect() {
+      // no-op: nothing is ever on screen
+    }
+    takeRecords() {
+      return [];
+    }
+  };
+  window.matchMedia ??= (query) =>
+    Object.assign(new EventTarget(), {
+      matches: query.includes("prefers-reduced-motion: reduce"),
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+    }) as MediaQueryList;
+}

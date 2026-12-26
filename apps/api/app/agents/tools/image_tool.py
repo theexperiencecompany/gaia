@@ -21,7 +21,7 @@ async def generate_image(
         "An enhanced, detailed description for image generation. Expand from the user's request to include style, composition, lighting, mood, and other visual details for optimal results.",
     ],
     config: RunnableConfig,
-) -> dict[str, str]:
+) -> dict[str, str | bool]:
     try:
         log.set(tool={"name": "generate_image", "action": "generate"})
         user_id = user_id_from_config(config)
@@ -47,4 +47,8 @@ async def generate_image(
         writer = current_stream_writer()
         log.error(f"{LogTag.TOOL} Error generating image", error_type=type(e).__name__)
         writer({"error": f"Error generating image: {e!s}"})
-        return {"status": "error", "message": f"Error generating image: {e!s}"}
+        return {
+            "status": "error",
+            "success": False,
+            "message": f"Error generating image: {e!s}",
+        }

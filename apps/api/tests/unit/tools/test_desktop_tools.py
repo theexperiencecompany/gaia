@@ -10,7 +10,8 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from langchain_core.tools import StructuredTool
+from langchain_core.tools import BaseTool, StructuredTool
+import pytest
 import time_machine
 
 from app.agents.llm.image_codec import InlineImage
@@ -63,6 +64,7 @@ class TestDesktopGating:
             result = await tool_coroutine(read_clipboard, str)(config=_config("web"))
 
         assert result == _NOT_DESKTOP_ERROR
+        assert result.startswith("Error: ")
         action.assert_not_called()
 
     async def test_missing_user_id_is_refused(self) -> None:
@@ -75,6 +77,7 @@ class TestDesktopGating:
             result = await tool_coroutine(read_clipboard, str)(config=config)
 
         assert result == _MISSING_CONTEXT_ERROR
+        assert result.startswith("Error: ")
         logger.warning.assert_called_once_with(
             f"{LogTag.TOOL} Desktop tool missing user_id in config", tool_name="read_clipboard"
         )
@@ -107,7 +110,7 @@ class TestReadClipboard:
         ):
             result = await tool_coroutine(read_clipboard, str)(config=_desktop_config())
 
-        assert result == "Could not read the clipboard: app not open"
+        assert result == "Error: could not read the clipboard: app not open"
 
 
 class TestWriteClipboard:
@@ -130,7 +133,7 @@ class TestWriteClipboard:
         ):
             result = await tool_coroutine(write_clipboard, str)(config=_desktop_config(), text="hi")
 
-        assert result == "Could not write to the clipboard: nope"
+        assert result == "Error: could not write to the clipboard: nope"
 
 
 class TestOpenApp:
@@ -154,7 +157,7 @@ class TestOpenApp:
                 config=_desktop_config(), app_name="Safari"
             )
 
-        assert result == "Could not open 'Safari': no such app"
+        assert result == "Error: could not open 'Safari': no such app"
 
 
 class TestOpenUrl:
@@ -178,7 +181,7 @@ class TestOpenUrl:
                 config=_desktop_config(), url="https://gaia.local"
             )
 
-        assert result == "Could not open the URL: blocked"
+        assert result == "Error: could not open the URL: blocked"
 
 
 class TestListWindows:
@@ -220,7 +223,7 @@ class TestListWindows:
         ):
             result = await tool_coroutine(list_windows, str)(config=_desktop_config())
 
-        assert result == "Could not list windows: bridge down"
+        assert result == "Error: could not list windows: bridge down"
 
 
 class TestTakeScreenshot:
@@ -317,7 +320,7 @@ class TestTakeScreenshot:
         ):
             result = await _screenshot("look")
 
-        assert result == "Could not capture the screen: no permission"
+        assert result == "Error: could not capture the screen: no permission"
 
     async def test_missing_image_data_is_reported(self) -> None:
         with (
@@ -329,7 +332,7 @@ class TestTakeScreenshot:
         ):
             result = await _screenshot("look")
 
-        assert result == "Could not capture the screen: the desktop app returned no image."
+        assert result == "Error: could not capture the screen: the desktop app returned no image."
 
     async def test_empty_outcome_data_is_an_unknown_error(self) -> None:
         with (
@@ -341,7 +344,7 @@ class TestTakeScreenshot:
         ):
             result = await _screenshot("look")
 
-        assert result == "Could not capture the screen: unknown error"
+        assert result == "Error: could not capture the screen: unknown error"
 
     async def test_invalid_image_data_returns_an_error_string(self) -> None:
         from app.agents.llm.image_codec import InvalidImageError
@@ -359,7 +362,7 @@ class TestTakeScreenshot:
             result = await _screenshot("look")
 
         assert isinstance(result, str)
-        assert result.startswith("Could not read the captured screen")
+        assert result.startswith("Error: could not read the captured screen")
 
     async def test_workspace_save_failure_still_returns_the_pixels(self) -> None:
         with (
@@ -377,3 +380,22 @@ class TestTakeScreenshot:
         assert result[0]["type"] == "text"
         assert "not saved to the workspace" in result[0]["text"]
         assert result[1]["type"] == "image"
+
+
+@pytest.mark.parametrize(
+    ("desktop_tool", "args", "failure"),
+    [
+        (read_clipboard, {}, "read the clipboard"),
+        (write_clipboard, {"text": "x"}, "write to the clipboard"),
+        (open_app, {"app_name": "Safari"}, "open 'Safari'"),
+        (open_url, {"url": "https://example.com"}, "open the URL"),
+        (list_windows, {}, "list windows"),
+    ],
+)
+async def test_a_failure_the_app_gave_no_reason_for_says_so(
+    desktop_tool: BaseTool, args: dict[str, str], failure: str
+) -> None:
+    refused = AsyncMock(return_value=DesktopToolOutcome(ok=False))
+    with patch(f"{MODULE}.request_desktop_action", refused):
+        said = await tool_coroutine(desktop_tool, str)(config=_desktop_config(), **args)
+    assert said == f"Error: could not {failure}: unknown error"

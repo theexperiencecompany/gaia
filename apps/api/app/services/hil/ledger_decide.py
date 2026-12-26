@@ -830,18 +830,18 @@ async def revoke_ticket(
 
     row = await approval_ledger_repository.get_by_approval_id(approval_id)
     if row is None or row.conversation_id != conversation_id:
-        return f"No pending approval with id '{approval_id}'."
+        return f"Error: no pending approval with id '{approval_id}'."
     if row.user_id != user_id:
         raise ApprovalRequestForbiddenError()
     if caller != row.owner_agent and not caller.startswith(EXECUTOR_THREAD_PREFIX):
         return (
-            f"Cannot revoke '{approval_id}': it belongs to another worker. "
+            f"Error: cannot revoke '{approval_id}': it belongs to another worker. "
             "Only its proposer or the executor can withdraw it."
         )
     taken = await _decide(row, ApprovalOutcome.WITHDRAWN, None)
     if not taken.taken:
         return (
-            f"Cannot revoke '{approval_id}': already {_standing(taken.stands)}. "
+            f"Error: cannot revoke '{approval_id}': already {_standing(taken.stands)}. "
             "Report that to the user instead of retrying."
         )
     _capture_revoked(row, caller, ApprovalOutcome.WITHDRAWN)
