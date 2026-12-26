@@ -27,6 +27,7 @@ from app.models.payment_models import (
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.work_cancel_models import ConversationStopResponse, WorkCancelled
 from app.services.audio_transcription_service import AudioTooLargeError
+from app.services.browser.phone_check import PhoneCheckOutcome
 from app.services.turn_timings import TurnPhase, TurnStep, begin_turn_timings
 from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
@@ -421,6 +422,40 @@ class TestBotSendMessageWideEvent:
             (TurnPhase.INGRESS, step)
             for step in (TurnStep.RATE_LIMIT, TurnStep.RESOLVE_USER, TurnStep.PAYWALL)
         ]
+
+    @pytest.mark.parametrize("on_a_plan", [True, False])
+    async def test_the_number_a_phone_shows_is_checked_on_any_plan_and_its_outcome_told_to_gaia(
+        self, on_a_plan: bool
+    ) -> None:
+        body = BotChatRequest.model_validate({**_CHAT_BODY("discord"), "message": "123 456"})
+        check = AsyncMock(return_value=PhoneCheckOutcome.NOT_THEIRS)
+        submit = AsyncMock(
+            return_value=BotMessageAccepted(
+                conversation_id="conv-1", message_id="m-1", seq=7, session_token="tok", after_seq=6
+            )
+        )
+        module = "app.api.v1.endpoints.bot"
+        with (
+            patch(f"{module}.require_bot_api_key", new_callable=AsyncMock),
+            patch(f"{module}.BotService.enforce_rate_limit", new_callable=AsyncMock),
+            patch(
+                f"{module}._require_linked_bot_caller",
+                AsyncMock(return_value=AuthenticatedUser(user_id=USER_ID)),
+            ),
+            patch(f"{module}._bot_turn_refused", AsyncMock(return_value=not on_a_plan)),
+            patch(f"{module}.check_phone_number", check),
+            patch(f"{module}.submit_bot_message", submit),
+        ):
+            if on_a_plan:
+                await bot_send_message(_make_request(), body)
+                told = submit.await_args_list[0].args[0].message
+                assert told == f"123 456\n{PhoneCheckOutcome.NOT_THEIRS.value}"
+            else:
+                with pytest.raises(HTTPException):
+                    await bot_send_message(_make_request(), body)
+                submit.assert_not_awaited()
+
+        check.assert_awaited_once_with(USER_ID, "123 456")
 
     async def test_a_refused_turn_says_its_plan_does_not_cover_the_platform(self) -> None:
         with (

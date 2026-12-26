@@ -153,6 +153,10 @@ async def bot_send_message(request: Request, body: BotChatRequest) -> BotMessage
     with turn_step(TurnStep.RESOLVE_USER):
         user = await _require_linked_bot_caller(request, body.platform, body.platform_user_id)
     log.set(user={"id": user.user_id})
+    # Before the paywall: a login made from somebody else's link is thrown away on any plan.
+    checked = await check_phone_number(user.user_id, body.message)
+    if checked is not None:
+        body = body.model_copy(update={"message": f"{body.message}\n{checked.value}"})
     with turn_step(TurnStep.PAYWALL):
         refused = await _bot_turn_refused(user.user_id, body.platform)
     if refused:
@@ -161,9 +165,6 @@ async def bot_send_message(request: Request, body: BotChatRequest) -> BotMessage
             BotRequestFailure.SUBSCRIPTION_REQUIRED,
             "This account's plan does not include messaging GAIA from this platform.",
         )
-    checked = await check_phone_number(user.user_id, body.message)
-    if checked is not None:
-        body = body.model_copy(update={"message": f"{body.message}\n{checked.value}"})
     accepted = await submit_bot_message(body, user)
     log.set(conversation={"id": accepted.conversation_id, "seq": accepted.seq})
     return accepted
