@@ -39,6 +39,7 @@ from app.schemas.tasks import TaskCreateRequest
 from app.services import checkpoint_thread_reset
 from app.services.conversation.comms_turn import build_comms_turn
 from app.services.conversation.work_log import WorkReport, record_work_finished
+from app.services.conversation_service import get_or_create_task_conversation
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.notification_service import notification_service
 from app.services.question_service import ask_question, resume_with_answer
@@ -296,8 +297,8 @@ async def test_a_question_does_not_start_the_task_that_waits_for_the_answer(gaia
 async def test_a_run_waits_five_minutes_while_you_are_talking_in_its_chat(gaia: Gaia) -> None:
     at = datetime.now(UTC) + timedelta(hours=1)
     task = await gaia.make({"kind": "at", "run_at": at.isoformat()})
-    first = await gaia.run(task)
-    lock = f"{EXECUTOR_BUSY_PREFIX}{first.conversation_id}"
+    chat = await get_or_create_task_conversation(gaia.rig.user_id, task, "Task")
+    lock = f"{EXECUTOR_BUSY_PREFIX}{chat}"
     await redis_cache.client.set(lock, build_lock_value("you", "talking"), ex=EXECUTOR_BUSY_TTL)
     assert await start_due(at) == 1
     run = await task_run_repository.live(task)

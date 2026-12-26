@@ -82,22 +82,35 @@ class EventInput(BaseModel):
     then: SubscriptionAction = SubscriptionAction.EXECUTE
 
 
-class StartInput(BaseModel):
-    """One thing that starts a task. Set kind, and only the fields that kind reads."""
+def _without_noise(schema: dict[str, JsonValue]) -> None:
+    """Drop what says nothing to the model, and is paid for each time: a title made of the name, an empty default."""
+    schema.pop("title", None)
+    schema.pop("additionalProperties", None)
+    fields = schema.get("properties")
+    if not isinstance(fields, dict):
+        return
+    for field in fields.values():
+        if isinstance(field, dict):
+            field.pop("title", None)
+            if field.get("default", ...) is None:
+                field.pop("default")
 
-    model_config = ConfigDict(extra="forbid")
+
+class StartInput(BaseModel):
+    """Set kind, and only the fields that kind reads."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_without_noise)
 
     kind: Annotated[TriggerKind, words_of(TriggerKind)] = Field(
-        description="at: once. schedule: again and again, for work to do each time. event: "
-        "something happens in a connected app. watch: something changes on a public page or feed, "
-        "anywhere on the web, or in an app no event covers; GAIA reads it as often as it should "
-        "and tells the user itself, so never a schedule for that. task: another task "
-        "finishes. webhook: another service calls its link"
+        description="at: once. schedule: repeats, for work to do each time. event: something happens "
+        "in a connected app. watch: something changes anywhere on the web, or in an app no event "
+        "covers; GAIA checks it often enough and tells the user itself, so never a schedule for "
+        "that. task: another task finishes. webhook: another service calls its link"
     )
     at: MaybeText = Field(default=None, description="ISO with the user's offset, or '3h', '2d'")
     cron: Annotated[RecurringSchedule | None, WithJsonSchema({"type": "string"})] = Field(
         default=None,
-        description="5 fields in the user's own wall-clock time, at most once an hour: "
+        description="5 fields on the user's clock, at most hourly: "
         "'0 9,20 * * *' is 9 AM and 8 PM, '0 17 * * L5' the last Friday of a month, '0 9 * * 2#1' "
         "the first Tuesday, '0 9 L * *' the last day",
     )
@@ -106,13 +119,13 @@ class StartInput(BaseModel):
         WithJsonSchema({"type": "integer", "minimum": 1}),
     ] = Field(
         default=None,
-        description="With a cron that names a weekday: 2 for every other week, 3 for every third. "
-        "'every 14 days' is cron '0 9 * * 1' and every_weeks 2",
+        description="With a weekday in cron: 2 is every other week, so 'every 14 days' is 2 with "
+        "'0 9 * * 1'",
     )
     first_on: MaybeText = Field(
         default=None,
-        description="With every_weeks, the day of its first time when they said which week: "
-        "'2027-01-11'. Left out, it starts on the next such weekday",
+        description="With every_weeks, its first day when they said which week: '2027-01-11'; "
+        "else the next such weekday",
     )
     timezone: MaybeText = Field(
         default=None, description="Only when they name a place whose clock it keeps"
@@ -125,7 +138,7 @@ class StartInput(BaseModel):
     )
     url: MaybeText = Field(default=None, description="The page it is on, when known")
     tool: MaybeText = Field(
-        default=None, description="For a watch inside an app: its tool that only reads and shows it"
+        default=None, description="For a watch in an app: its read-only tool that shows it"
     )
     arguments: Annotated[dict[str, JsonValue] | None, WithJsonSchema({"type": "object"})] = Field(
         default=None, description="What to call that tool with, the same each time"

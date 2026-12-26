@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import wraps
+from inspect import cleandoc
 from typing import Annotated, Final, Literal, ParamSpec
 
 from langchain_core.runnables import RunnableConfig
@@ -89,23 +90,22 @@ _RULES_ARE_THE_USERS: Final = (
 Who = Literal["user", "gaia"]
 CheckAgain = Annotated[
     MaybeText,
-    "When GAIA looks at it again if nothing wakes it sooner: '4h', '3d', '1w' or ISO, two weeks at "
+    "When GAIA looks again if nothing wakes it sooner: '4h', '3d' or ISO, 2 weeks at "
     "most. A time the user gave is a start instead",
 ]
 WaitsOn = Annotated[
     WaitingOn | None,
     words_of(WaitingOn),
-    "With check_again: event (a reply or change starts it), time, sub_todos, or unplanned (no plan "
-    "yet)",
+    "With check_again. event: a reply or change starts it. unplanned: no plan yet",
 ]
 WaitingFor = Annotated[
-    MaybeText, "With check_again, as the user reads it: 'Rahul to reply about the contract'"
+    MaybeText, "With check_again, as they read it: 'Rahul to reply about the contract'"
 ]
 Tells = Annotated[TaskDelivery | None, words_of(TaskDelivery)]
 TellOn = Annotated[
     NotificationChannel | None,
     words_of(NotificationChannel),
-    "Only when they named the app, or mobile: their phone",
+    "Only when they named it; mobile: their phone",
 ]
 MaybeWho = Annotated[Who | None, WithJsonSchema({"type": "string", "enum": ["user", "gaia"]})]
 States = Annotated[
@@ -129,6 +129,8 @@ def _tells_refusals(run: Callable[P, Awaitable[Answer]]) -> Callable[P, Awaitabl
             why = [part.removesuffix(".") for part in (refused.message, refused.fix) if part]
             return {"error": f"{'. '.join(why)}. Nothing was saved."}
 
+    # The model is sent the docstring as it stands, its indentation too.
+    answered.__doc__ = cleandoc(run.__doc__ or "")
     return answered
 
 
@@ -223,21 +225,18 @@ async def _the_same_already(user_id: str, request: TaskCreateRequest) -> TaskDoc
 async def create_task(
     config: RunnableConfig,
     title: Annotated[str, "Short and plain: 'Call the dentist'. Never its date, time or priority"],
-    who: Annotated[
-        Who, "user: something they do themselves. gaia: something GAIA does, now or later"
-    ],
+    who: Annotated[Who, "user: they do it themselves. gaia: GAIA does it, now or later"],
     details: Annotated[
         MaybeText,
-        "For gaia: what to do each time, complete enough to work from alone, with the fields, format "
+        "For gaia: what to do each time, enough to work from alone, with the fields, format "
         "and time window they asked for. For user: only what they said beyond title and date",
     ] = None,
     due: Annotated[
         MaybeText,
-        "The day, '2026-10-02', or with a time, '2026-10-02T17:00', on the user's clock; or '2h' "
-        "from now",
+        "'2026-10-02', or with a time '2026-10-02T17:00', on the user's clock; or '2h' from now",
     ] = None,
     remind: Annotated[
-        bool, "For user: ring at the due time, or each time it repeats. For every 'remind me'"
+        bool, "For user: ring when due, or each time it repeats. For every 'remind me'"
     ] = False,
     starts: Starts = None,
     check_again: CheckAgain = None,
@@ -246,57 +245,56 @@ async def create_task(
     only_when_asked: Annotated[bool, "For gaia: only the user starts it"] = False,
     tells: Annotated[
         Tells,
-        "How the user hears of each result: now, brief (their next daily brief) or silent. Only "
-        "from what they said",
+        "How they hear of results; brief: their next daily one. Only from what they said",
     ] = None,
     tell_on: TellOn = None,
     apps: Annotated[
         MaybeTexts,
-        "Ids of the apps it needs, ['gmail']. It waits for one not connected yet: offer to connect it",
+        "Ids of apps it needs, ['gmail']. It waits for one not connected: offer to connect it",
     ] = None,
     priority: Annotated[Priority, words_of(Priority), "Only when they said"] = Priority.NONE,
-    checklist: Annotated[MaybeTexts, "Its steps, when they gave some"] = None,
+    checklist: Annotated[MaybeTexts, "Steps they gave"] = None,
     part_of: Annotated[
         MaybeText, "Id of the task it is a piece of, which hears its results and ends it"
     ] = None,
-    builds_on: Annotated[MaybeTexts, "Ids of earlier tasks whose lessons it should read"] = None,
+    builds_on: Annotated[MaybeTexts, "Ids of earlier tasks whose lessons it reads"] = None,
     done_when: Annotated[
         MaybeTexts,
-        "For gaia: what must be true for it to be done: 'the feature is live for users'",
+        "For gaia: what is true once it is done: 'the feature is live for users'",
     ] = None,
     evidence: Annotated[
-        MaybeText, "Where proof of that shows up: an app, a thread, a page, the user's word"
+        MaybeText, "Where that shows: an app, a thread, a page, the user's word"
     ] = None,
     notes: Annotated[
         MaybeText,
-        "On the user's own too: a note they asked to keep on it, or what to remember already (ids, state)",
+        "A note they asked to keep on it, on their own too; or what to remember already (ids, state)",
     ] = None,
     email_thread: Annotated[
         MaybeText,
-        "The Gmail thread id when it is about one: it starts on every message there. A second task "
-        "for a thread returns its first",
+        "Gmail thread id when it is about one: it starts on every message there. A second "
+        "returns the first",
     ] = None,
     email_account: Annotated[MaybeText, "The thread's Gmail account, if they have several"] = None,
     flags: Annotated[Flags, "What the thread asks for or waits on"] = None,
     worth_until: Annotated[MaybeText, "When it stops mattering, done or not: ISO or '2w'"] = None,
-    reads_only: Annotated[bool, "For gaia: it may change nothing in the user's apps"] = False,
+    reads_only: Annotated[bool, "For gaia: may change nothing in their apps"] = False,
 ) -> Answer:
     """Put something on the user's Tasks page: a to-do, a reminder, or work GAIA does for them.
 
-    It is where their tasks live unless they name another app, so never ask which one to use.
-    - "add milk to my list", "renew my passport by Friday": who=user, due.
+    Their tasks live here unless they name another app, so never ask which.
+    - "renew my passport by Friday": who=user, due.
     - "remind me to call mum at 6", "in 20 minutes": who=user, due, remind. "Every weekday at 11":
       starts=[schedule] and remind.
     - "every Monday send me my meetings", "when a client emails, draft a reply": who=gaia, starts.
     - "tell me when this drops below 40", "when Apple announces it": who=gaia, starts=[watch] alone;
-      it tells them by itself, so details only for work on top of that.
+      it tells them itself, so details only for work on top.
     - "email Rahul and follow up if he goes quiet": send it, then who=gaia, email_thread,
       waits_on=event, check_again='3d'.
 
-    For one of yours, search_tasks first and change the one there is; what the user asks to
-    have on their list is always a new one. A gaia task needs starts, check_again or
-    only_when_asked. When to look and how long to wait are yours to choose: never ask, say
-    what you chose. Take on what they want watched or chased at once, with what you know (an
+    For one of yours, search_tasks first and change what is there; what the user asks to
+    have on their list is always new. A gaia task needs starts, check_again or
+    only_when_asked. When to look and how long to wait are yours: never ask, say what you
+    chose. Take on what they want watched or chased at once, with what you know (an
     event for any mail that mentions it), and only then ask_user who or which, if you could
     not find it. For other work, ask_user first when a detail that changes it is missing.
     """

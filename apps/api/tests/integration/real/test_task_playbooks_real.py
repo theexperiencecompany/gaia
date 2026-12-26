@@ -267,7 +267,7 @@ async def test_stopping_a_replay_ends_the_run_and_nothing_is_sent_or_tried_again
     tools.held.set()
     run = await asyncio.wait_for(running, 30)
     assert (run.status, run.end_reason, run.retry_at) == (
-        "failed",
+        "stopped",
         RunEndReason.STOPPED_BY_USER,
         None,
     )
