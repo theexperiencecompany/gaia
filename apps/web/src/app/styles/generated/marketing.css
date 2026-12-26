@@ -1048,12 +1048,14 @@
 @source "../../../features/landing/components/home/chat/useActing.ts";
 @source "../../../features/landing/components/home/chat/useStories.ts";
 @source "../../../features/landing/components/home/gaias/AppIcon.tsx";
-@source "../../../features/landing/components/home/gaias/AppRow.tsx";
 @source "../../../features/landing/components/home/gaias/AppTile.tsx";
 @source "../../../features/landing/components/home/gaias/GaiaOrb.tsx";
+@source "../../../features/landing/components/home/gaias/HeroScene.tsx";
 @source "../../../features/landing/components/home/gaias/Scatter.tsx";
+@source "../../../features/landing/components/home/gaias/sceneItems.ts";
 @source "../../../features/landing/components/home/gaias/skins.ts";
 @source "../../../features/landing/components/home/gaias/useOnlyOneAwake.ts";
+@source "../../../features/landing/components/home/gaias/useParallax.ts";
 @source "../../../features/landing/components/home/traits/AsksFirst.tsx";
 @source "../../../features/landing/components/home/traits/letterImage.ts";
 @source "../../../features/landing/components/home/traits/letters.ts";

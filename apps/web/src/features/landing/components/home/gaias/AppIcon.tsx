@@ -4,7 +4,6 @@ import Image from "next/image";
 import { useRef } from "react";
 import { Press } from "@/components/card-kit/press";
 import { bounce } from "@/lib/bounce";
-import { cn } from "@/lib/utils";
 
 /** The share of a Mac icon's picture that the icon itself fills. */
 const ICON_SHARE = 206 / 256;
@@ -38,24 +37,18 @@ interface AppIconProps {
   app: AppIconName;
   /** The icon's width in pixels. */
   size: number;
-  /** Further away: fainter, until it is pointed at. */
-  isFar?: boolean;
 }
 
 /** An app's icon that grows when pointed at and bounces when poked. */
-export function AppIcon({ app, size, isFar = false }: Readonly<AppIconProps>) {
+export function AppIcon({ app, size }: Readonly<AppIconProps>) {
   const iconRef = useRef<HTMLImageElement>(null);
   const picture = Math.round(size / ICON_SHARE);
   return (
     <Press
       aria-label={APPS[app]}
       onPress={() => bounce(iconRef.current)}
-      className={cn(
-        "relative block rounded-app-icon transition-[scale,opacity] duration-300 ease-back hover:scale-110 active:scale-92 motion-reduce:transition-none",
-        // Room to miss by, for a finger.
-        "before:absolute before:-inset-2",
-        isFar && "opacity-50 hover:opacity-100 focus-visible:opacity-100",
-      )}
+      // The area around it is room to miss by, for a finger.
+      className="relative block rounded-app-icon transition-[scale] duration-300 ease-back before:absolute before:-inset-2 hover:scale-110 active:scale-92 motion-reduce:transition-none"
       style={{ width: size, height: size }}
     >
       <Image
