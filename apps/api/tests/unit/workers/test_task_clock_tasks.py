@@ -18,9 +18,9 @@ pytestmark = pytest.mark.unit
     [
         (
             clock.start_due_tasks,
-            {"ring_due": 1, "start_due": 2},
-            "rung=1 started=2",
-            {"tasks_rung": 1, "tasks_started": 2},
+            {"ring_due": 1, "pick_for_the_silent": 3, "start_due": 2},
+            "rung=1 picked=3 started=2",
+            {"tasks_rung": 1, "tasks_picked": 3, "tasks_started": 2},
         ),
         (clock.check_watches, {"check_due": 3}, "changed=3", {"watches_changed": 3}),
         (

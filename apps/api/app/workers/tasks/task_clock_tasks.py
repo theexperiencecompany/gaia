@@ -17,6 +17,7 @@ from app.services.tasks.engine.finishing import close_lost
 from app.services.tasks.engine.pipelines import start_ahead
 from app.services.tasks.engine.reminding import ring_due
 from app.services.tasks.engine.starting import start_due
+from app.services.tasks.engine.unanswered import pick_for_the_silent
 from app.services.tasks.jobs.mail_thread.asking import ask_the_days_questions
 from app.services.tasks.jobs.mail_thread.sweep import read_missed_mail
 from app.services.tasks.watching.checking import check_due
@@ -29,12 +30,13 @@ ClockJob = Callable[[ArqJobContext], Awaitable[str]]
 
 
 async def start_due_tasks(_ctx: ArqJobContext) -> str:
-    """Ring the reminders and start the tasks whose time has come."""
+    """Ring the reminders, pick where nobody answered in time, and start the tasks whose time has come."""
     now = datetime.now(UTC)
     rung = await ring_due(now)
+    picked = await pick_for_the_silent(now)
     started = await start_due(now)
-    log.set(tasks_rung=rung, tasks_started=started)
-    return f"rung={rung} started={started}"
+    log.set(tasks_rung=rung, tasks_picked=picked, tasks_started=started)
+    return f"rung={rung} picked={picked} started={started}"
 
 
 async def check_watches(_ctx: ArqJobContext) -> str:

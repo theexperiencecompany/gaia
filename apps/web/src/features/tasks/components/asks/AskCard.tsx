@@ -16,7 +16,7 @@ import { isFixedInSettings } from "@/features/tasks/model/askButtons";
 import { keyOf } from "@/features/tasks/model/askEdits";
 import { wordsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
-import { storyOf } from "@/features/tasks/model/askStory";
+import { inShort, storyOf } from "@/features/tasks/model/askStory";
 import type { ChatAsk } from "@/features/tasks/model/chatAsks.types";
 
 /** An ask opened in the list or in its chat: its page a size smaller, with only what began it, and the ways to answer. */
@@ -37,7 +37,7 @@ export function AskCard({
   const { before, now } = storyOf(task, inChat?.told);
   const began = inChat
     ? before.filter(({ by }) => by === "them")
-    : before.slice(0, 1);
+    : inShort(before);
 
   return (
     <div

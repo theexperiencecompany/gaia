@@ -56,12 +56,21 @@ export function useAskAnswer(
       }),
     reply: (text: string) =>
       give(async () => {
-        keep(await tasksApi.answer(task.id, text));
+        const told = await tasksApi.answer(task.id, text);
+        keep(told);
+        if (told.ask?.asked_back) return false;
         remember(answeredStep(text));
         offerUndo(
           ON_IT,
           orForget(() => tasksApi.takeBackAnswer(task.id)),
         );
+        return true;
+      }),
+    /** GAIA looks again and asks with what holds now. */
+    askAgain: () =>
+      give(async () => {
+        keep(await tasksApi.askAgain(task.id));
+        toast.success(ON_IT);
       }),
     rewrite: (async (now, change, { to, approvalIds = [] } = {}) => {
       const { text } = await tasksApi.rewrite(task.id, {
@@ -109,14 +118,13 @@ export function useAskAnswer(
       }),
     /** What to do in place of one action; the others still wait. */
     instead: (id: string, words: string) =>
-      give(
-        async () => {
-          keep(await tasksApi.instead(task.id, { approval_ids: [id], words }));
-          if (task.ask.actions.length === 1) remember(answeredStep(words));
-          toast.success(ON_IT);
-        },
-        { isAll: task.ask.actions.length === 1 },
-      ),
+      give(async () => {
+        keep(await tasksApi.instead(task.id, { approval_ids: [id], words }));
+        toast.success(ON_IT);
+        const isAll = task.ask.actions.length === 1;
+        if (isAll) remember(answeredStep(words));
+        return isAll;
+      }),
     /** Says it in the chat about it, and opens that. */
     talk: async (text: string): Promise<boolean> => {
       try {

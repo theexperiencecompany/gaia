@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@heroui/react";
 import type { AskFact } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
 import { type ReactNode, useState } from "react";
@@ -13,7 +14,7 @@ import type { GaiaPart } from "@/features/tasks/model/askStory";
 
 /** GAIA's part of an ask: what it says, then what it prepared, then what a yes sets off. */
 export function GaiaSays({
-  part: { line, at, did, note, more },
+  part: { line, at, did, isBusy, note, more },
   facts = [],
   after,
   isCompact = false,
@@ -53,7 +54,10 @@ export function GaiaSays({
               <CheckedText text={line} facts={facts} />
             </span>
           ) : (
-            <span className="text-ink-muted">{did}</span>
+            <span className="inline-flex items-center gap-2 text-ink-muted">
+              {did}
+              {isBusy && <Spinner size="sm" />}
+            </span>
           )}
         </StoryHeader>
         {note && (

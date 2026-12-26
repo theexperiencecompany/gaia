@@ -2,8 +2,8 @@
 
 Keyed by (user_id, condition, subject, waiter) under a unique constraint, where the subject and
 the waiter are each stored in the column of their kind and callers name them by id. A wait
-is live for its condition's WAIT_TTL from the latest ask, read here on every query; purge_expired
-drops it once the longest of those has passed. A resume job holds its wait through the
+is live for its condition's WAIT_TTL from the latest ask, read here on every query, and a task's
+until it is met or the task is over; purge_expired drops a chat's once the longest of those has passed. A resume job holds its wait through the
 claimed_by / claimed_at lease until it settles it.
 """
 
@@ -112,7 +112,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         """Keep the waiter on the condition and return it; a repeat ask restarts its time to live.
 
         One INSERT ... ON CONFLICT on the wait's key, so racing first asks leave one row. A
-        repeat ask clears the lease and a held answer: both were for the old ask.
+        repeat ask clears the lease, a held answer and what was asked back: all were for the old ask.
         """
         asked = {**update.model_dump(), "created_at": func.now()}
         statement = (
@@ -127,7 +127,13 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             )
             .on_conflict_do_update(
                 index_elements=_KEY_COLUMNS,
-                set_={**asked, "claimed_by": None, "claimed_at": None, "answer_at": None},
+                set_={
+                    **asked,
+                    "claimed_by": None,
+                    "claimed_at": None,
+                    "answer_at": None,
+                    "asked_back": None,
+                },
             )
             .returning(*self._document_columns())
         )
@@ -211,7 +217,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         )
 
     async def claim_announcements(self, user_id: str, batch_id: str) -> list[WaitDocument]:
-        """Take every live ask queued for the user, oldest first, for the batch to tell.
+        """Take every ask queued for the user that is still news, oldest first, for the batch to tell.
 
         One statement: the rows it locks are skipped by a concurrent batch, so none is taken
         twice. A claim past ASK_CLAIM_LEASE is up for taking again, so a batch that died
@@ -229,7 +235,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             select(WaitRow.id)
             .where(
                 WaitRow.user_id == user_id,
-                _live_by_condition(),
+                or_(*(_in_time(condition) for condition in WaitCondition)),
                 or_(
                     and_(
                         WaitRow.announcement == AskAnnouncement.CLAIMED.value,
@@ -376,6 +382,73 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         )
         return undone > 0
 
+    async def give_until(
+        self, wait: WaitDocument, answer_by: datetime, pick_at: datetime | None
+    ) -> None:
+        """Record when an answer is no use any more, and when GAIA picks for a user who stays silent."""
+        await self._rowcount(
+            sql_update(WaitRow)
+            .where(self._identity_is(wait.id))
+            .values(answer_by=answer_by, pick_at=pick_at)
+        )
+
+    async def ask_back(self, wait: WaitDocument, words: str) -> bool:
+        """Keep what the user asked back on a question; False when it was answered or asked back already."""
+        asked = await self._rowcount(
+            sql_update(WaitRow)
+            .where(
+                self._identity_is(wait.id),
+                WaitRow.user_id == wait.user_id,
+                WaitRow.created_at == wait.created_at,
+                WaitRow.asked_back.is_(None),
+                or_(
+                    WaitRow.answer_at.is_(None),
+                    WaitRow.answer_at < func.now() - HELD_ANSWER_LOST_AFTER,
+                ),
+            )
+            .values(asked_back=words)
+        )
+        return asked > 0
+
+    async def give_up_asked_back(self, wait: WaitDocument) -> None:
+        """Have a question GAIA could not reply on wait for its answer again."""
+        await self._rowcount(
+            sql_update(WaitRow)
+            .where(self._identity_is(wait.id), WaitRow.created_at == wait.created_at)
+            .values(asked_back=None)
+        )
+
+    async def due_for_a_pick(self, now: datetime, *, limit: int) -> list[WaitDocument]:
+        """Return the tasks' questions nobody answered whose time to pick for the user has come, oldest first."""
+        return await self._find(
+            WaitRow.pick_at <= now,
+            _is_unanswered(now),
+            sort=[("pick_at", ASCENDING)],
+            limit=limit,
+        )
+
+    async def take_pick(self, wait: WaitDocument, now: datetime) -> bool:
+        """Take the one pick a question gets and have the ask it leads to told anew; False when it was answered or picked."""
+        taken = await self._rowcount(
+            sql_update(WaitRow)
+            .where(self._identity_is(wait.id), WaitRow.pick_at <= now, _is_unanswered(now))
+            .values(
+                pick_at=None,
+                announcement=None,
+                announcement_claimed_by=None,
+                announcement_claimed_at=None,
+            )
+        )
+        return taken > 0
+
+    async def drop_connections_of(self, user_id: str, task_id: str) -> None:
+        """Forget which apps a finished task waited to see connected."""
+        await self._delete_where(
+            WaitRow.user_id == user_id,
+            WaitRow.waiter_task_id == task_id,
+            WaitRow.condition == WaitCondition.INTEGRATION_CONNECTED.value,
+        )
+
     async def settle(self, wait_id: str, *, job_id: str) -> None:
         """Drop the wait the job resumed; a newer ask on the same waiter cleared the lease and stays."""
         await self._delete_where(self._identity_is(wait_id), WaitRow.claimed_by == job_id)
@@ -390,12 +463,26 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
 
 
 def _live(condition: WaitCondition) -> ColumnElement[bool]:
+    return or_(
+        and_(WaitRow.condition == condition.value, WaitRow.waiter == WaiterKind.TASK.value),
+        _in_time(condition),
+    )
+
+
+def _in_time(condition: WaitCondition) -> ColumnElement[bool]:
     # Read here, not left to purge_expired: it keeps a wait past its condition's life until its hourly run.
     # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
     now = datetime.now(UTC)
     # pragma: no mutate end
     return and_(
         WaitRow.condition == condition.value, WaitRow.created_at >= now - WAIT_TTL[condition]
+    )
+
+
+def _is_unanswered(now: datetime) -> ColumnElement[bool]:
+    return and_(
+        WaitRow.asked_back.is_(None),
+        or_(WaitRow.answer_at.is_(None), WaitRow.answer_at < now - HELD_ANSWER_LOST_AFTER),
     )
 
 

@@ -50,6 +50,32 @@ SHOWN_MESSAGE: Final = (
 )
 
 
+#: Hands a run what the user asked back; the question itself is still open.
+ASKED_BACK_BRIEF: Final = (
+    'You asked the user "{question}". They have not answered yet, because first they want to know: '
+    '"{words}". Look up what the reply needs, then ask again with ask_user: the reply goes in '
+    "reply, and the question and its choices may be other ones when theirs changes what there is "
+    "to pick from. They still see what they asked and what you had found, so leave so_far and "
+    "happened empty unless something is new. When what they wrote is an answer after all, or ends the matter, go on from it "
+    "instead. Nothing here is a yes to anything."
+)
+#: Hands a run its own question once the user stayed silent and the time for an answer runs out.
+UNANSWERED_BRIEF: Final = (
+    'You asked the user "{question}" {age} ago (hours and minutes) and they have not answered. '
+    "The answer is no use after {answer_by}. Check that it still matters and what holds now. Then "
+    "pick for them what you would take, and ask for one yes to it: call ask_user with your pick in "
+    "the question, what speaks for it in happened and the choices Yes and No, or make the call "
+    "itself when it is one they are asked to approve. Leave so_far empty: that you checked is no "
+    "news to them. Never go ahead without their yes. When it no longer matters, finish."
+)
+#: Hands a run a question the user missed and now wants to be asked.
+ASK_AGAIN_BRIEF: Final = (
+    'You asked the user "{question}" {age} ago (hours and minutes). They missed it and want to be '
+    "asked again. Look up what may have changed since, then call ask_user with what holds now. When "
+    "it can no longer be done, say so and finish."
+)
+
+
 def question_answered_brief(question: str, answer: str) -> str:
     """Hand the run that asked its answer: what it asked, then what came back."""
     return (

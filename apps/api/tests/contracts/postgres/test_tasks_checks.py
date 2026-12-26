@@ -176,13 +176,21 @@ async def test_one_that_asked_waits_for_the_answer_until_the_question_lapses(wor
     task = await _task(world)
     asked_at = await _asked(task)
 
-    assert await refusal(task, _run(task), NOW) == _skipped(
+    assert await refusal(task, _run(task), asked_at) == _skipped(
         RunEndReason.AWAITING_ANSWER,
         "Skipped: the last run is waiting for your answer",
         again_at=asked_at + QUESTION_TTL + spread_offset(task.id),
     )
-    assert await refusal(task, _run(task, RunCause.RESUME), NOW) is None
+    assert await refusal(task, _run(task, RunCause.RESUME), asked_at) is None
     assert await open_question_of(ME, WaiterKind.TASK, task.id) is not None
+
+
+async def test_a_question_that_held_it_long_enough_gives_way_to_its_next_run(world: World) -> None:
+    task = await _task(world)
+    asked_at = await _asked(task)
+
+    assert await refusal(task, _run(task), asked_at + QUESTION_TTL) is None
+    assert await open_question_of(ME, WaiterKind.TASK, task.id) is None
 
 
 async def test_starting_it_yourself_moves_past_its_own_question_only(world: World) -> None:

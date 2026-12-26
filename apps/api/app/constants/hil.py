@@ -104,6 +104,26 @@ HIL_INSTEAD_CRITERIA: Final[Mapping[str, str]] = MappingProxyType(
         ),
     }
 )
+#: Whether the user wrote back a question of their own before they answer GAIA's.
+ASKS_BACK_QUESTION_KEY = "asks_back"
+ASKS_BACK_INSTRUCTIONS = (
+    "GAIA asked the user a question and they wrote this. Do they want to know something first, "
+    "before they answer?"
+)
+ASKS_BACK_CRITERIA: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "true": (
+            "a question GAIA must reply to first: 'why do you need that?', 'which one is cheaper?', "
+            "'is there a later one?', 'what did we pay last year?'"
+        ),
+        "false": (
+            "an answer, even a short, unsure or partial one, or a wish put as a question: 'the blue "
+            "one', 'you pick', 'neither', 'not now', 'can you do 8 instead?'"
+        ),
+    }
+)
+#: Under this it is taken as the answer, whose words GAIA reads all the same.
+ASKS_BACK_LINE = 0.5
 #: Under this it is a no that carries their words; neither runs what was asked as it stood.
 HIL_INSTEAD_LINE = 0.5
 #: Every call that puts a mail in somebody's inbox.

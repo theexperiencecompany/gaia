@@ -96,6 +96,8 @@ class AskGroup(StrEnum):
     FOLLOW_UP = "follow_up"
     #: Read what GAIA made for them.
     LOOK = "look"
+    #: Say whether they still want what they never answered.
+    MISSED = "missed"
 
 
 class ResultKind(StrEnum):

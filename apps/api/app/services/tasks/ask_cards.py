@@ -11,6 +11,7 @@ from app.schemas.tasks import (
     LinkAnswerRequest,
     TaskDecideRequest,
     TaskResponse,
+    TaskUpdateRequest,
 )
 from app.services.tasks import allowing, reading, talking, writing
 from app.services.tasks.asks import asks_of
@@ -27,12 +28,15 @@ async def cards_of(user_id: str, timezone: str) -> list[TaskResponse]:
 
 async def answer_card(
     user_id: str, task_id: str, request: LinkAnswerRequest, timezone: str
-) -> None:
-    """Do what the user answered; raise when the card asks for nothing any more."""
+) -> bool:
+    """Do what the user answered; raise when the card asks for nothing any more.
+
+    True when they asked something back, so what the card asks is still open.
+    """
     now = datetime.now(UTC)
     if request.answer is LinkAnswer.UNDO:
         await _undo(user_id, task_id)
-        return
+        return False
     ask = (await asks_of(user_id, now)).get(task_id)
     if ask is None:
         raise nothing_asked()
@@ -44,7 +48,19 @@ async def answer_card(
         case LinkAnswer.LATER:
             await sending.put_off(user_id, task_id, timezone, now)
         case LinkAnswer.SAY:
-            await _hear(user_id, ask, request)
+            return await _hear(user_id, ask, request)
+        case LinkAnswer.AGAIN:
+            await talking.ask_again(user_id, task_id)
+        case LinkAnswer.DROP:
+            await _drop(user_id, ask, timezone)
+    return False
+
+
+async def _drop(user_id: str, ask: TaskAsk, timezone: str) -> None:
+    """Switch a task off whose question they missed and no longer care for."""
+    if not ask.is_missed:
+        raise nothing_asked()
+    await writing.update_task(user_id, ask.task_id, TaskUpdateRequest(is_paused=True), timezone)
 
 
 @unit_of_work
@@ -83,13 +99,14 @@ async def _decide(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> Non
     )
 
 
-async def _hear(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> None:
-    """Take the user's words as the answer to what the card asks, or as what to do instead."""
+async def _hear(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> bool:
+    """Take the user's words as the answer to what the card asks, or as what to do instead; True when they were a question."""
     words = request.words or ""
     match ask.kind:
         case TaskNeed.QUESTION:
-            await talking.answer(user_id, ask.task_id, words)
+            return await talking.answer(user_id, ask.task_id, words)
         case TaskNeed.APPROVAL:
             await do_instead(user_id, ask.task_id, request.approval_ids, words)
         case _:
             raise rule_broken("Open the task in GAIA to talk about this")
+    return False

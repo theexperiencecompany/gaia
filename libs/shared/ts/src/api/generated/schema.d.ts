@@ -5629,6 +5629,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/ask/again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Task Question Again
+         * @description Have GAIA ask what the user never answered again, with what holds now.
+         */
+        post: operations["tasks_ask_task_question_again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/ask/decide": {
         parameters: {
             query?: never;
@@ -7476,7 +7496,7 @@ export interface components {
          * @description What the user has to do about something that waits for them, as the page sorts it.
          * @enum {string}
          */
-        AskGroup: "decide" | "reply" | "fix" | "follow_up" | "look";
+        AskGroup: "decide" | "reply" | "fix" | "follow_up" | "look" | "missed";
         /**
          * AskMail
          * @description What somebody wrote that an ask is about, as it came in: a mail, or a message in another app.
@@ -7547,6 +7567,11 @@ export interface components {
             by: components["schemas"]["StepBy"];
             /** Did */
             did: string;
+            /**
+             * Is Talk
+             * @default false
+             */
+            is_talk: boolean;
             /** Name */
             name: string | null;
             /** Said */
@@ -13478,7 +13503,7 @@ export interface components {
          * @description What a card opened from a message was answered with.
          * @enum {string}
          */
-        LinkAnswer: "yes" | "no" | "later" | "undo" | "say";
+        LinkAnswer: "yes" | "no" | "later" | "undo" | "say" | "again" | "drop";
         /**
          * LinkAnswerRequest
          * @description An answer to one card opened from a message.
@@ -13502,6 +13527,17 @@ export interface components {
             words_for?: {
                 [key: string]: string;
             };
+        };
+        /**
+         * LinkAnswerResponse
+         * @description What became of the card that was answered.
+         */
+        LinkAnswerResponse: {
+            /**
+             * Is Asked Back
+             * @description They asked something back, so the card stays until GAIA replied
+             */
+            is_asked_back: boolean;
         };
         /**
          * LinkAsksResponse
@@ -19867,10 +19903,20 @@ export interface components {
              */
             after: string | null;
             /**
+             * Answer By
+             * @description The answer is no use after this; null when it can wait
+             */
+            answer_by: string | null;
+            /**
              * App
              * @description The id of the app it came from or acts in, for its mark
              */
             app: string | null;
+            /**
+             * Asked Back
+             * @description What they asked back, while GAIA looks into it
+             */
+            asked_back: string | null;
             /**
              * Because
              * @description Why GAIA wrote or asks it this way
@@ -19910,6 +19956,12 @@ export interface components {
             happened: string | null;
             /** Id */
             id: string;
+            /**
+             * Is Missed
+             * @description Nobody answered in time; an answer still counts
+             * @default false
+             */
+            is_missed: boolean;
             kind: components["schemas"]["TaskNeed"];
             /** @description The mail it is about, as it came in */
             mail: components["schemas"]["AskMail"] | null;
@@ -23592,6 +23644,7 @@ export type LabEventResponse = components['schemas']['LabEventResponse'];
 export type LinkAccess = components['schemas']['LinkAccess'];
 export type LinkAnswer = components['schemas']['LinkAnswer'];
 export type LinkAnswerRequest = components['schemas']['LinkAnswerRequest'];
+export type LinkAnswerResponse = components['schemas']['LinkAnswerResponse'];
 export type LinkAsksResponse = components['schemas']['LinkAsksResponse'];
 export type LinkContent = components['schemas']['LinkContent'];
 export type LinkDenial = components['schemas']['LinkDenial'];
@@ -24670,11 +24723,13 @@ export interface operations {
                 };
             };
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LinkAnswerResponse"];
+                };
             };
             /** @description Unprocessable Entity */
             422: {
@@ -40939,6 +40994,55 @@ export interface operations {
         };
     };
     tasks_take_back_task_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_ask_task_question_again: {
         parameters: {
             query?: never;
             header?: never;

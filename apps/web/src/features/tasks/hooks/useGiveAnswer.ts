@@ -18,15 +18,13 @@ export function useGiveAnswer(onAnswered?: () => void) {
 
   /** Whether the server took it. The API client says why one is refused, and the page then shows what is true. */
   const give = async (
+    /** Settles with false when the ask still wants something after it. */
     answer: () => Promise<unknown>,
-    /** False when the ask still wants something after it. */
-    { isAll } = { isAll: true },
   ): Promise<boolean> => {
     if (isBusy) return false;
     setIsBusy(true);
     try {
-      await answer();
-      if (isAll) onAnswered?.();
+      if ((await answer()) !== false) onAnswered?.();
       return true;
     } catch {
       await refresh();

@@ -16,6 +16,7 @@ from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.agent_config import AgentConfigurableView
 from app.models.wait_models import WaitDocument
+from app.utils.timezone import Timezone
 from tests.helpers import last_await
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -197,6 +198,37 @@ class TestAskUser:
         )
         # Only the question is kept as what waits: an answer is checked against it alone.
         assert seams.ask.await_args.args[2] == "Which airport do you leave from?"
+
+    async def test_a_reply_to_what_they_asked_back_is_read_first_and_kept_for_its_page(
+        self, seams: SimpleNamespace
+    ) -> None:
+        with patch.object(ask_user_tool, "keep_reply", AsyncMock()) as keep:
+            asked = await _ask(
+                question="Which one?", about="the flight", reply=" Only the 8:45 has wifi. "
+            )
+
+        assert asked.content == "Only the 8:45 has wifi.\n\nWhich one?"
+        # The page shows it with the question, so the question is listed even with nothing else to say.
+        seams.short.assert_awaited_once()
+        keep.assert_awaited_once_with(KEPT, "Only the 8:45 has wifi.")
+        assert last_await(seams.ask).args[2] == "Which one?"
+
+    async def test_when_an_answer_is_no_use_any_more_is_read_on_their_clock(
+        self, seams: SimpleNamespace
+    ) -> None:
+        kolkata = AsyncMock(return_value=Timezone.parse_strict("Asia/Kolkata"))
+        with (
+            patch.object(ask_user_tool, "resolve_user_timezone", kolkata),
+            patch.object(ask_user_tool, "give_until", AsyncMock()) as until,
+        ):
+            await _ask(question="Which one?", about="the flight", needed_by="2999-01-08T20:00")
+            for wrong, why in (("2020-01-08T20:00", "already passed"), ("soon", "not a time")):
+                refused = await _ask(question="Which one?", about="the flight", needed_by=wrong)
+                assert refused.status == "error"
+                assert why in str(refused.content)
+
+        until.assert_awaited_once_with(KEPT, datetime(2999, 1, 8, 14, 30, tzinfo=UTC))
+        seams.ask.assert_awaited_once()
 
     async def test_naming_an_integration_waits_on_its_connection_too(
         self, seams: SimpleNamespace

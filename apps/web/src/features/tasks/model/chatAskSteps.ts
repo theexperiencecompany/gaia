@@ -18,6 +18,7 @@ const stepBy = (
   said: null,
   text: null,
   at: null,
+  is_talk: false,
   ...more,
 });
 

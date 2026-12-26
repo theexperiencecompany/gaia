@@ -258,6 +258,15 @@ async def take_back_task_decision(task_id: str, user_id: UserId) -> TaskDetailRe
     return await reading.get_task(user_id, task_id)
 
 
+@router.post("/{task_id}/ask/again")
+@tiered_rate_limit(_WRITES)
+async def ask_task_question_again(task_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Have GAIA ask what the user never answered again, with what holds now."""
+    log.set(user={"id": user_id}, user_task={"operation": "ask_again", "id": task_id})
+    await talking.ask_again(user_id, task_id)
+    return await reading.get_task(user_id, task_id)
+
+
 @router.post("/{task_id}/ask/tomorrow")
 @tiered_rate_limit(_WRITES)
 async def put_task_ask_off(

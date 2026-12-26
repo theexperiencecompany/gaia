@@ -131,7 +131,7 @@ async def _settle(wake: JobRun, look: _Look) -> None:
         return
     newest = look.facts.newest.id
     is_told = look.is_told_now and task.delivery is not TaskDelivery.SILENT
-    asked = await _ask(task, look, is_told_now=is_told)
+    asked = await _ask(task, look, wake.now, is_told_now=is_told)
     await task_repository.keep_mail_thread(
         task.id,
         MailThread(
@@ -158,11 +158,11 @@ async def _settle(wake: JobRun, look: _Look) -> None:
         await _plan(task, wake, look)
 
 
-async def _ask(task: TaskDocument, look: _Look, *, is_told_now: bool) -> str:
+async def _ask(task: TaskDocument, look: _Look, now: datetime, *, is_told_now: bool) -> str:
     """Put the look's question to the user once a message, and return it; one that no longer matters is dropped."""
     facts, decision = look.facts, look.decision
     still_open = await open_question_of(task.user_id, WaiterKind.TASK, task.id)
-    if still_open is not None and still_open.stream_id is not None:
+    if still_open is not None and still_open.stream_id is not None and still_open.holds(now):
         # The agent asked it, about work of its own that waits for the answer.
         return ""
     asked = decision.question.strip()

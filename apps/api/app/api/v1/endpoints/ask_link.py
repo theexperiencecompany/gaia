@@ -2,13 +2,14 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, status
+from fastapi import APIRouter, Depends, Header
 
 from app.decorators.entitlements import require_active_subscription
 from app.decorators.rate_limiting import enforce_tiered_limit
 from app.memory.user_time import resolve_user_timezone
 from app.schemas.tasks import (
     LinkAnswerRequest,
+    LinkAnswerResponse,
     LinkAsksResponse,
     TaskRewriteRequest,
     TaskRewriteResponse,
@@ -43,15 +44,19 @@ async def list_link_asks(user_id: LinkOwner) -> LinkAsksResponse:
     return LinkAsksResponse(tasks=await ask_cards.cards_of(user_id, zone.value))
 
 
-@router.post("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def answer_link_ask(task_id: str, request: LinkAnswerRequest, user_id: LinkOwner) -> None:
+@router.post("/{task_id}")
+async def answer_link_ask(
+    task_id: str, request: LinkAnswerRequest, user_id: LinkOwner
+) -> LinkAnswerResponse:
     """Answer one of them; a yes or a no counts in a few seconds unless undone."""
     log.set(
         user_task={"operation": "answer_by_link", "id": task_id, "answer": request.answer.value}
     )
     await enforce_tiered_limit(user_id, _FEATURE)
     zone = await resolve_user_timezone(user_id)
-    await ask_cards.answer_card(user_id, task_id, request, zone.value)
+    return LinkAnswerResponse(
+        is_asked_back=await ask_cards.answer_card(user_id, task_id, request, zone.value)
+    )
 
 
 @router.post("/{task_id}/rewrite")

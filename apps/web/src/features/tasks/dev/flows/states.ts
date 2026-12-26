@@ -93,6 +93,28 @@ const TAXES = asks("File the taxes", {
   prompt: "What's the account number the refund should go to?",
   story: [youAsked("File the quarterly taxes when everything is in.")],
 });
+const MISSED = asks("Book the flight to Lisbon", {
+  ...FLIGHTS.ask,
+  kind: "question",
+  prompt: "Which flight?",
+  group: "missed",
+  is_missed: true,
+});
+const ASKED_BACK = asks("File the taxes", {
+  ...TAXES.ask,
+  kind: "question",
+  prompt: "What's the account number the refund should go to?",
+  asked_back: "Why do you need that?",
+  story: [
+    youAsked("File the quarterly taxes when everything is in."),
+    {
+      ...youAsked("Why do you need that?", 0),
+      did: "asked “Why do you need that?”",
+      text: null,
+      is_talk: true,
+    },
+  ],
+});
 const DAY_OFF = asks("Jo's day off", {
   kind: "question",
   happened: "Jo wants Friday off.",
@@ -258,11 +280,8 @@ export const CELLS: StateCell[] = [
   {
     kind: "choice",
     state: "ignored",
-    verdict: "missing",
-    round: "first",
-    problem:
-      "After 3 days the question disappears. The task stays behind and never goes on.",
-    fix: "It moves to the bottom as “GAIA stopped waiting”, with “Ask me again”.",
+    verdict: "good",
+    shows: { on: "phone", task: MISSED },
   },
 
   // Answer in words
@@ -285,12 +304,14 @@ export const CELLS: StateCell[] = [
   {
     kind: "words",
     state: "answered",
-    verdict: "weak",
-    round: "first",
-    problem:
-      "Asking back (“Why do you need that?”) counts as your answer and closes the question.",
-    fix: "GAIA answers right on the card and the question stays open.",
+    verdict: "good",
     shows: { on: "page", task: TAXES, undo: "GAIA is on it" },
+  },
+  {
+    kind: "words",
+    state: "working",
+    verdict: "good",
+    shows: { on: "phone", task: ASKED_BACK },
   },
 
   // Yes or no

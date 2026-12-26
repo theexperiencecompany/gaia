@@ -5,7 +5,6 @@ Their words are a yes with a change ("yes, but at 8") or a no with something els
 wrote, and what it then does asks again unless those words allow it.
 """
 
-import asyncio
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
@@ -14,7 +13,6 @@ from app.constants.hil import (
     HIL_INSTEAD_INSTRUCTIONS,
     HIL_INSTEAD_LINE,
     HIL_INSTEAD_QUESTION_KEY,
-    HIL_JEV_TIMEOUT_SECONDS,
     ApprovalDecision,
 )
 from app.constants.llm_ledger import HIL_INSTEAD_LABEL
@@ -27,12 +25,11 @@ from app.models.task_models import TaskAnswer, TaskDocument
 from app.models.typed_answer import TypedAnswer
 from app.schemas.hil_schemas import BatchDecisionItem
 from app.schemas.tasks import TaskRewriteRequest
-from app.services.hil.jev_client import post_decisions
 from app.services.hil.ledger_decide import decide_ledger_batch
 from app.services.hil.prompts import TASK_INSTEAD_NOTE, TASK_NOT_APPROVED_ASK
 from app.services.tasks.errors import nothing_asked
+from app.services.tasks.judging import how_likely
 from app.services.tasks.keeping_up import state_changed
-from shared.py.wide_events import log
 
 
 async def do_instead(user_id: str, task_id: str, chosen: Sequence[str], words: str) -> None:
@@ -96,23 +93,12 @@ async def _read(
     asked: Sequence[ApprovalLedgerDocument], words: str, user_id: str
 ) -> ApprovalDecision:
     """Say whether they still want it done, changed; unread words are a no, which carries them all the same."""
-    try:
-        async with asyncio.timeout(HIL_JEV_TIMEOUT_SECONDS):
-            body = await post_decisions(
-                {"gaia_asked_to_do": [row.summary for row in asked], "user_wrote": words},
-                {
-                    HIL_INSTEAD_QUESTION_KEY: {
-                        "type": "noul",
-                        "instructions": HIL_INSTEAD_INSTRUCTIONS,
-                        "criteria": dict(HIL_INSTEAD_CRITERIA),
-                    }
-                },
-                label=HIL_INSTEAD_LABEL,
-                user_id=user_id,
-            )
-        still_wanted = body.noul(HIL_INSTEAD_QUESTION_KEY)
-    except Exception as e:  # a yes is never guessed: a no does nothing until GAIA read the words
-        log.warning("task_instead.unread", error=str(e)[:300], error_type=type(e).__name__)
-        return "deny"
-    log.set(task_instead={"still_wanted": still_wanted})
-    return "approve" if still_wanted >= HIL_INSTEAD_LINE else "deny"
+    still_wanted = await how_likely(
+        HIL_INSTEAD_QUESTION_KEY,
+        HIL_INSTEAD_INSTRUCTIONS,
+        HIL_INSTEAD_CRITERIA,
+        {"gaia_asked_to_do": [row.summary for row in asked], "user_wrote": words},
+        label=HIL_INSTEAD_LABEL,
+        user_id=user_id,
+    )
+    return "approve" if still_wanted is not None and still_wanted >= HIL_INSTEAD_LINE else "deny"

@@ -1,4 +1,4 @@
-"""Hold the user's answer to an approval or a question for a moment, so it can be taken back.
+"""Hold the user's answer to an approval or a question for a moment, and keep what else a question may get.
 
 Revision ID: 0059_answers_held
 Revises: 0058_watches_that_prove
@@ -52,12 +52,46 @@ def upgrade() -> None:
                 comment="The user answered it on its task: the answer counts from then unless taken back",
             ),
         )
+    op.add_column(
+        "waits",
+        sa.Column(
+            "answer_by",
+            sa.DateTime(timezone=True),
+            nullable=True,
+            comment="The answer is no use after this; NULL when it can wait",
+        ),
+    )
+    op.add_column(
+        "waits",
+        sa.Column(
+            "pick_at",
+            sa.DateTime(timezone=True),
+            nullable=True,
+            comment="Unanswered by then, GAIA picks for the user and asks for one yes; NULL once it did",
+        ),
+    )
+    op.add_column(
+        "waits",
+        sa.Column(
+            "asked_back",
+            sa.Text(),
+            nullable=True,
+            comment="What the user asked back in place of an answer, while GAIA looks into it",
+        ),
+    )
+    # New and empty, so nothing is locked for long.
+    op.create_index(
+        "ix_waits_pick_at", "waits", ["pick_at"], postgresql_where=sa.text("pick_at IS NOT NULL")
+    )
     _admit((*_EFFECTS, "approval_answer", "question_answer"))
 
 
 def downgrade() -> None:
     op.execute("DELETE FROM outbox WHERE effect IN ('approval_answer', 'question_answer')")
     _admit(_EFFECTS)
+    op.drop_index("ix_waits_pick_at", table_name="waits")
+    for name in ("asked_back", "pick_at", "answer_by"):
+        op.drop_column("waits", name)
     for table in _ANSWERED:
         op.drop_column(table, "answer_at")
 

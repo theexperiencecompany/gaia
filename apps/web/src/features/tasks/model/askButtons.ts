@@ -1,8 +1,10 @@
+import { ASK_AGAIN, DROP_IT } from "@/features/tasks/constants";
 import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import type { QuickAnswer } from "@/features/tasks/hooks/useQuickAnswer";
 import { areMessages } from "@/features/tasks/model/actionModel";
 import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
+import { isRepeating } from "@/features/tasks/model/taskModel";
 
 /** What you did to an ask on its page before you say yes. */
 export interface AskEdits {
@@ -63,6 +65,7 @@ export function mainButton(
   onFix: () => void,
 ): AskButton | undefined {
   const { ask } = task;
+  if (ask.asked_back) return undefined;
   if (isFixedInSettings(task)) return { label: fixLabel(task), onPress: onFix };
   switch (ask.kind) {
     case "draft":
@@ -82,6 +85,8 @@ export function mainButton(
     case "question":
       if (isYesNo(task))
         return { label: "Yes", onPress: () => void answer.reply("Yes") };
+      if (ask.is_missed && !picked)
+        return { label: ASK_AGAIN, onPress: () => void answer.askAgain() };
       if (optionsOf(task).length === 0) return undefined;
       return {
         label: picked ? `Answer: ${picked}` : "Choose one",
@@ -107,6 +112,9 @@ export function denyButton(
   task: AskingTask,
   answer: AskAnswer,
 ): AskButton | undefined {
+  if (task.ask.asked_back) return undefined;
+  if (task.ask.is_missed && !isRepeating(task.when))
+    return { label: DROP_IT, onPress: () => void answer.stop() };
   if (task.ask.kind === "question" && isYesNo(task))
     return { label: "No", onPress: () => void answer.reply("No") };
   if (task.ask.kind === "blind")
@@ -119,9 +127,13 @@ export function denyButton(
   };
 }
 
-/** Whether an ask can wait for tomorrow: a yes or no to a call GAIA is stopped at cannot. */
+/** Whether an ask can wait for tomorrow: a yes or no to a call GAIA is stopped at cannot, nor what waited too long. */
 export const canWait = ({ ask }: AskingTask) =>
-  ask.kind === "draft" || (ask.kind === "question" && ask.happened !== null);
+  ask.kind === "draft" ||
+  (ask.kind === "question" &&
+    ask.happened !== null &&
+    !ask.is_missed &&
+    !ask.asked_back);
 
 /** The one press that sends the short replies still ticked. */
 export function quickButton(

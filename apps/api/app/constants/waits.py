@@ -39,10 +39,14 @@ class AskAnnouncement(StrEnum):
 #: How long an ask batch holds the asks it took, before a lost one's asks go to the next batch:
 #: longer than the 30-minute job deadline, so a batch still running never has its asks taken.
 ASK_CLAIM_LEASE: Final = timedelta(minutes=35)
-#: How long an unanswered ask to do something (connect an app) keeps its waiter.
+#: How long an unanswered ask to do something (connect an app) keeps a chat waiting.
 ASK_TTL: Final = timedelta(days=7)
-#: How long an unanswered question holds its owner's schedule before it expires quietly.
+#: How long an unanswered question holds its owner's schedule. A chat's is over then; a task's stays to be answered.
 QUESTION_TTL: Final = timedelta(days=3)
+#: How long before an answer is no use GAIA picks for the user and asks for one yes: a share of the time there was.
+PICK_AHEAD_SHARE: Final = 4
+PICK_AHEAD_LEAST: Final = timedelta(hours=1)
+PICK_AHEAD_MOST: Final = timedelta(hours=12)
 #: How long an unanswered ask keeps its waiter, by condition, counted from the latest ask.
 WAIT_TTL: Final[Mapping[WaitCondition, timedelta]] = MappingProxyType(
     {

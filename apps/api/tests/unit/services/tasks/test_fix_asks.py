@@ -130,7 +130,7 @@ IN_SHORT = KeptAsk(
 
 
 def test_a_question_a_sign_in_answers_is_asked_as_that_sign_in() -> None:
-    assert asks._of_question(_wait(connects_integration="gmail"), IN_SHORT) == TaskAsk(
+    assert asks._of_question(_wait(connects_integration="gmail"), IN_SHORT, NOW) == TaskAsk(
         task_id="t",
         kind=TaskNeed.CONNECT,
         id=WAIT,
@@ -142,7 +142,7 @@ def test_a_question_a_sign_in_answers_is_asked_as_that_sign_in() -> None:
 
 
 def test_a_question_is_shown_in_the_short_words_kept_for_it() -> None:
-    assert asks._of_question(_wait(), IN_SHORT) == TaskAsk(
+    assert asks._of_question(_wait(), IN_SHORT, NOW) == TaskAsk(
         task_id="t",
         kind=TaskNeed.QUESTION,
         id=WAIT,
@@ -161,7 +161,7 @@ def test_a_question_is_shown_in_the_short_words_kept_for_it() -> None:
     "kept", [None, IN_SHORT.model_copy(update={"question": "Is Friday fine?"})]
 )
 def test_words_kept_for_another_question_are_not_used(kept: KeptAsk | None) -> None:
-    whole = asks._of_question(_wait(), kept)
+    whole = asks._of_question(_wait(), kept, NOW)
     assert (whole.prompt, whole.happened, whole.mail, whole.facts) == (
         "Dana can only do Thursday. Is Thursday fine?",
         None,

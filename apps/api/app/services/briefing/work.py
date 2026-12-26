@@ -276,7 +276,8 @@ async def _facts_of(user_id: str, tasks: list[TaskDocument], now: datetime) -> _
     return _Facts(
         triggers=await task_trigger_repository.for_tasks(user_id, ids),
         runs=await task_run_repository.latest(user_id, ids),
-        asks=await asks_of(user_id, now),
+        # What they let go by is on their list; a brief that repeats it every day is nagging.
+        asks={id_: ask for id_, ask in (await asks_of(user_id, now)).items() if not ask.is_missed},
         canvases=await task_repository.notes_of(ids, TaskDocumentKind.CANVAS),
     )
 

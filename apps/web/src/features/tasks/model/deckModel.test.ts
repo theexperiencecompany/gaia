@@ -2,7 +2,13 @@ import type { AskAction } from "@shared/api/generated";
 import { describe, expect, it } from "vitest";
 
 import { askingTask } from "@/__tests__/helpers/askingTask";
-import { sayingOf, yesOf } from "@/features/tasks/model/deckModel";
+import {
+  laterOf,
+  neededOf,
+  noOf,
+  sayingOf,
+  yesOf,
+} from "@/features/tasks/model/deckModel";
 import type { CardEdits } from "@/features/tasks/model/deckModel.types";
 
 const mail = (id: string, written: string | null = `Hi ${id}`): AskAction => ({
@@ -64,6 +70,38 @@ describe("the line under a card", () => {
     expect(sayingOf(task, edits(["ana", "dinner"]))).toEqual({
       label: "Say what to do instead",
     });
+    expect(sayingOf(task, edits([]))).toBeUndefined();
+  });
+});
+
+describe("a question whose time went by", () => {
+  const missed = askingTask({
+    kind: "question",
+    choices: ["Yes", "No"],
+    is_missed: true,
+  });
+
+  it("is asked again or dropped, and a pick still answers it", () => {
+    expect(yesOf(missed, edits([]))?.body).toEqual({ answer: "again" });
+    expect(noOf(missed, edits([]))?.body).toEqual({ answer: "drop" });
+    expect(yesOf(missed, { ...edits([]), picked: "Yes" })?.body).toEqual({
+      answer: "say",
+      words: "Yes",
+    });
+    expect(laterOf(missed)).toEqual({ label: "Later" });
+  });
+});
+
+describe("a question you asked something back on", () => {
+  it("takes no answer until GAIA replied", () => {
+    const task = askingTask({
+      kind: "question",
+      choices: ["Yes", "No"],
+      asked_back: "Why?",
+    });
+    expect(yesOf(task, edits([]))).toBeUndefined();
+    expect(noOf(task, edits([]))).toBeUndefined();
+    expect(neededOf(task, edits([]))).toBeUndefined();
     expect(sayingOf(task, edits([]))).toBeUndefined();
   });
 });

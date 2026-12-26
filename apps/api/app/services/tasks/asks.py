@@ -52,7 +52,7 @@ async def asks_of(user_id: str, now: datetime) -> dict[str, TaskAsk]:
     for wait in await wait_repository.find_open(user_id, WaitCondition.QUESTION_ANSWERED):
         is_shown = wait.waiter_id not in put_off and not wait.is_answered(now)
         if wait.waiter is not WaiterKind.CHAT and is_shown:
-            asks[wait.waiter_id] = _of_question(wait, kept.get(wait.waiter_id))
+            asks[wait.waiter_id] = _of_question(wait, kept.get(wait.waiter_id), now)
     for task_id, approvals in (await approval_ledger_repository.pending_by_task(user_id)).items():
         asks[task_id] = await _of_approvals(task_id, approvals)
     return asks
@@ -142,7 +142,7 @@ def _of_result(ask: KeptAsk) -> TaskAsk:
     )
 
 
-def _of_question(wait: WaitDocument, kept: KeptAsk | None) -> TaskAsk:
+def _of_question(wait: WaitDocument, kept: KeptAsk | None, now: datetime) -> TaskAsk:
     """Return an open question; in its short words when those were kept for this very one.
 
     One a sign-in answers is asked as that sign-in, however the run worded it.
@@ -167,6 +167,9 @@ def _of_question(wait: WaitDocument, kept: KeptAsk | None) -> TaskAsk:
         prompt=wait.subject_name,
         choices=wait.choices,
         asked_at=wait.created_at,
+        answer_by=wait.answer_by,
+        is_missed=wait.is_missed(now),
+        asked_back=wait.asked_back,
     )
     if about is None:
         return asked
@@ -250,6 +253,8 @@ def shown_ask(task: TaskDocument, ask: TaskAsk, zone: tzinfo, now: datetime) -> 
 
 
 def _group_of(task: TaskDocument, ask: TaskAsk) -> AskGroup:
+    if ask.is_missed:
+        return AskGroup.MISSED
     if ask.kind is TaskNeed.CONNECT:
         return AskGroup.FIX
     if ask.kind is TaskNeed.READ:

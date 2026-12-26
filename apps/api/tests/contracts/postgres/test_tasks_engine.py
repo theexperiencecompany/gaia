@@ -761,7 +761,7 @@ async def test_the_next_question_still_shows_the_message_and_what_was_answered(
     )
     first = KeptAsk(user_id=ME, task_id=task, happened="Jo asks", question="Say yes?", mail=message)
     await task_ask_repository.keep(first)
-    for n in range(5):
+    for n in range(8):
         question = await ask_for_task(found, chat, "Say yes?", about="Jo")
         assert await resume_with_answer(question, f"Yes {n}", "reply")
     await task_ask_repository.keep(
@@ -770,7 +770,7 @@ async def test_the_next_question_still_shows_the_message_and_what_was_answered(
 
     past = (await pasts_of(ME, [task]))[task]
     assert past.mail == message
-    assert [step.did for step in past.answered] == [f"answered “Yes {n}”" for n in (2, 3, 4)]
+    assert [step.did for step in past.answered] == [f"answered “Yes {n}”" for n in range(2, 8)]
     ask = TaskAsk(
         task_id=task,
         kind=TaskNeed.APPROVAL,
@@ -780,7 +780,7 @@ async def test_the_next_question_still_shows_the_message_and_what_was_answered(
     )
     began, *since = story_of(found, ask, past)
     assert (began.name, began.did) == ("Jo", "messaged you on Slack")
-    assert since == past.answered
+    assert since == past.answered[-3:]
 
 
 async def test_answering_on_two_devices_goes_on_once(db: AsyncEngine) -> None:
@@ -917,15 +917,17 @@ async def test_a_task_left_with_no_next_step_is_looked_at_again_tomorrow(db: Asy
     assert at - NOW > timedelta(hours=20)
 
 
-async def test_a_question_nobody_answers_does_not_leave_a_one_time_task_stuck(
+async def test_a_question_nobody_answers_keeps_a_one_time_task_on_the_list(
     db: AsyncEngine,
 ) -> None:
+    """It neither runs again on its own nor loses its question, which an answer weeks later still goes on from."""
     task = await _make({"kind": "at", "run_at": (NOW + HOUR).isoformat()})
     await start_due(NOW + HOUR)
-    await _ask(task)
+    question = await _ask(task)
     await finish(await _live(task), ASKED, NOW + HOUR)
-    assert await start_due(NOW + timedelta(days=2)) == 0
-    assert await start_due(NOW + timedelta(days=4)) == 1
+    assert await start_due(NOW + timedelta(days=60)) == 0
+    assert await resume_with_answer(question, "The work one", "reply")
+    assert await start_due(datetime.now(UTC)) == 1
 
 
 async def test_a_one_time_task_that_broke_off_waits_for_you_instead_of_doing_it_over(

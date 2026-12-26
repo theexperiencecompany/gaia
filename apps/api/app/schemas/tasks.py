@@ -365,6 +365,18 @@ class LinkAnswer(StrEnum):
     UNDO = "undo"
     #: Words for GAIA: the answer to its question, or what to change in what it wrote.
     SAY = "say"
+    #: Ask what they missed again, with what holds now.
+    AGAIN = "again"
+    #: They no longer want what they missed.
+    DROP = "drop"
+
+
+class LinkAnswerResponse(ResponseModel):
+    """What became of the card that was answered."""
+
+    is_asked_back: bool = Field(
+        description="They asked something back, so the card stays until GAIA replied"
+    )
 
 
 class LinkAnswerRequest(BaseModel):
@@ -526,6 +538,15 @@ class TaskAskResponse(ResponseModel):
         description="What a yes allows, each to be allowed or refused by itself",
     )
     choices: list[str]
+    answer_by: datetime | None = Field(
+        default=None, description="The answer is no use after this; null when it can wait"
+    )
+    is_missed: bool = Field(
+        default=False, description="Nobody answered in time; an answer still counts"
+    )
+    asked_back: str | None = Field(
+        default=None, description="What they asked back, while GAIA looks into it"
+    )
 
 
 class TaskGoingOut(ResponseModel):

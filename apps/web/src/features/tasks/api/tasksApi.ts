@@ -85,6 +85,12 @@ export const tasksApi = {
       path: { task_id: taskId },
     }),
 
+  /** Has GAIA ask what you missed again, with what holds now. */
+  askAgain: (taskId: string) =>
+    api.post(`${TASK}/ask/again`, {
+      path: { task_id: taskId },
+    }),
+
   /** Says that what a finished task made was read. */
   markRead: (taskId: string) =>
     api.post(`${TASK}/ask/read`, {

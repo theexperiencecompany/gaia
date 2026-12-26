@@ -713,6 +713,12 @@ class TaskAsk(BaseModel):
     connects: str | None = None
     #: Why the last yes did not go out.
     problem: str | None = None
+    #: The answer is no use after this; None when it can wait.
+    answer_by: datetime | None = None
+    #: Nobody answered in time. An answer still counts, and GAIA can ask again with what holds now.
+    is_missed: bool = False
+    #: What the user asked back in place of an answer, while GAIA looks into it.
+    asked_back: str | None = None
 
 
 class TaskPast(BaseModel):

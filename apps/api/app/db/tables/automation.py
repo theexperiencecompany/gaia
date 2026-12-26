@@ -133,6 +133,16 @@ class WaitRow(Base):
         AwareDateTime(),
         comment="The user answered it on its task: the answer counts from then unless taken back",
     )
+    answer_by: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="The answer is no use after this; NULL when it can wait"
+    )
+    pick_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(),
+        comment="Unanswered by then, GAIA picks for the user and asks for one yes; NULL once it did",
+    )
+    asked_back: Mapped[str | None] = mapped_column(
+        Text, comment="What the user asked back in place of an answer, while GAIA looks into it"
+    )
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -191,6 +201,7 @@ class WaitRow(Base):
             postgresql_nulls_not_distinct=True,
         ),
         Index("ix_waits_created_at", "created_at"),
+        Index("ix_waits_pick_at", "pick_at", postgresql_where=text("pick_at IS NOT NULL")),
         # The ask batch finds a user's queued or held asks.
         Index(
             "ix_waits_user_id_announcement",

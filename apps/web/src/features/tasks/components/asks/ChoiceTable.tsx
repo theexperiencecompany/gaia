@@ -16,12 +16,15 @@ export function ChoiceTable({
   picked,
   onPick,
   isSmall,
+  isDisabled = false,
 }: {
   options: AskOption[];
   picked?: string;
   onPick: (name: string) => void;
   /** Among the smaller words of a card in the list. */
   isSmall: boolean;
+  /** To be read, not picked from. */
+  isDisabled?: boolean;
 }) {
   const labels = [
     ...new Set(
@@ -51,6 +54,7 @@ export function ChoiceTable({
         aria-label="Choices"
         value={picked ?? null}
         onChange={onPick}
+        isDisabled={isDisabled}
         className={cn(
           "gap-0",
           isInColumns && "grid grid-cols-2 gap-x-6 @max-md:grid-cols-1",

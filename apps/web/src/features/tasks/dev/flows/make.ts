@@ -47,7 +47,9 @@ export function asks(
     ask: {
       actions: [],
       after: null,
+      answer_by: null,
       app: null,
+      asked_back: null,
       because: null,
       choices: [],
       commits: false,
@@ -58,6 +60,7 @@ export function asks(
       group: GROUPS[ask.kind],
       happened: null,
       id: nextId("ask"),
+      is_missed: false,
       mail: null,
       options: [],
       problem: null,
@@ -112,6 +115,7 @@ export const youAsked = (text: string, hours = 20): AskStep => ({
   text,
   at: ago(hours),
   app: null,
+  is_talk: false,
   name: null,
   said: null,
 });
@@ -123,6 +127,7 @@ export const gaiaSaid = (text: string, hours = 2): AskStep => ({
   text,
   at: ago(hours),
   app: null,
+  is_talk: false,
   name: null,
   said: null,
 });
@@ -142,6 +147,7 @@ export const wrote = (
   text,
   app,
   at: ago(hours),
+  is_talk: false,
 });
 
 export const mail = (

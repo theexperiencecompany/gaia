@@ -30,7 +30,7 @@ from app.constants.tasks import (
     TASK_EVENT_RETENTION,
     TASK_RUN_TRACE_RETENTION,
 )
-from app.constants.waits import WAIT_TTL_SECONDS
+from app.constants.waits import WAIT_TTL_SECONDS, WaiterKind
 from app.db.postgresql import Base
 from app.db.tables.automation import ToolReadOnlyVerdictRow, WaitRow
 from app.db.tables.billing import ProcessedWebhookRow
@@ -98,7 +98,13 @@ RETENTIONS: tuple[Retention, ...] = (
     ),
     Retention(ToolReadOnlyVerdictRow, "classified_at", TOOL_READ_ONLY_VERDICT_TTL),
     Retention(UsageSnapshotRow, "created_at", USAGE_RECORD_RETENTION),
-    Retention(WaitRow, "created_at", timedelta(seconds=WAIT_TTL_SECONDS)),
+    # A task's stay with it until they are met or it is over.
+    Retention(
+        WaitRow,
+        "created_at",
+        timedelta(seconds=WAIT_TTL_SECONDS),
+        only=WaitRow.waiter == WaiterKind.CHAT.value,
+    ),
 )
 
 

@@ -69,6 +69,8 @@ class AskStep(ResponseModel):
     #: The whole of it, when there is more than the line says.
     text: str | None = None
     at: datetime | None = None
+    #: Said while the question was open: what the user asked back, or GAIA's reply to it.
+    is_talk: bool = False
 
 
 class OptionFact(ResponseModel):

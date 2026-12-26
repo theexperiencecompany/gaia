@@ -287,7 +287,7 @@ async def test_answers_given_together_go_on_in_one_run_and_typed_words_in_their_
         f"approval:{each}" for each in (first, second, refused)
     ]
     await world.play(task, WAITING)
-    assert 'They said: "make it shorter".' in await _note_of_next_run(world, task)
+    assert 'wrote: "make it shorter".' in await _note_of_next_run(world, task)
 
 
 @pytest.mark.parametrize(
@@ -330,8 +330,8 @@ async def test_a_no_with_words_is_followed_not_sent_anyway(world: World) -> None
     approval = await _asks(world, task)
     await _answer(approval, ApprovalOutcome.DENIED, "make it 10% cheaper first")
     note = await _note_of_next_run(world, task)
-    assert note.startswith("The user did not approve: Send Sam the quote.")
-    assert 'They said: "make it 10% cheaper first".' in note
+    assert note.startswith("You asked to do this: Send Sam the quote.")
+    assert 'did not say yes and wrote: "make it 10% cheaper first". It was not done.' in note
 
 
 async def test_a_plain_no_to_a_daily_task_waits_for_tomorrow(world: World) -> None:

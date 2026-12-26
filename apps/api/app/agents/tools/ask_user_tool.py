@@ -6,6 +6,7 @@ The question is kept as a wait of the run's owner, so the owner's schedule holds
 is open; the answer, or the awaited event, continues the run on its own thread.
 """
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from langchain_core.messages import AIMessage
@@ -16,15 +17,23 @@ from pydantic import BaseModel, StringConstraints, ValidationError
 from app.agents.core.agent_utils import ToolCallView
 from app.config.oauth_config import get_integration_by_id
 from app.constants.general import ASK_USER_TOOL_NAME
+from app.constants.task_work import FUTURE_TIME_FORMAT_HINT
 from app.constants.waits import WaitCondition
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
+from app.memory.user_time import resolve_user_timezone
 from app.models.agent_config import get_user_id, read_agent_configurable
 from app.models.task_ask_models import AskMail, AskOption
+from app.models.task_record_models import moment_of
 from app.models.wait_models import WaitDocument
 from app.services.hil.notify import notify_question_pending
-from app.services.question_service import ask_question, list_in_short
+from app.services.question_service import (
+    ask_question,
+    give_until,
+    keep_reply,
+    list_in_short,
+)
 from app.services.wait_service import wait_for_user
 
 
@@ -106,6 +115,17 @@ async def ask_user(
         "The integration id (e.g. 'notion') whose connection answers the question, so "
         "connecting it continues the run with no message needed.",
     ] = None,
+    needed_by: Annotated[
+        str | None,
+        "When an answer stops being any use, only when there is such a moment: the flight leaves, "
+        "the offer ends, the shop closes. ISO date and time in the user's own time. Leave it out "
+        "when the answer can wait.",
+    ] = None,
+    reply: Annotated[
+        str | None,
+        "Only when they asked you something back in place of answering: your reply to it, in one or "
+        "two short sentences. They read it right before the question.",
+    ] = None,
 ) -> str:
     """Keep the question as what the run waits on, and return it after what the run already has."""
     if choices is not None and not all(choice.strip() for choice in choices):
@@ -124,6 +144,8 @@ async def ask_user(
             )
     run = read_agent_configurable(config)
     user_id = get_user_id(config)
+    answer_by = await _read_needed_by(user_id, needed_by) if needed_by else None
+    said_back = reply.strip() if reply else None
     if run.conversation_id and run.stream_id:
         waiting = await approval_ledger_repository.find_waiting_from_run(
             run.conversation_id, run.stream_id
@@ -150,7 +172,9 @@ async def ask_user(
                 "This run has nobody to ask. Finish with finish_task and say in the result what "
                 "is missing."
             )
-        if args.happened or so_far.strip() or heard is not None or compare:
+        if answer_by is not None:
+            await give_until(asked, answer_by)
+        if args.happened or so_far.strip() or heard is not None or compare or said_back:
             await list_in_short(
                 asked,
                 happened=args.happened,
@@ -159,6 +183,8 @@ async def ask_user(
                 heard=heard,
                 options=compare or (),
             )
+        if said_back:
+            await keep_reply(asked, said_back)
         connection = None
         if integration is not None:
             connection = await wait_for_user(
@@ -173,8 +199,22 @@ async def ask_user(
         # Undelivered, it must not hold its owner's runs for days; the run's failure retries the ask.
         await _withdraw(asked, connection)
         raise
-    done = so_far.strip()
-    return f"{done}\n\n{args.worded}" if done else args.worded
+    return "\n\n".join(part for part in (said_back, so_far.strip(), args.worded) if part)
+
+
+async def _read_needed_by(user_id: str, said: str) -> datetime:
+    """Read when an answer is no use any more; one that is no time to come is the model's to correct."""
+    now = datetime.now(UTC)
+    zone = (await resolve_user_timezone(user_id)).tzinfo
+    try:
+        moment = moment_of(said, now, zone)
+    except ValueError as unreadable:
+        raise ToolException(
+            f"needed_by '{said}' is not a time. {FUTURE_TIME_FORMAT_HINT}"
+        ) from unreadable
+    if moment <= now:
+        raise ToolException("needed_by has already passed; leave it out or give a time to come.")
+    return moment
 
 
 @unit_of_work

@@ -1,7 +1,7 @@
 """The one way GAIA asks the user something: a question (ask_user), kept as a wait of the run's owner.
 
-A question is open in the conversation it was asked in until it is answered, its owner
-starts a new run, or QUESTION_TTL passes. An answer given anywhere but the asking chat (a
+A question is open in the conversation it was asked in until it is answered or its owner starts
+a new run; a chat's also ends once QUESTION_TTL passes. An answer given anywhere but the asking chat (a
 reply in the bot chat it was sent to, the event it waited on) resumes its owner's run here,
 on the thread that asked.
 """
@@ -11,12 +11,21 @@ from datetime import UTC, datetime
 from typing import Final, Literal
 
 from app.agents.prompts.wait_prompts import (
+    ASK_AGAIN_BRIEF,
+    ASKED_BACK_BRIEF,
     SHOWN_MESSAGE,
     SHOWN_WITH_THE_QUESTION,
+    UNANSWERED_BRIEF,
     question_answered_brief,
 )
 from app.config.oauth_config import get_integration_by_id
-from app.constants.waits import WaitCondition, WaiterKind
+from app.constants.waits import (
+    PICK_AHEAD_LEAST,
+    PICK_AHEAD_MOST,
+    PICK_AHEAD_SHARE,
+    WaitCondition,
+    WaiterKind,
+)
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.waits import wait_repository
@@ -37,14 +46,18 @@ from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.services.analytics_service import capture
 from app.services.hil.utils import untrusted_fence
 from app.services.wait_service import waiter_of
+from app.utils.general_utils import clip_text
+from app.utils.timezone import age_since
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import QuestionAnswered, QuestionAsked
 
 QUESTION = WaitCondition.QUESTION_ANSWERED
 #: An answer up to this long is read in its step's own line.
 _ANSWER_LINE_MAX_CHARS: Final = 60
-#: The newest answers of a task that its next questions show; one asked every day has hundreds.
-_ANSWERS_KEPT: Final = 3
+#: The first line of a reply of GAIA's, as the line of its step.
+_LINE_MAX_CHARS: Final = 110
+#: The newest things said about a task's questions that its next ones show; one asked every day has hundreds.
+_SAID_KEPT: Final = 6
 #: What closed an open question: the user's reply, the event it waited on, or a new run of its owner.
 ClosedBy = Literal["reply", "event", "new_run", "task_over"]
 
@@ -81,6 +94,23 @@ async def ask_question(
     )
 
 
+@unit_of_work
+async def give_until(asked: WaitDocument, answer_by: datetime) -> None:
+    """Record when an answer to a task's question is no use any more; GAIA picks for a silent user once before that.
+
+    asked is as it was kept, so a question asked again still says whether that pick was made.
+    """
+    if asked.waiter is not WaiterKind.TASK:
+        return
+    was_picked = asked.answer_by is not None and asked.pick_at is None
+    now = datetime.now(UTC)
+    ahead = max((answer_by - now) / PICK_AHEAD_SHARE, PICK_AHEAD_LEAST)
+    pick_at = answer_by - min(ahead, PICK_AHEAD_MOST)
+    await wait_repository.give_until(
+        asked, answer_by, None if was_picked or pick_at <= now else pick_at
+    )
+
+
 async def list_in_short(
     asked: WaitDocument,
     *,
@@ -91,17 +121,36 @@ async def list_in_short(
     options: Sequence[AskOption] = (),
 ) -> None:
     """Have a task's page show an open question with what came up and what GAIA has; a chat has no such page."""
-    if asked.waiter is WaiterKind.TASK:
-        await task_ask_repository.keep(
-            KeptAsk(
-                user_id=asked.user_id,
-                task_id=asked.waiter_id,
-                happened=happened,
-                question=question,
-                found=found,
-                mail=heard,
-                options=list(options),
-            )
+    if asked.waiter is not WaiterKind.TASK:
+        return
+    await task_ask_repository.keep(
+        KeptAsk(
+            user_id=asked.user_id,
+            task_id=asked.waiter_id,
+            happened=happened,
+            question=question,
+            found=found,
+            mail=heard,
+            options=list(options),
+        )
+    )
+
+
+async def keep_reply(asked: WaitDocument, reply: str) -> None:
+    """Have a task's page show GAIA's reply to what the user asked back, once its question is listed."""
+    line = clip_text(reply.split("\n", 1)[0], _LINE_MAX_CHARS)
+    said = AskStep(by=StepBy.GAIA, did=line, text=reply, at=datetime.now(UTC), is_talk=True)
+    await _remember(asked, said)
+
+
+async def _remember(asked: WaitDocument, step: AskStep) -> None:
+    """Keep what was said about a task's question for the story its page shows, when it has one kept."""
+    kept = await task_ask_repository.get(asked.waiter_id, user_id=asked.user_id)
+    if kept is not None:
+        await task_ask_repository.update(
+            asked.waiter_id,
+            user_id=asked.user_id,
+            update=KeptAskUpdate(answered=[*kept.answered, step][-_SAID_KEPT:]),
         )
 
 
@@ -133,9 +182,9 @@ async def _keep(key: WaitKey, asked: WaitUpdate) -> WaitDocument:
 
 
 async def questions_asked_in(user_id: str, conversation_id: str) -> list[WaitDocument]:
-    """Return the open questions asked in the conversation, oldest first, without closing them."""
+    """Return the questions asked in the conversation that a message in it can still answer, oldest first."""
     asked = await wait_repository.find_met(user_id, QUESTION, conversation_id)
-    return sorted(asked, key=lambda wait: wait.created_at)
+    return sorted(_still_talked_about(asked), key=lambda wait: wait.created_at)
 
 
 async def open_question_of(user_id: str, waiter: WaiterKind, waiter_id: str) -> WaitDocument | None:
@@ -145,8 +194,16 @@ async def open_question_of(user_id: str, waiter: WaiterKind, waiter_id: str) -> 
 
 
 async def questions_sent_to(user_id: str, reply_to: str) -> list[WaitDocument]:
-    """Return the open questions sent to this bot chat, oldest first."""
-    return await wait_repository.find_open(user_id, QUESTION, reply_to=reply_to)
+    """Return the questions sent to this bot chat that a message in it can still answer, oldest first."""
+    return _still_talked_about(
+        await wait_repository.find_open(user_id, QUESTION, reply_to=reply_to)
+    )
+
+
+def _still_talked_about(asked: Sequence[WaitDocument]) -> list[WaitDocument]:
+    """Leave out what was asked days ago: a plain "yes" is to something newer, and its task still shows it."""
+    now = datetime.now(UTC)
+    return [wait for wait in asked if wait.holds(now)]
 
 
 async def take_question_of(
@@ -222,13 +279,28 @@ def _as_they_read_it(question: str, shown: KeptAsk | None) -> str:
 
 def _answered(question: str, answer: str, at: datetime) -> AskStep:
     """Return an answer as a step of its task's story: in the line when it is short, else behind it."""
-    is_short = len(answer) <= _ANSWER_LINE_MAX_CHARS and "\n" not in answer
+    is_short = _fits_a_line(answer)
     return AskStep(
         by=StepBy.YOU,
         did=f"answered “{answer}”" if is_short else "answered",
         text=question if is_short else f"{question}\n\n{answer}",
         at=at,
     )
+
+
+def _asked_back(words: str, at: datetime) -> AskStep:
+    is_short = _fits_a_line(words)
+    return AskStep(
+        by=StepBy.YOU,
+        did=f"asked “{words}”" if is_short else "asked something back",
+        text=None if is_short else words,
+        at=at,
+        is_talk=True,
+    )
+
+
+def _fits_a_line(words: str) -> bool:
+    return len(words) <= _ANSWER_LINE_MAX_CHARS and "\n" not in words
 
 
 def _shown_with(kept: KeptAsk) -> str:
@@ -259,13 +331,7 @@ async def _answer_task(
     if not await close_question(question, via):
         return False
     now = datetime.now(UTC)
-    if kept is not None:
-        step = _answered(question.subject_name, typed or answer, now)
-        await task_ask_repository.update(
-            question.waiter_id,
-            user_id=question.user_id,
-            update=KeptAskUpdate(answered=[*kept.answered, step][-_ANSWERS_KEPT:]),
-        )
+    await _remember(question, _answered(question.subject_name, typed or answer, now))
     about = kept if kept is not None and kept.question in question.subject_name else None
     return await task_event_repository.answer(
         question.user_id,
@@ -282,4 +348,106 @@ async def _answer_task(
             ),
         ),
         now,
+    )
+
+
+@unit_of_work
+async def reply_first(question: WaitDocument, words: str) -> bool:
+    """Have GAIA reply to what the user asked back on a task's question, which stays open; False when it can't be any more."""
+    if not await wait_repository.ask_back(question, words):
+        return False
+    now = datetime.now(UTC)
+    kept = await _kept_with(question)
+    await _remember(question, _asked_back(words, now))
+    return await _go_on(
+        question,
+        f"asked_back:{question.id}:{now.isoformat()}",
+        ASKED_BACK_BRIEF.format(question=question.subject_name, words=words),
+        kept,
+        typed=words,
+    )
+
+
+@unit_of_work
+async def ask_again(question: WaitDocument) -> bool:
+    """Close a task's question the user missed and have GAIA ask it anew with what holds now; False when it was closed."""
+    kept = await _kept_with(question)
+    if not await close_question(question, "new_run"):
+        return False
+    brief = ASK_AGAIN_BRIEF.format(
+        question=question.subject_name, age=age_since(question.created_at)
+    )
+    return await _go_on(question, f"ask_again:{_ask_key(question)}", brief, kept)
+
+
+@unit_of_work
+async def pick_for_them(question: WaitDocument, answer_by: str, now: datetime) -> bool:
+    """Have GAIA pick for a user who stayed silent and ask for one yes to it; False when they answered meanwhile."""
+    if not await wait_repository.take_pick(question, now):
+        return False
+    brief = UNANSWERED_BRIEF.format(
+        question=question.subject_name, age=age_since(question.created_at, now), answer_by=answer_by
+    )
+    return await _go_on(question, f"pick:{_ask_key(question)}", brief, await _kept_with(question))
+
+
+def _ask_key(question: WaitDocument) -> str:
+    return f"{question.id}:{question.created_at.isoformat()}"
+
+
+async def _kept_with(question: WaitDocument) -> KeptAsk:
+    """Return what a task's page shows with a question, kept now when its words were all there was."""
+    kept = await task_ask_repository.get(question.waiter_id, user_id=question.user_id)
+    if kept is not None and kept.question in question.subject_name:
+        return kept
+    bare = KeptAsk(
+        user_id=question.user_id, task_id=question.waiter_id, question=question.subject_name
+    )
+    await task_ask_repository.keep(bare)
+    return bare
+
+
+async def _go_on(
+    question: WaitDocument, key: str, brief: str, kept: KeptAsk, *, typed: str | None = None
+) -> bool:
+    """Start the task's next run on its question: on the thread that asked, or knowing what the user saw when no agent did."""
+    has_thread = question.stream_id is not None
+    return await task_event_repository.answer(
+        question.user_id,
+        question.waiter_id,
+        key,
+        TaskAnswer(
+            note=brief,
+            conversation_id=question.subject_id if has_thread else None,
+            shown=None if has_thread else _shown_with(kept),
+            # A fixed job would read it as an answer; only the agent can look things up and ask again.
+            is_left_over=not has_thread,
+            answered=(
+                TypedAnswer(question=_as_they_read_it(question.subject_name, kept), words=typed)
+                if typed is not None
+                else None
+            ),
+        ),
+        datetime.now(UTC),
+    )
+
+
+@unit_of_work
+async def settle_asked_back(task_id: str, user_id: str, *, is_done: bool) -> None:
+    """Close a question whose run went on without asking it again, or have it wait again when no run could reply.
+
+    One with a run still to come is left alone.
+    """
+    question = await open_question_of(user_id, WaiterKind.TASK, task_id)
+    if question is None or question.asked_back is None:
+        return
+    if await task_event_repository.is_anything_waiting(task_id):
+        return
+    if is_done:
+        await close_question(question, "reply")
+        return
+    await wait_repository.give_up_asked_back(question)
+    await _remember(
+        question,
+        AskStep(by=StepBy.GAIA, did="couldn't find that out", at=datetime.now(UTC), is_talk=True),
     )

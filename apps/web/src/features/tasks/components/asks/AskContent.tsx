@@ -65,7 +65,8 @@ export function AskContent({
   const { ask, when } = task;
   const { draft, result, actions } = ask;
   const options = isYesNo(task) ? [] : optionsOf(task);
-  const answer = ask.kind === "question" && onReply && (
+  const isWaiting = !ask.asked_back;
+  const answer = ask.kind === "question" && isWaiting && onReply && (
     <MessageField
       label={
         options.length > 0
@@ -93,6 +94,7 @@ export function AskContent({
             picked={picked}
             onPick={onPick}
             isSmall={size === "card"}
+            isDisabled={!isWaiting}
           />
           {answer}
         </div>

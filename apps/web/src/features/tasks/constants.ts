@@ -11,6 +11,11 @@ export const CHANGE_OR_INSTEAD = "Change it, or say what to do instead";
 
 /** Said once GAIA has an answer to its question. */
 export const ON_IT = "GAIA is on it";
+/** What you can still do about a question whose time went by. */
+export const ASK_AGAIN = "Ask me again";
+export const DROP_IT = "Drop it";
+/** GAIA replies to what you asked back before you answer. */
+export const LOOKING_INTO_IT = "is looking into it";
 
 /** Tasks took over from Todos and Workflows then: anything older was one of those. */
 export const TASKS_SINCE = "2026-12-23T00:00:00Z";

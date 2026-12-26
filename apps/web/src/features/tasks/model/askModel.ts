@@ -1,5 +1,5 @@
 import type { AskFact, AskGroup, AskOption } from "@shared/api/generated";
-import { format, parseISO } from "date-fns";
+import { format, isToday, parseISO } from "date-fns";
 
 import type {
   AskGroupView,
@@ -22,6 +22,7 @@ const GROUPS: { key: AskGroup; title: string }[] = [
   { key: "fix", title: "Fix" },
   { key: "follow_up", title: "Follow up" },
   { key: "look", title: "Have a look" },
+  { key: "missed", title: "You missed these" },
 ];
 
 /** The date a task must be done by, whichever of its Whens says so. */
@@ -81,6 +82,15 @@ export function wordsOf(item: AskItem): AskWords {
   return { about: title, happened: happened ?? undefined, question };
 }
 
+/** "You never answered. It was for Friday.": what a row says of a question whose time went by. */
+export function missedLine({ ask }: AskingTask): string {
+  const said = "You never answered.";
+  if (!ask.answer_by) return said;
+  const by = parseISO(ask.answer_by);
+  const day = isToday(by) ? "today" : format(by, "EEEE, MMMM d");
+  return `${said} It was for ${day}.`;
+}
+
 /** What a row says under its name: more than this is read on its card. */
 const LINE_MAX_CHARS = 60;
 
@@ -112,8 +122,9 @@ export const optionsOf = ({ ask }: AskingTask): AskOption[] =>
 
 const YES_NO = ["yes", "no"];
 
-/** A question a yes or a no answers, which are buttons and not something to pick from. */
+/** A question a yes or a no answers, which are buttons and not something to pick from, unless its time went by. */
 export const isYesNo = (task: AskingTask) => {
+  if (task.ask.is_missed) return false;
   const answers = optionsOf(task).map(({ name }) => name.toLowerCase());
   return (
     answers.length === YES_NO.length &&
@@ -121,8 +132,10 @@ export const isYesNo = (task: AskingTask) => {
   );
 };
 
-/** "Today by 12 PM", "By Friday", "By January 5"; unset when nothing is due. */
+/** "Today by 12 PM", "By Friday", "By January 5", or that the time for an answer went by; unset when nothing is due. */
 export function dueWords(task: Task): DueWords | undefined {
+  if (task.ask?.is_missed)
+    return { text: "You never answered", isPressing: true };
   const due = dueOf(task);
   if (!due?.date) return undefined;
   const day = parseISO(due.date);

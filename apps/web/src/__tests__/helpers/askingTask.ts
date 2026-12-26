@@ -4,5 +4,6 @@ import type { AskingTask } from "@/features/tasks/model/askModel.types";
 export const askingTask = (ask: Partial<AskingTask["ask"]>): AskingTask =>
   ({
     id: "t1",
+    when: { kind: "at" },
     ask: { kind: "question", actions: [], ...ask },
   }) as unknown as AskingTask;

@@ -19,7 +19,7 @@ from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import RunResult, TaskDocument, TaskRunDocument
 from app.models.workflow_execution_models import RunEndReason
 from app.services.account_deletion.lock import is_being_deleted
-from app.services.question_service import open_question_of, take_question_of
+from app.services.question_service import close_question, open_question_of, take_question_of
 from app.services.system_workflows.registry import behaviour_of
 from app.services.tasks.clocks import spread_offset
 from app.services.tasks.engine.pausing import pause_for
@@ -59,12 +59,14 @@ async def refusal(task: TaskDocument, run: TaskRunDocument, now: datetime) -> Ru
             await take_question_of(task.user_id, WaiterKind.TASK, task.id, "new_run")
     elif run.cause is not RunCause.RESUME:
         question = await open_question_of(task.user_id, WaiterKind.TASK, task.id)
-        if question is not None and is_held_by_question:
+        if question is not None and is_held_by_question and question.holds(now):
             return _skip(
                 RunEndReason.AWAITING_ANSWER,
                 "Skipped: the last run is waiting for your answer",
                 again_at=question.created_at + QUESTION_TTL + spread_offset(task.id),
             )
+        if question is not None and is_held_by_question:
+            await close_question(question, "new_run")
         if not await _is_onboarded(task.user_id):
             return _skip(
                 RunEndReason.ONBOARDING_INCOMPLETE,

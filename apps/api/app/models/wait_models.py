@@ -5,7 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.constants.hil import HELD_ANSWER_LOST_AFTER
-from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
+from app.constants.waits import QUESTION_TTL, AskAnnouncement, WaitCondition, WaiterKind
 from app.models.document_models import UserScopedDocument
 from app.models.field_types import NonBlankStr
 
@@ -23,7 +23,7 @@ class WaitKey(BaseModel):
 
 
 class WaitDocument(UserScopedDocument):
-    """A waiter kept until its condition is met or 7 days pass after the latest ask.
+    """A waiter kept until its condition is met or its time is up; a task's stays until the task is over.
 
     stream_id is the asking run's, so a run still live can be released from what blocked it.
     """
@@ -50,6 +50,22 @@ class WaitDocument(UserScopedDocument):
     announcement_claimed_at: datetime | None = None
     #: The user answered it on its task: the answer counts from then, unless taken back.
     answer_at: datetime | None = None
+    #: The answer is no use after this; None when it can wait.
+    answer_by: datetime | None = None
+    #: Unanswered by then, GAIA picks for the user and asks for one yes; None once it did.
+    pick_at: datetime | None = None
+    #: What the user asked back in place of an answer, while GAIA looks into it.
+    asked_back: str | None = None
+
+    def holds(self, now: datetime) -> bool:
+        """Whether its owner's schedule still stands still for the answer."""
+        return now < self.created_at + QUESTION_TTL
+
+    def is_missed(self, now: datetime) -> bool:
+        """Whether a question went by unanswered: its day came, or it had none and held long enough."""
+        if self.asked_back is not None:
+            return False
+        return not self.holds(now) if self.answer_by is None else now >= self.answer_by
 
     def is_answered(self, now: datetime) -> bool:
         """Whether an answer is held for it; one that never got through leaves it asked again."""
@@ -63,7 +79,7 @@ class WaitDocument(UserScopedDocument):
 
 
 class WaitUpdate(BaseModel):
-    """A repeat ask: the newest name and run replace the kept ones."""
+    """A repeat ask: the newest name and run replace the kept ones; the time it may take stays."""
 
     model_config = ConfigDict(extra="forbid")
 

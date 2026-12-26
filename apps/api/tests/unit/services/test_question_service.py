@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 from unittest.mock import AsyncMock, patch
 
@@ -11,6 +11,7 @@ import time_machine
 
 from app.agents.prompts.wait_prompts import question_answered_brief
 from app.constants.waits import (
+    QUESTION_TTL,
     WaitCondition,
     WaiterKind,
 )
@@ -171,11 +172,15 @@ class TestClosing:
         ] * 2
         assert capture.call_args.args[1].via == "new_run"
 
-    async def test_the_questions_asked_in_a_chat_are_read_oldest_first(self) -> None:
-        older = _question().model_copy(update={"created_at": datetime(2026, 12, 1, tzinfo=UTC)})
-        newer = _question().model_copy(update={"created_at": datetime(2026, 12, 2, tzinfo=UTC)})
+    async def test_a_message_answers_the_questions_of_the_last_days_oldest_first(self) -> None:
+        now = datetime.now(UTC)
+        older, newer, long_ago = (
+            _question().model_copy(update={"created_at": now - ago})
+            for ago in (timedelta(days=2), timedelta(days=1), QUESTION_TTL + timedelta(minutes=1))
+        )
         with patch(
-            f"{MODULE}.wait_repository.find_met", AsyncMock(return_value=[newer, older])
+            f"{MODULE}.wait_repository.find_met",
+            AsyncMock(return_value=[newer, long_ago, older]),
         ) as find:
             asked = await questions_asked_in(USER, "chat-1")
 

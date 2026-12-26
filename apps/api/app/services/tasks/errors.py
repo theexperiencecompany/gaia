@@ -45,6 +45,13 @@ def nothing_asked() -> AppError:
     )
 
 
+def still_replying() -> AppError:
+    """Say GAIA is still looking into what the user asked back."""
+    return create_error(
+        "GAIA is still looking into what you asked", status_code=409, code=TASK_RULE_BROKEN
+    )
+
+
 def changed_in_gmail() -> AppError:
     """Say the mail the user read here is no longer the draft Gmail has."""
     return create_error(

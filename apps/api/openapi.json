@@ -1924,7 +1924,8 @@
           "reply",
           "fix",
           "follow_up",
-          "look"
+          "look",
+          "missed"
         ],
         "title": "AskGroup",
         "type": "string"
@@ -2074,6 +2075,11 @@
             "title": "Did",
             "type": "string"
           },
+          "is_talk": {
+            "default": false,
+            "title": "Is Talk",
+            "type": "boolean"
+          },
           "name": {
             "anyOf": [
               {
@@ -2115,7 +2121,8 @@
           "did",
           "said",
           "text",
-          "at"
+          "at",
+          "is_talk"
         ],
         "title": "AskStep",
         "type": "object"
@@ -15479,7 +15486,9 @@
           "no",
           "later",
           "undo",
-          "say"
+          "say",
+          "again",
+          "drop"
         ],
         "title": "LinkAnswer",
         "type": "string"
@@ -15529,6 +15538,21 @@
           "answer"
         ],
         "title": "LinkAnswerRequest",
+        "type": "object"
+      },
+      "LinkAnswerResponse": {
+        "description": "What became of the card that was answered.",
+        "properties": {
+          "is_asked_back": {
+            "description": "They asked something back, so the card stays until GAIA replied",
+            "title": "Is Asked Back",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_asked_back"
+        ],
+        "title": "LinkAnswerResponse",
         "type": "object"
       },
       "LinkAsksResponse": {
@@ -29769,6 +29793,19 @@
             "description": "What GAIA does once they did",
             "title": "After"
           },
+          "answer_by": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The answer is no use after this; null when it can wait",
+            "title": "Answer By"
+          },
           "app": {
             "anyOf": [
               {
@@ -29780,6 +29817,18 @@
             ],
             "description": "The id of the app it came from or acts in, for its mark",
             "title": "App"
+          },
+          "asked_back": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What they asked back, while GAIA looks into it",
+            "title": "Asked Back"
           },
           "because": {
             "anyOf": [
@@ -29869,6 +29918,12 @@
             "title": "Id",
             "type": "string"
           },
+          "is_missed": {
+            "default": false,
+            "description": "Nobody answered in time; an answer still counts",
+            "title": "Is Missed",
+            "type": "boolean"
+          },
           "kind": {
             "$ref": "#/components/schemas/TaskNeed"
           },
@@ -29949,7 +30004,10 @@
           "after",
           "problem",
           "actions",
-          "choices"
+          "choices",
+          "answer_by",
+          "is_missed",
+          "asked_back"
         ],
         "title": "TaskAskResponse",
         "type": "object"
@@ -38803,7 +38861,14 @@
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkAnswerResponse"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {
@@ -60046,6 +60111,69 @@
           }
         },
         "summary": "Answer Task",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/again": {
+      "post": {
+        "description": "Have GAIA ask what the user never answered again, with what holds now.",
+        "operationId": "tasks_ask_task_question_again",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Ask Task Question Again",
         "tags": [
           "Tasks"
         ]

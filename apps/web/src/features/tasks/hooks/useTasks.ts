@@ -62,7 +62,9 @@ export function useTask(taskId: string | undefined, row?: Task) {
     queryFn: taskId ? () => tasksApi.get(taskId) : skipToken,
     staleTime: STALE_MS,
     refetchInterval: ({ state }) =>
-      state.data?.state === "running" ? RUNNING_REFETCH_MS : false,
+      state.data?.state === "running" || state.data?.ask?.asked_back
+        ? RUNNING_REFETCH_MS
+        : false,
   });
   const task = useMemo(
     () => (detail.data ? toTask(detail.data) : row),

@@ -25,7 +25,6 @@ from app.constants.tasks import (
     TriggerSetter,
     TriggerStatus,
 )
-from app.constants.waits import QUESTION_TTL, WaiterKind
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
@@ -45,7 +44,7 @@ from app.models.task_models import (
 )
 from app.models.task_record_models import RunRecord, moment_of
 from app.models.workflow_execution_models import RunEndReason, RunMode
-from app.services.question_service import open_question_of
+from app.services.question_service import settle_asked_back
 from app.services.scheduler_metrics import (
     ScheduledTaskKind,
     ScheduledTaskOutcome,
@@ -123,6 +122,7 @@ async def finish(run: TaskRunDocument, result: RunResult, now: datetime) -> bool
         await _undo_start(run, task, triggers, result, now)
     else:
         await _settle_events(run, task, result, retry_at, now)
+        await settle_asked_back(task.id, task.user_id, is_done=result.status == "success")
         if retry_at is None:
             await owe_the_bad_news(task, run, result, runs_again=starts_again(triggers))
     if run.cause is RunCause.RESUME and task.is_live:
@@ -265,12 +265,7 @@ async def _plan_what_is_next(
     if await task_event_repository.is_anything_waiting(task.id):
         return
     if is_waiting:
-        question = await open_question_of(task.user_id, WaiterKind.TASK, task.id)
-        if question is not None:
-            # Nobody may ever answer; then the task goes on without it.
-            await look_at(
-                task, question.created_at + QUESTION_TTL + spread_offset(task.id), triggers
-            )
+        # Its question stays until it is answered, and picks for them before its last day.
         return
     if any(t.kind in _SAID_HOW_OFTEN and t.set_by is TriggerSetter.USER for t in triggers):
         # The user said how often, and that has happened.

@@ -162,7 +162,7 @@ async def test_a_question_goes_out_with_the_message_or_waits(is_told_now: bool) 
         patch.object(acting, "open_question_of", AsyncMock(return_value=None)),
         patch.object(acting, "ask", AsyncMock()) as ask,
     ):
-        assert await acting._ask(TASK, look, is_told_now=is_told_now) == ASKED
+        assert await acting._ask(TASK, look, datetime.now(UTC), is_told_now=is_told_now) == ASKED
     ask.assert_awaited_once_with(TASK, ASKED, is_told_now=is_told_now, choices=["Yes", "No"])
 
 

@@ -15,21 +15,27 @@ import { cn } from "@/lib/utils";
 export function AskLine({
   mark,
   words,
+  line,
   due,
+  end,
   isOpen,
   onToggle,
   children,
 }: {
   mark: ReactNode;
   words: AskWords;
+  /** Stands in place of what is asked, where something else matters more. */
+  line?: string;
   due?: DueWords;
+  /** What can be done about it without opening it. */
+  end?: ReactNode;
   isOpen: boolean;
   onToggle: () => void;
   /** The card it opens. */
   children: ReactNode;
 }) {
   const { about, happened, question } = words;
-  const asked = [happened, question].filter(Boolean).join(" ");
+  const asked = [line, happened, question].filter(Boolean).join(" ");
   return (
     <li>
       <div className="relative">
@@ -53,11 +59,15 @@ export function AskLine({
               >
                 {about}
               </p>
+              {/* Its card does not say again what is asked, so opened it is there whole. */}
               <p
                 dir="auto"
-                className="max-w-md truncate text-left text-ink-muted"
+                className={cn(
+                  "text-left text-ink-muted",
+                  isOpen ? "wrap-anywhere" : "max-w-md truncate",
+                )}
               >
-                {lineOf(words)}
+                {line ?? (isOpen ? asked : lineOf(words))}
               </p>
             </div>
             {due && (
@@ -70,6 +80,7 @@ export function AskLine({
                 </MetaChip>
               </span>
             )}
+            {end && <div className="pointer-events-auto shrink-0">{end}</div>}
           </div>
           <ChevronDown
             className={cn(

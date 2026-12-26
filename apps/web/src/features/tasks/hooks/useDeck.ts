@@ -1,5 +1,6 @@
 "use client";
 
+import type { LinkAnswerResponse } from "@shared/api/generated";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { askLinkApi } from "@/features/tasks/api/askLinkApi";
@@ -12,6 +13,8 @@ import type {
 import { cardsOf } from "@/features/tasks/model/deckModel";
 import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 import { toTask } from "@/features/tasks/model/toTask";
+
+const REPLY_REFETCH_MS = 2000;
 
 /** An answer that can still be taken back. */
 export interface Undoable {
@@ -31,6 +34,11 @@ export function useDeck(token: string) {
     queryFn: () => askLinkApi.list(token),
     retry: false,
     refetchOnWindowFocus: false,
+    // What you asked back is replied to on its card.
+    refetchInterval: ({ state }) =>
+      state.data?.tasks.some(({ ask }) => ask?.asked_back)
+        ? REPLY_REFETCH_MS
+        : false,
   });
   const now = useMemo(
     () => cardsOf(loaded.data?.tasks.map((row) => toTask(row)) ?? []),
@@ -47,20 +55,21 @@ export function useDeck(token: string) {
   const putBack = (taskId: string) =>
     setGone((ids) => ids.filter((id) => id !== taskId));
 
-  /** The API client says why an answer is refused, and its card comes back. */
+  /** What became of the card; unset when its answer was refused, which the API client says, and it comes back. */
   const tell = async (
     taskId: string,
     body: NonNullable<Throw["body"]>,
-  ): Promise<boolean> => {
+  ): Promise<LinkAnswerResponse | undefined> => {
     try {
-      await askLinkApi.answer(token, taskId, body);
-      return true;
+      return await askLinkApi.answer(token, taskId, body);
     } catch {
       putBack(taskId);
       setUndoable((last) => (last?.taskId === taskId ? undefined : last));
-      return false;
+      return undefined;
     }
   };
+  const tellIfTaken = async (...what: Parameters<typeof tell>) =>
+    (await tell(...what)) !== undefined;
 
   return {
     loaded,
@@ -95,37 +104,41 @@ export function useDeck(token: string) {
       setWay(toward);
       setGone((ids) => [...ids, task.id]);
       if (!body) return;
-      const taken = tell(task.id, body);
+      const taken = tellIfTaken(task.id, body);
       setUndoable(message ? { taskId: task.id, message, taken } : undefined);
     },
 
     undo: async ({ taskId, taken }: Undoable) => {
       setUndoable(undefined);
-      if ((await taken) && (await tell(taskId, { answer: "undo" })))
+      if ((await taken) && (await tellIfTaken(taskId, { answer: "undo" })))
         putBack(taskId);
     },
     forgetUndo: () => setUndoable(undefined),
 
     /** Answers a card with words: what GAIA asked, or a yes with a change it makes first. */
-    say: (
+    say: async (
       task: AskingTask,
       words: string,
       ticked: string[],
     ): Promise<boolean> => {
+      const body = { answer: "say", words, approval_ids: ticked } as const;
       setWay("yes");
+      if (task.ask.kind !== "question") {
+        // Under way at once, so there is nothing to take back.
+        setGone((ids) => [...ids, task.id]);
+        setUndoable(undefined);
+        return tellIfTaken(task.id, body);
+      }
+      const heard = await tell(task.id, body);
+      if (!heard) return false;
+      if (heard.is_asked_back) {
+        await loaded.refetch();
+        return true;
+      }
       setGone((ids) => [...ids, task.id]);
-      const taken = tell(task.id, {
-        answer: "say",
-        words,
-        approval_ids: ticked,
-      });
-      // Only an answer is held; a yes with a change is under way at once.
-      setUndoable(
-        task.ask.kind === "question"
-          ? { taskId: task.id, message: ON_IT, taken }
-          : undefined,
-      );
-      return taken;
+      const taken = Promise.resolve(true);
+      setUndoable({ taskId: task.id, message: ON_IT, taken });
+      return true;
     },
   };
 }

@@ -1,6 +1,8 @@
 import type { LinkAnswerRequest } from "@shared/api/generated";
 import {
+  ASK_AGAIN,
   CHANGE_OR_INSTEAD,
+  DROP_IT,
   INSTEAD,
   ON_IT,
   taskPath,
@@ -20,6 +22,7 @@ import type {
   Saying,
   Throw,
 } from "@/features/tasks/model/deckModel.types";
+import { isRepeating } from "@/features/tasks/model/taskModel";
 import type { Task } from "@/features/tasks/model/taskModel.types";
 import type { Changeable } from "@/features/tasks/stores/askEditsStore";
 
@@ -52,6 +55,7 @@ export function yesOf(
   { words, own, picked, ticked }: CardEdits,
 ): Throw | undefined {
   const { id, ask } = task;
+  if (ask.asked_back) return undefined;
   switch (ask.kind) {
     case "draft": {
       const them = ask.draft?.call_name ?? "them";
@@ -74,6 +78,8 @@ export function yesOf(
       };
     case "question":
       if (isYesNo(task)) return saying("Yes");
+      if (ask.is_missed && picked === undefined)
+        return { label: ASK_AGAIN, body: { answer: "again" } };
       return picked === undefined ? undefined : saying(picked);
     case "read":
       return { label: "Got it", body: { answer: "yes" } };
@@ -96,6 +102,7 @@ export function neededOf(
   { picked, ticked }: CardEdits,
 ): string | undefined {
   const { ask } = task;
+  if (ask.asked_back) return undefined;
   if (ask.kind === "approval" && ticked.length === 0)
     return decideLabel("yes", task, 0);
   const isUnpicked =
@@ -108,6 +115,9 @@ export function noOf(
   task: AskingTask,
   { ticked }: CardEdits,
 ): Throw | undefined {
+  if (task.ask.asked_back) return undefined;
+  if (task.ask.is_missed && !isRepeating(task.when))
+    return { label: DROP_IT, body: { answer: "drop" } };
   if (task.ask.kind === "question" && isYesNo(task)) return saying("No");
   if (task.ask.kind !== "approval" || ticked.length === 0) return undefined;
   return {
@@ -144,7 +154,8 @@ export function sayingOf(
   task: AskingTask,
   edits: CardEdits,
 ): Saying | undefined {
-  const { kind } = task.ask;
+  const { kind, asked_back } = task.ask;
+  if (asked_back) return undefined;
   if (kind === "question") return { label: "Answer in your own words" };
   if (kind !== "draft" && (kind !== "approval" || edits.ticked.length === 0))
     return undefined;

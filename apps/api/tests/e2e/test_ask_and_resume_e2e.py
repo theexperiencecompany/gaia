@@ -54,7 +54,6 @@ from tests.e2e._harness.task_runs import run_task, run_what_is_due
 QUESTION = "Share the Hospitality Program Tasks database with GAIA, or tell me which one to use?"
 ANSWER = "Shared it. It is the one called Hospitality Program Tasks."
 SYNCED = "Synced 14 tasks from Hospitality Program Tasks."
-ASKED_ALOUD = "Can you share the Hospitality Program Tasks database with me, or name the right one?"
 OTHER_QUESTION = "Which calendar should the standups go on, work or personal?"
 TELEGRAM_CHAT = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1")
 PASSED_ON = "Passed that on."
@@ -201,7 +200,7 @@ async def test_your_reply_continues_the_run_that_asked_and_it_finishes(
     open_stack: OpenStack, owner: AuthenticatedUser
 ) -> None:
     task_id = await _daily_task(owner)
-    comms = [ASKED_ALOUD, _answer_item(ANSWER), PASSED_ON, NARRATED]
+    comms = [_answer_item(ANSWER), PASSED_ON, NARRATED]
 
     async with open_stack(
         executor=[_ask(), *task_run(SYNCED)], comms=comms, replays=False
@@ -217,7 +216,7 @@ async def test_your_reply_continues_the_run_that_asked_and_it_finishes(
         await run_what_is_due(task_id, datetime.now(UTC) + timedelta(days=1))
         calls_while_open = len(stack.executor_model.chat_messages_log)
 
-        _aim_answer(stack, 1, question.id)
+        _aim_answer(stack, 0, question.id)
         await _say(owner, chat, ANSWER, ConversationSource.WEB)
         ended = await run_what_is_due(task_id)
         threads_after = await stack.threads_of(chat)
@@ -249,7 +248,7 @@ async def test_connecting_the_app_it_named_answers_the_question(
     task_id = await _daily_task(owner)
     async with open_stack(
         executor=[_ask(resume_when_connected="notion"), *task_run(SYNCED)],
-        comms=[ASKED_ALOUD, NARRATED],
+        comms=[NARRATED],
         replays=False,
     ) as stack:
         chat = await run_task(owner, task_id)
@@ -276,14 +275,14 @@ async def test_a_reply_in_telegram_reaches_the_run_that_asked(
     task_id = await _daily_task(owner)
     async with open_stack(
         executor=[_ask(), *task_run(SYNCED)],
-        comms=[ASKED_ALOUD, _answer_item(ANSWER), PASSED_ON, NARRATED],
+        comms=[_answer_item(ANSWER), PASSED_ON, NARRATED],
         replays=False,
     ) as stack:
         with _told_in_telegram():
             chat = await run_task(owner, task_id)
             await _tell_the_asks(owner)
         (question,) = await _asked(stack, owner.user_id)
-        _aim_answer(stack, 1, question.id)
+        _aim_answer(stack, 0, question.id)
         telegram = await _reply_in_telegram(owner, ANSWER)
         ended = await run_what_is_due(task_id)
         assert _continued(stack, ANSWER)
@@ -299,7 +298,7 @@ async def test_with_two_open_questions_the_answer_reaches_only_the_task_it_names
     first, second = await _daily_task(owner), await _daily_task(owner)
     async with open_stack(
         executor=[_ask(), _ask(OTHER_QUESTION), *task_run(SYNCED)],
-        comms=[ASKED_ALOUD, ASKED_ALOUD, _answer_item("the work one"), PASSED_ON, NARRATED],
+        comms=[_answer_item("the work one"), PASSED_ON, NARRATED],
         # Seen once: the answered run asked its question again. Started over, a script hides why.
         replays=False,
     ) as stack:
@@ -308,7 +307,7 @@ async def test_with_two_open_questions_the_answer_reaches_only_the_task_it_names
             await run_task(owner, second)
             await _tell_the_asks(owner)
         asked = {question.waiter_id: question.id for question in await _questions(owner.user_id)}
-        _aim_answer(stack, 2, asked[second])
+        _aim_answer(stack, 0, asked[second])
         await _reply_in_telegram(owner, "the work one")
         ended = await run_what_is_due(second)
         assert _continued(stack, "the work one")

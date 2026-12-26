@@ -359,24 +359,27 @@ async def _asked_ago(pg_engine: AsyncEngine, age: timedelta) -> None:
     )
 
 
-class TestAQuestionIsAWaitThatLivesThreeDays:
+class TestAChatsQuestionLivesThreeDaysAndATasksUntilItIsAnswered:
     @pytest.mark.parametrize(
         ("age", "open_"),
         [(QUESTION_TTL - timedelta(minutes=1), True), (QUESTION_TTL + timedelta(minutes=1), False)],
         ids=["just-inside", "just-past"],
     )
-    async def test_an_unanswered_question_closes_on_its_own_after_three_days(
+    async def test_a_chats_unanswered_question_closes_on_its_own_after_three_days(
         self, repo: WaitsRepository, pg_engine: AsyncEngine, age: timedelta, open_: bool
     ) -> None:
+        await _keep(repo, _key(condition=QUESTION, subject_id="conv-1"))
         await _ask(repo)
         # An ask to connect, made as long ago, outlives it: each condition keeps its own life.
         await _keep(repo)
         await _sql(pg_engine, "UPDATE waits SET created_at = :at", at=datetime.now(UTC) - age)
 
-        waiting = await repo.find_waiting(USER, QUESTION, WaiterKind.TASK, TASK_1)
-        in_its_chat = await repo.find_met(USER, QUESTION, "task-chat")
+        waiting = await repo.find_waiting(USER, QUESTION, WaiterKind.CHAT, "conv-1")
+        in_its_chat = await repo.find_met(USER, QUESTION, "conv-1")
 
         assert (bool(waiting), bool(in_its_chat)) == (open_, open_)
+        [of_a_task] = await repo.find_waiting(USER, QUESTION, WaiterKind.TASK, TASK_1)
+        assert await repo.take(of_a_task) == of_a_task
         [connect] = await repo.find_met(USER, CONNECTED, "gmail")
         assert await repo.claim(connect.id, user_id=USER, job_id="job-a") is not None
 
@@ -418,8 +421,8 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
     async def test_an_expired_question_or_another_users_take_gets_nothing(
         self, repo: WaitsRepository, pg_engine: AsyncEngine
     ) -> None:
-        await _ask(repo)
-        [asked] = await repo.find_waiting(USER, QUESTION, WaiterKind.TASK, TASK_1)
+        await _keep(repo, _key(condition=QUESTION, subject_id="conv-1"))
+        [asked] = await repo.find_waiting(USER, QUESTION, WaiterKind.CHAT, "conv-1")
 
         assert await repo.take(asked.model_copy(update={"user_id": OTHER})) is None
         expired_at = datetime.now(UTC) - QUESTION_TTL - timedelta(minutes=1)
@@ -497,8 +500,6 @@ class TestOpenQuestionsAreFoundByKindAndByTheChatTheyWereSentTo:
         by_chat = await repo.find_open(USER, QUESTION, reply_to="telegram:u1")
         assert [w.id for w in by_chat] == [sent.id]
         assert await repo.find_open(USER, QUESTION, reply_to="whatsapp:u1") == []
-        await _asked_ago(pg_engine, QUESTION_TTL + timedelta(minutes=1))
-        assert await repo.find_open(USER, QUESTION, reply_to="telegram:u1") == []
 
 
 class TestASubjectIsStoredInTheColumnOfItsKind:
