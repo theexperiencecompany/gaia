@@ -291,11 +291,12 @@ async def build_comms_graph(
             pre_model_hooks=pre_model_hooks,
             turn_ending=turn_ending,
             end_graph_hooks=[
-                follow_up_actions_node,
                 # Learn durable user memories from every comms turn (passive
                 # ingestion). Without this, only facts the agent explicitly saves
                 # via add_memory persist — conversational disclosures are lost.
                 memory_node,
+                # Last: the step ends the run here when a newer message waits.
+                follow_up_actions_node,
             ],
         ),
         agent_config=AgentConfig(agent_name=COMMS_AGENT_NAME, middleware=middleware),

@@ -65,6 +65,7 @@ from app.services.conversation.comms_runner import (
 )
 from app.services.conversation.log import accept
 from app.services.conversation.ports import (
+    Answered,
     CancelReason,
     Finished,
     Kept,
@@ -85,6 +86,7 @@ from shared.py.conversation_wire import ReplyOutcome, ReplyToMessageData
 from tests._harness.loop_clock import LoopClock
 from tests._harness.waits import quiet
 from tests.e2e._harness.graph_run import RecordingFakeModel, comms_graph, memory_engine_of
+from tests.e2e._harness.step_stack import FOLLOW_UP_NODE
 from tests.helpers import last_await
 from tests.unit.services.conversation.log_helpers import (
     finished,
@@ -197,13 +199,14 @@ def _tool_registry() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _no_memory_side_work() -> Iterator[None]:
-    """Switch off the memory node's spawned retain and precompute: no turn's own, they reach real models."""
+def learned() -> Iterator[AsyncMock]:
+    """Switch off the memory node's spawned retain and precompute, which reach real models; yields the retain."""
+    retain = AsyncMock()
     with (
-        patch(f"{memory_node.__module__}._store_user_memory_background", new=AsyncMock()),
+        patch(f"{memory_node.__module__}._store_user_memory_background", new=retain),
         patch(f"{memory_node.__module__}._precompute_next_turn_background", new=AsyncMock()),
     ):
-        yield
+        yield retain
 
 
 @pytest.fixture
@@ -954,6 +957,76 @@ async def test_step_message_during_a_tool_call_is_absorbed_into_the_same_reply(
     assert await answered(rt, conversation_id) == [(ReplyOutcome.ANSWERED, ("u1", "u2"))]
     assert "text of u2" not in humans(model.prompts[0])
     assert humans(model.prompts[1]).count("text of u2") == 1
+
+
+async def _stalled(*_args: object, **_kwargs: object) -> list[str]:
+    """Make suggestions on a provider that never answers."""
+    await asyncio.Event().wait()
+    raise AssertionError("unreachable")
+
+
+@pytest.mark.regression
+async def test_step_a_message_sent_while_suggestions_stall_is_answered_knowing_the_last_answer(
+    conversation_id: str, learned: AsyncMock
+) -> None:
+    """Regression (bench): the next message waited out the suggestion call's five-minute limit."""
+    rt = Runtime()
+    model = gated("the first answer", "the second answer")
+
+    async def ask_again(*_args: object, **_kwargs: object) -> list[str]:
+        if len(model.prompts) > 1:
+            return []
+        await accept(rt.ports, conversation_id, USER, user("u2"))
+        return await _stalled()
+
+    async with comms_graph([], model=model) as graph:
+        with (
+            patched_graph(graph),
+            patch(f"{FOLLOW_UP_NODE}.generate_follow_up_actions", new=ask_again),
+        ):
+            await accept(rt.ports, conversation_id, USER, user("u1"))
+            async with asyncio.timeout(HANG_LIMIT_SECONDS):
+                await advance(stepping(rt, conversation_id), conversation_id, USER)
+    assert await answered(rt, conversation_id) == [
+        (ReplyOutcome.ANSWERED, ("u1",)),
+        (ReplyOutcome.ANSWERED, ("u2",)),
+    ]
+    said = [str(m.content) for m in model.prompts[1] if isinstance(m, AIMessage)]
+    assert said == ["the first answer"]
+    assert INTERRUPTION_MARKER not in humans(model.prompts[1])
+    # The first exchange is learned from although its run was cut short.
+    assert learned.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("reason", "ended"),
+    [
+        ("answered", "agent:run_completed"),
+        ("lost", "agent:run_failed"),
+    ],
+)
+async def test_a_run_cut_short_of_its_suggestions_counts_as_completed(
+    conversation_id: str,
+    posthog_events: list[dict[str, object]],
+    reason: str,
+    ended: str,
+) -> None:
+    async with comms_graph([], model=gated("the answer")) as graph:
+        with (
+            patched_graph(graph),
+            patch(f"{FOLLOW_UP_NODE}.generate_follow_up_actions", new=_stalled),
+        ):
+            run = await runner(conversation_id).start(
+                claim(conversation_id), batch(logged(1, user("u1"))), (), LEDGER
+            )
+            async for event in run.events():
+                if isinstance(event, Answered):
+                    break
+            await run.cancel(CancelReason(reason))
+            left = await thread_of(graph, conversation_id)
+    names = [str(e["event"]) for e in posthog_events if str(e["event"]).startswith("agent:")]
+    assert names == ["agent:run_started", ended]
+    assert [m.content for m in left if isinstance(m, AIMessage)] == ["the answer"]
 
 
 async def logged_entries(rt: Runtime, conversation_id: str, kind: type[EntryT]) -> list[EntryT]:
