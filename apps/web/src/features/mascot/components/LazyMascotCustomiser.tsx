@@ -5,11 +5,41 @@ import nextDynamic from "next/dynamic";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";
 import type { MascotDraft } from "@/features/mascot/hooks/useMascotDraft";
 
-const MascotCustomiser = nextDynamic(
-  () =>
-    import("@/features/mascot/components/MascotCustomiser").then(
-      ({ MascotCustomiser: Customiser }) => Customiser,
+const loadCustomiser = () =>
+  import("@/features/mascot/components/MascotCustomiser");
+
+/** Ahead of its turn: what needs it asks again, and reports it if that fails too. */
+const early = (load: Promise<unknown>) => void load.catch(() => undefined);
+
+/** The living GAIA in it, whose own code would only ask for this once the customiser is drawn. */
+function loadGaia() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  early(import("@/features/mascot/components/MascotCanvas"));
+  early(
+    import("@/features/mascot/lib/prepareLook").then(({ startPlayer }) =>
+      startPlayer(),
     ),
+  );
+}
+
+/** Get everything it opens on, for when somebody is about to open it. */
+export function preloadCustomiser() {
+  loadGaia();
+  early(loadCustomiser());
+  early(
+    import("@/features/mascot/lib/preloadFirstTiles").then(
+      ({ preloadFirstTiles }) => preloadFirstTiles(),
+    ),
+  );
+}
+
+const MascotCustomiser = nextDynamic(
+  () => {
+    loadGaia();
+    return loadCustomiser().then(
+      ({ MascotCustomiser: Customiser }) => Customiser,
+    );
+  },
   {
     ssr: false,
     loading: () => (

@@ -32,6 +32,7 @@
 @source "../../../../../../libs/shared/ts/src/mascot/options.ts";
 @source "../../../../../../libs/shared/ts/src/mascot/skinCatalog.ts";
 @source "../../../../../../libs/shared/ts/src/sign-in/mascot.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/oncePerFile.ts";
 @source "../../../features/mascot/components/EarlyMascotFiles.tsx";
 @source "../../../features/mascot/components/Mascot.tsx";
 @source "../../../features/mascot/components/MascotCanvas.tsx";

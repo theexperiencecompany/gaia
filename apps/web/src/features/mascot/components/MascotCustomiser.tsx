@@ -1,5 +1,5 @@
 import { ScrollShadow, Tabs } from "@heroui/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useDeferredValue } from "react";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { AccessoryPicker } from "@/features/mascot/components/AccessoryPicker";
 import { BodyPicker } from "@/features/mascot/components/BodyPicker";
@@ -52,12 +52,16 @@ function SideTabs({
  */
 export function MascotCustomiser({ edit }: Readonly<{ edit: MascotDraft }>) {
   const hasThreeColumns = useMediaQuery(THREE_COLUMNS);
-  const body = (
+  // GAIA and the frame first: a hundred tiles would hold a slow computer up before anything shows.
+  const hasTiles = useDeferredValue(true, false);
+  const body = hasTiles ? (
     <ScrollShadow hideScrollBar className="h-full">
       <BodyPicker edit={edit} />
     </ScrollShadow>
+  ) : (
+    <div />
   );
-  const accessories = <AccessoryPicker edit={edit} />;
+  const accessories = hasTiles ? <AccessoryPicker edit={edit} /> : <div />;
   if (!hasThreeColumns)
     return (
       <div className="flex h-full min-h-0 flex-col gap-3">

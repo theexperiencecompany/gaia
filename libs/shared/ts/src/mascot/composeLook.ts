@@ -78,6 +78,17 @@ export const accessoriesIn = (
   slot: AccessorySlot,
 ): Readonly<Record<string, AccessoryLook>> => MASCOT_ACCESSORIES[slot];
 
+/** The pictures an accessory is drawn with, as paths in `libs/shared/assets/mascot`. */
+export const accessoryFiles = (
+  slot: AccessorySlot,
+  id: string,
+): { layer: AccessoryLayer; path: string }[] =>
+  // An app older than the accessory draws GAIA without it.
+  (accessoriesIn(slot)[id]?.layers ?? []).map((layer) => ({
+    layer,
+    path: `${slot}/${id}/${layer}.webp`,
+  }));
+
 /** Turn a saved look into what the animated file needs to draw it. */
 export function composeLook(look: MascotLook): ComposedLook {
   const skin = MASCOT_SKINS[look.skin];
@@ -96,9 +107,8 @@ export function composeLook(look: MascotLook): ComposedLook {
   for (const slot of STACK) {
     const id = look[slot];
     if (!id) continue;
-    // An app older than the accessory draws GAIA without it.
-    for (const layer of accessoriesIn(slot)[id]?.layers ?? [])
-      pictures[PICTURE_SLOT[layer]].push(`${slot}/${id}/${layer}.webp`);
+    for (const { layer, path } of accessoryFiles(slot, id))
+      pictures[PICTURE_SLOT[layer]].push(path);
   }
   // Behind the ball the nearest thing is the skin's own back, then the companion, then the gag.
   pictures.lookBack.reverse();
