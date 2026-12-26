@@ -2,7 +2,6 @@
 
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
-from types import SimpleNamespace
 from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -33,6 +32,7 @@ from app.agents.core.subagents.integration_activation import (
 )
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_HEADER
+from app.agents.tools.core.registry import Tool
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.integrations import ConnectMode
 from app.constants.llm import OPENING_STEP_METADATA_KEY
@@ -40,7 +40,7 @@ from app.constants.log_tags import LogTag
 from app.constants.mcp import ACTIVATION_TOOL_INDEX_MAX, MCP_PRELOAD_ALL_MAX
 from app.db.repositories.integrations import integration_repository
 from app.services.mcp.mcp_errors import MCPAuthorizationRequiredError
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, named_tools
 from tests.integration_account_factories import make_integration_account, make_integration_record
 
 _MOD = "app.agents.core.subagents.integration_activation"
@@ -86,15 +86,6 @@ def _custom_mcp() -> CustomMcpSubagent:
     return CustomMcpSubagent(id="abc123", name="Scholar", managed_by="mcp")
 
 
-def _named_tools(*names: str) -> list[BaseTool]:
-    tools: list[BaseTool] = []
-    for name in names:
-        fake = MagicMock()
-        fake.name = name
-        tools.append(fake)
-    return tools
-
-
 def _mcp_client(tools: list[BaseTool]) -> MagicMock:
     client = MagicMock()
     client.ensure_connected = AsyncMock(return_value=tools)
@@ -103,12 +94,12 @@ def _mcp_client(tools: list[BaseTool]) -> MagicMock:
 
 class TestMcpPreloadNames:
     def test_a_small_server_preloads_every_tool(self) -> None:
-        tools = _named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX)))
+        tools = named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX)))
 
         assert _mcp_preload_names(_custom_mcp(), tools) == [t.name for t in tools]
 
     def test_a_large_custom_server_preloads_none(self) -> None:
-        tools = _named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX + 1)))
+        tools = named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX + 1)))
 
         assert _mcp_preload_names(_custom_mcp(), tools) == []
 
@@ -116,7 +107,7 @@ class TestMcpPreloadNames:
         target = _auth_mcp()
         target.config.auto_bind_tools = ["t3", "ghost"]
         target.config.extra_initial_tools = ["t1", "t3"]
-        tools = _named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX + 1)))
+        tools = named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX + 1)))
 
         async with captured_wide_event() as event:
             assert _mcp_preload_names(target, tools) == ["t3", "t1"]
@@ -375,17 +366,14 @@ class TestActivateTools:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         registry = MagicMock()
-        registry.get_category.return_value = MagicMock(
-            tools=[SimpleNamespace(name="TOOL_A"), SimpleNamespace(name="TOOL_B")]
-        )
+        tools = named_tools("TOOL_A", "TOOL_B")
+        registry.get_category.return_value = MagicMock(tools=[Tool(tool) for tool in tools])
         register = AsyncMock(return_value="gmail_toolkit")
         monkeypatch.setattr(f"{_MOD}.register_integration_tools", register)
         monkeypatch.setattr(f"{_MOD}.get_tool_registry", AsyncMock(return_value=registry))
         subagent = _subagent()
 
-        assert await _activate_tools(subagent) == ActivatedTools(
-            2, [], [], "", tool_names=["TOOL_A", "TOOL_B"]
-        )
+        assert await _activate_tools(subagent) == ActivatedTools(2, [], [], "", tools=tools)
         register.assert_awaited_once_with(subagent)
         registry.get_category.assert_called_once_with("gmail_toolkit")
 
@@ -562,7 +550,7 @@ class TestAutoBind:
             ["GMAIL_FETCH_MESSAGES"],
             "",
         )
-        assert len(activated.tool_names) == 40
+        assert len(activated.tools) == 40
         assert {
             "msg": f"{LogTag.AGENT} Activation preloaded tools but rendered no docs",
             "integration": "gmail",
@@ -673,22 +661,24 @@ class TestActivationHeader:
         assert "It registered no tools of its own" not in header
         assert "Use retrieve_tools with exact tool names" in header
 
-    def test_remaining_tool_names_are_indexed_up_to_the_cap(self) -> None:
+    def test_remaining_tools_are_listed_with_their_data_up_to_the_cap(self) -> None:
         names = [f"TOOL_{i}" for i in range(60)]
         header = _activation_header(
             "gmail",
-            ActivatedTools(60, ["BOUND_TOOL"], ["PRELOADED_TOOL"], "", tool_names=names),
+            ActivatedTools(60, ["BOUND_TOOL"], ["PRELOADED_TOOL"], "", tools=named_tools(*names)),
             True,
             guided=False,
         )
 
-        shown = ", ".join(names[:ACTIVATION_TOOL_INDEX_MAX])
+        shown = ", ".join(f"{name}{{x:int}}" for name in names[:ACTIVATION_TOOL_INDEX_MAX])
         assert header == (
             "Integration 'gmail' is now active with 60 tools. "
             "1 helper tool(s) are ALREADY BOUND and callable right now: BOUND_TOOL. "
             "Call those directly. "
-            "Other gmail tools by name: "
+            "Other gmail tools, each with the data it takes (? = optional): "
             f"{shown} (+10 more — retrieve_tools finds them by name). "
+            "Run one of these with execute right away, without loading it first; only one shown "
+            "with no data at all is loaded by name before it runs. "
             f"{SPAWN_LINE}\n\n"
         )
 
@@ -1074,7 +1064,7 @@ class TestActivateIntegrationTool:
         )
 
     async def test_a_connected_mcp_preloads_every_schema_binds_nothing_and_stamps(self) -> None:
-        client = _mcp_client(_named_tools("search", "fetch"))
+        client = _mcp_client(named_tools("search", "fetch"))
         render = AsyncMock(return_value="DOCS")
         mark = AsyncMock()
         async with captured_wide_event() as event:
@@ -1106,7 +1096,7 @@ class TestActivateIntegrationTool:
 
     async def test_a_users_own_mcp_server_never_goes_in_the_shared_opening(self) -> None:
         """Its tools are that user's, so a guide of them would be shared with nobody."""
-        client = _mcp_client(_named_tools("search"))
+        client = _mcp_client(named_tools("search"))
         with self._mcp_run(_custom_mcp(), client, AsyncMock(return_value="DOCS"), AsyncMock()):
             call, run_cfg = self._invoke(
                 {"user_id": "u1", "conversation_id": "c9"},
@@ -1119,7 +1109,7 @@ class TestActivateIntegrationTool:
         assert self._text(result).endswith("CTX\n\nDOCS")
 
     async def test_a_large_custom_mcp_preloads_nothing_and_points_at_retrieve_tools(self) -> None:
-        tools = _named_tools(*(f"tool_{i}" for i in range(MCP_PRELOAD_ALL_MAX + 2)))
+        tools = named_tools(*(f"tool_{i}" for i in range(MCP_PRELOAD_ALL_MAX + 2)))
         render = AsyncMock(return_value="")
         with self._mcp_run(_custom_mcp(), _mcp_client(tools), render, AsyncMock()):
             call, run_cfg = self._invoke(
@@ -1137,14 +1127,16 @@ class TestActivateIntegrationTool:
                     [],
                     "",
                     preload_capped=True,
-                    tool_names=[f"tool_{i}" for i in range(MCP_PRELOAD_ALL_MAX + 2)],
+                    tools=tools,
                 ),
                 True,
                 guided=False,
             )
             + "CTX"
         )
-        assert "Other abc123 tools by name: tool_0" in self._text(result)
+        assert "Other abc123 tools, each with the data it takes (? = optional): tool_0{" in (
+            self._text(result)
+        )
         assert "tool_11" in self._text(result)
         assert f"more than {MCP_PRELOAD_ALL_MAX} tools, so none are preloaded" in (
             self._text(result)

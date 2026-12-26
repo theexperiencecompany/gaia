@@ -382,6 +382,12 @@ async def memory_node(
         log.debug(f"{LogTag.AGENT} Memory learning skipped", reason="connected_app_conversation")
         return state
 
+    # GAIA's own report of a background run: the user said nothing in it to learn from. The mark
+    # stays put, so once they answer, the report is read together with what they said.
+    if configurable.get("reports_automation"):
+        log.debug(f"{LogTag.AGENT} Memory learning skipped", reason="reports_automation")
+        return state
+
     task = spawn_background_task(
         _store_user_memory_background(
             messages=messages,
