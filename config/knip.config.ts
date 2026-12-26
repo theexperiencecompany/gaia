@@ -165,6 +165,9 @@ const config: KnipConfig = {
     // imports. Tailwind scans these paths; they are not module imports.
     "apps/web/src/app/styles/*.css",
 
+    // Read by page_view.py and run inside the page a viewer is watching.
+    "apps/api/app/browser_host/page_view.js",
+
     // Hand-run migration and review scripts, not imported by app code.
     "tools/heroui-migration/**",
     "tools/web-review/**",
@@ -405,7 +408,7 @@ const config: KnipConfig = {
         "app/**/*.{ts,tsx}",
       ],
       // Tests are not live references — see apps/bots note.
-      project: ["**/*.{ts,tsx}", "!src/**/*.test.ts"],
+      project: ["**/*.{ts,tsx}", "!{src,modules}/**/*.test.ts"],
       ignoreDependencies: [
         "metro-minify-terser",
         // Metro/Expo build config deps (used in metro.config.js / app.json).

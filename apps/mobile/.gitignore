@@ -16,3 +16,6 @@ uniwind-types.d.ts
 
 # Written by metro.config.js from the shared colour table
 /generated/
+
+# Drawn from the app icon by `expo prebuild`
+/targets/*/Assets.xcassets/

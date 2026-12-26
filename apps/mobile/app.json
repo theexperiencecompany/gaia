@@ -19,6 +19,7 @@
     "ios": {
       "icon": "./assets/gaia.icon",
       "supportsTablet": true,
+      "appleTeamId": "7N4H4A28DG",
       "bundleIdentifier": "io.heygaia.gaiamobile",
       "associatedDomains": ["applinks:heygaia.io"],
       "infoPlist": {
@@ -79,6 +80,7 @@
         }
       ],
       "expo-iap",
+      "@bacons/apple-targets",
       [
         "expo-notifications",
         {

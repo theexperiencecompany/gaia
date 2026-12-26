@@ -84,10 +84,8 @@ final class SignInViewController: UIViewController, WKNavigationDelegate, WKUIDe
   // MARK: Noticing the sign-in
 
   func userContentController(_: WKUserContentController, didReceive _: WKScriptMessage) {
-    Task { await noteSecret() }
+    watch.typedSecret()
   }
-
-  private func noteSecret() async { watch.typedSecret(stored: await stored()) }
 
   private func look() async {
     guard popups.isEmpty, !leaving, presentedViewController == nil, let url = webView.url,
@@ -258,7 +256,7 @@ final class SignInViewController: UIViewController, WKNavigationDelegate, WKUIDe
     popups.remove(at: index)
     page.removeFromSuperview()
     // Continue with Google and the like: the secret was typed there.
-    Task { await noteSecret() }
+    watch.typedSecret()
     observe(popups.last ?? webView)
   }
 

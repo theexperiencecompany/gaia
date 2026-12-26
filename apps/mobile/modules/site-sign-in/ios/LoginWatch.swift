@@ -27,6 +27,7 @@ struct LoginWatch {
     options: .caseInsensitive)
 
   let sites: [String]
+  private var typed = false
   private var storedBefore: String?
   private var agreeing = 0
   private var last: Page?
@@ -34,16 +35,18 @@ struct LoginWatch {
   init(sites: [String]) { self.sites = sites }
 
   /// The user typed a password or a code, or came back from another account's window.
-  mutating func typedSecret(stored: String) {
+  mutating func typedSecret() {
+    // The look before it, not one now: a filled-in password can be sent, and answered, by then.
     // The first counts: what the site stored between a password and its code is part of the login.
-    if storedBefore == nil { storedBefore = stored }
+    if !typed { storedBefore = last?.stored }
+    typed = true
     agreeing = 0
   }
 
   /// Take one look; true once the user is in.
   mutating func sees(_ page: Page) -> Bool {
     defer { last = page }
-    guard let storedBefore, isIn(page), page.stored != storedBefore, last?.url == page.url || agreeing == 0
+    guard typed, isIn(page), page.stored != storedBefore ?? "", last?.url == page.url || agreeing == 0
     else {
       agreeing = 0
       return false
