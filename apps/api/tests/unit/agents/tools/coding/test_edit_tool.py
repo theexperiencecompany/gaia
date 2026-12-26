@@ -267,11 +267,17 @@ _LONG_NOTE = "\n".join(
             "Error: old_string not found in file. The closest text in it is:\n"
             "Status: waiting\nOwner: Rahul",
         ),
+        (
+            _LONG_NOTE.replace("\n", "\r\n") + "\r\n",
+            "Status: waiting.\r\nOwner: rahul",
+            "Error: old_string not found in file. The closest text in it is:\n"
+            "Status: waiting\r\nOwner: Rahul",
+        ),
         (_LONG_NOTE, "zzzz", "Error: old_string not found in file"),
         (_LONG_NOTE * 20, "Status: waiting.", "Error: old_string not found in file"),
         (_LONG_NOTE, "Status: waiting." + " " * 2_000, "Error: old_string not found in file"),
     ],
-    ids=["near-miss", "nothing-close", "huge-file", "huge-patch"],
+    ids=["near-miss", "windows-line-endings", "nothing-close", "huge-file", "huge-patch"],
 )
 async def test_a_missed_edit_of_a_long_file_shows_the_text_it_most_likely_meant(
     content: str, meant: str, error: str
