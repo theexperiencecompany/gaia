@@ -281,6 +281,33 @@ async def test_a_missed_edit_of_a_long_file_shows_the_text_it_most_likely_meant(
     mock_atomic.assert_not_awaited()
 
 
+def _note(size: int) -> str:
+    """Return a note of size characters that ends on the line an edit is after."""
+    end = "\nStatus: waiting"
+    return "x" * (size - len(end)) + end
+
+
+@pytest.mark.parametrize(
+    ("content", "meant", "shows"),
+    [
+        (_note(2_000), "zzzz", "The file reads now"),
+        (_note(2_001), "Status: waiting.", "The closest text in it is"),
+        (_note(50_000), "Status: waiting.", "The closest text in it is"),
+        (_note(50_001), "Status: waiting.", None),
+        (_note(1_990) + "\n" + "y" * 1_999, "y" * 1_999 + "z", "The closest text in it is"),
+        (_note(1_990) + "\n" + "y" * 2_000, "y" * 2_000 + "z", None),
+    ],
+    ids=["whole", "past-whole", "largest-file", "past-file", "largest-patch", "past-patch"],
+)
+async def test_what_a_missed_edit_shows_changes_exactly_at_its_limits(
+    content: str, meant: str, shows: str | None
+) -> None:
+    async with _do_edit_env(content.encode()) as (sbx, _atomic, _emit, _publish):
+        error = await _do_edit(sbx, _target(), _patch(meant, "X"))
+    missed = "Error: old_string not found in file"
+    assert error == missed if shows is None else error.startswith(f"{missed}. {shows}")
+
+
 async def test_do_edit_read_failure_aborts_before_any_write() -> None:
     async with _do_edit_env(read_error=NotFoundException("gone")) as (
         sbx,

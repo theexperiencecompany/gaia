@@ -169,7 +169,9 @@ def _not_found(content: str, old_string: str) -> str:
         return error
     lines, size = content.splitlines(), len(old_string.splitlines())
     blocks = ["\n".join(lines[start : start + size]) for start in range(len(lines))]
-    closest = get_close_matches(old_string, blocks, n=1)
+    closest = get_close_matches(
+        old_string, blocks, n=1
+    )  # pragma: no mutate — only the best is read
     return f"{error}. The closest text in it is:\n{closest[0]}" if closest else error
 
 
