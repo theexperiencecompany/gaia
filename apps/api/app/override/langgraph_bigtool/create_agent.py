@@ -758,7 +758,7 @@ class FinishTaskInput(TypedDict):
     refusal: str | None
 
 
-def finish_task_node(finish: FinishTaskInput, *, store: BaseStore) -> _ToolResultsUpdate:  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
+def finish_task_node(finish: FinishTaskInput) -> _ToolResultsUpdate:
     """Answer each finish_task call with its result, or with the gate's refusal as an error."""
     refusal = finish["refusal"]
     messages = []
@@ -777,19 +777,18 @@ def finish_task_node(finish: FinishTaskInput, *, store: BaseStore) -> _ToolResul
     return {"messages": messages}
 
 
-async def afinish_task_node(  # NOSONAR python:S7503
-    finish: FinishTaskInput, *, store: BaseStore
-) -> _ToolResultsUpdate:
+async def afinish_task_node(finish: FinishTaskInput) -> _ToolResultsUpdate:  # NOSONAR python:S7503
     """Async twin of finish_task_node for the async graph path."""
-    return finish_task_node(finish, store=store)
+    return finish_task_node(finish)
 
 
-def _finish_after_actions_node(deps: _AgentDeps) -> RunnableCallable:
+def _finish_after_actions_node(
+    deps: _AgentDeps,
+) -> Callable[[State, RunnableConfig], Awaitable[_ToolResultsUpdate]]:
     """Answer a finish_task called beside actions: with its result once they all succeeded, else a refusal."""
 
-    async def afinish_after_actions(
-        state: State, config: RunnableConfig, *, store: BaseStore
-    ) -> _ToolResultsUpdate:
+    # Async only: whether a call reads is looked up, and every run of a graph is async.
+    async def afinish_after_actions(state: State, config: RunnableConfig) -> _ToolResultsUpdate:
         step = _last_tool_calling_message(state)
         if step is None:
             raise ValueError("finish_after_actions ran with no step to finish")
@@ -798,15 +797,14 @@ def _finish_after_actions_node(deps: _AgentDeps) -> RunnableCallable:
         if problem is None and deps.require_finish_to_end and not configurable.get("winding_down"):
             problem = finish_gate(state)
         finishes = [call for call in step.tool_calls if call["name"] == FINISH_TASK_NAME]
-        answered = finish_task_node(FinishTaskInput(calls=finishes, refusal=problem), store=store)
+        answered = finish_task_node(FinishTaskInput(calls=finishes, refusal=problem))
         if problem is None:
             log.set_ns("finish", beside_actions=True)
             for message in answered["messages"]:
                 message.content = f"{message.content}{returned_beside(step, state['messages'])}"
         return answered
 
-    # Async only: whether a call reads is looked up, and every run of a graph is async.
-    return RunnableCallable(None, afinish_after_actions, name=FINISH_AFTER_ACTIONS_NODE)
+    return afinish_after_actions
 
 
 def _ends_after_its_actions(
