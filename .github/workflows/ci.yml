@@ -564,7 +564,7 @@ jobs:
       # The CI pipeline's models are Go programs.
       - name: Set up Go for the CI pipeline models
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['verify-python'], 'verification-ci-pipeline:check')
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: verification/ci-pipeline/go.mod
           cache-dependency-path: verification/ci-pipeline/go.sum
@@ -719,7 +719,7 @@ jobs:
               api-codegen: "true"
           - name: Install Go
             if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'gaia-connect:check')
-            uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+            uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
             with:
               go-version-file: tools/gaia-connect/go.mod
               cache-dependency-path: tools/gaia-connect/go.sum
