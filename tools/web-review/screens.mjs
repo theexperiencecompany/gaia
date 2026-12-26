@@ -75,20 +75,44 @@ async function timed(part, work) {
   }
 }
 
+/** Per page: requests on their way, and when that last changed. */
+const network = new WeakMap();
+function watchNetwork(page) {
+  const seen = { open: 0, at: Date.now() };
+  network.set(page, seen);
+  const change = (by) => () => { seen.open += by; seen.at = Date.now(); };
+  page.on("request", change(1));
+  page.on("requestfinished", change(-1));
+  page.on("requestfailed", change(-1));
+}
+/** A loader with nothing on its way is how the page looks (a pulsing dot, a run in progress), not a page still loading. */
+const NOTHING_COMING_MS = 2000;
+async function tellWhenNothingComes(page, isOver) {
+  while (!isOver()) {
+    const { open: requests, at } = network.get(page);
+    if (requests <= 0 && Date.now() - at > NOTHING_COMING_MS) return page.evaluate(() => { window.reviewNothingComes = true; }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
 /** Two still frames in a row with no loader on screen; the app's clock is pinned, so this one is the browser's. Frames run while it waits and are held after it. */
-const settle = (page, cap = 12_000) =>
-  timed("settle", () => page.evaluate(
+const settle = (page, cap = 12_000) => timed("settle", async () => {
+  let isOver = false;
+  network.get(page).at = Date.now();
+  tellWhenNothingComes(page, () => isOver);
+  const waitedFor = await page.evaluate(
     (limit) =>
       new Promise((done) => {
         const loading = '[role=progressbar][aria-busy=true],[aria-busy="true"],[data-slot=spinner],[aria-label="Loading"],.animate-spin,.animate-pulse,.skeleton';
         window.reviewFrames.run();
+        window.reviewNothingComes = false;
         const from = performance.now();
         let quiet = 0;
         let moved = "";
         const seen = new MutationObserver(([first]) => { quiet = 0; moved = `${first.type} in ${(first.target.closest?.("[class]") ?? first.target.parentElement)?.className}`; });
         seen.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
         const tick = () => {
-          const busy = [...document.querySelectorAll(loading)].find((e) => e.getClientRects().length) ?? [...document.images].find((i) => { if (i.complete) return false; const r = i.getBoundingClientRect(); return r.width > 0 && r.top < innerHeight && r.bottom > 0; });
+          const busy = window.reviewNothingComes ? undefined : [...document.querySelectorAll(loading)].find((e) => e.getClientRects().length) ?? [...document.images].find((i) => { if (i.complete) return false; const r = i.getBoundingClientRect(); return r.width > 0 && r.top < innerHeight && r.bottom > 0; });
           quiet = busy ? 0 : quiet + 1;
           const late = performance.now() - from > limit;
           if (quiet >= 4 || late) { seen.disconnect(); window.reviewFrames.hold(); done(late ? (busy ? `loading ${busy.outerHTML.slice(0, 160)}` : moved) : ""); } else setTimeout(tick, 60);
@@ -96,7 +120,9 @@ const settle = (page, cap = 12_000) =>
         tick();
       }),
     cap,
-  )).then((waitedFor) => { if (waitedFor) console.log(`never still in ${cap / 1000}s: ${new URL(page.url()).pathname}: ${waitedFor}`); });
+  ).finally(() => { isOver = true; });
+  if (waitedFor) console.log(`never still in ${cap / 1000}s: ${new URL(page.url()).pathname}: ${waitedFor}`);
+});
 
 /** Lets the page draw what changed since its frames were held, and holds them again. */
 const redraw = (page) => page.evaluate(async () => {
@@ -318,6 +344,7 @@ async function work(browser) {
   for (let job = await ask({ next: true }); job; job = await ask({ next: true })) {
     contexts[job.user] ??= await newContext(browser, { vp: { ...SIZES.desktop, deviceScaleFactor: 1 }, user: job.user, seed, cacheDir: join(OUT, "netcache"), log: { blocked: new Set(), fetched: new Set() }, theme: "light" });
     const page = await contexts[job.user].newPage();
+    watchNetwork(page);
     let late;
     const deadline = new Promise((_, stop) => { late = setTimeout(() => stop(new Error(`not done in ${PAGE_MS / 1000}s`)), PAGE_MS); });
     try { await timed(`page ${job.key}`, () => Promise.race([job.bugs ? prove(page, job) : visit(page, job), deadline])); } catch (e) { if (!(await left(page))) failures.push(`${job.key} (${job.size}): ${String(e.message).split("\n")[0]}`); }
