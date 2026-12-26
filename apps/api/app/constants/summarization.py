@@ -15,8 +15,6 @@ PREPARED_FOLD_TTL_SECONDS = 900
 # Share of the summary model's input window the summary prompt may fill, measured
 # on the XML it is actually sent as; the rest covers the estimate's error.
 SUMMARY_INPUT_BUDGET_FRACTION = 0.80
-# What a tool output's digest is named in the LLM ledger.
-DIGEST_LABEL = "tool_digest"
 # Comms' foldable history; the prompt slots (~34K in a real chat) and the open request
 # never count. Once a turn settles past this its oldest turns fold into the rolling
 # summary in the background (a ~64K request → ~50K).

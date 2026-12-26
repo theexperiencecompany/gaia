@@ -20,16 +20,13 @@ from app.constants.briefing import (
 )
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
 from app.constants.llm import DEFAULT_MODEL_NAME
+from app.constants.llm_ledger import DIGEST_LABEL, LlmJob, LlmStep
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_LEARN_LABEL
 from app.models.llm_call_models import LLMCallDocument
 from app.services.analytics_service import AIFeature
-from app.services.llm_usage_analytics import (
-    _MEMORY_LABEL_PREFIX,
-    capture_llm_call,
-    feature_for_label,
-    llm_feature,
-)
+from app.services.llm_attribution import _MEMORY_LABEL_PREFIX, feature_for_label
+from app.services.llm_usage_analytics import capture_llm_call, llm_feature
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
 
 USER = "6a40d2f0c1b2a3d4e5f60718"
@@ -53,30 +50,30 @@ def _captured(posthog: Any) -> dict[str, Any]:
 
 
 def test_a_workflow_run_is_workflow_spend() -> None:
-    assert llm_feature("executor_agent", "wf-1", background=False) is AIFeature.WORKFLOW
+    assert llm_feature("executor_agent", "wf-1", labelled=False) is AIFeature.WORKFLOW
 
 
 def test_a_graph_tier_without_a_workflow_is_chat() -> None:
-    assert llm_feature("comms_agent", None, background=False) is AIFeature.CHAT
-    assert llm_feature("executor_agent", None, background=False) is AIFeature.CHAT
+    assert llm_feature("comms_agent", None, labelled=False) is AIFeature.CHAT
+    assert llm_feature("executor_agent", None, labelled=False) is AIFeature.CHAT
 
 
 def test_a_subagent_is_integration_spend() -> None:
-    assert llm_feature("gmail_agent", None, background=False) is AIFeature.INTEGRATION
+    assert llm_feature("gmail_agent", None, labelled=False) is AIFeature.INTEGRATION
 
 
 def test_a_subagent_inside_a_workflow_is_still_workflow_spend() -> None:
     """agent_name still records which subagent ran, so nothing is lost."""
-    assert llm_feature("gmail_agent", "wf-9", background=False) is AIFeature.WORKFLOW
+    assert llm_feature("gmail_agent", "wf-9", labelled=False) is AIFeature.WORKFLOW
 
 
 def test_a_browser_run_is_browser_spend_not_an_integration() -> None:
-    assert llm_feature(BROWSER_PAGE_CHECK_LABEL, None, background=False) is AIFeature.BROWSER
+    assert llm_feature(BROWSER_PAGE_CHECK_LABEL, None, labelled=False) is AIFeature.BROWSER
 
 
 def test_a_background_call_is_attributed_by_its_label() -> None:
     """A one-shot inside a workflow run is still the memory or follow-up work it did."""
-    assert llm_feature("memory:extract", "wf-1", background=True) is AIFeature.MEMORY
+    assert llm_feature("memory:extract", "wf-1", labelled=True) is AIFeature.MEMORY
 
 
 # --- feature_for_label -------------------------------------------------------- #
@@ -176,6 +173,8 @@ def test_every_label_the_codebase_passes_has_a_feature() -> None:
         and (getattr(node.func, "id", "") or getattr(node.func, "attr", "")) in targets
     ]
     labels = {label for call in calls if (label := _label_of(call, constants)) is not None}
+    # A digest is booked as its agent's work, so its label needs no feature of its own.
+    labels -= {DIGEST_LABEL}
     unmapped = {label for label in labels if feature_for_label(label) is AIFeature.UNATTRIBUTED}
 
     assert not unmapped, f"labels no AIFeature member claims: {sorted(unmapped)}"
@@ -367,6 +366,29 @@ def test_an_unmapped_label_raises_an_error_line_naming_itself(posthog: Any) -> N
     assert _captured(posthog)["properties"]["feature"] == "unattributed"
 
 
+def test_a_digest_is_its_runs_spend_not_an_unmapped_label(posthog: Any) -> None:
+    """A digest is auxiliary, but its row names the agent it was made for."""
+    with patch("app.services.llm_usage_analytics.log") as mock_log:
+        capture_llm_call(
+            _row(agent_name="executor_agent", step=LlmStep.DIGEST, job=LlmJob.EMAIL_THREAD)
+        )
+
+    mock_log.error.assert_not_called()
+    properties = _captured(posthog)["properties"]
+    assert (properties["feature"], properties["job"], properties["step"]) == (
+        "chat",
+        "email_thread",
+        "digest",
+    )
+
+
+def test_an_embedding_stays_in_the_ledger_alone(posthog: Any) -> None:
+    """The event would cost more than the thousand tokens it reports."""
+    capture_llm_call(_row(agent_name="embedding", step=LlmStep.EMBEDDING))
+
+    posthog.capture.assert_not_called()
+
+
 def test_a_mapped_label_logs_no_error(posthog: Any) -> None:
     with patch("app.services.llm_usage_analytics.log") as mock_log:
         capture_llm_call(_row())
@@ -388,6 +410,7 @@ def test_the_event_carries_no_message_content(posthog: Any) -> None:
         "input_tokens",
         "output_tokens",
         "cached_tokens",
+        "cache_write_tokens",
         "reasoning_tokens",
         "total_tokens",
         "cost_usd",
@@ -405,9 +428,9 @@ def test_the_event_carries_no_message_content(posthog: Any) -> None:
 def test_every_feature_is_reachable() -> None:
     """A member reached by no label and no graph rule charts as zero spend, not as a bug."""
     graph_reachable = {
-        llm_feature("comms_agent", None, background=False),
-        llm_feature("gmail_agent", None, background=False),
-        llm_feature("comms_agent", "wf-1", background=False),
+        llm_feature("comms_agent", None, labelled=False),
+        llm_feature("gmail_agent", None, labelled=False),
+        llm_feature("comms_agent", "wf-1", labelled=False),
     }
     reachable = (
         {f for f in AIFeature if f.labels}

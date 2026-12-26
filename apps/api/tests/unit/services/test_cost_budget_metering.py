@@ -60,7 +60,6 @@ class TestChargedSpend:
             USER,
             ModelCallSpend(cost=0.01, input_tokens=300, output_tokens=200),
             REQUEST,
-            charge_to_budget=True,
         )
 
         assert await get_cost(USER, RateLimitPeriod.DAY) == pytest.approx(0.01)
@@ -72,9 +71,7 @@ class TestChargedSpend:
     ) -> None:
         """A key missing the user or the period would pool spend across users or windows."""
         with time_machine.travel(datetime(2099, 1, 20, 9, tzinfo=UTC), tick=False):
-            await record_model_call_usage(
-                USER, ModelCallSpend(cost=0.01), None, charge_to_budget=True
-            )
+            await record_model_call_usage(USER, ModelCallSpend(cost=0.01), None)
 
         assert sorted(await fake_redis.keys("cost_budget:*")) == [
             f"cost_budget:{USER}:day:20990120",
@@ -86,9 +83,7 @@ class TestChargedSpend:
         log.reset()
         lookup = AsyncMock(side_effect=ConnectionError("db down"))
         with patch.object(payment_service, "get_cached_billing_day", lookup):
-            await record_model_call_usage(
-                USER, ModelCallSpend(cost=0.01), REQUEST, charge_to_budget=True
-            )
+            await record_model_call_usage(USER, ModelCallSpend(cost=0.01), REQUEST)
 
         assert [w["operation"] for w in log.get()["warnings"]] == ["redis_usage_pipeline"]
 
@@ -102,13 +97,11 @@ class TestChargedSpend:
             USER,
             ModelCallSpend(cost=0.01, input_tokens=60, output_tokens=40),
             REQUEST,
-            charge_to_budget=True,
         )
         await record_model_call_usage(
             USER,
             ModelCallSpend(cost=0.02, input_tokens=120, output_tokens=80),
             REQUEST,
-            charge_to_budget=True,
         )
 
         assert await get_cost(USER, RateLimitPeriod.DAY) == pytest.approx(0.03)
@@ -116,80 +109,11 @@ class TestChargedSpend:
 
 
 @pytest.mark.unit
-class TestAuxiliarySpend:
-    """ainvoke_structured's route: background work, measured but never charged."""
-
-    async def test_never_moves_the_budget_windows_the_wall_reads(self) -> None:
-        # The real auxiliary shape: no root_request_id (this work outlives the
-        # turn that spawned it), so the pipeline carries no commands at all.
-        await record_model_call_usage(
-            USER,
-            ModelCallSpend(cost=0.02, input_tokens=400, output_tokens=300),
-            None,
-            charge_to_budget=False,
-        )
-
-        assert await get_cost(USER, RateLimitPeriod.DAY) == 0.0
-        assert await get_cost(USER, RateLimitPeriod.MONTH) == 0.0
-
-    async def test_cannot_erode_an_allowance_already_partly_spent(self) -> None:
-        await record_model_call_usage(
-            USER,
-            ModelCallSpend(cost=0.01, input_tokens=60, output_tokens=40),
-            REQUEST,
-            charge_to_budget=True,
-        )
-
-        # A whole memory-ingestion batch runs. The user's remaining allowance
-        # must be exactly what it was before it ran.
-        for _ in range(20):
-            await record_model_call_usage(
-                USER,
-                ModelCallSpend(cost=0.004, input_tokens=200, output_tokens=100),
-                None,
-                charge_to_budget=False,
-            )
-
-        assert await get_cost(USER, RateLimitPeriod.DAY) == pytest.approx(0.01)
-        assert await get_cost(USER, RateLimitPeriod.MONTH) == pytest.approx(0.01)
-
-    async def test_leaves_the_request_ceiling_alone_without_a_request_id(
-        self, fake_redis: fakeredis.aioredis.FakeRedis
-    ) -> None:
-        await record_model_call_usage(
-            USER,
-            ModelCallSpend(cost=0.02, input_tokens=400, output_tokens=300),
-            None,
-            charge_to_budget=False,
-        )
-
-        assert await get_request_tokens(REQUEST) == 0
-        # Not just unread under this request's id — nothing was written at all.
-        # The counter key must never be minted for an unattributed call.
-        assert await fake_redis.dbsize() == 0
-
-    async def test_still_counts_tokens_when_a_request_id_is_present(self) -> None:
-        # An auxiliary call made from inside a turn still bounds that turn's
-        # tree against runaway loops — only the money is exempt.
-        await record_model_call_usage(
-            USER,
-            ModelCallSpend(cost=0.02, input_tokens=400, output_tokens=300),
-            REQUEST,
-            charge_to_budget=False,
-        )
-
-        assert await get_request_tokens(REQUEST) == 700
-        assert await get_cost(USER, RateLimitPeriod.DAY) == 0.0
-
-
-@pytest.mark.unit
 class TestRequestCounterBoundaries:
     """The ceiling counts every billable token and ONLY billable tokens, pinned at the exact boundaries (1 token, 0 billable) an off-by-one would miss."""
 
     async def test_a_single_billable_token_is_still_counted(self) -> None:
-        await record_model_call_usage(
-            None, ModelCallSpend(cost=0.0, input_tokens=1), REQUEST, charge_to_budget=False
-        )
+        await record_model_call_usage(None, ModelCallSpend(cost=0.0, input_tokens=1), REQUEST)
 
         assert await get_request_tokens(REQUEST) == 1
 
@@ -202,7 +126,6 @@ class TestRequestCounterBoundaries:
             None,
             ModelCallSpend(cost=0.0, input_tokens=1000, cached_tokens=1000),
             REQUEST,
-            charge_to_budget=False,
         )
 
         assert await fake_redis.keys("req_tokens:*") == []
@@ -213,18 +136,14 @@ class TestRequestCeilingRestart:
     """A run that takes in a new user turn starts that turn's ceiling from zero."""
 
     async def test_a_restart_clears_what_the_request_has_spent(self) -> None:
-        await record_model_call_usage(
-            None, ModelCallSpend(input_tokens=4_000), REQUEST, charge_to_budget=False
-        )
+        await record_model_call_usage(None, ModelCallSpend(input_tokens=4_000), REQUEST)
 
         await restart_request_tokens(REQUEST)
 
         assert await get_request_tokens(REQUEST) == 0
 
     async def test_a_restart_leaves_other_requests_alone(self) -> None:
-        await record_model_call_usage(
-            None, ModelCallSpend(input_tokens=4_000), "root-req-other", charge_to_budget=False
-        )
+        await record_model_call_usage(None, ModelCallSpend(input_tokens=4_000), "root-req-other")
 
         await restart_request_tokens(REQUEST)
 
@@ -236,7 +155,7 @@ class TestDegradation:
     async def test_a_call_with_nothing_to_record_is_a_no_op(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        await record_model_call_usage(None, ModelCallSpend(cost=0.0), None, charge_to_budget=True)
+        await record_model_call_usage(None, ModelCallSpend(cost=0.0), None)
 
         assert await fake_redis.keys("*") == []
 
@@ -249,7 +168,6 @@ class TestDegradation:
                 USER,
                 ModelCallSpend(cost=0.01, input_tokens=300, output_tokens=200),
                 REQUEST,
-                charge_to_budget=True,
             )
 
         # Degraded, not silent: the budget windows this call should have moved
@@ -268,7 +186,6 @@ class TestTokenOnlyCalls:
             None,
             ModelCallSpend(cost=0.0, input_tokens=10, output_tokens=5),
             REQUEST,
-            charge_to_budget=True,
         )
 
         assert await get_request_tokens(REQUEST) == 15
@@ -280,13 +197,11 @@ class TestTokenOnlyCalls:
             USER,
             ModelCallSpend(cost=0.01, input_tokens=1000, output_tokens=100, cached_tokens=900),
             REQUEST,
-            charge_to_budget=True,
         )
         await record_model_call_usage(
             USER,
             ModelCallSpend(cost=0.01, input_tokens=1000, output_tokens=100, cached_tokens=1000),
             REQUEST,  # fully cache-served call moves nothing
-            charge_to_budget=True,
         )
 
         assert await get_request_tokens(REQUEST) == 300
@@ -297,7 +212,6 @@ class TestTokenOnlyCalls:
             USER,
             ModelCallSpend(cost=0.01, input_tokens=100, output_tokens=50, cached_tokens=500),
             REQUEST,
-            charge_to_budget=True,
         )
 
         assert await get_request_tokens(REQUEST) == 50
@@ -308,7 +222,6 @@ class TestTokenOnlyCalls:
             USER,
             ModelCallSpend(cost=0.01, input_tokens=1000, cached_tokens=1000),
             REQUEST,
-            charge_to_budget=True,
         )
 
         assert await get_request_tokens(REQUEST) == 0
@@ -322,7 +235,6 @@ class TestTokenOnlyCalls:
                     cost=0.008, input_tokens=30_000, output_tokens=800, cached_tokens=25_000
                 ),
                 REQUEST,
-                charge_to_budget=True,
             )
 
         # Raw would be 308_000; only the fresh 5_800/call counts here.

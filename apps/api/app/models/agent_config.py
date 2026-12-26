@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from typing_extensions import TypedDict
 
 from app.constants.llm import LaneConfig, OpenRouterModelKwargs, OpenRouterReasoning
+from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
@@ -142,6 +143,10 @@ class AgentConfigurable(TypedDict, total=False):
     #: ``build_agent_config`` call and inherited by every child agent, so the
     #: accounting middleware's token ceiling binds across the tree.
     root_request_id: str | None
+    #: The log entry that asked for the run, which its calls are booked under in the ledger
+    #: (services/conversation/request_booking.py). Never what the token ceiling or the loop guard
+    #: counts by: the reply that delivers work must not be refused for what the work spent.
+    booked_request_id: str | None
     #: The run tree's AnalyticsContext dump, acting as the agent: stamped at the
     #: root from what started the turn and inherited whole, so a queued or
     #: resumed run is still attributed to it. Read via run_analytics_context.
@@ -162,6 +167,8 @@ class AgentConfigurable(TypedDict, total=False):
     reasoning: OpenRouterReasoning
 
     # --- run scope ----------------------------------------------------------
+    #: The LlmJob the run's model calls are booked under, named once at the run tree's root.
+    job: LlmJob | None
     selected_tool: str | None
     tool_category: str | None
     #: True for a run that may only read (a brief scout, a read-only replay): dispatch and the
@@ -282,11 +289,13 @@ class AgentConfigurableView(BaseModel):
     user_preferences: dict[str, object] | None = None
     writing_style: dict[str, object] | None = None
     root_request_id: str | None = None
+    booked_request_id: str | None = None
     analytics_context: AnalyticsContext | None = None
     presence: PresenceSnapshot | None = None
     lane: LaneConfig | None = None
     #: LangChain's binding key — logged, never used to pick a model (read ``lane``).
     model: str | None = None
+    job: LlmJob | None = None
     selected_tool: str | None = None
     tool_category: str | None = None
     subagent_id: str | None = None

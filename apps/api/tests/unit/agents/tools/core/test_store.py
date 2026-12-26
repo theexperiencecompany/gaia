@@ -7,17 +7,20 @@ from google.genai.errors import APIError, ClientError, ServerError
 from google.genai.types import EmbedContentConfig
 from langchain_core.embeddings import Embeddings
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from pydantic import SecretStr
 import pytest
 
 from app.agents.tools.core import store as store_module
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
-from app.agents.tools.core.store import init_embeddings
+from app.agents.tools.core.store import RetryingGeminiEmbeddings, init_embeddings
 from app.config.settings import settings
 from app.constants.catalog import GEMINI_EMBEDDING_MODEL
+from app.constants.llm_ledger import LlmJob, LlmStep
 from app.constants.log_tags import LogTag
 from app.embeddings import hosted
 from shared.py.retry import RetryPolicy
 from tests.helpers import captured_wide_event
+from tests.model_wire import LedgerRecorder
 
 _VECTOR = [0.25, 0.5]
 _NO_WAIT_RETRY = RetryPolicy(retries=3, min_s=0.0, max_s=0.0)
@@ -99,7 +102,8 @@ async def test_a_rate_limited_query_embed_is_retried_until_it_answers(
         assert await embeddings.aembed_query("email my boss") == _VECTOR
 
     assert embed_content.await_count == 3
-    assert [(w["msg"], w["attempt"]) for w in event["warnings"]] == [
+    retries = [w for w in event["warnings"] if "retrying" in w["msg"]]
+    assert [(w["msg"], w["attempt"]) for w in retries] == [
         (f"{LogTag.VECTOR} Gemini query embed failed, retrying", 1),
         (f"{LogTag.VECTOR} Gemini query embed failed, retrying", 2),
     ]
@@ -141,3 +145,44 @@ async def test_a_retried_query_embed_sends_the_text_and_options_it_was_given(
     assert [call.kwargs for call in embed_content.await_args_list] == [
         {"model": GEMINI_EMBEDDING_MODEL, "contents": "email my boss", "config": sent}
     ] * 2
+
+
+@pytest.mark.parametrize("text", ["email my boss about it", "ok"], ids=["words", "under-a-token"])
+@pytest.mark.parametrize("indexing", [True, False], ids=["documents", "query"])
+async def test_a_catalog_embedding_writes_its_row_on_our_own_count(
+    monkeypatch: pytest.MonkeyPatch, llm_ledger: LedgerRecorder, indexing: bool, text: str
+) -> None:
+    """Gemini reports no usage for an embedding, so the row says the counts are an estimate."""
+    documents, query = AsyncMock(return_value=[_VECTOR, _VECTOR]), AsyncMock(return_value=_VECTOR)
+    monkeypatch.setattr(GoogleGenerativeAIEmbeddings, "aembed_documents", documents)
+    monkeypatch.setattr(GoogleGenerativeAIEmbeddings, "aembed_query", query)
+    embeddings = RetryingGeminiEmbeddings(
+        model=GEMINI_EMBEDDING_MODEL, google_api_key=SecretStr("k")
+    )
+
+    if indexing:
+        options = {
+            "batch_size": 7,
+            "task_type": "retrieval_document",
+            "titles": ["a", "b"],
+            "output_dimensionality": 2,
+        }
+        assert await embeddings.aembed_documents([text, text], **options) == [_VECTOR, _VECTOR]
+        documents.assert_awaited_once_with([text, text], **options)
+    else:
+        assert await embeddings.aembed_query(text) == _VECTOR
+
+    row = await llm_ledger.row()
+    tokens = max(1, len(text) * (2 if indexing else 1) // 4)
+    assert (row.input_tokens, row.output_tokens, row.cached_tokens, row.reasoning_tokens) == (
+        tokens,
+        0,
+        0,
+        0,
+    )
+    assert (row.cost_source, row.step, row.agent_name) == (
+        "estimated",
+        LlmStep.EMBEDDING,
+        "embedding",
+    )
+    assert row.job is (LlmJob.INDEXING if indexing else LlmJob.SEARCH)

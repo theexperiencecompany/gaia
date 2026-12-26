@@ -29,6 +29,7 @@ from app.constants.conversation import (
 )
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.conversation_log_models import (
     Batch,
     Entry,
@@ -139,6 +140,7 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.conversation_repository") as conversations,
         patch(f"{MODULE}.build_turn_context", AsyncMock(return_value=context)) as turn_context,
         patch(f"{MODULE}.build_agent_config", AsyncMock()) as agent_config,
+        patch.object(conversation_log_repository, "read_log", AsyncMock(return_value=[])),
         patch(f"{MODULE}.todo_runs_reported", AsyncMock(return_value=[])) as reported,
         patch(f"{MODULE}.write_up_note", AsyncMock(return_value="write it up")) as write_up,
         patch(f"{MODULE}.runtime_ports", return_value=SimpleNamespace(log=log)),

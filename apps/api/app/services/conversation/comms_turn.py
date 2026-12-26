@@ -1,5 +1,6 @@
 """The production turn of a comms attempt: its run config and the system prompt, context and clock around its inputs."""
 
+from collections.abc import Sequence
 from typing import Literal, cast
 from uuid import uuid4
 
@@ -35,6 +36,7 @@ from app.models.agent_config import AgentConfigurable
 from app.models.agent_models import agent_user_context
 from app.models.conversation_log_models import (
     Batch,
+    FinishedWork,
     StepClaim,
     UserMessage,
     WorkFinished,
@@ -46,6 +48,7 @@ from app.services.conversation.comms_input import work_cards_note, work_files_no
 from app.services.conversation.comms_runner import CommsTurn, step_turn_ref
 from app.services.conversation.log_store_base import not_found
 from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
+from app.services.conversation.request_booking import booking_of_turn
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.settled_asks import settled_asks
 from app.services.conversation.todo_wake import todo_runs_reported
@@ -122,6 +125,8 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 runtime_ports().log, claim.conversation_id, claim.user_id, batch.start
             )
         )
+        finished = await _finished_work(claim, batch)
+        booked = await booking_of_turn(claim, batch, finished)
         config = await build_agent_config(
             identity=AgentIdentity(
                 conversation_id=claim.conversation_id,
@@ -146,12 +151,14 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 user_preferences=user_preferences,
                 writing_style=writing_style,
                 workflow_id=fired.workflow.id if fired else None,
+                job=booked.job,
                 presence=presence,
             ),
         )
         configurable = cast(AgentConfigurable, config[CONF])
         configurable["conversation_step"] = step_turn_ref(claim, batch)
         configurable["reports_automation"] = chat is None
+        configurable["booked_request_id"] = booked.request_id
         # Whoever spoke last, a turn in a conversation an app opened serves that app's asks.
         if grant_id := await conversation_repository.connected_app_grant_id(
             claim.conversation_id, user_id=claim.user_id
@@ -167,7 +174,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
             config=config,
             opening=[*context.chain, *(m for m in (context.presence,) if m is not None)],
             closing=[
-                *await _decided_note(claim, batch),
+                *await _decided_note(claim, finished),
                 *await _delivery_note(claim, batch, source),
                 context.clock,
             ],
@@ -190,13 +197,17 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         )
 
 
-async def _decided_note(claim: StepClaim, batch: Batch) -> list[AnyMessage]:
-    """Tell a reply how its finished work's requests were settled, so it never asks them again or calls a skipped one done."""
+async def _finished_work(claim: StepClaim, batch: Batch) -> list[FinishedWork]:
+    """Return the finished work the batch reports, oldest first."""
     seqs = {logged.seq for logged in batch.waking if isinstance(logged.entry, WorkFinished)}
     if not seqs:
         return []
     state = await runtime_ports().log.state(claim.conversation_id, claim.user_id)
-    finished = [work for work in state.finished_work if work.seq in seqs]
+    return [work for work in state.finished_work if work.seq in seqs]
+
+
+async def _decided_note(claim: StepClaim, finished: Sequence[FinishedWork]) -> list[AnyMessage]:
+    """Tell a reply how its finished work's requests were settled, so it never asks them again or calls a skipped one done."""
     lines = [
         DECIDED_APPROVAL_LINE.format(summary=row.summary, settled=SETTLED_AS[row.outcome])
         for row in await settled_asks(claim.conversation_id, claim.user_id, finished)

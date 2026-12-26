@@ -130,10 +130,6 @@ async def _astreamed(frames: list[bytes]) -> AIMessageChunk:
     return _merge([chunk async for chunk in _model(frames).astream([HumanMessage("hi")])])
 
 
-def _streamed(frames: list[bytes]) -> AIMessageChunk:
-    return _merge(list(_model(frames).stream([HumanMessage("hi")])))
-
-
 class TestUsageIsTheCallsTotal:
     async def test_a_streamed_reply_bills_the_closing_total_once(self) -> None:
         merged = await _astreamed(_TEXT_REPLY)
@@ -143,12 +139,6 @@ class TestUsageIsTheCallsTotal:
             33,
             24,
         )
-
-    def test_the_sync_stream_bills_the_closing_total_once(self) -> None:
-        merged = _streamed(_TEXT_REPLY)
-
-        assert merged.usage_metadata is not None
-        assert merged.usage_metadata["total_tokens"] == 57
 
     async def test_a_tool_call_turn_bills_the_closing_total_once(self) -> None:
         merged = await _astreamed(_TOOL_CALL_REPLY)
@@ -213,15 +203,6 @@ class TestTheRequestIsChatOpenAIs:
         assert requests[0]["stop"] == ["END"]
         assert [t["function"]["name"] for t in requests[0]["tools"]] == ["_get_weather"]
 
-    def test_the_sync_stream_sends_stop_and_the_bound_tools(self) -> None:
-        requests: list[dict[str, Any]] = []
-        model = _model(_TEXT_REPLY, requests).bind_tools([_get_weather])
-
-        list(model.stream([HumanMessage("hi")], stop=["END"]))
-
-        assert requests[0]["stop"] == ["END"]
-        assert [t["function"]["name"] for t in requests[0]["tools"]] == ["_get_weather"]
-
 
 class _AsyncTokens(AsyncCallbackHandler):
     def __init__(self) -> None:
@@ -253,15 +234,6 @@ class TestTokenCallbacksMatchChatOpenAI:
 
         assert [t for t in ours.tokens if t] == [t for t in theirs.tokens if t] == ["p", "ong"]
 
-    def test_a_sync_invoke_fires_the_same_tokens(self) -> None:
-        ours, theirs = _SyncTokens(), _SyncTokens()
-
-        _model(_TEXT_REPLY).invoke([HumanMessage("hi")], {"callbacks": [ours]})
-        plain = _model(_TEXT_REPLY, chat_class=ChatOpenAI)
-        plain.invoke([HumanMessage("hi")], {"callbacks": [theirs]})
-
-        assert [t for t in ours.tokens if t] == [t for t in theirs.tokens if t] == ["p", "ong"]
-
 
 class TestFinishReasonIsReportedOnce:
     @pytest.mark.parametrize(
@@ -273,9 +245,6 @@ class TestFinishReasonIsReportedOnce:
         merged = await _astreamed(frames)
 
         assert merged.response_metadata["finish_reason"] == reason
-
-    def test_the_sync_stream_merges_it_to_one_too(self) -> None:
-        assert _streamed(_TEXT_REPLY).response_metadata["finish_reason"] == "stop"
 
 
 #: A tool as it reaches the wire: caps on a string and a list, and an argument NAMED like a cap.
@@ -313,11 +282,11 @@ class TestAToolSchemaCarriesNoSizeCap:
         assert properties["headline"] == {"type": "string", "minLength": 1}
         assert properties["tags"] == {"type": "array", "items": {"type": "string"}}
 
-    def test_an_argument_named_like_a_cap_and_a_default_holding_one_survive(self) -> None:
+    async def test_an_argument_named_like_a_cap_and_a_default_holding_one_survive(self) -> None:
         requests: list[dict[str, Any]] = []
         model = _model(_TOOL_CALL_REPLY, requests).bind_tools([_CAPPED_TOOL])
 
-        model.invoke([HumanMessage("hi")])
+        await model.ainvoke([HumanMessage("hi")])
 
         parameters = requests[0]["tools"][0]["function"]["parameters"]
         assert parameters["properties"]["maxItems"] == {
@@ -326,12 +295,12 @@ class TestAToolSchemaCarriesNoSizeCap:
         }
         assert parameters["required"] == ["headline", "tags", "maxItems"]
 
-    def test_the_rest_of_the_tool_is_sent_as_bound(self) -> None:
+    async def test_the_rest_of_the_tool_is_sent_as_bound(self) -> None:
         requests: list[dict[str, Any]] = []
         strict_tool = {**_CAPPED_TOOL, "function": {**_CAPPED_TOOL["function"], "strict": True}}
         model = _model(_TOOL_CALL_REPLY, requests).bind_tools([strict_tool])
 
-        model.invoke([HumanMessage("hi")])
+        await model.ainvoke([HumanMessage("hi")])
 
         sent = requests[0]["tools"][0]
         assert sent["type"] == "function"
@@ -345,20 +314,20 @@ class TestAToolSchemaCarriesNoSizeCap:
             {"type": "function", "function": {"name": "ping", "description": "Ping."}},
         ],
     )
-    def test_a_tool_with_no_arguments_schema_is_sent_as_it_is(
+    async def test_a_tool_with_no_arguments_schema_is_sent_as_it_is(
         self, tool_spec: dict[str, Any]
     ) -> None:
         requests: list[dict[str, Any]] = []
         model = _model(_TEXT_REPLY, requests).bind(tools=[tool_spec])
 
-        model.invoke([HumanMessage("hi")])
+        await model.ainvoke([HumanMessage("hi")])
 
         assert requests[0]["tools"] == [tool_spec]
 
-    def test_binding_does_not_change_the_callers_tool(self) -> None:
+    async def test_binding_does_not_change_the_callers_tool(self) -> None:
         model = _model(_TOOL_CALL_REPLY).bind_tools([_CAPPED_TOOL])
 
-        model.invoke([HumanMessage("hi")])
+        await model.ainvoke([HumanMessage("hi")])
 
         assert _CAPPED_TOOL["function"]["parameters"]["properties"]["headline"]["maxLength"] == 52
 
@@ -376,28 +345,19 @@ class TestAnEmptyToolListIsNeverSent:
         assert "tool_choice" not in requests[0]
         assert reply.content == "pong"
 
-    def test_the_sync_call_leaves_the_tools_off(self) -> None:
-        requests: list[dict[str, Any]] = []
-        model = _model(_TEXT_REPLY, requests).bind_tools([], parallel_tool_calls=False)
-
-        model.invoke([HumanMessage("hi")])
-
-        assert "tools" not in requests[0]
-        assert "parallel_tool_calls" not in requests[0]
-
-    def test_a_call_with_tools_keeps_its_tool_choice(self) -> None:
+    async def test_a_call_with_tools_keeps_its_tool_choice(self) -> None:
         requests: list[dict[str, Any]] = []
         model = _model(_TOOL_CALL_REPLY, requests).bind_tools([_get_weather], tool_choice="any")
 
-        model.invoke([HumanMessage("hi")])
+        await model.ainvoke([HumanMessage("hi")])
 
         assert requests[0]["tool_choice"] == "required"
         assert [t["function"]["name"] for t in requests[0]["tools"]] == ["_get_weather"]
 
-    def test_a_call_that_bound_no_tools_sends_none(self) -> None:
+    async def test_a_call_that_bound_no_tools_sends_none(self) -> None:
         requests: list[dict[str, Any]] = []
 
-        _model(_TEXT_REPLY, requests).invoke([HumanMessage("hi")])
+        await _model(_TEXT_REPLY, requests).ainvoke([HumanMessage("hi")])
 
         assert "tools" not in requests[0]
 

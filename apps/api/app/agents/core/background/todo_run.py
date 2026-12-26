@@ -69,6 +69,7 @@ from app.models.user_models import AuthenticatedUser
 from app.services.checkpoint_thread_reset import reset_conversation_threads
 from app.services.conversation.log import accept
 from app.services.conversation.outcome import EntryOutcome, await_outcome
+from app.services.conversation.request_booking import request_id
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import record_work_carried
 from app.services.hil.their_words import TheirWords
@@ -154,6 +155,10 @@ async def run_todo_on_executor(request: TodoRunRequest) -> FinishedTodoRun | Non
     conversation_id = request.conversation_id
     user_id = request.user.user_id
     configurable = await _todo_run_configurable(request, stream_id)
+    # The wake is the request: the turn that reports the run is booked there too.
+    configurable["booked_request_id"] = request_id(
+        conversation_id, _wake_entry_id(request.todo_run)
+    )
     if paused is not None:
         configurable["root_request_id"] = paused.root_request_id
     paused_lock = None if paused is None else build_lock_value(paused.paused_stream_id, task_id)
@@ -311,6 +316,10 @@ async def _stop_with_the_job(
         log.set_ns("tracked_todo", stopped_with_job=True, finalize_cut_off=bool(still_running))
 
 
+def _wake_entry_id(run: TodoRun) -> str:
+    return f"todo:{run.run_id}"
+
+
 async def _log_the_wake(request: TodoRunRequest, task_id: str) -> LoggedEntry:
     """Log the wake in the todo's chat, then the run's work as answering it; return the wake."""
     run = request.todo_run
@@ -318,7 +327,7 @@ async def _log_the_wake(request: TodoRunRequest, task_id: str) -> LoggedEntry:
         runtime_ports(),
         request.conversation_id,
         request.user.user_id,
-        TodoWoke(id=f"todo:{run.run_id}", run=run),
+        TodoWoke(id=_wake_entry_id(run), run=run),
     )
     woke = accepted.appended.logged
     if not await record_work_carried(request.conversation_id, request.user.user_id, task_id, woke):
