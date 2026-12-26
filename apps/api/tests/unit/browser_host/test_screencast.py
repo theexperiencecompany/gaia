@@ -250,8 +250,8 @@ async def test_its_own_pages_frames_reach_the_viewer_with_the_tab_and_its_css_si
     assert run.mux.params_for("Page.startScreencast")[0] == {
         "format": "jpeg",
         "quality": 74,
-        "maxWidth": 3200,
-        "maxHeight": 3200,
+        "maxWidth": 4800,
+        "maxHeight": 4800,
     }
 
 
@@ -506,8 +506,8 @@ async def test_the_viewers_input_drives_the_page_it_sees() -> None:
     assert run.mux.params_for("Page.startScreencast")[-1] == {
         "format": "jpeg",
         "quality": 74,
-        "maxWidth": 3200,
-        "maxHeight": 3200,
+        "maxWidth": 4800,
+        "maxHeight": 4800,
     }
 
 
@@ -708,8 +708,8 @@ async def test_everything_the_view_does_to_its_page_rides_its_own_page_session()
     assert run.mux.params_for("Page.startScreencast")[-1] == {
         "format": "jpeg",
         "quality": 74,
-        "maxWidth": 3200,
-        "maxHeight": 3200,
+        "maxWidth": 4800,
+        "maxHeight": 4800,
     }
 
 

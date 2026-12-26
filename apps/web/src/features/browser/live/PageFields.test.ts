@@ -148,3 +148,28 @@ it("takes a field away with the page's own", () => {
   live.update([]);
   expect(box()).toBeNull();
 });
+
+it.each([
+  ["", "username"],
+  ["username webauthn", "username"],
+  ["off", "username"],
+])(
+  "offers saved sign-ins for a name above its password (%j)",
+  (said, offered) => {
+    const live = fieldsOn(
+      true,
+      { ...NAME, autocomplete: said },
+      { ...NAME, id: 8, y: 80, type: "password" },
+    );
+    const [name, password] = content.querySelectorAll("input");
+    expect(name.autocomplete).toBe(offered);
+    expect(password.autocomplete).toBe("current-password");
+    expect(name.getAttribute("form")).toBe(password.getAttribute("form"));
+    live.clear();
+  },
+);
+
+it("offers nothing for a field that is no sign-in", () => {
+  fieldsOn(true, NAME);
+  expect(box().autocomplete).toBe("off");
+});

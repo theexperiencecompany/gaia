@@ -85,7 +85,11 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         sign_in_sites=sorted(sign_in_sites(url, browser.record.start_url)) if is_sign_in else [],
         live_view_url=(
             await create_live_view_link(
-                session_id, owner.user_id, handoff_id, owner.conversation_id
+                session_id,
+                owner.user_id,
+                handoff_id,
+                owner.conversation_id,
+                owner.source if asked[0] is not AskedIn.UNWATCHED else None,
             )
             # Only the web chat has the live view on its card: a chat app's user takes over through a link.
             if asked is not None and mode is HandoffMode.TAKE_OVER

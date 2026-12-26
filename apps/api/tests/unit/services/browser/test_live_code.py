@@ -99,7 +99,7 @@ async def test_link_opens_the_web_live_page_not_the_api(
     monkeypatch.setattr(settings, "FRONTEND_URL", "https://heygaia.io")
     monkeypatch.setattr(settings, "HOST", "https://api.heygaia.io")
 
-    link = await live_view.create_live_view_link("sess-abc", "user-1", "h1", "c1")
+    link = await live_view.create_live_view_link("sess-abc", "user-1", "h1", "c1", None)
 
     # The web app serves the viewer; the API only answers its socket.
     # No session id and no ?t= token in the link: the code is the authority.

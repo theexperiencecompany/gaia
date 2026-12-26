@@ -16,13 +16,17 @@ const { postLiveDecision, reopenLapsedLink, live } = vi.hoisted(() => ({
   live: {
     status: "live" as LiveStatus,
     shown: true,
+    onPhone: false,
     redial: vi.fn(),
     page: { url: "https://shop.test/pay", title: "Pay", favicon: null },
   },
 }));
 
 vi.mock("next/image", () => ({ default: () => null }));
-vi.mock("@/hooks/ui/useMediaQuery", () => ({ default: () => false }));
+vi.mock("@/hooks/ui/useMediaQuery", () => ({ default: () => live.onPhone }));
+vi.mock("@/features/mascot/components/Mascot", () => ({
+  Mascot: () => <div data-testid="mascot" />,
+}));
 vi.mock("@/features/browser/api/browserApi", () => ({
   browserApi: { postLiveDecision, reopenLapsedLink },
   liveSocketUrl: () => "wss://browser.test/live",
@@ -38,13 +42,27 @@ vi.mock("@/features/chat/components/bubbles/bot/LiveTools", () => ({
 }));
 
 const OPENING = "Opening the browser…";
-const page = () => <LiveViewPage code="abc" token={null} />;
+const page = () => <LiveViewPage code="abc" token={null} chat={null} />;
 
 describe("the full-page live view", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     live.status = "live";
     live.shown = true;
+    live.onPhone = false;
+  });
+
+  it.each([
+    ["telegram", true, 1],
+    ["telegram", false, 0],
+    ["not-an-app", true, 0],
+  ])("leads back to the chat app %s on a phone (%s)", (chat, onPhone, ways) => {
+    live.status = "closed";
+    live.onPhone = onPhone;
+    render(<LiveViewPage code="abc" token={null} chat={chat} />);
+    expect(screen.queryAllByRole("button", { name: /Back to/ })).toHaveLength(
+      ways,
+    );
   });
 
   it("covers itself until there is a page to look at", () => {
@@ -143,7 +161,7 @@ describe("the full-page live view", () => {
 
   it("sends a web card's link that no longer opens back to the chat, which has a new one", () => {
     live.status = "lost";
-    render(<LiveViewPage code="s1" token="lapsed" />);
+    render(<LiveViewPage code="s1" token="lapsed" chat={null} />);
 
     expect(screen.getByText("This link has ended")).toBeTruthy();
     expect(screen.queryByText("Try again")).toBeNull();
@@ -168,7 +186,7 @@ describe("a link opened after it lapsed", () => {
 
   it("offers the browser back instead of saying the session ended", async () => {
     reopenLapsedLink.mockResolvedValue(undefined);
-    render(<LiveViewPage code="abc" token={null} />);
+    render(<LiveViewPage code="abc" token={null} chat={null} />);
     expect(screen.queryByText("Session ended")).toBeNull();
     expect(screen.queryByTestId("live-screen")).toBeNull();
     expect(screen.queryByText("I’m done")).toBeNull();
@@ -184,7 +202,7 @@ describe("a link opened after it lapsed", () => {
 
   it("offers it again when asking failed", async () => {
     reopenLapsedLink.mockRejectedValueOnce(new Error("410"));
-    render(<LiveViewPage code="abc" token={null} />);
+    render(<LiveViewPage code="abc" token={null} chat={null} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Reopen browser" }));
 

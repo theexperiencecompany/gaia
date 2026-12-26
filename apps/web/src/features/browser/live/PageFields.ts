@@ -25,6 +25,8 @@ const AUTOFILL_FOR: Record<string, string | undefined> = {
   tel: "tel",
   password: "current-password",
 };
+/** The kinds of box a person's name on a site is typed in. */
+const NAME_TYPES = new Set(["text", "email", "tel"]);
 /** In a one-line field these belong to the page: to its form, its list of suggestions, its next field. */
 const PAGE_KEYS = new Set(["Enter", "Tab", "Escape", "ArrowUp", "ArrowDown"]);
 const KEY_CODES: Record<string, number> = { Backspace: 8, Enter: 13 };
@@ -46,6 +48,8 @@ export class PageFields {
   private readonly entries = new Map<number, Entry>();
   /** For typing into what the page draws itself, or a frame GAIA cannot see into. */
   private readonly blind = document.createElement("textarea");
+  /** Makes a name and its password one sign-in to the device, which offers saved ones for it. */
+  private readonly form = document.createElement("form");
   private focusedOnPage: number | null = null;
   private byKey = false;
 
@@ -64,7 +68,9 @@ export class PageFields {
       e.preventDefault();
       this.press(e.key, e.keyCode);
     });
-    held.append(blind);
+    this.form.id = `live-fields-${crypto.randomUUID()}`;
+    this.form.addEventListener("submit", (e) => e.preventDefault());
+    held.append(blind, this.form);
   }
 
   /** Whether an element is one of these boxes. */
@@ -89,7 +95,11 @@ export class PageFields {
       box.remove();
       this.entries.delete(id);
     }
-    for (const field of typed) this.place(this.entryFor(field), field);
+    for (const [i, field] of typed.entries()) {
+      const entry = this.entryFor(field);
+      this.place(entry, field);
+      this.offerFilling(entry, typed[i + 1]?.type === "password");
+    }
     this.followFocus(fields.find((field) => field.focused)?.id ?? null);
   }
 
@@ -126,8 +136,7 @@ export class PageFields {
     }
     const keyboard = field.inputmode || KEYBOARD_FOR[field.type];
     if (keyboard) box.inputMode = keyboard;
-    const autofill = field.autocomplete || AUTOFILL_FOR[field.type];
-    box.setAttribute("autocomplete", autofill || "off");
+    box.setAttribute("form", this.form.id);
     box.addEventListener("focus", () => this.dress(entry, true));
     box.addEventListener("blur", () => {
       setTimeout(() => {
@@ -144,6 +153,21 @@ export class PageFields {
     box.addEventListener("compositionend", () => this.tellEdit(entry));
     this.entries.set(field.id, entry);
     return entry;
+  }
+
+  /** Say what the device may fill a box with, from what the page says of it and what stands next to it. */
+  private offerFilling({ box, field }: Entry, beforePassword: boolean): void {
+    // A site may forbid it, or ask for a passkey, which only its own pages can be given.
+    const said = field.autocomplete
+      .replace(/\b(webauthn|off|on)\b/g, "")
+      .trim();
+    const isName =
+      said === "username" ||
+      (beforePassword && NAME_TYPES.has(field.type) && !/code/.test(said));
+    const filling = isName ? "username" : said || AUTOFILL_FOR[field.type];
+    if (box.getAttribute("autocomplete") === (filling ?? "off")) return;
+    box.setAttribute("autocomplete", filling ?? "off");
+    box.name = filling ?? "";
   }
 
   private prepare(box: TextBox, label: string): void {

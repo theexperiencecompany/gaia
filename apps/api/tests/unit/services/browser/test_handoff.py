@@ -89,7 +89,11 @@ def shown(
     )
 
     async def live_view_link(
-        session_id: str, user_id: str, handoff_id: str, conversation_id: str
+        session_id: str,
+        user_id: str,
+        handoff_id: str,
+        conversation_id: str,
+        chat: ConversationSource | None,
     ) -> str:
         assert conversation_id == "c1"
         return f"https://live.test/{session_id}/{user_id}/{handoff_id}"

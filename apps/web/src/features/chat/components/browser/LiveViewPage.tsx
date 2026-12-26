@@ -46,6 +46,8 @@ interface LiveViewPageProps {
   code: string;
   /** A takeover token: the web card's "open" link. Absent on a bot link. */
   token: string | null;
+  /** The chat app the link was sent in; null when it was sent in none. */
+  chat: string | null;
 }
 
 /**
@@ -55,7 +57,11 @@ interface LiveViewPageProps {
  * It opens on a cover and, once the step is settled or the link spent, ends on one message;
  * a link that lapsed while its step still waits offers to ask GAIA for a new one.
  */
-export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
+export function LiveViewPage({
+  code,
+  token,
+  chat,
+}: Readonly<LiveViewPageProps>) {
   const touch = useMediaQuery(TOUCH_SCREEN_QUERY);
   const live = useLiveBrowser(liveSocketUrl(code, token), true);
   const screenRef = useFitToScreen(live.fitTo);
@@ -77,7 +83,7 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
         actions: <LiveDecision decide={decide} decided={decided} />,
       };
   let over: ReactNode = null;
-  if (ending) over = <LiveEnded ending={ending} />;
+  if (ending) over = <LiveEnded ending={ending} chat={chat} />;
   else if (live.status === "lapsed") over = <LapsedLinkPanel code={code} />;
   const covered = lost || !live.shown;
   const stream = over || covered || decided ? null : STREAM_LABEL[live.status];
