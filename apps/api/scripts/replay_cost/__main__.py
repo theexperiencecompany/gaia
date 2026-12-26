@@ -54,7 +54,8 @@ def _sum(totals: dict[GraphName, Totals]) -> Totals:
 
 def report(path: Path, changes: list[Change]) -> str:
     """Return the comparison with the real bill, then a line per agent with each change's difference."""
-    runs = RUNS.validate_json(path.read_bytes())
+    # The path is the operator's own argument and the script has no access they lack.
+    runs = RUNS.validate_json(path.read_bytes())  # NOSONAR pythonsecurity:S8707
     base = replay(runs)
     changed = [replay(runs, change) for change in changes]
     everything = _sum(base)
@@ -76,7 +77,7 @@ def report(path: Path, changes: list[Change]) -> str:
     return "\n".join(lines)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> None:
     """Run one subcommand."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -95,14 +96,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "price":
         print(report(args.file, args.changes or []))
-        return 0
+        return
     payload = RUNS.dump_json(asyncio.run(_exporter()(args.days, args.limit)))
     if args.out:
         args.out.write_bytes(payload)
     else:
         sys.stdout.buffer.write(payload)
-    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
