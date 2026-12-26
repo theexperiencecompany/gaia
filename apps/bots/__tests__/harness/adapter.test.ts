@@ -414,6 +414,7 @@ describe("HarnessAdapter — live photo", () => {
     const frame = (n: number) => ({
       url: `https://cdn.gaia.test/${n}.jpg`,
       caption: `Step ${n}`,
+      page: undefined,
       download: async () => ({
         data: Buffer.alloc(n),
         mime: "image/jpeg",
@@ -450,6 +451,7 @@ describe("HarnessAdapter — live photo during an outage", () => {
     const frame = {
       url: "https://cdn.gaia.test/1.jpg",
       caption: "Step 1",
+      page: undefined,
       download: async () => ({
         data: Buffer.alloc(1),
         mime: "image/jpeg",
