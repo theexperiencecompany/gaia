@@ -137,6 +137,22 @@ async def test_a_run_that_crashes_after_its_answer_settled_is_cancelled_and_only
     assert "errors" not in event
 
 
+async def test_a_run_cut_off_while_it_makes_suggestions_is_told_its_answer_stands() -> None:
+    rt = Runtime()
+    rt.runner.script(
+        [
+            text("one"),
+            Do(arrive(rt, user("u2"))),
+            Answered(Replied("one")),
+            Finished(Replied("one")),
+        ],
+        [Finished(Replied("two"))],
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+    assert rt.runner.calls[1] == Cancelled(CancelReason.ANSWERED)
+
+
 async def test_a_run_that_fails_logs_what_failed_on_which_attempt() -> None:
     rt = Runtime()
     rt.runner.script([text("half"), Fail(RuntimeError("model down"))])
