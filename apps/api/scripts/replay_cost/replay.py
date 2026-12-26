@@ -3,6 +3,7 @@
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import override
 
 from app.agents.context.slots import LEADING_SLOTS, PromptSlot
 from app.config.model_pricing import BilledTokens, calculate_token_cost
@@ -23,6 +24,7 @@ class CapResults:
 
     chars: int
 
+    @override
     def __str__(self) -> str:
         return f"cap tool results at {self.chars} chars"
 
@@ -40,6 +42,7 @@ class ShrinkSlot:
     factor: float
     agent: GraphName | None = None
 
+    @override
     def __str__(self) -> str:
         return f"{self.slot.name} x{self.factor} for {self.agent or 'every agent'}"
 
