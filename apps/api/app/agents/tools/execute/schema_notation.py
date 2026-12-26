@@ -80,6 +80,18 @@ def render_compact_type_budgeted(schema: dict[str, JsonValue], budget: int) -> s
     return clip_text(rendered, budget)
 
 
+def render_signature(name: str, schema: dict[str, JsonValue], budget: int) -> str:
+    """Return a tool's name and args on one line, e.g. GET_LABEL{id:str}; the bare name when they outgrow budget."""
+    resolved = inline_local_refs(schema)
+    if not resolved.get("properties"):
+        return f"{name}{{}}"
+    for shape in (resolved, _prune_to_levels(resolved, 1)):
+        signature = name + _compact_type(shape, _COMPACT_ENUM_MAX_MEMBERS)
+        if len(signature) <= budget:
+            return signature
+    return name
+
+
 def render_args_budgeted(schema: dict[str, JsonValue], budget: int) -> str:
     """Args as ``name?: type  # description [constraints]`` lines within budget."""
     resolved = inline_local_refs(schema)

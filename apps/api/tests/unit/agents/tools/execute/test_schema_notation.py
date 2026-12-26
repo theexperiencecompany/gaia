@@ -7,6 +7,7 @@ import pytest
 
 from app.agents.tools.execute import schema_notation
 from app.agents.tools.execute.schema_notation import (
+    render_signature,
     inline_local_refs,
     render_args_budgeted,
     render_compact_type,
@@ -297,6 +298,34 @@ class TestBudgetedCompactType:
 
 
 @pytest.mark.unit
+class TestSignature:
+    LABEL: dict[str, JsonValue] = {
+        "type": "object",
+        "properties": {
+            "id": {"type": "string"},
+            "color": {"type": "object", "properties": {"text": {"type": "string"}}},
+        },
+        "required": ["id"],
+    }
+
+    @pytest.mark.parametrize(
+        ("budget", "signature"),
+        [
+            (35, "PATCH{id:str, color?:{text?:str}}"),
+            (33, "PATCH{id:str, color?:{text?:str}}"),
+            (32, "PATCH{id:str, color?:obj}"),
+            (25, "PATCH{id:str, color?:obj}"),
+            (24, "PATCH"),
+        ],
+    )
+    def test_it_keeps_as_much_of_the_args_as_fits(self, budget: int, signature: str) -> None:
+        assert render_signature("PATCH", self.LABEL, budget) == signature
+
+    @pytest.mark.parametrize("schema", [{"type": "object"}, {"type": "object", "properties": {}}])
+    def test_a_tool_that_takes_nothing_shows_empty_data(self, schema: dict[str, JsonValue]) -> None:
+        assert render_signature("STOP", schema, 160) == "STOP{}"
+
+
 class TestInlineLocalRefs:
     def test_a_ref_is_replaced_by_its_definition_and_defs_are_dropped(self) -> None:
         schema: dict[str, JsonValue] = {

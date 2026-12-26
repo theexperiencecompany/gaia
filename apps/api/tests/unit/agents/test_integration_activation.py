@@ -87,12 +87,10 @@ def _custom_mcp() -> CustomMcpSubagent:
 
 
 def _named_tools(*names: str) -> list[BaseTool]:
-    tools: list[BaseTool] = []
-    for name in names:
-        fake = MagicMock()
-        fake.name = name
-        tools.append(fake)
-    return tools
+    def run(x: int) -> str:
+        return str(x)
+
+    return [StructuredTool.from_function(run, name=name, description=name) for name in names]
 
 
 def _mcp_client(tools: list[BaseTool]) -> MagicMock:
@@ -375,16 +373,15 @@ class TestActivateTools:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         registry = MagicMock()
-        registry.get_category.return_value = MagicMock(
-            tools=[SimpleNamespace(name="TOOL_A"), SimpleNamespace(name="TOOL_B")]
-        )
+        tools = _named_tools("TOOL_A", "TOOL_B")
+        registry.get_category.return_value = MagicMock(tools=[Tool(tool) for tool in tools])
         register = AsyncMock(return_value="gmail_toolkit")
         monkeypatch.setattr(f"{_MOD}.register_integration_tools", register)
         monkeypatch.setattr(f"{_MOD}.get_tool_registry", AsyncMock(return_value=registry))
         subagent = _subagent()
 
         assert await _activate_tools(subagent) == ActivatedTools(
-            2, [], [], "", tool_names=["TOOL_A", "TOOL_B"]
+            2, [], [], "", tools=tools
         )
         register.assert_awaited_once_with(subagent)
         registry.get_category.assert_called_once_with("gmail_toolkit")
@@ -562,7 +559,7 @@ class TestAutoBind:
             ["GMAIL_FETCH_MESSAGES"],
             "",
         )
-        assert len(activated.tool_names) == 40
+        assert len(activated.tools) == 40
         assert {
             "msg": f"{LogTag.AGENT} Activation preloaded tools but rendered no docs",
             "integration": "gmail",
@@ -673,22 +670,24 @@ class TestActivationHeader:
         assert "It registered no tools of its own" not in header
         assert "Use retrieve_tools with exact tool names" in header
 
-    def test_remaining_tool_names_are_indexed_up_to_the_cap(self) -> None:
+    def test_remaining_tools_are_listed_with_their_data_up_to_the_cap(self) -> None:
         names = [f"TOOL_{i}" for i in range(60)]
         header = _activation_header(
             "gmail",
-            ActivatedTools(60, ["BOUND_TOOL"], ["PRELOADED_TOOL"], "", tool_names=names),
+            ActivatedTools(60, ["BOUND_TOOL"], ["PRELOADED_TOOL"], "", tools=_named_tools(*names)),
             True,
             guided=False,
         )
 
-        shown = ", ".join(names[:ACTIVATION_TOOL_INDEX_MAX])
+        shown = ", ".join(f"{name}{{x:int}}" for name in names[:ACTIVATION_TOOL_INDEX_MAX])
         assert header == (
             "Integration 'gmail' is now active with 60 tools. "
             "1 helper tool(s) are ALREADY BOUND and callable right now: BOUND_TOOL. "
             "Call those directly. "
-            "Other gmail tools by name: "
+            "Other gmail tools, each with the data it takes (? = optional): "
             f"{shown} (+10 more — retrieve_tools finds them by name). "
+            "Run one of these with execute right away, without loading it first; only one shown "
+            "with no data at all is loaded by name before it runs. "
             f"{SPAWN_LINE}\n\n"
         )
 
@@ -1137,14 +1136,16 @@ class TestActivateIntegrationTool:
                     [],
                     "",
                     preload_capped=True,
-                    tool_names=[f"tool_{i}" for i in range(MCP_PRELOAD_ALL_MAX + 2)],
+                    tools=tools,
                 ),
                 True,
                 guided=False,
             )
             + "CTX"
         )
-        assert "Other abc123 tools by name: tool_0" in self._text(result)
+        assert "Other abc123 tools, each with the data it takes (? = optional): tool_0{" in (
+            self._text(result)
+        )
         assert "tool_11" in self._text(result)
         assert f"more than {MCP_PRELOAD_ALL_MAX} tools, so none are preloaded" in (
             self._text(result)
