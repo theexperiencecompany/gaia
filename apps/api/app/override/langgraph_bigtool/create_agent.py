@@ -782,12 +782,9 @@ async def afinish_task_node(finish: FinishTaskInput) -> _ToolResultsUpdate:  # N
     return finish_task_node(finish)
 
 
-def _finish_after_actions_node(
-    deps: _AgentDeps,
-) -> Callable[[State, RunnableConfig], Awaitable[_ToolResultsUpdate]]:
+def _finish_after_actions_node(deps: _AgentDeps) -> RunnableCallable:
     """Answer a finish_task called beside actions: with its result once they all succeeded, else a refusal."""
 
-    # Async only: whether a call reads is looked up, and every run of a graph is async.
     async def afinish_after_actions(state: State, config: RunnableConfig) -> _ToolResultsUpdate:
         step = _last_tool_calling_message(state)
         if step is None:
@@ -804,7 +801,8 @@ def _finish_after_actions_node(
                 message.content = f"{message.content}{returned_beside(step, state['messages'])}"
         return answered
 
-    return afinish_after_actions
+    # Async only: whether a call reads is looked up, and every run of a graph is async.
+    return RunnableCallable(None, afinish_after_actions)
 
 
 def _ends_after_its_actions(
