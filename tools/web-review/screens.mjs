@@ -63,10 +63,20 @@ const targets = inventory.targets.filter((t) => !ONLY || ONLY.includes(t.key));
 const shots = [];
 const failures = [];
 const started = Date.now();
+/** Seconds and calls per part of the work, over every process, so a slow run says which part was slow. */
+const spent = {};
+async function timed(part, work) {
+  const from = performance.now();
+  try { return await work(); } finally {
+    spent[part] ??= { seconds: 0, calls: 0 };
+    spent[part].seconds += (performance.now() - from) / 1000;
+    spent[part].calls += 1;
+  }
+}
 
 /** Two still frames in a row with no loader on screen; the app's clock is pinned, so this one is the browser's. */
 const settle = (page, cap = 12_000) =>
-  page.evaluate(
+  timed("settle", () => page.evaluate(
     (limit) =>
       new Promise((done) => {
         const loading = '[role=progressbar][aria-busy=true],[aria-busy="true"],[data-slot=spinner],[aria-label="Loading"],.animate-spin,.animate-pulse,.skeleton';
@@ -83,14 +93,14 @@ const settle = (page, cap = 12_000) =>
         tick();
       }),
     cap,
-  );
+  )).then((still) => { if (!still) timed(`settle gave up at ${cap}`, () => {}); });
 
 const finish = (page) =>
   page.evaluate(() => {
     for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY) a.finish();
   });
 
-const setTheme = async (page, theme) => {
+const setTheme = (page, theme) => timed("theme", async () => {
   await page.emulateMedia({ colorScheme: theme });
   const follows = () => page.evaluate((t) => document.documentElement.classList.contains(t) || !/\b(dark|light)\b/.test(document.documentElement.className), theme);
   for (let i = 0; i < 20 && !(await follows()); i += 1) await page.waitForTimeout(50);
@@ -98,16 +108,16 @@ const setTheme = async (page, theme) => {
   if (!(await follows())) { await page.reload({ waitUntil: "domcontentloaded" }); await settle(page); }
   if (!(await follows())) throw new Error(`does not follow the ${theme} theme`);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-};
+});
 
 async function look(page, theme, scope, how) {
   // What was read and what was pictured must be one moment: a late image or reply that moved the page starts it over.
-  let found = await page.evaluate(collect, scope);
+  let found = await timed("read", () => page.evaluate(collect, scope));
   let before = found;
   let file;
   for (let i = 0; ; i += 1) {
-    file = await page.screenshot({ animations: "disabled", caret: "hide", scale: "css" });
-    const after = await page.evaluate(collect, scope);
+    file = await timed("picture", () => page.screenshot({ animations: "disabled", caret: "hide", scale: "css" }));
+    const after = await timed("read", () => page.evaluate(collect, scope));
     const still = JSON.stringify(found) === JSON.stringify(after);
     before = found;
     found = after;
@@ -123,9 +133,9 @@ async function look(page, theme, scope, how) {
     }
     await settle(page, 1500);
     await finish(page);
-    found = await page.evaluate(collect, scope);
+    found = await timed("read", () => page.evaluate(collect, scope));
   }
-  const png = PNG.sync.read(file);
+  const png = await timed("decode", () => PNG.sync.read(file));
   const picture = {
     width: png.width,
     height: png.height,
@@ -134,7 +144,7 @@ async function look(page, theme, scope, how) {
       return [png.data[i], png.data[i + 1], png.data[i + 2]];
     },
   };
-  return { file, findings: judge(found, picture, theme, how) };
+  return { file, findings: await timed("judge", () => judge(found, picture, theme, how)) };
 }
 
 const excused = (f, page) => ALLOWED.some((a) => a.rule === f.rule && a.match.test(f.cls) && (!a.page || a.page.test(page)));
@@ -169,7 +179,8 @@ async function hoverAll(page, on) {
   return cdp;
 }
 
-async function grow(page, { width, height: least }) {
+const grow = (page, size) => timed("grow", () => growTo(page, size));
+async function growTo(page, { width, height: least }) {
   // On a page that scrolls as a whole, what is sized by the window (a hero, a fixed backdrop) keeps the size a
   // visitor sees; an app screen scrolls inside its window-sized shell, which has to grow.
   await page.evaluate(() => {
@@ -196,11 +207,11 @@ async function grow(page, { width, height: least }) {
 
 async function open(page, target) {
   await page.setViewportSize(SIZES[target.size]);
-  const res = await page.goto(BASE + target.url, { waitUntil: "domcontentloaded", timeout: 45_000 });
+  const res = await timed("load", () => page.goto(BASE + target.url, { waitUntil: "domcontentloaded", timeout: 45_000 }));
   if ((res?.status() ?? 0) >= 400) throw new Error(`HTTP ${res.status()}`);
   await page.addStyleTag({ content: "nextjs-portal,[data-theme-tweaker]{display:none!important}" });
   const ready = READY.find((r) => r.page.test(target.url));
-  if (ready) await page.locator(ready.selector).first().waitFor({ timeout: 20_000 });
+  if (ready) await timed("ready", () => page.locator(ready.selector).first().waitFor({ timeout: 20_000 }));
   await settle(page);
   await finish(page);
 }
@@ -228,7 +239,7 @@ async function visit(page, target) {
   await record(page, target, "page");
   // A finger does not hover.
   if (target.size === "desktop") {
-    const cdp = await hoverAll(page, true);
+    const cdp = await timed("hover", () => hoverAll(page, true));
     await record(page, target, "everything hovered", undefined, { hovered: true });
     await cdp.detach();
   }
@@ -297,7 +308,7 @@ async function work(browser) {
     const page = await contexts[job.user].newPage();
     let late;
     const deadline = new Promise((_, stop) => { late = setTimeout(() => stop(new Error(`not done in ${PAGE_MS / 1000}s`)), PAGE_MS); });
-    try { await Promise.race([job.bugs ? prove(page, job) : visit(page, job), deadline]); } catch (e) { if (!(await left(page))) failures.push(`${job.key} (${job.size}): ${String(e.message).split("\n")[0]}`); }
+    try { await timed(`page ${job.key}`, () => Promise.race([job.bugs ? prove(page, job) : visit(page, job), deadline])); } catch (e) { if (!(await left(page))) failures.push(`${job.key} (${job.size}): ${String(e.message).split("\n")[0]}`); }
     clearTimeout(late);
     await within(3000, page.close().catch(() => {}));
   }
@@ -323,7 +334,7 @@ if (IS_WORKER) {
   const browser = await chromium.launch();
   await work(browser);
   await within(5000, browser.close());
-  await new Promise((sent) => process.send({ done: { shots, failures, missed } }, sent));
+  await new Promise((sent) => process.send({ done: { shots, failures, missed, spent, seconds: (Date.now() - started) / 1000 } }, sent));
   process.exit(0);
 }
 
@@ -337,7 +348,7 @@ await Promise.all(Array.from({ length: Math.min(WORKERS, jobs.length) }, () => n
   child.on("message", (m) => {
     if (m.next) child.send({ id: m.id, answer: jobs.shift() ?? null });
     else if (m.claim) child.send({ id: m.id, answer: m.claim.filter((t) => !opened.has(t.id) && opened.add(t.id)) });
-    else { finished = true; shots.push(...m.done.shots); failures.push(...m.done.failures); missed.push(...m.done.missed); }
+    else { finished = true; shots.push(...m.done.shots); failures.push(...m.done.failures); missed.push(...m.done.missed); console.log(`process ${m.done.seconds.toFixed(0)}s`); for (const [k, v] of Object.entries(m.done.spent)) { spent[k] ??= { seconds: 0, calls: 0 }; spent[k].seconds += v.seconds; spent[k].calls += v.calls; } }
   });
   child.on("exit", (code) => { if (!finished) failures.push(`a browser process died (exit ${code}); its pages were not judged`); done(); });
 })));
@@ -357,5 +368,6 @@ writeFileSync(join(DIR, "index.html"), `<!doctype html><meta charset=utf8><title
 for (const m of missed) console.log(`NOT CAUGHT  ${m}`);
 for (const f of failures) console.log(`NOT SEEN    ${f}`);
 for (const f of findings) console.log(`BROKEN      ${f.theme.padEnd(5)} ${f.rule} [${f.detail}] "${f.text}" ${f.cls.slice(0, 160)}\n              ${[...f.where].slice(0, 3).join(", ")}${f.where.size > 3 ? ` +${f.where.size - 3}` : ""}`);
+for (const [k, v] of Object.entries(spent).sort(([, a], [, b]) => b.seconds - a.seconds)) console.log(`TIME ${v.seconds.toFixed(1).padStart(7)}s ${String(v.calls).padStart(5)}x ${k}`);
 console.log(`\n${targets.length} pages, ${shots.length} pictures, ${findings.length} broken, ${failures.length} not seen, ${PLANTED.length - new Set(missed.map((m) => m.split(" (")[0])).size}/${PLANTED.length} planted bugs caught, ${((Date.now() - started) / 1000).toFixed(0)}s -> ${join(DIR, "index.html")}`);
 process.exit(findings.length || failures.length || missed.length ? 1 : 0);
