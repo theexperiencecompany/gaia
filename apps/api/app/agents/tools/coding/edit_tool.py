@@ -41,9 +41,10 @@ MAX_PATCH_BYTES = 2 * 1024 * 1024
 _EDIT_MAX_ATTEMPTS = 10
 # A file this short is shown whole when an edit misses, so the retry needs no read first.
 _SHOWN_WHOLE_CHARS = 2_000
-# Comparing a patch with every block of a file costs file size x patch size: bounded to milliseconds.
+# The search for a missed patch's likely place runs on the event loop: these keep it near 0.1 s.
 _COMPARED_FILE_CHARS = 50_000
 _COMPARED_PATCH_CHARS = 2_000
+_COMPARED_BLOCKS = 20
 
 
 @dataclass(frozen=True)
@@ -160,6 +161,21 @@ async def _read_editable_content(sbx: CodingSandbox, abs_path: str) -> tuple[str
         return None, "Error: file is not UTF-8; cannot edit"
 
 
+def _likely_blocks(content: str, old_string: str) -> list[str]:
+    """Return the file's blocks as tall as the patch that hold a line like the patch's longest one."""
+    wanted = old_string.splitlines()
+    offset, longest = max(enumerate(wanted), key=lambda numbered: len(numbered[1]))
+    lines = content.splitlines()
+    alike = get_close_matches(longest, dict.fromkeys(lines))
+    starts = [at - offset for at, line in enumerate(lines) if line in alike]
+    # The file's own line endings, so the text shown matches it when sent back.
+    ended = content.splitlines(keepends=True)
+    return [
+        "".join(ended[max(start, 0) : start + len(wanted)]).rstrip("\r\n")
+        for start in starts[:_COMPARED_BLOCKS]
+    ]
+
+
 def _not_found(content: str, old_string: str) -> str:
     """Return the error for a patch that matched nothing, with the text it most likely meant."""
     error = "Error: old_string not found in file"
@@ -167,10 +183,7 @@ def _not_found(content: str, old_string: str) -> str:
         return f"{error}. The file reads now:\n{content}"
     if len(content) > _COMPARED_FILE_CHARS or len(old_string) > _COMPARED_PATCH_CHARS:
         return error
-    # The file's own line endings, so the text shown matches it when sent back.
-    lines, size = content.splitlines(keepends=True), len(old_string.splitlines())
-    blocks = ["".join(lines[start : start + size]).rstrip("\r\n") for start in range(len(lines))]
-    closest = get_close_matches(old_string, blocks)
+    closest = get_close_matches(old_string, _likely_blocks(content, old_string))
     return f"{error}. The closest text in it is:\n{closest[0]}" if closest else error
 
 
