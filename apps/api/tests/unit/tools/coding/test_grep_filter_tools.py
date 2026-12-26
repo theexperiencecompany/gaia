@@ -164,8 +164,9 @@ async def test_security_child_resource_limits_are_applied(tmp_path: Path) -> Non
 
 
 async def test_child_fsize_zero_does_not_block_stdout_pipe(tmp_path: Path) -> None:
-    out = await _py("import sys;sys.stdout.write('Z'*20000)", tmp_path)
-    assert out.count("Z") == 20000  # FSIZE=0 forbids file writes, not the pipe
+    size = min(20_000, MAX_FILTER_OUTPUT_CHARS)
+    out = await _py(f"import sys;sys.stdout.write('Z'*{size})", tmp_path)
+    assert out.count("Z") == size  # FSIZE=0 forbids file writes, not the pipe
 
 
 async def test_large_stderr_small_stdout_does_not_deadlock(tmp_path: Path) -> None:

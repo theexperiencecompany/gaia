@@ -45,5 +45,5 @@ MAX_QUERY_CONCURRENCY = 4
 # Host-side execution bounds for the `grep` subprocess (runs in the API process,
 # not the sandbox): bound output, wall-clock time, and child memory.
 FILTER_TIMEOUT_SECONDS = 20
-MAX_FILTER_OUTPUT_CHARS = 30_000
+MAX_FILTER_OUTPUT_CHARS = 12_000
 FILTER_MAX_MEMORY_BYTES = 512 * 1024 * 1024

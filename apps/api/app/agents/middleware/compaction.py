@@ -63,6 +63,7 @@ from app.constants.offload import (
 from app.constants.summarization import (
     COMPACTION_FALLBACK_HEAD_CHARS,
     COMPACTION_FALLBACK_TAIL_CHARS,
+    COMPACTION_INLINE_HEAD_CHARS,
     COMPACTION_SUMMARY_INPUT_HEAD_CHARS,
     COMPACTION_SUMMARY_INPUT_TAIL_CHARS,
     COMPACTION_SUMMARY_MAX_CHARS,
@@ -115,6 +116,9 @@ class CompactionPolicy:
     always_persist: bool = False
     excluded: bool = False
     max_records: int | None = None
+    # When > 0 and workspace spill succeeded, outputs <= this many chars get a
+    # deterministic inline preview instead of an extra LLM summarization call.
+    llm_digest_min_chars: int = 0
 
 
 @dataclass(frozen=True)
@@ -593,6 +597,121 @@ async def _spill_if_possible(
     return None
 
 
+def _inline_preview_body(content_str: str, budget: int) -> str:
+    """Return a deterministic preview of content_str within budget chars.
+
+    For structured record lists (raw JSON array or enveloped records), keeps
+    complete leading records until the budget fills. For prose/dicts, keeps
+    an 85/15 head+tail slice so both opening context and trailing totals/errors
+    survive.
+    """
+    extracted = extract_offload_records(content_str)
+    records: list[object] | None = None
+    meta_line = ""
+    if extracted is not None:
+        records = list(extracted.records)
+        if extracted.metadata:
+            meta_line = f"[Envelope fields: {json.dumps(extracted.metadata, default=str)[:400]}]\n"
+    else:
+        try:
+            parsed = json.loads(content_str)
+            if isinstance(parsed, list):
+                records = cast("list[object]", parsed)
+        except (json.JSONDecodeError, TypeError, RecursionError):
+            records = None
+
+    if records is not None:
+        kept: list[str] = []
+        used = len(meta_line)
+        for item in records:
+            line = json.dumps(item, default=str)
+            if kept and used + len(line) + 1 > budget:
+                break
+            if not kept and len(line) > budget:
+                kept.append(line[:budget] + "…")
+                break
+            kept.append(line)
+            used += len(line) + 1
+        omitted = len(records) - len(kept)
+        note = (
+            f"\n[... {omitted} more records omitted; mine full file below ...]" if omitted else ""
+        )
+        return (
+            f"{meta_line}Showing {len(kept)} of {len(records)} records:\n" + "\n".join(kept) + note
+        )
+
+    head_budget = int(budget * 0.85)
+    tail_budget = budget - head_budget
+    if len(content_str) <= head_budget + tail_budget:
+        return content_str
+    dropped = len(content_str) - head_budget - tail_budget
+    return (
+        f"{content_str[:head_budget]}\n"
+        f"[... {dropped} chars omitted; mine full file below ...]\n"
+        f"{content_str[-tail_budget:]}"
+    )
+
+
+def _inline_preview_spill_message(
+    output: _CompactionTarget, *, fmt: OffloadFmt, sandbox_path: str
+) -> ToolMessage:
+    """Build a zero-LLM inline preview paired with a lossless workspace spill pointer."""
+    preview = _inline_preview_body(output.content_str, COMPACTION_INLINE_HEAD_CHARS)
+    size_kb = len(output.content_str) / 1024
+    mine = (
+        "prefer `query_json` (structured records) or `grep` (text)"
+        if fmt in ("json", "jsonl")
+        else "use `grep` to pull matching lines"
+    )
+    bulk_mining = (
+        "`query_json` (filter/group_count_by/count_only) or `grep`"
+        if fmt in ("json", "jsonl")
+        else "`grep`"
+    )
+    fields = _record_fields(output.content_str)
+    fields_line = f"[Record fields: {fields}]\n" if fields else ""
+    body = (
+        f"[{output.tool_name} preview ({size_kb:.1f} KB / {len(output.content_str)} chars, {output.reason})]\n"
+        f"{preview}\n\n"
+        f"[Full output stored at: {sandbox_path}]\n"
+        f"{fields_line}"
+        f"[Mine only the matching slice into context: "
+        f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path, mining=bulk_mining)}. "
+        f"For a single lookup, {mine}.]"
+    )
+    offload: OffloadInfo = _offload_kwargs(
+        sandbox_path=sandbox_path,
+        fmt=fmt,
+        content_str=output.content_str,
+        tool_name=output.tool_name,
+    )
+    log.info(
+        f"{LogTag.AGENT} Compacted tool output with inline preview",
+        tool_name=output.tool_name,
+        content_chars=len(output.content_str),
+        preview_chars=len(preview),
+        sandbox_path=sandbox_path,
+        reason=output.reason,
+    )
+    return ToolMessage(
+        content=body,
+        tool_call_id=output.tool_call_id,
+        name=output.tool_name,
+        status=output.status,
+        additional_kwargs=mark_offload(
+            {
+                **output.existing_additional_kwargs,
+                "workspace_path": sandbox_path,
+                "original_length": len(output.content_str),
+                "compacted": True,
+                "compaction_reason": output.reason,
+                "compaction_strategy": "inline_preview_workspace_spill",
+            },
+            offload,
+        ),
+    )
+
+
 async def compact_tool_output(
     output: ToolOutput,
     workspace: Workspace,
@@ -630,6 +749,15 @@ async def compact_tool_output(
         status=output.status,
         existing_additional_kwargs=output.existing_additional_kwargs or {},
     )
+
+    # When the raw output is safely spilled and under the LLM-digest threshold,
+    # return a deterministic inline preview with zero extra model calls.
+    if (
+        spilled is not None
+        and policy.llm_digest_min_chars > 0
+        and len(content_str) <= policy.llm_digest_min_chars
+    ):
+        return _inline_preview_spill_message(target, fmt=spilled[0], sandbox_path=spilled[1])
 
     # Primary payload — the LLM digest. On failure this degrades to the
     # deterministic tiers below rather than failing the tool call.
@@ -705,6 +833,7 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
         context_window: int = DEFAULT_MAX_TOKENS,
         summary_llm: LanguageModelLike | None = None,
         tool_rules: ToolRules | None = None,
+        llm_digest_min_chars: int = 0,
     ) -> None:
         super().__init__()
         self.compaction_threshold = compaction_threshold
@@ -714,6 +843,7 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
         self.context_window = context_window
         self.excluded_tools = rules.excluded or set()
         self.max_output_records: Mapping[str, int] = rules.max_records or {}
+        self.llm_digest_min_chars = llm_digest_min_chars
         # The graph's chat LLM. Invoked with the request's configurable bound
         # (same as the model node), so digests ride the conversation's model.
         self.summary_llm = summary_llm
@@ -766,6 +896,7 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
                 always_persist=tool_name in self.always_persist_tools,
                 excluded=tool_name in self.excluded_tools,
                 max_records=self.max_output_records.get(tool_name),
+                llm_digest_min_chars=self.llm_digest_min_chars,
             ),
             context_usage=self._get_context_usage(request),
             summary_llm=summary_llm,

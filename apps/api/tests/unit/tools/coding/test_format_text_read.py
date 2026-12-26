@@ -107,8 +107,9 @@ def test_a_single_line_longer_than_the_cap_is_cut_and_paging_still_advances() ->
 
 def _two_lines_joined_to(total: int) -> str:
     """Two lines whose numbered page ("     1\\t...\\n     2\\t...") is exactly total characters."""
-    first = 50_000 - len("     1\t")
-    second = total - 50_000 - 1 - len("     2\t")
+    half = total // 2
+    first = half - len("     1\t")
+    second = total - half - 1 - len("     2\t")
     return "a" * first + "\n" + "b" * second
 
 

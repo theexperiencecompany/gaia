@@ -40,14 +40,14 @@ from app.services.storage.juicefs import (
 from app.templates.docstrings.coding_tools_docs import READ_TOOL
 from shared.py.wide_events import log
 
-DEFAULT_LIMIT = 2000
+DEFAULT_LIMIT = 400
 MAX_LIMIT = 10_000
 # Native-dev sandbox-read fallback slurps the whole file into memory (no
 # server-side range read), so cap it to avoid OOMing the worker on a huge file.
 MAX_SANDBOX_READ_BYTES = 10 * 1024 * 1024  # 10 MB
-# A page also stops at this many characters (about 25k tokens): a line can be a
+# A page also stops at this many characters (~4k tokens): a line can be a
 # whole record, and 400 JSONL lines of email came back as 1.2M characters.
-MAX_READ_OUTPUT_CHARS = 100_000
+MAX_READ_OUTPUT_CHARS = 16_000
 
 
 @dataclass(frozen=True)

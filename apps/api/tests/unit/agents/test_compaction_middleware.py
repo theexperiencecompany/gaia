@@ -2183,3 +2183,94 @@ async def test_an_always_persist_tool_is_spilled_however_small_its_output() -> N
 
     assert isinstance(result, Command)
     assert result.update["messages"][0].additional_kwargs["compacted"] is True
+
+
+class TestInlinePreviewThreshold:
+    """Spilled outputs <= llm_digest_min_chars skip the extra LLM digest call."""
+
+    async def test_spilled_structured_records_under_threshold_skip_llm_digest(self) -> None:
+        _DIGEST_CAPTURE.clear()
+        mw = WorkspaceCompactionMiddleware(
+            max_output_chars=1_000,
+            summary_llm=_RecordingDigestModel(),
+            llm_digest_min_chars=60_000,
+        )
+        content = json.dumps([{"id": i, "subject": f"Mail {i} " + "x" * 80} for i in range(200)])
+        assert 16_000 < len(content) <= 60_000
+
+        async def handler(_req: ToolCallRequest) -> ToolMessage:
+            return _tool_msg(content, name="GMAIL_FETCH_MESSAGES")
+
+        with patch.object(cm, "write_session_file", new_callable=AsyncMock, return_value=WROTE):
+            result = await mw.awrap_tool_call(_request(), handler)
+
+        assert _DIGEST_CAPTURE == {}
+        msg = result.update["messages"][0] if isinstance(result, Command) else result
+        assert msg.additional_kwargs["compaction_strategy"] == "inline_preview_workspace_spill"
+        assert "Showing " in msg.content and " of 200 records:" in msg.content
+        assert WROTE[1] in msg.content
+        assert len(msg.content) < len(content)
+        if isinstance(result, Command):
+            assert "query_json" in result.update["selected_tool_ids"]
+
+    async def test_spilled_plain_text_under_threshold_keeps_head_and_tail_without_llm(self) -> None:
+        _DIGEST_CAPTURE.clear()
+        mw = WorkspaceCompactionMiddleware(
+            max_output_chars=1_000,
+            summary_llm=_RecordingDigestModel(),
+            llm_digest_min_chars=60_000,
+        )
+        content = "HEAD_MARK_" + ("a" * 25_000) + "_TAIL_MARK"
+
+        async def handler(_req: ToolCallRequest) -> ToolMessage:
+            return _tool_msg(content, name="search")
+
+        with patch.object(cm, "write_session_file", new_callable=AsyncMock, return_value=WROTE):
+            result = await mw.awrap_tool_call(_request(), handler)
+
+        assert _DIGEST_CAPTURE == {}
+        msg = result.update["messages"][0] if isinstance(result, Command) else result
+        assert msg.additional_kwargs["compaction_strategy"] == "inline_preview_workspace_spill"
+        assert "HEAD_MARK_" in msg.content
+        assert "_TAIL_MARK" in msg.content
+        assert "chars omitted; mine full file below" in msg.content
+
+    async def test_spilled_output_over_threshold_uses_llm_digest(self) -> None:
+        _DIGEST_CAPTURE.clear()
+        mw = WorkspaceCompactionMiddleware(
+            max_output_chars=1_000,
+            summary_llm=_RecordingDigestModel(),
+            llm_digest_min_chars=60_000,
+        )
+        content = "x" * 65_000
+
+        async def handler(_req: ToolCallRequest) -> ToolMessage:
+            return _tool_msg(content, name="search")
+
+        with patch.object(cm, "write_session_file", new_callable=AsyncMock, return_value=WROTE):
+            result = await mw.awrap_tool_call(_request(), handler)
+
+        assert "messages" in _DIGEST_CAPTURE
+        msg = result.update["messages"][0] if isinstance(result, Command) else result
+        assert msg.additional_kwargs["compaction_strategy"] == "llm_summary_workspace_spill"
+
+    async def test_unspilled_output_under_threshold_still_uses_llm_digest(self) -> None:
+        _DIGEST_CAPTURE.clear()
+        mw = WorkspaceCompactionMiddleware(
+            max_output_chars=1_000,
+            summary_llm=_RecordingDigestModel(),
+            llm_digest_min_chars=60_000,
+        )
+        content = "x" * 20_000
+
+        async def handler(_req: ToolCallRequest) -> ToolMessage:
+            return _tool_msg(content, name="search")
+
+        with patch.object(
+            cm, "write_session_file", new_callable=AsyncMock, side_effect=JuiceFSUnavailable("down")
+        ):
+            result = await mw.awrap_tool_call(_request(), handler)
+
+        assert "messages" in _DIGEST_CAPTURE
+        assert isinstance(result, ToolMessage)
+        assert result.additional_kwargs["compaction_strategy"] == "llm_summary"

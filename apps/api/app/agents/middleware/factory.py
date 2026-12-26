@@ -44,8 +44,9 @@ from app.constants.summarization import (
     COMMS_SUMMARIZATION_CEILING_TOKENS,
     COMMS_SUMMARIZATION_KEEP_TOKENS,
     COMMS_SUMMARIZATION_TRIGGER_TOKENS,
+    COMPACTION_LLM_DIGEST_MIN_CHARS,
+    COMPACTION_MAX_OUTPUT_CHARS,
     COMPACTION_THRESHOLD,
-    MAX_OUTPUT_CHARS,
     WORKER_FOLD_KEEP_TOKENS,
     WORKER_FOLD_PREPARE_TOKENS,
     WORKER_FOLD_TRIGGER_TOKENS,
@@ -104,7 +105,8 @@ class ContextOptions:
     #: Where this agent can recover archive detail; None disables archiving.
     archive: ArchiveReader | None = "read_tool"
     compaction_threshold: float = COMPACTION_THRESHOLD
-    max_output_chars: int = MAX_OUTPUT_CHARS
+    max_output_chars: int = COMPACTION_MAX_OUTPUT_CHARS
+    llm_digest_min_chars: int = COMPACTION_LLM_DIGEST_MIN_CHARS
     compaction_excluded_tools: set[str] | None = None
 
 
@@ -211,6 +213,7 @@ def create_middleware_stack(
                 excluded=context.compaction_excluded_tools, max_records=RECORD_LIMITED_TOOLS
             ),
             summary_llm=chat_llm,
+            llm_digest_min_chars=context.llm_digest_min_chars,
         )
         middleware.append(compaction)
         log.debug(
