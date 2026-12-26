@@ -49,6 +49,7 @@ from app.agents.context.tiers import AgentTier
 from app.constants.llm import LLMProviderName
 from app.constants.log_tags import LogTag
 from app.db.vector.memory_chats import ChatPassage
+from app.models.chat_models import ConversationSource
 
 RICH_SOURCES = ContextSources(
     core_memory="- Prefers short answers.",
@@ -294,6 +295,8 @@ COMMS_CONTEXT = SectionContext(
     user_timezone="Asia/Kolkata",
     query="what is on my plate?",
 )
+#: Comms answering an outside app, which gets no voice reminder, so nothing is said every turn.
+NO_VOICE_CONTEXT = replace(COMMS_CONTEXT, source=ConversationSource.MCP)
 
 
 @pytest.mark.unit
@@ -472,7 +475,7 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
         """Return the volatile block and the sections it names as cut, for a tracked-todo summary."""
         async with captured_wide_event() as event:
             with fake_context_sources(ContextSources(tracked_todos=text)):
-                assembled = await assemble_context(COMMS_CONTEXT)
+                assembled = await assemble_context(NO_VOICE_CONTEXT)
         return text_of(assembled.volatile), event["dynamic_context"]["clipped_sections"]
 
     async def test_a_section_past_its_length_is_cut_at_its_end_and_named(self) -> None:
@@ -487,7 +490,7 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
     async def test_nothing_per_turn_to_say_means_no_volatile_message_at_all(self) -> None:
         """An empty volatile block would still occupy its slot and cost bytes."""
         with fake_context_sources(ContextSources()):
-            assembled = await assemble_context(COMMS_CONTEXT)
+            assembled = await assemble_context(NO_VOICE_CONTEXT)
 
         assert assembled.volatile is None
         assert assembled.messages() == [assembled.stable]
@@ -522,7 +525,7 @@ class TestTheAssemblyIsRecordedOnTheWideEvent:
     async def test_an_empty_assembly_is_recorded_as_empty(self) -> None:
         async with captured_wide_event() as event:
             with fake_context_sources(ContextSources()):
-                await assemble_context(COMMS_CONTEXT)
+                await assemble_context(NO_VOICE_CONTEXT)
 
         record = event["dynamic_context"]
         assert record["has_core_memory"] is False

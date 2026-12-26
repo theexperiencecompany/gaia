@@ -23,6 +23,7 @@ from app.agents.core.background.executor_progress import RunProgress
 from app.db.vector.memory_chats import ChatPassage
 from app.models.executor_activity_models import ExecutorActivity, ExecutorActivitySnapshot
 from app.models.integration_models import UserIntegrationDocument
+from app.models.mascot_models import Mascot
 from app.models.memory_models import MemoryEntry, MemorySearchResult
 from app.models.presence_models import PresenceSnapshot
 from app.models.todo_models import TodoDocument
@@ -59,6 +60,8 @@ class ContextSources:
     #: The user's "global" standing instructions, the only scope a context section reads.
     global_instructions: str = ""
     active_todo: TodoDocument | None = None
+    #: The user's own GAIA; None is a user who has not met theirs yet.
+    mascot: Mascot | None = None
     #: Ground-truth block the workflow authoring tier folds into its human turn.
     workflow_integrations_hint: str = ""
     #: Task id of a live background executor run, or ``None`` for "not busy".
@@ -178,6 +181,9 @@ def fake_context_sources(sources: ContextSources) -> Generator[None]:
                 "app.agents.context.fetchers.get_device_manifest",
                 AsyncMock(return_value=[]),
             )
+        )
+        enter(
+            patch("app.agents.context.fetchers.get_mascot", AsyncMock(return_value=sources.mascot))
         )
         enter(
             patch(
