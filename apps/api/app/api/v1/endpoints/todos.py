@@ -1,7 +1,6 @@
 import asyncio
 from datetime import UTC, datetime
 from typing import Annotated
-import uuid
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Response, status
 
@@ -21,7 +20,6 @@ from app.models.todo_models import (
     BulkUpdateRequest,
     ProjectCreate,
     ProjectResponse,
-    SubTask,
     SubtaskCreateRequest,
     SubtaskUpdateRequest,
     TodoCanvasResponse,
@@ -45,12 +43,19 @@ from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.todo_activity import activity_entries, actor, record_field_changes
-from app.services.todos.errors import TrackedTodoWorkflowError
+from app.services.todos.errors import (
+    SubtaskNotFoundError,
+    TodoNotFoundError,
+    TrackedTodoWorkflowError,
+)
 from app.services.todos.subscription_gate import edit_subscription_gate
 from app.services.todos.todo_conversation import open_todo_conversation
 from app.services.todos.todo_service import (
     ProjectService,
     TodoService,
+    add_subtask,
+    edit_subtask,
+    remove_subtask,
     todo_responses,
     user_todo_counts,
 )
@@ -670,19 +675,9 @@ async def create_subtask(
         todo={"operation": "create_subtask", "id": todo_id},
     )
     try:
-        new_subtask = SubTask(id=str(uuid.uuid4()), title=subtask.title, completed=False)
-        updated_todo = await todo_repository.add_subtask(
-            todo_id, user_id=user.user_id, subtask=new_subtask
-        )
-        if not updated_todo:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail=f"Todo {todo_id} not found"
-            )
-        capture(UserId(user.user_id), TodosUpdated(is_subtask=True))
-        (response,) = await todo_responses(user.user_id, [updated_todo])
-        return response
-    except HTTPException:
-        raise
+        return await add_subtask(todo_id, subtask.title, user.user_id)
+    except TodoNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -736,27 +731,13 @@ async def update_subtask(
         todo={"operation": "update_subtask", "id": todo_id},
     )
     try:
-        updated_todo = await todo_repository.set_subtask_fields(
-            todo_id,
-            user_id=user.user_id,
-            subtask_id=subtask_id,
-            title=updates.title,
-            completed=updates.completed,
+        return await edit_subtask(
+            todo_id, subtask_id, user.user_id, title=updates.title, completed=updates.completed
         )
-        if not updated_todo:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail=f"Todo {todo_id} not found"
-            )
-
-        # Verify subtask exists (a non-matching id updates nothing but still succeeds)
-        if not any(s.id == subtask_id for s in updated_todo.subtasks):
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND)
-
-        capture(UserId(user.user_id), TodosUpdated(is_subtask=True))
-        (response,) = await todo_responses(user.user_id, [updated_todo])
-        return response
-    except HTTPException:
-        raise
+    except TodoNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except SubtaskNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -775,23 +756,11 @@ async def delete_subtask(
         todo={"operation": "delete_subtask", "id": todo_id},
     )
     try:
-        updated_todo = await todo_repository.remove_subtask(
-            todo_id, user_id=user.user_id, subtask_id=subtask_id
-        )
-        if not updated_todo:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail=f"Todo {todo_id} not found"
-            )
-
-        # If the subtask is still present, nothing was removed → it did not exist.
-        if any(s.id == subtask_id for s in updated_todo.subtasks):
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND)
-
-        capture(UserId(user.user_id), TodosUpdated(is_subtask=True))
-        (response,) = await todo_responses(user.user_id, [updated_todo])
-        return response
-    except HTTPException:
-        raise
+        return await remove_subtask(todo_id, subtask_id, user.user_id)
+    except TodoNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except SubtaskNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SUBTASK_NOT_FOUND) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
