@@ -347,7 +347,9 @@ class TestUpdateReminderTool:
             config=_cfg(), reminder_id="rem-1", scheduled_at="2020-01-02 16:45:00"
         )
 
-        assert "has passed" in result["error"]
+        assert result == {
+            "error": "2020-01-02T11:15:00+00:00 has passed. Pick a time still to come."
+        }
         mock_scheduler.update_reminder.assert_not_called()
 
     @patch(f"{MODULE}.reminder_scheduler")

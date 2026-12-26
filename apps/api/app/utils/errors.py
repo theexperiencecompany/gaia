@@ -128,6 +128,11 @@ class ReminderRingsTwiceError(AppError):
 
 
 @dataclass
+class ReminderTimePassedError(AppError):
+    """A reminder was moved to a time that is already gone."""
+
+
+@dataclass
 class ReminderNotArmedError(AppError):
     """A reminder is stored but its job could not be queued, so it would fire late or never."""
 
