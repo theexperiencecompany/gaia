@@ -35,7 +35,10 @@ vi.mock("@/features/mascot/components/MascotCanvas", () => ({
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/hooks/ui/useMobile", () => ({ useIsMobile: () => false }));
-vi.mock("@/hooks/ui/useMediaQuery", () => ({ default: () => true }));
+// A wide screen, and nobody asking for less motion.
+vi.mock("@/hooks/ui/useMediaQuery", () => ({
+  default: (query: string) => !query.includes("reduced-motion"),
+}));
 
 import { Customise } from "@/features/onboarding/components/stages/Customise";
 

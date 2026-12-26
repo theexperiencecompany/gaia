@@ -377,6 +377,8 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "feature": string;
+    "job"?: string;
+    "step"?: string;
     "agent_name": string;
     "background": boolean;
     "charge_to_budget": boolean;
@@ -386,10 +388,11 @@ export interface EventProperties {
     "input_tokens": number;
     "output_tokens": number;
     "cached_tokens": number;
+    "cache_write_tokens"?: number;
     "reasoning_tokens": number;
     "total_tokens": number;
     "cost_usd": number;
-    "cost_source": "provider" | "table";
+    "cost_source": "provider" | "table" | "estimated" | "unpriced";
     "status": "ok" | "error";
     "error_family"?: string;
     "finish_reason"?: string;

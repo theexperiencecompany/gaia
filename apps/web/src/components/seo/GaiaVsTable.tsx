@@ -26,7 +26,13 @@ function BrandColumnLabel({
 }) {
   return (
     <span className="inline-flex items-center gap-2">
-      <BrandIcon name={brand.name} slug={brand.slug} size={18} decorative />
+      <BrandIcon
+        name={brand.name}
+        slug={brand.slug}
+        size={18}
+        loading="eager"
+        decorative
+      />
       <span>{label}</span>
     </span>
   );

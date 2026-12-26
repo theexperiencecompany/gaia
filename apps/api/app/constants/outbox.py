@@ -19,8 +19,6 @@ class OutboxEffect(StrEnum):
     ACCOUNT_DELETION_EMAIL = "account_deletion_email"
     SELLER_OVERLAP = "seller_overlap"
     APPLE_ENDED_EMAIL = "apple_ended_email"
-    #: Retired: nothing owes it, but the release before this one still may while it rolls out.
-    MARKETING_CONTACT_REMOVAL = "marketing_contact_removal"
     #: One email, rendered and ready to hand to the provider.
     EMAIL = "email"
 

@@ -25,6 +25,7 @@ from app.constants.desk_buckets import (
     DeskBucket,
     Judgment,
 )
+from app.constants.llm_ledger import EMAIL_VERDICT_LABEL
 from app.constants.trigger_gates import TRIGGER_GATE_URGENT_QUESTION_KEY
 from app.db.repositories.email_verdicts import email_verdict_repository
 from app.memory.context import about_the_user
@@ -303,7 +304,7 @@ async def _ask(
     # pragma: no mutate end
     # The budget starts before the semaphore, so a queue of sweep calls cannot stretch it.
     async with asyncio.timeout(EMAIL_VERDICT_JEV_TIMEOUT_SECONDS), limit:
-        body = await post_decisions(state, questions)
+        body = await post_decisions(state, questions, label=EMAIL_VERDICT_LABEL, user_id=user_id)
     conversation = thread is not None and thread.conversation
     verdict = read_verdict(body, quiet=quiet, conversation=conversation)
     log.info(

@@ -29,11 +29,6 @@ from app.agents.llm.client import (
     register_llm_providers,
 )
 from app.agents.llm.types import LLMProvider, ProviderLLM
-from app.config.model_pricing import (
-    DEFAULT_PRICING,
-    ModelPricing,
-    get_model_pricing,
-)
 from app.config.settings import settings
 from app.constants.llm import DEFAULT_LLM_PROVIDER, LLMProviderName
 from app.constants.providers import (
@@ -241,23 +236,6 @@ class TestCreateConfigurableLLM:
         call_kwargs = mock_primary.configurable_alternatives.call_args[1]
         assert LLMProviderName.OPENROUTER in call_kwargs
         assert call_kwargs[LLMProviderName.OPENROUTER] is mock_alt
-
-
-@pytest.mark.integration
-class TestModelPricing:
-    """Pricing resolves from the in-code table — no database involved."""
-
-    async def test_get_model_pricing_returns_default_on_unknown_model(self) -> None:
-        assert get_model_pricing("nonexistent-model") == DEFAULT_PRICING
-
-    async def test_get_model_pricing_returns_the_tables_rate(self) -> None:
-        pricing = get_model_pricing("gemini-3.1-flash-lite")
-
-        assert pricing == ModelPricing(
-            input_cost_per_1k=0.0001,
-            output_cost_per_1k=0.0004,
-            cached_input_cost_per_1k=0.000025,
-        )
 
 
 @pytest.mark.integration

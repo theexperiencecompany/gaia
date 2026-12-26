@@ -1,4 +1,5 @@
-import { trimTrailingSlashes } from "@shared/utils";
+import { trimTrailingSlashes } from "@shared/utils/trailingSlashes";
+
 /** The path segment that names the homepage's variant: `/index.md`, the conventional probe for a site's markdown. */
 export const HOMEPAGE_MARKDOWN_SEGMENT = "index";
 

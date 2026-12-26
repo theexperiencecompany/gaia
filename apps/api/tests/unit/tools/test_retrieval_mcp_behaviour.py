@@ -147,7 +147,7 @@ class TestActivatedTargetsReachMcpLookup:
             patch.object(retrieval, "_unconnected_for_tools", new=AsyncMock(return_value={})),
             patch.object(retrieval, "_render_proxied_docs", new=AsyncMock(return_value=[])),
         ):
-            await retrieval._bind_exact_tools(scope, registry, set(), ["nope"], None)
+            await retrieval._bind_exact_tools(scope, registry, set(), ["nope"])
 
         resolve.assert_awaited_once_with("c1")
         mcp_tools.assert_awaited_once_with("u1", targets)

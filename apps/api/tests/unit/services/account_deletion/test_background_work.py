@@ -235,12 +235,14 @@ async def test_a_paused_or_approved_todo_run_does_not_go_on() -> None:
         patch.object(tracked_todo_tasks.RedisPoolManager, "get_pool", AsyncMock(return_value=pool)),
         patch.object(tracked_todo_tasks, "_release_run_lock", AsyncMock()) as release,
         patch.object(tracked_todo_tasks, "run_todo_on_executor", AsyncMock()) as run,
+        patch.object(tracked_todo_tasks, "approval_ledger_repository", AsyncMock()) as approvals,
     ):
         said = f"skipped:{todo.id} (account being deleted)"
         assert await tracked_todo_tasks.resume_tracked_todo({}, todo.id, "c", "a", "r") == said
         assert await tracked_todo_tasks.continue_tracked_todo({}, paused) == said
     run.assert_not_awaited()
     assert release.await_count == 2
+    approvals.forget_answer.assert_awaited_once_with("a")
 
 
 @pytest.mark.usefixtures("leaving")

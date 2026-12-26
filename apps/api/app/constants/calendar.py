@@ -13,5 +13,8 @@ PRIMARY_CALENDAR_ALIAS = "primary"
 # Length a created event gets when the caller gives a start but no end_datetime.
 DEFAULT_EVENT_DURATION = timedelta(minutes=30)
 
+#: How much of an event's notes a list of events carries; the whole text is one event's read.
+EVENT_NOTES_MAX_CHARS = 300
+
 # The WebSocket push a user's clients get after GAIA changed one of their calendar events.
 CALENDAR_CHANGED_EVENT: Final = "calendar.changed"

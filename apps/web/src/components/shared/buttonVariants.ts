@@ -1,4 +1,4 @@
-import { buttonVariants as heroButtonVariants } from "@heroui/react";
+import { buttonVariants as heroButtonVariants } from "@heroui/styles";
 import { TEXT_TONE_CLASSES } from "@shared/cards/tone";
 import { tv } from "tailwind-variants";
 

@@ -6,10 +6,14 @@ over the real builtin dir).
 """
 
 from pathlib import Path
+import re
 
 import pytest
 
+from app.agents.prompts.subagent_prompts import GMAIL_AGENT_SYSTEM_PROMPT
 from app.agents.workspace import skill_loader as sl
+from app.agents.workspace.skill_loader import skills_by_subagent
+from app.agents.workspace.system_docs import integration_skills_block
 from app.constants.log_tags import LogTag
 from tests.helpers import captured_wide_event
 
@@ -134,3 +138,22 @@ class TestLoadOne:
         assert skill.name == tmp_path.name  # falls back to dir name
         assert skill.target == "executor"
         assert skill.subagent_id == "executor"
+
+
+def test_the_gmail_notes_send_a_run_only_to_skills_it_will_find() -> None:
+    """The notes say which skill is worth a read; a renamed one would send the run to a missing file."""
+    named = set(re.findall(r"-> (gmail-[a-z-]+)", GMAIL_AGENT_SYSTEM_PROMPT))
+
+    assert named == {"gmail-search-context", "gmail-clean-inbox", "gmail-draft-send"}
+    assert named <= {skill.slug for skill in skills_by_subagent()["gmail"]}
+
+
+def test_an_integrations_skill_list_defers_to_its_notes_on_when_to_read_one() -> None:
+    """Regression: the list ordered a read before every tool call, whatever the notes said."""
+    listing = integration_skills_block("gmail")
+
+    assert (
+        "unless this integration's notes say when a skill is worth reading: then follow them. "
+        "Use the exact path shown for each skill below"
+    ) in listing
+    assert "`/workspace/integrations/gmail/agent/skills/gmail-draft-send/skill.md`" in listing

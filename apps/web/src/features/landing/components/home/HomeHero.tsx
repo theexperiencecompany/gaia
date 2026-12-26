@@ -29,7 +29,7 @@ export function HomeHero() {
     <section className="relative overflow-x-clip px-3 pt-26 sm:px-5 sm:pt-28">
       <Scatter items={AROUND} firstSkin={0} />
       <div className="relative mx-auto flex max-w-4xl flex-col items-center text-center">
-        <HomeGaia size={148} />
+        <HomeGaia size={148} isFirst />
         <h1 className="mt-6 text-balance font-serif text-5xl leading-none font-semibold tracking-tight text-ink-strong sm:text-6xl lg:text-7xl">
           Get a workday back every week
         </h1>

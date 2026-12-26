@@ -3,7 +3,7 @@
 
 <div align="center">
 
-<img src="apps/web/public/images/readme/github-header.webp" alt="GAIA: get a workday back every week" width="100%" />
+<img src="apps/web/public/images/readme/github-header.webp" alt="GAIA: your personal assistant for work and life" width="100%" />
 
 # GAIA
 
@@ -61,7 +61,7 @@ Gmail, Calendar, Slack, Notion, Linear — different tools, same problem: your d
 
 ### Cloud — recommended
 
-<a href="https://heygaia.io"><img src="apps/web/public/images/readme/cloud.webp" alt="heygaia.io open in a browser tab" width="720" /></a>
+<a href="https://heygaia.io"><img src="apps/web/public/images/screenshots/browser_tab.webp" alt="heygaia.io open in a browser tab" width="720" /></a>
 
 Go to **[heygaia.io](https://heygaia.io)**. Nothing to install, always up to date.
 

@@ -1,11 +1,12 @@
 """What PostHog sees for one model call made through the real comms graph.
 
-The ledger row record_llm_call writes is the cost of record (it matches
+The ledger row the recorder writes is the cost of record (it matches
 OpenRouter's own totals within 0.5%). PostHog used to see graph calls only
 through its LangChain callback ($ai_generation): a copy per nested run, priced
 by PostHog's own table. Here the run is built the production way
-(build_agent_config, build_comms_graph, the real middleware and metering), and
-only the seams are fake: the model, Postgres, Redis and the PostHog client.
+(build_agent_config, build_comms_graph, the real middleware, chat client and
+recorder), and only the seams are fake: the provider's server, Postgres, Redis
+and the PostHog client.
 """
 
 import asyncio
@@ -14,10 +15,12 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import HumanMessage
+from pydantic import SecretStr
 import pytest
 
 from app.agents.core.graph_builder.build_graph import build_comms_graph
+from app.agents.llm.recorded import ChatOpenRouter
 from app.agents.middleware import accounting
 from app.constants.analytics import POSTHOG_PROVIDER_KEY
 from app.core.lazy_loader import providers
@@ -28,23 +31,14 @@ from app.services import llm_metering
 from app.services.cost_budget import BudgetCheck
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
 from shared.py.ids import new_object_id
-from tests.helpers import BindableToolsFakeModel, last_await
+from tests.helpers import last_await
 from tests.integration.agents.test_comms_agent_flow import (
     _common_patches,
     _make_catalog_store_mock,
 )
+from tests.model_wire import USAGE, ModelWire
 
-_PROVIDER_COST = 0.0123
 _LEDGER_ROW_ID = "6a40d2f0c1b2a3d4e5f60718"
-
-
-def _reply() -> AIMessage:
-    """Build a provider reply carrying usage and OpenRouter's reported cost."""
-    return AIMessage(
-        content="Hello there.",
-        usage_metadata={"input_tokens": 1200, "output_tokens": 40, "total_tokens": 1240},
-        response_metadata={"cost": _PROVIDER_COST, "model_name": "served-model", "id": "gen-1"},
-    )
 
 
 async def _store(doc: LLMCallDocument) -> LLMCallDocument:
@@ -89,9 +83,16 @@ async def _run_one_turn(posthog: MagicMock, ledger: AsyncMock) -> None:
                 agent_name="comms_agent",
             ),
         )
-        fake_llm = BindableToolsFakeModel(responses=[_reply()])
-        async with build_comms_graph(chat_llm=fake_llm, in_memory_checkpointer=True) as graph:
-            await graph.ainvoke({"messages": [HumanMessage(content="hi")]}, config)
+        with ModelWire() as wire:
+            chat_llm = ChatOpenRouter(
+                model="openai/gpt-6-luna",
+                api_key=SecretStr("sk-test"),
+                base_url=wire.base_url,
+                streaming=True,
+                profile={"max_input_tokens": 100_000},
+            )
+            async with build_comms_graph(chat_llm=chat_llm, in_memory_checkpointer=True) as graph:
+                await graph.ainvoke({"messages": [HumanMessage(content="hi")]}, config)
         await asyncio.gather(
             *(t for t in asyncio.all_tasks() if t.get_name() == "llm_calls_ledger_insert")
         )
@@ -113,7 +114,7 @@ async def test_a_graph_call_emits_exactly_one_completed_event_carrying_the_ledge
     row: LLMCallDocument = last_await(ledger).args[0]
     completed = [c for c in _captured(posthog) if c["event"] == AiLlmCallCompleted.event]
     assert len(completed) == 1
-    assert completed[0]["properties"]["cost_usd"] == row.cost_usd == _PROVIDER_COST
+    assert completed[0]["properties"]["cost_usd"] == row.cost_usd == USAGE.cost
     assert completed[0]["distinct_id"] == row.user_id
 
 

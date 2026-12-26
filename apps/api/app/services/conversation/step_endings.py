@@ -30,7 +30,7 @@ from app.services.conversation.step_attempt import (
     final_reply,
     settled_entry,
 )
-from app.services.conversation.step_pump import Crashed, Ending
+from app.services.conversation.step_pump import Crashed, Ending, MovedOn
 from app.services.conversation.step_writes import (
     amend_entry,
     amend_seen,
@@ -64,8 +64,8 @@ async def end_attempt(ports: RuntimePorts, attempt: Attempt, run: CommsRun, endi
     if isinstance(ending, Crashed):
         await settle_passed(ports, attempt)
     match ending:
-        case Finished() if attempt.continuing:
-            pass
+        case MovedOn():
+            await run.cancel(CancelReason.ANSWERED)
         case Finished(outcome=outcome) if attempt.answered is not None:
             await _add_follow_ups(ports, attempt, attempt.answered, outcome)
         case Finished(outcome=outcome):

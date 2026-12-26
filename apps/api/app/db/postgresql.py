@@ -25,9 +25,13 @@ from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.db.metrics import POOL_WAIT_SECONDS
 from app.db.schema_migrations import require_schema_not_behind, upgrade_to_head
 from app.db.store_timing import instrument_postgres
+from app.utils.background_tasks import drain_background_tasks
 from shared.py.wide_events import log
 
 _T = TypeVar("_T")
+
+#: How long a script waits, once its work is done, for the writes that work detached.
+_SCRIPT_TAIL_SECONDS = 30.0
 
 #: Postgres's own default names, so the tables create_all built before Alembic owned
 #: the schema (which left naming to the server) match what migrations name now.
@@ -257,9 +261,10 @@ async def close_postgresql_db() -> None:
 
 
 async def run_with_postgres(work: Awaitable[_T]) -> _T:
-    """Await a standalone script's work with the Postgres engine its repositories use, closed after."""
+    """Await a standalone script's work, and what it detached, with the Postgres engine its repositories use, closed after."""
     init_postgresql_engine()
     try:
         return await work
     finally:
+        await drain_background_tasks(_SCRIPT_TAIL_SECONDS)
         await close_postgresql_db()

@@ -1,16 +1,18 @@
 "use client";
 
-import { type ReactNode, Suspense } from "react";
+import dynamic from "next/dynamic";
+import type { ReactNode } from "react";
 
-import { Toaster } from "@/components/ui/Toaster";
 import { SessionHintGateProvider } from "@/features/auth/hooks/useCurrentUser";
-import GlobalAuth from "@/hooks/providers/GlobalAuth";
-import GlobalInterceptor from "@/hooks/providers/GlobalInterceptor";
-import RootProviders from "@/layouts/RootProviders";
+import SiteProviders from "@/layouts/SiteProviders";
+
+/** After the page: it draws nothing at first, and its toasts bring HeroUI's buttons and the API client. */
+const LandingBackground = dynamic(() => import("./LandingBackground"), {
+  ssr: false,
+});
 
 /**
- * Lightweight provider tree for landing/marketing pages: RootProviders, plus
- * GlobalAuth, GlobalInterceptor, and Toaster. Intentionally excludes app-only concerns: interceptor toasts,
+ * Lightweight provider tree for landing/marketing pages. Intentionally excludes app-only concerns: interceptor toasts,
  * notifications/websocket, GlobalIntegrationModal, ElectronRouteGuard, KeyboardShortcutsProvider.
  * Every reader of the current user below asks /me only for a browser that may be signed in.
  */
@@ -20,22 +22,11 @@ export default function LandingProvidersLayout({
   children: ReactNode;
 }>) {
   return (
-    <RootProviders>
+    <SiteProviders>
       <SessionHintGateProvider value>
-        {/** biome-ignore lint/complexity/noUselessFragments: needs empty component */}
-        <Suspense fallback={<></>}>
-          <GlobalAuth />
-        </Suspense>
-        {/* GlobalInterceptor reads useSearchParams() (via useOAuthSuccessToast) —
-          it MUST be inside a Suspense boundary, otherwise it deopts the whole
-          statically-generated page to client-side rendering (the hero + every
-          section vanish from the SSR HTML, killing LCP). */}
-        <Suspense fallback={null}>
-          <GlobalInterceptor />
-        </Suspense>
-        <Toaster position="bottom-right" />
+        <LandingBackground />
         {children}
       </SessionHintGateProvider>
-    </RootProviders>
+    </SiteProviders>
   );
 }

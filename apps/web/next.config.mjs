@@ -32,8 +32,11 @@ const turbopackRoot = isWorktreeWithSharedDeps
   ? path.join(__dirname, "../../..")
   : path.join(__dirname, "../..");
 
-/** The first path segment of every (landing) route: each static directory that holds a route, plus the guides the [guide] route serves. */
-function landingSections() {
+/** A public page that lives with the sign-in pages, whose layout it shares. */
+const SIGNUP_SECTION = "signup";
+
+/** The first path segment of every public route: each static (landing) directory that holds one, the guides the [guide] route serves, and sign-up. */
+function publicSections() {
   const landingDir = path.join(__dirname, "src/app/[locale]/(landing)");
   const staticSections = fs
     .readdirSync(landingDir, { withFileTypes: true })
@@ -48,7 +51,7 @@ function landingSections() {
   const guides = JSON.parse(
     fs.readFileSync(path.join(__dirname, "public/data/guides/_slugs.json"), "utf8"),
   );
-  return [...staticSections, ...guides];
+  return [...staticSections, ...guides, SIGNUP_SECTION];
 }
 
 const withBundleAnalyzer = bundleAnalyzer({
@@ -256,7 +259,7 @@ const nextConfig = {
   ],
   async headers() {
     // Next sends public pages s-maxage only; browsers need max-age and a validator.
-    // Hosted (landing) routes and home only: app routes stay private/no-store, and
+    // Hosted public routes and home only: app routes stay private/no-store, and
     // self-host /signup renders live setup status (see src/lib/selfhost.ts).
     const isSelfhostWeb = process.env.NEXT_PUBLIC_GAIA_SELFHOST === "true";
     const publicHeaders = [
@@ -270,7 +273,7 @@ const nextConfig = {
       ? []
       : [
           {
-            source: `/:locale(de|es|fr|ja|ko|pt-br)?/(${landingSections().join("|")})/:path*`,
+            source: `/:locale(de|es|fr|ja|ko|pt-br)?/(${publicSections().join("|")})/:path*`,
             headers: publicHeaders,
           },
           // An optional segment alone does not match "/", so the home page needs its own rule.

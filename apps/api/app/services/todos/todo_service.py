@@ -23,6 +23,7 @@ from app.db.unit_of_work import unit_of_work
 from app.db.vector.todo_vectors import (
     TodoSearchFilters,
     changes_embedded_text,
+    create_todo_content_for_embedding,
     hybrid_search_todos as vector_hybrid_search,
     semantic_search_todos as vector_search,
     store_todo_embedding,
@@ -40,6 +41,7 @@ from app.models.todo_models import (
     ProjectResponse,
     ProjectUpdate,
     SearchMode,
+    SubTask,
     TodoCounts,
     TodoDayWindow,
     TodoDocument,
@@ -64,6 +66,7 @@ from app.services.todo_activity import ActivityFacts, actor, record_todo_activit
 from app.services.todos.errors import (
     ExternalRefReopenedTwiceError,
     ExternalRefTakenError,
+    SubtaskNotFoundError,
     SubTodoParentError,
     TodoNotFoundError,
     TrackedLabelChangeError,
@@ -85,7 +88,7 @@ from shared.py.analytics.catalog.todos import (
     TodosToggled,
     TodosUpdated,
 )
-from shared.py.wide_events import log
+from shared.py.wide_events import log, spawn_logged_task
 
 
 async def _get_workflow_categories_for_todos(
@@ -998,6 +1001,62 @@ async def get_all_todos(
 
     response = await TodoService.list_todos(user_id, params)
     return response.data
+
+
+async def add_subtask(todo_id: str, title: str, user_id: str) -> TodoResponse:
+    """Append one subtask to a todo."""
+    return await _after_subtask_write(
+        await todo_repository.add_subtask(todo_id, user_id=user_id, subtask=SubTask(title=title)),
+        todo_id,
+        user_id,
+        reworded=True,
+    )
+
+
+async def edit_subtask(
+    todo_id: str, subtask_id: str, user_id: str, *, title: str | None, completed: bool | None
+) -> TodoResponse:
+    """Change one subtask's title, completion or both."""
+    todo = await todo_repository.set_subtask_fields(
+        todo_id, user_id=user_id, subtask_id=subtask_id, title=title, completed=completed
+    )
+    if todo is not None and all(subtask.id != subtask_id for subtask in todo.subtasks):
+        raise SubtaskNotFoundError(subtask_id)
+    return await _after_subtask_write(todo, todo_id, user_id, reworded=title is not None)
+
+
+async def remove_subtask(todo_id: str, subtask_id: str, user_id: str) -> TodoResponse:
+    """Remove one subtask from a todo."""
+    todo = await todo_repository.remove_subtask(todo_id, user_id=user_id, subtask_id=subtask_id)
+    if todo is None and await todo_repository.get(todo_id, user_id=user_id) is not None:
+        raise SubtaskNotFoundError(subtask_id)
+    return await _after_subtask_write(todo, todo_id, user_id, reworded=True)
+
+
+async def _refresh_search(todo: TodoDocument) -> None:
+    """Store the todo's search row until it says what the todo holds: refreshes overlap, and the last to finish wins."""
+    latest: TodoDocument | None = todo
+    stored: str | None = None  # pragma: no mutate -- no todo's text is empty, so "" reads the same
+    while latest is not None and (text := create_todo_content_for_embedding(latest)) != stored:
+        if not await store_todo_embedding(latest):
+            return
+        stored = text
+        latest = await todo_repository.get(todo.id, user_id=todo.user_id)
+
+
+async def _after_subtask_write(
+    todo: TodoDocument | None, todo_id: str, user_id: str, *, reworded: bool
+) -> TodoResponse:
+    """Do what every todo edit owes once a subtask's own row is written, and return the todo."""
+    if todo is None:
+        raise TodoNotFoundError(todo_id)
+    if reworded:
+        # In the background: the item is saved, and nobody adding one should wait on search.
+        spawn_logged_task("todo_search_refresh", _refresh_search(todo))
+    schedule_user_todos_sync(user_id)
+    capture(UserId(user_id), TodosUpdated(is_subtask=True))
+    (response,) = await todo_responses(user_id, [todo])
+    return response
 
 
 async def update_todo(todo_id: str, updates: TodoUpdateRequest, user_id: str) -> TodoResponse:

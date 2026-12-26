@@ -9,7 +9,13 @@ from typing import TYPE_CHECKING, cast
 
 from langchain_core.messages import BaseMessage
 
-from app.agents.llm.client import ainvoke_llm, metered_config, resolve_model, with_llm_retry
+from app.agents.llm.client import (
+    ainvoke_llm,
+    call_config,
+    metered_config,
+    resolve_model,
+    with_llm_retry,
+)
 from app.agents.llm.exceptions import LLMNotConfiguredError
 from app.agents.llm.image_codec import ImageCodec, InvalidImageError
 from app.agents.llm.vision import describe_image
@@ -33,6 +39,7 @@ from app.constants.files import (
     SUMMARY_LLM_MAX_CONCURRENCY,
     XLSX_MIME,
 )
+from app.constants.llm_ledger import DOCUMENT_CHUNK_LABEL
 from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName
 from app.models.files_models import DocumentPageModel, DocumentSummaryModel
@@ -268,7 +275,10 @@ class DocumentProcessor:
                 ]
                 for _, chunk in numbered
             ],
-            config={"max_concurrency": SUMMARY_LLM_MAX_CONCURRENCY},
+            config={
+                **call_config(DOCUMENT_CHUNK_LABEL, metered_config(self.user_id)),
+                "max_concurrency": SUMMARY_LLM_MAX_CONCURRENCY,
+            },
         )
 
         summaries = [

@@ -2,6 +2,7 @@
 
 from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -82,9 +83,7 @@ def _binding_deps(
 class TestBindExactTools:
     async def test_the_asking_users_mcp_tools_are_accepted(self) -> None:
         with _binding_deps(mcp_names_for={"u1": {"notion-search"}}):
-            result = await retrieval._bind_exact_tools(
-                SCOPE, _registry(), set(), ["notion-search"], None
-            )
+            result = await retrieval._bind_exact_tools(SCOPE, _registry(), set(), ["notion-search"])
 
         assert result["response"] == ["notion-search"]
 
@@ -92,7 +91,7 @@ class TestBindExactTools:
         unconnected = {"GMAIL_SEND_EMAIL": retrieval._UnconnectedIntegration("gmail", "Gmail")}
         with _binding_deps(unconnected=unconnected):
             result = await retrieval._bind_exact_tools(
-                SCOPE, _registry(), set(), ["GMAIL_SEND_EMAIL", "nope_tool"], None
+                SCOPE, _registry(), set(), ["GMAIL_SEND_EMAIL", "nope_tool"]
             )
 
         assert "Not found, nothing bound: nope_tool." in result["response_text"]
@@ -100,11 +99,10 @@ class TestBindExactTools:
     async def test_dropped_and_out_of_scope_names_are_logged_for_the_operator(self) -> None:
         with _binding_deps() as mock_log:
             await retrieval._bind_exact_tools(
-                SCOPE,
+                replace(SCOPE, bindable={"create_todo"}),
                 _registry(),
                 {"create_todo", "other_tool"},
                 ["create_todo", "nope_tool", "other_tool"],
-                {"create_todo"},
             )
 
         assert mock_log.warning.call_args_list == [

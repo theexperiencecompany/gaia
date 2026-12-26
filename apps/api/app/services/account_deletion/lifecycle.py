@@ -22,7 +22,6 @@ from app.db.repositories.users import user_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.account_deletion_models import AccountDeletionDocument
 from app.models.outbox_models import (
-    RETIRED_DELETION_TASKS,
     AccountDeletionTask,
     AccountDeletionWork,
     Owed,
@@ -91,7 +90,6 @@ async def _open_deletion(user_id: str, surface: DeletionSurface, plan: PlanType)
                 key=f"{user_id}:{now.isoformat()}:{task.value}",
             )
             for task in AccountDeletionTask
-            if task not in RETIRED_DELETION_TASKS
         ],
         user_id=user_id,
     )

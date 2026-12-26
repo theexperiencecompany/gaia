@@ -126,12 +126,12 @@ jobs:
       # real routes: a Next minor can change a manifest OpenNext cannot load and
       # every dynamic route 500s with a green build (2026-10-23). Here, not in
       # deploy-prod, so a PR and the merge queue fail on it before it lands.
-      # The browser half runs e2e's pinned Chromium, so it downloads that build.
+      # The browser half runs e2e's pinned Chromium and WebKit, so it downloads those builds.
       # Not again on the push that ships it (85 s): the queue ran this on the same tree, and
       # deploy-web.yml reads the live site once it is out.
-      - name: Install the e2e browser
+      - name: Install the e2e browsers
         if: ${{ !inputs.queue_verified }}
-        run: pnpm exec e2e-web install chromium
+        run: pnpm exec e2e-web install chromium webkit --with-deps
 
       - name: Smoke the built worker (real routes must render and hydrate)
         if: ${{ !inputs.queue_verified }}

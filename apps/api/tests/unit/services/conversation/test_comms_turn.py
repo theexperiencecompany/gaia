@@ -29,6 +29,7 @@ from app.constants.conversation import (
 )
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.conversation_log_models import (
     Batch,
     Entry,
@@ -40,11 +41,13 @@ from app.models.conversation_log_models import (
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.presence_models import PresenceSnapshot
 from app.models.trigger_gate_models import QuietHoursBypass
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.services.conversation.comms_turn import build_comms_turn
 from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
 from app.services.delivery.chat_channel import ChatChannel, InApp
+from app.services.hil.their_words import TheirWords
 from app.utils.errors import ConversationNotFoundError
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
@@ -69,6 +72,14 @@ from tests.unit.services.conversation.runtime_doubles import CONVERSATION, USER
 MODULE = "app.services.conversation.comms_turn"
 SETTLED = "app.services.conversation.settled_asks"
 PRESENCE_NOTE = "app.agents.context.presence_note"
+
+WORKFLOW_WORDS = TheirWords(
+    ("Brief me every morning",),
+    (
+        {"speaker": "assistant", "text": "What should it cover?"},
+        {"speaker": "user", "text": "Brief me every morning"},
+    ),
+)
 
 PRESENCE: PresenceSnapshot = {"captured_at": 100, "last_seen": {"web": 90}}
 
@@ -100,6 +111,7 @@ class Seams:
     log: MagicMock
     owner: AsyncMock
     target: AsyncMock
+    workflow_words: AsyncMock
     task_entries: AsyncMock
 
 
@@ -128,6 +140,7 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.conversation_repository") as conversations,
         patch(f"{MODULE}.build_turn_context", AsyncMock(return_value=context)) as turn_context,
         patch(f"{MODULE}.build_agent_config", AsyncMock()) as agent_config,
+        patch.object(conversation_log_repository, "read_log", AsyncMock(return_value=[])),
         patch(f"{MODULE}.todo_runs_reported", AsyncMock(return_value=[])) as reported,
         patch(f"{MODULE}.write_up_note", AsyncMock(return_value="write it up")) as write_up,
         patch(f"{MODULE}.runtime_ports", return_value=SimpleNamespace(log=log)),
@@ -136,6 +149,7 @@ def seams() -> Iterator[Seams]:
             f"{MODULE}.resolve_proactive_target",
             AsyncMock(return_value=InApp()),
         ) as target,
+        patch(f"{MODULE}.words_for_workflow", AsyncMock(return_value=WORKFLOW_WORDS)) as words,
     ):
         task_log.read_task_entries = AsyncMock(return_value=[])
         conversations.get_todo_id = AsyncMock(return_value=None)
@@ -156,6 +170,7 @@ def seams() -> Iterator[Seams]:
             log,
             owner,
             target,
+            words,
             task_log.read_task_entries,
         )
 
@@ -194,11 +209,15 @@ async def test_a_workflow_fire_never_borrows_the_chats_words_or_replies(seams: S
         logged(3, settled("s1", ["u0"], 1)),
     ]
 
-    await build_comms_turn(CLAIM, _batch(4, [fired("f1")]))
+    fire = fired("f1")
+    await build_comms_turn(CLAIM, _batch(4, [fire]))
 
+    seams.workflow_words.assert_awaited_once_with(fire.run.workflow.id, USER)
     agent_turn = last_await(seams.agent_config).kwargs["turn"]
-    assert "text u0" not in agent_turn.user_messages
-    assert agent_turn.recent_conversation == []
+    assert agent_turn.user_messages == list(WORKFLOW_WORDS.typed)
+    # The chat it was made in, never the one its runs report in.
+    assert agent_turn.recent_conversation == list(WORKFLOW_WORDS.chat)
+    assert agent_turn.answered is None
     seams.log.read_after.assert_not_awaited()
 
 
@@ -306,6 +325,9 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
                     "quiet_hours": QuietHoursBypass(reason="the service is down"),
                     "playbook_fallback": "the agent",
                     "approval_ticket": "APPROVAL_READY ap_1: the user approved it.",
+                    "answered_in_their_words": TypedAnswer(
+                        question="Which one?", words="the blue one"
+                    ),
                 }
             )
         }
@@ -324,8 +346,12 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
     agent_turn = last_await(seams.agent_config).kwargs["turn"]
     assert agent_turn.workflow_id == "wf_1"
     assert agent_turn.user_request == query
-    assert any("Morning brief" in line for line in agent_turn.user_messages)
-    assert any("Brief me" in line for line in agent_turn.user_messages)
+    assert agent_turn.user_messages == [*WORKFLOW_WORDS.typed, "the blue one"]
+    assert agent_turn.recent_conversation[-2:] == [
+        {"speaker": "assistant", "text": "Which one?"},
+        {"speaker": "user", "text": "the blue one"},
+    ]
+    assert agent_turn.answered == TypedAnswer(question="Which one?", words="the blue one")
     configurable = turn.config["configurable"]
     assert configurable["stream_id"] == "ex_7"
     assert configurable["workflow_id"] == "wf_1"
@@ -504,6 +530,26 @@ async def test_finished_work_in_a_conversation_with_no_head_is_refused_not_answe
         await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
 
     seams.turn_context.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("home", "waking", "reports"),
+    [
+        (ConversationSource.BACKGROUND, finished("w6", "t1"), True),
+        (ConversationSource.WORKFLOW_SYSTEM, finished("w6", "t1"), True),
+        (ConversationSource.TELEGRAM, finished("w6", "t1"), False),
+        (ConversationSource.BACKGROUND, _said("u1", ConversationSource.WEB), False),
+    ],
+    ids=["todo_report", "workflow_report", "chat_result", "reply_to_a_todo_report"],
+)
+async def test_only_a_report_no_chat_asked_for_is_an_automations(
+    seams: Seams, home: ConversationSource, waking: Entry, reports: bool
+) -> None:
+    seams.conversations.get_source.return_value = home
+
+    turn = await build_comms_turn(CLAIM, _batch(6, [waking]))
+
+    assert turn.config["configurable"]["reports_automation"] is reports
 
 
 async def test_an_asked_for_reply_and_its_handed_off_result_stay_in_the_chat_the_user_wrote_from(

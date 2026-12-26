@@ -63,13 +63,11 @@ async def fake_redis() -> AsyncIterator[fakeredis.aioredis.FakeRedis]:
 
 
 async def _spend(amount: float) -> None:
-    await record_model_call_usage(USER, ModelCallSpend(cost=amount), None, charge_to_budget=True)
+    await record_model_call_usage(USER, ModelCallSpend(cost=amount), None)
 
 
 async def _burn_tokens(count: int) -> None:
-    await record_model_call_usage(
-        USER, ModelCallSpend(cost=0.0, input_tokens=count), REQUEST, charge_to_budget=True
-    )
+    await record_model_call_usage(USER, ModelCallSpend(cost=0.0, input_tokens=count), REQUEST)
 
 
 async def _spend_earlier_this_month(amount: float) -> None:
@@ -277,7 +275,6 @@ class TestRequestCeiling:
                     cost=0.003, input_tokens=32_000, output_tokens=800, cached_tokens=27_000
                 ),
                 REQUEST,
-                charge_to_budget=True,
             )
 
         check = await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)

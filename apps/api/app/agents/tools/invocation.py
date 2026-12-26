@@ -25,6 +25,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.core.subagents.call_record import is_error_envelope
+from app.agents.tools.core.shown_args import shown_args
 from app.agents.tools.run_record import (
     append_call,
     append_call_sync,
@@ -246,7 +247,7 @@ def _pending(
     call = RecordedCall(
         tool_name=tool.name,
         subagent_id=configurable.get("subagent_id"),
-        args=_call_args(tool_input) if call_args is None else dict(call_args),
+        args=shown_args(_call_args(tool_input) if call_args is None else call_args),
         proxied=via is not None,
         account=via.account if via is not None else None,
     )

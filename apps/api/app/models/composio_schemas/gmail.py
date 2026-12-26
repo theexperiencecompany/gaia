@@ -159,7 +159,9 @@ class FetchMessagesInput(BaseModel):
     timeframe: Timeframe | None = Field(
         default=None,
         description=(
-            "Convenience range, resolved to Gmail's after:/before: operators "
+            "When the mail ARRIVED, never when it is due. today is for mail that came today "
+            '("today\'s emails", "anything new?"). What needs their attention, an answer or a '
+            "payment today mostly came days ago: 7d. Resolved to Gmail's after:/before: operators "
             "in the user's home timezone: today, yesterday, tomorrow, this_week, "
             "last_week, next_week, or the last N days/weeks/months/years as "
             "<N>d / <N>w / <N>m / <N>y (e.g. 2d, 14d, 30d, 2w, 3m, 1y). Ignored "
@@ -483,6 +485,8 @@ class GmailFetchInlineResult(TypedDict):
 
     fetched_count: int
     truncated: bool
+    #: Only on a truncated result: what was left unread, and how to read it.
+    note: NotRequired[str]
     messages: list[dict[str, object]]
 
 

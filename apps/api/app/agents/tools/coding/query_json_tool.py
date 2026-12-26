@@ -84,7 +84,9 @@ async def query_json(
         # naming it would publish a per-property JSON schema to the model and change
         # the tool contract. `op` is validated against _OPS below.
         list[dict[str, object]] | None,
-        "Filters: [{field, op, value}]; op in contains|equals|not_equals|is_true|is_false|exists|gt|lt|in",
+        "Filters: [{field, op, value}]; op is contains (case-insensitive substring), equals, "
+        "not_equals, is_true, is_false, exists, gt, lt, or in (value is in a list-valued field "
+        "like labels)",
     ] = None,
     match: Annotated[str, "Combine filters with 'all' (AND) or 'any' (OR)"] = "all",
     fields: Annotated[list[str] | None, "Only return these fields (None = all)"] = None,
@@ -92,8 +94,10 @@ async def query_json(
     order: Annotated[str, "'asc' or 'desc'"] = "desc",
     limit: Annotated[int, "Max records to return"] = 50,
     count_only: Annotated[bool, "Return just the match count"] = False,
-    unique_by: Annotated[str | None, "Dedupe by this field"] = None,
-    group_count_by: Annotated[str | None, "Return counts per distinct value of this field"] = None,
+    unique_by: Annotated[str | None, "Dedupe by this field (e.g. threadId)"] = None,
+    group_count_by: Annotated[
+        str | None, "Return counts per distinct value of this field (e.g. senders)"
+    ] = None,
 ) -> str:
     """Query a workspace JSON/JSONL file: filter, project, sort, count, dedupe, group."""
     log.set(tool={"name": "query_json", "action": "query"})

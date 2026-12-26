@@ -43,12 +43,19 @@ mining its own slice and returning only its findings with their ids.
 ```
 GMAIL_FETCH_MESSAGES(
   query="from:sarah@company.com subject:Q1 after:2025/01/01",  # any Gmail search query
-  timeframe="today",   # optional: yesterday | 7d | this_week | 1m | ... ; ANDed with query
+  timeframe="7d",   # optional: today | yesterday | this_week | 1m | ... ; when it ARRIVED; ANDed with query
   fields=["id","threadId","from","to","subject","snippet","time","isRead","labels","body"],
 )
 ```
 
 Include `body` in `fields` when you need to triage or read content, not just subjects.
+
+Which days to read:
+- **Mail that came in** ("today's emails", "anything new?"): those days only. A job that repeats
+  (every morning) reads what came since its last run, so it never reports or drafts twice.
+- **What needs them** ("what needs my attention today", "who do I owe a reply"): the inbox of the
+  last week (`query="in:inbox", timeframe="7d"`). An unpaid invoice or an unanswered question came
+  days ago.
 
 To reconstruct full conversations, take the `threadId`s from the results and call
 `GMAIL_FETCH_THREAD(thread_ids=[...])`. It returns each thread's messages in order,

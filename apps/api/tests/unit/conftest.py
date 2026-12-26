@@ -23,6 +23,7 @@ from app.config.sentry import init_sentry
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.core.lazy_loader import providers
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
@@ -123,6 +124,7 @@ def conversation_runtime(monkeypatch: pytest.MonkeyPatch) -> Runtime:
     """Install an in-memory conversation runtime for code that reads the log, restored after the test."""
     runtime = Runtime()
     monkeypatch.setattr(conversation_runtime_module._Installed, "ports", runtime.ports)
+    monkeypatch.setattr(conversation_log_repository, "read_log", runtime.read_log)
     return runtime
 
 

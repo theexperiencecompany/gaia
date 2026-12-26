@@ -57,6 +57,7 @@ from app.agents.llm.lane import AgentRole
 from app.agents.prompts.workflow_prompts import WORKFLOW_DELIVERY_SECTIONS
 from app.constants.agents import (
     NO_ANSWER_NOTICE,
+    PLAYBOOK_CHECK_TAG,
     RUN_STALLED_NOTICE,
     AgentTag,
     wrap_agent_payload,
@@ -1287,6 +1288,37 @@ class TestPrepareExecutorExecution:
         assert ctx.query == "book the usual table"
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("task", "loaded"),
+        [
+            (
+                f"triage the inbox\n\n{PLAYBOOK_CHECK_TAG}\nDecide on the playbook.",
+                [
+                    "read_run_record",
+                    "read_playbook",
+                    "write_playbook",
+                    "decline_playbook",
+                    "disable_playbook",
+                ],
+            ),
+            (f"explain what {PLAYBOOK_CHECK_TAG} means", []),
+        ],
+        ids=["asked to decide", "only quotes the tag"],
+    )
+    async def test_a_run_asked_to_decide_on_a_playbook_opens_holding_its_tools(
+        self, task: str, loaded: list[str]
+    ):
+        build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
+        graph, config, system, context = self._prepare_patches(build_config)
+        with graph, config, system, context:
+            ctx, error = await prepare_executor_execution(
+                task=task, configurable={"user_id": "u1", "thread_id": "t1", "email": "t@t.com"}
+            )
+
+        assert error is None and ctx is not None and ctx.initial_state is not None
+        assert ctx.initial_state["selected_tool_ids"] == loaded
+
+    @pytest.mark.asyncio
     async def test_the_dev_executor_model_comms_stashed_becomes_this_runs_dev_option(self):
         """DEV-ONLY: without this the executor silently inherits comms's lane and the header's picker does nothing."""
         build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
@@ -1387,7 +1419,7 @@ class TestPrepareExecutorExecution:
         assert "not available" in present(error)
 
     @pytest.mark.asyncio
-    async def test_direct_handoff_hint_injected(self):
+    async def test_the_tool_the_user_picked_is_named_and_its_app_opened(self):
         """When tool_category matches a known subagent, a hint is injected."""
         mock_graph = MagicMock(name="executor_graph")
         github = _make_subagent("github", "gh", "github_agent", "github")
@@ -1439,12 +1471,13 @@ class TestPrepareExecutorExecution:
             for m in present(present(ctx).initial_state)["messages"]
             if m.type == "human" and not m.additional_kwargs.get("time_context")
         )
-        assert "DIRECT EXECUTION HINT" in task_msg.content
-        assert 'activate_integration(integration_id="github")' in task_msg.content
-        assert "handoff(" not in task_msg.content
+        assert task_msg.content == (
+            "search repos\n\nThe user picked the 'github_search_repos' tool for this: use it."
+        )
+        assert present(present(ctx).initial_state)["opens_with"] == ["github"]
 
     @pytest.mark.asyncio
-    async def test_no_hint_without_tool_category(self):
+    async def test_a_run_handed_nothing_opens_with_nothing(self):
         mock_graph = MagicMock(name="executor_graph")
 
         with (
@@ -1480,8 +1513,10 @@ class TestPrepareExecutorExecution:
                 },
             )
 
-        human_msg = present(present(ctx).initial_state)["messages"][-1]
-        assert "DIRECT EXECUTION HINT" not in human_msg.content
+        state = present(present(ctx).initial_state)
+        assert state["opens_with"] == []
+        task_msg = next(m for m in state["messages"] if m.content == "plain task")
+        assert task_msg.type == "human"
 
     @pytest.mark.asyncio
     async def test_stream_id_propagated(self):
@@ -1635,9 +1670,20 @@ class TestPrepareExecutorExecution:
         silent = WORKFLOW_DELIVERY_SECTIONS[WorkflowDelivery.SILENT]
         assert task_msg.content == f"run tests\n{silent}"
 
-    async def _task_for_category(self, tool_category: str, *known: Subagent) -> str:
-        """Prepare an executor run for the category; return its task message text."""
-        registry = {subagent.id: subagent for subagent in known}
+    @pytest.mark.parametrize(
+        ("handed", "category", "opens_with"),
+        [
+            (["gmail", "todos"], None, ["gmail", "todos"]),
+            ([], "notion-mcp", ["notion-mcp"]),
+            (["gmail"], "notion-mcp", ["gmail", "notion-mcp"]),
+            (["gmail"], "nope", ["gmail"]),
+        ],
+        ids=["handed", "a picked tool's app", "both", "a category that is no app"],
+    )
+    async def test_a_run_opens_with_what_it_was_handed_and_the_picked_tools_app(
+        self, handed: list[str], category: str | None, opens_with: list[str]
+    ):
+        notion = _mcp_subagent("notion-mcp", requires_auth=True)
         build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
         get_graph, build, system, assemble = self._prepare_patches(build_config)
         with (
@@ -1647,45 +1693,22 @@ class TestPrepareExecutorExecution:
             assemble,
             patch(
                 "app.agents.core.subagents.subagent_runner.get_subagent_by_id",
-                side_effect=registry.get,
+                side_effect={"notion-mcp": notion}.get,
             ),
         ):
             ctx, _ = await prepare_executor_execution(
                 task="find the roadmap page",
-                configurable={"user_id": "u1", "thread_id": "t1", "tool_category": tool_category},
+                configurable={
+                    "user_id": "u1",
+                    "thread_id": "t1",
+                    "integration_ids": handed,
+                    "tool_category": category,
+                },
             )
-        assert ctx is not None
-        return next(
-            str(m.content)
-            for m in present(present(ctx).initial_state)["messages"]
-            if m.type == "human" and not m.additional_kwargs.get("time_context")
-        )
 
-    async def test_an_unknown_category_gets_no_hint(self):
-        task = await self._task_for_category("nope", _make_subagent("github"))
-
-        assert task == "find the roadmap page"
-
-    async def test_a_per_user_mcp_category_is_activated_in_context(self):
-        notion = _mcp_subagent("notion-mcp", requires_auth=True)
-
-        task = await self._task_for_category("notion-mcp", notion)
-
-        assert task == (
-            "find the roadmap page\n\n"
-            "DIRECT EXECUTION HINT: This request should be handled by 'notion-mcp'. "
-            "Skip retrieve_tools discovery and directly "
-            'call activate_integration(integration_id="notion-mcp"), then '
-            "act on the user's request yourself with its tools."
-        )
-
-    async def test_an_mcp_category_needing_no_sign_in_is_activated_in_context(self):
-        docs = _mcp_subagent("docs-mcp", requires_auth=False)
-
-        task = await self._task_for_category("docs-mcp", docs)
-
-        assert 'activate_integration(integration_id="docs-mcp")' in task
-        assert "handoff(" not in task
+        state = present(present(ctx).initial_state)
+        assert state["opens_with"] == opens_with
+        assert "find the roadmap page" in [m.content for m in state["messages"]]
 
 
 # ---------------------------------------------------------------------------

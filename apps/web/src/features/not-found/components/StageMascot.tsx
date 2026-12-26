@@ -44,6 +44,7 @@ export function StageMascot({
         look={DEFAULT_MASCOT}
         size={BALL.size * scale}
         isAlive
+        isFirst
         canThrow
         activity={{ ...activity, mood: feeling, pixels }}
         onPoke={poke}

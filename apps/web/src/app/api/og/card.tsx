@@ -169,7 +169,10 @@ export async function loadAppIcon(
   const config = getToolIconConfig(id);
   const glyph = config?.icon ? getIconPaths(config.icon) : null;
   let src: string | null = null;
-  if (logoPath) src = await loadPicture(baseUrl, logoPath);
+  // Some logos live on another site, which may not answer; the card is worth drawing without one.
+  if (logoPath && URL.canParse(logoPath))
+    src = await fetchImageAsBase64(logoPath);
+  else if (logoPath) src = await loadPicture(baseUrl, logoPath);
   else if (!glyph && iconUrl) src = await fetchImageAsBase64(iconUrl);
   if (!src && !glyph) return null;
 

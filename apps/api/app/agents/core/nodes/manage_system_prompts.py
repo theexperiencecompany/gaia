@@ -58,14 +58,19 @@ class AppendOnlyRequest:
 
     messages: list[AnyMessage]
     leading: dict[PromptSlot, AnyMessage]
+    guides: list[AnyMessage]
     #: Ids of the dropped copies the checkpoint holds, for the model node to tombstone.
     pruned_ids: list[str]
     dropped: int
 
 
 def build_request(thread: list[AnyMessage]) -> AppendOnlyRequest:
-    """Return the latest copy of each leading slot, in declaration order, then the rest of thread in order."""
+    """Return the leading slots in declaration order, then the rest of thread in order.
+
+    The latest copy of each slot is kept; every app guide is.
+    """
     latest: dict[PromptSlot, AnyMessage] = {}
+    guides: list[AnyMessage] = []
     stale: list[AnyMessage] = []
     rest: list[AnyMessage] = []
     for message in thread:
@@ -73,12 +78,17 @@ def build_request(thread: list[AnyMessage]) -> AppendOnlyRequest:
         if slot not in LEADING_SLOTS:
             rest.append(message)
             continue
+        if slot is PromptSlot.APP_GUIDE:
+            guides.append(message)
+            continue
         if slot in latest:
             stale.append(latest[slot])
         latest[slot] = message
     leading = {slot: latest[slot] for slot in PromptSlot if slot in latest}
+    by_slot = {PromptSlot.APP_GUIDE: guides, **{slot: [m] for slot, m in leading.items()}}
+    opening = [m for slot in PromptSlot for m in by_slot.get(slot, [])]
     pruned_ids = [m.id for m in stale if m.id]
-    return AppendOnlyRequest([*leading.values(), *rest], leading, pruned_ids, len(stale))
+    return AppendOnlyRequest([*opening, *rest], leading, guides, pruned_ids, len(stale))
 
 
 def _digest(text: str) -> str:
@@ -105,6 +115,7 @@ def _manage_system_prompts(state: State) -> State:
             prompt_pruning={
                 "slot_digests": {name: _digest(text) for name, text in leading_text.items()},
                 "slot_chars": {name: len(text) for name, text in leading_text.items()},
+                "app_guides": len(request.guides),
                 "messages_in": len(thread),
                 "messages_out": len(request.messages),
                 "dropped_system_prompts": request.dropped,

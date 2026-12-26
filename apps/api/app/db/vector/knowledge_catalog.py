@@ -12,10 +12,16 @@ from langgraph.store.base import PutOp
 from app.constants.catalog import (
     GAIA_KNOWLEDGE_PATH,
     KNOWLEDGE_MIN_SECTION_CHARS,
+    KNOWLEDGE_MIN_SIMILARITY,
     KNOWLEDGE_NAMESPACE,
 )
 from app.db.vector.catalog_seed import seed_catalog
-from app.db.vector.catalog_store import CatalogStore, get_catalog_store
+from app.db.vector.catalog_store import (
+    CatalogStore,
+    WordMatch,
+    catalog_embedder,
+    get_catalog_store,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +102,12 @@ async def seed_knowledge_catalog(store: CatalogStore) -> None:
 
 
 async def search_knowledge(query: str, limit: int) -> list[str]:
-    """Return the knowledge chunks nearest the query, best first; an embed or database error raises."""
+    """Return the knowledge chunks about the query, best first; an embed or database error raises."""
     store = await get_catalog_store()
     hits = await store.asearch((KNOWLEDGE_NAMESPACE,), query=query, limit=limit)
-    return [KnowledgeChunk(**hit.value).content for hit in hits]
+    floor = KNOWLEDGE_MIN_SIMILARITY[(await catalog_embedder()).model]
+    return [
+        KnowledgeChunk(**hit.value).content
+        for hit in hits
+        if isinstance(hit, WordMatch) or (hit.score or 0.0) >= floor
+    ]

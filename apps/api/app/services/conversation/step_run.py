@@ -48,7 +48,15 @@ from app.services.conversation.step_attempt import (
     waking_entry,
 )
 from app.services.conversation.step_endings import end_attempt, fail_attempt, finish_run
-from app.services.conversation.step_pump import Crashed, Ending, Pump, Tick, close_pump, next_signal
+from app.services.conversation.step_pump import (
+    Crashed,
+    Ending,
+    MovedOn,
+    Pump,
+    Tick,
+    close_pump,
+    next_signal,
+)
 from app.services.conversation.step_writes import (
     append_opening,
     opening_reply,
@@ -145,11 +153,6 @@ async def _watch(ports: RuntimePorts, attempt: Attempt, run: CommsRun) -> Ending
     try:
         while True:
             signal = await next_signal(pump, ports.tick)
-            if attempt.answered is not None or attempt.continuing:
-                # Settled, or going on in another run: later inputs are the next attempt's.
-                if isinstance(signal, Finished | Crashed):
-                    return signal
-                continue
             if isinstance(signal, ModelOutput | Summarized):
                 # Already checkpointed when its event arrives: this event can never be restarted.
                 _commit_quietly(attempt)
@@ -160,10 +163,28 @@ async def _watch(ports: RuntimePorts, attempt: Attempt, run: CommsRun) -> Ending
                 return signal
             if isinstance(signal, Answered):
                 attempt.answered = await finish_run(ports, attempt, signal.outcome)
-            elif not isinstance(signal, Tick | Summarized):
+                return await _await_suggestions(ports, attempt, pump)
+            if not isinstance(signal, Tick | Summarized):
                 await _handle(ports, attempt, run, signal)
     finally:
         await close_pump(pump)
+
+
+async def _await_suggestions(ports: RuntimePorts, attempt: Attempt, pump: Pump) -> Ending:
+    """Wait for the settled run's follow-up suggestions, until an input or a Stop needs the step."""
+    conversation_id, user_id = attempt.claim.conversation_id, attempt.claim.user_id
+    state = attempt.view.newest
+    while not (
+        attempt.continuing or state.unsettled_waking or state.stopped_through >= attempt.batch.start
+    ):
+        signal = await next_signal(pump, ports.tick)
+        if isinstance(signal, Finished | Crashed):
+            return signal
+        if isinstance(signal, Tick):
+            hint = await ports.log.hint(conversation_id, user_id)
+            if hint.head > state.head:
+                state = await ports.log.state(conversation_id, user_id)
+    return MovedOn()
 
 
 async def _decide(ports: RuntimePorts, attempt: Attempt) -> Verdict:

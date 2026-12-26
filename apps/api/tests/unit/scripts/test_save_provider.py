@@ -109,8 +109,9 @@ async def test_a_key_the_provider_rejects_saves_nothing_and_says_why(
 
     assert (b"Authorization", b"Bearer sk-bad") in route.calls.last.request.headers.raw
     assert code == 1
-    assert capsys.readouterr().err == (
-        "Could not save openai: OpenAI rejected the key: Incorrect API key provided: [redacted].\n"
+    # The CLI reads the refusal off this line, past whatever was logged.
+    assert capsys.readouterr().err.splitlines()[-1] == (
+        "Could not save openai: OpenAI rejected the key: Incorrect API key provided: [redacted]."
     )
     assert await resolve(CredentialProviderName("openai")) is None
 

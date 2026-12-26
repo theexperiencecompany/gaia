@@ -55,6 +55,7 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
+from app.models.typed_answer import TypedAnswer
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
 from app.services.analytics_service import capture
 from app.services.conversation.work_log import (
@@ -65,6 +66,7 @@ from app.services.conversation.work_log import (
 from app.services.hil.bridge import (
     announce_approval,
 )
+from app.services.hil.containment import can_be_contained, only_tells_them
 from app.services.hil.describe import describe_call
 from app.services.hil.draft_send import (
     SentDraft,
@@ -312,6 +314,7 @@ async def _decide_ledger(
                 background=context.background,
                 owner_run_type=context.owner_run_type,
                 owner_id=context.owner_id,
+                answered=configurable.get("answered") if context.owner_run_type else None,
                 auto_reason=(auto.user_reason or AUTO_ASK_NOTE) if auto.asked else None,
             ),
             refuses=lambda denied: denied.proposing_run_id == context.stream_id,
@@ -570,6 +573,8 @@ def _judged_call(
             args=call.args,
             summary=summary,
             tool_schema=tool_schema(tool),
+            can_be_contained=can_be_contained(call.name, call.args, mcp_tool_identity(tool)),
+            only_tells_them=only_tells_them(call.name, mcp_tool_identity(tool)),
         )
     return draft_send_call(sent.draft, summary)
 
@@ -912,6 +917,8 @@ class LedgerCall:
     background: bool
     owner_run_type: LedgerOwner | None = None
     owner_id: str | None = None
+    #: What the user typed to answer a background run, kept for the run an approval resumes.
+    answered: TypedAnswer | None = None
     #: The outside app's grant the call comes through: its asks are its own (see approval_fingerprint).
     grant: str | None = None
     #: Which ended asks of the same call the caller may still refuse it with.
@@ -1024,6 +1031,7 @@ async def ask_once(
                 proposing_run_id=ledger_call.stream_id,
                 owner_run_type=ledger_call.owner_run_type,
                 owner_id=ledger_call.owner_id,
+                answered=ledger_call.answered,
                 approved_draft_digest=approved_draft_digest,
             ),
             task_id=task_id,

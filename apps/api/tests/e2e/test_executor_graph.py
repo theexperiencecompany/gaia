@@ -18,7 +18,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 import fakeredis.aioredis
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.errors import GraphRecursionError
 from pydantic import PrivateAttr
@@ -27,6 +27,7 @@ import pytest
 from app.agents.core.background import executor_runner
 from app.agents.core.background.executor_runner import _ExecutorResult
 from app.agents.core.background.session import ExecutorRun, RunKind
+from app.agents.core.outcome_review import review_outcome
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
 from app.agents.prompts import todo_prompts
 from app.agents.tools import manual_tool
@@ -290,30 +291,63 @@ class TestTermination:
         assert run.result_for(ASK_USER_TOOL_NAME) == "Which night works, Tuesday or Wednesday?"
         assert "unreachable" not in run.final_text()
 
-    async def test_finish_task_wins_over_other_calls_in_the_same_turn(self):
-        """Running the other calls would act after the answer was already given."""
+    async def test_calls_beside_a_finish_run_and_the_finish_waits_for_them(self):
+        """Regression: they were dropped unrun while the run reported done; no answer is taken before they ran."""
         async with executor_graph(
             [
                 [
-                    {
-                        "name": "plan_tasks",
-                        "args": {"tasks": [{"content": "late"}]},
-                        "id": "p1",
-                    },
-                    {
-                        "name": "finish_task",
-                        "args": {"result": "Done.", "outcome": "schedule"},
-                        "id": "f1",
-                    },
+                    call("plan_tasks", {"tasks": [{"content": "late"}]}, "p1"),
+                    call("finish_task", {"result": "Too soon.", "outcome": "schedule"}, "f1"),
                 ],
+                call(
+                    "update_tasks", {"updates": [{"content": "late", "status": "cancelled"}]}, "u1"
+                ),
+                call("finish_task", {"result": "Done.", "outcome": "schedule"}, "f2"),
                 "unreachable",
             ]
         ) as graph:
             run = await run_graph(graph, _WAKES_AGAIN)
 
-        assert run.results_from(FINISH_NODE) == ["Done."]
-        assert TOOLS_NODE not in run.nodes(), "work ran after the task was declared finished"
-        assert run.todos == []
+        refused, accepted = run.results_from(FINISH_NODE)
+        assert "called beside other calls" in refused
+        assert accepted == "Done."
+        assert run.ran("plan_tasks")
+        assert run.todos[0]["content"] == "late"
+
+    async def test_a_question_beside_a_finish_still_ends_the_run_waiting_on_it(self):
+        """Regression: the refused finish sent the run on, which then reported done over its open question."""
+        question = {"so_far": "", "question": "Which night works?", "about": "the booking"}
+        async with executor_graph(
+            [
+                [
+                    call(ASK_USER_TOOL_NAME, question, "a1"),
+                    call("finish_task", {"result": "Booked.", "outcome": "done"}, "f1"),
+                ],
+                "unreachable",
+            ]
+        ) as graph:
+            run = await run_graph(graph, "book me a table")
+
+        assert run.result_for(ASK_USER_TOOL_NAME) == "Which night works?"
+        assert "unreachable" not in run.final_text()
+        thread = cast("list[AnyMessage]", [event.message for event in run.events])
+        assert review_outcome(thread).asked == "Which night works?"
+
+    @pytest.mark.parametrize("finishes", [True, False], ids=["and a finish", "alone"])
+    async def test_a_question_asked_before_other_work_still_ends_the_run_waiting_on_it(
+        self, finishes: bool
+    ):
+        """Regression: with a call after it in its turn the question was missed, and a refused finish read as done."""
+        question = {"so_far": "", "question": "Which night works?", "about": "the booking"}
+        turn = [call(ASK_USER_TOOL_NAME, question, "a1"), plan("late")]
+        if finishes:
+            turn.append(call("finish_task", {"result": "Booked.", "outcome": "done"}, "f1"))
+        async with executor_graph([turn, "unreachable"]) as graph:
+            run = await run_graph(graph, "book me a table")
+
+        assert "unreachable" not in run.final_text()
+        review = review_outcome(cast("list[AnyMessage]", [event.message for event in run.events]))
+        assert (review.asked, review.declared) == ("Which night works?", None)
 
     async def test_a_plain_answer_with_no_work_is_sent_back_until_it_works_or_asks(self):
         # Zero tool calls on a delegated task is the "one lookup then assert a

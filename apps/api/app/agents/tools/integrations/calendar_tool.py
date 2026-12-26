@@ -10,7 +10,7 @@ in {successful, data, error} format automatically.
 
 import asyncio
 from collections.abc import Coroutine
-from datetime import UTC, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from http import HTTPStatus
 from typing import TypeVar, cast
 
@@ -27,6 +27,8 @@ from app.models.agent_models import current_stream_writer, read_agent_configurab
 from app.models.calendar_models import (
     AddRecurrenceInput,
     CalendarEventDisplay,
+    CalendarEventRead,
+    CalendarEventsResponse,
     CalendarListCard,
     CalendarSummary,
     CreatedEventSummary,
@@ -38,6 +40,7 @@ from app.models.calendar_models import (
     FetchedEvent,
     FetchEventsInput,
     FindEventInput,
+    FindFreeTimeInput,
     GetDaySummaryInput,
     GetEventInput,
     GoogleCalendarAttendee,
@@ -55,6 +58,13 @@ from app.models.common_models import GatherContextInput
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.tool_card_registry import tool_card
 from app.services import calendar_service
+from app.services.calendar_events import (
+    busy_hours,
+    free_time,
+    guest_list,
+    moved_bounds,
+    read_event,
+)
 from app.services.composio.langchain_composio_service import ComposioClient
 from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
 from app.templates.docstrings.calendar_tool_docs import (
@@ -63,6 +73,7 @@ from app.templates.docstrings.calendar_tool_docs import (
     CUSTOM_DELETE_EVENT as CUSTOM_DELETE_EVENT_DOC,
     CUSTOM_FETCH_EVENTS as CUSTOM_FETCH_EVENTS_DOC,
     CUSTOM_FIND_EVENT as CUSTOM_FIND_EVENT_DOC,
+    CUSTOM_FIND_FREE_TIME as CUSTOM_FIND_FREE_TIME_DOC,
     CUSTOM_GET_DAY_SUMMARY as CUSTOM_GET_DAY_SUMMARY_DOC,
     CUSTOM_GET_EVENT as CUSTOM_GET_EVENT_DOC,
     CUSTOM_LIST_CALENDARS as CUSTOM_LIST_CALENDARS_DOC,
@@ -125,16 +136,40 @@ def _warn_metadata_unavailable(user_id: str, error: Exception) -> None:
     )
 
 
-def _event_cards(
+def _shown_and_read(
     user_id: str, events: list[GoogleCalendarEventResource]
-) -> list[CalendarEventDisplay]:
-    """Format events for the card; without calendar names and colors they still render, unnamed."""
+) -> tuple[list[CalendarEventDisplay], list[CalendarEventRead]]:
+    """Return the events as the user's card shows them and as the agent reads them.
+
+    Without calendar names and colors both still render, unnamed.
+    """
     try:
         color_map, name_map = _run_sync(calendar_service.get_calendar_metadata_map(user_id))
     except Exception as e:
         _warn_metadata_unavailable(user_id, e)
         color_map, name_map = {}, {}
-    return [calendar_service.format_event_for_frontend(e, color_map, name_map) for e in events]
+    cards = [calendar_service.format_event_for_frontend(e, color_map, name_map) for e in events]
+    return cards, [read_event(event, name_map) for event in events]
+
+
+def _next_attended(
+    events: list[GoogleCalendarEventResource], reads: list[CalendarEventRead], now: datetime
+) -> CalendarEventRead | None:
+    """Return the first event still to come that takes the user's time, as the agent reads it."""
+    for event, read in zip(events, reads, strict=True):
+        starts = event.start.dateTime if event.start else None
+        if starts and event.takes_time and datetime.fromisoformat(starts) > now:
+            return read
+    return None
+
+
+def _unread(result: CalendarEventsResponse, *, whole: bool = False) -> dict[str, object]:
+    """Name the calendars that did not answer, so their silence is not read as an empty day.
+
+    whole: the answer needs every event, so a calendar read only in part counts too.
+    """
+    missed = [*result.calendars_failed, *(result.calendars_truncated if whole else [])]
+    return {"calendars_not_read": missed} if missed else {}
 
 
 def _extract_datetime(dt: GoogleCalendarEventDateTime) -> str:
@@ -211,6 +246,19 @@ def _with_offset(value: str, field: str) -> str:
     if moment.tzinfo is not None:
         return value
     return moment.replace(tzinfo=_home_zone_for(field)).isoformat()
+
+
+def _new_bound(
+    value: str | None, field: str, *, last_day: bool = False
+) -> GoogleCalendarEventDateTime | None:
+    """Return the start or end a changed time names; a bare date is a whole day, and Google's end is the day after."""
+    if value is None:
+        return None
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        return GoogleCalendarEventDateTime(dateTime=_with_offset(value, field))
+    return GoogleCalendarEventDateTime(date=(day + timedelta(days=int(last_day))).isoformat())
 
 
 def _stamp_user_timezone(start_dt: datetime, end_dt: datetime) -> tuple[datetime, datetime]:
@@ -328,59 +376,22 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
             )
         )
 
-        events = result.events
-
-        event_cards = _event_cards(user_id, events)
-        formatted_events = [card.model_dump() for card in event_cards]
-
-        busy_minutes: float = 0.0
-        for event in events:
-            start_time = event.start.dateTime if event.start else None
-            end_time = event.end.dateTime if event.end else None
-            if start_time and end_time:
-                try:
-                    start_dt = datetime.fromisoformat(start_time)
-                    end_dt = datetime.fromisoformat(end_time)
-                    duration = (end_dt - start_dt).total_seconds() / 60
-                    busy_minutes += duration
-                except (ValueError, TypeError) as e:
-                    log.debug(
-                        f"{LogTag.TOOL} Excluding event from busy-hours total, unparseable times",
-                        start_time=start_time,
-                        end_time=end_time,
-                        error=str(e),
-                        error_type=type(e).__name__,
-                    )
-
-        next_event: dict[str, object] | None = None
-        if day_start.date() == now.date():
-            for event in events:
-                start_time = event.start.dateTime if event.start else None
-                if start_time:
-                    try:
-                        event_start = datetime.fromisoformat(start_time)
-                        if event_start > now:
-                            next_event = cast("dict[str, object]", event.model_dump())
-                            break
-                    except (ValueError, TypeError) as e:
-                        log.debug(
-                            f"{LogTag.TOOL} Skipping event when resolving next_event, "
-                            "unparseable start time",
-                            start_time=start_time,
-                            error=str(e),
-                            error_type=type(e).__name__,
-                        )
-
-        result_data = {
+        cards, reads = _shown_and_read(user_id, result.events)
+        result_data: dict[str, object] = {
             "date": day_start.strftime("%Y-%m-%d"),
             "timezone": user_timezone,
-            "events": formatted_events,
-            "next_event": next_event,
-            "busy_hours": round(busy_minutes / 60, 1),
+            "events": reads,
+            "next_event": (
+                _next_attended(result.events, reads, now)
+                if day_start.date() == now.date()
+                else None
+            ),
+            "busy_hours": busy_hours(result.events),
+            **_unread(result),
         }
 
-        if event_cards:
-            current_stream_writer()(tool_card("calendar_fetch_data", event_cards))
+        if cards:
+            current_stream_writer()(tool_card("calendar_fetch_data", cards))
 
         return result_data
 
@@ -411,17 +422,42 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
             )
         )
 
-        events = result.events
+        cards, reads = _shown_and_read(user_id, result.events)
+        if cards:
+            current_stream_writer()(tool_card("calendar_fetch_data", cards))
 
-        event_cards = _event_cards(user_id, events)
-        calendar_fetch_data = [card.model_dump() for card in event_cards]
+        return {"events": reads, "has_more": result.has_more, **_unread(result)}
 
-        if event_cards:
-            current_stream_writer()(tool_card("calendar_fetch_data", event_cards))
+    @composio.tools.custom_tool(toolkit="GOOGLECALENDAR")
+    @with_doc(CUSTOM_FIND_FREE_TIME_DOC)
+    def CUSTOM_FIND_FREE_TIME(
+        request: FindFreeTimeInput,
+        execute_request: ExecuteRequestFn,
+        auth_credentials: dict[str, object],
+    ) -> dict[str, object]:
+        del execute_request  # unused: framework-mandated custom-tool signature
+        log.set(tool={"integration": "google_calendar", "action": "find_free_time"})
+        user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
+        time_min = _with_offset(request.time_min, "time_min")
+        time_max = _with_offset(request.time_max, "time_max")
+        start = datetime.fromisoformat(time_min)
+        start = start.astimezone(_run_config_home_timezone() or start.tzinfo)
 
+        result = _run_sync(
+            calendar_service.get_calendar_events(
+                user_id=user_id, time_min=time_min, time_max=time_max, fetch_all=True
+            )
+        )
+        attended = [event for event in result.events if event.takes_time]
         return {
-            "calendar_fetch_data": calendar_fetch_data,
-            "has_more": result.has_more,
+            "free": free_time(
+                attended,
+                start,
+                datetime.fromisoformat(time_max),
+                timedelta(minutes=request.minutes),
+            ),
+            "taken_by": _shown_and_read(user_id, attended)[1],
+            **_unread(result, whole=True),
         }
 
     @composio.tools.custom_tool(toolkit="GOOGLECALENDAR")
@@ -444,18 +480,11 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
             )
         )
 
-        events = [event.model_dump() for event in result.matching_events]
+        cards, reads = _shown_and_read(user_id, result.matching_events)
+        if cards:
+            current_stream_writer()(tool_card("calendar_fetch_data", cards))
 
-        event_cards = _event_cards(user_id, result.matching_events)
-        calendar_search_data = [card.model_dump() for card in event_cards]
-
-        if event_cards:
-            current_stream_writer()(tool_card("calendar_fetch_data", event_cards))
-
-        return {
-            "events": events,
-            "calendar_search_data": calendar_search_data,
-        }
+        return {"events": reads}
 
     @composio.tools.custom_tool(toolkit="GOOGLECALENDAR")
     @with_doc(CUSTOM_GET_EVENT_DOC)
@@ -598,40 +627,37 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
         log.set(tool={"integration": "google_calendar", "action": "patch_event"})
         user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
 
-        body = GoogleCalendarEventWrite(
-            summary=request.summary,
-            description=request.description,
-            location=request.location,
-            start=(
-                GoogleCalendarEventDateTime(
-                    dateTime=_with_offset(request.start_datetime, "start_datetime")
-                )
-                if request.start_datetime is not None
-                else None
-            ),
-            end=(
-                GoogleCalendarEventDateTime(
-                    dateTime=_with_offset(request.end_datetime, "end_datetime")
-                )
-                if request.end_datetime is not None
-                else None
-            ),
-            attendees=(
-                [GoogleCalendarAttendee(email=email) for email in request.attendees]
-                if request.attendees is not None
-                else None
-            ),
+        endpoint = calendar_events_endpoint(request.calendar_id, request.event_id)
+        write = GoogleCalendarEventWrite(
+            summary=request.summary, description=request.description, location=request.location
         )
+        # JSON-native fields: python and json dumps are identical
+        dumped = write.model_dump(mode="json", exclude_none=True)  # pragma: no mutate
+        body = cast("dict[str, object]", dumped)
+        start = _new_bound(request.start_datetime, "start_datetime")
+        end = _new_bound(request.end_datetime, "end_datetime", last_day=True)
+        if start or end or request.attendees:
+            stored = GoogleCalendarEventResource.model_validate(
+                proxy_request_sync(
+                    ProxyRequest(
+                        user_id=user_id, toolkit=CALENDAR_TOOLKIT, endpoint=endpoint, method="GET"
+                    )
+                )
+            )
+            body |= moved_bounds(stored, start, end)
+            if request.attendees:
+                body["attendees"] = guest_list(stored, request.attendees)
+        if request.attendees == []:
+            body["attendees"] = []
 
         event = GoogleCalendarEventResource.model_validate(
             _write_event(
                 ProxyRequest(
                     user_id=user_id,
                     toolkit=CALENDAR_TOOLKIT,
-                    endpoint=calendar_events_endpoint(request.calendar_id, request.event_id),
+                    endpoint=endpoint,
                     method="PATCH",
-                    # JSON-native fields: python and json dumps are identical
-                    body=body.model_dump(mode="json", exclude_none=True),  # pragma: no mutate
+                    body=body,
                     query={"sendUpdates": request.send_updates},
                 )
             )
@@ -827,6 +853,7 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
         "GOOGLECALENDAR_CUSTOM_GET_DAY_SUMMARY",
         "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS",
         "GOOGLECALENDAR_CUSTOM_FIND_EVENT",
+        "GOOGLECALENDAR_CUSTOM_FIND_FREE_TIME",
         "GOOGLECALENDAR_CUSTOM_GET_EVENT",
         "GOOGLECALENDAR_CUSTOM_DELETE_EVENT",
         "GOOGLECALENDAR_CUSTOM_PATCH_EVENT",

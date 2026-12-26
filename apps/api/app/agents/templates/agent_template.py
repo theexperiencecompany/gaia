@@ -18,6 +18,7 @@ from typing import Final
 from app.agents.prompts.comms_prompts import COMMS_AGENT_PROMPT, EXECUTOR_AGENT_PROMPT
 from app.agents.prompts.openui_prompts import OPENUI_INSTRUCTIONS
 from app.agents.prompts.todo_prompts import TODO_SYSTEM_PROMPT
+from app.agents.prompts.tools_by_name import TOOLS_LOADED_BY_NAME_RULES
 from app.agents.prompts.user_instructions_prompts import INSTRUCTION_PRECEDENCE_RULES
 from app.agents.prompts.write_safety_prompts import SEND_AND_CREDENTIAL_RULES
 from app.agents.workspace.operational_docs import GAIA_CORE
@@ -193,7 +194,8 @@ def get_comms_static_prompt(source: ConversationSource) -> str:
 def get_executor_prompt() -> str:
     """Return the static executor prompt; GAIA_CORE is appended, not interpolated, for a stable provider cache."""
     return (
-        f"{EXECUTOR_AGENT_PROMPT}\n\n{INSTRUCTION_PRECEDENCE_RULES}\n\n"
+        f"{EXECUTOR_AGENT_PROMPT}\n\n{TOOLS_LOADED_BY_NAME_RULES}\n\n"
+        f"{INSTRUCTION_PRECEDENCE_RULES}\n\n"
         f"SENDS AND CREDENTIALS\n{SEND_AND_CREDENTIAL_RULES}\n\n"
         f"{GAIA_CORE}\n\n{TODO_SYSTEM_PROMPT}"
     )

@@ -4,7 +4,8 @@ Every provider's prompt cache reuses the longest prefix an earlier request
 shared, and OpenAI only a whole earlier request. So each call must begin with
 the previous call on its thread, byte for byte: the request is the thread,
 append-only. Only LEADING_SLOTS — text that changes when the user edits a
-setting, never per turn — are lifted to the front, latest copy only. Every
+setting, never per turn — are lifted to the front, latest copy only (each app
+guide is its own text, so all of those are kept). Every
 other message, the per-turn recall and clock included, is sent where the turn
 wrote it and is never pruned or reordered (docs/llm-cache-measurements.md).
 """
@@ -24,6 +25,9 @@ M = TypeVar("M", bound=BaseMessage)
 DYNAMIC_CONTEXT_MARKER = "dynamic_context"
 MEMORY_RECALL_MARKER = "memory_recall"
 TIME_CONTEXT_MARKER = "time_context"
+#: Holds the id of the integration a guide teaches: its notes, skills and tool schemas,
+#: the same for every user, written only before a thread's first model call.
+APP_GUIDE_MARKER = "app_guide"
 #: Written only by the retired onboarding prompt; replayed checkpoints still carry it.
 ONBOARDING_MARKER = "onboarding_context"
 
@@ -64,17 +68,18 @@ class PromptSlot(IntEnum):
     """What a message is. Declaration order is the order the leading slots are sent in."""
 
     STATIC = 0
-    DYNAMIC_STABLE = 1
-    ONBOARDING = 2
-    MEMORY_RECALL = 3
-    CONVERSATION = 4
-    TIME = 5
+    APP_GUIDE = 1
+    DYNAMIC_STABLE = 2
+    ONBOARDING = 3
+    MEMORY_RECALL = 4
+    CONVERSATION = 5
+    TIME = 6
 
 
 #: Lifted to the front of every request, latest copy only, stale copies pruned
 #: from the thread. They change only on a settings edit, which costs one cold call.
 LEADING_SLOTS: frozenset[PromptSlot] = frozenset(
-    {PromptSlot.STATIC, PromptSlot.DYNAMIC_STABLE, PromptSlot.ONBOARDING}
+    {PromptSlot.STATIC, PromptSlot.APP_GUIDE, PromptSlot.DYNAMIC_STABLE, PromptSlot.ONBOARDING}
 )
 
 
@@ -115,6 +120,7 @@ def mark(message: M, *names: str) -> M:
 
 #: A system message's slot by the first marker it carries, in this order.
 _SLOT_BY_MARKER: tuple[tuple[str, PromptSlot], ...] = (
+    (APP_GUIDE_MARKER, PromptSlot.APP_GUIDE),
     (MEMORY_RECALL_MARKER, PromptSlot.MEMORY_RECALL),
     (ONBOARDING_MARKER, PromptSlot.ONBOARDING),
     (DYNAMIC_CONTEXT_MARKER, PromptSlot.DYNAMIC_STABLE),

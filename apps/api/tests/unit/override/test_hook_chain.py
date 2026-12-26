@@ -154,14 +154,14 @@ class TestEndGraphHooks:
     """What runs after the model, asserted by identity since a route assertion can't tell the two hooks apart."""
 
     async def test_comms_generates_follow_ups_and_learns_from_the_turn(self):
-        """Without passive ingestion, only what the agent explicitly saves via add_memory persists."""
+        """Learning goes first: a newer message ends the run while suggestions are still being made."""
         from app.agents.core.nodes import memory_node
         from app.agents.core.nodes.follow_up_actions_node import follow_up_actions_node
 
         captured = await TestDeclaredChains._captured("build_comms_graph")
 
         hooks = captured.get("hooks_config") or HookConfig()
-        assert list(hooks.end_graph_hooks or []) == [follow_up_actions_node, memory_node]
+        assert list(hooks.end_graph_hooks or []) == [memory_node, follow_up_actions_node]
 
     async def test_the_executor_has_no_end_graph_hooks(self):
         """The executor's output is not user-facing, and its runs are long, so end hooks would cost every delegation."""

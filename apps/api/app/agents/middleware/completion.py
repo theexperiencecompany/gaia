@@ -11,20 +11,16 @@ from __future__ import annotations
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 
-from app.agents.core.delegation_window import current_delegation, is_playbook_nudge
+from app.agents.core.delegation_window import (
+    asks_for_playbook,
+    current_delegation,
+    is_playbook_nudge,
+)
 from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.llm.multimodal import extract_text_content
-from app.constants.agents import PLAYBOOK_CHECK_TAG, PLAYBOOK_DECISION_TOOL_NAMES
+from app.constants.agents import PLAYBOOK_DECISION_TOOL_NAMES
 from app.constants.general import FINISH_TASK_NAME
 from app.override.langgraph_bigtool.utils import State
-
-
-def _briefed(task_text: str) -> bool:
-    """Return whether the brief opens a paragraph with the tag.
-
-    The same string quoted inside a user's own request does not.
-    """
-    return any(line.strip() == PLAYBOOK_CHECK_TAG for line in task_text.splitlines())
 
 
 def playbook_nudges_spent(state: State) -> int:
@@ -53,7 +49,9 @@ def playbook_decision_pending(state: State) -> bool:
     if not delegation:
         return False
     task, last = delegation[0], delegation[-1]
-    if not isinstance(task, HumanMessage) or not _briefed(extract_text_content(task.content)):
+    if not isinstance(task, HumanMessage) or not asks_for_playbook(
+        extract_text_content(task.content)
+    ):
         return False
     if not _is_stop(last):
         return False

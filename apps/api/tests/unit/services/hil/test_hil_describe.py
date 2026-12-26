@@ -152,15 +152,82 @@ class TestCalendar:
         assert described.headline == "Delete an event from your calendar"
         assert described.details == []
 
+    def test_a_change_says_what_will_be_different(self) -> None:
+        args: dict[str, object] = {
+            "event_id": "e1",
+            "calendar_id": "primary",
+            "start_datetime": "2026-11-20T15:00:00",
+            "attendees": ["ravi@a.example"],
+            "send_updates": "none",
+        }
+
+        described = describe("GOOGLECALENDAR_CUSTOM_PATCH_EVENT", args, "Google Calendar")
+
+        assert described.headline == "Change an event in your calendar"
+        assert {d.label: d.value for d in described.details} == {
+            "Starts": "Fri 3 pm",
+            "Guests": "ravi@a.example",
+            "Mail to guests": "none",
+        }
+
+    def test_a_change_to_everything_leaves_nothing_out(self) -> None:
+        """A fact cut off the card is one the user approves without seeing it."""
+        args: dict[str, object] = {
+            "event_id": "e1",
+            "summary": "Lunch",
+            "start_datetime": "2026-09-25T15:00:00+05:30",
+            "end_datetime": "2026-09-25T16:00:00+05:30",
+            "location": "Cafe Luna",
+            "attendees": ["ravi@a.example"],
+            "send_updates": "all",
+            "description": "New place",
+        }
+
+        described = describe("GOOGLECALENDAR_CUSTOM_PATCH_EVENT", args, "Google Calendar")
+
+        assert described.headline == "Change an event in your calendar to “Lunch” at Cafe Luna"
+        labels = [detail.label for detail in described.details]
+        assert labels == ["Guests", "Starts", "Ends", "Mail to guests", "Notes"]
+
+    def test_a_repeat_says_its_whole_rule(self) -> None:
+        args: dict[str, object] = {
+            "event_id": "e1",
+            "frequency": "WEEKLY",
+            "interval": 2,
+            "by_day": ["TU", "TH"],
+            "count": 10,
+        }
+
+        described = describe("GOOGLECALENDAR_CUSTOM_ADD_RECURRENCE", args, "Google Calendar")
+
+        assert {d.label: d.value for d in described.details} == {
+            "How often": "WEEKLY",
+            "Every": "2",
+            "Days": "TU, TH",
+            "Times": "10",
+        }
+
 
 class TestDescribeAction:
     def test_a_curated_tool_is_named_by_what_it_does_whatever_its_arguments(self) -> None:
         assert describe_action("GMAIL_SEND_EMAIL", "Gmail") == "Send an email"
 
-    def test_an_unmapped_tool_is_named_from_its_slug_and_app(self) -> None:
-        assert describe_action("LINEAR_CREATE_LINEAR_ISSUE", "Linear") == (
-            "Create linear issue in Linear"
-        )
+    @pytest.mark.parametrize(
+        ("tool", "app", "named"),
+        [
+            ("LINEAR_CREATE_LINEAR_ISSUE", "Linear", "Create linear issue in Linear"),
+            ("GOOGLECALENDAR_EVENTS_MOVE", "Google Calendar", "Events move in Google Calendar"),
+            ("MICROSOFT_TEAMS_ARCHIVE_TEAM", "Microsoft Teams", "Archive team in Microsoft Teams"),
+            ("GOOGLE_MAPS_GEOCODE", "google_maps", "Geocode in google_maps"),
+            # The app is named once, and only its own name is dropped.
+            ("SLACK_SLACK_SEND", "Slack", "Slack send in Slack"),
+            ("TWITTER_CUSTOM_BATCH_FOLLOW", "X", "Twitter batch follow in X"),
+        ],
+    )
+    def test_an_unmapped_tool_is_named_from_its_slug_and_app(
+        self, tool: str, app: str, named: str
+    ) -> None:
+        assert describe_action(tool, app) == named
 
 
 class TestFallback:

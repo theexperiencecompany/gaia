@@ -120,9 +120,6 @@ class UserRow(Base):
     first_steps_collapsed: Mapped[bool | None] = mapped_column(Boolean)
     first_steps_collapsed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     welcome_email_sent_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    marketing_contact_added_at: Mapped[datetime | None] = mapped_column(
-        AwareDateTime(), **leaving()
-    )
     feature_flags: Mapped[dict[str, bool] | None] = mapped_column(
         jsonb(), comment="FeatureFlag name to on/off, read and written whole"
     )

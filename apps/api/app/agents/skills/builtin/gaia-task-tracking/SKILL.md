@@ -171,7 +171,7 @@ Chronological, oldest first, one dated entry per event. After acting (or after a
 - 2026-03-26T09:12:00+00:00 Gmail agent: sent email to rahul@example.com re: Q2 contract renewal.
   Tools: GMAIL_CREATE_EMAIL_DRAFT → GMAIL_SEND_DRAFT. Thread ID: 18f3a2b. Draft approved and sent.
 - 2026-03-26T09:14:00+00:00 Linear agent: created issue LIN-423 "Track Q2 contract renewal".
-  Tools: LINEAR_CREATE_ISSUE. URL: https://linear.app/team/LIN-423.
+  Tools: LINEAR_CREATE_LINEAR_ISSUE. URL: https://linear.app/team/LIN-423.
 - 2026-03-27T09:00:00+00:00 [run_started] scheduled run (conversation 3f9a1c2e)
 ```
 

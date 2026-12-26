@@ -17,6 +17,7 @@
 @source "../../../components/shared/buttonVariants.ts";
 @source "../../../components/shared/GaiaButton.tsx";
 @source "../../../components/shared/LinkButton.tsx";
+@source "../../../hooks/ui/useMediaQuery.ts";
 @source "../../../lib/observability/reportToSentry.ts";
 @source "../../../lib/observability/sentryClient.ts";
 @source "../../../lib/theme/bootScript.ts";
@@ -31,6 +32,7 @@
 @source "../../../../../../libs/shared/ts/src/mascot/options.ts";
 @source "../../../../../../libs/shared/ts/src/mascot/skinCatalog.ts";
 @source "../../../../../../libs/shared/ts/src/sign-in/mascot.ts";
+@source "../../../features/mascot/components/EarlyMascotFiles.tsx";
 @source "../../../features/mascot/components/Mascot.tsx";
 @source "../../../features/mascot/components/MascotCanvas.tsx";
 @source "../../../features/mascot/components/MascotStill.tsx";
@@ -45,6 +47,7 @@
 @source "../../../features/mascot/lib/hands.ts";
 @source "../../../features/mascot/lib/pictures.ts";
 @source "../../../features/mascot/lib/pointer.ts";
+@source "../../../features/mascot/lib/turns.ts";
 @source "../../../features/not-found/components/Board.tsx";
 @source "../../../features/not-found/components/BoxScene.tsx";
 @source "../../../features/not-found/components/HeldProp.tsx";

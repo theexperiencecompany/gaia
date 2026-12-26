@@ -91,11 +91,12 @@ from app.models.agent_models import (
     run_analytics_context,
 )
 from app.models.conversation_frame_models import ToolDataEvent
-from app.models.conversation_log_models import MadeInApp, WorkOutcome
+from app.models.conversation_log_models import MadeInApp, WorkOutcome, work_entry_id
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
 from app.services.analytics_service import agent_run_lifecycle
 from app.services.browser.live import after_run
+from app.services.conversation.request_booking import Booking, booking_of_work, request_id
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.turns_before import turns_before
@@ -936,11 +937,13 @@ async def _prepare_executor_run(
     task_id: str,
     *,
     workflow_execution_id: str | None = None,
+    continues: str | None = None,
 ) -> PreparedQueuedTask | None:
     """Claim the conversation and materialize a detached run for the task, its work on the log.
 
     Built from the user alone, never a caller's configurable; a chat run adds its conversation's
     surface and the user's recent turns, so auto mode can ground its calls; a workflow's run never.
+    Its calls are booked under what asked for the work it continues, else as a request of its own.
     None means another run holds the conversation (or Redis is down).
     """
     configurable: AgentConfigurable = {
@@ -954,6 +957,14 @@ async def _prepare_executor_run(
     # The run's owner as build_run_item records it: a wake from inside a workflow carries no
     # id, yet the run is the workflow's, and a workflow's run never borrows the chat's words.
     workflow_execution_id = workflow_execution_id or current_workflow_execution_id()
+    booked = (
+        Booking(request_id(conversation_id, work_entry_id(task_id)))
+        if continues is None
+        else await booking_of_work(conversation_id, user.user_id, continues)
+    )
+    configurable["booked_request_id"] = booked.request_id
+    if booked.job is not None:
+        configurable["job"] = booked.job
     if workflow_execution_id is None:
         # What a live run inherits from comms; metering books a run without it as "system".
         source = await conversation_repository.get_source(conversation_id, user_id=user.user_id)
@@ -1000,7 +1011,12 @@ async def _start_executor_run(
     """
     task_id = str(uuid4())
     prepared = await _prepare_executor_run(
-        conversation_id, user, task, task_id, workflow_execution_id=workflow_execution_id
+        conversation_id,
+        user,
+        task,
+        task_id,
+        workflow_execution_id=workflow_execution_id,
+        continues=continues,
     )
     if prepared is None:
         return False

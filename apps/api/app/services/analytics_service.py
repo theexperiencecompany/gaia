@@ -29,6 +29,15 @@ from app.constants.llm import (
     HISTORY_FOLD_LABEL,
     IMAGE_GENERATION_LABEL,
 )
+from app.constants.llm_ledger import (
+    DOCUMENT_CHUNK_LABEL,
+    EMAIL_VERDICT_LABEL,
+    EMBEDDING_LABEL,
+    HIL_INTENT_LABEL,
+    PROVIDER_PROBE_LABEL,
+    REACTION_ACK_LABEL,
+    TRIGGER_GATE_LABEL,
+)
 from app.constants.notifications import TELL_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_LEARN_LABEL
@@ -80,8 +89,8 @@ class AIFeature(StrEnum):
         """Return the feature a one-shot's label belongs to, or UNATTRIBUTED."""
         return _FEATURE_BY_LABEL.get(label, cls.UNATTRIBUTED)
 
-    # Graph-tier spend; attributed from the agent, not from a label.
-    CHAT = "chat"
+    # Graph-tier spend, attributed from the agent; chat also owns the tap-back decision.
+    CHAT = "chat", (REACTION_ACK_LABEL,)
     INTEGRATION = "integration"
 
     WORKFLOW = "workflow", ("playbook_ask_fill", "playbook_narration")
@@ -89,8 +98,10 @@ class AIFeature(StrEnum):
     VISION = "vision", ("image_to_text", "tool_media_vision", "vision_fallback")
     HIL = (
         "hil",
-        ("hil_tool_classification", "hil_tool_read_only_classification"),
+        ("hil_tool_classification", "hil_tool_read_only_classification", HIL_INTENT_LABEL),
     )
+    #: Whether an arriving event is worth waking a workflow, a todo or the desk for.
+    EVENT_GATE = "event_gate", (TRIGGER_GATE_LABEL, EMAIL_VERDICT_LABEL)
     ONBOARDING = (
         "onboarding",
         (
@@ -111,7 +122,10 @@ class AIFeature(StrEnum):
         ),
     )
     WORKFLOW_GENERATION = "workflow_generation", ("workflow_generation", "workflow_prompt")
-    FILE_EXTRACTION = "file_extraction", ("file_image_summary", "file_text_summary")
+    FILE_EXTRACTION = (
+        "file_extraction",
+        ("file_image_summary", "file_text_summary", DOCUMENT_CHUNK_LABEL),
+    )
     FOLLOW_UPS = "follow_ups", ("follow_up_actions",)
     RESEARCH = "research", ("research_queries",)
     TODO_MAINTENANCE = "todo_maintenance", ("todo_health_check",)
@@ -132,6 +146,9 @@ class AIFeature(StrEnum):
     TITLE_GENERATION = "title_generation", ("chatbot",)
     #: A message GAIA writes to a user from facts (services/conversation/tell.py).
     TELL = "tell", (TELL_TASK,)
+    EMBEDDING = "embedding", (EMBEDDING_LABEL,)
+    #: The one tiny completion that proves a provider key works.
+    PROVIDER_SETUP = "provider_setup", (PROVIDER_PROBE_LABEL,)
     #: Summarizing the history a long run or chat no longer fits.
     HISTORY_FOLD = "history_fold", (HISTORY_FOLD_LABEL,)
     # A caller whose label no member claims.

@@ -137,6 +137,11 @@ CHAT_RESULTS_NOTE = (
     "Where two disagree, the later one holds, and what the user said about their own life holds "
     "over what you told them."
 )
+# Heads a search whose dates held nothing: people ask when it happened, and tell it later.
+CHAT_OTHER_DAYS_NOTE = (
+    "Nothing said on those dates comes close, so this is from every other day. What happened on a "
+    "date is often told on a later one."
+)
 # Without these a model that is not told keeps rewording a search for what was never said.
 CHAT_MORE_RESULTS_NOTE = (
     "What your earlier searches already showed is left out; read it above. A search without dates "

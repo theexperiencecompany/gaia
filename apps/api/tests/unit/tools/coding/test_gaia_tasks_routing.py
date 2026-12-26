@@ -358,7 +358,8 @@ class TestEdit:
         )
 
         assert "concurrently" in out
-        assert canvas.await_count == 3
+        # One step files both notes and the todo's own update, about eight writes to outlast.
+        assert canvas.await_count == 10
         e.assert_not_called()
 
 
