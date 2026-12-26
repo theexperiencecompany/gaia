@@ -519,17 +519,21 @@ class TestUpdateReminder:
         assert args[2].status == ReminderStatus.SCHEDULED  # ReminderUpdate
 
 
-@time_machine.travel(datetime(2027, 1, 4, 1, 0, tzinfo=UTC), tick=False)
 class TestMovingARepeatingReminder:
     """09:00 every day in Kolkata, next due today at 03:30 UTC."""
 
     DAILY = "0 9 * * *"
     DUE = datetime(2027, 1, 4, 3, 30, tzinfo=UTC)
 
+    @pytest.fixture(autouse=True)
+    def before_it_is_due(self) -> Iterator[None]:
+        with time_machine.travel(self.DUE - timedelta(hours=2, minutes=30), tick=False):
+            yield
+
     async def _update(
         self, scheduler, mock_repo, update: ReminderUpdate, **stored: object
-    ) -> ReminderUpdate | None:
-        """Apply update to the stored reminder; return what was saved, None when nothing was."""
+    ) -> ReminderUpdate:
+        """Apply update to the stored reminder; return what was saved."""
         mock_repo.get_for_user.return_value = _reminder_document(
             **{"repeat": self.DAILY, "timezone": "Asia/Kolkata", "scheduled_at": self.DUE, **stored}
         )
