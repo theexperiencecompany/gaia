@@ -23,6 +23,9 @@ class CapResults:
 
     chars: int
 
+    def __str__(self) -> str:
+        return f"cap tool results at {self.chars} chars"
+
     def size(self, message: Message, _agent: GraphName) -> float:
         """Return how long message is under this change."""
         capped = message.kind == Kind.TOOL and not message.kept_whole
@@ -36,6 +39,9 @@ class ShrinkSlot:
     slot: PromptSlot
     factor: float
     agent: GraphName | None = None
+
+    def __str__(self) -> str:
+        return f"{self.slot.name} x{self.factor} for {self.agent or 'every agent'}"
 
     def size(self, message: Message, agent: GraphName) -> float:
         """Return how long message is under this change."""
