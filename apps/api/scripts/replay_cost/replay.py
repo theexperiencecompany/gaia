@@ -1,0 +1,141 @@
+"""Rebuild each recorded call's request from its shapes and price it, with or without a change."""
+
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from app.agents.context.slots import LEADING_SLOTS, PromptSlot
+from app.config.model_pricing import BilledTokens, calculate_token_cost
+from app.constants.graphs import GraphName
+
+from .cache import LIFETIME_SECONDS, STATIC_LIFETIME_SECONDS, Block, PrefixCache
+from .shapes import Call, Kind, Message, Run
+
+CHARS_PER_TOKEN = 4.35
+#: Runs whose tool schemas differ by less than this are taken to have sent the same ones.
+TOOL_BUCKET_TOKENS = 400
+_LIFETIMES = {PromptSlot.STATIC: STATIC_LIFETIME_SECONDS, PromptSlot.APP_GUIDE: LIFETIME_SECONDS}
+
+
+@dataclass(frozen=True)
+class CapResults:
+    """Cut every tool result to at most chars, except those the model needs whole."""
+
+    chars: int
+
+    def size(self, message: Message, agent: GraphName) -> float:
+        """Return how long message is under this change."""
+        capped = message.kind == Kind.TOOL and not message.kept_whole
+        return min(message.chars, self.chars) if capped else message.chars
+
+
+@dataclass(frozen=True)
+class ShrinkSlot:
+    """Scale the text in one prompt slot, for one agent or all of them."""
+
+    slot: PromptSlot
+    factor: float
+    agent: GraphName | None = None
+
+    def size(self, message: Message, agent: GraphName) -> float:
+        """Return how long message is under this change."""
+        hit = message.slot == self.slot and self.agent in (None, agent)
+        return message.chars * self.factor if hit else message.chars
+
+
+Change = CapResults | ShrinkSlot
+
+
+@dataclass
+class Totals:
+    """One agent's calls, what they really cost and what the replay says they cost."""
+
+    calls: int = 0
+    real_usd: float = 0.0
+    replayed_usd: float = 0.0
+    input_tokens: int = 0
+    real_cached_tokens: int = 0
+    replayed_cached_tokens: float = 0.0
+
+
+@dataclass(frozen=True)
+class _Recorded:
+    call: Call
+    run: int
+    agent: GraphName
+    thread: tuple[Message, ...]
+
+
+def request_of(thread: Sequence[Message]) -> list[Message]:
+    """Order a thread as it is sent: leading slots first, latest copy of each but every app guide."""
+    latest: dict[PromptSlot, Message] = {}
+    guides: list[Message] = []
+    body: list[Message] = []
+    for message in thread:
+        if message.slot == PromptSlot.APP_GUIDE:
+            guides.append(message)
+        elif message.slot in LEADING_SLOTS:
+            latest[message.slot] = message
+        else:
+            body.append(message)
+    leading = sorted([*latest.values(), *guides], key=lambda m: (m.slot or 0))
+    return [*leading, *body]
+
+
+def _recorded_calls(runs: Sequence[Run]) -> list[_Recorded]:
+    """Return every call with its thread as it stood then, oldest first."""
+    recorded: list[_Recorded] = []
+    for index, run in enumerate(runs):
+        thread: dict[str, Message] = {}
+        for message in run.messages:
+            if message.call is not None:
+                recorded.append(_Recorded(message.call, index, run.agent, tuple(thread.values())))
+            if message.kind == Kind.REMOVE_ALL:
+                thread.clear()
+            elif message.kind == Kind.REMOVE:
+                thread.pop(message.id, None)
+            else:
+                thread[message.id] = message
+    return sorted(recorded, key=lambda r: r.call.at)
+
+
+def replay(runs: Sequence[Run], change: Change | None = None) -> dict[GraphName, Totals]:
+    """Price every recorded call in the order it was made, against one cache."""
+    cache = PrefixCache()
+    tool_tokens: dict[int, float] = {}
+    totals: defaultdict[GraphName, Totals] = defaultdict(Totals)
+    for recorded in _recorded_calls(runs):
+        call, request = recorded.call, request_of(recorded.thread)
+        # What the provider counted beyond the messages is tool schemas; a run's first call sets it.
+        unseen = call.input_tokens - sum(m.chars for m in request) / CHARS_PER_TOKEN
+        head = tool_tokens.setdefault(recorded.run, max(0.0, unseen))
+        blocks = [
+            Block(
+                fingerprint=message.fingerprint or "",
+                tokens=(change.size(message, recorded.agent) if change else message.chars)
+                / CHARS_PER_TOKEN,
+                lifetime_seconds=_LIFETIMES.get(message.slot) if message.slot is not None else None,
+            )
+            for message in request
+        ]
+        read = cache.send((call.model, round(head / TOOL_BUCKET_TOKENS)), head, blocks, call.at)
+        cost = calculate_token_cost(
+            call.model,
+            BilledTokens(
+                input_tokens=round(read.input_tokens),
+                output_tokens=call.output_tokens,
+                cached_tokens=round(read.cached_tokens),
+                cache_write_tokens=round(read.input_tokens - read.cached_tokens),
+                cache_write_12h_tokens=round(read.long_written_tokens),
+            ),
+        )
+        if cost is None:
+            raise ValueError(f"No price for {call.model} in app/config/model_pricing.py")
+        total = totals[recorded.agent]
+        total.calls += 1
+        total.real_usd += call.cost_usd
+        total.replayed_usd += cost.total_cost
+        total.input_tokens += call.input_tokens
+        total.real_cached_tokens += call.cached_tokens
+        total.replayed_cached_tokens += read.cached_tokens
+    return dict(totals)
