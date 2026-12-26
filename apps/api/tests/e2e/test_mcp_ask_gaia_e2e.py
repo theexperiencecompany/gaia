@@ -195,6 +195,9 @@ class TestWhatAnAskCanReach:
         self, open_stack: OpenStack, owner: AuthenticatedUser, grant: ConnectedAppPrincipal
     ) -> None:
         executor = [
+            call(
+                "retrieve_tools", {"exact_tool_names": ["connect_integration"]}, call_id="tc_load"
+            ),
             call("connect_integration", {"integration": "gmail"}, call_id="tc_gmail"),
             call(
                 "execute",

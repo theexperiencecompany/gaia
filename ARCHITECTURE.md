@@ -77,9 +77,17 @@ The worker tier. Has access to **everything** that does work.
 - `apps/api/app/agents/tools/executor_tool.py` — `call_executor` and `cancel_executor` LangChain tools.
 - `apps/api/app/agents/core/subagents/subagent_runner.py` — `prepare_executor_execution()` and `execute_subagent_stream()`. Each executor call runs on a **deterministic per-conversation thread** (`EXECUTOR_THREAD_PREFIX + thread_id`, `subagent_runner.py:773`) — it is NOT ephemeral, so its history persists across runs and a cancelled task stays in it until something says otherwise (see Live channel → Interrupts). VFS session stays pinned to the parent conversation.
 
-### Initial tool IDs (the executor's initial bind set)
+### What the executor holds, and when
 
-`activate_integration`, `finish_task`, `ask_user`, `execute`, `get_tool_schema`, `plan_tasks`, `update_tasks`, `read`, `bash`, `deep_research`, `list_running_subagents`, `message_subagent`, `cancel_subagent`, `read_manual`, `create_tracked_todo`, `update_tracked_todo`, `complete_tracked_todo`, `search_todo_context`, `list_tracked_todos`, `list_trigger_fields`, `subscribe_todo_to_trigger`, `unsubscribe_todo_from_trigger`, `save_learned_skill`, `update_skill`, `get_user_instructions`, `update_user_instructions`, the browser tools (`browser_open` … `browser_close`), `write_playbook`, `decline_playbook`, `read_playbook`, `disable_playbook`, `add_device`, `approve_device_pairing`, `list_devices`, `run_on_device`.
+Three rules decide which tools a run can call, and each keeps the request's opening bytes the same for every user (see "Prompt cache" below).
+
+- **Bound from the start** — `EXECUTOR_INITIAL_TOOL_IDS` in `build_graph.py`, plus `activate_integration`, `finish_task`, `ask_user`, `retrieve_tools` and `spawn_subagent`: what at least 3% of runs call, what tracks work, and the few tools runs reached less often once they had to load them. `tests/e2e/test_request_size_limits.py` caps each schema, each tier's bound tools and each static prompt.
+- **Handed at the start** — a run opens already holding the integrations it needs. `call_executor(integration_ids=…)` names them, a todo run takes them from its mail thread and trigger watches (`tracked_todo_tasks._integrations_of`), and a tool the user picked brings its own. They travel as the `opens_with` state channel; `middleware/opening_activations.py` answers the run's first model call with those `activate_integration` calls, so a missing connection, its card and the run record behave as if the model had asked. The finish gate does not count them as work. `todos` and `reminders` are activatable like any app.
+- **Loaded when needed** — by name for the ones in `prompts/tools_by_name.py` (`TOOLS_LOADED_BY_NAME`, listed in the prompt), and by search otherwise: `retrieve_tools(query)` loads its best few matches within `SEARCH_LOADS_MAX_CHARS` and names the rest. A run asked for a playbook decision opens with the playbook tools, and a background spawn loads the tools that steer it.
+
+### Prompt cache
+
+OpenAI reuses a request only up to a breakpoint some earlier request ended at, byte for byte. `llm/openai_direct.py` marks one after the static prompt, so every user's first call reads the same tools and prompt, and binds no per-conversation cache key. A tool loaded mid-run is sent as an `additional_tools` item at the message it was loaded at (`tool_placements` state channel, `create_agent._place_loaded_tools`), never in the tools list that opens the request. A history fold is asked on the run's own request (`BigtoolRuntime.model_at`), so it reads the history back from the cache. Other providers are sent none of these fields. `tests/e2e/test_prompt_cache_prefix.py` compares the real request bodies of comms, the executor and a spawn, and names the first thing that differs; measurements are in `docs/llm-cache-measurements.md`.
 
 ### Handoff lifecycle (background, async)
 
@@ -150,7 +158,7 @@ Historical conversations can still hold `handoff` tool calls and `agent_type: "h
 - `apps/api/app/agents/core/subagents/integration_resolution.py` — `check_integration_connection()` (Composio/OAuth gate), `check_mcp_connection()` (auth-required platform MCP and custom MCP gate, renders the connect card) and `is_per_user_mcp()`.
 - `apps/api/app/agents/core/subagents/integration_activation.py` — `activate_integration`: connection gate, tool loading (Composio tools bind/preload from the registry; MCP tools preload from `MCPClient.tools_for`), context sections (static notes, standing instructions, account identity, skills) and the conversation stamp that scopes `retrieve_tools`.
 - `apps/api/app/services/mcp/custom_mcp_index.py` — `index_custom_mcp_as_subagent` writes the catalog pointer docs that keep a not-yet-activated custom MCP discoverable through `retrieve_tools`; a hit renders as an `activate_integration` pointer.
-- `apps/api/app/agents/core/subagents/subagent_runner.py` — `SubagentExecutionContext`, `build_initial_messages` (seeds `[static_system, dynamic_stable, memory_recall?, human_task, current_time]` in canonical slot order — see §Context assembly), `execute_subagent_stream` (handles `messages`/`custom`/`updates` events; emits `subagent_start`/`subagent_end` lifecycle), `prepare_executor_execution` (builds executor context with `DIRECT EXECUTION HINT`).
+- `apps/api/app/agents/core/subagents/subagent_runner.py` — `SubagentExecutionContext`, `build_initial_messages` (seeds `[static_system, dynamic_stable, memory_recall?, human_task, current_time]` in canonical slot order — see §Context assembly), `execute_subagent_stream` (handles `messages`/`custom`/`updates` events; emits `subagent_start`/`subagent_end` lifecycle), `prepare_executor_execution` (builds the executor's context and what it opens holding).
 - `apps/api/app/agents/core/subagents/subagent_helpers.py` — `build_subagent_system_prompt` / `create_subagent_system_message`: the STATIC per-integration prompt only. Byte-identical across users so the implicit prompt cache hits; everything per-user is assembled separately (below).
 
 ### Context assembly (all five tiers)
@@ -192,7 +200,7 @@ Tests: `apps/api/tests/_harness/context_chain.py` produces the *effective* array
 ### Subagent middleware
 
 - `apps/api/app/agents/middleware/subagent.py` — `SubagentMiddleware`, the executor's `spawn_subagent` tool (only the executor carries it; see §4 intro). A spawn's tool dict is the executor's **full** registry minus the orchestration tools, so it can pick up `read`, `bash`, `web_search`, etc. `bind_spawner` / `spawner_of` map a compiled executor graph to its spawner, which is how a parked spawn is rebuilt to resume.
-- `apps/api/app/agents/middleware/{__init__,factory,executor,runtime_adapter,accounting,compaction,summarization}.py` — token accounting, conversation compaction, summarization, runtime config.
+- `apps/api/app/agents/middleware/{__init__,factory,executor,runtime_adapter,accounting,compaction,summarization,opening_activations}.py` — token accounting, conversation compaction, summarization, runtime config, the executor's opening activations. A fold runs only when it frees at least what it keeps, and counts encrypted reasoning at the tokens it was billed, not as text.
 
 ### Per-integration tool files (Composio-backed)
 
@@ -287,7 +295,7 @@ A skill's `target:` frontmatter binds it to an integration (e.g. `target: gmail_
 
 ### Skill tools (for the skills integration)
 
-- `apps/api/app/agents/tools/skill_tools.py` — `install_skill_from_github`, `create_skill`, `save_learned_skill`, `update_skill`, `list_installed_skills`, `manage_skill` (enable / disable / uninstall). `save_learned_skill` and `update_skill` are also bound statically to the executor. Run in-context via the `skills` integration (`activate_integration("skills")`; system prompt `SKILLS_AGENT_SYSTEM_PROMPT` in `subagent_prompts.py`).
+- `apps/api/app/agents/tools/skill_tools.py` — `install_skill_from_github`, `create_skill`, `save_learned_skill`, `update_skill`, `list_installed_skills`, `manage_skill` (enable / disable / uninstall). The executor loads `save_learned_skill` and `update_skill` by name. Run in-context via the `skills` integration (`activate_integration("skills")`; system prompt `SKILLS_AGENT_SYSTEM_PROMPT` in `subagent_prompts.py`).
 - The skills integration is itself defined in `oauth_config.py` (`subagent_config.tool_space="skills"`, `agent_name="skills_agent"`).
 
 ### Workspace mounting
@@ -390,7 +398,7 @@ Integration tools (Composio + MCP — the thousands) are **never bound** to the 
 ### 9.2 Tool discovery (`retrieve_tools`)
 
 - `apps/api/app/agents/tools/core/registry.py` — `ToolRegistry`, `DynamicToolDict` (a `Mapping[str, BaseTool]` that lets tools added after graph compilation be visible to the agent), `get_tool_registry()` async singleton. `_CatalogToolMeta` — lightweight provider-tool metadata for warmup-time indexing.
-- `apps/api/app/agents/tools/core/retrieval.py` — `get_retrieve_tools_function()` factory. Supports semantic search (query mode), exact binding (exact_tool_names mode), namespace filtering by user's connected integrations, subagent filtering. `WEBPAGE_TOOLS = [web_search_tool, fetch_webpages, deep_research]`. `_user_mcp_tool_names(user_id)` reads live tools from `MCPClient._tools` (post-resilience refactor).
+- `apps/api/app/agents/tools/core/retrieval.py` — `get_retrieve_tools_function()` factory. Supports semantic search that loads its best matches (query mode), exact binding (exact_tool_names mode), namespace filtering by user's connected integrations, subagent filtering. `WEBPAGE_TOOLS = [web_search_tool, fetch_webpages, deep_research]`. `_user_mcp_tool_names(user_id)` reads live tools from `MCPClient._tools` (post-resilience refactor).
 - `apps/api/app/db/vector/catalog_store.py` — `CatalogStore` (a LangGraph `BaseStore` over the `catalog_embeddings` pgvector table: tool, subagent-pointer and trigger documents, embedded with `app/embeddings/engine.py`'s `active_model()`) and `get_catalog_store()`. `catalog_provider.py` seeds it at boot by content hash (`tool_catalog.py`, `trigger_catalog.py`, `knowledge_catalog.py` for `docs/GAIA.md`, shipped in the API image); `index_tools_to_store` syncs one namespace on connect.
 - `apps/api/app/agents/tools/core/tool_runtime_config.py` — `build_child_tool_runtime_config`, `build_create_agent_tool_kwargs`, `build_provider_parent_tool_runtime_config`, `build_executor_child_tool_runtime_config`.
 

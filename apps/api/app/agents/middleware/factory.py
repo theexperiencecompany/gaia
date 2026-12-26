@@ -23,6 +23,7 @@ from app.agents.middleware.hil_approval import HILApprovalMiddleware
 from app.agents.middleware.interrupted_lookups import InterruptedLookupsMiddleware
 from app.agents.middleware.loop_guard import LoopGuardMiddleware
 from app.agents.middleware.media import MediaDescriptionMiddleware
+from app.agents.middleware.opening_activations import OpeningActivationsMiddleware
 from app.agents.middleware.subagent import SubagentMiddleware, SubagentMiddlewareConfig
 from app.agents.middleware.summarization import (
     ArchiveReader,
@@ -252,6 +253,8 @@ def create_executor_middleware(
     # Outermost tool-call wrappers: they rewrite the thread only after every other
     # middleware (HIL, compaction, the loop guard) has handled the raw result.
     return [
+        # Outermost model-call wrapper: the step it answers never reaches a model or its books.
+        OpeningActivationsMiddleware(),
         BrowserSessionToolsMiddleware(),
         BrowserStopMiddleware(),
         *stack,

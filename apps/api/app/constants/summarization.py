@@ -1,5 +1,6 @@
 # A worker run (executor, provider and spawned subagents) folds its oldest turns once its
 # foldable history passes this; the fixed prefix (prompt, tool schemas, brief, ~47K) never counts.
+# Replaying nine team threads, 48K to 96K cost within 3% of each other.
 WORKER_FOLD_TRIGGER_TOKENS = 48_000
 # History a worker keeps word for word after a fold.
 WORKER_FOLD_KEEP_TOKENS = 16_000
@@ -14,6 +15,8 @@ PREPARED_FOLD_TTL_SECONDS = 900
 # Share of the summary model's input window the summary prompt may fill, measured
 # on the XML it is actually sent as; the rest covers the estimate's error.
 SUMMARY_INPUT_BUDGET_FRACTION = 0.80
+# What a tool output's digest is named in the LLM ledger.
+DIGEST_LABEL = "tool_digest"
 # Comms' foldable history; the prompt slots (~34K in a real chat) and the open request
 # never count. Once a turn settles past this its oldest turns fold into the rolling
 # summary in the background (a ~64K request → ~50K).

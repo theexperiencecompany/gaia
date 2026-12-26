@@ -270,6 +270,39 @@ class TestFollowUpActionsNode:
         model.assert_not_awaited()
         writer.assert_not_called()
 
+    @pytest.mark.asyncio
+    async def test_an_automations_report_offers_no_suggestions_and_calls_no_model(self) -> None:
+        """Regression: every todo and workflow report paid for chips nobody asked for."""
+        state = _make_state([HumanMessage(content="run"), AIMessage(content="Nothing new today.")])
+        config = _make_config()
+        config["configurable"]["reports_automation"] = True
+        model = AsyncMock()
+        writer = MagicMock()
+
+        with (
+            patch(
+                "app.agents.core.nodes.follow_up_actions_node.current_stream_writer",
+                return_value=writer,
+            ),
+            # Everything past the skip works, so only the skip keeps the model from being asked.
+            patch(
+                "app.agents.core.nodes.follow_up_actions_node.get_user_integration_capabilities",
+                new=AsyncMock(
+                    return_value=integration_models.UserIntegrationCapabilities(tool_names=[])
+                ),
+            ),
+            patch("app.agents.core.nodes.follow_up_actions_node.ainvoke_structured", new=model),
+        ):
+            result = await follow_up_actions_node(state, config, _make_store())
+
+        assert result is state
+        model.assert_not_awaited()
+        # The reply still completes: its stream says so, and that there is nothing to suggest.
+        completed, suggested = [write.args[0] for write in writer.call_args_list]
+        assert completed == {"main_response_complete": True}
+        assert suggested == {"follow_up_actions": []}
+
+    @pytest.mark.asyncio
     async def test_happy_path_with_user_id_streams_actions(self):
         messages = [
             HumanMessage(content="Can you help me schedule a meeting?"),

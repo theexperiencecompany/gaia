@@ -34,6 +34,7 @@ from langchain_core.messages import (
     ToolMessage,
     get_buffer_string,
 )
+from langchain_core.messages.ai import OutputTokenDetails
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.outputs import ChatResult
 from langchain_core.runnables import RunnableConfig
@@ -1415,12 +1416,32 @@ async def test_a_folded_turn_s_recall_and_clock_fold_with_it_and_are_never_summa
     assert result is not None
     summary, *removals = result["messages"]
     assert summary.id == "r1"
-    assert {r.id for r in removals} == {"h1", "t1", "a1", "r2", "h2", "t2", "a2"}
+    assert {r.id for r in removals} == {"h1", "t1", "a1", "r2", "h2", "t2"}
     [prompt] = model.prompts
     assert "question 1" in prompt
-    assert "answer 2" in prompt
+    assert "question 2" in prompt
     for note in ("recall 1", "clock 1", "recall 2", "clock 2"):
         assert note not in prompt
+
+
+@pytest.mark.regression
+async def test_a_run_keeps_the_clock_its_request_was_sent_with() -> None:
+    """Regression: a run's first fold took its clock, so the model no longer knew what day it was."""
+    mw = _middleware(trigger=("messages", 4), keep=("messages", 2), archive=None)
+    history: list[AnyMessage] = [
+        HumanMessage("the task", id="task"),
+        HumanMessage("[clock]", additional_kwargs={"time_context": True}, id="clock"),
+        *_tool_step(1),
+        *_tool_step(2),
+        *_tool_step(3),
+    ]
+
+    result = await mw.afold({"messages": history}, _config())
+
+    assert result is not None
+    summary, *removals = result["messages"]
+    assert summary.id == "call1"
+    assert {r.id for r in removals} == {"res1", "call2", "res2"}
 
 
 async def test_a_run_that_opens_the_thread_keeps_its_request_when_the_clock_ends_it() -> None:
@@ -1575,3 +1596,66 @@ async def test_a_worker_with_a_large_fixed_prefix_folds_once_at_the_history_trig
     assert history_at_call[first - 1] < trigger
     assert folds == [first], "the run folded again on the calls right after its fold"
     assert _history_tokens(messages) <= keep + 4 * _STEP_TOKENS
+
+
+def _thought(reasoning_tokens: int | None, blob_chars: int = 40_000) -> AIMessage:
+    """Build a reply that thought, as OpenAI's Responses API returns it with storage off."""
+    details = {} if reasoning_tokens is None else {"reasoning": reasoning_tokens}
+    return AIMessage(
+        content=[
+            {"type": "reasoning", "summary": [], "encrypted_content": "e" * blob_chars},
+            {"type": "text", "text": "x" * 400},
+        ],
+        id="thought",
+        usage_metadata={
+            "input_tokens": 60_000,
+            "output_tokens": 2_100,
+            "total_tokens": 62_100,
+            "output_token_details": OutputTokenDetails(**details),
+        },
+    )
+
+
+@pytest.mark.regression
+def test_a_thought_counts_as_the_tokens_it_was_billed_not_as_its_encrypted_text() -> None:
+    """Regression: 92 reasoning tokens counted as 1,278, so runs folded history far under the trigger."""
+    mw = WorkspaceArchivingSummarizationMiddleware(
+        model=_model(), trigger=("tokens", 5_000), keep=("tokens", 1_000)
+    )
+
+    counted = mw.token_counter([_thought(2_000)])
+
+    assert 2_100 <= counted <= 2_120
+    assert mw.should_fold({"messages": [_thought(2_000)]}) is False
+    assert mw.should_fold({"messages": [_thought(5_000)]}) is True
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        pytest.param(_thought(None), id="a thought with no reported count"),
+        pytest.param(
+            _thought(None).model_copy(
+                update={
+                    "usage_metadata": {"input_tokens": 9, "output_tokens": 9, "total_tokens": 18}
+                }
+            ),
+            id="a thought with no breakdown of its output",
+        ),
+        pytest.param(
+            _thought(None).model_copy(update={"usage_metadata": None}),
+            id="a thought with no usage at all",
+        ),
+        pytest.param(AIMessage([{"type": "text", "text": "plain words"}]), id="blocks, no thought"),
+        pytest.param(HumanMessage([{"type": "text", "text": "a question"}]), id="a user's blocks"),
+        pytest.param(AIMessage("plain words"), id="plain text"),
+    ],
+)
+def test_a_message_without_a_billed_thought_counts_as_langchain_counts_it(
+    message: AnyMessage,
+) -> None:
+    mw = WorkspaceArchivingSummarizationMiddleware(
+        model=_model(), trigger=("tokens", 5_000), keep=("tokens", 1_000)
+    )
+
+    assert mw.token_counter([message]) == count_tokens_approximately([message])

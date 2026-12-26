@@ -27,7 +27,7 @@ from app.agents.tools.todo_tools import Todo
 from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.hil import HIL_STATUS_KWARG
-from app.constants.llm import LOOP_GUARD_POINTER_KWARG
+from app.constants.llm import LOOP_GUARD_POINTER_KWARG, OPENING_STEP_METADATA_KEY
 from app.override.langgraph_bigtool.utils import State
 
 pytestmark = pytest.mark.unit
@@ -224,6 +224,58 @@ class TestReviewOutcome:
         )
 
         assert review.verified
+
+    def test_an_integration_the_run_was_handed_is_no_work_of_its_own(self) -> None:
+        chosen = _call("activate_integration", {"integration_id": "gmail"}, "c1")
+        step, result = chosen
+        opening = [
+            step.model_copy(update={"response_metadata": {OPENING_STEP_METADATA_KEY: True}}),
+            result.model_copy(update={"artifact": {"activated_integration": "gmail"}}),
+        ]
+
+        assert review_outcome([_task(), *opening, *_finish("done")]) == OutcomeReview(
+            OutcomeState.DONE, "done was declared but no work call succeeded"
+        )
+        assert review_outcome([_task(), *chosen, *_finish("done")]).verified
+
+    def test_a_handed_app_that_asked_the_user_to_connect_it_is_the_whole_job(self) -> None:
+        """Regression: "connect my Notion" showed its card, then no way of finishing was accepted."""
+        step, prompt = _call("activate_integration", {"integration_id": "notion"}, "c1")
+        assert isinstance(prompt, ToolMessage)
+        opening = [
+            step.model_copy(update={"response_metadata": {OPENING_STEP_METADATA_KEY: True}}),
+            prompt.model_copy(update={"artifact": None}),
+        ]
+
+        assert review_outcome([_task(), *opening, *_finish("done")]).verified
+
+    @pytest.mark.parametrize("first", ["unanswered", "handed"])
+    def test_a_call_that_is_no_work_does_not_hide_the_one_beside_it(self, first: str) -> None:
+        handed, connected = _call("activate_integration", {"integration_id": "gmail"}, "c1")
+        asked, prompt = _call("activate_integration", {"integration_id": "notion"}, "c2")
+        assert isinstance(handed, AIMessage)
+        assert isinstance(asked, AIMessage)
+        step = handed.model_copy(
+            update={
+                "tool_calls": [*handed.tool_calls, *asked.tool_calls],
+                "response_metadata": {OPENING_STEP_METADATA_KEY: True},
+            }
+        )
+        activated = connected.model_copy(update={"artifact": {"activated_integration": "gmail"}})
+        results = [prompt] if first == "unanswered" else [activated, prompt]
+
+        assert review_outcome([_task(), step, *results, *_finish("done")]).verified
+
+    def test_a_finish_called_beside_other_work_declares_nothing(self) -> None:
+        """It was refused unread; a run cut short right after it must not be reported as done."""
+        [step, read] = _call("read", {"path": "canvas.md"}, "c1")
+        assert isinstance(step, AIMessage)
+        finish = {"name": FINISH_TASK_NAME, "args": {"outcome": "done"}, "id": "f1"}
+        beside = step.model_copy(update={"tool_calls": [*step.tool_calls, finish]})
+        refused = ToolMessage(content="no", tool_call_id="f1", name="finish_task", status="error")
+
+        for before in ([], _finish("done")):
+            assert review_outcome([_task(), *before, beside, read, refused]).declared is None
 
     def test_subscribe_needs_a_trigger_watch(self) -> None:
         unbacked = review_outcome(
