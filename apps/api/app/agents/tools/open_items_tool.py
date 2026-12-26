@@ -55,54 +55,38 @@ async def answer_open_item(
     config: RunnableConfig,
     messages: Annotated[list[AnyMessage], InjectedState("messages")],
     tool_call_id: Annotated[str, InjectedToolCallId],
-    item_id: Annotated[str, "The id of the open item the user answered, from the open items list."],
+    item_id: Annotated[str, "Open item id."],
     user_words: Annotated[
         str,
-        "Only the words in the user's newest message that answer this item, copied exactly as "
-        "they wrote them: 'yeah reconnect it', 'the work one', 'yes but make it 9am'. Never "
-        "the words of a request in the same message.",
+        "Exact words answering this item only (no new requests).",
     ],
     anchor: Annotated[
         Anchor,
-        "Why the words are this item's. follows: the item was the last thing GAIA sent before "
-        "their message, so a reply like 'yeah do it' is to it. named: the quote itself contains "
-        "the name shown as 'about' on the item ('it' names nothing). reply_to: their message is "
-        "a reply to its message.",
+        "follows (last thing sent), named (quote names 'about'), or reply_to.",
     ],
     sure: Annotated[
         Literal["yes", "unsure"],
-        "unsure when the message could mean this item or something else: nothing is recorded, "
-        "and you ask them which they meant.",
+        "unsure if ambiguous; nothing is recorded.",
     ],
     requests: Annotated[
         list[str] | None,
-        "Every part of the same message that asks for something new, copied exactly, such as "
-        "'add Dune 3 to my calendar'. Those words never answer an item.",
+        "Separate new requests in the same message (exact quotes).",
     ] = None,
     message: Annotated[
         int | None,
-        "The [#n] of the user's message the words come from, when this turn holds more than "
-        "one; leave it out for their newest.",
+        "[#n] message handle if multiple in this turn.",
     ] = None,
-    choice: Annotated[
-        str | None, "When the item offered choices: the one they picked, as it was offered."
-    ] = None,
+    choice: Annotated[str | None, "Picked option verbatim if choices were offered."] = None,
     decision: Annotated[
         ApprovalDecision | None,
-        "For an approval or a workflow draft: approve or deny, as the user said. None for a question.",
+        "approve or deny for approvals/drafts; None for questions.",
     ] = None,
     change: Annotated[
         str | None,
-        "For an approval or a draft: only what the user asked to be different, such as 'make it "
-        "9am' with a yes or 'send it to Sam instead' with a no. None when they just decided: "
-        "'yes', 'create', 'go ahead' and 'do it' are a decision with no change.",
+        "Only requested edits to an approval/draft; None if just deciding.",
     ] = None,
 ) -> str:
-    """Record the user's answer to one item waiting on them, so the work it holds carries on.
-
-    Call it only for a message that replies to that item, once per item it answered; a new
-    request answers nothing. Code checks the quote, the requests and the reason before it stands.
-    """
+    """Record the user's answer to one pending item (approval, draft, or question)."""
     conversation_id = read_agent_configurable(config).thread_id
     if conversation_id is None:
         raise ToolException("This run has no chat, so there is no item to answer here.")

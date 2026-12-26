@@ -16,7 +16,7 @@ in a separate dynamic-context system message placed AFTER this one.
 from typing import Final
 
 from app.agents.prompts.comms_prompts import COMMS_AGENT_PROMPT, EXECUTOR_AGENT_PROMPT
-from app.agents.prompts.openui_prompts import OPENUI_INSTRUCTIONS
+from app.agents.prompts.openui_prompts import OPENUI_CORE_PROMPT
 from app.agents.prompts.todo_prompts import TODO_SYSTEM_PROMPT
 from app.agents.prompts.tools_by_name import TOOLS_LOADED_BY_NAME_RULES
 from app.agents.prompts.user_instructions_prompts import INSTRUCTION_PRECEDENCE_RULES
@@ -36,7 +36,7 @@ _APP_APPROVALS: Final[str] = (
 )
 
 # Output-format addendum for renderable channels (web, mobile, desktop).
-_OPENUI_ADDENDUM: Final[str] = "\n" + OPENUI_INSTRUCTIONS + _APP_APPROVALS
+_OPENUI_ADDENDUM: Final[str] = "\n" + OPENUI_CORE_PROMPT + _APP_APPROVALS
 
 # A voice reply is spoken by text-to-speech, so it carries no markup or components.
 _VOICE_ADDENDUM: Final[str] = """

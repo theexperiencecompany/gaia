@@ -147,7 +147,7 @@ def build_bash_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseT
         command: Annotated[str, "Shell command to run inside /workspace"],
         cwd: Annotated[
             str,
-            "Working directory; defaults to your session root (holds artifacts/, scratch/, user-uploaded/)",
+            "Working dir (defaults to session root)",
         ] = "",
         # Agent-facing tool parameter: the e2b server-side command deadline (see
         # _run_foreground). A local asyncio.timeout context manager can't replace it
@@ -158,8 +158,7 @@ def build_bash_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseT
         background: Annotated[bool, "Run detached; returns pid + log path"] = False,
         run_todo_id: Annotated[
             str | None,
-            "Tracked todo id: seed a sandbox run and subscribe the todo to its "
-            "events before running. See SANDBOX RUNS in the description.",
+            "Tracked todo id for detached coding-agent sandbox run",
         ] = None,
     ) -> tuple[str, ToolRunOutcome]:
         """Run a shell command in the user's persistent coding sandbox."""

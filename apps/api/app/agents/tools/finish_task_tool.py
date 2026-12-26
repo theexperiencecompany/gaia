@@ -14,26 +14,18 @@ from app.constants.general import FINISH_TASK_NAME
 
 @tool(
     description=(
-        "Finish the task and return the final result to the parent. `result` must "
-        "contain the ACTUAL deliverable in full, not a description of what you did. "
-        "If the task asked for a list, records, or data, include every item with its "
-        "details (do not return a count, a few highlights, or a 'successfully "
-        "retrieved X' summary in place of the data). The data itself is the result; "
-        "the parent only sees what you put here."
+        "Finish and return the full deliverable in `result` (actual items/data, never a summary)."
     )
 )
 async def finish_task(
     result: str,
     outcome: Annotated[
         OutcomeState | None,
-        f"Where the request stands. {OUTCOMES_EXPLAINED} The executor always sets it. "
-        "When the run needs something only the user can give, call ask_user instead.",
+        f"Outcome ({OUTCOMES_EXPLAINED}). Executor always sets it; use ask_user if blocked on user.",
     ] = None,
     nothing_for_user: Annotated[
         bool,
-        "Leave false unless this run's own instructions say when to set it. true: the run "
-        "found nothing to tell the user, so result is kept as the run's record and no "
-        "message is sent.",
+        "False unless run instructions allow silent record-only completion.",
     ] = False,  # pragma: no mutate — the tool schema reads the unmutated signature; a test pins it
 ) -> str:
     # Both are read off the tool call by the run's outcome review, not returned.

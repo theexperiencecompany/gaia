@@ -1,52 +1,11 @@
 """Docstrings for integration management tools."""
 
-FIND_INTEGRATIONS = """
-Look up the user's integrations and search for ones they could add, without connecting anything.
+FIND_INTEGRATIONS = """Look up user's integrations and search marketplace/Composio (omit `query` to list all user integrations). Read-only; connect via executor (`connect_integration`).
+Each hit has `source` (`platform`/`custom`/`public`/`composio`) and `status`: only `connected` is usable now (`created`, `expired`, `not_added`, `needs_setup`=needs admin credentials, never say app doesn't exist).
+Marketplace hits show as cards (don't re-list). Empty list means GAIA lacks it. Playbook: `gaia-integrations`."""
 
-Use it when the user asks what is connected or available ("is Gmail connected?", "what can you
-connect to for project management?"), when you need an integration's exact name or id, or when
-a task needs an app you have not confirmed is connected.
-
-query: free text such as "email", "project management" or "Splitwise"; it also searches the
-public marketplace and Composio's catalog. Omit it to list every integration the user has.
-
-Returns integrations (the user's own first, connected ones before the rest), and truncated when
-more matched than were returned. On each hit:
-- source: "platform" (built into GAIA), "custom" (the user's own), "public" (a marketplace
-  listing) or "composio" (an app Composio offers).
-- status: only "connected" can be used right now. "created" was never authorized, "expired"
-  needs reconnecting, "not_added" is not on the user's account yet, and "needs_setup" needs an
-  instance admin's credentials first: tell the user that, never that the app does not exist.
-
-Connecting is the executor's job (connect_integration); the front-door agent hands it over with
-call_executor. Marketplace listings are shown to the user as cards, so do not list them again.
-An empty list means GAIA does not have it: say so plainly and never invent an integration.
-
-Routing playbook: read skill gaia-integrations.
-"""
-
-LIST_DEVICES = """
-DEVICES (LIST): List the user's paired machines (the `gaia bridge` daemon) and the local
-MCP servers each one exposes.
-
-Use this before anything device-related: to learn which machines are paired, whether each is
-online right now, and the local MCP servers it exposes (with their integration_id, so you can
-activate them with activate_integration).
-
-RETURN VALUE:
-A list of devices, each with:
-- id, name, platform, online (is the daemon connected right now)
-- servers: the local MCP servers it exposes (server_key, display_name, integration_id, kind
-  (stdio | url | filesystem), status, and tools_synced_at).
-
-NOTES:
-- A server with tools_synced_at = null was never successfully reached, so its tools are not
-  available yet; tell the user to make sure the device is online.
-- Tools of an online, synced device server are used like any other integration (activate it);
-  you do not connect to a device server through connect_integration.
-
-Routing playbook: read skill gaia-integrations.
-"""
+LIST_DEVICES = """List paired user machines (`gaia bridge`) and their local MCP servers: `id`, `name`, `platform`, `online`, `servers` (`server_key`, `display_name`, `integration_id`, `kind`, `status`, `tools_synced_at`).
+`tools_synced_at=null` means unreachable (tell user to bring device online). Activate online synced device servers with `activate_integration`, not `connect_integration`. Playbook: `gaia-integrations`."""
 
 CONNECT_INTEGRATION = """
 Connect apps to the user's account by name, add another account to one they have, reconnect an
@@ -110,38 +69,5 @@ handles it.
 """
 
 
-RUN_ON_DEVICE = """
-Run a shell command on one of the user's paired machines and get its output.
-
-Use this to do anything on the user's own computer: read or edit files, list a
-directory, run a build or a script, install or launch a local MCP server with
-the `gaia bridge` CLI, inspect the system. The command runs in the user's shell
-on that machine, as that user, so paths, `~`, pipes, and installed tools all
-work as they would in their terminal.
-
-PARAMETERS:
-- device_id: which machine to run on (from list_devices). Call list_devices
-  first if you don't already know the id, and to check the device is online.
-- command: the shell command to run (e.g. `ls ~/Downloads`, `cat report.md`,
-  `gaia bridge add`).
-
-RETURN VALUE:
-The exit code plus captured stdout and stderr (output is capped and the command
-is killed if it runs too long). A non-zero exit code means the command failed:
-read stderr, fix, and re-run rather than assuming success.
-
-NOTES:
-- NOT for a device's MCP servers. If a device exposes an MCP server (shown under
-  CONNECTED DEVICES as "exposing: <name>"), use that server's own tools to
-  operate it - activate that integration and run its tools - never shell out to it
-  with this tool. run_on_device is for shell commands, not for calling MCP tools.
-- This is the one way to touch the user's real files; the coding sandbox is a
-  cloud container that cannot see their machine.
-- The device must be online (the `gaia bridge up` daemon running). If it is
-  offline the call fails with a message telling the user how to bring it up.
-- Commands run with NO stdin, so anything that waits for input gets EOF and
-  fails. Always use non-interactive forms (flags, piped input, heredocs). To add
-  an MCP server on the device, use the flag form, e.g. `gaia bridge add --type
-  stdio --name github --command "npx -y @modelcontextprotocol/server-github"`;
-  the bare `gaia bridge add` is an interactive wizard and will not work here.
-"""
+RUN_ON_DEVICE = """Run a non-interactive shell command on an online paired machine (`device_id` from `list_devices`). Returns exit code + capped stdout/stderr (no stdin).
+One way to access the user's real files (coding sandbox cannot). Do NOT shell out to a device's exposed MCP server; activate that integration instead. Use flags, not interactive wizards (e.g. `gaia bridge add --type stdio --name github --command "..."`)."""

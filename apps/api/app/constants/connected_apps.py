@@ -78,6 +78,7 @@ ASK_TURN_GRAPH_PLUMBING: Final[frozenset[str]] = frozenset(
         "call_executor",
         "cancel_executor",
         "cancel_subagent",
+        "get_openui_spec",
         "list_running_subagents",
         "message_subagent",
         "plan_tasks",

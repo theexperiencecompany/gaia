@@ -49,39 +49,28 @@ class AskUserArgs(BaseModel):
 @tool(
     ASK_USER_TOOL_NAME,
     description=(
-        "Ask the user the one thing only they can give, and wait for it: a missing integration, "
-        "a choice between resources you found, a login, a payment or plan choice. This ends "
-        "the run; their answer continues it, with everything you did so far, so do every step "
-        "you can before asking. Call it alone, never beside other calls, and never to report a "
-        "result: a finished run calls finish_task."
+        "Ask the user one thing only they can give (missing integration, choice, login, payment) and end this run; their reply resumes it. "
+        "Do all possible steps first. Call alone; use finish_task to report completed work."
     ),
 )
 async def ask_user(
     so_far: Annotated[
         str,
-        "What the request asked for that you already have or did, in full, as finish_task's "
-        "result would give it: the answer, the list, what you created. In a chat the user reads it "
-        "before the question, and what you leave out is lost. Empty only when there is nothing yet.",
+        "Full results already gathered/done (shown before question; empty only if none).",
     ],
     question: Annotated[
         str,
-        "One concrete question in the user's words, with what you already tried when that "
-        "helps them answer. It must make sense read alone: a run nobody is watching sends only "
-        "the question. Never two questions.",
+        "One concrete standalone question in user's words (what was tried if helpful).",
     ],
     about: Annotated[
         str,
-        "The one name the question is about, as the user would say it: 'WHOOP', 'Snapchat', "
-        "'the dentist booking'. A reply naming it answers this question.",
+        "Short subject name (e.g. 'WHOOP', 'the dentist booking').",
     ],
     config: RunnableConfig,
-    choices: Annotated[
-        list[str] | None, "The options to pick from, when the answer is one of a few."
-    ] = None,
+    choices: Annotated[list[str] | None, "Option labels if pick-one."] = None,
     resume_when_connected: Annotated[
         str | None,
-        "The integration id (e.g. 'notion') whose connection answers the question, so "
-        "connecting it continues the run with no message needed.",
+        "Integration id whose connection auto-resumes this run.",
     ] = None,
 ) -> str:
     """Keep the question as what the run waits on, and return it after what the run already has."""

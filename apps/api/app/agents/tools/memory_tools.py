@@ -506,15 +506,7 @@ async def search_conversations(
     since: Annotated[str | None, _SINCE_ARG] = None,
     until: Annotated[str | None, _UNTIL_ARG] = None,
 ) -> str:
-    """Search every past chat, word for word: what the user told you and what you told them.
-
-    The first place to look for anything either of you said before ("what was I pre-approved
-    for", "that list you gave me", "how many races have I run"). Returns the closest chats with
-    all the user said in each, so one search often holds every part of an answer. Search in the
-    words they would have used. since and until are when it was said, not when it happened: what
-    they did on Tuesday may have been told on Friday. Pass them only for a time the two of you
-    talked ("what did we decide last week").
-    """
+    """Search past chats verbatim for what either side said (`since`/`until` = when said, not when it happened)."""
     user_id = get_user_id(config)
     searches = len(_chat_searches(_since_asked(messages)))
     if searches >= CHAT_SEARCHES_PER_REPLY:

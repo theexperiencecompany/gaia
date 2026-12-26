@@ -1,37 +1,8 @@
 """Docstrings for memory-related tools; each argument is described once, on the argument itself."""
 
-ADD_MEMORY = """
-Store a new long-term memory about the user.
+ADD_MEMORY = """Store a durable long-term memory the user explicitly asked to remember (auto-deduped/filed; pass `folder` only if named). Not for one-off context or tasks (use todo tools)."""
 
-Use when the user explicitly asks you to remember something, or when a durable
-fact surfaces that future conversations will need (preferences, relationships,
-identity, commitments). The memory engine deduplicates against existing
-memories and files the fact into the right folder automatically; pass `folder`
-only when the user names one.
-
-Do NOT use for one-off context that only matters this turn, or for tasks
-(use todo tools for those). Memory also learns from conversations in the
-background: store only what the user explicitly wants remembered.
-
-Returns:
-    Confirmation with the memory ID, the folder it was filed under, and
-    whether it was stored new, merged into a duplicate, or updated a prior fact
-"""
-
-SEARCH_MEMORY = """
-Search stored memories using a natural language query.
-
-Fast indexed recall over everything remembered about the user: semantically
-similar facts rank first. Use it to recall preferences, people, plans, or any
-context from past interactions. Pass `folder` to scope the search to one
-folder of the memory tree (and its subfolders). When the user names a time
-("last week", "in March", "since I moved"), work out the dates and pass `since`
-and `until`: they match both when something happened and when it was said.
-
-Returns:
-    Matching memories with their IDs, folders, dates, and relevance scores.
-    Use the IDs with update_memory.
-"""
+SEARCH_MEMORY = """Semantic search over user memories (optional `folder`, `since`, `until`). Returns IDs (for `update_memory`), folders, dates, scores."""
 
 UPDATE_MEMORY = """
 Correct an existing memory by ID.
@@ -44,58 +15,15 @@ Returns:
     Confirmation with the new version's ID and folder
 """
 
-FORGET_MEMORY = """
-Forget something the user no longer wants you to know, everywhere you keep it:
-your notes, what was said in past chats, and the journal.
+FORGET_MEMORY = """Forget something across notes, past chats, and journal. Always call this when asked to forget (never claim it's gone/never kept without calling). Use `update_memory` to correct facts."""
 
-Use it every time the user asks you to forget something, also when they said it
-moments ago or search_memory finds no note: a past chat still quotes it. Never
-tell them it is gone, or was never kept, without calling this. The rest of what
-they said is not touched. To correct a fact that changed, use update_memory.
+SEARCH_JOURNAL = """Search day-by-day episodic journal (optional `since`/`until`). Returns matching entries/summaries with dates. Use `get_journal` for one date."""
 
-Returns:
-    How much gave it away and is gone, or that nothing did
-"""
+GET_JOURNAL = (
+    """Read journal entries and summary for one date (`YYYY-MM-DD`; omit for local today)."""
+)
 
-SEARCH_JOURNAL = """
-Search the episodic journal (the day-by-day log of what the user did and
-what you did for them).
-
-Answers "when did we last talk about X" or "have I worked on Y before":
-recent journal lines are matched verbatim, older days through their
-summaries. Pass `since` and `until` to search another span of days. For one
-specific date, use get_journal instead.
-
-Returns:
-    Matching journal lines/day summaries with their dates
-"""
-
-GET_JOURNAL = """
-Read the journal page for one specific date.
-
-Returns everything logged that day: what the user did and discussed, what you
-did for them, plus the day summary if the day is over. Use for questions like
-"what did we do three weeks ago?" or "what happened on May 21?": compute the
-date first, then call this. Journal days follow the user's local timezone:
-for "today" simply omit the date and the user's local today is used.
-
-Returns:
-    That day's timestamped journal entries and summary, or a note that the
-    day has no entries
-"""
-
-READ_MEMORY_DOCUMENT = """
-Read one of the core memory documents maintained about the user.
-
-Documents: 'user' (identity & life context), 'memory' (how to assist them:
-tone, conventions, preferences), 'agenda' (open loops: projects, commitments,
-deadlines), 'people' (relationship register incl. key dates). user/memory/agenda
-are already injected into your context every turn; read 'people' when you need
-depth.
-
-Returns:
-    The document's full markdown content
-"""
+READ_MEMORY_DOCUMENT = """Read a core memory doc: 'user', 'memory', 'agenda' (already injected each turn), or 'people' (relationship register)."""
 
 UPDATE_MEMORY_DOCUMENT = """
 Rewrite one of the core memory documents (full replace).

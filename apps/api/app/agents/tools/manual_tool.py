@@ -16,14 +16,7 @@ from shared.py.wide_events import log
 
 @tool
 async def read_manual(topic: ManualTopic) -> str:
-    """Read one topic of GAIA's own operating manual (no sandbox spin-up).
-
-    How GAIA works, or how to do a self-management task. Topics: account, integrations,
-    tracked-todos, user-todos, goals, reminders, sessions-and-artifacts, notifications,
-    workflows, memory, skills, documents, billing, approvals, and device-setup (connect the
-    user's own machine with the gaia bridge CLI, and use a connected device). An unknown topic
-    returns the list with what each one covers.
-    """
+    """Read GAIA's operating manual topic (no sandbox). Topics: account, integrations, tracked-todos, user-todos, goals, reminders, sessions-and-artifacts, notifications, workflows, memory, skills, documents, billing, approvals, device-setup."""
     doc = get_manual(topic)
     if doc is None:
         log.set(tool={"name": "read_manual", "topic": topic, "found": False})

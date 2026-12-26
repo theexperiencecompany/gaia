@@ -109,79 +109,50 @@ async def call_executor(
     tool_call_id: Annotated[str, InjectedToolCallId],
     task: Annotated[
         str,
-        "The task to execute - describe what needs to be done. Never add a limit the user did "
-        "not say: 'who do I need to reply to today?' and 'who is waiting on me today?' say "
-        "when they act, not when the mail came.",
+        "Task to execute (never add time limits the user did not say, e.g. 'today' on mail triage).",
     ],
     for_messages: Annotated[
         list[int],
-        "The [#n] handles of the user's messages this task handles, as numbers (#7 is 7). "
-        "Empty when the request carries no handle (a workflow run, a connected integration).",
+        "[#n] user message handles this task covers (empty when none).",
     ],
     acceptance_criteria: Annotated[
         list[str],
-        "What must be TRUE for this task to count as done, as a checklist (e.g. "
-        "['the 3 promo emails archived', 'the offer letter flagged']). Give the "
-        "executor a concrete target so it doesn't stop after one step. NEVER "
-        "omit: even a single-step ask needs a concrete done state.",
+        "Required checklist of user-visible conditions that prove done.",
     ],
     desired_outcome: Annotated[
         str,
-        "What the user actually wants in the end, in one line, beyond the literal "
-        "ask (e.g. 'never misses the visa filing deadline').",
+        "One-line end goal beyond the literal ask.",
     ],
     time_horizon: Annotated[
         TimeHorizon,
-        "one_shot (done in this run; something set up to repeat by itself counts: an event "
-        "every Tuesday, a daily reminder), deadline (must happen by a date) or ongoing "
-        "(needs GAIA's attention over days). Deadline and ongoing work must leave a "
-        "follow-up that wakes on its own.",
+        "one_shot (done now, incl. setting up recurring items), deadline, or ongoing (must leave follow-up).",
     ],
     defaults_assumed: Annotated[
         list[str] | None,
-        "Every safe default you picked for a missing detail (e.g. '3pm for this "
-        "afternoon'), so the result names it. Omit when none.",
+        "Safe L1 defaults picked for missing details (omit if none).",
     ] = None,
     answer_words: Annotated[
         str | None,
-        "When the user's message answers a question waiting on them: only the words that answer "
-        "it, copied exactly. Omit when the message is a new request.",
+        "Exact words answering a waiting question (omit for new requests).",
     ] = None,
     choice: Annotated[
         str | None,
-        "When the question offered options and they picked one: the option, as offered.",
+        "Picked option text verbatim if answering choices.",
     ] = None,
     requests: Annotated[
         list[str] | None,
-        "With answer_words: every part of the same message that asks for something new, copied "
-        "exactly, such as 'add Dune 3 to my calendar'. Those words never answer the question.",
+        "Separate new requests in the same message (exact quotes).",
     ] = None,
     integration_ids: Annotated[
         list[str] | None,
-        "The apps the task works in, so the executor starts holding their tools: each by its id "
-        "in your connected integrations (['gmail', 'googlecalendar']), 'todos' for the user's "
-        "own todo list, 'reminders' for a reminder. Omit any you are not sure it needs.",
+        "App ids to preload (e.g. ['gmail','googlecalendar'], 'todos', 'reminders').",
     ] = None,
     active_todo_id: Annotated[
         str | None,
-        "Optional tracked-todo ID to BIND this executor run to. When set, "
-        "the executor's canvas writes default to this todo's canvas and a "
-        "🎯 ACTIVE TODO banner is added to its context. Use when delegating "
-        "work that's clearly about a specific existing tracked todo (e.g. "
-        "'update progress on todo X', 'continue working on Y'). Omit for "
-        "general tasks.",
+        "Existing tracked-todo ID to bind canvas writes and context to.",
     ] = None,
 ) -> str:
-    """Delegate a task to the executor agent for background execution.
-
-    Use this when the user asks you to do something that requires action
-    (creating todos, checking calendar, sending emails, searching, etc.)
-    or when you need context from your capabilities.
-
-    The executor runs in the background and posts its result to the
-    conversation as a new bot message when it completes.
-
-    """
+    """Delegate work to the background executor (results arrive automatically)."""
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the
     # comms agent's live RunnableConfig. The model is inherited from the comms
@@ -469,20 +440,7 @@ async def cancel_executor(
         "stop, so prefer this over a separate call_executor for a redirect.",
     ] = None,
 ) -> str:
-    """Cancel this chat's background work by task_id, or work running outside this chat by its id.
-
-    Only when the user EXPLICITLY asks to stop, cancel or abort ("stop that", "kill that
-    task", "don't do that anymore"). Never because they changed the subject, asked something
-    new, or said "nevermind" about a NEW request.
-
-    - [] stops EVERYTHING in this chat, running and queued: "stop everything", a generic "stop that".
-    - Named task_ids stop only those: "stop the second one". Match what they mean to the ids
-      call_executor answered with, e.g. "Handed to the executor (task_id: abc-123)".
-    - An id from the list of what runs outside this chat (a workflow run, a to-do run, another
-      chat's work) stops that run and everything else in its chat. When several could be the
-      one they mean, ask which, by name and start time. When nothing matches, the answer lists
-      what is running outside this chat now.
-    """
+    """Cancel background work only on explicit stop/cancel/abort (never topic changes). Empty task_ids stops all in this chat; pass named task_ids or external running-work id; use `message` for redirects ('stop that, do X')."""
     configurable: AgentConfigurable = agent_configurable(config)
     conversation_id = configurable.get("thread_id", "")
 

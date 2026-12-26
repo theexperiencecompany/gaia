@@ -104,6 +104,26 @@ def test_suppressed_tools_is_list_of_strings() -> None:
         assert isinstance(item, str)
 
 
+def test_core_openui_prompt_extracts_verbatim_signatures_and_stays_compact() -> None:
+    from app.agents.prompts.openui_prompts import (
+        CORE_OPENUI_COMPONENTS,
+        OPENUI_COMPONENT_PROMPT,
+        OPENUI_CORE_PROMPT,
+        _extract_core_openui_spec,
+    )
+
+    assert len(CORE_OPENUI_COMPONENTS) == 18
+    assert len(OPENUI_CORE_PROMPT) < 6_000
+    full_sigs = {line.split(" - ", 1)[0] for line in OPENUI_COMPONENT_PROMPT.splitlines()}
+    for name in CORE_OPENUI_COMPONENTS:
+        matching = [line for line in OPENUI_CORE_PROMPT.splitlines() if line.startswith(f"{name}(")]
+        assert len(matching) == 1, f"expected 1 signature line for {name}, got {len(matching)}"
+        assert matching[0] in full_sigs, f"signature for {name} drifted from openui_generated.txt"
+
+    with pytest.raises(ValueError, match="Missing core OpenUI component signature"):
+        _extract_core_openui_spec("Stack(children: any[]) - Flex container")
+
+
 def test_enable_openui_removed_from_settings() -> None:
     """Use AST parsing to avoid triggering the module-level get_settings() call, which requires live Infisical credentials."""
     import ast

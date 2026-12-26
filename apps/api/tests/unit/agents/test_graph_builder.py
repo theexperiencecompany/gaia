@@ -463,6 +463,7 @@ class TestBuildCommsGraph:
                 "answered",
                 "react",
                 "stay_silent",
+                "get_openui_spec",
                 *[memory_tool.name for memory_tool in memory_tools.tools],
             ]
 

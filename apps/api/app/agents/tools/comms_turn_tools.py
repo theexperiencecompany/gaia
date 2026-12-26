@@ -79,16 +79,7 @@ async def answered(
     message_ids: Annotated[list[int] | None, _HANDLES] = None,
     attach: Annotated[list[str] | None, _ATTACH] = None,
 ) -> str:
-    """Name the user's messages your reply answers, and attach the files it sends.
-
-    Name them when two or more are open; with one open, your reply answers it, and you call
-    this only to attach files. A file your work wrote goes to the user only when you list its
-    path in attach; with no message open (a finished task's result), list no handles.
-
-    Write the reply's words in this same message first: this only names them. Alone, it ends
-    your turn; beside other calls (a lookup, a hand-off), the turn goes on. Example: "36" with
-    answered([6]) beside the next lookup, while #4 stays open for the research.
-    """
+    """Mark open user message(s) answered (needed when 2+ are open; write reply text first) and/or attach output file paths to send (omit message_ids if none open)."""
     if not message_ids and not attach:
         raise ToolException("Name the messages you answered, attach files, or both.")
     if message_ids:

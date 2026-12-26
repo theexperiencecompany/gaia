@@ -27,6 +27,7 @@ from app.agents.middleware import (
     create_executor_middleware,
 )
 from app.agents.middleware.subagent import SubagentMiddleware
+from app.agents.prompts.openui_prompts import get_openui_spec
 from app.agents.tools import memory_tools
 from app.agents.tools.ask_user_tool import ask_user, asks_user
 from app.agents.tools.comms_turn_tools import answered, react, stay_silent, turn_ending
@@ -309,6 +310,7 @@ def comms_tools() -> dict[str, BaseTool]:
         answered.name: answered,
         react.name: react,
         stay_silent.name: stay_silent,
+        get_openui_spec.name: get_openui_spec,
         **{memory_tool.name: memory_tool for memory_tool in memory_tools.tools},
     }
 

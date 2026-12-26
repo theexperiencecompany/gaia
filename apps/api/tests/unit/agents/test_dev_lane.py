@@ -542,6 +542,21 @@ class TestSessionRouting:
         assert dev_lane.routes_by_session(base_url) is False
         assert dev_lane.session_headers(base_url, "conv-1") == {}
 
+    def test_custom_opencode_model_carries_default_session_header(self) -> None:
+        """Unkeyed one-shots (chatbot, HIL effect judge) must not 400 MissingSessionID."""
+        llm = dev_lane.build_custom_chat_model.__wrapped__(
+            temperature=0.0,
+            max_tokens=10,
+            endpoint=dev_lane.CustomEndpoint(
+                base_url="https://opencode.ai/zen/go/v1",
+                api_key="k",  # pragma: allowlist secret
+                model="m",
+                api=DevLLMApi.CHAT_COMPLETIONS,
+            ),
+        )
+        assert llm.default_headers is not None
+        assert llm.default_headers[OPENCODE_SESSION_HEADER] == "gaia-default"
+
 
 @pytest.mark.regression
 async def test_a_gateway_repeating_its_usage_on_every_chunk_is_counted_once() -> None:

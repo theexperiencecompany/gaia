@@ -84,9 +84,7 @@ async def query_json(
         # naming it would publish a per-property JSON schema to the model and change
         # the tool contract. `op` is validated against _OPS below.
         list[dict[str, object]] | None,
-        "Filters: [{field, op, value}]; op is contains (case-insensitive substring), equals, "
-        "not_equals, is_true, is_false, exists, gt, lt, or in (value is in a list-valued field "
-        "like labels)",
+        "Filters: [{field, op, value}]; op: contains, equals, not_equals, is_true, is_false, exists, gt, lt, in",
     ] = None,
     match: Annotated[str, "Combine filters with 'all' (AND) or 'any' (OR)"] = "all",
     fields: Annotated[list[str] | None, "Only return these fields (None = all)"] = None,

@@ -130,10 +130,12 @@ def build_custom_chat_model(
         timeout=httpx.Timeout(
             DEV_LLM_READ_TIMEOUT_SECONDS, connect=DEV_LLM_CONNECT_TIMEOUT_SECONDS
         ),
-        # Discounted lanes sit behind Cloudflare, which 403s programmatic user
-        # agents. A default header, not the httpx client's: the SDK sets its own
-        # User-Agent per request, which overrides a client-level one.
-        default_headers=DEV_LLM_BROWSER_HEADERS,
+        # Browser UA avoids Cloudflare 1010 (SDK overrides client-level UA);
+        # default session header prevents OpenCode Go 400 MissingSessionID on unkeyed one-shots.
+        default_headers={
+            **DEV_LLM_BROWSER_HEADERS,
+            **session_headers(endpoint.base_url, "gaia-default"),
+        },
         use_responses_api=responses,
         reasoning={"effort": effort} if responses else None,
         reasoning_effort=None if responses else effort,
