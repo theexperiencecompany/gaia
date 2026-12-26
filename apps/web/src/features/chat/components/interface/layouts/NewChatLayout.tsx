@@ -1,68 +1,47 @@
+"use client";
+
 import type React from "react";
-import { useState } from "react";
-import { GaiaButton } from "@/components/shared/GaiaButton";
-import { ChevronUp } from "@/components/shared/icons";
-import { NewChatSection } from "@/features/chat/components/interface/sections/NewChatSection";
-import UseCaseSection from "@/features/use-cases/components/UseCaseSection";
+import Composer from "@/features/chat/components/composer/Composer";
+import { PaywallNotice } from "@/features/chat/components/composer/PaywallNotice";
+import { NewChatPage } from "@/features/chat/components/interface/NewChatPage";
+import { useNewChatOpening } from "@/features/chat/gaia/useNewChatOpening";
+import { SetupChecklistBanner } from "@/features/setup-wizard/components/SetupChecklistBanner";
 
 interface NewChatLayoutProps {
-  dummySectionRef: React.RefObject<HTMLDivElement | null>;
   dragHandlers: {
     onDragEnter: (e: React.DragEvent<HTMLElement>) => void;
     onDragOver: (e: React.DragEvent<HTMLElement>) => void;
     onDragLeave: (e: React.DragEvent<HTMLElement>) => void;
     onDrop: (e: React.DragEvent<HTMLElement>) => void;
   };
-  composerProps: {
-    inputRef: React.RefObject<HTMLTextAreaElement | null>;
-    scrollToBottom: () => void;
-    fileUploadRef: React.RefObject<{
-      attachFiles: (files: File[]) => Promise<void>;
-    } | null>;
-    hasMessages: boolean;
-    voiceModeActive: () => void;
-  };
+  composerProps: React.ComponentProps<typeof Composer>;
 }
 
-export const NewChatLayout: React.FC<NewChatLayoutProps> = ({
-  dummySectionRef,
+/** The user's own new chat: what is going on for them, and the real message box. */
+export function NewChatLayout({
   dragHandlers,
   composerProps,
-}) => {
-  const [showUseCases, setShowUseCases] = useState(false);
-
-  // A static landing page — plain scrolling, no stick-to-bottom semantics.
+}: Readonly<NewChatLayoutProps>) {
+  const opening = useNewChatOpening();
+  const composer = (
+    <>
+      <PaywallNotice className="mb-10" />
+      <Composer {...composerProps} />
+    </>
+  );
   return (
-    <div className="h-full space-y-20 overflow-y-auto" {...dragHandlers}>
-      <div className="flex w-full flex-col items-center gap-10 px-4 pb-10">
-        <NewChatSection
-          composerProps={composerProps}
-          showUseCases={showUseCases}
-        />
-
-        {!showUseCases && (
-          <GaiaButton
-            tone="body"
-            className="font-medium"
-            variant="default-soft"
-            onPress={() => setShowUseCases(true)}
-          >
-            Explore Use Cases <ChevronUp />
-          </GaiaButton>
-        )}
-
-        {showUseCases && (
-          <UseCaseSection
-            dummySectionRef={dummySectionRef}
-            setShowUseCases={setShowUseCases}
-            options={{
-              showDescriptionAsTooltip: true,
-              hideUserWorkflows: false,
-            }}
-            columns={3}
+    <div className="flex h-full flex-col overflow-y-auto" {...dragHandlers}>
+      <SetupChecklistBanner className="px-4 pt-4" />
+      <div className="flex-1">
+        {/* The server does not know the reader's clock, so this waits for the page's own. */}
+        {opening && (
+          <NewChatPage
+            opening={opening}
+            inputRef={composerProps.inputRef}
+            composer={composer}
           />
         )}
       </div>
     </div>
   );
-};
+}

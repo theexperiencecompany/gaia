@@ -65,7 +65,7 @@ export default function ComposerLeft({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="round" variant="control" className="group relative">
-            <PlusSignIcon className="min-h-5.75 min-w-5.75" />
+            <PlusSignIcon className="size-5" />
             <span
               className={`absolute -top-0 -right-0 h-2 w-2 rounded-full bg-accent transition ${currentMode ? "opacity-100" : "opacity-0"}`}
               aria-hidden="true"
@@ -129,6 +129,7 @@ export default function ComposerLeft({
             isIconOnly
             aria-label="Browse all tools"
             variant="default-soft"
+            tone="muted"
             className="relative size-9 min-w-9 overflow-visible"
             aria-pressed={isSlashCommandDropdownOpen}
             onPress={() => {
@@ -138,11 +139,7 @@ export default function ComposerLeft({
               onOpenSlashCommandDropdown?.();
             }}
           >
-            <ToolsIcon
-              className="min-h-5.75 min-w-5.75"
-              width={30}
-              height={30}
-            />
+            <ToolsIcon width={20} height={20} />
             {isSlashCommandDropdownOpen && (
               <span
                 className="absolute top-0 right-0 h-2 w-2 rounded-full bg-accent transition"

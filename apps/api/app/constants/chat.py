@@ -114,7 +114,7 @@ class SourceCategory(StrEnum):
         Unknown or unset sources fall back to BG, as does MCP.
         """
         channel = ConversationSource.coerce(source)
-        if channel in _UI_SOURCES:
+        if channel in UI_SOURCES:
             return cls.UI
         if channel in BOT_CONVERSATION_SOURCES:
             return cls.BOT
@@ -124,7 +124,7 @@ class SourceCategory(StrEnum):
 # Which channels belong to each category, and the single source of truth for
 # "which sources are messaging-platform bots" — used by delivery routing and the
 # web conversation-list filter. Members are enums, so comparisons never use str.
-_UI_SOURCES: frozenset[ConversationSource] = frozenset(
+UI_SOURCES: frozenset[ConversationSource] = frozenset(
     {
         ConversationSource.WEB,
         ConversationSource.MOBILE,
@@ -148,7 +148,7 @@ UNRENDERED_SOURCES: frozenset[ConversationSource] = frozenset(
 )
 
 USER_CHAT_SOURCES: frozenset[ConversationSource] = (
-    _UI_SOURCES | BOT_CONVERSATION_SOURCES | {ConversationSource.MCP}
+    UI_SOURCES | BOT_CONVERSATION_SOURCES | {ConversationSource.MCP}
 )
 
 _ENTRY_SURFACES: dict[ConversationSource, EntrySurface] = {

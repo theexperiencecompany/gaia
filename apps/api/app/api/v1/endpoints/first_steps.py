@@ -38,7 +38,7 @@ async def read_first_steps(
 async def read_phone_first_steps(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> PhoneFirstStepsResponse:
-    """The phone app's own four steps; every ``done`` is derived server-side."""
+    """The four steps the web and the phone show; every ``done`` is derived server-side."""
     log.set(user={"id": user.user_id}, first_steps={"operation": "read_phone"})
     checklist = await get_phone_first_steps(user.user_id)
     log.set_ns("first_steps", done=sum(step.done for step in checklist.steps))
