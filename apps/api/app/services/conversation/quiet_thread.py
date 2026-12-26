@@ -30,6 +30,7 @@ EXECUTOR_COLD_TRIM_MARKER: Final = "[trimmed on wake:"
 _EXECUTOR_KEPT_TOOLS: Final = frozenset(
     {ACTIVATE_INTEGRATION_TOOL_NAME, "retrieve_tools", "finish_task", "ask_user"}
 )
+_STALE_NOTE_SLOTS: Final = frozenset({PromptSlot.MEMORY_RECALL, PromptSlot.MEMORY_CORE})
 
 
 def cache_expired(written_at: str | None, now: datetime) -> bool:
@@ -43,17 +44,18 @@ def cache_expired(written_at: str | None, now: datetime) -> bool:
 def spent_notes(
     thread: Sequence[AnyMessage], arriving: Sequence[AnyMessage]
 ) -> list[AnyMessage | RemoveMessage]:
-    """Return the update that sheds earlier turns' recall notes and delivery instructions from thread.
+    """Return the update that sheds earlier turns' recall/core notes and delivery instructions from thread.
 
-    Every turn writes its own recall note, so an older one only repeats it or is out of date.
-    A message arriving again replaces its own copy and is left alone, as is what the user wrote.
+    Every turn writes its own recall note and refreshes unchanged core memory on wake, so older
+    copies only repeat them or go stale. A message arriving again replaces its own copy and is
+    left alone, as is what the user wrote.
     """
     returning = {message.id for message in arriving}
     update: list[AnyMessage | RemoveMessage] = []
     for message in thread:
         if message.id is None or message.id in returning:
             continue
-        if slot_of(message) is PromptSlot.MEMORY_RECALL:
+        if slot_of(message) in _STALE_NOTE_SLOTS:
             update.append(RemoveMessage(id=message.id))
         elif (
             message.type == "human"
@@ -67,7 +69,7 @@ def spent_notes(
 
 
 def stale_executor_history(thread: Sequence[AnyMessage]) -> list[AnyMessage | RemoveMessage]:
-    """Return updates that drop stale recall notes and trim large settled tool outputs on wake.
+    """Return updates that drop stale recall/core notes and trim large settled tool outputs on wake.
 
     Preserves leading slots, human/assistant messages, multimodal tool blocks,
     and activation/discovery/terminal tools so still_active() and prior answers stay intact.
@@ -76,7 +78,7 @@ def stale_executor_history(thread: Sequence[AnyMessage]) -> list[AnyMessage | Re
     for message in thread:
         if message.id is None:
             continue
-        if slot_of(message) is PromptSlot.MEMORY_RECALL:
+        if slot_of(message) in _STALE_NOTE_SLOTS:
             update.append(RemoveMessage(id=message.id))
             continue
         if not isinstance(message, ToolMessage):

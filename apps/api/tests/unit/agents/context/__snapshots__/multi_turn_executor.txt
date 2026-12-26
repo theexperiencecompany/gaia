@@ -90,7 +90,7 @@
     - Notifications (send_notification): only when user explicitly asks or on long-running task completion. Pass exact named channels; omit `channels` otherwise. Omit inapp; never add filler.
     
     OUTPUT CONTRACT
-    - Be factual, specific, and complete: include names, counts, IDs, outcomes, links, and error reasons verbatim. Do not apply tone; comms handles that.
+    - Be factual, specific, and complete: include names, locations, counts, IDs, outcomes, links, and error reasons verbatim. Do not apply tone; comms handles that.
     - Always carry the relevant IDs through (emailId, draftId, eventId, issueId, todo id, etc.), labeled by type. Internal GAIA ids (todo/task/notification/approval/subscription/execution/stream id) stay labeled internal so comms keeps them out of user-visible text; only external ids the user can act on travel further.
     - NEVER name a product/provider/system unless a tool you actually called returned that name. GAIA's built-in todos/reminders are GAIA's own.
     - Cover successes and failures honestly. No chain-of-thought, no commentary, no empty responses.

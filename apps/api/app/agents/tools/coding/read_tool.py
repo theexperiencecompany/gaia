@@ -107,7 +107,7 @@ async def _read_special(
         return f"Error: {e}"
     except Exception as e:
         log.error("read task file failed", error_type=type(e).__name__, exc_info=True)
-        return f"Error reading todo notes: {e}"
+        return f"Error: reading todo notes failed ({e})"
     return None
 
 
@@ -166,7 +166,7 @@ async def read(
         return f"Error: sandbox unavailable ({e})"
     except Exception as e:
         log.error(f"{LogTag.SANDBOX} read tool failed", error_type=type(e).__name__, exc_info=True)
-        return f"Error reading file: {e}"
+        return f"Error: reading file failed ({e})"
 
 
 async def _read_image(
@@ -201,7 +201,7 @@ async def _read_image(
         return f"Error: sandbox unavailable ({e})"
     except Exception as e:
         log.error(f"{LogTag.SANDBOX} read tool failed", error_type=type(e).__name__, exc_info=True)
-        return f"Error reading file: {e}"
+        return f"Error: reading file failed ({e})"
 
     file_size = len(data)
     try:

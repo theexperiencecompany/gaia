@@ -16,6 +16,7 @@ from app.agents.context.slots import (
     APP_GUIDE_MARKER,
     DYNAMIC_CONTEXT_MARKER,
     MEMORY_RECALL_MARKER,
+    SECTION_DEDUPE_MARKER,
     mark,
 )
 from app.agents.core.subagents.integration_activation import still_active
@@ -59,6 +60,10 @@ def _recall(message_id: str | None) -> SystemMessage:
     return mark(SystemMessage(content="KNOWN FACTS", id=message_id), MEMORY_RECALL_MARKER)
 
 
+def _memory_core(message_id: str | None) -> SystemMessage:
+    return mark(SystemMessage(content="CORE MEMORY", id=message_id), SECTION_DEDUPE_MARKER)
+
+
 def test_only_earlier_recall_notes_go_and_everything_said_stays() -> None:
     thread: list[AnyMessage] = [
         SystemMessage(content="STATIC", id="static"),
@@ -66,11 +71,12 @@ def test_only_earlier_recall_notes_go_and_everything_said_stays() -> None:
         _recall(None),
         _recall("again"),
         _recall("old"),
+        _memory_core("old-core"),
         HumanMessage(content="hi", id="log:u1"),
         AIMessage(content="hello", id="reply"),
     ]
     update = spent_notes(thread, [_recall("again")])
-    assert update == [RemoveMessage(id="old")]
+    assert update == [RemoveMessage(id="old"), RemoveMessage(id="old-core")]
 
 
 def _report(message_id: str) -> HumanMessage:
@@ -135,6 +141,7 @@ def test_executor_cold_wake_drops_recall_and_trims_only_large_settled_tools() ->
         mark(SystemMessage(content="GUIDE", id="guide"), APP_GUIDE_MARKER),
         mark(SystemMessage(content="DYNAMIC", id="dyn"), DYNAMIC_CONTEXT_MARKER),
         _recall("old-recall"),
+        _memory_core("old-core"),
         _recall(None),
         HumanMessage(content="find it", id="h1"),
         AIMessage(content="working", id="a1"),
@@ -169,9 +176,10 @@ def test_executor_cold_wake_drops_recall_and_trims_only_large_settled_tools() ->
 
     updates = stale_executor_history(thread)
 
-    assert [u.id for u in updates] == ["old-recall", "t-read", "t-exec"]
+    assert [u.id for u in updates] == ["old-recall", "old-core", "t-read", "t-exec"]
     assert updates[0] == RemoveMessage(id="old-recall")
-    trimmed_read = updates[1]
+    assert updates[1] == RemoveMessage(id="old-core")
+    trimmed_read = updates[2]
     assert isinstance(trimmed_read, ToolMessage)
     assert isinstance(trimmed_read.content, str)
     assert trimmed_read.content.startswith("x" * EXECUTOR_COLD_TOOL_HEAD_CHARS)
@@ -179,7 +187,7 @@ def test_executor_cold_wake_drops_recall_and_trims_only_large_settled_tools() ->
     assert "re-run or re-read" in trimmed_read.content
     assert trimmed_read.tool_call_id == "c-read"
 
-    trimmed_exec = updates[2]
+    trimmed_exec = updates[3]
     assert isinstance(trimmed_exec, ToolMessage)
     assert isinstance(trimmed_exec.content, str)
     assert "/workspace/sessions/c1/tool_outputs/exec.json" in trimmed_exec.content

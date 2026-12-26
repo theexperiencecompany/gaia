@@ -362,7 +362,7 @@ CLAUSES: tuple[Clause, ...] = (
     Clause(
         name="result_carries_the_data",
         source="executor",
-        starts_at="- Be factual, specific, and complete: include names, counts, IDs,",
+        starts_at="- Be factual, specific, and complete: include names, locations, counts, IDs,",
         ends_before="- Always carry the relevant IDs through",
         governs="the executor's result carries every item, not a count or a couple of highlights",
         depends_on=(GATE_COMMUNICATE, "data/capability/multitool.yaml"),

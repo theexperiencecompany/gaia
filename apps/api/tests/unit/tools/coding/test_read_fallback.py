@@ -157,7 +157,7 @@ async def test_read_special_logs_unexpected_failure_exactly() -> None:
     ):
         out = await _read_special(target, _page(), None)
 
-    assert out == "Error reading todo notes: database down"
+    assert out == "Error: reading todo notes failed (database down)"
     mock_log.error.assert_called_once_with(
         "read task file failed", error_type="RuntimeError", exc_info=True
     )

@@ -373,7 +373,7 @@ class TestUnexpectedFailuresStayInsideTheTool:
             {"path": f"/workspace/gaia-tasks/{FOLDER}/canvas.md"}, config=CONFIG
         )
 
-        assert out == "Error reading todo notes: database down"
+        assert out == "Error: reading todo notes failed (database down)"
         host_read.assert_not_called()
 
     async def test_write_resolve_failure_returns_stable_error(self, repo, writers, no_sandbox):
