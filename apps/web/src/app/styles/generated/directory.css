@@ -87,6 +87,7 @@
 @source "../../../components/card-kit/press.tsx";
 @source "../../../components/card-kit/svg.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
+@source "../../../components/layout/AreaStyles.tsx";
 @source "../../../components/layouts/LandingLayoutShell.tsx";
 @source "../../../components/layouts/marketingChrome.ts";
 @source "../../../components/navigation/Footer.tsx";
@@ -277,6 +278,7 @@
 @source "../../../../../../libs/shared/ts/src/workflows/triggers.ts";
 @source "../../[locale]/(landing)/error.tsx";
 @source "../../[locale]/(landing)/layout.tsx";
+@source "areaRoutes.ts";
 @source "../../../components/navigation/footer/FooterBar.tsx";
 @source "../../../components/navigation/footer/FooterLinks.tsx";
 @source "../../../components/navigation/footer/Valley.tsx";

@@ -2,8 +2,8 @@
 
 import { InputGroup, TextField } from "@heroui/react";
 import { SearchIcon } from "@icons";
-import { ALL_CATEGORIES, INTEGRATION_CATEGORIES } from "@shared/integrations";
-import { useEffect, useState } from "react";
+import { ALL_CATEGORIES, categoryOptions } from "@shared/integrations";
+import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
@@ -32,6 +32,10 @@ export function MarketplaceBrowser({
     setCategory(params.get("category") ?? ALL_CATEGORIES);
   }, []);
 
+  const categories = useMemo(
+    () => categoryOptions(integrations),
+    [integrations],
+  );
   const words = search.trim().toLowerCase();
   const isBrowsing =
     isShowingAll || words !== "" || category !== ALL_CATEGORIES;
@@ -59,7 +63,7 @@ export function MarketplaceBrowser({
       </TextField>
 
       <div className="mt-10 mb-6 flex flex-wrap justify-center gap-1">
-        {INTEGRATION_CATEGORIES.map(({ key, label }) => (
+        {categories.map(({ key, label }) => (
           <GaiaButton
             key={key}
             size="sm"
@@ -74,9 +78,6 @@ export function MarketplaceBrowser({
 
       {isBrowsing ? (
         <>
-          <p className="mb-5 text-center text-sm text-ink-muted">
-            {found.length} integration{found.length === 1 ? "" : "s"} found
-          </p>
           {found.length === 0 && (
             <EmptyState
               title="No app like that yet"

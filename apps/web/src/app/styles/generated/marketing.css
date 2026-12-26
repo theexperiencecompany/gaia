@@ -152,6 +152,7 @@
 @source "../../../components/card-kit/todos.ts";
 @source "../../../components/card-kit/workflows.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
+@source "../../../components/layout/AreaStyles.tsx";
 @source "../../../components/layout/StandalonePage.tsx";
 @source "../../../components/layouts/LandingLayoutShell.tsx";
 @source "../../../components/layouts/marketingChrome.ts";
@@ -463,6 +464,7 @@
 @source "../../[locale]/(sign-in)/layout.tsx";
 @source "../../[locale]/(unindexed)/error.tsx";
 @source "../../[locale]/(unindexed)/layout.tsx";
+@source "areaRoutes.ts";
 @source "../../../components/layout/sidebar/RightSidebarPanel.tsx";
 @source "../../../components/layout/sidebar/RightSidebarSlot.tsx";
 @source "../../../components/navigation/footer/FooterBar.tsx";

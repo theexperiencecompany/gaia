@@ -3,7 +3,9 @@ import { getCategoryLabel } from "@shared/integrations";
 import type React from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LinkButton } from "@/components/shared/LinkButton";
 import { useIntegrationModalActions } from "@/stores/uiStore";
+import { APP_MARKETPLACE_PATH } from "../constants/connect";
 import { useIntegrationsList } from "../hooks/useIntegrationsList";
 import { CategoryFilter } from "./CategoryFilter";
 import { IntegrationSection } from "./IntegrationSection";
@@ -44,7 +46,11 @@ const NoIntegrationsFound: React.FC<NoIntegrationsFoundProps> = ({
   </EmptyState>
 );
 
+/** What the user has added, or everything they could. */
+export type IntegrationsView = "mine" | "marketplace";
+
 interface IntegrationsListProps {
+  view: IntegrationsView;
   onIntegrationClick?: (integrationId: string) => void;
   searchQuery: string;
   selectedCategory: string;
@@ -53,6 +59,7 @@ interface IntegrationsListProps {
 }
 
 export const IntegrationsList: React.FC<IntegrationsListProps> = ({
+  view,
   onIntegrationClick,
   searchQuery,
   selectedCategory,
@@ -75,23 +82,30 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
     showFeatured,
     showCreatedByYou,
   } = useIntegrationsList({
+    view,
     searchQuery,
     selectedCategory,
   });
 
   return (
     <div>
-      <div className="my-8">
-        <IntegrationsBanner onAddMcpServer={openIntegrationModal} />
-      </div>
-
-      <div className="mb-6">
-        <CategoryFilter
-          categories={availableCategories}
-          selectedCategory={selectedCategory}
-          onCategoryChange={setSelectedCategory}
-        />
-      </div>
+      {!showCatalogEmptyState && (
+        <>
+          <div className="my-8">
+            <IntegrationsBanner
+              view={view}
+              onAddMcpServer={openIntegrationModal}
+            />
+          </div>
+          <div className="mb-6">
+            <CategoryFilter
+              categories={availableCategories}
+              selectedCategory={selectedCategory}
+              onCategoryChange={setSelectedCategory}
+            />
+          </div>
+        </>
+      )}
 
       {/* The catalog is still loading — placeholders, never the empty state. */}
       {isPending && (
@@ -114,9 +128,19 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
       {showCatalogEmptyState && (
         <EmptyState
           pose="plug"
-          title="No apps to connect yet"
-          description="New ones show up here."
-        />
+          title="Nothing connected yet"
+          description="Connect an app and GAIA can start working in it."
+          className="min-h-[70vh] justify-center"
+        >
+          <div className="flex flex-wrap justify-center gap-2">
+            <LinkButton href={APP_MARKETPLACE_PATH} variant="primary">
+              Browse marketplace
+            </LinkButton>
+            <GaiaButton variant="default-soft" onPress={openIntegrationModal}>
+              Add MCP server
+            </GaiaButton>
+          </div>
+        </EmptyState>
       )}
 
       {/* Featured Section */}

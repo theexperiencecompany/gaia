@@ -31,13 +31,13 @@ export function IntegrationToolsCard({
     <Card
       className={fillVariants({
         fill: "panel",
-        className: "border-none outline-0",
+        className: "rounded-5xl border-none p-6 outline-0 sm:p-9",
       })}
     >
       {hasTools && (
         <Card.Header>
-          <h2 className="text-lg font-normal">
-            Available Tools ({integration.toolCount})
+          <h2 className="title-part">
+            Available tools ({integration.toolCount})
           </h2>
         </Card.Header>
       )}

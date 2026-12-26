@@ -2,9 +2,11 @@
 
 from typing import Final
 
+from app.constants.integrations import IntegrationCategory
+
 MANAGED_BY_CONNECTOR: Final = "connector"
 # The category every connector, catalog or drafted, is listed under.
-CONNECTOR_CATEGORY: Final = "developer"
+CONNECTOR_CATEGORY: Final = IntegrationCategory.DEVELOPER
 
 RUN_CONNECTOR_TOOL: Final = "run_connector"
 DEFINE_CONNECTOR_TOOL: Final = "define_connector"

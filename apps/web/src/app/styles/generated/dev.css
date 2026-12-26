@@ -140,6 +140,7 @@
 @source "../../../components/card-kit/workflows.tsx";
 @source "../../../components/common/MarkdownViewerModal.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
+@source "../../../components/layout/AreaStyles.tsx";
 @source "../../../components/layout/StandalonePage.tsx";
 @source "../../../components/navigation/SkipToContentLink.tsx";
 @source "../../../components/seo/SiteLink.tsx";
@@ -490,6 +491,7 @@
 @source "../../../../../../libs/shared/ts/src/workflows/triggerDisplay.ts";
 @source "../../../../../../libs/shared/ts/src/workflows/triggers.ts";
 @source "../../[locale]/dev/layout.tsx";
+@source "areaRoutes.ts";
 @source "../../../components/layout/sidebar/RightSidebarPanel.tsx";
 @source "../../../components/layout/sidebar/RightSidebarSlot.tsx";
 @source "../../../components/ui/orb/GaiaOrb.tsx";

@@ -1,10 +1,10 @@
-import type { IntegrationCategory } from "@gaia/shared/integrations";
+import type { CategoryOption } from "@gaia/shared/integrations";
 import { Pressable, ScrollView, Text } from "react-native";
 import { haptics } from "@/ui/haptics";
 import { fonts, layout, themedStyles } from "@/ui/theme";
 
 interface CategoryPickerProps {
-  categories: readonly IntegrationCategory[];
+  categories: readonly CategoryOption[];
   selected: string;
   onSelect: (category: string) => void;
 }

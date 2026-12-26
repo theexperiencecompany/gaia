@@ -1,6 +1,5 @@
 import { Avatar } from "@heroui/react";
 import {
-  CheckmarkBadge01Icon,
   DateTimeIcon,
   GitForkIcon,
   Key01Icon,
@@ -8,9 +7,10 @@ import {
   UserCircle02Icon,
 } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
+import { getCategoryLabel } from "@shared/integrations";
 import { formatDistanceToNow } from "date-fns";
-import Image from "next/image";
 import type { ReactNode } from "react";
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
 
 interface IntegrationMetaBarProps {
@@ -45,7 +45,7 @@ function CategoryCard({ category }: Readonly<{ category: string }>) {
       <div>
         <div className="text-xs text-ink-faint">Category</div>
         <div className="text-sm text-ink-body">
-          {category.charAt(0).toUpperCase() + category.slice(1)}
+          {getCategoryLabel(category)}
         </div>
       </div>
     </MetaCard>
@@ -55,26 +55,9 @@ function CategoryCard({ category }: Readonly<{ category: string }>) {
 function NativeCreatorCard() {
   return (
     <MetaCard>
-      <div className="flex h-8 w-8 items-center justify-center overflow-hidden">
-        <Image
-          src="/brand/gaia_logo.svg"
-          alt="GAIA"
-          width={100}
-          height={100}
-          className="object-contain"
-          loading="eager"
-        />
-      </div>
       <div>
         <div className="text-xs text-ink-faint">Created by</div>
-        <div className="flex items-center gap-1 text-sm text-ink-body">
-          GAIA Team
-          <CheckmarkBadge01Icon
-            width={15}
-            height={15}
-            className="text-accent"
-          />
-        </div>
+        <GaiaWordmark width={62} height={18} />
       </div>
     </MetaCard>
   );

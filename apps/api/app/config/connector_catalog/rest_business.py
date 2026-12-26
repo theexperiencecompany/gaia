@@ -5,13 +5,14 @@ Every verify path was checked against the live provider to refuse a key it never
 """
 
 from app.config.connector_catalog.row import RestApi, basic_key, bearer_key, header_key
+from app.constants.integrations import IntegrationCategory
 from app.models.connector_auth import AuthKind, BasicAuth, CredentialField, FieldInput, KeyAuth
 
 SALES_AND_SUPPORT_APIS: list[RestApi] = [
     RestApi(
         id="attio",
         name="Attio",
-        category="business",
+        category=IntegrationCategory.SALES,
         domain="attio.com",
         capability="Search and update your Attio people, companies, deals, notes and tasks",
         base_url="https://api.attio.com/v2",
@@ -38,7 +39,7 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
     RestApi(
         id="pipedrive",
         name="Pipedrive",
-        category="business",
+        category=IntegrationCategory.SALES,
         domain="pipedrive.com",
         capability="Read and update your Pipedrive deals, people, activities and notes",
         base_url="https://api.pipedrive.com",
@@ -65,7 +66,7 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
     RestApi(
         id="close",
         name="Close",
-        category="business",
+        category=IntegrationCategory.SALES,
         domain="close.com",
         capability="Read and update your Close leads, contacts, opportunities and tasks",
         base_url="https://api.close.com/api/v1",
@@ -94,7 +95,7 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
     RestApi(
         id="intercom",
         name="Intercom",
-        category="business",
+        category=IntegrationCategory.SUPPORT,
         domain="intercom.com",
         capability="Read and reply to your Intercom conversations, and look up contacts",
         base_url="https://api.intercom.io",
@@ -121,7 +122,7 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
     RestApi(
         id="zendesk",
         name="Zendesk",
-        category="business",
+        category=IntegrationCategory.SUPPORT,
         domain="zendesk.com",
         capability="Search, read and update your Zendesk tickets and customers",
         base_url="https://{subdomain}.zendesk.com/api/v2",
@@ -165,7 +166,7 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
     RestApi(
         id="freshdesk",
         name="Freshdesk",
-        category="business",
+        category=IntegrationCategory.SUPPORT,
         domain="freshdesk.com",
         capability="Read, reply to and update your Freshdesk tickets and contacts",
         base_url="https://{subdomain}.freshdesk.com/api/v2",
@@ -203,7 +204,7 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
     RestApi(
         id="hunter",
         name="Hunter",
-        category="business",
+        category=IntegrationCategory.SALES,
         domain="hunter.io",
         capability="Find and verify work email addresses, and read your Hunter leads",
         base_url="https://api.hunter.io/v2",
@@ -227,7 +228,7 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
     RestApi(
         id="instantly",
         name="Instantly",
-        category="business",
+        category=IntegrationCategory.SALES,
         domain="instantly.ai",
         capability="Read your Instantly campaigns, replies and stats, and manage leads",
         base_url="https://api.instantly.ai/api/v2",
@@ -254,7 +255,7 @@ MONEY_APIS: list[RestApi] = [
     RestApi(
         id="mercury",
         name="Mercury",
-        category="business",
+        category=IntegrationCategory.FINANCE,
         domain="mercury.com",
         capability="Read your Mercury balances, transactions and recipients",
         base_url="https://api.mercury.com/api/v1",
@@ -276,7 +277,7 @@ MONEY_APIS: list[RestApi] = [
     RestApi(
         id="brex",
         name="Brex",
-        category="business",
+        category=IntegrationCategory.FINANCE,
         domain="brex.com",
         capability="Read your Brex card and cash transactions, balances and expenses",
         base_url="https://api.brex.com",
@@ -301,7 +302,7 @@ MONEY_APIS: list[RestApi] = [
     RestApi(
         id="wise",
         name="Wise",
-        category="business",
+        category=IntegrationCategory.FINANCE,
         domain="wise.com",
         capability="Read your Wise balances, transfers and exchange rates",
         base_url="https://api.wise.com",
@@ -323,7 +324,7 @@ MONEY_APIS: list[RestApi] = [
     RestApi(
         id="lemon-squeezy",
         name="Lemon Squeezy",
-        category="business",
+        category=IntegrationCategory.FINANCE,
         domain="lemonsqueezy.com",
         capability="Read your Lemon Squeezy orders, subscriptions, customers and products",
         base_url="https://api.lemonsqueezy.com/v1",
@@ -349,7 +350,7 @@ MONEY_APIS: list[RestApi] = [
     RestApi(
         id="paddle",
         name="Paddle",
-        category="business",
+        category=IntegrationCategory.FINANCE,
         domain="paddle.com",
         capability="Read and manage your Paddle subscriptions, transactions and customers",
         base_url="https://api.paddle.com",
@@ -375,7 +376,7 @@ MONEY_APIS: list[RestApi] = [
     RestApi(
         id="revenuecat",
         name="RevenueCat",
-        category="business",
+        category=IntegrationCategory.FINANCE,
         domain="revenuecat.com",
         capability="Read your app's MRR, subscribers and customers from RevenueCat",
         base_url="https://api.revenuecat.com/v2",
@@ -399,7 +400,7 @@ MONEY_APIS: list[RestApi] = [
     RestApi(
         id="gumroad",
         name="Gumroad",
-        category="business",
+        category=IntegrationCategory.FINANCE,
         domain="gumroad.com",
         capability="Read your Gumroad sales, products and subscribers",
         base_url="https://api.gumroad.com/v2",
@@ -421,7 +422,7 @@ MONEY_APIS: list[RestApi] = [
     RestApi(
         id="ynab",
         name="YNAB",
-        category="lifestyle",
+        category=IntegrationCategory.FINANCE,
         domain="ynab.com",
         capability="Read your YNAB budget, accounts and categories, and add transactions",
         base_url="https://api.ynab.com/v1",
@@ -448,7 +449,7 @@ EMAIL_MARKETING_APIS: list[RestApi] = [
     RestApi(
         id="mailchimp",
         name="Mailchimp",
-        category="business",
+        category=IntegrationCategory.MARKETING,
         domain="mailchimp.com",
         capability="Read your Mailchimp audiences, campaigns and reports, and add subscribers",
         base_url="https://{data_center}.api.mailchimp.com/3.0",
@@ -488,7 +489,7 @@ EMAIL_MARKETING_APIS: list[RestApi] = [
     RestApi(
         id="kit",
         name="Kit",
-        category="business",
+        category=IntegrationCategory.MARKETING,
         domain="kit.com",
         capability="Read your Kit subscribers, broadcasts and stats, and draft broadcasts",
         base_url="https://api.kit.com/v4",
@@ -518,7 +519,7 @@ EMAIL_MARKETING_APIS: list[RestApi] = [
     RestApi(
         id="beehiiv",
         name="beehiiv",
-        category="business",
+        category=IntegrationCategory.MARKETING,
         domain="beehiiv.com",
         capability="Read your beehiiv posts, subscribers and stats, and add subscribers",
         base_url="https://api.beehiiv.com/v2",
@@ -541,7 +542,7 @@ EMAIL_MARKETING_APIS: list[RestApi] = [
     RestApi(
         id="brevo",
         name="Brevo",
-        category="business",
+        category=IntegrationCategory.MARKETING,
         domain="brevo.com",
         capability="Send email and manage contacts and campaigns with Brevo",
         base_url="https://api.brevo.com/v3",
@@ -565,7 +566,7 @@ EMAIL_MARKETING_APIS: list[RestApi] = [
     RestApi(
         id="loops",
         name="Loops",
-        category="business",
+        category=IntegrationCategory.MARKETING,
         domain="loops.so",
         capability="Manage Loops contacts, trigger events and read your campaigns",
         base_url="https://app.loops.so/api/v1",

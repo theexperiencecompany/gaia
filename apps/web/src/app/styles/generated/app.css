@@ -170,6 +170,7 @@
 @source "../../../components/common/MarkdownViewerModal.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
 @source "../../../components/electron/ElectronRouteGuard.tsx";
+@source "../../../components/layout/AreaStyles.tsx";
 @source "../../../components/layout/StandalonePage.tsx";
 @source "../../../components/layout/StatusBanner.tsx";
 @source "../../../components/layouts/MainLayoutShell.tsx";
@@ -595,6 +596,7 @@
 @source "../../[locale]/embed/layout.tsx";
 @source "../../[locale]/l/layout.tsx";
 @source "../../connect/[code]/route.ts";
+@source "areaRoutes.ts";
 @source "../../../components/layout/headers/BriefingsHeader.tsx";
 @source "../../../components/layout/headers/ChatHeader.tsx";
 @source "../../../components/layout/headers/HeaderManager.tsx";
@@ -867,6 +869,7 @@
 @source "../../../features/integrations/components/IntegrationSection.tsx";
 @source "../../../features/integrations/components/IntegrationsList.tsx";
 @source "../../../features/integrations/components/IntegrationsSearchInput.tsx";
+@source "../../../features/integrations/components/IntegrationsWorkspace.tsx";
 @source "../../../features/integrations/components/KeyConnectModal.tsx";
 @source "../../../features/integrations/components/LazyMentionEditor.tsx";
 @source "../../../features/integrations/components/MCPIntegrationModal.tsx";
@@ -1572,6 +1575,7 @@
 @source "../../[locale]/(main)/auth/link-platform/page.tsx";
 @source "../../[locale]/(main)/c/[id]/page.tsx";
 @source "../../[locale]/(main)/connected-apps/consent/page.tsx";
+@source "../../[locale]/(main)/integrations/marketplace/page.tsx";
 @source "../../[locale]/(main)/settings/[section]/page.tsx";
 @source "../../[locale]/(main)/settings/[section]/SettingsSectionClient.tsx";
 @source "../../[locale]/(main)/todos/completed/page.tsx";
