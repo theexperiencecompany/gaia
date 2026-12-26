@@ -96,6 +96,7 @@ from app.config.composio_auth_configs import (
     composio_mcp_config,
 )
 from app.config.connector_catalog import CONNECTOR_CATALOG
+from app.config.mcp_catalog import MCP_CATALOG
 from app.config.oauth_content import (
     AGENTMAIL_CONTENT,
     AIRTABLE_CONTENT,
@@ -2185,6 +2186,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         content=POSTHOG_CONTENT,
     ),
     *CONNECTOR_CATALOG,
+    *MCP_CATALOG,
 ]
 
 check_auth_config_ids(
