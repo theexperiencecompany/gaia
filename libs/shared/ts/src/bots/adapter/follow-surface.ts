@@ -68,8 +68,8 @@ export function buildFollowSurface(
         )
       : sendNotice,
     ...(livePhotos && {
-      postLivePhoto: (url: string, caption: string) =>
-        postLivePhoto(delivery, livePhotos, platformUserId, url, caption),
+      postLivePhoto: (url: string, caption: string, page: string | undefined) =>
+        postLivePhoto(delivery, livePhotos, platformUserId, url, caption, page),
     }),
   };
   return {
