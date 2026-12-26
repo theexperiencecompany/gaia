@@ -26,10 +26,11 @@
 @source "../../../i18n/translatedRoutes.ts";
 @source "../../../layouts/AnalyticsLayout.tsx";
 @source "../../../layouts/HeroUIProvider.tsx";
+@source "../../../layouts/LandingBackground.tsx";
 @source "../../../layouts/LandingProvidersLayout.tsx";
 @source "../../../layouts/queryPersister.ts";
 @source "../../../layouts/QueryProvider.tsx";
-@source "../../../layouts/RootProviders.tsx";
+@source "../../../layouts/SiteProviders.tsx";
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
 @source "../../../lib/canonicalLinks.ts";
@@ -122,7 +123,6 @@
 @source "../../../components/ui/context-menu.tsx";
 @source "../../../components/ui/sheet.tsx";
 @source "../../../components/ui/Toaster.tsx";
-@source "../../../config/openui/theme.ts";
 @source "../../../features/auth/constants.ts";
 @source "../../../features/pricing/advertisedPrice.ts";
 @source "../../../features/pricing/constants.ts";
@@ -218,6 +218,7 @@
 @source "../../../features/alternatives/data/alternativesData.ts";
 @source "../../../features/alternatives/data/getTranslatedAlternative.ts";
 @source "../../../features/auth/api/authApi.ts";
+@source "../../../features/auth/components/LazyLoginModal.tsx";
 @source "../../../features/auth/components/LoginModal.tsx";
 @source "../../../features/auth/hooks/useCurrentUser.ts";
 @source "../../../features/auth/hooks/useFetchUser.ts";

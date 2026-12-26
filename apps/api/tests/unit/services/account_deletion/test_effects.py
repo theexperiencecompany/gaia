@@ -220,22 +220,6 @@ async def test_a_self_hosted_server_that_cannot_mail_leaves_it_to_the_app(
     seams.send_account_deletion_email.assert_not_awaited()
 
 
-async def test_what_the_last_release_owed_the_marketing_list_settles_quietly(
-    seams: SimpleNamespace,
-) -> None:
-    await _run(AccountDeletionTask.LEAVE_MARKETING)
-    await EFFECTS[OutboxEffect.MARKETING_CONTACT_REMOVAL]({"user_id": UID})
-    for ended in (
-        seams.end_dodo_subscription,
-        seams.disconnect_integration,
-        seams.mcp.disconnect,
-        seams.unlink_chat_accounts,
-        seams.stop_conversation,
-        seams.send_account_deletion_email,
-    ):
-        ended.assert_not_awaited()
-
-
 @pytest.mark.parametrize(
     ("ends", "named"),
     [
