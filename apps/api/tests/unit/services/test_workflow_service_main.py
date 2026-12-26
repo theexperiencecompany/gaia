@@ -1483,7 +1483,12 @@ class TestUpdateWorkflowGate:
             WORKFLOW_ID, _make_update_request(title="Renamed"), USER_ID
         )
 
-        assert self._written(repo) == {"title": "Renamed"}
+        # Renamed by the user, so it is worded by them.
+        assert self._written(repo) == {
+            "title": "Renamed",
+            "worded_through_seq": None,
+            "titled_by_gaia": False,
+        }
 
     async def test_a_trigger_rebuilt_from_the_editor_keeps_the_gate(self, repo: AsyncMock) -> None:
         request = _make_update_request(
@@ -1793,7 +1798,8 @@ class TestExecuteWorkflow:
         assert isinstance(result, WorkflowExecutionResponse)
         assert result.execution_id.startswith("exec_")
         assert result.message == "Workflow execution started"
-        mock_queue.assert_awaited_once()
+        context = last_await(mock_queue).args[2]
+        assert context["key"] == "value"
 
     @patch(
         "app.services.workflow.service.WorkflowService.get_workflow",

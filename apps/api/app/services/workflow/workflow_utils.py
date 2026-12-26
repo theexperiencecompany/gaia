@@ -471,7 +471,7 @@ async def apply_workflow_edit(
     repos, calendars — must be set in the app's workflow editor); the caller is
     told so the user can adjust it there, and run waits for the editor save.
     """
-    from app.services.workflow.service import WorkflowService
+    from app.services.workflow.service import ByGaia, WorkflowService
 
     update_fields = await _edited_fields(draft, workflow)
     trigger_config, needs_editor = _edited_trigger(draft, workflow, user_timezone)
@@ -503,6 +503,7 @@ async def apply_workflow_edit(
         UpdateWorkflowRequest.model_validate(update_fields),
         user_id,
         user_timezone=user_timezone,
+        by_gaia=ByGaia(run.conversation_id),
     )
     if not updated:
         return error_response("not_found", f"Workflow {workflow.id} not found")

@@ -23,6 +23,7 @@ from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.tables.conversations import ApprovalLedgerRow
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.hil_models import ApprovalProposal
+from app.models.typed_answer import TypedAnswer
 from shared.py.approvals import ActionResult, ApprovalOutcome
 from shared.py.ids import new_object_id
 
@@ -296,6 +297,25 @@ class TestSettle:
             1,
             None,
         )
+
+    @pytest.mark.parametrize("outcome", list(ApprovalOutcome))
+    async def test_a_typed_answer_is_kept_only_for_a_run_that_goes_on_and_until_that_is_over(
+        self, conversation_id: str, user_id: str, outcome: ApprovalOutcome
+    ) -> None:
+        both = TypedAnswer(question="Which of them?", words="Yes, both")
+        proposal = _proposal(conversation_id, user_id).model_copy(update={"answered": both})
+        approval_id = await ledger.register(proposal, new_approval_id())
+
+        async def _kept() -> TypedAnswer | None:
+            row = await ledger.get_by_approval_id(approval_id)
+            assert row is not None
+            return row.answered
+
+        assert await _kept() == both
+        await ledger.settle(approval_id, outcome)
+        assert await _kept() == (both if outcome is ApprovalOutcome.APPROVED else None)
+        await ledger.forget_answer(approval_id)
+        assert await _kept() is None
 
     async def test_racing_settles_admit_one(self, conversation_id: str, user_id: str) -> None:
         approval_id = await _register(conversation_id, user_id)

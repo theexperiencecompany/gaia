@@ -149,12 +149,14 @@ from app.models.trigger_subscription_models import (
     TriggerSubscription,
     TriggerSubscriptionStatus,
 )
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitMetPayload
 from app.models.workflow_models import TriggerType
 from app.services import usage_heads_up
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.hil.jev_client import decisions_url
+from app.services.hil.their_words import TheirWords
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.todo_activity import activity_facts
 from app.services.todos import open_state
@@ -321,7 +323,7 @@ def _question(asked_at: datetime, todo_id: str = "d7071d09ca908f903e13d1b4") -> 
     )
 
 
-#: A todo whose title code wrote, which counts as asked for whatever chat it came from.
+#: A todo code keeps for everyone, which stands on the name code gave it.
 _CODES_OWN = {"external_ref": ExternalRef(source=ExternalRefSource.APP_LEARNER, id="apps")}
 
 QUESTION_TEXT = "Share the Hospitality Program Tasks database with GAIA?"
@@ -336,7 +338,7 @@ def _answered() -> TriggerOrigin:
             conversation_id=TODO_CHAT_ID,
             question=QUESTION_TEXT,
             answer="Use Tasks.",
-            in_their_words=True,
+            typed="the tasks one",
         ).model_dump(),
     )
 
@@ -1803,7 +1805,8 @@ class TestAnAnswerContinuesTheRunThatAsked:
         assert request.fresh_thread is False
         assert request.task == question_answered_brief(QUESTION_TEXT, "Use Tasks.")
         # Nobody is known to have asked for the todo, so the answer is all they said.
-        assert request.their_words == ("Use Tasks.",)
+        assert request.their_words == TheirWords()
+        assert request.answered == TypedAnswer(question=QUESTION_TEXT, words="the tasks one")
 
     async def test_any_other_wake_starts_a_new_run(self):
         met = TriggerOrigin(
@@ -1816,6 +1819,7 @@ class TestAnAnswerContinuesTheRunThatAsked:
 
         request: TodoRunRequest = last_await(run).args[0]
         assert (request.fresh_thread, request.task) == (True, "the todo's full brief")
+        assert (request.their_words, request.answered) == (TheirWords(), None)
 
 
 class TestExecuteTodoWithRetryEarlyExits:
@@ -4995,6 +4999,8 @@ class _ResumeRun:
     timeline: AsyncMock
     enqueue: AsyncMock
     log: MagicMock
+    #: The approvals whose typed answer was dropped.
+    forgotten: AsyncMock
 
     def entries(self) -> list[str]:
         return [
@@ -5012,6 +5018,7 @@ def _approved_ledger_row() -> Generator[None]:
         fingerprint="fp-ap_1",
         tool_name="GMAIL_SEND_EMAIL",
         args={},
+        answered=TypedAnswer(question=QUESTION_TEXT, words="Use Tasks."),
         summary="Send briefing",
         created_at=datetime.now(UTC) - timedelta(hours=2, minutes=5),
     )
@@ -5026,6 +5033,7 @@ def _approved_ledger_row() -> Generator[None]:
             f"{MODULE}.approval_ledger_repository.get_by_approval_id",
             AsyncMock(side_effect=lambda approval_id: row if approval_id == "ap_1" else None),
         ),
+        patch(f"{MODULE}.approval_ledger_repository.forget_answer", AsyncMock()),
         patch(
             f"{MODULE}.logged_decision",
             # The log is read under the approval's own conversation and user, or holds nothing.
@@ -5070,6 +5078,7 @@ class TestResumeTrackedTodo:
             timeline=AsyncMock(return_value=True),
             enqueue=AsyncMock(),
             log=MagicMock(),
+            forgotten=AsyncMock(),
         )
 
     @staticmethod
@@ -5083,6 +5092,7 @@ class TestResumeTrackedTodo:
             patch(f"{MODULE}.enforce_cost_budget", run.budget),
             patch(f"{MODULE}.run_todo_on_executor", run.agent),
             _approved_ledger_row(),
+            patch(f"{MODULE}.approval_ledger_repository.forget_answer", run.forgotten),
             patch(f"{MODULE}.record_todo_activity", run.timeline),
             patch(f"{MODULE}.enqueue_worker_job", run.enqueue),
             patch(f"{MODULE}.log", run.log),
@@ -5116,7 +5126,11 @@ class TestResumeTrackedTodo:
         # Its own thread too: a reset would drop the very thread it continues.
         assert request.fresh_thread is False
         assert request.user is run.user
-        assert request.their_words == ("Tracked todo: Check the deploy",)
+        # What they had typed for the todo is read again; what they answered came with the approval.
+        assert request.their_words == TheirWords(("Tracked todo: Learn from your connected apps",))
+        assert request.answered == TypedAnswer(question=QUESTION_TEXT, words="Use Tasks.")
+        # Its run is over, so the answer it was carried for goes.
+        run.forgotten.assert_awaited_once_with("ap_1")
         run = request.todo_run
         assert (run.todo_id, run.trigger_type, run.runs_once, run.title, run.message_class) == (
             "d7071d09ca908f903e13d1b4",
@@ -5125,6 +5139,17 @@ class TestResumeTrackedTodo:
             "Check the deploy",
             ProactiveMessageClass.ROUTINE,
         )
+
+    async def test_the_answer_goes_even_when_the_lock_cannot_be_released(self) -> None:
+        run = self._build()
+        with (
+            self._patched(run),
+            patch(f"{MODULE}._release_run_lock", AsyncMock(side_effect=ConnectionError("redis"))),
+            pytest.raises(ConnectionError),
+        ):
+            await resume_tracked_todo({}, "todo-1", "conv-parked", "ap_1", "Send briefing")
+
+        run.forgotten.assert_awaited_once_with("ap_1")
 
     async def test_a_resume_says_the_approval_woke_it(self) -> None:
         run = await self._resume(_ResumeJob("conv-parked", "Send briefing"))
@@ -5263,12 +5288,32 @@ class TestResumeTrackedTodo:
 
         run.pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
 
+    async def test_a_resumed_run_that_breaks_drops_the_answer_it_was_carried_for_too(self) -> None:
+        run = self._build(agent=AsyncMock(side_effect=RuntimeError("model down")))
+        with self._patched(run), pytest.raises(RuntimeError, match="model down"):
+            await resume_tracked_todo({}, "d7071d09ca908f903e13d1b4", "conv-parked", "ap_1", "r")
+        run.forgotten.assert_awaited_once_with("ap_1")
+        run.pool.delete.assert_awaited_once()
+
+    @pytest.mark.parametrize("lock_acquired", [True, False], ids=["executor-busy", "lock-held"])
+    async def test_a_resume_that_cannot_be_queued_again_forgets_its_answer(
+        self, lock_acquired: bool
+    ) -> None:
+        busy = AsyncMock(side_effect=ExecutorBusyError("the executor is already running"))
+        run = self._build(agent=busy, lock_acquired=lock_acquired)
+        run.enqueue.side_effect = ConnectionError("redis down")
+        with self._patched(run), pytest.raises(ConnectionError):
+            await resume_tracked_todo({}, "d7071d09ca908f903e13d1b4", "conv-x", "ap_1", "r")
+
+        run.forgotten.assert_awaited_once_with("ap_1")
+
     async def test_a_held_lock_defers_the_resume_one_backoff_step_later(self) -> None:
         before = datetime.now(UTC)
         run = await self._resume(_ResumeJob("conv-x", "r"), lock_acquired=False)
         after = datetime.now(UTC)
 
         assert run.result == "resume_deferred:d7071d09ca908f903e13d1b4 (lock held)"
+        run.forgotten.assert_not_awaited()
         run.agent.assert_not_called()
         run.pool.delete.assert_not_awaited()
         assert last_await(run.enqueue).args == (
@@ -5289,6 +5334,7 @@ class TestResumeTrackedTodo:
         run = await self._resume(_ResumeJob("conv-x", "r", exhausted), lock_acquired=False)
 
         assert run.result == "resume_dropped:d7071d09ca908f903e13d1b4 (lock held)"
+        run.forgotten.assert_awaited_once_with("ap_1")
         # The grant entry promised the run would continue, so the todo says it did not.
         assert run.entries() == ["[run_skipped] reason=resume_dropped approval=ap_1"]
         run.enqueue.assert_not_awaited()
@@ -5306,6 +5352,7 @@ class TestResumeTrackedTodo:
         after = datetime.now(UTC)
 
         assert run.result == "resume_deferred:d7071d09ca908f903e13d1b4 (executor busy)"
+        run.forgotten.assert_not_awaited()
         assert run.entries() == []
         assert last_await(run.enqueue).args == (
             run.pool,
@@ -5332,6 +5379,7 @@ class TestResumeTrackedTodo:
         run = await self._resume(_ResumeJob("conv-x", "r", exhausted), agent=busy)
 
         assert run.result == "resume_dropped:d7071d09ca908f903e13d1b4 (executor busy)"
+        run.forgotten.assert_awaited_once_with("ap_1")
         assert run.entries() == ["[run_skipped] reason=resume_dropped approval=ap_1"]
         run.enqueue.assert_not_awaited()
         run.log.warning.assert_called_once_with(
@@ -5719,7 +5767,18 @@ def _paused_run() -> PausedTodoRun:
         ),
         paused_stream_id="s-paused",
         root_request_id="root-1",
+        answered=TypedAnswer(question=QUESTION_TEXT, words="Use Tasks."),
     )
+
+
+def test_a_run_paused_before_the_deploy_that_keeps_answers_has_none() -> None:
+    state = _paused_run().__getstate__()
+    state["__dict__"] = {k: v for k, v in state["__dict__"].items() if k != "answered"}
+    restored = PausedTodoRun.__new__(PausedTodoRun)
+    restored.__setstate__(state)
+
+    assert restored.answered is None
+    assert restored.todo_id == _paused_run().todo_id
 
 
 class TestContinueTrackedTodo:
@@ -5765,7 +5824,9 @@ class TestContinueTrackedTodo:
             False,
         )
         assert request.user.user_id == "user-7"
-        assert request.their_words == ("Tracked todo: Check the deploy",)
+        assert request.their_words == TheirWords(("Tracked todo: Learn from your connected apps",))
+        assert request.answered == paused.answered
+        assert paused.answered == TypedAnswer(question=QUESTION_TEXT, words="Use Tasks.")
         assert pool.set.await_args.args[0] == RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id)
         pool.delete.assert_awaited_once_with(RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id))
 
