@@ -6,9 +6,9 @@ import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
 import { useInView } from "motion/react";
 import nextDynamic from "next/dynamic";
 import { type ReactNode, useMemo, useRef, useState } from "react";
+import { EarlyMascotFiles } from "@/features/mascot/components/EarlyMascotFiles";
 import { MascotStill } from "@/features/mascot/components/MascotStill";
 import type { BallPlace } from "@/features/mascot/hooks/useThrow";
-import { preloadMascot } from "@/features/mascot/lib/preloadMascot";
 import useMediaQuery from "@/hooks/ui/useMediaQuery";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +70,6 @@ export function Mascot({
   });
   const moves = isAlive && !isCalm && isNear;
   const box = useMemo(() => figureBox(size), [size]);
-  if (isAlive && isFirst) preloadMascot();
   return (
     <div
       ref={ballRef}
@@ -80,6 +79,7 @@ export function Mascot({
       )}
       style={{ width: size, height: size }}
     >
+      {isAlive && isFirst && <EarlyMascotFiles />}
       {!(moves && isAwake) && (
         <MascotStill look={look} size={size} isFirst={isFirst} />
       )}

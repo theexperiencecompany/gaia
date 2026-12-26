@@ -7,40 +7,59 @@ import type { MascotFiles, MascotHandle } from "./mascot.types";
 /** How GAIA Cloud labels an animation it sends unpacked, the browser having undone a tighter packing. */
 const UNPACKED_TYPE = "application/x-rive";
 
-async function unpack(url: string): Promise<ArrayBuffer> {
-  const file = await fetch(url);
+/** The page's own download of a file, once; nothing when it started none, or lost it. */
+async function pageDownload(url: string): Promise<Response | undefined> {
+  const files = window.gaiaFiles;
+  if (!files) return undefined;
+  const address = new URL(url, window.location.href).href;
+  const download = files[address];
+  delete files[address];
+  const file = await download?.catch(() => undefined);
+  return file?.ok ? file : undefined;
+}
+
+/** Remembers what a file came to, for every GAIA on the page; a failed one is asked for again. */
+function oncePerFile<T>(load: (url: string) => Promise<T>) {
+  const loads = new Map<string, Promise<T>>();
+  return (url: string): Promise<T> => {
+    const known = loads.get(url);
+    if (known) return known;
+    const file = load(url);
+    loads.set(url, file);
+    file.catch(() => loads.delete(url));
+    return file;
+  };
+}
+
+const animation = oncePerFile(async (url): Promise<ArrayBuffer> => {
+  const file = (await pageDownload(url)) ?? (await fetch(url));
   if (!file.ok || !file.body)
     throw new Error(`GAIA's animation did not load: ${file.status}`);
   if (file.headers.get("content-type") === UNPACKED_TYPE)
     return file.arrayBuffer();
   const unpacked = file.body.pipeThrough(new DecompressionStream("gzip"));
   return new Response(unpacked).arrayBuffer();
-}
+});
 
-const unpacked = new Map<string, Promise<ArrayBuffer>>();
-
-/** One download for every GAIA on the page. */
-function animation(url: string): Promise<ArrayBuffer> {
-  const known = unpacked.get(url);
-  if (known) return known;
-  const file = unpack(url);
-  unpacked.set(url, file);
-  // A failed download must not be what the next one gets.
-  file.catch(() => unpacked.delete(url));
-  return file;
-}
+/** Where the player loads its wasm from: it takes only an address, so the page's download gets a local one. */
+const playerAddress = oncePerFile(async (url) => {
+  const file = await pageDownload(url);
+  return file ? URL.createObjectURL(await file.blob()) : url;
+});
 
 async function open(
   canvas: HTMLCanvasElement,
   files: MascotFiles,
 ): Promise<Rive> {
   const { Alignment, Fit, Layout, Rive, RuntimeLoader } = files.player.code;
-  RuntimeLoader.setWasmUrl(files.player.wasm);
   RuntimeLoader.setWasmFallbackUrl(null);
   // Together: the player compiles while the animation is still arriving.
   const [buffer] = await Promise.all([
     animation(files.animation),
-    RuntimeLoader.awaitInstance(),
+    playerAddress(files.player.wasm).then((address) => {
+      RuntimeLoader.setWasmUrl(address);
+      return RuntimeLoader.awaitInstance();
+    }),
   ]);
   return new Promise((resolve, reject) => {
     const rive = new Rive({
