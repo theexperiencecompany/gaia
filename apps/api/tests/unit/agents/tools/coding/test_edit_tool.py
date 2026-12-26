@@ -34,6 +34,7 @@ from app.agents.tools.coding.edit_tool import (
     EditTarget,
     _do_edit,
     _edit_task_file,
+    _likely_blocks,
     _maybe_edit_task_file,
     _read_editable_content,
     _validate_patch,
@@ -273,11 +274,30 @@ _LONG_NOTE = "\n".join(
             "Error: old_string not found in file. The closest text in it is:\n"
             "Status: waiting\r\nOwner: Rahul",
         ),
+        (
+            _LONG_NOTE,
+            "Status: waiting\nOwner: Rahul Sharma",
+            "Error: old_string not found in file. The closest text in it is:\n"
+            "Status: waiting\nOwner: Rahul",
+        ),
+        (
+            "Status: waiting\n" + _LONG_NOTE.replace("Status: waiting", "Done"),
+            "Hi\nStatus: waiting.",
+            "Error: old_string not found in file. The closest text in it is:\nStatus: waiting",
+        ),
         (_LONG_NOTE, "zzzz", "Error: old_string not found in file"),
         (_LONG_NOTE * 20, "Status: waiting.", "Error: old_string not found in file"),
         (_LONG_NOTE, "Status: waiting." + " " * 2_000, "Error: old_string not found in file"),
     ],
-    ids=["near-miss", "windows-line-endings", "nothing-close", "huge-file", "huge-patch"],
+    ids=[
+        "near-miss",
+        "windows-line-endings",
+        "longest-line-last",
+        "first-line-of-the-file",
+        "nothing-close",
+        "huge-file",
+        "huge-patch",
+    ],
 )
 async def test_a_missed_edit_of_a_long_file_shows_the_text_it_most_likely_meant(
     content: str, meant: str, error: str
@@ -285,6 +305,12 @@ async def test_a_missed_edit_of_a_long_file_shows_the_text_it_most_likely_meant(
     async with _do_edit_env(content.encode()) as (sbx, mock_atomic, _emit, _publish):
         assert await _do_edit(sbx, _target(), _patch(meant, "X")) == error
     mock_atomic.assert_not_awaited()
+
+
+def test_a_file_of_alike_lines_is_compared_in_only_so_many_places() -> None:
+    """Every place in a file of 4,000 braces was compared, which held the event loop for 2 s."""
+    blocks = _likely_blocks("}\n" * 4_000, "}\n" * 999 + "x")
+    assert blocks == ["\n".join("}" * 1_000)] * 20
 
 
 def _note(size: int) -> str:
