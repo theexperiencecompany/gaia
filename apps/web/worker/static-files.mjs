@@ -8,7 +8,8 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 /** GAIA's player and animation, packed at build time far tighter than the edge packs a file as it sends it. */
 export const TIGHTLY_PACKED = [
   { file: /\/player\.[^/]+\.wasm$/, type: "application/wasm" },
-  { file: /\/gaia\.riv\.[^/]+\.gz$/, type: "application/x-rive" },
+  // Only for a page that asks for it (config/urls.ts): one from before this unpacks what it gets itself.
+  { file: /\/gaia\.riv\.[^/]+\.gz$/, type: "application/x-rive", asks: "unpacked" },
 ];
 export const PACKED_SUFFIX = ".br";
 
@@ -16,7 +17,7 @@ export const PACKED_SUFFIX = ".br";
 async function packedCopy(request, env) {
   const url = new URL(request.url);
   const packed = TIGHTLY_PACKED.find(({ file }) => file.test(url.pathname));
-  if (!packed) return undefined;
+  if (!packed || (packed.asks && !url.searchParams.has(packed.asks))) return undefined;
   url.pathname += PACKED_SUFFIX;
   const copy = await env.ASSETS.fetch(new Request(url, { method: request.method }));
   if (copy.status !== 200) return undefined;

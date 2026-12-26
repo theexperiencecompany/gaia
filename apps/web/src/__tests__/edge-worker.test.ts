@@ -335,7 +335,7 @@ describe("GAIA's player and animation", () => {
 
   it.each([
     [PLAYER, "application/wasm"],
-    [ANIMATION, "application/x-rive"],
+    [`${ANIMATION}?unpacked`, "application/x-rive"],
   ])("sends %s as it was packed at build time", async (pathname, type) => {
     const { headers, body } = await sent(pathname, "br, gzip");
 
@@ -354,8 +354,11 @@ describe("GAIA's player and animation", () => {
     expect(body.toString()).toBe("tightly packed");
   });
 
-  it("sends the file itself when a build has no packed copy", async () => {
-    const response = await get(UNPACKED_PLAYER);
+  it.each([
+    ["a build that has no packed copy", UNPACKED_PLAYER],
+    ["a page from before it could ask", ANIMATION],
+  ])("sends the file itself to %s", async (_who, pathname) => {
+    const response = await get(pathname);
 
     expect(await response.text()).toBe("body{color:red}");
   });
