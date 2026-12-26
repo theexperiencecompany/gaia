@@ -9,6 +9,7 @@ subagent's real calls instead.
 
 from collections.abc import Sequence
 import json
+import re
 
 from langchain_core.messages import AnyMessage, ToolCall, ToolMessage
 
@@ -24,6 +25,10 @@ ARG_TRUNCATION_MARKER = "…[truncated]"
 #: Appended to a recorded call whose result carried no items, so the executor
 #: can see the empty step before it freezes the call.
 EMPTY_RESULT_SUFFIX = " -> returned no items"
+
+#: How GAIA's own tools, and many MCP servers, word a failure they answer as plain text:
+#: "Error: file not found" or "Error writing file: ...".
+_ERROR_TEXT = re.compile(r"\s*Error(?: (?:in|[a-z]+ing) [^\n:]{1,60})?: ")
 
 CALL_RECORD_LEAD_IN = (
     "Calls this subagent ran (successful only, in order). When writing a "
@@ -52,18 +57,21 @@ def parsed_result(message: ToolMessage) -> object | None:
     return parse_result(content) if isinstance(content, str) else None
 
 
-def is_error_envelope(result: object) -> bool:
+def reports_failure(result: object) -> bool:
     """Return whether this is a "successful" tool message whose body says the call failed.
 
-    Many tools answer with {"success": false, ...}, Composio's {"successful": false, ...}
-    or {"error": "..."} under a normal status, so status alone does not say the call worked.
+    Many tools answer with {"success": false, ...}, Composio's {"successful": false, ...},
+    {"error": "..."} or the text "Error: ..." under a normal status, so status alone does
+    not say the call worked.
     """
+    if isinstance(result, str):
+        return _ERROR_TEXT.match(result) is not None
     return isinstance(result, dict) and ToolResultEnvelope.model_validate(result).failed
 
 
 def tool_call_failed(message: ToolMessage) -> bool:
     """Return whether this tool message reports a failed call, by its status or by its body."""
-    return message.status == "error" or is_error_envelope(parsed_result(message))
+    return message.status == "error" or reports_failure(parsed_result(message))
 
 
 def successful_call_lines(messages: Sequence[AnyMessage]) -> list[str]:

@@ -18,7 +18,7 @@ from typing import cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from app.agents.core.subagents.call_record import is_error_envelope
+from app.agents.core.subagents.call_record import reports_failure
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.models.playbook_models import TIME_KEY, AskSlot, is_ask_slot, is_time_slot
 from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN, placeholder_tokens
@@ -218,7 +218,7 @@ def _match(
         if entry.call.tool_name == item.tool
         and position not in used
         and not entry.call.failed
-        and not is_error_envelope(entry.result)
+        and not reports_failure(entry.result)
     ]
     if not candidates:
         return None

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from difflib import get_close_matches
 import posixpath
 from typing import Annotated
 
@@ -38,6 +39,11 @@ MAX_PATCH_BYTES = 2 * 1024 * 1024
 # Each lost race is another write that landed: a run files both notes and the todo's own
 # update in one step, about eight writes. Beyond that it should re-read and decide.
 _EDIT_MAX_ATTEMPTS = 10
+# A file this short is shown whole when an edit misses, so the retry needs no read first.
+_SHOWN_WHOLE_CHARS = 2_000
+# Comparing a patch with every block of a file costs file size x patch size: bounded to milliseconds.
+_COMPARED_FILE_CHARS = 50_000
+_COMPARED_PATCH_CHARS = 2_000
 
 
 @dataclass(frozen=True)
@@ -154,13 +160,26 @@ async def _read_editable_content(sbx: CodingSandbox, abs_path: str) -> tuple[str
         return None, "Error: file is not UTF-8; cannot edit"
 
 
+def _not_found(content: str, old_string: str) -> str:
+    """Return the error for a patch that matched nothing, with the text it most likely meant."""
+    error = "Error: old_string not found in file"
+    if len(content) <= _SHOWN_WHOLE_CHARS:
+        return f"{error}. The file reads now:\n{content}"
+    if len(content) > _COMPARED_FILE_CHARS or len(old_string) > _COMPARED_PATCH_CHARS:
+        return error
+    lines, size = content.splitlines(), len(old_string.splitlines())
+    blocks = ["\n".join(lines[start : start + size]) for start in range(len(lines))]
+    closest = get_close_matches(old_string, blocks, n=1)
+    return f"{error}. The closest text in it is:\n{closest[0]}" if closest else error
+
+
 def _apply_replacement(
     content: str, old_string: str, new_string: str, replace_all: bool
 ) -> tuple[str, int] | str:
     """``(new_content, replaced_count)`` or the user-facing error string."""
     occurrences = content.count(old_string)
     if occurrences == 0:
-        return "Error: old_string not found in file"
+        return _not_found(content, old_string)
     if occurrences > 1 and not replace_all:
         return (
             f"Error: old_string appears {occurrences} times. "

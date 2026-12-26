@@ -8,7 +8,7 @@ from composio.core.models._modifiers import apply_modifier_by_type
 from composio.types import ToolExecutionResponse
 import pytest
 
-from app.agents.core.subagents.call_record import is_error_envelope
+from app.agents.core.subagents.call_record import reports_failure
 from app.services.composio.hooks.registry import hook_registry, master_after_execute_hook
 from app.services.composio.hooks.twitter_hooks import twitter_search_after_hook
 
@@ -149,7 +149,7 @@ class TestEnvelopeThroughTheSdkAndTheErrorDetectors:
     def test_a_failed_call_is_an_error_to_every_downstream_detector(
         self, writer: MagicMock
     ) -> None:
-        assert is_error_envelope(self._through_sdk("TWITTER_CREATION_OF_A_POST", _failed()))
+        assert reports_failure(self._through_sdk("TWITTER_CREATION_OF_A_POST", _failed()))
 
     def test_an_error_inside_the_data_is_an_error_to_every_downstream_detector(
         self, writer: MagicMock
@@ -159,7 +159,7 @@ class TestEnvelopeThroughTheSdkAndTheErrorDetectors:
             "successful": True,
             "error": None,
         }
-        assert is_error_envelope(self._through_sdk("GMAIL_GET_CONTACTS", response))
+        assert reports_failure(self._through_sdk("GMAIL_GET_CONTACTS", response))
 
     def test_a_successful_call_is_not_an_error(self, writer: MagicMock) -> None:
-        assert not is_error_envelope(self._through_sdk("TWITTER_RECENT_SEARCH", TWEETS))
+        assert not reports_failure(self._through_sdk("TWITTER_RECENT_SEARCH", TWEETS))
