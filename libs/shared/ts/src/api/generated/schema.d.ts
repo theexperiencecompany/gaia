@@ -2156,6 +2156,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/composio/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Composio Apps
+         * @description Search the Composio apps the user can still add; empty without a Composio key.
+         */
+        get: operations["integrations_list_composio_apps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/composio/apps/{slug}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Composio App
+         * @description Add a Composio app to the user's account and start its sign-in.
+         */
+        post: operations["integrations_connect_composio_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/config": {
         parameters: {
             query?: never;
@@ -10058,6 +10098,24 @@ export interface components {
             /**
              * Total
              * @default 0
+             */
+            total: number;
+        };
+        /**
+         * ComposioAppsResponse
+         * @description One page of the Composio apps the user can still add.
+         */
+        ComposioAppsResponse: {
+            /**
+             * Categories
+             * @description Every category an addable app is filed under, whatever was searched
+             */
+            categories: components["schemas"]["IntegrationCategory"][];
+            /** Items */
+            items: components["schemas"]["MyIntegrationItem"][];
+            /**
+             * Total
+             * @description Matches across all pages
              */
             total: number;
         };
@@ -24480,6 +24538,7 @@ export type CliLoginWaiting = components['schemas']['CliLoginWaiting'];
 export type CommunityIntegrationCreator = components['schemas']['CommunityIntegrationCreator'];
 export type CommunityIntegrationItem = components['schemas']['CommunityIntegrationItem'];
 export type CommunityListResponse = components['schemas']['CommunityListResponse'];
+export type ComposioAppsResponse = components['schemas']['ComposioAppsResponse'];
 export type ComposioAuthConfigCandidate = components['schemas']['ComposioAuthConfigCandidate'];
 export type ComposioAuthConfigSource = components['schemas']['ComposioAuthConfigSource'];
 export type ComposioAuthField = components['schemas']['ComposioAuthField'];
@@ -31633,6 +31692,121 @@ export interface operations {
             };
             /** @description Failed to fetch community integrations */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_list_composio_apps: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["IntegrationCategory"] | null;
+                limit?: number;
+                offset?: number;
+                /** @description Search text */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComposioAppsResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_connect_composio_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectIntegrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectIntegrationResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The app cannot be added */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

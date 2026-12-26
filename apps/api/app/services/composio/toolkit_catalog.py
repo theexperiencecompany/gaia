@@ -11,10 +11,11 @@ from composio_client.types.toolkit_list_response import Item as ToolkitListItem
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.cache import COMPOSIO_TOOLKIT_CATALOG_KEY, COMPOSIO_TOOLKIT_CATALOG_TTL
+from app.constants.composio_categories import COMPOSIO_CATEGORIES
+from app.constants.integrations import IntegrationCategory
 from app.constants.providers import CredentialProviderName
 from app.decorators.caching import Cacheable
 from app.helpers.integration_helpers import build_search_patterns
-from app.models.composio_toolkit_models import UNCATEGORISED_TOOLKIT_CATEGORY
 from app.schemas.integrations.composio_setup import (
     ComposioCatalogEntry,
     ComposioCatalogResponse,
@@ -122,9 +123,10 @@ async def find_toolkit(name: str) -> ComposioToolkit | None:
     )
 
 
-def primary_category(toolkit: ComposioToolkit) -> str:
-    """Return the category an added toolkit is filed under: Composio's first, else the catch-all."""
-    return toolkit.categories[0] if toolkit.categories else UNCATEGORISED_TOOLKIT_CATEGORY
+def primary_category(toolkit: ComposioToolkit) -> IntegrationCategory:
+    """Return GAIA's category for the first of the toolkit's categories it knows, else OTHER."""
+    mapped = (COMPOSIO_CATEGORIES.get(name.lower()) for name in toolkit.categories)
+    return next((category for category in mapped if category), IntegrationCategory.OTHER)
 
 
 def addable_without_credentials(toolkit: ComposioToolkit) -> bool:

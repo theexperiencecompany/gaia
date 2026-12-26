@@ -290,7 +290,7 @@ async def test_enabling_a_toolkit_not_in_code_makes_it_a_connectable_integration
             name="Attio",
             description="Attio description",
             logo="https://logos.composio.dev/api/attio",
-            category="crm",
+            category="sales",
             auth_scheme="OAUTH2",
         )
     }
