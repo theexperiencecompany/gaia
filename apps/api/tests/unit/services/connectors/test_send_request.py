@@ -7,7 +7,9 @@ import gzip
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import sys
 from threading import Thread
+from typing import Any
 from unittest.mock import patch
 import zlib
 
@@ -21,6 +23,16 @@ from app.services.connectors.scripts.send_request import (
     REQUEST_ENV,
     main,
 )
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        """Say nothing of a client that hung up after its reply: the message lands in the test's own stderr."""
+        if not isinstance(sys.exception(), ConnectionResetError):
+            super().handle_error(request, client_address)
+
 
 Seen = list[tuple[str, str, str | None, bytes]]
 
@@ -55,8 +67,7 @@ def _server(
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002 -- the base class names it
             """Keep the server off the captured stderr."""
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
+    server = _Server(("127.0.0.1", 0), Handler)
     Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
     try:
         with patch(
