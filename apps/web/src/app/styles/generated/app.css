@@ -83,6 +83,7 @@
 @source "../../../layouts/SiteProviders.tsx";
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
+@source "../../../lib/areaOfPath.ts";
 @source "../../../lib/cartoKey.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/clipboard.ts";

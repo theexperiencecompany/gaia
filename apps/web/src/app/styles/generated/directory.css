@@ -50,6 +50,7 @@
 @source "../../../layouts/SiteProviders.tsx";
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
+@source "../../../lib/areaOfPath.ts";
 @source "../../../lib/blog.ts";
 @source "../../../lib/canonicalLinks.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
