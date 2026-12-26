@@ -10,7 +10,7 @@ from app.config.settings import settings
 from app.constants.providers import CredentialProviderName
 from app.models.web_search_models import SearchResponse, SearchResultItem
 from app.services.providers.provider_credentials_service import resolve
-from app.utils.errors import SearchUnavailableError
+from app.utils import errors
 from app.utils.search.budget import FreeTierBudget
 from app.utils.search.engine import SearchEngine
 from app.utils.search.providers import default_providers
@@ -157,7 +157,7 @@ async def test_a_search_no_provider_could_run_is_not_an_empty_one(
 
     with (
         patch("app.utils.search.engine.log") as log,
-        pytest.raises(SearchUnavailableError) as raised,
+        pytest.raises(errors.SearchUnavailableError) as raised,
     ):
         await engine.search("my divorce papers", 5)
 

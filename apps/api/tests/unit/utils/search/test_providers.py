@@ -354,10 +354,10 @@ async def test_a_searxng_whose_engines_are_blocked_did_not_find_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "SEARXNG_BASE_URL", "http://searxng:8080")
-    blocked = {"results": [], "unresponsive_engines": [["brave", "too many requests"]]}
+    blocked = {"results": [], "unresponsive_engines": [["brave", "limit"], ["bing", "x"]]}
     respx.get("http://searxng:8080/search").mock(return_value=httpx.Response(200, json=blocked))
 
-    with pytest.raises(RuntimeError, match=r"^SearXNG's engines did not answer: brave$"):
+    with pytest.raises(RuntimeError, match=r"^SearXNG's engines did not answer: brave, bing$"):
         await SearxngProvider().search("query", 5)
 
 

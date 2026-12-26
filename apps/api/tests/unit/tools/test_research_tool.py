@@ -21,17 +21,17 @@ from app.agents.tools.research_tool import (
     deep_research,
 )
 from app.agents.tools.research_utils import RankedUrl
+from app.constants import search
 from app.constants.cache import ONE_HOUR_TTL
 from app.constants.log_tags import LogTag
 from app.constants.search import (
     CRAWL4AI_PAGE_TIMEOUT_MS,
     DEEP_RESEARCH_CRAWL4AI_BATCH_TIMEOUT_SECONDS,
     DEEP_RESEARCH_CRAWL4AI_SEMAPHORE_COUNT,
-    SEARCH_DOWN_NOTE,
 )
 from app.models.web_search_models import ResearchSearchResult, SearchResultItem
+from app.utils import errors
 from app.utils.crawl4ai_utils import CrawlBatchParams
-from app.utils.errors import SearchUnavailableError
 from tests.helpers import last_await
 
 MODULE = "app.agents.tools.research_tool"
@@ -154,15 +154,17 @@ class TestDeepResearch:
     @patch(f"{MODULE}.get_user_id", MagicMock(return_value="user-123"))
     @patch(f"{MODULE}.get_cache", AsyncMock(return_value=None))
     @patch(f"{MODULE}.decompose_research_queries", AsyncMock(return_value=["q1", "q2"]))
-    @pytest.mark.parametrize("other", [SearchUnavailableError(), ResearchSearchResult(results=[])])
+    @pytest.mark.parametrize("found_nothing", [False, True])
     async def test_a_search_that_is_down_is_never_told_as_no_sources(
-        self, other: SearchUnavailableError | ResearchSearchResult
+        self, found_nothing: bool
     ) -> None:
-        searches = AsyncMock(side_effect=[SearchUnavailableError(), other])
+        down = errors.SearchUnavailableError()
+        other = ResearchSearchResult(results=[]) if found_nothing else down
+        searches = AsyncMock(side_effect=[down, other])
         with patch(f"{MODULE}.search_for_research", searches):
             result = await deep_research.ainvoke({"query": "topic", "depth": 1}, _make_config())
 
-        assert result == {"error": SEARCH_DOWN_NOTE, "query": "topic", "data": None}
+        assert result == {"error": search.SEARCH_DOWN_NOTE, "query": "topic", "data": None}
 
     @pytest.mark.asyncio
     @patch(f"{MODULE}.get_user_id", return_value="user-123")

@@ -8,9 +8,9 @@ import pytest
 
 from app.agents.core.subagents.call_record import reports_failure
 from app.agents.tools.webpage_tool import web_search_tool
-from app.constants.search import SEARCH_DOWN_NOTE
+from app.constants import search
 from app.models.web_search_models import SearchResultItem, WebSearchResult
-from app.utils.errors import SearchUnavailableError
+from app.utils import errors
 from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
@@ -253,12 +253,14 @@ class TestWebSearchTool:
     @pytest.mark.regression
     @patch(f"{MODULE}.current_stream_writer", MagicMock())
     async def test_a_search_that_is_down_is_never_told_as_nothing_found(self) -> None:
-        with patch(f"{MODULE}.perform_search", AsyncMock(side_effect=SearchUnavailableError())):
+        with patch(
+            f"{MODULE}.perform_search", AsyncMock(side_effect=errors.SearchUnavailableError())
+        ):
             result = await tool_coroutine(web_search_tool, dict[str, Any])(
                 query_text="test", config=_make_config()
             )
 
-        assert result["error"] == SEARCH_DOWN_NOTE
+        assert result["error"] == search.SEARCH_DOWN_NOTE
         assert not result.keys() & {"web", "formatted_text", "integrity_note"}
         assert reports_failure(result)
 
