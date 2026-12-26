@@ -224,6 +224,11 @@ class Notice(_Entry):
     links: tuple[NoticeLink, ...] = ()
 
 
+def work_entry_id(task_id: str) -> str:
+    """Return the id a task's WorkStarted is logged under."""
+    return f"work:{task_id}"
+
+
 class WorkStarted(_Entry):
     """Background work dispatched for the inputs through cause_through."""
 

@@ -7,17 +7,12 @@ Covers:
 - _create_configurable_llm: primary-only vs. primary+alternatives
 - resolve_model: the one place a one-shot's model is chosen
 - ainvoke_llm: the single invoke primitive — retry, fallback to default, fail-loud
-- _record_auxiliary_usage: what auxiliary (non-graph) spend gets booked as
 - chatbot: default-model one-shot path, error handling
 """
 
-import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Generator
-from contextlib import contextmanager
-from dataclasses import replace
+from collections.abc import AsyncIterator, Awaitable, Callable
 import hashlib
 import json
-import time
 from typing import Any, ClassVar, cast
 from unittest.mock import AsyncMock, MagicMock, NonCallableMagicMock, patch
 
@@ -31,8 +26,7 @@ from langchain_core.callbacks import (
 from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
-from langchain_core.messages.ai import UsageMetadata
-from langchain_core.outputs import ChatGeneration, Generation, LLMResult
+from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.runnables import (
     Runnable,
     RunnableBinding,
@@ -41,9 +35,6 @@ from langchain_core.runnables import (
     RunnableSequence,
 )
 from langchain_core.runnables.configurable import RunnableConfigurableFields
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_openai import ChatOpenAI
-from langchain_openrouter import ChatOpenRouter
 from openai import (
     APIConnectionError,
     AuthenticationError,
@@ -66,21 +57,17 @@ from app.agents.llm.client import (
     _MODEL_FIELD,
     _REASONING_FIELD,
     LLMInvokeOptions,
-    ResponseFacts,
     StructuredCallOptions,
     _build_default_llm,
     _create_configurable_llm,
-    _GenerationIdCallback,
     _get_available_providers,
     _get_ordered_providers,
     _openrouter_wire_configurables,
     _parse_structured_reply,
-    _record_auxiliary_usage,
-    _reported_cost,
     _requested_model,
     _stamp_fallback,
     _structured_runnable,
-    _with_usage_handler,
+    _with_callback,
     ainvoke_llm,
     ainvoke_structured,
     ainvoke_structured_gemini,
@@ -99,6 +86,7 @@ from app.agents.llm.exceptions import (
     MalformedStructuredOutputError,
 )
 from app.agents.llm.openai_direct import ChatOpenAIDirect
+from app.agents.llm.recorded import ChatGoogleGenerativeAI, ChatOpenAI, ChatOpenRouter
 from app.agents.llm.types import LLMProvider, ProviderLLM
 from app.agents.llm.workers_ai import ChatWorkersAI
 from app.config.deployment import DeploymentKind, baseline_profile
@@ -126,7 +114,6 @@ from app.constants.llm import (
     OPENROUTER_DEV_APP_URL,
     OPENROUTER_MAX_OUTPUT_TOKENS,
     OPENROUTER_PROVIDER_ROUTING,
-    PROVIDER_NAME_METADATA_KEY,
     UNKNOWN_MODEL_NAME,
     VISION_MODEL_NAME,
     LLMProviderName,
@@ -136,13 +123,8 @@ from app.constants.llm import (
 )
 from app.constants.providers import LLM_MODEL_PROFILES, LLM_PROVIDER_PRIORITY
 from app.core.lazy_loader import ProviderRegistry
-from app.db.repositories.llm_calls import llm_calls_repository
 from app.services import llm_metering
-from app.services.llm_metering import LLMCallContext
 from app.services.providers.provider_credentials_service import ProviderConfig, resolved_configs
-from shared.py.analytics.catalog.agents import AiLlmCallCompleted
-from shared.py.ids import new_object_id
-from shared.py.wide_events import log
 from tests._harness.loop_clock import LoopClock
 from tests._harness.waits import never, quiet
 from tests.helpers import (
@@ -161,20 +143,6 @@ pytestmark = pytest.mark.usefixtures("no_retry_backoff")
 # ---------------------------------------------------------------------------
 
 
-@contextmanager
-def _metered_for_real() -> Generator[AsyncMock]:
-    """Meter through the real record_llm_call, its budget and ledger writes stubbed; yield a spy on it."""
-    with (
-        patch("app.services.llm_metering.record_model_call_usage", new=AsyncMock()),
-        patch.object(llm_calls_repository, "create", new=AsyncMock()),
-        patch(
-            "app.agents.llm.client.record_llm_call",
-            new=AsyncMock(wraps=llm_metering.record_llm_call),
-        ) as rec,
-    ):
-        yield rec
-
-
 def _llm_call_lines(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [record["extra"] for record in records if record["message"] == "llm_call"]
 
@@ -188,9 +156,6 @@ def _handlers(config: RunnableConfig | None) -> list[BaseCallbackHandler]:
     )
 
 
-# The identity every auxiliary one-shot now states about itself. These tests are
-# about what gets BOOKED, not about the ledger row, so they share one minimal
-# context; the row it produces is covered in test_llm_metering_ledger.py.
 _CLIENT = "app.agents.llm.client"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 #: Stands in for a user's memory or message text quoted inside a provider error.
@@ -214,11 +179,6 @@ def _provider_400() -> BadRequestError:
     )
 
 
-_AUX_CONTEXT = LLMCallContext(
-    agent_name="memory_extraction", background=True, charge_to_budget=False
-)
-
-
 def _custom_config(model: str | None) -> ProviderConfig:
     """Return a stored custom-endpoint credential, as the resolver returns it."""
     return ProviderConfig(
@@ -232,16 +192,6 @@ def _make_fake_provider(name: str = "fake") -> MagicMock:
     mock.configurable_alternatives.return_value = mock
     mock.ainvoke = AsyncMock(return_value=AIMessage(content=f"response-from-{name}"))
     return mock
-
-
-def _usage_handler(**usage_by_model: dict[str, object]) -> UsageMetadataCallbackHandler:
-    """Return a handler holding the usage a provider reported, per model."""
-    handler = UsageMetadataCallbackHandler()
-    # providers omit counts UsageMetadata marks required; the booking must survive that
-    handler.usage_metadata = {
-        model: cast(UsageMetadata, usage) for model, usage in usage_by_model.items()
-    }
-    return handler
 
 
 def _make_llm_provider(name: str) -> LLMProvider:
@@ -1190,84 +1140,6 @@ class TestAinvokeLlm:
             await ainvoke_llm(primary, [HumanMessage(content="hi")], fallback=fallback)
         fallback.ainvoke.assert_not_called()
 
-    async def test_attaches_usage_handler_by_default(self) -> None:
-        primary = self._runnable(result=AIMessage(content="ok"))
-        await ainvoke_llm(primary, [HumanMessage(content="hi")], config=RunnableConfig())
-        handlers = _handlers(primary.ainvoke.call_args.kwargs["config"])
-        assert any(isinstance(handler, UsageMetadataCallbackHandler) for handler in handlers)
-
-    async def test_graph_calls_skip_auxiliary_metering(self) -> None:
-        # The agent graph is metered by LLMAccountingMiddleware; attaching the
-        # usage handler here too booked every graph call a second time.
-        primary = self._runnable(result=AIMessage(content="ok"))
-        await ainvoke_llm(
-            primary,
-            [HumanMessage(content="hi")],
-            config=RunnableConfig(),
-            options=LLMInvokeOptions(meter_auxiliary=False),
-        )
-        handlers = _handlers(primary.ainvoke.call_args.kwargs["config"])
-        assert not any(isinstance(handler, UsageMetadataCallbackHandler) for handler in handlers)
-
-    async def test_an_auxiliary_call_is_metered_with_the_runs_own_context(self) -> None:
-        """The ledger row for a one-shot helper must name the conversation it ran for, not just a label with no link back to the turn."""
-        primary = self._runnable(result=AIMessage(content="ok"))
-        config = RunnableConfig(
-            configurable={
-                "user_id": USER_ID,
-                "conversation_id": "conv-1",
-                "thread_id": "executor_conv-1",
-                "workflow_id": "wf-1",
-            }
-        )
-
-        with patch(f"{_CLIENT}._record_auxiliary_usage", new_callable=AsyncMock) as record:
-            await ainvoke_llm(
-                primary, [HumanMessage(content="hi")], config=config, label="memory_extraction"
-            )
-
-        context = last_await(record).kwargs["context"]
-        assert context.agent_name == "memory_extraction"
-        # Never the user's allowance: a memory save is work GAIA chose to do.
-        assert context.background is True
-        assert context.charge_to_budget is False
-        assert context.conversation_id == "conv-1"
-        assert context.thread_id == "executor_conv-1"
-        assert context.workflow_id == "wf-1"
-
-    async def test_an_auxiliary_calls_wall_time_is_reported_in_milliseconds(self) -> None:
-        """Measured around the whole retry/fallback chain with a pinned clock: 499.4 ms rounds to 499 whole milliseconds, where a scale error of even a tenth of a percent would read 500."""
-        primary = self._runnable(result=AIMessage(content="ok"))
-        clock = iter([100.0])
-
-        def _monotonic() -> float:
-            # First read is the start; every later read is the finish, so an
-            # extra clock read inside the retry wrapper cannot shift the result.
-            return next(clock, 100.4994)
-
-        with (
-            patch(f"{_CLIENT}._record_auxiliary_usage", new_callable=AsyncMock) as record,
-            patch.object(time, "monotonic", _monotonic),
-        ):
-            await ainvoke_llm(primary, [HumanMessage(content="hi")], config=RunnableConfig())
-
-        assert last_await(record).kwargs["context"].duration_ms == 499
-
-    async def test_an_auxiliary_call_with_a_bare_config_attributes_nothing_it_lacks(self) -> None:
-        """Most one-shots run outside any conversation; their ledger rows say so rather than inheriting whichever ids happened to be around."""
-        primary = self._runnable(result=AIMessage(content="ok"))
-
-        with patch(f"{_CLIENT}._record_auxiliary_usage", new_callable=AsyncMock) as record:
-            await ainvoke_llm(primary, [HumanMessage(content="hi")], config=RunnableConfig())
-
-        context = last_await(record).kwargs["context"]
-        assert context.conversation_id is None
-        assert context.thread_id is None
-        assert context.workflow_id is None
-        # Background work nobody typed a message for: "system", per the rule.
-        # It used to come out null, which is neither answer the rule promises.
-        assert context.channel == "system"
-
 
 class TestOneInvocationPerCall:
     """ainvoke_llm sends a graph call to the provider EXACTLY once, regardless of cache temperature.
@@ -1430,11 +1302,58 @@ class TestFallbackHandover:
         assert fallback.ainvoke.call_args.args[0] == messages
         forwarded = fallback.ainvoke.call_args.kwargs["config"]
         assert forwarded["configurable"]["session_id"] == "conv-1"
-        # The auxiliary meter rides along on the fallback attempt too — its
-        # tokens are as real as the primary's.
-        assert any(
-            isinstance(handler, UsageMetadataCallbackHandler) for handler in _handlers(forwarded)
+        # What the recorder names the fallback's row by rides along too.
+        assert forwarded["metadata"] == {"llm_label": "model", "llm_agent_step": False}
+
+    @pytest.mark.parametrize("own_config", [True, False], ids=["its-own-config", "the-runs"])
+    @pytest.mark.parametrize("agent_step", [True, False], ids=["agent-step", "helper"])
+    async def test_both_legs_tell_the_recorder_whose_work_the_call_is(
+        self, agent_step: bool, own_config: bool
+    ) -> None:
+        """An agent's step is charged to the user and a helper's is not, whichever model answered."""
+        primary = TestAinvokeLlm._runnable(side_effect=ConnectionError("provider down"))
+        fallback = self._bindable_runnable(AIMessage(content="fallback-ok"))
+        lane = RunnableConfig(configurable={"provider": "gemini"}) if own_config else None
+
+        await ainvoke_llm(
+            primary,
+            [HumanMessage(content="hi")],
+            fallback=fallback,
+            label="executor_agent",
+            options=LLMInvokeOptions(
+                max_attempts=1, meter_auxiliary=not agent_step, fallback_config=lane
+            ),
         )
+
+        for leg in (primary, fallback):
+            assert leg.ainvoke.call_args.kwargs["config"]["metadata"] == {
+                "llm_label": "executor_agent",
+                "llm_agent_step": agent_step,
+            }
+
+    @pytest.mark.parametrize("own_config", [True, False], ids=["its-own-config", "the-runs"])
+    @pytest.mark.parametrize("agent_step", [True, False], ids=["agent-step", "helper"])
+    def test_both_legs_of_a_sync_call_do_too(self, agent_step: bool, own_config: bool) -> None:
+        primary = TestTheSyncFallback._failing_primary()
+        fallback = self._bindable_runnable(AIMessage(content="fallback-ok"))
+        fallback.invoke = MagicMock(return_value=AIMessage(content="fallback-ok"))
+        lane = RunnableConfig(configurable={"provider": "gemini"}) if own_config else None
+
+        invoke_llm(
+            primary,
+            "hi",
+            fallback=fallback,
+            label="executor_agent",
+            options=LLMInvokeOptions(
+                max_attempts=1, meter_auxiliary=not agent_step, fallback_config=lane
+            ),
+        )
+
+        for leg in (primary, fallback):
+            assert leg.invoke.call_args.kwargs["config"]["metadata"] == {
+                "llm_label": "executor_agent",
+                "llm_agent_step": agent_step,
+            }
 
     @patch("app.agents.llm.client.log")
     async def test_the_downgrade_warning_names_the_call_that_fell_back(
@@ -1718,42 +1637,6 @@ class TestFallbackHandover:
         assert [r["level"]["name"] for r in records if "llm call failed" in r["message"]] == [
             "WARNING"
         ]
-
-    @pytest.mark.regression
-    async def test_a_failed_calls_unattributed_spend_warning_never_carries_the_error_text(
-        self,
-    ) -> None:
-        """The warning fires while the call's error is propagating, and the log facade stamps an in-flight exception's text unless told its type."""
-
-        async def _burn_tokens_then_fail(
-            _messages: Any, config: RunnableConfig | None = None
-        ) -> AIMessage:
-            for handler in _handlers(config):
-                if isinstance(handler, UsageMetadataCallbackHandler):
-                    handler.usage_metadata = {
-                        "m": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}
-                    }
-            raise _provider_400()
-
-        primary = TestAinvokeLlm._runnable(side_effect=_burn_tokens_then_fail)
-
-        with (
-            patch(f"{_CLIENT}.record_llm_call", new=AsyncMock(return_value=0.1)),
-            patch(f"{_CLIENT}.record_failed_llm_call", autospec=True),
-            emitted_log_records() as records,
-            pytest.raises(BadRequestError),
-        ):
-            await ainvoke_llm(
-                primary,
-                [HumanMessage(content="hi")],
-                config=RunnableConfig(),
-                label="memory_consolidation",
-                options=LLMInvokeOptions(max_attempts=1),
-            )
-
-        (unmetered,) = [record for record in records if "not metered" in record["message"]]
-        assert unmetered["extra"]["error_type"] == "BadRequestError"
-        assert USER_TEXT not in json.dumps(records)
 
 
 class _Extracted(BaseModel):
@@ -2212,404 +2095,6 @@ class TestChatbot:
         with pytest.raises(RuntimeError, match="event loop is closed"):
             await chatbot([HumanMessage(content="hello")], user_id="u1")
         mock_log.error.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# _record_auxiliary_usage
-# ---------------------------------------------------------------------------
-
-
-class TestRecordAuxiliaryUsage:
-    """What one-shot helper spend gets booked as.
-
-    ainvoke_structured runs outside the agent graph, so
-    LLMAccountingMiddleware never sees it — this is the only place auxiliary
-    COGS is recorded. record_llm_call is the persistence seam and is the only
-    thing mocked; the real UsageMetadataCallbackHandler carries the usage.
-    """
-
-    @pytest.mark.regression
-    async def test_a_one_shot_call_emits_exactly_one_completed_event_mirroring_its_ledger_row(
-        self,
-    ) -> None:
-        """The one-shot emitter used to build its own event beside the ledger, without the row's cost_source or generation_id."""
-        handler = _usage_handler(
-            gemini={
-                "input_tokens": 100,
-                "output_tokens": 20,
-                "input_token_details": {"cache_read": 40},
-                "output_token_details": {"reasoning": 7},
-            }
-        )
-        posthog = MagicMock()
-        ledger = AsyncMock(side_effect=lambda doc: doc.model_copy(update={"id": "row-1"}))
-
-        with (
-            patch("app.services.analytics_service._get_posthog_client", return_value=posthog),
-            patch("app.services.llm_metering.record_model_call_usage", new=AsyncMock()),
-            patch("app.services.llm_metering.llm_calls_repository.create", new=ledger),
-        ):
-            await _record_auxiliary_usage(
-                handler,
-                "memory:extract",
-                new_object_id(),
-                context=replace(_AUX_CONTEXT, agent_name="memory:extract"),
-                facts=ResponseFacts(cost=0.0042, generation_id="gen-aux-1"),
-            )
-            await asyncio.gather(
-                *(t for t in asyncio.all_tasks() if t.get_name() == "llm_calls_ledger_insert")
-            )
-
-        row = last_await(ledger).args[0]
-        completed = [
-            c.kwargs
-            for c in posthog.capture.call_args_list
-            if c.kwargs["event"] == AiLlmCallCompleted.event
-        ]
-        assert len(completed) == 1
-        props = completed[0]["properties"]
-        assert props["cost_usd"] == row.cost_usd == 0.0042
-        assert props["cost_source"] == row.cost_source == "provider"
-        assert props["generation_id"] == row.generation_id == "gen-aux-1"
-        assert (props["cached_tokens"], props["reasoning_tokens"]) == (40, 7)
-
-    async def test_the_llm_call_event_carries_the_generation_id(self) -> None:
-        """Structured calls used to lose the generation id (every follow-up/memory event read MISSING); the aux metering path must put it on the wide event."""
-        handler = _usage_handler(m={"input_tokens": 10, "output_tokens": 2})
-
-        with _metered_for_real(), emitted_log_records() as records:
-            await _record_auxiliary_usage(
-                handler,
-                "follow_up_actions",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(generation_id="gen-abc123"),
-            )
-
-        assert [line["generation_id"] for line in _llm_call_lines(records)] == ["gen-abc123"]
-
-    def test_the_generation_id_callback_reads_llm_output_then_generation_info(self) -> None:
-        """ChatOpenRouter puts the id in llm_output non-streaming and generation_info when streaming; the callback must read both, else None."""
-        from langchain_core.outputs import ChatGeneration, LLMResult
-
-        from app.agents.llm.client import _GenerationIdCallback
-
-        cb = _GenerationIdCallback()
-        cb.on_llm_end(LLMResult(generations=[[]], llm_output={"id": "gen-nonstream"}))
-        assert cb.generation_id == "gen-nonstream"
-
-        cb = _GenerationIdCallback()
-        cb.on_llm_end(
-            LLMResult(
-                generations=[
-                    [
-                        ChatGeneration(
-                            message=AIMessage(content="x"),
-                            generation_info={"id": "gen-streamed"},
-                        )
-                    ]
-                ],
-                llm_output=None,
-            )
-        )
-        assert cb.generation_id == "gen-streamed"
-
-        cb = _GenerationIdCallback()
-        cb.on_llm_end(LLMResult(generations=[[]], llm_output={}))
-        assert cb.generation_id is None
-
-    async def test_ainvoke_llm_threads_the_generation_id_to_the_metering(self) -> None:
-        """ainvoke_llm must attach the callback and forward its captured value to metering — a hardcoded None would pass unnoticed."""
-
-        with (
-            patch("app.agents.llm.client._GenerationIdCallback") as cb_cls,
-            patch("app.agents.llm.client._record_auxiliary_usage", new=AsyncMock()) as rec,
-        ):
-            cb_cls.return_value.facts = ResponseFacts(generation_id="gen-wired")
-            await ainvoke_llm(create_fake_llm(["ok"]), "hi", label="follow_up_actions")
-
-        assert last_await(rec).kwargs["facts"].generation_id == "gen-wired"
-
-    async def test_the_fallback_call_carries_the_generation_handler_too(self) -> None:
-        """A fallback that drops the handler makes exactly the calls that changed provider unattributable; both invoke sites must attach it."""
-
-        failing = NonCallableMagicMock()
-        failing.ainvoke = AsyncMock(side_effect=ConnectionError("primary down"))
-
-        with (
-            patch("app.agents.llm.client._GenerationIdCallback") as cb_cls,
-            patch("app.agents.llm.client._record_auxiliary_usage", new=AsyncMock()),
-            patch(
-                "app.agents.llm.client._with_usage_handler",
-                side_effect=lambda config, handler: dict(config or {}),
-            ) as attach,
-        ):
-            await ainvoke_llm(
-                failing,
-                "hi",
-                label="follow_up_actions",
-                fallback=create_fake_llm(["ok"]),
-            )
-
-        attached = [call.args[1] for call in attach.call_args_list]
-        # primary: usage + generation handler; fallback: usage + generation handler
-        assert attached.count(cb_cls.return_value) == 2
-
-    async def test_books_reasoning_tokens_from_the_output_details(self) -> None:
-        """Reasoning tokens are billed and priced separately; losing them under-reports the cost of every reasoning-model helper call."""
-        handler = _usage_handler(
-            gemini={
-                "input_tokens": 100,
-                "output_tokens": 20,
-                "output_token_details": {"reasoning": 77},
-            }
-        )
-
-        with patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.5)) as rec:
-            await _record_auxiliary_usage(
-                handler,
-                "memory_extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(),
-            )
-
-        assert rec.call_args.kwargs["usage"]["reasoning_tokens"] == 77
-
-    async def test_the_llm_call_log_line_carries_the_calls_wall_time(self) -> None:
-        handler = _usage_handler(gemini={"input_tokens": 100, "output_tokens": 20})
-
-        with _metered_for_real(), emitted_log_records() as records:
-            await _record_auxiliary_usage(
-                handler,
-                "memory_extraction",
-                USER_ID,
-                context=replace(_AUX_CONTEXT, duration_ms=812),
-                facts=ResponseFacts(),
-            )
-
-        (line,) = _llm_call_lines(records)
-        assert line["duration_ms"] == 812
-
-    async def test_a_missing_count_books_zero_beside_a_present_one(self) -> None:
-        """One absent token key must book 0, not a placeholder — a stand-in charges tokens that never existed."""
-        handler = _usage_handler(gemini={"output_tokens": 20})
-
-        with patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.0)) as rec:
-            await _record_auxiliary_usage(
-                handler,
-                "memory_extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(),
-            )
-
-        assert rec.call_args.kwargs["usage"]["input_tokens"] == 0
-        assert rec.call_args.kwargs["usage"]["output_tokens"] == 20
-
-        handler = _usage_handler(gemini={"input_tokens": 100})
-        with patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.0)) as rec:
-            await _record_auxiliary_usage(
-                handler,
-                "memory_extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(),
-            )
-
-        assert rec.call_args.kwargs["usage"]["input_tokens"] == 100
-        assert rec.call_args.kwargs["usage"]["output_tokens"] == 0
-
-    async def test_reasoning_defaults_to_zero_without_output_details(self) -> None:
-        """A non-reasoning model sends no output_token_details at all; that must book zero rather than a placeholder."""
-        handler = _usage_handler(gemini={"input_tokens": 100, "output_tokens": 20})
-
-        with patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.5)) as rec:
-            await _record_auxiliary_usage(
-                handler,
-                "memory_extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(),
-            )
-
-        assert rec.call_args.kwargs["usage"]["reasoning_tokens"] == 0
-
-    async def test_an_explicit_zero_reasoning_count_stays_zero(self) -> None:
-        handler = _usage_handler(
-            gemini={
-                "input_tokens": 100,
-                "output_tokens": 20,
-                "output_token_details": {"reasoning": 0},
-            }
-        )
-
-        with patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.5)) as rec:
-            await _record_auxiliary_usage(
-                handler,
-                "memory_extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(),
-            )
-
-        assert rec.call_args.kwargs["usage"]["reasoning_tokens"] == 0
-
-    async def test_books_the_whole_token_breakdown_and_never_the_budget(self) -> None:
-        """charge_to_budget=False is load-bearing: background work GAIA does on the user's behalf must not eat their chat allowance."""
-        handler = _usage_handler(
-            gemini={
-                "input_tokens": 100,
-                "output_tokens": 20,
-                "input_token_details": {"cache_read": 40},
-                "output_token_details": {"reasoning": 7},
-            }
-        )
-
-        with patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.5)) as rec:
-            await _record_auxiliary_usage(
-                handler,
-                "memory_extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(),
-            )
-
-        assert rec.call_args.kwargs == {
-            "user_id": USER_ID,
-            "model_name": "gemini",
-            "usage": {
-                "input_tokens": 100,
-                "output_tokens": 20,
-                "cached_tokens": 40,
-                "reasoning_tokens": 7,
-            },
-            # This lane reported no price, so metering falls back to the table.
-            "provider_cost": None,
-            # The model the handler keyed its usage by is what answered, so the
-            # ledger records it as served; the upstream stays unknown here (the
-            # raw response never reaches this seam) and is never guessed.
-            "context": replace(_AUX_CONTEXT, model_served="gemini"),
-        }
-
-    async def test_a_call_that_burned_no_tokens_is_not_booked(self) -> None:
-        handler = _usage_handler(gemini={"input_tokens": 0, "output_tokens": 0})
-
-        with patch("app.agents.llm.client.record_llm_call", new=AsyncMock()) as rec:
-            await _record_auxiliary_usage(
-                handler,
-                "memory_extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(),
-            )
-
-        rec.assert_not_called()
-
-    async def test_every_model_in_one_run_is_booked(self) -> None:
-        """A retry that fell back to another provider leaves two models on the handler; booking only the first under-reports the run."""
-        handler = _usage_handler(
-            gemini={"input_tokens": 10, "output_tokens": 1},
-            openrouter={
-                "input_tokens": 20,
-                "output_tokens": 2,
-                "output_token_details": {"reasoning": 5},
-            },
-        )
-
-        with patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.1)) as rec:
-            await _record_auxiliary_usage(
-                handler,
-                "memory_extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(),
-            )
-
-        booked = {
-            c.kwargs["model_name"]: c.kwargs["usage"]["reasoning_tokens"]
-            for c in rec.call_args_list
-        }
-        assert booked == {"gemini": 0, "openrouter": 5}
-
-    async def test_spend_without_a_user_id_is_still_booked(self) -> None:
-        """A threading gap must not silently drop the COGS — it is warned about and recorded against no user, never skipped."""
-        handler = _usage_handler(gemini={"input_tokens": 100, "output_tokens": 20})
-
-        with patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.5)) as rec:
-            await _record_auxiliary_usage(
-                handler, "memory_extraction", None, context=_AUX_CONTEXT, facts=ResponseFacts()
-            )
-
-        assert rec.call_args.kwargs["user_id"] is None
-
-
-class TestAuxiliaryMeteringWiring:
-    """The plumbing between ainvoke_llm and the metering call: which config the provider is handed, and what reaches _record_auxiliary_usage."""
-
-    @staticmethod
-    def _reporting_runnable(usage: UsageMetadata) -> NonCallableMagicMock:
-        """Build a runnable that reports token usage via the UsageMetadataCallbackHandler attached to its config, like a real provider."""
-
-        async def _ainvoke(_messages: Any, config: RunnableConfig | None = None) -> AIMessage:
-            for handler in _handlers(config):
-                if isinstance(handler, UsageMetadataCallbackHandler):
-                    handler.usage_metadata = {"gemini": usage}
-            return AIMessage(content="ok")
-
-        runnable = NonCallableMagicMock()
-        runnable.ainvoke = AsyncMock(side_effect=_ainvoke)
-        return runnable
-
-    async def test_the_config_user_id_is_who_the_spend_is_booked_against(self) -> None:
-        """configurable.user_id is the only thread to the COGS row; dropping it books every helper call against nobody."""
-        primary = self._reporting_runnable(
-            {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}
-        )
-
-        with patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.1)) as rec:
-            await ainvoke_llm(
-                primary,
-                [HumanMessage(content="hi")],
-                config=RunnableConfig(configurable={"user_id": USER_ID}),
-                label="memory_extraction",
-            )
-
-        assert rec.call_args.kwargs["user_id"] == USER_ID
-
-    async def test_unattributed_spend_is_warned_about_with_its_label(self) -> None:
-        """The warning is the only trail to which helper leaked its user_id, so the label must be on the recorded event, not just the message."""
-        log.reset()
-        primary = self._reporting_runnable(
-            {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}
-        )
-
-        with patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.1)):
-            await ainvoke_llm(
-                primary,
-                [HumanMessage(content="hi")],
-                config=RunnableConfig(),
-                label="memory_extraction",
-            )
-
-        warned = [w for w in log.get().get("warnings", []) if w.get("llm")]
-        assert [w["llm"]["label"] for w in warned] == ["memory_extraction"]
-
-    async def test_skipping_metering_still_forwards_the_caller_config(self) -> None:
-        """meter_auxiliary=False means "attach no handler" only; replacing the config with a fresh one would strip the thread id, user id and run metadata."""
-        primary = self._reporting_runnable(
-            {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}
-        )
-
-        await ainvoke_llm(
-            primary,
-            [HumanMessage(content="hi")],
-            config=RunnableConfig(configurable={"user_id": USER_ID}),
-            options=LLMInvokeOptions(meter_auxiliary=False),
-        )
-
-        forwarded = primary.ainvoke.call_args.kwargs["config"]
-        assert forwarded["configurable"] == {"user_id": USER_ID}
 
 
 class TestAinvokeStructured:
@@ -3295,11 +2780,6 @@ class TestStampFallback:
         assert _stamp_fallback(result, "gemini-x") is result
 
 
-# ---------------------------------------------------------------------------
-# _record_auxiliary_usage
-# ---------------------------------------------------------------------------
-
-
 class TestProviderModelFieldId:
     """Both provider lanes must read the model from the SAME configurable key.
 
@@ -3907,7 +3387,7 @@ class TestAStalledStreamFailsFastToTheFallback:
     @pytest.fixture
     async def clock(self, monkeypatch: pytest.MonkeyPatch) -> LoopClock:
         clock = LoopClock(monkeypatch)
-        clock.read_by(client_module)
+        clock.read_by(llm_metering)
         return clock
 
     @pytest.fixture
@@ -4257,339 +3737,6 @@ def _result(
     return LLMResult(generations=cast(Any, generations), llm_output=llm_output)
 
 
-class TestReportedCost:
-    """What OpenRouter says a call cost, dug out of whichever shape carries it.
-
-    This is the number that replaces the flat pricing table, and the table is
-    wrong by more than 10x depending on which upstream served the request — so
-    every shape that can carry a price has to be read, and anything that is not
-    a price has to come back as None rather than as a wrong number.
-    """
-
-    def test_a_non_streaming_reply_carries_the_price_in_llm_output(self) -> None:
-        assert _reported_cost(_result(llm_output={"cost": 0.0042})) == 0.0042
-
-    def test_the_price_is_also_read_from_the_token_usage_block(self) -> None:
-        """The OpenAI-wire shape nests usage accounting under token_usage; a reader missing that level falls back to the table and mislogs the source."""
-        assert _reported_cost(_result(llm_output={"token_usage": {"cost": 0.007}})) == 0.007
-
-    def test_the_top_level_price_wins_over_the_nested_one(self) -> None:
-        result = _result(llm_output={"cost": 0.001, "token_usage": {"cost": 0.009}})
-        assert _reported_cost(result) == 0.001
-
-    def test_a_streamed_reply_carries_the_price_on_the_message_instead(self) -> None:
-        """Streaming leaves llm_output empty; ChatOpenRouter copies the figure onto the message's response_metadata."""
-        streamed = AIMessage(content="x", response_metadata={"cost": 0.0055})
-        assert _reported_cost(_result(llm_output={}, message=streamed)) == 0.0055
-
-    def test_zero_is_a_real_price_and_is_not_confused_with_no_price(self) -> None:
-        """Free and promotional routes genuinely cost 0; reading that as "no price reported" would fall back to the table and invent spend."""
-        assert _reported_cost(_result(llm_output={"cost": 0})) == 0.0
-
-    def test_a_reply_that_reported_no_price_returns_none(self) -> None:
-        assert _reported_cost(_result(llm_output={})) is None
-        assert _reported_cost(_result(llm_output=None)) is None
-        assert _reported_cost(_result(llm_output={"token_usage": {}})) is None
-
-    def test_an_unparseable_price_falls_through_to_the_next_shape(self) -> None:
-        """A non-numeric value is not a price; it must not crash metering or be booked — the next shape, then the table, answers."""
-        streamed = AIMessage(content="x", response_metadata={"cost": 0.002})
-        assert _reported_cost(_result(llm_output={"cost": "n/a"}, message=streamed)) == 0.002
-        assert _reported_cost(_result(llm_output={"cost": "n/a"})) is None
-        # A structured value is a TypeError out of float(), not a ValueError —
-        # catching only one of the two turns a malformed price into a crash on
-        # a call the provider already served and charged for.
-        assert _reported_cost(_result(llm_output={"cost": {"amount": 1}})) is None
-        assert _reported_cost(_result(llm_output={"token_usage": {"cost": ["1"]}})) is None
-
-    def test_a_generation_without_a_message_is_skipped_not_crashed(self) -> None:
-        """Generations also holds plain Generation objects, which have no message at all."""
-        assert _reported_cost(LLMResult(generations=[[Generation(text="x")]])) is None
-
-    @pytest.mark.parametrize("poison", [float("inf"), float("-inf"), float("nan"), -0.5])
-    def test_a_price_that_is_not_a_real_number_is_no_price(self, poison: float) -> None:
-        """A negative or non-finite price would be summed across retries and land in a budget window; fall through to the table instead."""
-        response = LLMResult(generations=[], llm_output={"cost": poison})
-
-        assert _reported_cost(response) is None
-
-
-class TestTheGenerationCallbackAccumulatesCostAcrossAttempts:
-    """A retry or a fallback invokes the model more than once under ONE handler pair, so cost must accumulate like tokens do.
-
-    Keeping only the last attempt's cost would book one attempt's dollars
-    against several attempts' tokens, silently under-counting spend on
-    exactly the calls that went wrong.
-    """
-
-    def test_one_attempt_reports_that_attempts_price(self) -> None:
-        cb = _GenerationIdCallback()
-        cb.on_llm_end(_result(llm_output={"cost": 0.004}))
-        assert cb.cost == 0.004
-
-    def test_a_retry_books_the_sum_of_every_attempt_not_just_the_last(self) -> None:
-        cb = _GenerationIdCallback()
-        cb.on_llm_end(_result(llm_output={"cost": 0.004}))
-        cb.on_llm_end(_result(llm_output={"cost": 0.006}))
-        assert cb.cost == pytest.approx(0.010)
-
-    def test_an_unpriced_attempt_disqualifies_the_whole_call(self) -> None:
-        """A partial sum is not the call's cost — booking it would confidently under-report spend, so the caller falls back to the table."""
-        cb = _GenerationIdCallback()
-        cb.on_llm_end(_result(llm_output={"cost": 0.004}))
-        cb.on_llm_end(_result(llm_output={}))
-        assert cb.cost is None
-
-    def test_a_handler_that_never_ran_reports_no_price(self) -> None:
-        assert _GenerationIdCallback().cost is None
-
-    def test_capturing_a_price_never_costs_the_generation_id(self) -> None:
-        """Both are read off the same reply; a mistake in one must not eat the other."""
-        cb = _GenerationIdCallback()
-        cb.on_llm_end(_result(llm_output={"id": "gen-1", "cost": 0.004}))
-        assert (cb.generation_id, cb.cost) == ("gen-1", 0.004)
-
-
-class TestAuxiliaryCostSource:
-    """The auxiliary lane books a provider price only where it can honestly attribute one, and the llm_call event says which price it booked."""
-
-    async def test_a_single_model_call_books_the_reported_price(self) -> None:
-        handler = _usage_handler(gemini={"input_tokens": 10, "output_tokens": 2})
-
-        with _metered_for_real() as rec, emitted_log_records() as records:
-            await _record_auxiliary_usage(
-                handler,
-                "memory_extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(cost=0.008),
-            )
-
-        assert rec.call_args.kwargs["provider_cost"] == 0.008
-        assert [line["cost_source"] for line in _llm_call_lines(records)] == ["provider"]
-
-    async def test_a_fan_out_across_models_falls_back_to_the_table(self) -> None:
-        """One reported figure cannot attribute to one of several models, so every row prices from the table and the event must say so."""
-        handler = _usage_handler(
-            gemini={"input_tokens": 10, "output_tokens": 2},
-            openrouter={"input_tokens": 20, "output_tokens": 4},
-        )
-
-        with _metered_for_real() as rec, emitted_log_records() as records:
-            await _record_auxiliary_usage(
-                handler,
-                "memory_extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(cost=0.008),
-            )
-
-        assert [c.kwargs["provider_cost"] for c in rec.call_args_list] == [None, None]
-        assert [line["cost_source"] for line in _llm_call_lines(records)] == ["table", "table"]
-
-    async def test_no_reported_price_is_logged_as_the_table(self) -> None:
-        handler = _usage_handler(gemini={"input_tokens": 10, "output_tokens": 2})
-
-        with _metered_for_real() as rec, emitted_log_records() as records:
-            await _record_auxiliary_usage(
-                handler, "memory_extraction", USER_ID, context=_AUX_CONTEXT, facts=ResponseFacts()
-            )
-
-        assert rec.call_args.kwargs["provider_cost"] is None
-        assert [line["cost_source"] for line in _llm_call_lines(records)] == ["table"]
-
-    async def test_ainvoke_llm_hands_the_accumulated_price_to_the_metering(self) -> None:
-        """The handler being right is worth nothing unless its value is forwarded — a hardcoded None would pass a kwarg-presence check."""
-
-        with (
-            patch("app.agents.llm.client._GenerationIdCallback") as cb_cls,
-            patch("app.agents.llm.client._record_auxiliary_usage", new=AsyncMock()) as rec,
-        ):
-            cb_cls.return_value.facts = ResponseFacts(cost=0.0123)
-            await ainvoke_llm(create_fake_llm(["ok"]), "hi", label="follow_up_actions")
-
-        assert last_await(rec).kwargs["facts"].cost == 0.0123
-
-
-class TestAuxiliaryGenerationIdAttribution:
-    """Which upstream generation each auxiliary ledger row names.
-
-    generation_id is the ONLY handle back to the upstream that served a
-    call, and the ledger exists to be spot-audited against OpenRouter's
-    generation-metadata endpoint. A row whose id is missing cannot be audited
-    at all; a row carrying a NEIGHBOUR's id audits clean against a call that
-    was never it, which is worse than carrying nothing. So each row must name
-    its own call's generation or none.
-    """
-
-    async def test_the_ledger_row_carries_the_generation_id_its_log_line_reports(self) -> None:
-        """Observed live: every auxiliary doc had no generation_id while its matching llm_call log line carried one — dropped on the way to the ledger."""
-        handler = _usage_handler(gemini={"input_tokens": 10, "output_tokens": 2})
-
-        with patch(f"{_CLIENT}.record_llm_call", new=AsyncMock(return_value=0.0)) as rec:
-            await _record_auxiliary_usage(
-                handler,
-                "memory:extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(generation_id="gen-its-own"),
-            )
-
-        assert rec.call_args.kwargs["context"].generation_id == "gen-its-own"
-
-    async def test_a_fan_out_across_models_attributes_the_generation_id_to_none_of_them(
-        self,
-    ) -> None:
-        """One id cannot name two provider calls; stamping the single captured id onto every row would misattribute a generation it never served."""
-        handler = _usage_handler(
-            gemini={"input_tokens": 10, "output_tokens": 2},
-            deepseek={"input_tokens": 5, "output_tokens": 1},
-        )
-
-        with patch(f"{_CLIENT}.record_llm_call", new=AsyncMock(return_value=0.0)) as rec:
-            await _record_auxiliary_usage(
-                handler,
-                "memory:extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(generation_id="gen-one-of-them"),
-            )
-
-        assert [call.kwargs["context"].generation_id for call in rec.call_args_list] == [None, None]
-
-    async def test_two_concurrent_auxiliary_calls_each_record_their_own_generation(self) -> None:
-        """The cross-attribution guard: two one-shots in flight at once must not hand each other's generation ids to the ledger."""
-        seen: dict[str, str | None] = {}
-
-        async def _record(**kwargs: Any) -> float:
-            # Yield mid-flight so the two calls genuinely interleave rather than
-            # running to completion one after the other.
-            await asyncio.sleep(0)
-            seen[kwargs["context"].agent_name] = kwargs["context"].generation_id
-            return 0.0
-
-        with patch(f"{_CLIENT}.record_llm_call", new=AsyncMock(side_effect=_record)):
-            await asyncio.gather(
-                _record_auxiliary_usage(
-                    _usage_handler(gemini={"input_tokens": 10, "output_tokens": 2}),
-                    "memory:extraction",
-                    USER_ID,
-                    context=replace(_AUX_CONTEXT, agent_name="memory:extraction"),
-                    facts=ResponseFacts(generation_id="gen-extraction"),
-                ),
-                _record_auxiliary_usage(
-                    _usage_handler(gemini={"input_tokens": 7, "output_tokens": 3}),
-                    "follow_up_actions",
-                    USER_ID,
-                    context=replace(_AUX_CONTEXT, agent_name="follow_up_actions"),
-                    facts=ResponseFacts(generation_id="gen-followup"),
-                ),
-            )
-
-        assert seen == {
-            "memory:extraction": "gen-extraction",
-            "follow_up_actions": "gen-followup",
-        }
-
-
-class TestFailedCallsReachTheLedger:
-    """A provider call that never answered is still a fact about the system.
-
-    Without error rows the ledger describes only the calls that worked, so a
-    provider outage reads as a quiet dip in traffic instead of a spike in
-    failures — and the one question you actually want answered during an
-    incident ("what is failing, and how?") has no data behind it.
-    """
-
-    @staticmethod
-    def _runnable(side_effect: Any) -> NonCallableMagicMock:
-        runnable = NonCallableMagicMock()
-        runnable.ainvoke = AsyncMock(side_effect=side_effect)
-        return runnable
-
-    async def test_a_failing_call_books_one_error_row_and_still_raises(self) -> None:
-        """One row per call, not per attempt — the retry wrapper is already exhausted by the time this seam sees the exception; the caller still sees the error."""
-        primary = self._runnable(TimeoutError("provider never answered"))
-
-        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
-            with pytest.raises(TimeoutError):
-                await ainvoke_llm(primary, [HumanMessage(content="hi")], label="memory:extraction")
-
-        failed.assert_called_once()
-        context = failed.call_args.kwargs["context"]
-        assert context.agent_name == "memory:extraction"
-        # A failure is described like a success or the two cannot be compared.
-        assert context.channel == "system"
-        assert context.charge_to_budget is False
-
-    async def test_the_error_row_names_the_surface_and_the_model_it_asked_for(self) -> None:
-        """A failed call has no reply, so the row names only the intended model — and needs the surface to tell an outage from one broken client."""
-        primary = self._runnable(TimeoutError("no answer"))
-        primary.model_name = "deepseek/deepseek-v4-flash"
-        config = RunnableConfig(
-            configurable={"user_id": USER_ID, "conversation_source": "telegram"}
-        )
-
-        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
-            with pytest.raises(TimeoutError):
-                await ainvoke_llm(primary, [HumanMessage(content="hi")], config=config)
-
-        assert failed.call_args.kwargs["model_name"] == "deepseek/deepseek-v4-flash"
-        assert failed.call_args.kwargs["context"].channel == "telegram"
-
-    async def test_the_error_row_classifies_the_failure_and_times_it(self) -> None:
-        """error_family is what an operator groups by, and latency tells a fast death from a hang; the clock is pinned to avoid noise-scale ambiguity."""
-        primary = self._runnable(TimeoutError("deadline exceeded"))
-        clock = iter([100.0])
-        config = RunnableConfig(configurable={"user_id": "u-7"})
-
-        with (
-            patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed,
-            patch.object(time, "monotonic", lambda: next(clock, 100.4994)),
-        ):
-            with pytest.raises(TimeoutError):
-                await ainvoke_llm(primary, [HumanMessage(content="hi")], config=config)
-
-        assert isinstance(failed.call_args.kwargs["error"], TimeoutError)
-        # Whose call failed — an error rate with no user cannot be triaged.
-        assert failed.call_args.kwargs["user_id"] == "u-7"
-        assert failed.call_args.kwargs["context"].duration_ms == 499
-
-    async def test_a_failure_with_no_user_records_none_rather_than_a_string(self) -> None:
-        """System lanes fail too. "None" would look like a real user id."""
-        primary = self._runnable(TimeoutError("x"))
-
-        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
-            with pytest.raises(TimeoutError):
-                await ainvoke_llm(primary, [HumanMessage(content="hi")])
-
-        assert failed.call_args.kwargs["user_id"] is None
-
-    async def test_a_cancelled_turn_is_not_recorded_as_a_provider_failure(self) -> None:
-        """The user closing the tab is not the provider failing; recording it would inflate the error rate with our own cancellations."""
-        primary = self._runnable(asyncio.CancelledError())
-
-        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
-            with pytest.raises(asyncio.CancelledError):
-                await ainvoke_llm(primary, [HumanMessage(content="hi")])
-
-        failed.assert_not_called()
-
-    async def test_a_call_the_fallback_rescued_books_no_error_row(self) -> None:
-        """The fallback answering IS the call succeeding; an error row here would double-count a turn the user got a reply for."""
-        primary = self._runnable(ConnectionError("provider down"))
-        fallback = NonCallableMagicMock()
-        fallback.ainvoke = AsyncMock(return_value=AIMessage(content="rescued"))
-        fallback.bind = MagicMock(return_value=fallback)
-
-        with patch(f"{_CLIENT}.record_failed_llm_call", autospec=True) as failed:
-            result = await ainvoke_llm(primary, [HumanMessage(content="hi")], fallback=fallback)
-
-        assert isinstance(result, AIMessage)
-        assert result.content == "rescued"
-        failed.assert_not_called()
-
-
 class TestRequestedModel:
     """What a failed call says it was going to ask for.
 
@@ -4631,103 +3778,6 @@ class TestRequestedModel:
         assert _requested_model(runnable) == UNKNOWN_MODEL_NAME
 
 
-class TestAuxiliaryResponseFacts:
-    """What the auxiliary seam learns from the provider's own reply.
-
-    Three fields have now been lost at this exact seam in turn — the cost, the
-    generation id, and the upstream name — each because the callback captured
-    only what someone needed that week. Live evidence: all 27 calls in a session
-    were served by Baidu and the ledger knew it for 11, because the 16 auxiliary
-    rows had no provider at all. The callback reads the whole reply once so the
-    next field is not a fourth incident.
-    """
-
-    @staticmethod
-    def _llm_result(**metadata: Any) -> LLMResult:
-        message = AIMessage(content="hi", response_metadata=dict(metadata))
-        return LLMResult(generations=cast(Any, [[ChatGeneration(message=message)]]))
-
-    def test_a_callback_that_never_ran_reports_nothing_known(self) -> None:
-        """Every field must start as None, not empty string, so the ledger can distinguish "the provider did not say" from a real blank value."""
-        facts = _GenerationIdCallback().facts
-
-        assert facts.generation_id is None
-        assert facts.provider is None
-        assert facts.finish_reason is None
-        assert facts.cost is None
-
-    def test_the_upstream_name_is_read_off_the_reply(self) -> None:
-        callback = _GenerationIdCallback()
-
-        callback.on_llm_end(self._llm_result(**{PROVIDER_NAME_METADATA_KEY: "Baidu"}))
-
-        assert callback.provider == "Baidu"
-
-    def test_the_aggregator_is_still_not_an_upstream(self) -> None:
-        callback = _GenerationIdCallback()
-
-        callback.on_llm_end(self._llm_result(**{PROVIDER_NAME_METADATA_KEY: "openrouter"}))
-
-        assert callback.provider is None
-
-    def test_a_reply_that_names_no_upstream_reports_none(self) -> None:
-        callback = _GenerationIdCallback()
-
-        callback.on_llm_end(self._llm_result())
-
-        assert callback.provider is None
-
-    def test_the_finish_reason_is_read_from_generation_info_alone(self) -> None:
-        """The non-streaming path leaves finish_reason in generation_info, never the message — reading only the message reports nothing here."""
-        message = AIMessage(content="hi")
-        generation = ChatGeneration(message=message, generation_info={"finish_reason": "length"})
-        callback = _GenerationIdCallback()
-
-        callback.on_llm_end(LLMResult(generations=cast(Any, [[generation]])))
-
-        assert callback.finish_reason == "length"
-
-    def test_a_generation_carrying_no_message_does_not_stop_the_scan(self) -> None:
-        """Completion-model generations have no message; stopping at the first would skip the chat generation behind it that names the upstream."""
-        plain = Generation(text="raw")
-        chat = ChatGeneration(
-            message=AIMessage(content="hi", response_metadata={PROVIDER_NAME_METADATA_KEY: "Baidu"})
-        )
-        callback = _GenerationIdCallback()
-
-        callback.on_llm_end(LLMResult(generations=cast(Any, [[plain, chat]])))
-
-        assert callback.provider == "Baidu"
-
-    def test_the_finish_reason_is_read_off_the_reply(self) -> None:
-        """The non-streaming path leaves it in generation_info, which never reaches an AIMessage — but the LLMResult here has it."""
-        callback = _GenerationIdCallback()
-
-        callback.on_llm_end(self._llm_result(finish_reason="length"))
-
-        assert callback.finish_reason == "length"
-
-    async def test_the_auxiliary_ledger_row_records_the_upstream(self) -> None:
-        """End to end through the aux route: the seam that already extracts cost and generation id now hands the provider through too."""
-        handler = UsageMetadataCallbackHandler()
-        handler.usage_metadata = {
-            "gemini": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}
-        }
-
-        with patch(f"{_CLIENT}.record_llm_call", new=AsyncMock(return_value=0.0)) as rec:
-            await _record_auxiliary_usage(
-                handler,
-                "memory:extraction",
-                USER_ID,
-                context=_AUX_CONTEXT,
-                facts=ResponseFacts(generation_id="gen-1", provider="Baidu", finish_reason="stop"),
-            )
-
-        context = rec.call_args.kwargs["context"]
-        assert context.provider == "Baidu"
-        assert context.finish_reason == "stop"
-
-
 class TestWithUsageHandler:
     """Attaching the metering handler without disturbing the caller's config.
 
@@ -4739,7 +3789,7 @@ class TestWithUsageHandler:
     def test_a_config_with_no_callbacks_gets_the_handler(self) -> None:
         handler = UsageMetadataCallbackHandler()
 
-        merged = _with_usage_handler(RunnableConfig(), handler)
+        merged = _with_callback(RunnableConfig(), handler)
 
         assert merged["callbacks"] == [handler]
 
@@ -4748,7 +3798,7 @@ class TestWithUsageHandler:
         existing = UsageMetadataCallbackHandler()
         handler = UsageMetadataCallbackHandler()
 
-        merged = _with_usage_handler(RunnableConfig(callbacks=[existing]), handler)
+        merged = _with_callback(RunnableConfig(callbacks=[existing]), handler)
 
         assert merged["callbacks"] == [existing, handler]
 
@@ -4757,7 +3807,7 @@ class TestWithUsageHandler:
         original = RunnableConfig(callbacks=[])
         handler = UsageMetadataCallbackHandler()
 
-        _with_usage_handler(original, handler)
+        _with_callback(original, handler)
 
         assert original["callbacks"] == []
 
@@ -4768,20 +3818,11 @@ class TestWithUsageHandler:
         manager.copy.return_value = copied
         handler = UsageMetadataCallbackHandler()
 
-        merged = _with_usage_handler(RunnableConfig(callbacks=manager), handler)
+        merged = _with_callback(RunnableConfig(callbacks=manager), handler)
 
         manager.copy.assert_called_once()
         copied.add_handler.assert_called_once_with(handler, inherit=True)
         assert merged["callbacks"] is copied
-
-    def test_no_handler_returns_the_config_untouched(self) -> None:
-        """The graph lane meters itself and passes None — attaching anything here would book every graph call a second time."""
-        config = RunnableConfig(callbacks=[])
-
-        assert _with_usage_handler(config, None) is config
-
-    def test_no_handler_and_no_config_still_yields_a_config(self) -> None:
-        assert _with_usage_handler(None, None) == RunnableConfig()
 
 
 @pytest.mark.unit
@@ -4999,27 +4040,6 @@ class TestCallProvider:
     def test_a_tool_bound_client_is_still_named_by_the_model_under_it(self) -> None:
         bound = ChatOpenRouter(model="m", api_key=SecretStr("k")).bind(stop=["x"])
         assert client_module._call_provider(bound, _NO_LANE) is LLMProviderName.OPENROUTER
-
-
-class TestInvokeContextCauseSeq:
-    def test_an_auxiliary_call_in_a_chat_step_is_stamped_with_the_seq_that_caused_it(self) -> None:
-        step = {"epoch": 1, "batch_start": 2, "cause_through": 9, "answers": [], "asked": True}
-
-        context = client_module._invoke_context(
-            {"configurable": {"conversation_step": step}},
-            "memory_extraction",
-            background=True,
-            duration_ms=None,
-        )
-
-        assert context.cause_seq == 9
-
-    def test_an_auxiliary_call_outside_a_chat_step_has_none(self) -> None:
-        context = client_module._invoke_context(
-            {"configurable": {}}, "memory_extraction", background=True, duration_ms=None
-        )
-
-        assert context.cause_seq is None
 
 
 def test_openrouter_without_a_key_fails_naming_it(monkeypatch: pytest.MonkeyPatch) -> None:

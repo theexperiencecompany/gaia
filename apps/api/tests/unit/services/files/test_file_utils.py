@@ -635,6 +635,17 @@ class TestSummarizeChunks:
         _, kwargs = processor.llm.ainvoke.call_args
         assert kwargs["config"]["max_concurrency"] == SUMMARY_LLM_MAX_CONCURRENCY
 
+    async def test_each_summary_is_booked_to_the_uploader_as_a_document_chunk(
+        self, processor: DocumentProcessor
+    ) -> None:
+        processor.llm = _mock_llm(batch_return=[AIMessage(content="s0")])
+
+        await processor._summarize_chunks(["chunk0"])
+
+        config = processor.llm.ainvoke.call_args.kwargs["config"]
+        assert config["metadata"] == {"llm_label": "file_chunk_summary", "llm_agent_step": False}
+        assert config["configurable"]["user_id"] == processor.user_id
+
 
 # ---------------------------------------------------------------------------
 # _chunk_markdown

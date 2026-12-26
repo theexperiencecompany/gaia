@@ -514,18 +514,8 @@ class TestTheEndpointsHttpClients:
 
         assert route.call_count == 1
 
-    def test_a_sync_request_carries_a_browser_user_agent(self) -> None:
+    async def test_a_request_carries_a_browser_user_agent(self) -> None:
         """Discounted lanes sit behind Cloudflare, which 403s a programmatic user agent."""
-        llm = resolve_model()
-        with respx.mock() as router:
-            route = router.post(f"{_BASE_URL}/responses").mock(return_value=_CLOUDFLARE_BLOCK)
-
-            with pytest.raises(openai.PermissionDeniedError):
-                llm.invoke("hi")
-
-        assert route.calls.last.request.headers["user-agent"] == _BROWSER_USER_AGENT
-
-    async def test_an_async_request_carries_a_browser_user_agent(self) -> None:
         llm = resolve_model()
         with respx.mock() as router:
             route = router.post(f"{_BASE_URL}/responses").mock(return_value=_CLOUDFLARE_BLOCK)

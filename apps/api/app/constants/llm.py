@@ -300,6 +300,9 @@ TOOL_TIMEOUT_BACKSTOP_BUFFER_SECONDS = 15
 # sample: one turn's callback list is shared by the comms call and its title,
 # follow-up and memory side calls, which the run-level agent name cannot separate.
 LLM_LABEL_METADATA_KEY: Final = "llm_label"
+# Run-metadata key ainvoke_llm sets on every call it makes: whether it is an agent graph's own
+# step, which is charged to the user's allowance, or a helper's, which never is.
+LLM_AGENT_STEP_METADATA_KEY: Final = "llm_agent_step"
 #: The llm_calls agent_name of a history summary, so its spend and duration can be read apart.
 HISTORY_FOLD_LABEL: Final = "history_fold"
 
@@ -354,9 +357,8 @@ HIL_JUDGE_MODEL_NAME = "google/gemini-3.5-flash-lite"
 # rate limits, downtime, and moderation refusals — never on verdicts. The
 # fallback's bias is fail-safe (it over-asks rather than over-approves).
 HIL_JUDGE_FALLBACK_MODEL_NAMES: tuple[str, ...] = (DEFAULT_MODEL_NAME,)
-# Stand-in when a call reports no model id. Priced at DEFAULT_PRICING rather
-# than its real rate, so its appearance is an alertable bug, not a benign
-# default — both metering routes log it loudly.
+# Stand-in when a call names no model id. It has no price, so its appearance is an
+# alertable bug, not a benign default: the ledger records it as unpriced, with an error.
 UNKNOWN_MODEL_NAME = "unknown"
 # No explicit routing: OpenRouter's default + session_id sticky measured BEST
 # (82.2%) vs. a first-party `only` pin (64-66%). Same id as the graph on its own
@@ -407,6 +409,8 @@ WHISPER_MODEL_NAME: Final = "whisper-1"
 # The ledger label a transcription books under (AIFeature.VOICE_TRANSCRIPTION).
 AUDIO_TRANSCRIPTION_LABEL = "audio_transcription"
 OPENAI_IMAGE_SIZE: Final = "1024x1024"
+# What the ledger names the hosted generator, whose Worker does not say which model it runs.
+HOSTED_IMAGE_MODEL_NAME: Final = "hosted-image-worker"
 HOSTED_IMAGE_GENERATION_URL = "https://generateimage.aryanranderiya1478.workers.dev/"
 IMAGE_GENERATION_TIMEOUT_SECONDS = 1000
 
