@@ -3,10 +3,14 @@
 import { useState } from "react";
 
 import { AskItemLine } from "@/features/tasks/components/asks/AskItemLine";
+import { CategoryGaia } from "@/features/tasks/components/GaiaMark";
 import type {
   AskGroupView,
   AskItem,
 } from "@/features/tasks/model/askModel.types";
+
+/** As wide as the marks of the rows under it. */
+const CATEGORY_SIZE = 32;
 
 /** Everything that waits for you, under what there is to do about it. One is open at a time. */
 export function AskList({
@@ -23,8 +27,9 @@ export function AskList({
         <section key={group.key} aria-labelledby={`asks-${group.key}`}>
           <h3
             id={`asks-${group.key}`}
-            className="flex items-baseline gap-2 px-2 pb-1 text-sm leading-6 font-medium text-ink-muted"
+            className="flex items-center gap-2.5 px-1.5 pb-1 text-sm leading-6 font-medium text-ink-body"
           >
+            <CategoryGaia category={group.key} size={CATEGORY_SIZE} />
             {group.title}
             <span className="font-normal tabular-nums text-ink-faint">
               {group.items.length}

@@ -6,6 +6,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TaskRows } from "@/features/tasks/components/TaskRows";
 import TaskSection from "@/features/tasks/components/TaskSection";
 import { useAppName } from "@/features/tasks/hooks/useAppName";
+import type { TaskCategory } from "@/features/tasks/model/categoryLooks";
 import type { Task } from "@/features/tasks/model/taskModel.types";
 import { listed, type TaskView } from "@/features/tasks/model/viewModel";
 
@@ -16,6 +17,7 @@ import { listed, type TaskView } from "@/features/tasks/model/viewModel";
  */
 export default function OwnerSection({
   id,
+  category,
   title,
   repeatingTitle,
   tasks,
@@ -27,6 +29,7 @@ export default function OwnerSection({
   emptyLine,
 }: {
   id: string;
+  category: TaskCategory;
   title: string;
   repeatingTitle: string;
   /** What the section says when nothing is in it. */
@@ -51,6 +54,7 @@ export default function OwnerSection({
   return (
     <TaskSection
       id={id}
+      category={category}
       title={title}
       count={open.length > 0 ? open.length : undefined}
       action={

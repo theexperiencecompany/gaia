@@ -25,6 +25,10 @@ const GROUPS: { key: AskGroup; title: string }[] = [
   { key: "missed", title: "You missed these" },
 ];
 
+/** What there is to do about an ask, as the list says it. */
+export const groupTitle = ({ ask }: AskingTask): string =>
+  GROUPS.find(({ key }) => key === ask.group)?.title ?? "Needs you";
+
 /** The date a task must be done by, whichever of its Whens says so. */
 const dueOf = (task: Task): TaskWhen | undefined =>
   [task.when, ...task.others].find(

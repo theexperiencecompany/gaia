@@ -11,13 +11,14 @@ import {
 import { useState } from "react";
 
 import { LinkButton } from "@/components/shared/LinkButton";
-import { AppMark } from "@/features/tasks/components/asks/AppMark";
 import { DeckCard } from "@/features/tasks/components/deck/DeckCard";
 import { DeckControls } from "@/features/tasks/components/deck/DeckControls";
 import { DeckMessage } from "@/features/tasks/components/deck/DeckMessage";
 import { UndoLine } from "@/features/tasks/components/deck/UndoLine";
+import { CategoryGaia, GaiaMark } from "@/features/tasks/components/GaiaMark";
 import { taskPath } from "@/features/tasks/constants";
 import { useDeck } from "@/features/tasks/hooks/useDeck";
+import { groupTitle } from "@/features/tasks/model/askModel";
 import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 
 /** The cards you can see at once: the one in front and what waits behind it. */
@@ -66,7 +67,11 @@ export function DeckScreen({ token }: { token: string }) {
     <LazyMotion features={domMax}>
       <main className="mx-auto flex h-dvh w-full max-w-md flex-col gap-4 overflow-hidden px-4 pt-4 pb-5 text-ink">
         <header className="flex h-8 shrink-0 items-center gap-2.5 px-1 text-sm text-ink-muted">
-          <AppMark id="gaia" size={24} />
+          {front ? (
+            <CategoryGaia category={front.ask.group} size={32} />
+          ) : (
+            <GaiaMark size={32} />
+          )}
           {deck.undoable ? (
             <UndoLine
               key={deck.undoable.taskId}
@@ -75,7 +80,7 @@ export function DeckScreen({ token }: { token: string }) {
               onOver={deck.forgetUndo}
             />
           ) : (
-            "Needs you"
+            front && groupTitle(front)
           )}
           {front && (
             <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums">

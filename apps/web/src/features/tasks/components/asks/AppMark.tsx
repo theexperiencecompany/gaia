@@ -11,12 +11,12 @@ import type { ComponentType } from "react";
 
 import { AppIcon } from "@/features/tasks/components/AppIcon";
 import { MarkTile } from "@/features/tasks/components/asks/MarkTile";
+import { GaiaMark } from "@/features/tasks/components/GaiaMark";
 import { TaskGlyph } from "@/features/tasks/components/TaskGlyph";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
 /** The apps that have a Mac icon of their own, by their integration id. */
 const MAC_ICONS: Record<string, string> = {
-  gaia: "gaia",
   gmail: "mail",
   slack: "slack",
   github: "github",
@@ -42,8 +42,9 @@ const KIND_ICONS: Record<TaskNeed, ComponentType> = {
 /** Room a logo keeps round it, so it stands no bigger than a Mac icon of the same size. */
 const LOGO_SHARE = 0.8;
 
-/** An app as its Mac icon, or its logo when it has none. */
+/** An app as its Mac icon, or its logo when it has none; GAIA is the user's own. */
 export function AppMark({ id, size }: { id: string; size: number }) {
+  if (id === "gaia") return <GaiaMark size={size} />;
   if (!(id in MAC_ICONS))
     return <AppIcon id={id} size={Math.round(size * LOGO_SHARE)} />;
   return (

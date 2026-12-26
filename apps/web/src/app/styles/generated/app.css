@@ -1191,6 +1191,7 @@
 @source "../../../features/tasks/components/editorField.ts";
 @source "../../../features/tasks/components/EventPane.tsx";
 @source "../../../features/tasks/components/EventSettings.tsx";
+@source "../../../features/tasks/components/GaiaMark.tsx";
 @source "../../../features/tasks/components/MessageField.tsx";
 @source "../../../features/tasks/components/MetaChip.tsx";
 @source "../../../features/tasks/components/NewTask.tsx";
@@ -1271,6 +1272,7 @@
 @source "../../../features/tasks/model/askModel.ts";
 @source "../../../features/tasks/model/askStory.ts";
 @source "../../../features/tasks/model/askTime.ts";
+@source "../../../features/tasks/model/categoryLooks.ts";
 @source "../../../features/tasks/model/chatAsks.ts";
 @source "../../../features/tasks/model/chatAskSteps.ts";
 @source "../../../features/tasks/model/chatCards.ts";

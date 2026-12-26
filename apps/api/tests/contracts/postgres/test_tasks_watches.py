@@ -583,6 +583,7 @@ async def test_they_can_say_where_to_look_and_a_place_that_does_not_show_it_is_r
     assert (ask.prompt, ask.elsewhere) == ("Where should I look?", None)
     with pytest.raises(AppError, match="isn't waiting"):
         await _look(world, task, None)
+    world.web.put("https://nothing.example/here", "<h1>Not found</h1>", status=404)
     with pytest.raises(AppError):
         await _look(world, task, "nothing.example/here")
     assert await _need(world, task) is TaskNeed.BLIND

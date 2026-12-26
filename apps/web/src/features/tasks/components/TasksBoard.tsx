@@ -256,6 +256,7 @@ export default function TasksBoard({
               {view.owner !== "gaia" && (
                 <OwnerSection
                   id="mine"
+                  category="todos"
                   view={view}
                   title="Your to-dos"
                   repeatingTitle="Repeating tasks"
@@ -283,6 +284,7 @@ export default function TasksBoard({
               {view.owner !== "you" && (
                 <OwnerSection
                   id="gaia"
+                  category="gaia"
                   view={view}
                   title="What GAIA is doing"
                   repeatingTitle="Repeating"
