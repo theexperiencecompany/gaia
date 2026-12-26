@@ -1,30 +1,30 @@
 """Leave only the object kinds in used-kinds.txt in Rive's object factory, so the compiler drops the rest.
 
-usage: keep-used-kinds.py <core_registry.hpp> <used-kinds.txt>
+usage: keep-used-kinds.py < core_registry.hpp > slim_registry.hpp
 """
 
 from pathlib import Path
 import re
 import sys
 
+USED_KINDS = Path(__file__).with_name("used-kinds.txt")
 FACTORY = "static Core* makeCoreInstance"
 FACTORY_END = "return nullptr"
 CASE = re.compile(r"\n\s*case (\w+)Base::typeKey:\s*return new \w+\(\);")
 
 
-def main(registry: Path, used_kinds: Path) -> None:
-    """Rewrite the registry in place; fail on a kind the factory does not make."""
-    used = {line.split()[1] for line in used_kinds.read_text().splitlines()}
-    source = registry.read_text()
-    start = source.index(FACTORY)
-    end = source.index(FACTORY_END, start)
-    factory = source[start:end]
+def only_used_kinds(registry: str) -> str:
+    """Return the registry with the unused kinds gone; fail on a kind the factory does not make."""
+    used = {line.split()[1] for line in USED_KINDS.read_text().splitlines()}
+    start = registry.index(FACTORY)
+    end = registry.index(FACTORY_END, start)
+    factory = registry[start:end]
     unknown = used - set(CASE.findall(factory))
     if unknown:
         raise SystemExit(f"Rive's factory does not make: {', '.join(sorted(unknown))}")
     kept = CASE.sub(lambda case: case[0] if case[1] in used else "", factory)
-    registry.write_text(source[:start] + kept + source[end:])
+    return registry[:start] + kept + registry[end:]
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    sys.stdout.write(only_used_kinds(sys.stdin.read()))

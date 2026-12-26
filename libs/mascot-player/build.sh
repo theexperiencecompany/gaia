@@ -31,7 +31,9 @@ git config submodule.wasm/submodules/rive-runtime.url https://github.com/rive-ap
 git submodule --quiet update --init --depth 1 wasm/submodules/rive-runtime
 
 cd wasm
-python3 "$HERE/keep-used-kinds.py" submodules/rive-runtime/include/rive/generated/core_registry.hpp "$HERE/used-kinds.txt"
+REGISTRY=submodules/rive-runtime/include/rive/generated/core_registry.hpp
+python3 "$HERE/keep-used-kinds.py" < "$REGISTRY" > "$WORK/registry.hpp"
+mv -f "$WORK/registry.hpp" "$REGISTRY"
 # Rive's own scripts install the compiler version this source is built with.
 source ./get_emcc.sh
 mkdir -p bin
