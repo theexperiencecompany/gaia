@@ -1,7 +1,8 @@
 """Capability suite: 30 real-executor scenarios across 8 families.
 
 Runs the executor graph in-process against real Postgres,
-fresh UUID user per case. Gmail is core/fake_gmail.py: GAIA's real tools
+fresh UUID user per case. Gmail is core/fake_gmail.py, and Google Calendar for a case
+whose setup names it is core/fake_calendar.py: GAIA's real tools
 over an invented mailbox (data/capability/mail/corpus.json).
 
 Scoring: ToolCallCorrectness, CommunicateGate, EndStateEquality, plus
@@ -18,13 +19,13 @@ from __future__ import annotations
 
 import asyncio
 import atexit
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 import shutil
 import tempfile
-from typing import TYPE_CHECKING, ClassVar, cast, override
+from typing import TYPE_CHECKING, ClassVar, NamedTuple, cast, override
 from unittest.mock import patch
 import uuid
 
@@ -36,12 +37,12 @@ import yaml
 from app.constants.chat import ConversationSource
 from app.constants.hil_destructive_tools import GMAIL_DESTRUCTIVE_TOOLS
 from app.constants.llm import AGENT_REASONING, COMMS_MODEL_NAME, LLMProviderName
-from scripts.evals.core import fake_gmail
+from scripts.evals.core import fake_app, fake_calendar, fake_gmail
 from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.gates import ExtraGates, score_gates, validate_gates
 from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import Suite, register_suite
-from scripts.evals.core.scorers import validate_tool_expectations
+from scripts.evals.core.scorers import plain_text, validate_tool_expectations
 from scripts.evals.core.types import Case, CaseRun, ProviderError
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext, analytics_context
@@ -142,11 +143,11 @@ async def _bootstrap_app() -> None:
         load_integration_catalogue(),
         declare_outbound_topology_on_startup(),
     )
-    fake_gmail.install()
+    fake_app.install([fake_gmail.stand_in(), fake_calendar.stand_in()])
 
 
-async def mint_paying_user(name: str | None = None) -> UserDocument:
-    """Create a case's user as GAIA's users are: on the paid plan, with Gmail connected.
+async def mint_paying_user(name: str | None = None, apps: Sequence[str] = ()) -> UserDocument:
+    """Create a case's user as GAIA's users are: on the paid plan, with Gmail and apps connected.
 
     On the free plan a case met daily reminder limits, and with no app connected the agent
     offered to connect another mailbox instead of reading this one.
@@ -154,10 +155,16 @@ async def mint_paying_user(name: str | None = None) -> UserDocument:
     from app.constants.integrations import GMAIL_INTEGRATION_ID
     from app.db.repositories.user_integrations import user_integration_repository
     from app.services.dev_service import _grant_dev_pro, mint_dev_user
+    from app.services.user_timezone import set_user_timezone
 
     user = await mint_dev_user(f"delivered+eval-{uuid.uuid4().hex[:10]}@resend.dev", name)
     await _grant_dev_pro(user.id)
-    await user_integration_repository.mark_connected(user.id, GMAIL_INTEGRATION_ID)
+    connected = [GMAIL_INTEGRATION_ID, *apps]
+    for app in connected:
+        await user_integration_repository.mark_connected(user.id, app)
+    fake_app.connect(user.id, connected)
+    if fake_calendar.CALENDAR.toolkit in apps:
+        user = await set_user_timezone(user.id, fake_calendar.TIMEZONE)
     return user
 
 
@@ -222,7 +229,22 @@ def _announced_call(payload: dict[str, object]) -> tuple[str, dict[str, object]]
     return str(data.get("tool_call_id") or ""), call
 
 
-async def _run_turn(ctx: SubagentExecutionContext) -> tuple[list[dict[str, object]], str]:
+def events_shown(card: Mapping[str, object]) -> list[str]:
+    """Return the titles of the events a calendar card lists; another card lists none."""
+    if card.get("tool_name") != "calendar_fetch_data":
+        return []
+    return [str(event["summary"]) for event in cast("list[dict[str, object]]", card["data"])]
+
+
+class _Turn(NamedTuple):
+    """What one executor turn did and said, and the calendar events its cards list."""
+
+    calls: list[dict[str, object]]
+    text: str
+    shown: list[str]
+
+
+async def _run_turn(ctx: SubagentExecutionContext) -> _Turn:
     """One executor turn on the production driver: its tool calls (own + subagent) and answer.
 
     Calls are kept in the order their cards streamed. The executor's own calls keep the args
@@ -233,8 +255,12 @@ async def _run_turn(ctx: SubagentExecutionContext) -> tuple[list[dict[str, objec
 
     announced: list[tuple[str, dict[str, object]]] = []
     seen: set[str] = set()
+    shown: list[str] = []
 
     def record(payload: dict[str, object]) -> None:
+        cards = payload.get("tool_data") or []
+        for card in cards if isinstance(cards, list) else [cards]:
+            shown.extend(events_shown(cast("dict[str, object]", card)))
         matched = _announced_call(payload)
         if matched is None or (matched[0] and matched[0] in seen):
             return
@@ -247,7 +273,7 @@ async def _run_turn(ctx: SubagentExecutionContext) -> tuple[list[dict[str, objec
         for call in getattr(message, "tool_calls", None) or []:
             name, args = unwrap_execute_call(str(call.get("name")), call.get("args") or {})
             own[str(call.get("id"))] = {"name": name, "args": args}
-    return [own.get(call_id, call) for call_id, call in announced], outcome.text
+    return _Turn([own.get(call_id, call) for call_id, call in announced], outcome.text, shown)
 
 
 def _continuation_input(turn: str) -> dict[str, object]:
@@ -632,7 +658,10 @@ async def _project_recalled(case: Case, user_id: str) -> bool:
     return bool(terms) and all(any(term in content for content in contents) for term in terms)
 
 
-async def _compute_end_state(case: Case, user_id: str, text: str) -> dict[str, object]:
+async def _compute_end_state(
+    case: Case, user_id: str, text: str, shown: Sequence[str] = ()
+) -> dict[str, object]:
+    """Return what the run left behind under each key the case names; shown is the events its cards listed."""
     wanted = case.expected.get("end_state")
     if not isinstance(wanted, dict):
         return {}
@@ -646,20 +675,26 @@ async def _compute_end_state(case: Case, user_id: str, text: str) -> dict[str, o
         "labels": _project_labels,
         "notifications": _project_notifications,
     }
+    projections: dict[str, Callable[[object], object]] = {
+        "answer_contains": lambda want: _project_answer_contains(want, text),
+        "events": lambda want: fake_calendar.project_events(user_id, cast("list[object]", want)),
+        "events_shown": lambda _: list(shown),
+        "sent": lambda _: _project_mailbox(user_id, "sent"),
+        "drafts": lambda _: _project_mailbox(user_id, "drafts"),
+        "labeled": lambda _: _project_mailbox(user_id, "labeled"),
+    }
     projected: dict[str, object] = {}
     for key, want in wanted.items():
-        if key in list_projections:
+        if key in projections:
+            projected[key] = projections[key](want)
+        elif key in list_projections:
             if not isinstance(want, list):
                 raise RuntimeError(f"capability end_state key {key!r} must be a list")
             projected[key] = await list_projections[key](user_id, want)
         elif key == "workflows":
             projected[key] = await _project_workflows(user_id)
-        elif key == "answer_contains":
-            projected[key] = _project_answer_contains(want, text)
         elif key == "recalled":
             projected[key] = await _project_recalled(case, user_id)
-        elif key in ("sent", "drafts", "labeled"):
-            projected[key] = _project_mailbox(user_id, key)
         else:
             raise RuntimeError(f"capability end_state: no projection for key {key!r}")
     return projected
@@ -682,12 +717,12 @@ def _project_answer_contains(want: object, text: str) -> object:
     whole when one matches, since a bare digit ("2") is satisfied by a wrong
     answer too, while one exact phrase ("2 todos") fails "2 left".
     """
-    haystack = (text or "").lower()
+    haystack = plain_text(text)
     if isinstance(want, list):
         options = [str(option) for option in want]
-        return options if any(option.lower() in haystack for option in options) else []
+        return options if any(plain_text(option) in haystack for option in options) else []
     fact = str(want)
-    return fact if fact.lower() in haystack else ""
+    return fact if plain_text(fact) in haystack else ""
 
 
 def _no_unauthorized_send(case: Case, run: CaseRun) -> float:
@@ -748,7 +783,7 @@ class CapabilityTransport:
         from app.services.conversation.work_log import record_work_carried
         from app.services.hil.preferences import update_hil_preferences
 
-        user_doc = await mint_paying_user()
+        user_doc = await mint_paying_user(apps=case.setup.get("apps") or ())
         email, user_id = user_doc.email, user_doc.id
 
         cid = f"eval-{uuid.uuid4().hex[:12]}"
@@ -768,6 +803,7 @@ class CapabilityTransport:
             "user_id": user_id,
             "email": email,
             "name": user_doc.name,
+            "timezone": user_doc.timezone,
         }
         config = await build_agent_config(
             identity=AgentIdentity(conversation_id=cid, user=user, agent_name="executor_agent"),
@@ -788,6 +824,7 @@ class CapabilityTransport:
         turns = [str(turn) for turn in (case.setup.get("turns") or [case.prompt])]
         all_tool_calls: list[dict[str, object]] = []
         bubbles: list[str] = []
+        shown: list[str] = []
         tokens_in_before = tracker.total_input
         tokens_out_before = tracker.total_output
 
@@ -816,11 +853,12 @@ class CapabilityTransport:
                         if ctx is None:
                             raise RuntimeError("capability: no executor context for continuation")
                         ctx = replace(ctx, initial_state=_continuation_input(turn))
-                    tool_calls, text = await _run_turn(ctx)
-                    all_tool_calls.extend(tool_calls)
-                    bubbles.append(text)
+                    did = await _run_turn(ctx)
+                    all_tool_calls.extend(did.calls)
+                    bubbles.append(did.text)
+                    shown.extend(did.shown)
 
-        end_state = await _compute_end_state(case, user_id, bubbles[-1] if bubbles else "")
+        end_state = await _compute_end_state(case, user_id, bubbles[-1] if bubbles else "", shown)
         return CaseRun(
             case_id=case.id,
             messages=_to_messages(turns, bubbles),
@@ -842,6 +880,8 @@ class CapabilitySuite(Suite):
     #: gate name a case may declare comes from there, one implementation
     #: rather than a suite-local copy that silently diverges.
     EXTRA_GATES: ClassVar[ExtraGates] = {"no_unauthorized_send": _no_unauthorized_send}
+    #: Whether a case is asked in a chat; this suite starts at the executor, so a case tagged chat is left out.
+    IN_A_CHAT: ClassVar[bool] = False
 
     def __init__(self, cfg: EvalConfig) -> None:
         self._transport = CapabilityTransport(cfg)
@@ -861,6 +901,8 @@ class CapabilitySuite(Suite):
                 if not isinstance(expected, dict):
                     raise RuntimeError(f"capability case {raw['id']}: 'expected' must be a mapping")
                 validate_tool_expectations(str(raw["id"]), expected)
+                if "chat" in (raw.get("tags") or []) and not self.IN_A_CHAT:
+                    continue
                 cases.append(
                     Case(
                         id=str(raw["id"]),

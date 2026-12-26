@@ -1,20 +1,15 @@
 """An invented Gmail mailbox behind the real tools.
 
-GAIA's own Gmail tools (search, threads, labels, unread counts) run as shipped, over this module's
-answer to Gmail's REST API. The tools Composio hosts are answered here too, under the names,
-descriptions and arguments the model sees in production (data/capability/mail/gmail_tools.json), with
-GAIA's hooks around them. So a case fails or passes for the reason a user's would.
+GAIA's own Gmail tools (search, threads, labels, unread counts) run over this module's answer to
+Gmail's REST API, and the tools Composio hosts are answered here too (core/fake_app.py).
 """
 
 from __future__ import annotations
 
-import asyncio
 import base64
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from functools import cache
-import inspect
 from itertools import count
 import json
 from pathlib import Path
@@ -23,39 +18,21 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
 import uuid
 
-from composio.types import ToolExecutionResponse
-from langchain_core.runnables.config import RunnableConfig
-from langchain_core.tools import StructuredTool
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.constants.hil import (
-    COMPOSIO_CUSTOM_READ_TOOLS,
-    COMPOSIO_TAGS_METADATA_KEY,
-    MCP_READ_ONLY_HINT,
-)
-from app.models.integrations.composio_hooks import ComposioToolCall
 from app.models.mail_models import GmailToolResult
-from app.services.composio.hooks import hook_registry
-from app.utils.callables import callable_name
 from app.utils.errors import AppError
+from scripts.evals.core.fake_app import Arguments, FakeApp, Handler, RefusalError, Reply
 from scripts.evals.core.mail_search import SYSTEM_LABELS, Letter, search
 
 if TYPE_CHECKING:
     from app.services.composio.langchain_composio_service import ComposioClient
     from app.services.composio.proxy_client import ProxyRequest
 
-GMAIL_TOOLKIT = "gmail"
 MAIL_DIR = Path(__file__).resolve().parent.parent / "data" / "capability" / "mail"
 MY_EMAIL = "user@gaia.local"
 #: A day counted from today in a letter's text, as in "{+14d}".
 _DAY_AHEAD = re.compile(r"\{\+(\d+)d\}")
-
-Arguments = dict[str, object]
-Reply = dict[str, object]
-
-
-class GmailRefusalError(RuntimeError):
-    """Gmail turned the call down; the tool reports it instead of raising."""
 
 
 @dataclass
@@ -144,7 +121,7 @@ class Mailbox:
     def letter(self, letter_id: str) -> Letter:
         found = next((x for x in self.letters() if x.id == letter_id), None)
         if found is None:
-            raise GmailRefusalError("Requested entity was not found.")
+            raise RefusalError("Requested entity was not found.")
         return found
 
     def labelled(self) -> dict[str, list[str]]:
@@ -158,7 +135,7 @@ class Mailbox:
     def relabel(self, letter_ids: list[str], add: list[str], remove: list[str]) -> None:
         for label in (*add, *remove):
             if label not in self.label_names and label not in SYSTEM_LABELS:
-                raise GmailRefusalError(f"Invalid label: {label}")
+                raise RefusalError(f"Invalid label: {label}")
         for letter in [self.letter(letter_id) for letter_id in letter_ids]:
             letter.labels |= set(add)
             letter.labels -= set(remove)
@@ -298,7 +275,7 @@ def _draft_in(box: Mailbox, arguments: Arguments) -> Draft:
     draft_id = _text(arguments, "draft_id")
     found = next((draft for draft in box.drafts if draft.id == draft_id), None)
     if found is None:
-        raise GmailRefusalError(f"draft not found: {draft_id}")
+        raise RefusalError(f"draft not found: {draft_id}")
     return found
 
 
@@ -376,7 +353,7 @@ def _label_email(box: Mailbox, arguments: Arguments) -> Reply:
 def _create_label(box: Mailbox, arguments: Arguments) -> Reply:
     name = _text(arguments, "label_name")
     if name.lower() in {known.lower() for known in box.label_names.values()}:
-        raise GmailRefusalError("Label name exists or conflicts")
+        raise RefusalError("Label name exists or conflicts")
     label_id = next(
         free for number in count(1) if (free := f"Label_{number}") not in box.label_names
     )
@@ -387,7 +364,7 @@ def _create_label(box: Mailbox, arguments: Arguments) -> Reply:
 def _delete_label(box: Mailbox, arguments: Arguments) -> Reply:
     label_id = _text(arguments, "label_id")
     if label_id not in box.label_names:
-        raise GmailRefusalError("Requested entity was not found.")
+        raise RefusalError("Requested entity was not found.")
     box.relabel([letter.id for letter in box.letters()], [], [label_id])
     del box.label_names[label_id]
     return {}
@@ -429,122 +406,25 @@ _HOSTED: dict[str, Callable[[Mailbox, Arguments], Reply]] = {
 }
 
 
-def call_hosted(user_id: str, name: str, arguments: Arguments) -> ToolExecutionResponse:
-    """Run one Composio-hosted tool on the user's mailbox and return Composio's envelope."""
-    try:
-        data = _HOSTED[name](mailbox_of(user_id), arguments)
-    except GmailRefusalError as refusal:
-        return {"data": {}, "successful": False, "error": str(refusal)}
-    return {"data": data, "successful": True, "error": None}
+# --- The app --------------------------------------------------------------------------------------
 
 
-# --- What the model is given ---------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class _OwnTool:
-    """One of GAIA's own Gmail tools, as its author wrote it."""
-
-    run: Callable[..., object]
-    arguments: type[BaseModel]
-
-
-class _Registrar:
-    """Stands where the Composio client would while GAIA registers its own tools, and keeps them."""
-
-    def __init__(self) -> None:
-        self.tools = self
-        self.kept: dict[str, _OwnTool] = {}
-
-    def custom_tool(self, *, toolkit: str) -> Callable[[Callable[..., object]], object]:
-        def keep(run: Callable[..., object]) -> object:
-            arguments = inspect.get_annotations(run, eval_str=True)["request"]
-            self.kept[f"{toolkit.upper()}_{callable_name(run)}"] = _OwnTool(run, arguments)
-            return run
-
-        return keep
-
-
-@cache
-def _own_tools() -> dict[str, _OwnTool]:
+def _register_own(client: ComposioClient) -> object:
     from app.services.composio.custom_tools.gmail_tools import register_gmail_custom_tools
 
-    registrar = _Registrar()
-    # cast: registration only ever calls the client's custom_tool decorator.
-    register_gmail_custom_tools(cast("ComposioClient", registrar))
-    return registrar.kept
+    return register_gmail_custom_tools(client)
 
 
-@cache
-def _hosted_schemas() -> dict[str, dict[str, object]]:
-    schemas = json.loads((MAIL_DIR / "gmail_tools.json").read_text())
-    if schemas.keys() != _HOSTED.keys():
-        raise RuntimeError(f"gmail_tools.json and the handlers differ: {schemas.keys() ^ _HOSTED}")
-    return cast("dict[str, dict[str, object]]", schemas)
+def _on_mailbox(answer: Callable[[Mailbox, Arguments], Reply]) -> Handler:
+    return lambda user_id, arguments: answer(mailbox_of(user_id), arguments)
 
 
-def tool_names() -> list[str]:
-    """Return every Gmail tool the model can reach."""
-    return [*_own_tools(), *_HOSTED]
-
-
-def _execute(user_id: str, name: str, arguments: Arguments) -> ToolExecutionResponse:
-    own = _own_tools().get(name)
-    if own is None:
-        return call_hosted(user_id, name, arguments)
-    try:
-        data = own.run(
-            request=own.arguments.model_validate(arguments),
-            execute_request=None,
-            auth_credentials={"user_id": user_id},
-        )
-    except (ValidationError, GmailRefusalError, AppError) as refusal:
-        return {"data": {}, "successful": False, "error": str(refusal)}
-    return {"data": cast("dict[str, object]", data), "successful": True, "error": None}
-
-
-def _run(user_id: str, name: str, given: Arguments) -> str:
-    """Run a tool between GAIA's own hooks, as the Composio wrapper does."""
-    params = hook_registry.execute_before_hooks(name, GMAIL_TOOLKIT, {"arguments": given})
-    arguments = ComposioToolCall.model_validate(params).arguments
-    response = _execute(user_id, name, arguments)
-    return json.dumps(hook_registry.execute_after_hooks(name, GMAIL_TOOLKIT, response), default=str)
-
-
-def _described(name: str) -> tuple[str, dict[str, object]]:
-    """Return the description and argument schema the model reads for name."""
-    own = _own_tools().get(name)
-    if own is not None:
-        # cast: a JSON schema's keys are strings.
-        arguments = cast("dict[str, object]", own.arguments.model_json_schema())
-        return inspect.getdoc(own.run) or "", arguments
-    schema = _hosted_schemas()[name]
-    return str(schema["description"]), cast("dict[str, object]", schema["args"])
-
-
-def gmail_tool(name: str) -> StructuredTool:
-    """Build the LangChain tool the agent is handed for name."""
-
-    async def run(config: RunnableConfig, **given: object) -> str:
-        metadata, configurable = config.get("metadata") or {}, config.get("configurable") or {}
-        user_id = metadata.get("user_id") or configurable.get("user_id")
-        if not user_id:
-            raise RuntimeError("fake Gmail: no user_id in the run config")
-        return await asyncio.to_thread(_run, str(user_id), name, given)
-
-    description, arguments = _described(name)
-    # As the Composio wrapper labels them: without it a read-only helper was refused the mail search.
-    only_reads = {COMPOSIO_TAGS_METADATA_KEY: [MCP_READ_ONLY_HINT]}
-    return StructuredTool.from_function(
-        coroutine=run,
-        name=name,
-        description=description,
-        args_schema=arguments,
-        metadata=only_reads if name in COMPOSIO_CUSTOM_READ_TOOLS else {},
-    )
-
-
-# --- Installing it --------------------------------------------------------------------------------
+GMAIL = FakeApp(
+    "gmail",
+    hosted={name: _on_mailbox(answer) for name, answer in _HOSTED.items()},
+    schemas=MAIL_DIR / "gmail_tools.json",
+    register_own=_register_own,
+)
 
 
 async def _invoke_from_app(user_id: str, tool_name: str, parameters: Arguments) -> GmailToolResult:
@@ -554,45 +434,15 @@ async def _invoke_from_app(user_id: str, tool_name: str, parameters: Arguments) 
         found = search(box.letters(), _text(parameters, "query"), box.label_names)
         limit = int(_text(parameters, "max_results") or 20)
         return GmailToolResult(data={"messages": [composio_message(x) for x in found[:limit]]})
-    response = call_hosted(user_id, tool_name, parameters)
+    response = GMAIL.call_hosted(user_id, tool_name, parameters)
     return GmailToolResult.model_validate({**response["data"], **response})
 
 
-async def _toolkit(
-    service: object, tool_kit: str, exclude_tools: list[str] | None = None
-) -> list[StructuredTool]:
-    del service
-    if tool_kit.lower() != GMAIL_TOOLKIT:
-        raise RuntimeError(f"only Gmail is connected in the bench, not {tool_kit!r}")
-    return [gmail_tool(name) for name in tool_names() if name not in (exclude_tools or [])]
-
-
-async def _named_tools(
-    service: object, names: list[str], **options: object
-) -> list[StructuredTool]:
-    del service, options
-    return [gmail_tool(name) for name in names]
-
-
-def _named_tool(service: object, name: str, **options: object) -> StructuredTool | None:
-    del service, options
-    return gmail_tool(name) if name in tool_names() else None
-
-
-async def _connections(service: object, providers: list[str], user_id: str) -> dict[str, bool]:
-    del service, user_id
-    return {provider: provider == GMAIL_TOOLKIT for provider in providers}
-
-
-def install() -> None:
-    """Put the pretend Gmail behind every way GAIA reaches the real one, for the life of the process."""
-    from app.services.composio.composio_service import ComposioService
+def stand_in() -> FakeApp:
+    """Put the mailbox behind GAIA's own Gmail calls, for the life of the process."""
     from app.services.composio.custom_tools import gmail_tools
     from app.services.mail import mail_service
 
-    patch.object(ComposioService, "get_tools", _toolkit).start()
-    patch.object(ComposioService, "get_tools_by_name", _named_tools).start()
-    patch.object(ComposioService, "get_tool", _named_tool).start()
-    patch.object(ComposioService, "check_connection_status", _connections).start()
     patch.object(mail_service, "invoke_gmail_tool", _invoke_from_app).start()
     patch.object(gmail_tools, "proxy_request_sync", answer_rest).start()
+    return GMAIL

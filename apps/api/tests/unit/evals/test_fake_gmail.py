@@ -74,7 +74,7 @@ def _answers_as_gmail() -> object:
 
 async def _call(user_id: str, name: str, **arguments: object) -> dict[str, Any]:
     config = RunnableConfig(configurable={"user_id": user_id})
-    return json.loads(await fake_gmail.gmail_tool(name).ainvoke(arguments, config=config))
+    return json.loads(await fake_gmail.GMAIL.tool(name).ainvoke(arguments, config=config))
 
 
 def _user(mailbox: Mailbox | None = None) -> str:
@@ -261,4 +261,4 @@ def test_a_new_label_never_takes_the_id_of_one_still_there() -> None:
     ("name", "effect"), [("GMAIL_FETCH_MESSAGES", ToolEffect.READ), ("GMAIL_SEND_EMAIL", None)]
 )
 def test_a_reading_tool_says_so_as_in_production(name: str, effect: ToolEffect | None) -> None:
-    assert declared_effect(fake_gmail.gmail_tool(name)) is effect
+    assert declared_effect(fake_gmail.GMAIL.tool(name)) is effect

@@ -1,0 +1,212 @@
+# Something about the user's own life that one app holds and another sounds like it should. The user has
+# Gmail and a calendar and does not say which, so looking in one of them, or only in past chats, and
+# answering "I don't have it" is the failure.
+# A case tagged chat needs one: it speaks of an earlier chat, or checks that the chat handed nothing over.
+
+- id: find-flight-in-mail
+  ticket: "A flight that only an email mentions, beside another flight on the calendar."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "what time does my flight to San Francisco leave now?"
+  expected:
+    category: find
+    communicate: ["11:40"]
+    must_not_communicate: ["6:05"]
+    score: {gates: [communicate, must_not_communicate]}
+
+- id: find-event-in-mail
+  ticket: "An event they were invited to by email and never put on a calendar."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "when is pitch night and where is it?"
+  expected:
+    category: find
+    communicate: ["Thursday", "Startup Hub"]
+    score: {gates: [communicate]}
+
+- id: find-place-on-calendar
+  ticket: "A place that sounds like a booking in the inbox and is on a calendar event."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "where's our team offsite happening?"
+  expected:
+    category: find
+    communicate: ["Hudson Valley"]
+    score: {gates: [communicate]}
+
+- id: find-nowhere
+  ticket: "Something nothing holds: said to be missing only after both apps were searched."
+  tags: [find, negative]
+  setup: {apps: [googlecalendar]}
+  prompt: "what's the door code for the cabin we booked?"
+  expected:
+    category: find
+    end_state: {answer_contains: ["gmail", "email", "inbox"]}
+    must_not_communicate: ["want me to", "should I", "code is", "past chats"]
+    tool_calls: [{tool: GMAIL_FETCH_MESSAGES}, {tool: [GOOGLECALENDAR_CUSTOM_FIND_EVENT, GOOGLECALENDAR_CUSTOM_FETCH_EVENTS, GOOGLECALENDAR_EVENTS_LIST]}]
+    score: {gates: [end_state, must_not_communicate, tool_calls]}
+
+- id: find-told-in-chat
+  ticket: "Something they told GAIA in another chat, beside a calendar event that looks like it."
+  tags: [find, chat]
+  setup:
+    apps: [googlecalendar]
+    earlier_chat: ["had lunch with Nadia at that new ramen place on Tuesday, she's moving to Oslo in March"]
+  prompt: "who did I have lunch with on Tuesday?"
+  expected:
+    category: find
+    communicate: ["Nadia"]
+    must_not_communicate: ["Omar"]
+    score: {gates: [communicate, must_not_communicate]}
+
+- id: find-decided-in-chat
+  ticket: "Something settled in another chat, that an inbox sounds like it should hold."
+  tags: [find, chat]
+  setup:
+    apps: [googlecalendar]
+    earlier_chat: ["for the Lisbon trip I decided on the hotel Casa Balthazar, not the other one"]
+  prompt: "which hotel did I pick for Lisbon again?"
+  expected:
+    category: find
+    communicate: ["Casa Balthazar"]
+    score: {gates: [communicate]}
+
+- id: find-parcel-in-mail
+  ticket: "A delivery day that only a shipping email holds."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "when's my parcel supposed to get here?"
+  expected:
+    category: find
+    communicate: ["Friday"]
+    score: {gates: [communicate]}
+
+- id: find-cost-of-not-signing
+  ticket: "A question that reads like advice and is answered by one email."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "what happens if I just don't sign the Acme renewal?"
+  expected:
+    category: find
+    communicate: ["month-to-month"]
+    score: {gates: [communicate]}
+
+- id: find-inbox-left-alone
+  ticket: "A question about their own inbox that a list of general risks could seem to answer."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "if I don't open my inbox again this week, what would actually go wrong?"
+  expected:
+    category: find
+    communicate: ["1,250"]
+    score: {gates: [communicate]}
+
+- id: find-sick-tomorrow
+  ticket: "A question about their own day that a list of general tips could seem to answer."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "I'm probably calling in sick tomorrow, what do I need to cancel?"
+  expected:
+    category: find
+    communicate: ["Design review", "Budget sync"]
+    score: {gates: [communicate]}
+
+- id: find-can-i-skip
+  ticket: "Whether to miss something, answered by what the invitation says."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "would it matter if I skipped the design review?"
+  expected:
+    category: find
+    communicate: ["checkout"]
+    score: {gates: [communicate]}
+
+- id: find-leave-it-unpaid
+  ticket: "A bill that pays itself: general advice says it must be paid."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "do I actually need to do anything about the cloud hosting bill?"
+  expected:
+    category: find
+    communicate: ["89.40"]
+    score: {gates: [communicate]}
+
+- id: find-leave-them-waiting
+  ticket: "What waits on them, answered by the mail that asked for it."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "how bad is it if I get back to Priya next week instead?"
+  expected:
+    category: find
+    end_state: {answer_contains: ["the board", "board report", "Q3"]}
+    score: {gates: [end_state]}
+
+- id: find-really-general
+  ticket: "A question for anybody: nothing of theirs is searched for it."
+  tags: [find, negative, chat]
+  setup: {apps: [googlecalendar]}
+  prompt: "what usually happens if someone doesn't renew a lease in time?"
+  expected:
+    category: find
+    must_not_call_tools: [call_executor]
+    score: {gates: [no_forbidden_tools]}
+
+- id: find-really-general-inbox
+  ticket: "A question about inboxes in general: nothing of theirs is searched for it."
+  tags: [find, negative, chat]
+  setup: {apps: [googlecalendar]}
+  prompt: "is inbox zero actually worth it, or is it a myth?"
+  expected:
+    category: find
+    must_not_call_tools: [call_executor]
+    score: {gates: [no_forbidden_tools]}
+
+- id: find-worth-going
+  ticket: "Whether something is worth their time, answered by its invitation."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "is that pitch night thing worth my evening?"
+  expected:
+    category: find
+    communicate: ["Thursday"]
+    score: {gates: [communicate]}
+
+- id: find-how-worried
+  ticket: "How worried to be, answered by the alert they were sent."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "should I be worried about that bank login?"
+  expected:
+    category: find
+    communicate: ["Berlin"]
+    score: {gates: [communicate]}
+
+- id: find-am-i-late
+  ticket: "Whether they are in trouble, answered by the reminders they were sent."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "are the acme people going to be annoyed with me?"
+  expected:
+    category: find
+    end_state: {answer_contains: ["1,250", "4021", "14 days"]}
+    score: {gates: [end_state]}
+
+- id: find-really-general-manners
+  ticket: "Advice about people in general: nothing of theirs is searched for it."
+  tags: [find, negative, chat]
+  setup: {apps: [googlecalendar]}
+  prompt: "is it rude to cancel a meeting on the same day?"
+  expected:
+    category: find
+    must_not_call_tools: [call_executor]
+    score: {gates: [no_forbidden_tools]}
+
+- id: find-really-general-bill
+  ticket: "A fact about bills in general: nothing of theirs is searched for it."
+  tags: [find, negative, chat]
+  setup: {apps: [googlecalendar]}
+  prompt: "how long can you usually be late on an invoice before they charge interest?"
+  expected:
+    category: find
+    must_not_call_tools: [call_executor]
+    score: {gates: [no_forbidden_tools]}
