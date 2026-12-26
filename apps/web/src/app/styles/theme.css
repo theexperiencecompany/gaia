@@ -37,6 +37,9 @@
   --radius-5xl: 2.75rem;
   /* Things that hang in the air of the homepage (keyframes in marketing.css). */
   --animate-home-float: home-float 7s ease-in-out infinite alternate;
+  --animate-pop-in: pop-in 0.6s var(--ease-back) backwards;
+  /* Overshoots, then settles: for small things that are picked at. */
+  --ease-back: cubic-bezier(0.34, 1.56, 0.64, 1);
   --color-footer-glass: rgb(9 30 38 / 0.34);
   --tracking-caps: 0.2em;
   --radius-app-icon: 22%;

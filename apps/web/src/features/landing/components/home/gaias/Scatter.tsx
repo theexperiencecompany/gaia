@@ -1,14 +1,22 @@
-import Image from "next/image";
+import {
+  AppIcon,
+  type AppIconName,
+} from "@/features/landing/components/home/gaias/AppIcon";
 import { GaiaOrb } from "@/features/landing/components/home/gaias/GaiaOrb";
+import { cn } from "@/lib/utils";
 
 export interface Scattered {
-  /** An app's icon; without one it is a GAIA. */
-  icon?: string;
+  /** An app; without one it is a GAIA. */
+  app?: AppIconName;
   /** Its middle, in pixels from the middle of the section and from its top. */
   x: number;
   y: number;
   size: number;
   tilt: number;
+  /** An app further away than the rest: fainter, and slower to drift. */
+  isFar?: boolean;
+  /** Only where the page is wide enough to have room out there. */
+  isOuter?: boolean;
 }
 
 interface ScatterProps {
@@ -17,42 +25,37 @@ interface ScatterProps {
   firstSkin: number;
 }
 
-/** The share of a Mac icon's picture that the icon itself fills. */
-const ICON_SHARE = 206 / 256;
-
 /** GAIAs and apps around a headline, placed by hand. Left out where there is no margin. */
 export function Scatter({ items, firstSkin }: Readonly<ScatterProps>) {
+  let gaias = 0;
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 hidden xl:block">
-      {items.map(({ icon, x, y, size, tilt }, index) => (
+      {items.map(({ app, x, y, size, tilt, isFar, isOuter }, index) => (
         <div
           key={`${x},${y}`}
-          className="absolute animate-home-float motion-reduce:animate-none"
+          className={cn(
+            "absolute animate-home-float motion-reduce:animate-none",
+            isOuter && "hidden 2xl:block",
+          )}
           style={{
             top: y - size / 2,
             left: `calc(50% + ${x - size / 2}px)`,
             width: size,
             height: size,
             animationDelay: `${index * -1.7}s`,
+            animationDuration: isFar ? "11s" : undefined,
           }}
         >
           <div style={{ rotate: `${tilt}deg` }}>
-            {icon ? (
-              <Image
-                src={icon}
-                alt=""
-                width={256}
-                height={256}
-                draggable={false}
-                className="max-w-none"
-                style={{
-                  width: size / ICON_SHARE,
-                  height: size / ICON_SHARE,
-                  translate: `${(size - size / ICON_SHARE) / 2}px ${(size - size / ICON_SHARE) / 2}px`,
-                }}
-              />
+            {app ? (
+              <div
+                className="pointer-events-auto animate-pop-in motion-reduce:animate-none"
+                style={{ animationDelay: `${(index % 7) * 60}ms` }}
+              >
+                <AppIcon app={app} size={size} isFar={isFar} />
+              </div>
             ) : (
-              <GaiaOrb turn={firstSkin + index} size={size} />
+              <GaiaOrb turn={firstSkin + gaias++} size={size} />
             )}
           </div>
         </div>

@@ -14,6 +14,12 @@
 @plugin "tailwindcss-animate";
 
 /* Homepage motion: things that hang in the air. */
+@keyframes pop-in {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
 @keyframes home-float {
   from {
     transform: translateY(-7px);
