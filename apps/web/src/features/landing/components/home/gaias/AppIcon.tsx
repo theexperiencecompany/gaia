@@ -56,7 +56,10 @@ const NEXT_UP: readonly AppIconName[] = [
 const STEP = 5;
 
 /** How far out of focus it hangs. The blur is in its picture, so it costs nothing to draw. */
-export type Softness = "mid" | "far";
+const SOFT_PICTURES = {
+  mid: (app: AppIconName) => `/images/icons/macos/mid/${app}.webp`,
+  far: (app: AppIconName) => `/images/icons/macos/far/${app}.webp`,
+};
 
 interface AppIconProps {
   app: AppIconName;
@@ -65,7 +68,7 @@ interface AppIconProps {
   /** Its place in the scene, so that no two turn into the same app. */
   turn: number;
   /** Out of focus until it is pointed at. */
-  softness?: Softness | undefined;
+  softness?: keyof typeof SOFT_PICTURES | undefined;
 }
 
 /** An app's icon that grows when pointed at; each click makes it bounce and turns it into another app. */
@@ -96,7 +99,7 @@ export function AppIcon({
       <span ref={iconRef} className="block size-full">
         {softness && (
           <Image
-            src={`/images/icons/macos/${softness}/${app}.webp`}
+            src={SOFT_PICTURES[softness](app)}
             alt=""
             width={soft}
             height={soft}
