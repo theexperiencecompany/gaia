@@ -95,6 +95,8 @@ WATCHED = "/watched"
 WATCHED_BODY = """<style>* { margin: 0; font: 20px/40px sans-serif }
 body { height: 9000px; background: linear-gradient(white, blue) }</style>
 <a href="/form" style="display: block">A link</a><p>Some words</p>"""
+#: Sends a phone and a computer another page each, and says in its title which; ?filled= fills its field.
+DEVICE = "/device"
 #: A page to use as one's own browser: a red header stuck on top, a link that turns green under the
 #: mouse, a menu that opens there, a name and a password. Its title says what it last took.
 USED = "/used"
@@ -312,6 +314,7 @@ class FixtureSite:
                 Route("/elsewhere", self._elsewhere),
                 Route(WATCHED, self._watched),
                 Route(USED, self._used),
+                Route(DEVICE, self._device),
                 Route("/partner-offers", self._partner_offers),
                 Route("/apply", self._apply_contact),
                 Route("/apply/2", self._apply_role),
@@ -535,6 +538,12 @@ function go() {{
 
     async def _watched(self, _request: Request) -> Response:
         return _page("Watched", WATCHED_BODY)
+
+    async def _device(self, request: Request) -> Response:
+        phone = "Mobile" in request.headers.get("user-agent", "")
+        filled = request.query_params.get("filled", "")
+        body = f'<input value="{filled}"><p>For a {"phone" if phone else "computer"}</p>'
+        return _page("phone" if phone else "computer", body)
 
     async def _used(self, _request: Request) -> Response:
         return _page("Used", USED_BODY)

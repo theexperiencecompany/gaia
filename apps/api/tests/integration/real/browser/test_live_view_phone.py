@@ -19,7 +19,9 @@ import pytest_asyncio
 import websockets
 
 from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
+from tests._harness.waits import until
 from tests.integration.real.browser._stack.fixture_site import (
+    DEVICE,
     LOCAL_FIXTURE_HOST,
     WATCHED,
     FixtureSite,
@@ -159,3 +161,53 @@ async def test_two_phones_on_one_page_both_keep_seeing_it(
                 await asyncio.gather(
                     *(_picture(live, size, (780, height * 2)) for live in (one, other))
                 )
+
+
+async def _title_becomes(http: httpx.AsyncClient, session: Any, wanted: str) -> None:
+    seen = ""
+
+    async def _is() -> bool:
+        nonlocal seen
+        info = await http.get(f"/sessions/{session['session_id']}")
+        seen = str(info.raise_for_status().json()["title"])
+        return seen == wanted
+
+    await until(_is, f"the page for a {wanted}", within=_FRAME_SECONDS, seen=lambda: seen)
+
+
+async def test_a_phone_gets_a_sites_mobile_page_and_gaia_its_desktop_one_again(
+    host: BrowserHost, site: FixtureSite
+) -> None:
+    async with httpx.AsyncClient(
+        base_url=host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=60
+    ) as http:
+        session = await _open_for_user(http)
+        await _show(session, site.url(DEVICE))
+        await _title_becomes(http, session, "computer")
+        async with websockets.connect(session["live_ws"], max_size=None) as live:
+            await live.send(json.dumps({"type": "drawn", "seq": 0}))
+            size = {"type": "viewport", "width": 390, "height": 700, "scale": 2}
+            await live.send(json.dumps({**size, "touch": True}))
+            await _title_becomes(http, session, "phone")
+
+            await http.post(f"/sessions/{session['session_id']}/holder", json={"holder": "agent"})
+            await _show(session, site.url(f"{DEVICE}?again=1"))
+            await _title_becomes(http, session, "computer")
+
+
+async def test_a_page_with_something_filled_in_is_not_opened_again_for_a_phone(
+    host: BrowserHost, site: FixtureSite
+) -> None:
+    async with httpx.AsyncClient(
+        base_url=host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=60
+    ) as http:
+        session = await _open_for_user(http)
+        await _show(session, site.url(f"{DEVICE}?filled=Ada"))
+        async with websockets.connect(session["live_ws"], max_size=None) as live:
+            await live.send(json.dumps({"type": "drawn", "seq": 0}))
+            size = {"type": "viewport", "width": 390, "height": 700, "scale": 2, "touch": True}
+            await live.send(json.dumps(size))
+            await _picture(live, (390, 700), (780, 1400))
+
+            await asyncio.sleep(1)
+            await _title_becomes(http, session, "computer")

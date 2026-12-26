@@ -16,6 +16,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from app.browser_host.cdp_mux import CdpMux, cdp_call
+from app.browser_host.phone_identity import be_a_computer, be_a_phone
 from app.constants.browser import BROWSER_FIT_MAX_PX, BROWSER_FIT_MAX_SCALE, BROWSER_FIT_MIN_PX
 
 
@@ -43,6 +44,8 @@ class Viewport(BaseModel):
     width: ScreenSide
     height: ScreenSide
     scale: ScreenScale = 1.0
+    #: A finger drives it, on a phone or tablet: sites are to send their mobile version.
+    touch: bool = False
 
 
 class _Held(BaseModel):
@@ -75,6 +78,8 @@ class PageFit:
         self._asked: dict[str, tuple[str, Viewport]] = {}
         #: The viewer that used each page last, a desktop's included; none since a screen last gave its size.
         self._user: dict[str, str] = {}
+        #: The pages that say they are a phone's.
+        self._phones: set[str] = set()
         #: The size each page is held at right now.
         self._held: dict[str, _Held] = {}
 
@@ -136,6 +141,7 @@ class PageFit:
         self._drop(page_session, target_id)
         if not any(at == target_id for at, _ in self._asked.values()):
             self._held.pop(target_id, None)
+            self._phones.discard(target_id)
 
     def _drop(self, page_session: str, target_id: str) -> None:
         self._asked.pop(page_session, None)
@@ -174,6 +180,12 @@ class PageFit:
         await self._hide_scrollbars(target_id, hidden=True)
         size = held.viewport
         await self._override(target_id, width=size.width, height=size.height, scale=size.scale)
+        if size.touch and target_id not in self._phones:
+            # Once it has the phone's width, so what it opens again is laid out for it at once.
+            await be_a_phone(self._mux, await self._host_session(target_id))
+            self._phones.add(target_id)
+        elif not size.touch:
+            await self._say_computer(target_id)
         if self._held.get(target_id) is held:
             self._held[target_id] = held.model_copy(update={"taken": True})
 
@@ -185,15 +197,21 @@ class PageFit:
             session_id=await self._host_session(target_id),
         )
         await self.hold_plain(target_id)
+        await self._say_computer(target_id)
         await self._hide_scrollbars(target_id, hidden=False)
         # Only once it has its size back: a page that failed to is tried again at the next takeover.
         self._held.pop(target_id, None)
+
+    async def _say_computer(self, target_id: str) -> None:
+        if target_id in self._phones:
+            await be_a_computer(self._mux, await self._host_session(target_id))
+            self._phones.discard(target_id)
 
     async def _override(self, target_id: str, *, width: int, height: int, scale: float) -> None:
         await cdp_call(
             self._mux,
             "Emulation.setDeviceMetricsOverride",
-            # mobile stays false: only the window narrows, the browser's desktop identity does not change.
+            # mobile stays false on a phone too: true lays a page without a phone version out wide, and shrinks it.
             {"width": width, "height": height, "deviceScaleFactor": scale, "mobile": False},
             session_id=await self._host_session(target_id),
         )

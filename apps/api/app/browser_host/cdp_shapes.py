@@ -143,6 +143,12 @@ class Screenshot(CdpModel):
     data: str
 
 
+class BrowserVersion(CdpModel):
+    """Browser.getVersion's reply: the engine as Name/1.2.3.4."""
+
+    product: str
+
+
 class IsolatedWorld(CdpModel):
     """Page.createIsolatedWorld's reply."""
 

@@ -103,7 +103,6 @@ class ViewportMessage(Viewport):
     """The size a viewer shows the page at, and whether a finger drives it."""
 
     type: Literal["viewport"]
-    touch: bool = False
 
 
 class ScrollMessage(BaseModel):
