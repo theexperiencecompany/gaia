@@ -10,7 +10,11 @@ import { ApiError, REQUEST_ID_HEADER } from "@shared/api";
 import { SUBSCRIPTION_REQUIRED_CODE } from "@shared/types/subscription";
 import axios, { AxiosError } from "axios";
 import { track } from "@/lib/analytics";
-import { API_ERROR_CODES, isMaintenanceResponse } from "@/lib/api/errorCodes";
+import {
+  API_ERROR_CODES,
+  HTTP_UNAUTHORIZED,
+  isMaintenanceResponse,
+} from "@/lib/api/errorCodes";
 import { toast } from "@/lib/toast";
 
 export interface ApiOptions {
@@ -38,7 +42,6 @@ const DEFAULT_ERROR_MESSAGES: Record<HttpMethod, string> = {
 /** No response arrived at all — a network failure, a timeout, an abort. */
 export const TRANSPORT_FAILURE_STATUS = 0;
 
-export const HTTP_UNAUTHORIZED = 401;
 const HTTP_PAYMENT_REQUIRED = 402;
 
 /** One api:request_failed per method, url, status and code per tab in this window: a retry loop is a rate, not a flood. */

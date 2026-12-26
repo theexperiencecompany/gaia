@@ -36,7 +36,6 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
 from app.models.integration_models import UserIntegrationDocument
 from app.models.outbox_models import (
-    RETIRED_DELETION_TASKS,
     AccountDeletionTask,
     AccountDeletionWork,
 )
@@ -177,9 +176,7 @@ class TestAsking:
         second = await lifecycle.request_deletion(unlocked, DeletionSurface.PHONE)
 
         assert first == second
-        assert len(await _outbox_tasks(pg_engine, user.id)) == len(AccountDeletionTask) - len(
-            RETIRED_DELETION_TASKS
-        )
+        assert len(await _outbox_tasks(pg_engine, user.id)) == len(AccountDeletionTask)
 
     async def test_restoring_unlocks_and_keeps_every_row(self, pg_engine: AsyncEngine) -> None:
         user = await person_to_erase(pg_engine)

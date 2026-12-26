@@ -1027,6 +1027,86 @@
     "width": 256,
     "height": 256
   },
+  "/images/icons/macos/far/airtable.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/asana.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/calendar.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/clickup.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/discord.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/drive.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/figma.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/github.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/hubspot.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/imessage.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/instagram.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/mail.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/notion.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/slack.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/teams.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/telegram.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/todoist.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/trello.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/whatsapp.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/icons/macos/far/zoom.webp": {
+    "width": 128,
+    "height": 128
+  },
   "/images/icons/macos/figma.webp": {
     "width": 256,
     "height": 256
@@ -1058,6 +1138,86 @@
   "/images/icons/macos/mail.webp": {
     "width": 256,
     "height": 256
+  },
+  "/images/icons/macos/mid/airtable.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/asana.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/calendar.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/clickup.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/discord.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/drive.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/figma.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/github.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/hubspot.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/imessage.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/instagram.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/mail.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/notion.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/slack.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/teams.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/telegram.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/todoist.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/trello.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/whatsapp.webp": {
+    "width": 192,
+    "height": 192
+  },
+  "/images/icons/macos/mid/zoom.webp": {
+    "width": 192,
+    "height": 192
   },
   "/images/icons/macos/notion_calendar.webp": {
     "width": 256,

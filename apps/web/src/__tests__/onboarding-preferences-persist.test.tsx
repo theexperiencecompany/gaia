@@ -9,9 +9,9 @@
  * with their answers lost.
  */
 
+import { ApiError } from "@shared/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { isAxiosError } from "axios";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -38,10 +38,7 @@ const answered: OnboardingState = [
   { type: "answer", field: FIELD_NAMES.HEARD_FROM, value: "reddit" } as const,
 ].reduce(reducer, initialState);
 
-const badRequest = Object.assign(new Error("422"), {
-  isAxiosError: true,
-  response: { status: 422 },
-});
+const badRequest = new ApiError("422", 422);
 
 function renderPersist(state: OnboardingState) {
   const dispatch = vi.fn();
@@ -120,7 +117,6 @@ describe("useOnboardingPreferences", () => {
   });
 
   it("surfaces a failure that will not heal, and saves again only on the user's retry", async () => {
-    expect(isAxiosError(badRequest)).toBe(true);
     saveOnboardingAnswers.mockRejectedValue(badRequest);
 
     const { result, dispatch } = renderPersist(answered);

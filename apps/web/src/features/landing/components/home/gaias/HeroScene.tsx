@@ -16,9 +16,15 @@ import { cn } from "@/lib/utils";
 
 /** Back to front. Size, blur and light all say the same thing about how far away something is. */
 const DEPTHS: readonly Depth[] = ["far", "mid", "near"];
+const DIM: Record<Depth, string> = {
+  far: "opacity-50",
+  mid: "opacity-80",
+  near: "",
+};
+/** For the one or two GAIAs back there; an app's own picture is soft already. */
 const HAZE: Record<Depth, string> = {
-  far: "opacity-50 blur-far",
-  mid: "opacity-80 blur-mid",
+  far: "blur-far",
+  mid: "blur-mid",
   near: "",
 };
 /** How far a layer slides, in pixels, as the pointer goes from one side of the window to the other. */
@@ -32,6 +38,9 @@ const SCENES = [
 /** How many things hang in the layers behind this one, so counting goes on from there. */
 const behind = (scene: Scene, layer: number) =>
   DEPTHS.slice(0, layer).reduce((sum, depth) => sum + scene[depth].length, 0);
+
+/** Further out than this there is only room on a wide screen. */
+const WIDE_ONLY = 768;
 
 interface InPlaceProps {
   item: InScene;
@@ -48,7 +57,10 @@ function InPlace({
 }: Readonly<InPlaceProps>) {
   return (
     <div
-      className="absolute animate-home-float motion-reduce:animate-none"
+      className={cn(
+        "absolute animate-home-float motion-reduce:animate-none",
+        Math.abs(x) > WIDE_ONLY && "max-2xl:hidden",
+      )}
       style={{
         top: y - size / 2,
         left: `calc(50% + ${x - size / 2}px)`,
@@ -60,12 +72,18 @@ function InPlace({
       <div
         className={cn(
           "pointer-events-auto transition-[filter,opacity] duration-200 hover:opacity-100 hover:blur-none has-focus-visible:opacity-100 has-focus-visible:blur-none",
-          HAZE[depth],
+          DIM[depth],
+          !app && HAZE[depth],
         )}
         style={{ rotate: `${tilt}deg` }}
       >
         {app ? (
-          <AppIcon app={app} size={size} />
+          <AppIcon
+            app={app}
+            size={size}
+            turn={turn}
+            softness={depth === "near" ? undefined : depth}
+          />
         ) : (
           <GaiaOrb turn={turn} size={size} />
         )}
