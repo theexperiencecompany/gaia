@@ -235,6 +235,10 @@ FINISH_BESIDE_OTHER_CALLS = (
 FINISH_BESIDE_FAILED = (
     "{tool}, called beside finish_task, failed. Read why, put it right or say so, then finish"
 )
+FINISH_BESIDE_GATED = (
+    "{tool} ran, but it can need the user's approval, so a result written before its answer may "
+    "say the wrong thing. Read what it returned, then call finish_task alone"
+)
 FINISH_BESIDE_HELD_BACK = (
     "{tool}, called beside finish_task, has not run: its answer says whether it waits for the "
     "user, was declined or could not be checked. Say where it stands, then finish"

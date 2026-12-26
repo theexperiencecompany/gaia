@@ -85,11 +85,13 @@ async def _is_full(**_given: object) -> str:
 
 
 @asynccontextmanager
-async def acting(does: Callable[..., Awaitable[str]]) -> AsyncGenerator[None]:
-    """Make create_todo do this instead of writing to a database."""
+async def acting(
+    does: Callable[..., Awaitable[str]], name: str = "create_todo"
+) -> AsyncGenerator[None]:
+    """Make a to-do tool do this instead of writing to a database."""
     if not providers.is_initialized("tool_registry"):
         init_tool_registry()
-    tool = executor_tool_dict(await get_tool_registry())["create_todo"]
+    tool = executor_tool_dict(await get_tool_registry())[name]
     with patch.object(tool, "coroutine", does):
         yield
 
@@ -154,6 +156,25 @@ class TestARunEndsWithItsLastActions:
         (refused,) = run.results_from(FINISH_AFTER_ACTIONS_NODE)
         assert "create_todo, called beside finish_task, has not run" in refused
         assert run.nodes().count(AGENT_NODE) == 3
+
+    async def test_an_action_that_can_need_approval_is_read_before_the_run_reports_it(self) -> None:
+        """Its report was written first: "deletion requested, nothing deleted yet", of a deleted to-do."""
+
+        async def deletes(**_given: object) -> str:
+            return "Deleted."
+
+        last = {"todo_id": "t-7", "then": "finish", "ends_run_with": "Approval requested."}
+        script = [
+            call("retrieve_tools", {"exact_tool_names": ["delete_todo"]}, "load"),
+            call("delete_todo", last, "s1"),
+            finished("Deleted the milk to-do."),
+        ]
+        async with acting(deletes, "delete_todo"), executor_graph(script) as graph:
+            run = await run_graph(graph, "delete milk from my list")
+
+        (refused,) = run.results_from(FINISH_AFTER_ACTIONS_NODE)
+        assert "delete_todo ran, but it can need the user's approval" in refused
+        assert run.results_from(FINISH_NODE) == ["Deleted the milk to-do."]
 
     @staticmethod
     def _held(request: ToolCallRequest) -> ToolMessage | None:

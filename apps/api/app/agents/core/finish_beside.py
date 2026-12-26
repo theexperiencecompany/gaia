@@ -2,10 +2,12 @@
 
 A whole model step used to follow the last action only to say it was done. An action's
 answer rarely changes that, so the ending may share its step: it holds once every action
-beside it succeeded. What they returned joins the result, which was written before it.
+beside it succeeded. What they returned joins the result, which was written before it. An
+action that can need the user's approval is the exception: written before it, a result said
+"approval requested" of a to-do that was then deleted.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import NamedTuple
 
 from langchain_core.messages import (
@@ -25,6 +27,7 @@ from app.constants.general import FINISH_TASK_NAME
 from app.constants.llm import (
     FINISH_ACTION_RESULT_MAX_CHARS,
     FINISH_BESIDE_FAILED,
+    FINISH_BESIDE_GATED,
     FINISH_BESIDE_HELD_BACK,
     FINISH_BESIDE_OTHER_CALLS,
     FINISH_BESIDE_RETURNED,
@@ -32,12 +35,16 @@ from app.constants.llm import (
     TOOLS_RUN_FOR_THEIR_OUTPUT,
 )
 from app.models.workflow_execution_models import build_result_digest
+from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
+from app.services.hil.policy import asks_every_time
+from app.services.hil.tool_key import mcp_tool_identity
 
 
 class _Acted(NamedTuple):
     """An action beside the finish_task: what really ran, and its answer, None when it has none."""
 
     name: str
+    args: Mapping[str, object]
     result: ToolMessage | None
 
 
@@ -49,14 +56,25 @@ def _acted_beside(step: AIMessage, messages: Sequence[AnyMessage]) -> list[_Acte
     for made in step.tool_calls:
         call: ToolCall = made
         if call["name"] != FINISH_TASK_NAME:
-            name, _args = effective_call(call)
-            acted.append(_Acted(name, results.get(call["id"] or "")))
+            name, args = effective_call(call)
+            acted.append(_Acted(name, args, results.get(call["id"] or "")))
     return acted
 
 
-async def _answers_something(name: str, user_id: str | None) -> bool:
-    """Return whether the tool is called for what it returns, which the result was written without."""
-    return name in TOOLS_RUN_FOR_THEIR_OUTPUT or await reads_only(await find_tool(user_id, name))
+async def _unread_answer(acted: _Acted, user_id: str | None) -> str | None:
+    """Name what the result could not know when it was written beside this action; None when nothing."""
+    found = await find_tool(user_id, acted.name)
+    if acted.name in TOOLS_RUN_FOR_THEIR_OUTPUT or await reads_only(found):
+        return FINISH_BESIDE_OTHER_CALLS
+    tool = found.tool if found is not None else None
+    if asks_every_time(acted.name, acted.args) or await is_tool_destructive(
+        acted.name,
+        tool.description if tool is not None else "",
+        destructive_hint=mcp_destructive_hint(tool),
+        mcp_tool=mcp_tool_identity(tool),
+    ):
+        return FINISH_BESIDE_GATED.format(tool=acted.name)
+    return None
 
 
 async def beside_problem(
@@ -71,8 +89,8 @@ async def beside_problem(
             return FINISH_BESIDE_FAILED.format(tool=acted.name)
         if answered_by_the_gate(acted.result):
             return FINISH_BESIDE_HELD_BACK.format(tool=acted.name)
-        if await _answers_something(acted.name, user_id):
-            return FINISH_BESIDE_OTHER_CALLS
+        if (unread := await _unread_answer(acted, user_id)) is not None:
+            return unread
     return None
 
 

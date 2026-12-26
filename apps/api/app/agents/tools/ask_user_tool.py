@@ -52,8 +52,7 @@ class AskUserArgs(BaseModel):
         "Ask the user the one thing only they can give, and wait for it: a missing integration, "
         "a choice between resources you found, a login, a payment or plan choice. This ends "
         "the run; their answer continues it, with everything you did so far, so do every step "
-        "you can before asking. Never ask what you can choose yourself, such as when you next "
-        "check on something: choose, do it and say what you chose. Call it alone, never beside other calls, and never to report a "
+        "you can before asking. Call it alone, never beside other calls, and never to report a "
         "result: a finished run calls finish_task."
     ),
 )

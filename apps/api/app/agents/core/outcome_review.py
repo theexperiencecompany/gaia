@@ -449,6 +449,16 @@ def finish_gate(state: State) -> str | None:
         if review.declared is None:
             return "finish_task declared no valid outcome"
         return review.problem
+    return _plain_stop_problem(last, delegation, folded, todos)
+
+
+def _plain_stop_problem(
+    last: AIMessage | None,
+    delegation: list[AnyMessage],
+    folded: list[WorkRecord],
+    todos: list[Todo],
+) -> str | None:
+    """Name why a reply with no finish_task may not end the run; None when it may."""
     if last is not None and _says_nothing(last):
         return "the reply is empty, so the user would hear that the work failed"
     if still_open := open_todos(todos):
