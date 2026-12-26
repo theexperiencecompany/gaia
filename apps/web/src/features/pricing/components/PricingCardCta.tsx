@@ -1,6 +1,6 @@
 "use client";
 
-import { RaisedButton } from "@/components/ui/raised-button";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { usePricingCardCta } from "../hooks/usePricingCardCta";
 import type { PlanViewerState, WebCheckoutSource } from "../types";
 import { CheckoutConfirming } from "./CheckoutConfirming";
@@ -11,6 +11,7 @@ interface PricingCardCtaProps {
   planId?: string;
   planViewerState: PlanViewerState;
   checkoutSource?: WebCheckoutSource;
+  className?: string;
 }
 
 export function PricingCardCta({
@@ -19,6 +20,7 @@ export function PricingCardCta({
   planId,
   planViewerState,
   checkoutSource,
+  className = "px-6 pb-4",
 }: Readonly<PricingCardCtaProps>) {
   const {
     buttonText,
@@ -36,7 +38,7 @@ export function PricingCardCta({
   });
 
   return (
-    <div className="px-6 pb-4">
+    <div className={className}>
       {paymentError && (
         <div className="mb-3 rounded-xl bg-danger-soft p-3">
           <p className="text-sm text-danger">{paymentError}</p>
@@ -71,12 +73,8 @@ function PaidPlanCta({
   if (isConfirmingPayment)
     return <CheckoutConfirming isLate={isCheckoutLate} />;
   return (
-    <RaisedButton
-      className="w-full"
-      onClick={onGetStarted}
-      disabled={isCtaDisabled}
-    >
+    <GaiaButton fullWidth onPress={onGetStarted} isDisabled={isCtaDisabled}>
       {buttonText}
-    </RaisedButton>
+    </GaiaButton>
   );
 }

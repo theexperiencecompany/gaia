@@ -106,7 +106,7 @@ export function AddServerModal({
               <Modal.Header>
                 <Modal.Heading>Add an MCP server</Modal.Heading>
               </Modal.Header>
-              <Modal.Body className="gap-3">
+              <Modal.Body className="flex flex-col gap-3">
                 <Select
                   className={fieldVariants({ labelPlacement: "inside" })}
                   selectedKey={type}

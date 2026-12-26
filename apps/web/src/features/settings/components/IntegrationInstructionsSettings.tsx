@@ -103,7 +103,6 @@ export function IntegrationInstructionsSettings() {
       >
         <GaiaButton
           size="sm"
-          shape="md"
           variant="default-soft"
           onPress={() => router.push("/integrations")}
         >

@@ -49,7 +49,7 @@ export const IntegrationPermissionsModal = ({
               first.
             </span>
           </Modal.Header>
-          <Modal.Body className="gap-6">
+          <Modal.Body className="flex flex-col gap-6">
             <PermissionModeDecision
               integrationName={name}
               permissions={permissions}

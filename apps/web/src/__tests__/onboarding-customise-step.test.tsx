@@ -41,6 +41,24 @@ import { Customise } from "@/features/onboarding/components/stages/Customise";
 
 const dispatch = vi.fn();
 
+/** jsdom lays nothing out; here everything is on screen. */
+class EverythingIsVisible {
+  constructor(
+    private readonly report: (
+      entries: Partial<IntersectionObserverEntry>[],
+    ) => void,
+  ) {}
+  observe(target: Element) {
+    this.report([{ target, isIntersecting: true }]);
+  }
+  unobserve() {
+    // nothing is kept to let go of
+  }
+  disconnect() {
+    // nothing is kept to let go of
+  }
+}
+
 async function openStep() {
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -63,6 +81,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal("IntersectionObserver", EverythingIsVisible);
   account.mascot = null;
   isBroken.now = false;
   save.mockImplementation(async (mascot: Mascot) => mascot);

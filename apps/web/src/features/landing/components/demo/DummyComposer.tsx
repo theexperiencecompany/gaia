@@ -94,7 +94,6 @@ const DummyComposer: React.FC<{
         {!hideIntegrationBanner && (
           <GaiaButton
             variant="panel"
-            shape="pill"
             tone="ghost"
             hoverTone="muted"
             className="absolute -top-4 z-0 flex h-fit text-xs"
@@ -178,7 +177,7 @@ const DummyComposer: React.FC<{
                     className="group relative"
                     aria-label="Add context or attach files"
                   >
-                    <PlusSignIcon className="min-h-5.75 min-w-5.75 text-ink-muted!" />
+                    <PlusSignIcon className="min-h-5.75 min-w-5.75" />
                     <span
                       className="absolute -top-0 -right-0 h-2 w-2 rounded-full bg-accent opacity-0 transition"
                       aria-hidden="true"
@@ -213,11 +212,11 @@ const DummyComposer: React.FC<{
               {/* Tools Button */}
               <Tooltip>
                 <Tooltip.Trigger aria-label="Browse all tools">
-                  <ShadcnButton
-                    size="round"
-                    variant={isSlashDropdownOpen ? "selected" : "control"}
-                    className="group relative"
-                    onClick={handleSlashButtonClick}
+                  <GaiaButton
+                    isIconOnly
+                    variant="default-soft"
+                    className="relative size-9 min-w-9 overflow-visible"
+                    onPress={handleSlashButtonClick}
                     aria-label="Browse all tools"
                   >
                     <ToolsIcon
@@ -231,7 +230,7 @@ const DummyComposer: React.FC<{
                         aria-hidden="true"
                       />
                     )}
-                  </ShadcnButton>
+                  </GaiaButton>
                 </Tooltip.Trigger>
                 <Tooltip.Content
                   className={overlayVariants({ surface: "accent" })}
@@ -245,11 +244,12 @@ const DummyComposer: React.FC<{
             </div>
 
             {/* Send Button */}
-            <ShadcnButton
+            <GaiaButton
               type="submit"
-              onClick={handleSend}
-              disabled={!message.trim()}
-              size="round"
+              onPress={handleSend}
+              isDisabled={!message.trim()}
+              isIconOnly
+              className="size-9 min-w-9"
               aria-label="Send message"
             >
               <ArrowUp02Icon
@@ -257,7 +257,7 @@ const DummyComposer: React.FC<{
                 height={40}
                 className="min-h-5 min-w-5"
               />
-            </ShadcnButton>
+            </GaiaButton>
           </div>
         </div>
       </div>

@@ -4,7 +4,8 @@ import { Spinner } from "@heroui/react";
 import { Link01Icon } from "@icons";
 import Image from "next/image";
 import { RedirectType, redirect } from "next/navigation";
-import { RaisedButton } from "@/components/ui/raised-button";
+
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useIsSignedOut } from "@/features/auth/hooks/useCurrentUser";
 import { useLinkPlatform } from "@/features/auth/hooks/useLinkPlatform";
 import { loginHref } from "@/features/auth/utils/loginHref";
@@ -89,11 +90,12 @@ export default function LinkPlatformClient({
 
       {error && <p className="mb-4 text-sm text-danger">{error}</p>}
 
-      <RaisedButton
+      <GaiaButton
         size="lg"
-        className="w-full font-medium"
-        onClick={handleLink}
-        disabled={isLinking}
+        fullWidth
+        className="font-medium"
+        onPress={handleLink}
+        isDisabled={isLinking}
       >
         {isLinking ? (
           <Spinner size="sm" color="current" />
@@ -101,7 +103,7 @@ export default function LinkPlatformClient({
           <Link01Icon className="h-5 w-5" />
         )}
         Connect {config.name}
-      </RaisedButton>
+      </GaiaButton>
     </LinkCard>
   );
 }

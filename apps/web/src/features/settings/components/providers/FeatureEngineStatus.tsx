@@ -35,7 +35,7 @@ export function BuiltInWorking({
       {group.rows.length > 0 && (
         <GaiaButton
           size="sm"
-          variant="secondary"
+          variant="default-soft"
           aria-expanded={isOpen}
           onPress={onToggle}
         >

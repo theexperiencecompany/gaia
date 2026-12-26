@@ -187,7 +187,6 @@ export function ActivityBadge({
     <>
       <GaiaButton
         variant="panel"
-        shape="xl"
         onPress={onOpen}
         className="flex h-auto min-h-52 w-full shrink-0 @xl:w-44 flex-col items-center justify-center gap-1 text-center transition-colors"
       >
@@ -228,7 +227,6 @@ export function ActivityBadge({
                     </span>
                   </div>
                   <GaiaButton
-                    shape="pill"
                     className="mt-7 font-medium"
                     onPress={() => void shareActivity(activity)}
                     variant="primary"

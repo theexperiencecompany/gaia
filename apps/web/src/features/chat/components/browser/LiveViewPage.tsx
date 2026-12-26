@@ -133,9 +133,7 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
                   title="Connection lost"
                   body="Check your internet, then try again."
                   action={
-                    <GaiaButton variant="default-solid" onPress={live.redial}>
-                      Try again
-                    </GaiaButton>
+                    <GaiaButton onPress={live.redial}>Try again</GaiaButton>
                   }
                 />
               ) : (

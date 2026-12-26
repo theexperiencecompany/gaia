@@ -3,10 +3,8 @@
 import type { ButtonProps } from "@heroui/react";
 import { CheckmarkCircle01Icon, Copy01Icon } from "@icons";
 import { useState } from "react";
-import {
-  GaiaButton,
-  type GaiaButtonVariant,
-} from "@/components/shared/GaiaButton";
+import type { GaiaButtonVariant } from "@/components/shared/buttonVariants.types";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { copyWithFeedback } from "@/lib/clipboard";
 
 interface CopyButtonProps {

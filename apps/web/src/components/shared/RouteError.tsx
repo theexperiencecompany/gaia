@@ -3,6 +3,7 @@
 import { Home01Icon } from "@icons";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { track } from "@/lib/analytics";
@@ -111,14 +112,13 @@ export default function RouteError({
   }
 
   return (
-    <div className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-2 p-6 text-center">
-      <h1 className="text-2xl font-bold text-ink-strong">
-        Something went wrong
-      </h1>
-      <p className="max-w-md text-ink-muted">
-        An unexpected error occurred. Please try again or return home.
-      </p>
-      <div className="flex items-center gap-3 pt-4">
+    <EmptyState
+      pose="stuck"
+      title="Something went wrong"
+      description="An unexpected error occurred. Please try again or return home."
+      className="min-h-[60vh] justify-center"
+    >
+      <div className="flex items-center gap-3">
         <GaiaButton
           isDisabled={isPending}
           onPress={handleTryAgain}
@@ -134,6 +134,6 @@ export default function RouteError({
           Home
         </GaiaButton>
       </div>
-    </div>
+    </EmptyState>
   );
 }

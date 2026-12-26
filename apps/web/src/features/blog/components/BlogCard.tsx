@@ -35,7 +35,7 @@ export function BlogCard({
         className={surfaceVariants({
           tone: "panel",
           className:
-            "group flex h-full flex-col overflow-hidden transition-all hover:bg-tint",
+            "rounded-4xl group flex h-full flex-col overflow-hidden transition-all hover:bg-tint",
         })}
       >
         {blog.image && image && (
@@ -47,7 +47,7 @@ export function BlogCard({
               height={image.height}
               sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
               priority={priority}
-              className="absolute inset-0 h-full w-full rounded-2xl object-cover"
+              className="absolute inset-0 h-full w-full rounded-3xl object-cover"
             />
             {blog.featured && (
               <Chip
@@ -61,9 +61,7 @@ export function BlogCard({
             )}
           </div>
         )}
-        <div
-          className={`${isLarge ? "space-y-3" : "space-y-2"} flex flex-1 flex-col justify-start`}
-        >
+        <div className="flex flex-1 flex-col justify-start space-y-3 px-3 pb-3">
           <div className="flex items-center -space-x-2">
             {(isLarge ? blog.authors : blog.authors.slice(0, 3)).map(
               (author) => (
@@ -95,9 +93,7 @@ export function BlogCard({
               })}
             </span>
           </div>
-          <Title
-            className={`font-medium text-ink-strong transition-colors ${isLarge ? "text-lg" : "line-clamp-2 text-sm"}`}
-          >
+          <Title className={`title-part ${isLarge ? "" : "line-clamp-3"}`}>
             {blog.title}
           </Title>
         </div>
