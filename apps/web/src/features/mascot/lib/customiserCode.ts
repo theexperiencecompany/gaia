@@ -7,7 +7,7 @@ let loaded: Customiser | undefined;
 /** The customiser, when its code is already here. */
 export const loadedCustomiser = () => loaded;
 
-export async function loadCustomiser(): Promise<Customiser> {
+async function loadCustomiser(): Promise<Customiser> {
   const code = await import("@/features/mascot/components/MascotCustomiser");
   loaded = code.MascotCustomiser;
   return loaded;
@@ -17,7 +17,7 @@ export async function loadCustomiser(): Promise<Customiser> {
 const early = (load: Promise<unknown>) => void load.catch(() => undefined);
 
 /** The living GAIA in it, whose own code would only ask for this once the customiser is drawn. */
-export function loadGaia() {
+function loadGaia() {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   early(import("@/features/mascot/components/MascotCanvas"));
   early(
@@ -27,13 +27,16 @@ export function loadGaia() {
   );
 }
 
-/** Get everything it opens on, for when somebody is about to open it. */
-export function preloadCustomiser() {
+/** Load the customiser, and next to it what it opens on: its first tiles, and the living GAIA. */
+export function openCustomiser(): Promise<Customiser> {
   loadGaia();
-  early(loadCustomiser());
   early(
     import("@/features/mascot/lib/preloadFirstTiles").then(
       ({ preloadFirstTiles }) => preloadFirstTiles(),
     ),
   );
+  return loadCustomiser();
 }
+
+/** The same, for when somebody is about to open it. */
+export const preloadCustomiser = () => early(openCustomiser());
