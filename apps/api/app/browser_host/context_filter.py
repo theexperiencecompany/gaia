@@ -102,16 +102,19 @@ def refusal_reason(message: dict[str, Any]) -> str | None:
 
 
 async def refused_private_target(message: dict[str, Any]) -> str | None:
-    """Why this navigation must not reach the engine: its host resolves to a non-public address.
+    """Why this navigation must not reach the engine, or None for a public address or no navigation."""
+    url = _navigation_url(message)
+    return None if url is None else await refused_address(url)
+
+
+async def refused_address(url: str) -> str | None:
+    """Why the engine must not be sent to url: its host resolves to a non-public address.
 
     The engine resolves the name again itself, so this cannot stop DNS rebinding;
     Obscura's own resolver guard and the egress firewall are what hold there, and
     for the in-page redirects and subresources that never pass this proxy. Only the
     exact origins a test stack allows (never set in production) skip the check.
     """
-    url = _navigation_url(message)
-    if url is None:
-        return None
     allowed = browser_host_settings.BROWSER_HOST_ALLOW_PRIVATE_ORIGINS
     try:
         if allowed and http_origin(url) in allowed:

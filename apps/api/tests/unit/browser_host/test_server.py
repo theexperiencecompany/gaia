@@ -8,7 +8,8 @@ the websocket URLs it hands out and who may open them.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import AsyncGenerator, Iterator
+from contextlib import asynccontextmanager
 import os
 import signal
 from typing import Any
@@ -32,6 +33,7 @@ from app.browser_host.wire import (
 )
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import (
+    BROWSER_HOST_DEADLINE_HEADER,
     BROWSER_SESSION_LEASE_MAX_SECONDS,
     BrowserEngine,
     HostAdmissionRefusal,
@@ -663,3 +665,77 @@ def test_a_lease_outside_what_a_record_can_promise_is_refused(
 
     assert resp.status_code == 422
     host.renew_lease.assert_not_called()
+
+
+def test_a_login_whose_page_is_not_public_is_refused_and_opens_nothing(
+    client: TestClient, host: _HostStub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The engine sits beside internal services: a login must not be a way to point it at one."""
+    opened = AsyncMock()
+    monkeypatch.setattr(server_mod, "add_login", opened)
+    refused = AsyncMock(return_value="resolves to 10.0.0.1")
+    monkeypatch.setattr(server_mod, "refused_address", refused)
+    host.get.return_value = MagicMock(session_id="abc")
+
+    resp = client.post(
+        "/sessions/abc/login",
+        json={"url": "https://in.x.com/", "storage_state": {"cookies": [], "origins": []}},
+    )
+
+    assert (resp.status_code, resp.json()) == (409, {"detail": "address_not_public"})
+    refused.assert_awaited_once_with("https://in.x.com/")
+    opened.assert_not_awaited()
+
+
+def test_a_login_is_added_to_the_page_the_session_shows_and_leaves_an_audit_entry(
+    client: TestClient, host: _HostStub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = MagicMock(session_id="abc", context_id="ctx")
+    host.get.return_value = session
+    asked: list[tuple[object, object, float]] = []
+
+    @asynccontextmanager
+    async def page(on: object, shown: object, *, timeout: float) -> AsyncGenerator[str]:
+        asked.append((on, shown, timeout))
+        yield "page-1"
+
+    added = AsyncMock()
+    monkeypatch.setattr(server_mod, "focused_page", page)
+    monkeypatch.setattr(server_mod, "add_login", added)
+    monkeypatch.setattr(server_mod, "refused_address", AsyncMock(return_value=None))
+    state = {"cookies": [{"name": "sid", "value": "v", "domain": ".x.com"}], "origins": []}
+
+    with patch("shared.py.wide_events._loguru") as loguru:
+        resp = client.post(
+            "/sessions/abc/login", json={"url": "https://x.com/", "storage_state": state}
+        )
+
+    assert resp.status_code == 204
+    assert asked == [(host, session, 10.0)]
+    added.assert_awaited_once_with(session.mux, "ctx", "page-1", "https://x.com/", state)
+    event = _event(loguru)
+    assert event["browser"] == {"session_id": "abc", "operation": "seed_login"}
+    assert event["audit"] == [{"msg": "login added to a session", "session_id": "abc"}]
+
+
+def test_adding_a_login_gives_up_when_its_caller_has(
+    client: TestClient, host: _HostStub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host.get.return_value = MagicMock(session_id="abc")
+    monkeypatch.setattr(server_mod, "refused_address", AsyncMock(return_value=None))
+    monkeypatch.setattr(server_mod, "_DEADLINE_MARGIN_SECONDS", 0.0)
+
+    @asynccontextmanager
+    async def never(*_: object, **__: object) -> AsyncGenerator[str]:
+        await asyncio.Event().wait()
+        yield ""
+
+    monkeypatch.setattr(server_mod, "focused_page", never)
+
+    resp = client.post(
+        "/sessions/abc/login",
+        json={"url": "https://x.com/", "storage_state": {"cookies": [], "origins": []}},
+        headers={BROWSER_HOST_DEADLINE_HEADER: "0.05"},
+    )
+
+    assert resp.status_code == 504

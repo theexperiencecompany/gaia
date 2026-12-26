@@ -4660,6 +4660,18 @@
             "default": null,
             "title": "Session Id"
           },
+          "sign_in_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sign In Url"
+          },
           "status": {
             "$ref": "#/components/schemas/HandoffStatus"
           }
@@ -28570,6 +28582,36 @@
         "title": "SignupRequest",
         "type": "object"
       },
+      "SiteLoginRequest": {
+        "description": "A sign-in the user finished on their own phone: the page it ended on and what that site stored there.",
+        "properties": {
+          "cookies": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedCookie"
+            },
+            "minItems": 1,
+            "title": "Cookies",
+            "type": "array"
+          },
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedOrigin"
+            },
+            "title": "Origins",
+            "type": "array"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "cookies"
+        ],
+        "title": "SiteLoginRequest",
+        "type": "object"
+      },
       "Skill": {
         "description": "An installed skill, flat: its frontmatter fields beside ownership and installation tracking.\n\nA system skill has no owner. The id is a UUID, not an ObjectId.",
         "properties": {
@@ -40721,6 +40763,79 @@
           }
         },
         "summary": "Decide Browser Handoff",
+        "tags": [
+          "Browser"
+        ]
+      }
+    },
+    "/api/v1/browser/handoffs/{handoff_id}/login": {
+      "post": {
+        "description": "Sign the waiting browser in with a login the user made on their phone, and carry on.",
+        "operationId": "browser_finish_handoff_sign_in",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "handoff_id",
+            "required": true,
+            "schema": {
+              "title": "Handoff Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffDecisionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Finish Handoff Sign In",
         "tags": [
           "Browser"
         ]

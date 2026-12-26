@@ -119,7 +119,8 @@ reply: they answer in chat). It shows them a card and returns at once; then end
 your run with ask_user. Their Done or reply starts your next run on this same
 browser, which waits for them meanwhile. reason is one sentence the user reads
 ("Sign in to your LinkedIn account so I can open the application"); kind says
-which step a take_over is.
+which step a take_over is. Before a sign_in, open the site's own sign-in page: the user
+starts from the page you leave.
 """
 
 BROWSER_CLOSE = """
