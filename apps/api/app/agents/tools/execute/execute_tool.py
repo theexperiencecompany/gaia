@@ -52,29 +52,42 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
         tool_call_id: Annotated[str, InjectedToolCallId],
         task_description: Annotated[
             str,
-            "Short user-facing label shown on the tool card (e.g. 'Archiving 3 emails').",
+            "One short user-facing line describing what this call does, e.g. "
+            "'Archiving 3 promotional emails'. Shown on the tool card in the UI.",
         ],
         # Identifier-typed: a name analytics cannot carry fails the args schema before dispatch.
         tool_name: Annotated[
             Identifier,
-            "Exact tool name from retrieve_tools (e.g. 'GMAIL_SEND_EMAIL').",
+            "Exact tool name to run, as you saw it listed (e.g. 'GMAIL_SEND_EMAIL').",
         ],
         # Models often JSON-encode this object; the decode keeps the schema an object.
         data: Annotated[
             dict[str, object],
             BeforeValidator(decode_json_container),
-            "Tool args matching retrieve_tools schema ({} if none).",
+            "Arguments for tool_name, matching the data it is shown to take. "
+            "Pass {} when the tool takes no arguments.",
         ],
         account: Annotated[
             str | None,
-            "Account name when activation lists several accounts; omit otherwise.",
+            "Only when an integration's activation text lists several connected accounts: "
+            "the name of the one to act as (e.g. 'work@acme.com'); omit to use the primary. "
+            "Never set it for an integration that lists no accounts.",
         ] = None,
         amends: Annotated[
             str | None,
-            "Prior approval id when redoing an approved call with changes; omit otherwise.",
+            "Only when redoing a call the user approved with a change: that approval's id "
+            "(e.g. 'ap_1a2b3c4d5e'), so the new approval shows what changed. Omit otherwise.",
         ] = None,
     ) -> str:
-        """Run a discovered integration tool by name. Fix errors and retry once; never repeat an identical call."""
+        """Run an integration tool (Gmail, GitHub, Notion, MCP, ...) by name.
+
+        Integration tools are not called directly, only through execute. When you have
+        seen the data a tool takes, in an opened app's schemas or its list of other
+        tools, run it now: loading it first wastes a step, and a wrong field comes back
+        with the right ones. Otherwise find it with retrieve_tools. On an unknown_tool or
+        invalid_args error, correct tool_name/data per the error detail and retry once.
+        Never retry the identical call.
+        """
         # task_description labels the card and amends links the approval; the gate reads both.
         del task_description, amends
         configurable: AgentConfigurable = agent_configurable(config)

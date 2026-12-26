@@ -270,12 +270,22 @@ class TestFollowUpActionsNode:
         model.assert_not_awaited()
         writer.assert_not_called()
 
-    @pytest.mark.asyncio
-    async def test_an_automations_report_offers_no_suggestions_and_calls_no_model(self) -> None:
-        """Regression: every todo and workflow report paid for chips nobody asked for."""
+    @pytest.mark.parametrize(
+        "turn",
+        [
+            {"reports_automation": True},
+            {"conversation_source": "telegram"},
+            {"conversation_source": "imessage"},
+            {"conversation_source": "mcp"},
+        ],
+    )
+    async def test_a_turn_with_nobody_to_tap_a_suggestion_calls_no_model(
+        self, turn: dict[str, object]
+    ) -> None:
+        """Regression: todo reports and messaging apps, which show no chips, paid for them."""
         state = _make_state([HumanMessage(content="run"), AIMessage(content="Nothing new today.")])
         config = _make_config()
-        config["configurable"]["reports_automation"] = True
+        config["configurable"].update(turn)
         model = AsyncMock()
         writer = MagicMock()
 

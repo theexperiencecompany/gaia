@@ -2,7 +2,10 @@ import type { ScreenRow } from "@shared/conversation";
 import type { Dispatch, SetStateAction } from "react";
 import type { SystemPurpose } from "@/features/chat/api/chatApi";
 import type { OptimisticMessage } from "@/stores/chatStore";
-import type { SetImageDataType } from "@/types/features/chatBubbleTypes";
+import type {
+  BubbleTurn,
+  SetImageDataType,
+} from "@/types/features/chatBubbleTypes";
 
 /** A row of the chat: one the server's screen shows, or the first send of a conversation not created yet. */
 export type ChatRow =
@@ -24,6 +27,7 @@ export interface RowActions {
 export interface RowLayout {
   isGroupedWithNext: boolean;
   isGroupedWithPrev: boolean;
+  turn: BubbleTurn;
   suppressForBusy: boolean;
   compact: boolean;
 }

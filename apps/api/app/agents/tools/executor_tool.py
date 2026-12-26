@@ -174,7 +174,7 @@ async def call_executor(
 
     if not conversation_id:
         log.error(f"{LogTag.TOOL} call_executor: missing thread_id in configurable")
-        return "Internal error: conversation context unavailable. Please try again."
+        return "Error: conversation context unavailable. Please try again."
     user_id = get_user_id(config)
     step: StepTurnRef = configurable["conversation_step"]
     # Checked before dispatch, closed only once handed: a failed hand-off still owes them.
@@ -250,7 +250,7 @@ async def call_executor(
         # delete here freed a FOREIGN lock when failure hit the queue branch,
         # letting a second concurrent executor start in the same conversation.
         await release_lock_if_owned(conversation_id, configurable.get("stream_id"), task_id)
-        return f"Error starting task: {e!s}"
+        return f"Error: starting task failed: {e!s}"
     if dispatched != _NOT_STARTED_STOPPED:
         close(config, Closing.HANDED, for_messages)
         # Answered only once the answer reached a run; a dispatch that failed leaves it open.
@@ -528,11 +528,11 @@ def _cancel_report(work: WorkCancelled, *, targeted: bool) -> str:
 
 
 NOTHING_NEW_ASKED = (
-    "Not dispatched: nothing new was asked. This turn reports work that already finished; "
+    "Error: Not dispatched: nothing new was asked. This turn reports work that already finished; "
     "tell the user its result and what they need to do. Start work only when they ask."
 )
 _NOT_STARTED_STOPPED = (
-    "Not dispatched: the user stopped this request, or this turn was replaced by a newer one. "
+    "Error: Not dispatched: the user stopped this request, or this turn was replaced by a newer one. "
     "Do not say the work is underway."
 )
 _NOTHING_TO_CANCEL = "No executor tasks are running or pending for this conversation."

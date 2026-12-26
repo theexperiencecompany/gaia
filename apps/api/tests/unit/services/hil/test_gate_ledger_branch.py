@@ -465,7 +465,7 @@ class TestLedgerBranchValidatesArgs:
         assert result is not None
         assert result.additional_kwargs[HIL_STATUS_KWARG] == "error"
         assert "subject" in str(result.content)
-        assert "no approval was requested" in str(result.content)
+        assert "No approval was requested" in str(result.content)
 
     async def test_unresolvable_tool_skips_validation(self) -> None:
         """Resolution failure must not gate: execution validates authoritatively, the gate only pre-filters what it can read."""
@@ -800,7 +800,10 @@ class TestLedgerValidatesArgsAgainstTheRealTool:
         content = str(result.content)
         assert content.startswith(f"Invalid arguments for {GATED_TOOL}: ")
         assert "to" in content
-        assert content.endswith(" Fix the arguments and retry — no approval was requested.")
+        assert " No approval was requested. Nothing ran." in content
+        # The call was never loaded, so the answer has to say what the tool takes.
+        assert f"{GATED_TOOL} takes (? = optional):\n" in content
+        assert "\nto: str" in content
         assert result.additional_kwargs[HIL_STATUS_KWARG] == "error"
         gate_seams.ledger.register.assert_not_awaited()
 

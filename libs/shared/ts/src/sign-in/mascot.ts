@@ -149,6 +149,11 @@ export async function wakeMascot(
       setNumber("rush", rush);
       setNumber("tumble", tumble);
     },
+    tellTime: (hour) => setNumber("hour", hour),
+    onFeeling: (listener) => {
+      const feeling = settings.string("feeling");
+      feeling?.on(() => listener(feeling.value));
+    },
     lookTowards: (x, y) => {
       setNumber("lookX", x);
       setNumber("lookY", y);

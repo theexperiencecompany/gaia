@@ -339,8 +339,6 @@
     
     Reply in plain English.
     </user_instructions>
-    Session directory: /workspace/sessions/conv-1
-    Public artifact URL: a file at `artifacts/<name>` is served at https://api.heygaia.io/api/v1/sessions/conv-1/artifacts/<name>
     ## Available skills
     - inbox-triage
 
@@ -349,6 +347,9 @@
     - Prefers short answers.
 
 [3] system markers=memory_recall
+    Session directory: /workspace/sessions/conv-1
+    Public artifact URL: a file at `artifacts/<name>` is served at https://api.heygaia.io/api/v1/sessions/conv-1/artifacts/<name>
+    
     From past conversations (dates show when). Past records only: never proof a current action ran or live state is unchanged.
     - Ships on Fridays [mentioned 2026-02-01]
     

@@ -3707,3 +3707,11 @@ class TestAnAnswerPastTheSlot:
         outcome = await _run_segments(graph, slot_ends_at=0.0)
 
         assert outcome.paused is False
+
+    async def test_a_finish_beside_the_last_action_is_not_paused_between_the_two(self) -> None:
+        """Paused there, the graph had ended by the resume, which then had no answer to deliver."""
+        graph = _SegmentedGraph(([_turn("create_todo", "finish_task"), _reply("finished")], False))
+
+        outcome = await _run_segments(graph, slot_ends_at=0.0)
+
+        assert outcome.paused is False

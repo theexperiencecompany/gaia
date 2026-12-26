@@ -22,7 +22,7 @@ from tests._harness.waits import never
 from tests.helpers import captured_wide_event
 from tests.integration_account_factories import make_integration_account, make_integration_record
 
-from app.agents.context.section_context import SectionContext
+from app.agents.context.section_context import ExecutionMode, SectionContext
 from app.agents.context.sections import SECTIONS, Section, sections_for
 from app.agents.context.slots import PromptSlot
 from app.agents.context.text import (
@@ -34,11 +34,20 @@ from app.agents.context.text import (
 )
 from app.agents.context.tiers import ALL_TIERS, AgentTier
 from app.agents.core.subagents.registry import all_subagents
+from app.agents.prompts.comms_prompts import COMMS_VOICE_REMINDER
 from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_HEADER
 from app.constants import context as context_budgets
 from app.constants.context import CONTEXT_SECTION_BUDGET_SECONDS
 from app.constants.log_tags import LogTag
+from app.constants.mascot import (
+    MascotEarwear,
+    MascotEyeStyle,
+    MascotGag,
+    MascotHeadwear,
+    MascotSkin,
+)
 from app.constants.memory import FAST_RECALL_BUDGET_SECONDS
+from app.models.mascot_models import Mascot
 
 #: A real, registered integration, the one the manifest's account records belong to.
 INTEGRATION_ID = "gmail"
@@ -63,6 +72,7 @@ class _CtxOverrides(TypedDict, total=False):
     subagent_id: str | None
     source: str | None
     skill_integration_ids: tuple[str, ...]
+    execution_mode: ExecutionMode
 
 
 def ctx(tier: AgentTier = AgentTier.COMMS, **overrides: Unpack[_CtxOverrides]) -> SectionContext:
@@ -106,6 +116,8 @@ class TestTheTableIsWellFormed:
             # details below read as detail under it. Comms-only: the worker tiers
             # never speak to the user.
             "platform_banner",
+            # The name and outfit the user gave their GAIA; workers never answer as it.
+            "mascot_look",
             "user_identity",
             "user_prefs",
             "global_instructions",
@@ -130,6 +142,8 @@ class TestTheTableIsWellFormed:
             "executor_status",
             # What runs outside the chat: only comms is asked to stop it.
             "running_elsewhere",
+            # After everything recalled: read earlier, the voice faded into stock quips.
+            "voice_reminder",
             "bg_banner",
             "active_todo_banner",
         ]
@@ -168,13 +182,13 @@ class TestTheTableIsWellFormed:
             "user_prefs",
             "global_instructions",
             "approvals_guidance",
-            "workspace_session",
             "integrations_manifest",
             "connected_devices",
             "skills",
             "open_items",
         ]
         assert [s.id for s in sections_for(AgentTier.EXECUTOR, PromptSlot.MEMORY_RECALL)] == [
+            "workspace_session",
             "core_memory",
             "agenda_activity",
             "memory_recall",
@@ -275,6 +289,98 @@ class TestPlatformBanner:
     def test_it_is_stable_not_volatile(self) -> None:
         """Keep the slot DYNAMIC_STABLE so MEMORY_RECALL doesn't push it outside the cacheable prefix."""
         assert section("platform_banner").slot is PromptSlot.DYNAMIC_STABLE
+
+
+@pytest.mark.unit
+class TestVoiceReminder:
+    @pytest.mark.parametrize("source", ["web", "telegram", "voice"])
+    async def test_a_reply_the_user_reads_carries_the_voice(self, source: str) -> None:
+        assert await section("voice_reminder").fetch(ctx(source=source)) == COMMS_VOICE_REMINDER
+
+    async def test_an_outside_apps_model_gets_no_act(self) -> None:
+        assert await section("voice_reminder").fetch(ctx(source="mcp")) == ""
+
+    async def test_a_background_run_gets_no_act(self) -> None:
+        rendered = await section("voice_reminder").fetch(
+            ctx(source="web", execution_mode="background")
+        )
+
+        assert rendered == ""
+
+    def test_it_is_never_cut_short(self) -> None:
+        """Its last lines are the ones that drop the act for someone in danger."""
+        assert len(COMMS_VOICE_REMINDER) < section("voice_reminder").max_chars
+
+
+@pytest.mark.unit
+class TestMascotLook:
+    @staticmethod
+    async def _render(mascot: Mascot | None) -> str:
+        with patch(
+            "app.agents.context.fetchers.get_mascot", AsyncMock(return_value=mascot)
+        ) as read:
+            rendered = await section("mascot_look").fetch(ctx())
+        read.assert_awaited_once_with("user1")
+        return rendered
+
+    async def test_it_states_the_name_shell_and_everything_worn(self) -> None:
+        rendered = await self._render(
+            Mascot(
+                name="Momo",
+                skin=MascotSkin.KOI_POND,
+                eye_style=MascotEyeStyle.SMOOTH,
+                headwear=MascotHeadwear.BUCKET_HAT,
+                earwear=MascotEarwear.FOX_EARS,
+                gag=MascotGag.CONE_OF_SHAME,
+            )
+        )
+
+        assert rendered == (
+            "The user named you Momo. They gave your round shell a koi pond finish. They put these "
+            "on you: bucket hat, fox ears, cone of shame. Bring this up when they ask about you or "
+            "your look, not otherwise."
+        )
+
+    @pytest.mark.parametrize(
+        ("name", "skin", "headwear", "stated"),
+        [
+            ("Momo", MascotSkin.GAIA, None, "The user named you Momo."),
+            ("GAIA", MascotSkin.MINT, None, "They gave your round shell a mint finish."),
+            ("GAIA", MascotSkin.GAIA, MascotHeadwear.BERET, "They put these on you: beret."),
+        ],
+    )
+    async def test_only_what_the_user_changed_is_stated(
+        self, name: str, skin: MascotSkin, headwear: MascotHeadwear | None, stated: str
+    ) -> None:
+        rendered = await self._render(
+            Mascot(name=name, skin=skin, eye_style=MascotEyeStyle.SMOOTH, headwear=headwear)
+        )
+
+        assert rendered == (
+            f"{stated} Bring this up when they ask about you or your look, not otherwise."
+        )
+
+    async def test_an_untouched_mascot_says_nothing(self) -> None:
+        untouched = Mascot(name="GAIA", skin=MascotSkin.GAIA, eye_style=MascotEyeStyle.SMOOTH)
+        assert await self._render(untouched) == ""
+
+    async def test_a_user_who_has_not_met_theirs_gets_nothing(self) -> None:
+        assert await self._render(None) == ""
+
+    async def test_an_unknown_user_is_never_looked_up(self) -> None:
+        with patch("app.agents.context.fetchers.get_mascot", AsyncMock()) as read:
+            assert await section("mascot_look").fetch(ctx(user_id=None)) == ""
+        read.assert_not_awaited()
+
+    async def test_a_failed_read_costs_the_look_and_is_logged(self) -> None:
+        async with captured_wide_event() as event:
+            with patch(
+                "app.agents.context.fetchers.get_mascot",
+                AsyncMock(side_effect=RuntimeError("db down")),
+            ):
+                assert await section("mascot_look").fetch(ctx()) == ""
+
+        assert "db down" in str(event["warnings"])
 
 
 @pytest.mark.unit

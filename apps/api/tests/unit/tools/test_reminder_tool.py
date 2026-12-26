@@ -1,14 +1,17 @@
 """Unit tests for app.agents.tools.reminder_tool."""
 
-from datetime import timedelta
+from datetime import UTC, datetime
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import time_machine
 
+from app.agents.tools.reminder_tool import update_reminder_tool
 from app.constants.log_tags import LogTag
 from app.constants.reminders import REMINDER_ALREADY_EXISTS_RESULT
-from app.models.reminder_models import ReminderCreation, StaticReminderPayload
+from app.models.reminder_models import ReminderCreation, ReminderStatus, StaticReminderPayload
+from app.utils import errors
 from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
@@ -293,8 +296,6 @@ class TestUpdateReminderTool:
     async def test_happy_path_repeat(self, mock_scheduler: MagicMock) -> None:
         mock_scheduler.update_reminder = AsyncMock(return_value=True)
 
-        from app.agents.tools.reminder_tool import update_reminder_tool
-
         result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(), reminder_id="rem-1", repeat="0 9 * * *"
         )
@@ -309,23 +310,110 @@ class TestUpdateReminderTool:
     async def test_update_with_stop_after_and_tz(self, mock_scheduler: MagicMock) -> None:
         mock_scheduler.update_reminder = AsyncMock(return_value=True)
 
-        from app.agents.tools.reminder_tool import update_reminder_tool
-
         result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(),
             reminder_id="rem-1",
             stop_after="2026-06-01 12:00:00",
-            stop_after_timezone_offset="+05:30",
+            stop_after_timezone_offset="-08:00",
         )
         assert result == {"status": "updated"}
         update = mock_scheduler.update_reminder.call_args[0][1]
-        assert update.stop_after.utcoffset() == timedelta(hours=5, minutes=30)
+        assert update.stop_after == datetime(2026, 6, 1, 20, 0, tzinfo=UTC)
+
+    @pytest.mark.regression
+    @patch(f"{MODULE}.reminder_scheduler")
+    async def test_a_reminder_moves_to_a_new_clock_time_at_home(
+        self, mock_scheduler: MagicMock
+    ) -> None:
+        """The tool had no time to set, so GAIA deleted and recreated the reminder, or asked."""
+        mock_scheduler.update_reminder = AsyncMock(return_value=True)
+
+        result = await tool_coroutine(update_reminder_tool)(
+            config=_cfg(), reminder_id="rem-1", scheduled_at="2099-01-02 16:45:00"
+        )
+
+        assert result == {"status": "updated"}
+        update = mock_scheduler.update_reminder.call_args[0][1]
+        assert update.model_dump(exclude_unset=True) == {
+            "scheduled_at": datetime(2099, 1, 2, 11, 15, tzinfo=UTC),
+            "status": ReminderStatus.SCHEDULED,
+            "pause_reason": None,
+        }
+
+    @patch(f"{MODULE}.reminder_scheduler")
+    async def test_a_reminder_never_moves_into_the_past(self, mock_scheduler: MagicMock) -> None:
+        mock_scheduler.update_reminder = AsyncMock(return_value=True)
+
+        result = await tool_coroutine(update_reminder_tool)(
+            config=_cfg(), reminder_id="rem-1", scheduled_at="2020-01-02 16:45:00"
+        )
+
+        assert result == {
+            "error": "2020-01-02T16:45:00+05:30 has passed. Pick a time still to come."
+        }
+        mock_scheduler.update_reminder.assert_not_called()
+
+    @patch(f"{MODULE}.reminder_scheduler")
+    async def test_a_time_in_another_zone_is_read_in_that_zone(
+        self, mock_scheduler: MagicMock
+    ) -> None:
+        mock_scheduler.update_reminder = AsyncMock(return_value=True)
+
+        await tool_coroutine(update_reminder_tool)(
+            config=_cfg(),
+            reminder_id="rem-1",
+            scheduled_at="2099-01-02 16:45:00",
+            timezone_offset="-08:00",
+        )
+
+        update = mock_scheduler.update_reminder.call_args[0][1]
+        assert update.scheduled_at == datetime(2099, 1, 3, 0, 45, tzinfo=UTC)
+
+    async def test_a_time_that_cannot_be_read_names_the_field(self) -> None:
+        result = await tool_coroutine(update_reminder_tool)(
+            config=_cfg(), reminder_id="rem-1", scheduled_at="at noon"
+        )
+        assert result["error"].startswith("Invalid scheduled_at format: at noon.")
+
+    @time_machine.travel(datetime(2099, 1, 2, 11, 15, tzinfo=UTC), tick=False)
+    @patch(f"{MODULE}.reminder_scheduler", MagicMock())
+    async def test_this_very_moment_has_passed(self) -> None:
+        result = await tool_coroutine(update_reminder_tool)(
+            config=_cfg(), reminder_id="rem-1", scheduled_at="2099-01-02 16:45:00"
+        )
+        assert "has passed" in result["error"]
+
+    @patch(f"{MODULE}.reminder_scheduler")
+    async def test_a_move_that_would_ring_twice_says_what_to_do_instead(
+        self, mock_scheduler: MagicMock
+    ) -> None:
+        refused = errors.ReminderRingsTwiceError(
+            message="Not moved: it repeats", fix="Send repeat alone."
+        )
+        mock_scheduler.update_reminder = AsyncMock(side_effect=refused)
+
+        result = await tool_coroutine(update_reminder_tool)(
+            config=_cfg(), reminder_id="rem-1", scheduled_at="2099-01-02 08:00:00"
+        )
+
+        assert result == {"error": "Not moved: it repeats. Send repeat alone."}
+
+    @patch(f"{MODULE}.reminder_scheduler")
+    async def test_an_end_date_without_an_offset_is_home_time(
+        self, mock_scheduler: MagicMock
+    ) -> None:
+        mock_scheduler.update_reminder = AsyncMock(return_value=True)
+
+        await tool_coroutine(update_reminder_tool)(
+            config=_cfg(), reminder_id="rem-1", stop_after="2099-06-01 12:00:00"
+        )
+
+        update = mock_scheduler.update_reminder.call_args[0][1]
+        assert update.stop_after == datetime(2099, 6, 1, 6, 30, tzinfo=UTC)
 
     @patch(f"{MODULE}.reminder_scheduler")
     async def test_update_failed(self, mock_scheduler: MagicMock) -> None:
         mock_scheduler.update_reminder = AsyncMock(return_value=False)
-
-        from app.agents.tools.reminder_tool import update_reminder_tool
 
         result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(), reminder_id="rem-1", max_occurrences=5
@@ -333,14 +421,10 @@ class TestUpdateReminderTool:
         assert result == {"error": "Failed to update reminder"}
 
     async def test_no_user_id(self) -> None:
-        from app.agents.tools.reminder_tool import update_reminder_tool
-
         result = await tool_coroutine(update_reminder_tool)(config=_cfg_no_user(), reminder_id="r1")
         assert result == {"error": "User ID is required to update reminder"}
 
     async def test_invalid_stop_after_format(self) -> None:
-        from app.agents.tools.reminder_tool import update_reminder_tool
-
         result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(), reminder_id="r1", stop_after="not-a-date"
         )
@@ -350,8 +434,6 @@ class TestUpdateReminderTool:
     async def test_service_error(self, mock_scheduler: MagicMock) -> None:
         mock_scheduler.update_reminder = AsyncMock(side_effect=RuntimeError("err"))
 
-        from app.agents.tools.reminder_tool import update_reminder_tool
-
         result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(), reminder_id="r1", repeat="0 9 * * *"
         )
@@ -360,8 +442,6 @@ class TestUpdateReminderTool:
     @patch(f"{MODULE}.reminder_scheduler")
     async def test_update_with_payload(self, mock_scheduler: MagicMock) -> None:
         mock_scheduler.update_reminder = AsyncMock(return_value=True)
-
-        from app.agents.tools.reminder_tool import update_reminder_tool
 
         result = await tool_coroutine(update_reminder_tool)(
             config=_cfg(),
@@ -376,8 +456,6 @@ class TestUpdateReminderTool:
     async def test_update_with_incomplete_payload_rejected(self, mock_scheduler: MagicMock) -> None:
         """A payload missing body never reaches the scheduler — StaticReminderPayload requires both fields, and the reminder document would be unreadable without it."""
         mock_scheduler.update_reminder = AsyncMock(return_value=True)
-
-        from app.agents.tools.reminder_tool import update_reminder_tool
 
         result = await cast(Any, update_reminder_tool).coroutine(
             config=_cfg(), reminder_id="rem-1", payload={"title": "New title"}
@@ -409,8 +487,6 @@ class TestRecurringScheduleRule:
         self, mock_scheduler: MagicMock, repeat: str, reason: str, message: str
     ) -> None:
         mock_scheduler.update_reminder = AsyncMock(return_value=True)
-
-        from app.agents.tools.reminder_tool import update_reminder_tool
 
         with patch(f"{MODULE}.log") as mock_log:
             result = await cast(Any, update_reminder_tool).coroutine(

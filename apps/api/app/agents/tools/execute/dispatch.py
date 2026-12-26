@@ -39,9 +39,12 @@ from app.agents.tools.execute.effect_claims import (
 )
 from app.agents.tools.execute.exposure import exposure_refusal, ticket_refusal
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
+from app.agents.tools.execute.schema_notation import render_args_budgeted
+from app.agents.tools.execute.tool_info import args_schema_of
 from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import ViaExecute, invoke_tool
 from app.constants.execute import (
+    ARGS_SCHEMA_MAX_CHARS,
     DOC_CREATE_TOOLS,
     TICKET_APPROVE_NAME,
     TICKET_EXECUTED_RECEIPT,
@@ -170,10 +173,6 @@ _FIND_TOOL_HINT: dict[Exposure, str] = {
         "The name must be an exact tool name. Find tools with search_tools(query=...) "
         "and use the name it returns verbatim."
     ),
-}
-_SCHEMA_SOURCE: dict[Exposure, str] = {
-    Exposure.INTERNAL: "retrieve_tools",
-    Exposure.EXTERNAL: "get_tool_schema",
 }
 
 
@@ -342,7 +341,7 @@ async def dispatch_tool(
     refusal = await _refusal(user_id, resolved, space)
     if refusal is not None:
         return _failure(user_id, resolved.name, refusal)
-    validated = _validate_args(resolved.tool, data, _caller(space, config))
+    validated = _validate_args(resolved.tool, data)
     if isinstance(validated, DispatchError):
         log.warning(
             f"{LogTag.TOOL} execute: args failed schema validation", tool_name=resolved.name
@@ -599,7 +598,7 @@ async def _dispatch_ticket(
         return ToolExecutionResult(
             ok=True,
             resolved_name=tool_name,
-            output=f'Name the ticket: {tool_name} needs data {{"id": "<approval_id>"}}.',
+            output=f'Error: name the ticket. {tool_name} needs data {{"id": "<approval_id>"}}.',
         )
     if tool_name == TICKET_APPROVE_NAME:
         result = await redeem_approved(
@@ -613,7 +612,7 @@ async def _dispatch_ticket(
             TICKET_EXECUTED_RECEIPT.format(approval_id=approval_id, action=result.action)
             + result.detail
             if result.ok
-            else f"Could not run '{approval_id}': {result.detail}"
+            else f"Error: could not run '{approval_id}': {result.detail}"
         )
     elif tool_name == TICKET_REVOKE_NAME:
         text = await revoke_ticket(
@@ -649,9 +648,7 @@ def _failure(
     return ToolExecutionResult(ok=False, resolved_name=tool_name, error=error, approval=approval)
 
 
-def _validate_args(
-    tool: BaseTool, data: dict[str, object], exposure: Exposure
-) -> dict[str, object] | DispatchError:
+def _validate_args(tool: BaseTool, data: dict[str, object]) -> dict[str, object] | DispatchError:
     """``data`` coerced through the tool's model-facing schema, or the correction to return.
 
     Provider-side constrained decoding is gone under the proxy — this check is
@@ -670,8 +667,8 @@ def _validate_args(
             kind=DispatchErrorKind.INVALID_ARGS,
             detail=invalid_argument_lines(e.errors()),
             hint=(
-                f"Fix `data` to match the {tool.name} schema shown by "
-                f"{_SCHEMA_SOURCE[exposure]}, then retry."
+                f"Nothing ran. Fix `data` and retry once. {tool.name} takes (? = optional):\n"
+                f"{render_args_budgeted(args_schema_of(tool), ARGS_SCHEMA_MAX_CHARS)}"
             ),
         )
     # exclude_unset so tool-side defaults stay the tool's own — mirrors the

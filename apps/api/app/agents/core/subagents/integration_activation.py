@@ -44,6 +44,8 @@ from app.agents.prompts.user_instructions_prompts import render_user_instruction
 from app.agents.skills.discovery import get_available_skills_text
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.core.retrieval import render_preload_block, split_startup_tools
+from app.agents.tools.execute.schema_notation import render_signature
+from app.agents.tools.execute.tool_info import args_schema_of
 from app.agents.workspace.system_docs import integration_skills_block
 from app.config.oauth_config import get_integration_by_id
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
@@ -54,6 +56,7 @@ from app.constants.mcp import (
     ACTIVATION_TOOL_INDEX_MAX,
     CUSTOM_MCP_AGENT_NAME_PREFIX,
     MCP_PRELOAD_ALL_MAX,
+    TOOL_SIGNATURE_MAX_CHARS,
 )
 from app.db.repositories.integrations import integration_repository
 from app.models.agent_models import AgentConfigurable, agent_configurable
@@ -115,7 +118,7 @@ class ActivatedTools:
     preload: list[str]
     docs: str
     preload_capped: bool = False
-    tool_names: list[str] = field(default_factory=list)
+    tools: list[BaseTool] = field(default_factory=list)
 
 
 def _display_name(target: Subagent | CustomMcpSubagent) -> str:
@@ -148,12 +151,12 @@ async def _activate_tools(subagent: Subagent, user_id: str | None = None) -> Act
     tool_registry = await get_tool_registry()
 
     total = 0
-    names: list[str] = []
+    tools: list[BaseTool] = []
     if category_name is not None:
         category = tool_registry.get_category(category_name)
         if category is not None:
             total = len(category.tools)
-            names = [tool.name for tool in category.tools]
+            tools = [entry.tool for entry in category.tools]
 
     # A name the registry does not hold cannot be bound, and passing it on would
     # only be silently dropped later — drop it here so the reported set is honest.
@@ -164,7 +167,7 @@ async def _activate_tools(subagent: Subagent, user_id: str | None = None) -> Act
     )
     bind, preload = await split_startup_tools(user_id, known)
     docs = await _render_preload(subagent.id, user_id, preload)
-    return ActivatedTools(total=total, bind=bind, preload=preload, docs=docs, tool_names=names)
+    return ActivatedTools(total=total, bind=bind, preload=preload, docs=docs, tools=tools)
 
 
 async def _render_preload(integration_id: str, user_id: str | None, preload: list[str]) -> str:
@@ -206,7 +209,7 @@ async def _activate_mcp_tools(user_id: str, target: Subagent | CustomMcpSubagent
         preload=preload,
         docs=docs,
         preload_capped=over_cap and not preload,
-        tool_names=[tool.name for tool in tools],
+        tools=tools,
     )
 
 
@@ -355,43 +358,72 @@ def _activation_header(
     if bind and not tool_count:
         # One of GAIA's own areas (todos, reminders): the tools it binds are all it brings.
         header_parts = [
-            f"Integration '{integration_id}' is now active. Bound tools (call directly, never execute): {', '.join(bind)}."
+            f"Integration '{integration_id}' is now active. Its {len(bind)} tools are ALREADY "
+            f"BOUND: {', '.join(bind)}. Call each directly by its own name, never through execute."
         ]
     else:
-        header_parts = [f"Integration '{integration_id}' is now active ({tool_count} tools)."]
+        header_parts = [f"Integration '{integration_id}' is now active with {tool_count} tools."]
     if bind and tool_count:
-        header_parts.append(f"Bound helpers (call directly): {', '.join(bind)}.")
+        header_parts.append(
+            f"{len(bind)} helper tool(s) are ALREADY BOUND and callable right now: "
+            f"{', '.join(bind)}. Call those directly."
+        )
     if preloaded and activated.docs:
-        where = _GUIDE_SCHEMAS if guided else _REPLY_SCHEMAS
         # The "searches X too" promise holds only when the stamp landed: without
-        # it query-mode discovery never enters this namespace.
+        # it query-mode discovery never enters this namespace (exact names still
+        # validate, so name them explicitly instead of searching).
         search_guidance = (
-            f"retrieve_tools searches {integration_id} too ({max(tool_count - len(bind) - len(preloaded), 0)} more)."
+            f"retrieve_tools searches {integration_id} too, so use it if you need "
+            f"one of the other {max(tool_count - len(bind) - len(preloaded), 0)}."
             if stamped
-            else "Query search unavailable; pass exact names to retrieve_tools."
+            else "retrieve_tools query search does not cover this integration in "
+            "this run — pass exact tool names from the schemas above instead of "
+            "searching for them."
         )
         header_parts.append(
-            f"{len(preloaded)} preloaded in {where} (use execute, never call by name). {search_guidance}"
+            f"{len(preloaded)} integration tool(s) are preloaded in "
+            f"{_GUIDE_SCHEMAS if guided else _REPLY_SCHEMAS}: "
+            "NOT bound, do NOT call them by name. Run them "
+            'with execute(task_description="...", tool_name="<NAME>", data={...}) '
+            f"built from those schemas. {search_guidance}"
         )
     elif not bind:
+        # Nothing registered (total == 0): pointing at retrieve_tools would chase
+        # tools that do not exist, and the namespace is not query-searchable
+        # without a stamp — say which retrieve path works instead.
         if not tool_count and not preloaded:
-            header_parts.append("No tools registered; everything is above.")
+            header_parts.append(
+                "It registered no tools of its own — everything it offers is in "
+                "the context above. Use retrieve_tools only for unrelated needs."
+            )
         elif activated.preload_capped and stamped:
             header_parts.append(
-                f">{MCP_PRELOAD_ALL_MAX} tools; none preloaded. Use retrieve_tools."
+                f"It exposes more than {MCP_PRELOAD_ALL_MAX} tools, so none are preloaded — "
+                "find the ones this task needs with retrieve_tools."
             )
-        elif stamped:
-            header_parts.append("Use retrieve_tools to load needed tools.")
-        else:
-            header_parts.append("Use retrieve_tools with exact names (query search unavailable).")
+        elif stamped and not activated.tools:
+            header_parts.append("Use retrieve_tools to bind the ones this task needs.")
+        elif not stamped:
+            header_parts.append(
+                "Use retrieve_tools with exact tool names to bind the ones this "
+                "task needs — query search does not cover this integration in "
+                "this run."
+            )
     remaining = [
-        name for name in activated.tool_names if name not in bind and name not in preloaded
+        tool for tool in activated.tools if tool.name not in bind and tool.name not in preloaded
     ]
     if remaining:
-        shown = remaining[:ACTIVATION_TOOL_INDEX_MAX]
+        shown = [
+            render_signature(tool.name, args_schema_of(tool), TOOL_SIGNATURE_MAX_CHARS)
+            for tool in remaining[:ACTIVATION_TOOL_INDEX_MAX]
+        ]
         overflow = len(remaining) - len(shown)
-        more = f" (+{overflow} more)" if overflow else ""
-        header_parts.append(f"Other tools: {', '.join(shown)}{more}.")
+        more = f" (+{overflow} more — retrieve_tools finds them by name)" if overflow else ""
+        header_parts.append(
+            f"Other {integration_id} tools, each with the data it takes (? = optional): "
+            f"{', '.join(shown)}{more}. Run one of these with execute right away, without loading "
+            "it first; only one shown with no data at all is loaded by name before it runs."
+        )
     header_parts.append("Anything you spawn inherits the bound tools.")
     return " ".join(header_parts) + "\n\n"
 

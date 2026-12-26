@@ -14,8 +14,10 @@ from app.models.reminder_models import (
     ReminderStatus,
     StaticReminderPayload,
     UpdateReminderRequest,
+    parse_local_datetime,
 )
 from app.models.scheduler_models import ScheduledTaskStatus
+from app.utils.timezone import Timezone
 from tests.helpers import present, unchecked
 
 # ---------------------------------------------------------------------------
@@ -522,3 +524,10 @@ class TestReminderResponse:
     def test_all_statuses(self, status):
         m = ReminderResponse(**self._base_data(status=status))
         assert m.status.value == status
+
+
+def test_a_time_with_its_own_offset_keeps_its_moment_and_is_told_in_the_home_zone() -> None:
+    """The user reads the time back, so the zone it is written in matters as well as the moment."""
+    home = Timezone.parse_strict("Asia/Kolkata")
+    parsed = parse_local_datetime("2099-01-02 09:00:00-08:00", None, home, "scheduled_at")
+    assert parsed.isoformat() == "2099-01-02T22:30:00+05:30"

@@ -99,7 +99,7 @@ class TestWorkCalls:
             '{"id": "e1"}',
         )
 
-    @pytest.mark.parametrize("status", ["pending", "denied"])
+    @pytest.mark.parametrize("status", ["pending", "denied", "error"])
     def test_a_call_the_gate_answered_is_not_listed(self, status: str) -> None:
         thread = [_task(), *self._gated(status)]
 
@@ -115,11 +115,6 @@ class TestWorkCalls:
         calls = work_calls(State(messages=thread))
 
         assert [call["id"] for call, _ in calls] == ["c2"]
-
-    def test_a_call_with_some_other_status_note_is_listed(self) -> None:
-        thread = [_task(), *self._gated("error")]
-
-        assert [call["id"] for call, _ in work_calls(State(messages=thread))] == ["g1"]
 
 
 class TestReviewOutcome:
@@ -794,3 +789,50 @@ class TestAnEarlierResult:
         assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
             "the thread", folded=False, later_tools=frozenset()
         )
+
+
+class TestAReplyThatSaysNothing:
+    """A run that stopped on one had no answer, and the user heard that the work failed."""
+
+    EMPTY = "the reply is empty, so the user would hear that the work failed"
+
+    @staticmethod
+    def _stopped_on(content: str | list[str | dict[str, object]]) -> State:
+        return State(messages=[_task(), *_call("create_todo", {}, "c1"), AIMessage(content)])
+
+    @pytest.mark.parametrize(
+        "content", ["", "  ", "Empty response from model.", [{"type": "reasoning", "summary": []}]]
+    )
+    def test_it_does_not_end_the_run(self, content: str | list[str | dict[str, object]]) -> None:
+        assert finish_gate(self._stopped_on(content)) == self.EMPTY
+
+    def test_words_beside_the_thinking_do(self) -> None:
+        said: list[str | dict[str, object]] = [
+            {"type": "reasoning", "summary": []},
+            {"type": "text", "text": "Added milk."},
+        ]
+        assert finish_gate(self._stopped_on(said)) is None
+
+    def test_a_run_with_no_reply_yet_is_judged_by_its_work(self) -> None:
+        assert finish_gate(State(messages=[_task()])) == "no work call succeeded"
+
+
+def _refused_finish(*beside: str) -> list[AnyMessage]:
+    calls = [ToolCall(name=n, args={}, id=n) for n in beside]
+    finish = ToolCall(name=FINISH_TASK_NAME, args={"result": "r", "outcome": "done"}, id="f")
+    return [
+        AIMessage("", tool_calls=[*calls, finish]),
+        *(ToolMessage("ok", tool_call_id=n, name=n) for n in beside),
+        ToolMessage("refused", tool_call_id="f", name=FINISH_TASK_NAME, status="error"),
+    ]
+
+
+@pytest.mark.parametrize(("beside", "declared"), [([], OutcomeState.DONE), (["edit"], None)])
+def test_a_refused_finish_still_declares_its_outcome_only_when_it_was_alone(
+    beside: list[str], declared: OutcomeState | None
+) -> None:
+    """Beside other calls its result was written before theirs, so it declares nothing."""
+    review = review_outcome(
+        [_task(), *_call("search", {}, "c1"), *_refused_finish(*beside)], [], []
+    )
+    assert review.declared is declared

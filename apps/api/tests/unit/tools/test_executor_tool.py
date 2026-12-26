@@ -769,7 +769,7 @@ class TestCallExecutorDispatch:
     ) -> None:
         response = await call_executor_with(config=RunnableConfig(configurable={}), task="x")
 
-        assert response == "Internal error: conversation context unavailable. Please try again."
+        assert response == "Error: conversation context unavailable. Please try again."
         assert spawned_runs == []
         assert await fake_redis.keys(f"{EXECUTOR_BUSY_PREFIX}*") == []
 
@@ -1059,7 +1059,7 @@ class TestCallExecutorFailures:
 
         response = await call_executor_with(config=await turn_config(), task="x")
 
-        assert response == "Error starting task: session registry down"
+        assert response == "Error: starting task failed: session registry down"
         assert await fake_redis.get(LOCK_KEY) is None
         assert spawned_runs == []
 
@@ -1080,7 +1080,7 @@ class TestCallExecutorFailures:
 
         response = await call_executor_with(config=await turn_config("stream-2"), task="b")
 
-        assert response == "Error starting task: redis write failed"
+        assert response == "Error: starting task failed: redis write failed"
         assert await fake_redis.get(LOCK_KEY) == "stream-1:live-task"
 
 

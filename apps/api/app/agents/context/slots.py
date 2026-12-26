@@ -11,7 +11,7 @@ wrote it and is never pruned or reordered (docs/llm-cache-measurements.md).
 """
 
 from enum import IntEnum
-from typing import TypedDict, TypeVar, cast
+from typing import Final, TypedDict, TypeVar, cast
 
 from langchain_core.messages import AnyMessage, BaseMessage
 
@@ -84,6 +84,12 @@ class PromptSlot(IntEnum):
 LEADING_SLOTS: frozenset[PromptSlot] = frozenset(
     {PromptSlot.STATIC, PromptSlot.APP_GUIDE, PromptSlot.DYNAMIC_STABLE, PromptSlot.ONBOARDING}
 )
+
+
+#: A request's openings, each ended by a cache breakpoint: what every user or one user's runs share.
+OPENING_SLOTS: Final = frozenset({PromptSlot.APP_GUIDE, PromptSlot.DYNAMIC_STABLE})
+#: OpenAI takes four cache writes a request: the static prompt's and its own at the end leave two.
+MAX_OPENING_BREAKPOINTS: Final = 2
 
 
 def has_marker(message: BaseMessage, name: str) -> bool:

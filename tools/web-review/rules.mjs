@@ -57,6 +57,15 @@ export function collect(scopeSelector) {
     for (let e = el; e; e = e.parentElement) opacity *= Number(getComputedStyle(e).opacity);
     return opacity;
   };
+  /** The top and bottom of what `el` scrolls in: a line half under its edge shows only from there on. */
+  const scrolledIn = (el) => {
+    for (let e = el; e; e = e.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(e).overflowY)) continue;
+      const { top, bottom } = e.getBoundingClientRect();
+      return { top, bottom };
+    }
+    return { top: 0, bottom: innerHeight };
+  };
   const reaches = (el, x, y) => {
     const hit = document.elementFromPoint(x, y);
     return Boolean(hit) && el.contains(hit);
@@ -144,7 +153,7 @@ export function collect(scopeSelector) {
     const opacity = faint(el);
     const size = Number.parseFloat(style.fontSize);
     const [r, g, b, a] = rgba(style.color);
-    texts.push({ cls: name(el), text: walker.currentNode.textContent.trim().slice(0, 40), ...place(box), colour: [r, g, b, a * opacity], media: Boolean(el.closest(MEDIA)), large: size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700) });
+    texts.push({ cls: name(el), text: walker.currentNode.textContent.trim().slice(0, 40), ...place(box), scroller: scrolledIn(el), colour: [r, g, b, a * opacity], media: Boolean(el.closest(MEDIA)), large: size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700) });
   }
 
   const probe = document.body.appendChild(document.createElement("i"));
@@ -226,7 +235,8 @@ export function judge(found, picture, theme, { hovered = false } = {}) {
     const back = picture.at(mark.left - 3, mark.top + 2);
     if (contrast(over(mark.colour, back), back) < MARK_CONTRAST) say("a chart mark is hard to see", mark, `${hex(mark.colour.slice(0, 3))} on ${hex(back)}`);
   }
-  for (const run of found.texts) {
+  for (const whole of found.texts) {
+    const run = { ...whole, top: Math.max(whole.top, whole.scroller.top), bottom: Math.min(whole.bottom, whole.scroller.bottom) };
     const back = mainShade(picture, run);
     if (!back) continue;
     // Over a gradient or a photo no one shade is behind the words, so half the pixels round them must do.

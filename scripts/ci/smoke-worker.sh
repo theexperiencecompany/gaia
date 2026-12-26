@@ -8,7 +8,8 @@
 # the build stayed green. This runs the thing: each route must answer 200 with
 # its own <title> and no Next error page, then a browser loads the pages
 # (e2e.worker.config.ts) and fails on any uncaught error or unloaded chunk, and
-# on a rendered Tailwind utility no stylesheet on the page defines.
+# on a rendered Tailwind utility no stylesheet on the page defines, or on a
+# shared link whose share tags or picture a link preview would skip.
 #
 #   bash scripts/ci/smoke-worker.sh
 #   SMOKE_ROUTES=$'/login Login | GAIA\n/c New Chat | GAIA' bash scripts/ci/smoke-worker.sh

@@ -39,6 +39,7 @@ from app.services.hil.answer_check import (
     load_said_turn,
     offers_choice,
     reason_refusal,
+    untied_refusal,
     words_refusal,
 )
 from app.services.hil.describe import call_titles
@@ -148,6 +149,9 @@ async def answer_open_item(
     if (refused := words_refusal(item, answer.why, said)) is not None:
         raise OpenItemRefusedError(refused)
     if not answer.sure:
+        # Asking "did you mean it?" about an older item turned a yes to something else into three messages.
+        if (refused := untied_refusal(item, answer.why, said)) is not None:
+            raise OpenItemRefusedError(refused)
         # Nothing is answered, so the reason and choice a commit needs are not asked for.
         return Answered(AnswerOutcome.UNSURE, item.summary)
     rivals = [other for other in waiting if other.id != item.id]

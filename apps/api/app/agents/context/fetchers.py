@@ -14,6 +14,7 @@ a body of its own next to the table.
 
 import asyncio
 from datetime import UTC, datetime
+from enum import StrEnum
 import functools
 import re
 from typing import cast
@@ -25,6 +26,10 @@ from app.agents.context.text import (
     BUILTIN_OVERLAP_LINE,
     CORE_MEMORY_HEADER,
     GAIA_KNOWLEDGE_HEADER,
+    MASCOT_LOOK_NOTE,
+    MASCOT_NAME_LINE,
+    MASCOT_SHELL_LINE,
+    MASCOT_WORN_LINE,
     MEMORY_IS_PAST_NOTE,
     MEMORY_RECALL_HEADER,
     MULTI_ACCOUNT_INSTRUCTION,
@@ -40,6 +45,7 @@ from app.agents.workspace.paths import session_dir
 from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import OPEN_ITEMS_SHOWN
 from app.constants.log_tags import LogTag
+from app.constants.mascot import MASCOT_DEFAULT_NAME, MascotSkin
 from app.constants.memory import MEMORY_RECALL_BLOCK_LIMIT, SAID_BEFORE_MAX_CHARS
 from app.constants.tool_labels import humanize_tool_name
 from app.db.repositories.conversations import conversation_repository
@@ -75,6 +81,7 @@ from app.services.onboarding.first_question import seeded_chips
 from app.services.storage._vfs_common import folder_name
 from app.services.tools.tools_service import get_integration_tool_list
 from app.services.tracked_todo_service import tracked_todo_service
+from app.services.user_mascot import get_mascot
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.request_coalescing import coalesce_request
 from app.utils.user_preferences_utils import OnboardingPreferencesRecord
@@ -620,6 +627,45 @@ async def build_connected_devices_manifest(user_id: str, header: str) -> str:
         # fails the ownership check.
         lines.append(f"- {entry.name} ({entry.platform}, id: {entry.id}){exposing}")
     return "\n".join(lines)
+
+
+async def build_mascot_look_block(ctx: SectionContext) -> str:
+    """Return the name and look the user gave their GAIA, or "" when they have not met it."""
+    if not ctx.user_id:
+        return ""
+    try:
+        mascot = await get_mascot(ctx.user_id)
+    except Exception as e:
+        log.warning(
+            "Error building mascot look",
+            error=str(e),
+            error_type=type(e).__name__,
+            user_id=ctx.user_id,
+        )
+        return ""
+    if mascot is None:
+        return ""
+    worn = (
+        mascot.headwear,
+        mascot.eyewear,
+        mascot.earwear,
+        mascot.neckwear,
+        mascot.companion,
+        mascot.gag,
+    )
+    lines: list[str] = []
+    if mascot.name != MASCOT_DEFAULT_NAME:
+        lines.append(MASCOT_NAME_LINE.format(name=mascot.name))
+    if mascot.skin is not MascotSkin.GAIA:
+        lines.append(MASCOT_SHELL_LINE.format(skin=_look_words(mascot.skin)))
+    if mascot.accessory_count:
+        items = ", ".join(_look_words(item) for item in worn if item is not None)
+        lines.append(MASCOT_WORN_LINE.format(worn=items))
+    return " ".join([*lines, MASCOT_LOOK_NOTE]) if lines else ""
+
+
+def _look_words(item: StrEnum) -> str:
+    return item.value.replace("-", " ")
 
 
 async def build_provider_metadata_block(integration_id: str, user_id: str) -> str:

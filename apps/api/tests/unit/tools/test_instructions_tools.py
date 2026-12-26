@@ -153,7 +153,7 @@ class TestUpdateUserInstructions:
         record = await svc.get_instructions_record(uid, GLOBAL_INSTRUCTIONS_SCOPE)
         assert first == SAVED_GLOBAL
         assert second == (
-            "Not saved: the instructions for 'global' changed after you read them "
+            "Error: not saved: the instructions for 'global' changed after you read them "
             "(now revision 1). Read them again with get_user_instructions, merge the "
             "user's request into the current text, and save that instead."
         )
@@ -257,5 +257,7 @@ class TestUpdateIntegrationInstructions:
             based_on_revision=0,
         )
 
-        assert result.startswith("Not saved: the instructions for 'slack' changed after you read")
+        assert result.startswith(
+            "Error: not saved: the instructions for 'slack' changed after you read"
+        )
         assert await svc.get_instructions(uid, "slack") == "only #eng"

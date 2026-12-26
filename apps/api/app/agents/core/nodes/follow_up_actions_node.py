@@ -16,6 +16,7 @@ from app.agents.context.slots import is_gaia_authored_note
 from app.agents.core.integration_capabilities import get_user_integration_capabilities
 from app.agents.llm.client import StructuredCallOptions, ainvoke_structured
 from app.agents.tools.core.registry import get_tool_registry
+from app.constants.chat import UI_SOURCES, ConversationSource
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.llm import FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS
 from app.constants.log_tags import LogTag
@@ -162,8 +163,14 @@ async def _follow_up_actions(state: State, config: RunnableConfig) -> State:
         return state
 
     configurable = read_agent_configurable(config)
-    # Skip a report no one asked for, and a thread too short for meaningful suggestions
-    if configurable.reports_automation or len(messages) < 2:
+    source = ConversationSource.coerce(configurable.conversation_source)
+    # Skip a report no one asked for, a channel with nothing to tap, and a thread too short
+    # for meaningful suggestions.
+    if (
+        configurable.reports_automation
+        or (source is not None and source not in UI_SOURCES)
+        or len(messages) < 2
+    ):
         _safe_write_actions(writer, [])
         return state
 

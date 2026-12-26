@@ -343,9 +343,29 @@ def _is_platform_tool_space(tool_space: str) -> bool:
 # ---------------------------------------------------------------------------
 
 _RETRIEVE_TOOLS_BASE_DOC = """\
-Discover/load tools. Pass ONE of `query` or `exact_tool_names`.
-- `query`: plain-word intent ("list github pull requests"; no IDs/slugs). Returns top tools loaded + remaining names.
-- `exact_tool_names`: batch known names in one call. ALLCAPS/MCP integration tools run via `execute(task_description, tool_name, data)` (check `get_tool_schema`/`gaia.schema` if Returns shape missing). `snake_case` internal tools become directly callable. Don't retry unknown names as-is.
+Discover and load tools. Pass exactly ONE of `query` or `exact_tool_names`: beside names, a query is not run.
+
+query: DISCOVER BY INTENT
+Semantic search over tool names and descriptions. Its best few matches come back loaded, ready
+to use, with the names of the rest.
+- Say the action and the integration in plain words: "list github pull requests", "send
+  email". Never an id, uuid or slug: those embed to noise.
+- Several intents fit in one query: "list pull requests, get repo info".
+- One well-formed query is enough. Search again only when the hits are clearly irrelevant,
+  never to be thorough, and never for the same intent in other words.
+
+exact_tool_names: LOAD BY NAME
+Skip the search when you know the names, and load everything the task needs in ONE call. Never
+for a tool already listed with the data it takes: execute that one.
+- INTEGRATION tools (ALLCAPS names such as GMAIL_SEND_EMAIL, and MCP tools) return their
+  args schema. They are NEVER callable by name: run them with
+  execute(task_description="Listing open PRs", tool_name="GITHUB_LIST_PULL_REQUESTS",
+  data={...}), where data matches the schema exactly and task_description is one short line
+  the user sees. On invalid_args, fix data per the error and retry once. When a doc has no
+  Returns line, or a depth-collapsed one, learn the shape before you use its fields:
+  get_tool_schema("TOOL_NAME") here, gaia.schema("TOOL_NAME") in a bash script.
+- INTERNAL tools (snake_case names such as create_reminder_tool) become callable by name.
+- Unknown names are reported back; do not retry them as they are.
 """
 
 
