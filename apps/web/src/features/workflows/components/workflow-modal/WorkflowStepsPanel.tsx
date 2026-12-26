@@ -1,5 +1,6 @@
 import { Dropdown, Skeleton } from "@heroui/react";
-import { AlertCircleIcon, RedoIcon } from "@icons";
+import { RedoIcon } from "@icons";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import type { Workflow } from "../../api/workflowApi";
@@ -30,44 +31,37 @@ export default function WorkflowStepsPanel({
 }: Readonly<WorkflowStepsPanelProps>) {
   if (regenerationError) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <div className="rounded-full bg-danger-soft p-3">
-          <AlertCircleIcon className="h-5 w-5 text-danger" />
-        </div>
-        <div>
-          <p className="text-sm font-medium text-danger">Generation failed</p>
-          <p className="mt-0.5 text-xs text-ink-faint">{regenerationError}</p>
-        </div>
+      <EmptyState
+        size="card"
+        pose="stuck"
+        title="That didn't work"
+        description={regenerationError}
+      >
         <GaiaButton variant="default-soft" size="sm" onPress={onClearError}>
           Try again
         </GaiaButton>
-      </div>
+      </EmptyState>
     );
   }
 
   if (!workflow?.steps || workflow.steps.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <div className="rounded-full bg-panel p-3">
-          <RedoIcon className="h-5 w-5 text-ink-faint" />
-        </div>
-        <div>
-          <p className="text-sm font-medium text-ink-body">No steps yet</p>
-          <p className="mt-0.5 text-xs text-ink-faint">
-            Generate a plan for this workflow
-          </p>
-        </div>
+      <EmptyState
+        size="card"
+        pose="idea"
+        title="No steps yet"
+        description="GAIA works out the steps from your instructions."
+      >
         <GaiaButton
-          variant="accent-soft"
+          variant="primary"
           size="sm"
           isPending={isRegenerating}
           isDisabled={isRegenerating}
           onPress={onInitialGeneration}
         >
-          {!isRegenerating && <RedoIcon className="h-4 w-4" />}
           Generate steps
         </GaiaButton>
-      </div>
+      </EmptyState>
     );
   }
 

@@ -49,7 +49,6 @@ function DismissButton({
 }>) {
   return (
     <GaiaButton
-      shape="pill"
       isIconOnly
       size="sm"
       variant="ghost"

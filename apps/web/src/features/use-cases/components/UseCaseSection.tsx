@@ -3,11 +3,12 @@ import { StarAward01Icon, WorkflowCircle03Icon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import Link from "next/link";
 import { useState } from "react";
 import { fillVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronUp } from "@/components/shared/icons";
+import { LinkButton } from "@/components/shared/LinkButton";
 import type { Workflow } from "@/features/workflows/api/workflowApi";
 import UnifiedWorkflowCard from "@/features/workflows/components/shared/UnifiedWorkflowCard";
 import { useWorkflows } from "@/features/workflows/hooks/useWorkflows";
@@ -268,7 +269,6 @@ export default function UseCaseSection({
           >
             <GaiaButton
               aria-label="Hide use cases"
-              shape="pill"
               isIconOnly
               size="sm"
               variant="default-soft"
@@ -473,17 +473,13 @@ function UseCaseEmptyStates({
       {selectedCategory === "workflows" &&
         !isLoadingWorkflows &&
         workflowsLength === 0 && (
-          <div className="flex h-48 items-center justify-center">
-            <div className="text-center space-y-1">
-              <p className="text-lg text-ink-body">No workflows found</p>
-              <p className="text-sm text-ink-faint mb-5">
-                Create your first workflow to get started
-              </p>
-              <Link href={"/workflows"}>
-                <GaiaButton variant="primary">Create</GaiaButton>
-              </Link>
-            </div>
-          </div>
+          <EmptyState
+            pose="machine"
+            title="No workflows yet"
+            description="Tell GAIA what to do every week, and it does it."
+          >
+            <LinkButton href="/workflows">Create one</LinkButton>
+          </EmptyState>
         )}
 
       {selectedCategory === "workflows" && isLoadingWorkflows && (

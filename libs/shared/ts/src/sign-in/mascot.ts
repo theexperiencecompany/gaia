@@ -1,46 +1,35 @@
-/** GAIA's animated file on a canvas, in its everyday look. */
+/** GAIA's animated file on a canvas: in its everyday look until it is dressed. */
 
-import { Alignment, Fit, Layout, Rive, RuntimeLoader } from "@rive-app/webgl2";
+import type { Rive } from "@rive-app/webgl2";
+import { colourSettings } from "../mascot/colourSettings";
+import type { MascotFiles, MascotHandle } from "./mascot.types";
 
-/** Where the animated file and Rive's player are served from. */
-export interface MascotFiles {
-  animation: string;
-  player: string;
+async function unpack(url: string): Promise<ArrayBuffer> {
+  const file = await fetch(url);
+  if (!file.ok || !file.body)
+    throw new Error(`GAIA's animation did not load: ${file.status}`);
+  const unpacked = file.body.pipeThrough(new DecompressionStream("gzip"));
+  return new Response(unpacked).arrayBuffer();
 }
 
-/** What GAIA acts out and how it feels, by the animated file's own names. */
-export interface Activity {
-  state: "idle" | "email" | "scheduling" | "checklist" | "creating" | "places";
-  mood?: "neutral" | "shut" | "beam" | "surprised" | "squint" | "content";
-  /** The date a calendar lands on. */
-  date?: { day: number; month: string };
-}
-
-export interface Mascot {
-  act: (activity: Activity) => void;
-  /** Where to look, each way from -1 to 1. */
-  lookTowards: (x: number, y: number) => void;
-  touch: (
-    type: "mousedown" | "mouseup",
-    at: { clientX: number; clientY: number },
-  ) => void;
-  /** Match the drawing to the canvas's size on the page. */
-  resize: () => void;
-  sleep: () => void;
-}
-
-function open(canvas: HTMLCanvasElement, files: MascotFiles): Promise<Rive> {
-  RuntimeLoader.setWasmUrl(files.player);
+async function open(
+  canvas: HTMLCanvasElement,
+  files: MascotFiles,
+): Promise<Rive> {
+  const buffer = await unpack(files.animation);
+  const { Alignment, Fit, Layout, Rive, RuntimeLoader } = files.player.code;
+  RuntimeLoader.setWasmUrl(files.player.wasm);
   RuntimeLoader.setWasmFallbackUrl(null);
   return new Promise((resolve, reject) => {
     const rive = new Rive({
-      src: files.animation,
+      buffer,
       canvas,
       artboard: "GAIA",
       stateMachine: "Mascot",
       autoplay: true,
       autoBind: true,
       enableRiveAssetCDN: false,
+      useOffscreenRenderer: files.sharesContext ?? false,
       layout: new Layout({ fit: Fit.Contain, alignment: Alignment.Center }),
       onLoad: () => resolve(rive),
       onLoadError: () => reject(new Error("GAIA's animation did not load")),
@@ -51,7 +40,7 @@ function open(canvas: HTMLCanvasElement, files: MascotFiles): Promise<Rive> {
 export async function wakeMascot(
   canvas: HTMLCanvasElement,
   files: MascotFiles,
-): Promise<Mascot> {
+): Promise<MascotHandle> {
   const rive = await open(canvas, files);
   const settings = rive.viewModelInstance;
   if (!settings) throw new Error("GAIA's animation has no settings");
@@ -65,18 +54,56 @@ export async function wakeMascot(
     const setting = settings.string(name);
     if (setting) setting.value = value;
   };
+  const setChoice = (name: string, value: string) => {
+    const setting = settings.enum(name);
+    if (setting) setting.value = value;
+  };
 
   return {
-    act: ({ state, mood, date }) => {
+    act: ({ state, sky, mood, date, pixels }) => {
+      if (sky) setChoice("weather", sky);
       setNumber("day", date?.day ?? 0);
       setText("month", date?.month ?? "");
-      const setting = settings.enum("state");
-      if (setting) setting.value = state;
+      setChoice("state", state);
       setText("mood", mood ?? "");
+      setText("face", pixels ?? "");
+    },
+    grip: ({ size, turns, mood }) => {
+      setNumber("heldSize", size);
+      setNumber("heldTurn", turns);
+      setText("heldMood", mood);
+    },
+    give: (picture) => {
+      const hand = settings.image("held");
+      if (picture && hand) hand.value = picture;
+      setText("heldAs", picture ? "hold" : "");
+    },
+    carry: ({ isHeld, rush, tumble }) => {
+      const carried = settings.boolean("carried");
+      if (carried) carried.value = isHeld;
+      setNumber("rush", rush);
+      setNumber("tumble", tumble);
     },
     lookTowards: (x, y) => {
       setNumber("lookX", x);
       setNumber("lookY", y);
+    },
+    wear: (look, pictures) => {
+      for (const [slot, picture] of pictures) {
+        const setting = settings.image(slot);
+        if (setting) setting.value = picture;
+      }
+      for (const [name, colour] of colourSettings(look)) {
+        const setting = settings.color(name);
+        if (setting) setting.value = colour;
+      }
+      setNumber("bodySize", look.size);
+      setNumber("hat", look.hasHat ? 1 : 0);
+      setChoice("eyes", look.eyeStyle);
+    },
+    run: (isRunning) => {
+      if (isRunning) rive.startRendering();
+      else rive.stopRendering();
     },
     touch: (type, at) => {
       canvas.dispatchEvent(new MouseEvent(type, at));

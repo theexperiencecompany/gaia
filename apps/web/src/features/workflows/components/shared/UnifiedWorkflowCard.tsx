@@ -397,7 +397,7 @@ function getButtonConfig(
   action: WorkflowCardAction,
   customLabel?: string,
   propActionType?: "prompt" | "workflow",
-): { label: string; variant: "primary" | "accent-soft" } {
+): { label: string; variant: "primary" | "default-soft" } {
   if (customLabel) {
     return { label: customLabel, variant: "primary" };
   }
@@ -409,13 +409,13 @@ function getButtonConfig(
 
   switch (action) {
     case "run":
-      return { label: "Run", variant: "accent-soft" };
+      return { label: "Run", variant: "default-soft" };
     case "create":
       return { label: "Create", variant: "primary" };
     case "insert-prompt":
       return { label: "Insert Prompt", variant: "primary" };
     case "navigate":
-      return { label: "View", variant: "accent-soft" };
+      return { label: "View", variant: "default-soft" };
     default:
       return { label: "Try", variant: "primary" };
   }
@@ -426,7 +426,7 @@ interface WorkflowActionButtonProps {
   label: string;
   isPending: boolean;
   onPress: (e: React.MouseEvent) => void;
-  variant?: "primary" | "accent-soft";
+  variant?: "primary" | "default-soft";
   size?: "sm" | "md";
 }
 
@@ -440,7 +440,6 @@ function WorkflowActionButton({
   return (
     <GaiaButton
       size={size}
-      shape="md"
       variant={variant}
       className="font-medium"
       isPending={isPending}

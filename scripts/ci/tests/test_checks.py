@@ -1163,6 +1163,10 @@ def test_a_component_not_from_heroui_is_not_checked(tmp_path: Path) -> None:
             ),
             '<Tooltip.Trigger className="contents">',
         ),
+        (
+            _hero_component('<Modal.Body className="gap-6 pb-6">x</Modal.Body>', "Modal"),
+            '<Modal.Body className="gap-6">: the gap does nothing',
+        ),
     ],
 )
 def test_a_heroui_usage_error_fails(tmp_path: Path, source: str, message: str) -> None:
@@ -1198,12 +1202,105 @@ def test_a_v2_button_prop_fails_even_inside_gaia_button(tmp_path: Path, button_p
     assert "use GaiaButton" not in process.stdout
 
 
+def _button_component(jsx: str) -> str:
+    return (
+        'import { Search01Icon } from "@icons";\n'
+        'import { GaiaButton } from "@/components/shared/GaiaButton";\n'
+        'import { LinkButton } from "@/components/shared/LinkButton";\n'
+        'import { Button } from "@/components/ui/button";\n'
+        f"export const A = () => {jsx};\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("jsx", "message"),
+    [
+        (
+            '<a className="flex items-center rounded-xl bg-void px-4 text-on-dark">GitHub</a>',
+            "<a> dressed as a button",
+        ),
+        (
+            '<button className="inline-flex rounded-lg border border-line-strong px-3">Go</button>',
+            "<button> dressed as a button",
+        ),
+        ("<Button>Go</Button>", "<Button> from components/ui/button"),
+        (
+            '<GaiaButton><Search01Icon className="size-4 text-accent" />Find</GaiaButton>',
+            "<Search01Icon> sets text-accent inside a button",
+        ),
+        (
+            '<LinkButton href="/"><Search01Icon color="#fff" />Find</LinkButton>',
+            '<Search01Icon> sets color="#fff" inside a button',
+        ),
+        (
+            '<GaiaButton><Search01Icon className={on ? "text-danger" : ""} />Find</GaiaButton>',
+            "<Search01Icon> sets text-danger inside a button",
+        ),
+        ('<GaiaButton variant="nav">Row</GaiaButton>', "a nav variant outside the sidebar"),
+        ("<p>No pins found</p>", '"No pins found" written by hand: use EmptyState'),
+        (
+            '<GaiaButton variant="default-soft" tone="accent">New</GaiaButton>',
+            "a grey button with blue words",
+        ),
+        (
+            "<div><GaiaButton>Save</GaiaButton><GaiaButton>Send</GaiaButton></div>",
+            "two main buttons side by side",
+        ),
+    ],
+)
+def test_a_button_that_drifts_from_the_one_look_fails(
+    tmp_path: Path, jsx: str, message: str
+) -> None:
+    repo = _repo(tmp_path)
+    _add_text(repo, HERO_FILE, _button_component(jsx))
+
+    process = _run(repo, "heroui-usage")
+
+    assert process.returncode == 1, f"{jsx} passed\n{process.stdout}"
+    assert message in process.stdout
+
+
+@pytest.mark.parametrize(
+    "jsx",
+    [
+        '<button className="flex w-full items-center rounded-xl bg-control px-3">A row</button>',
+        '<a className="flex flex-col rounded-3xl bg-card px-4">A card</a>',
+        "<Trigger asChild><Button>+</Button></Trigger>",
+        '<GaiaButton><Search01Icon className="size-4" />Find</GaiaButton>',
+        '<GaiaButton isIconOnly aria-label="Like"><Search01Icon className={on ? "text-danger" : ""} /></GaiaButton>',
+        '<div><GaiaButton variant="default-soft">No</GaiaButton><GaiaButton>Yes</GaiaButton></div>',
+    ],
+)
+def test_the_one_button_look_and_rows_and_cards_pass(tmp_path: Path, jsx: str) -> None:
+    repo = _repo(tmp_path)
+    _add_text(repo, HERO_FILE, _button_component(jsx))
+
+    process = _run(repo, "heroui-usage")
+
+    assert process.returncode == 0, process.stdout
+
+
+def test_a_sidebar_row_drawn_as_a_button_fails(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    row = '<GaiaButton variant="{}" className="justify-start"><ChatIcon className="text-accent" /></GaiaButton>'
+    sidebar = "apps/web/src/components/layout/sidebar/Rows.tsx"
+    _add_text(repo, sidebar, _button_component(row.format("default-soft")))
+
+    drawn_as_a_button = _run(repo, "heroui-usage")
+    _add_text(repo, sidebar, _button_component(row.format("nav-active")))
+    drawn_as_a_row = _run(repo, "heroui-usage")
+
+    assert drawn_as_a_button.returncode == 1, drawn_as_a_button.stdout
+    assert "a sidebar row drawn as a button" in drawn_as_a_button.stdout
+    assert drawn_as_a_row.returncode == 0, drawn_as_a_row.stdout
+
+
 def test_v3_usage_and_each_wrapper_in_its_own_file_pass(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     _add_text(
         repo,
         HERO_FILE,
-        'import { Accordion, Chip, Switch, Tooltip } from "@heroui/react";\n'
+        'import { Accordion, Chip, Modal, Switch, Tooltip } from "@heroui/react";\n'
         'import { buttonVariants } from "@heroui/styles";\n'
         'import { Focusable } from "react-aria-components";\n'
         'import { GaiaButton } from "@/components/shared/GaiaButton";\n'
@@ -1218,6 +1315,7 @@ def test_v3_usage_and_each_wrapper_in_its_own_file_pass(tmp_path: Path) -> None:
         '  <Chip variant="soft" color="accent">x</Chip>\n'
         "  <Switch><Switch.Control><Switch.Thumb /></Switch.Control></Switch>\n"
         '  <Accordion.Panel className="text-sm"><div className="py-2">x</div></Accordion.Panel>\n'
+        '  <Modal.Body className="flex flex-col gap-6">x</Modal.Body>\n'
         '  <button onClick={go} color="red" type="button" />\n'
         "  </>\n"
         ");\n",

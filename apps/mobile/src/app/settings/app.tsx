@@ -4,6 +4,7 @@ import { clearChats } from "@/features/chat/chat-stores";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
+import { ThemeRow } from "@/features/settings/components/ThemeRow";
 import { queryClient } from "@/lib/query-client";
 
 function confirmClear() {
@@ -28,6 +29,9 @@ function confirmClear() {
 export default function AppRoute() {
   return (
     <SettingsScreen title="App">
+      <SettingsGroup>
+        <ThemeRow />
+      </SettingsGroup>
       <SettingsGroup footer="GAIA keeps your chats on this phone so they open instantly.">
         <SettingsRow
           label="Clear saved chats"

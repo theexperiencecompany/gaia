@@ -16,6 +16,7 @@ from app.api.v1.endpoints import (
     bot_delivery_failures,
     bot_links,
     briefings,
+    broadcasts,
     browser,
     browser_live_view,
     calendar,
@@ -41,8 +42,10 @@ from app.api.v1.endpoints import (
     memory,
     mobile_auth,
     models,
+    moment,
     notes,
     notification,
+    nurture,
     oauth,
     onboarding,
     openui_artifacts,
@@ -116,11 +119,14 @@ router.include_router(onboarding.router, prefix="/onboarding", tags=["Onboarding
 router.include_router(user.router, prefix="/user", tags=["User"])
 router.include_router(user_deletion.router, prefix="/user", tags=["User"])
 router.include_router(first_steps.router)
+router.include_router(moment.router)
 router.include_router(features.router, prefix="/features", tags=["Features"])
 router.include_router(mail.router, tags=["Mail"])
 router.include_router(file.router, tags=["File"])
 router.include_router(blob.router, tags=["Blob"])
 router.include_router(notification.router, tags=["Notification"])
+router.include_router(nurture.router)
+router.include_router(broadcasts.router)
 router.include_router(websocket.router, tags=["WebSocket"])
 router.include_router(webhook_composio.router, tags=["Composio Webhook"])
 router.include_router(briefings.router, tags=["Briefings"])

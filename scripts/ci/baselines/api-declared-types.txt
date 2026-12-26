@@ -13,7 +13,6 @@
 # no longer matches anything is reported as removable and does not fail the
 # gate, so emptying it never reds a concurrent PR.
 
-apps/web/src/types/api/calendarApiTypes.ts:CalendarEventsResult
 libs/shared/ts/src/bots/api/index.ts:TokenEntry
 libs/shared/ts/src/bots/api/media.ts:Headers
 libs/shared/ts/src/chat/fixtures.ts:ToolFixture

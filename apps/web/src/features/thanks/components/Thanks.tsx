@@ -1,16 +1,13 @@
 "use client";
 
 import type { URLResponse } from "@shared/api/generated";
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect } from "react";
+import { PageGaia } from "@/components/shared/PageGaia";
 
 import { type ToolCategory, toolCategories, tools } from "@/data/tools";
 import ToolCard from "@/features/thanks/components/ToolCard";
 import { track } from "@/lib/analytics";
-import { getImageDimensions } from "@/lib/imageDimensions";
-
-const BACKGROUND_LOGO = getImageDimensions("/images/logos/logo.webp");
 
 interface ThanksProps {
   toolsMetadata: Record<string, URLResponse>;
@@ -30,36 +27,14 @@ export default function Thanks({ toolsMetadata }: Readonly<ThanksProps>) {
   );
 
   return (
-    <div className="flex min-h-screen w-screen justify-center bg-background px-6 py-28">
-      <div className="fixed top-0 left-0 z-0 flex h-screen w-full items-center justify-center opacity-2">
-        <Image
-          src="/images/logos/logo.webp"
-          alt=""
-          width={BACKGROUND_LOGO.width}
-          height={BACKGROUND_LOGO.height}
-          className="absolute inset-0 h-full w-full scale-110 object-contain grayscale"
-          sizes="100vw"
-          priority
-        />
-      </div>
-
-      <div className="relative w-full max-w-(--breakpoint-xl) space-y-12">
+    <div className="flex min-h-screen w-screen justify-center px-6 py-28">
+      <div className="relative w-full max-w-6xl space-y-16">
         <div className="space-y-6 text-center">
-          <div className="flex w-full justify-center">
-            <Image
-              src="/images/logos/logo.webp"
-              alt="GAIA Logo"
-              width={80}
-              height={80}
-              loading="eager"
-            />
-          </div>
+          <PageGaia pose="love" />
 
           <div className="space-y-4">
-            <h1 className="text-4xl font-bold tracking-tight text-ink-strong md:text-5xl">
-              Tools We Love
-            </h1>
-            <p className="mx-auto max-w-2xl text-lg font-light leading-relaxed text-ink-muted">
+            <h1 className="title-page">Tools We Love</h1>
+            <p className="mx-auto max-w-2xl text-lg leading-relaxed text-ink-muted">
               GAIA is built on the shoulders of giants. This page exists to
               celebrate open-source culture and the incredible tools that make
               building great software possible. These projects inspire us daily,
@@ -68,21 +43,19 @@ export default function Thanks({ toolsMetadata }: Readonly<ThanksProps>) {
           </div>
         </div>
 
-        <div className="space-y-12">
+        <div className="space-y-16">
           {toolCategories.map((category) => {
             const categoryTools = toolsByCategory[category];
             if (!categoryTools || categoryTools.length === 0) return null;
 
             return (
-              <section key={category} className="space-y-4">
-                <div className="flex items-center gap-3">
-                  <h2 className="text-xl font-semibold text-ink-strong">
-                    {category}
-                  </h2>
-                  <span className="rounded-full bg-card p-1 px-1.5 aspect-square flex items-center justify-center text-sm text-ink-muted size-7">
+              <section key={category} className="space-y-7">
+                <h2 className="title-section text-center">
+                  {category}{" "}
+                  <span className="align-middle font-sans text-base font-normal tracking-normal text-ink-faint tabular-nums">
                     {categoryTools.length}
                   </span>
-                </div>
+                </h2>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                   {categoryTools.map((tool) => (

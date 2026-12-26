@@ -1,4 +1,4 @@
-"""PatchedWire: one wire 2 connection's frames, written against what that connection was sent."""
+"""PatchedWire: one connection's frames, written against what that connection was sent."""
 
 import json
 from typing import cast
@@ -61,7 +61,7 @@ def _work(*cards: ToolDataEntry) -> WorkItem:
 
 
 def _cards(attempt: str, index: int, *cards: ToolDataEntry) -> ReplyDeltaFrame:
-    payload = CardsDelta(tool_data=cards, timeline=tool_timeline(cards))
+    payload = CardsDelta(timeline=tool_timeline(cards))
     return ReplyDeltaFrame(attempt_id=attempt, reply_id="r1", index=index, payload=payload)
 
 
@@ -90,9 +90,7 @@ def test_a_change_to_a_sent_item_is_a_patch_that_carries_it_to_the_new_item() ->
     assert patch["kind"] == "screen_patch"
     assert (patch["id"], patch["head"]) == ("work:t1", 1)
     changes = _CHANGES.validate_python(patch["changes"])
-    assert with_changes(first["item"], changes) == after.model_dump(
-        mode="json", exclude={"tool_data"}
-    )
+    assert with_changes(first["item"], changes) == after.model_dump(mode="json")
     assert len(json.dumps(patch)) < 1.25 * 4000
 
 
@@ -200,7 +198,7 @@ def test_an_output_that_grows_past_the_limit_is_appended_up_to_it_then_only_its_
         patch = _sent(wire, ScreenUpdateFrame(item=item, head=1))
         patches.append(_CHANGES.validate_python(patch["changes"]))
         held = with_changes(held, patches[-1])
-        assert held == item.model_dump(mode="json", exclude={"tool_data"})
+        assert held == item.model_dump(mode="json")
 
     call = ("timeline", "steps", 0, "data")
     length = (*call, "output_original_length")

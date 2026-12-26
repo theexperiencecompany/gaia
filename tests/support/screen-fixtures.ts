@@ -137,6 +137,16 @@ export async function seedInAppNotification(
   });
 }
 
+/** Whether a conversation's run has ended; its lock is free before this entry is logged. */
+export function runEnded(conversationId: string): boolean {
+  const finished = psql(
+    `SELECT count(*) FROM conversation_entries
+     WHERE conversation_id = :'conversation_id' AND kind = 'work_finished'`,
+    { conversation_id: conversationId },
+  );
+  return Number(finished) > 0;
+}
+
 export function backdateApproval(conversationId: string): void {
   const updated = psql(
     `WITH backdated AS (

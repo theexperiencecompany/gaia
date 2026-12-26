@@ -16,7 +16,7 @@ export function ComboIntro({ data }: Pick<ComboSectionProps, "data">) {
 export function ComboUseCases({ data, t }: ComboSectionProps) {
   return (
     <section className="mb-16">
-      <h2 className="mb-2 text-3xl font-semibold text-ink-strong">
+      <h2 className="title-section mb-2">
         {data.useCases.length} {t("automate.things_you_can_automate")}
       </h2>
       <p className="mb-8 text-ink-muted">
@@ -30,7 +30,7 @@ export function ComboUseCases({ data, t }: ComboSectionProps) {
           <div
             key={useCase.title}
             className={surfaceVariants({
-              className: "transition-colors hover:bg-card-hover",
+              className: "rounded-4xl transition-colors hover:bg-card-hover",
             })}
           >
             <div className="mb-3 flex items-start gap-3">

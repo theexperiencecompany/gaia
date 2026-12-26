@@ -215,13 +215,13 @@ function Cell({ value }: Readonly<{ value: CellValue }>) {
     );
   }
   return (
-    <span className="text-2xs leading-snug text-ink-body">{value.label}</span>
+    <span className="text-sm leading-snug text-ink-muted">{value.label}</span>
   );
 }
 
 export default function ComparisonGrid() {
   return (
-    <section className="flex w-full flex-col items-center px-4 pb-24 sm:px-6 sm:pb-32 lg:px-8">
+    <section className="flex w-full flex-col items-center pb-28">
       <div className="flex w-full max-w-6xl flex-col items-center gap-10">
         <LargeHeader
           headingText="Your chatbot doesn't do this."
@@ -229,18 +229,18 @@ export default function ComparisonGrid() {
           centered
         />
 
-        <div className="w-full overflow-x-auto rounded-3xl bg-panel outline outline-1 outline-line">
+        <div className="w-full overflow-x-auto">
           <table className="w-full min-w-180 border-collapse">
             <thead>
               <tr>
-                <th className="w-50 px-5 py-3 text-left text-xs font-medium uppercase tracking-widest text-ink-faint">
+                <th className="w-64 px-4 py-5 text-left copy-note font-normal text-ink-muted">
                   Feature
                 </th>
                 {COMPETITORS.map((c) => (
                   <th
                     key={c.name}
-                    className={`px-5 py-3 text-center align-middle ${
-                      c.slug === null ? "bg-accent-wash" : ""
+                    className={`px-4 py-5 text-center align-middle ${
+                      c.slug === null ? "rounded-t-3xl bg-panel" : ""
                     }`}
                   >
                     <Tooltip>
@@ -270,21 +270,18 @@ export default function ComparisonGrid() {
               </tr>
             </thead>
             <tbody>
-              {GRID_ROWS.map((row, i) => (
-                <tr
-                  key={row.feature}
-                  className={`border-t border-line ${
-                    i % 2 === 0 ? "bg-transparent" : "bg-tint"
-                  }`}
-                >
-                  <td className="p-5 text-xs font-medium text-ink-body">
+              {GRID_ROWS.map((row) => (
+                <tr key={row.feature} className="group border-t border-line">
+                  <td className="p-4 copy-note font-medium text-ink">
                     {row.feature}
                   </td>
                   {row.values.map((value, j) => (
                     <td
                       key={COMPETITORS[j]?.name ?? `cell-${j}`}
-                      className={`p-5 text-center align-middle ${
-                        COMPETITORS[j]?.slug === null ? "bg-accent-wash" : ""
+                      className={`p-4 text-center align-middle ${
+                        COMPETITORS[j]?.slug === null
+                          ? "bg-panel group-last:rounded-b-3xl"
+                          : ""
                       }`}
                     >
                       <Cell value={value} />
@@ -296,7 +293,7 @@ export default function ComparisonGrid() {
           </table>
         </div>
 
-        <p className="text-center text-xs text-ink-muted">
+        <p className="text-center copy-note text-ink-muted">
           Sourced from official websites and documentation.{" "}
           <SiteLink
             href="/compare"

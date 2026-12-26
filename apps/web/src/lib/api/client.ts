@@ -1,9 +1,9 @@
 import { getUserTimezone } from "@shared/api/timezone";
-import { trimTrailingSlashes } from "@shared/utils";
 import type { AxiosError, InternalAxiosRequestConfig } from "axios";
 import axios from "axios";
 import { analyticsRequestHeaders } from "@/lib/analytics-headers";
 import { desktopClientHeaders } from "@/lib/electron/api";
+import { apiBaseUrl } from "./baseUrl";
 import { toApiOrigin } from "./origin";
 
 /**
@@ -15,13 +15,6 @@ import { toApiOrigin } from "./origin";
  * registers through `registerApiErrorHandler`, and the SSE helpers read their
  * URL and headers from `apiBaseUrl` / `clientHeaders` here.
  */
-
-// Validate required environment variables
-if (!process.env.NEXT_PUBLIC_API_BASE_URL) {
-  throw new Error(
-    "Missing required environment variable: NEXT_PUBLIC_API_BASE_URL",
-  );
-}
 
 /**
  * Global axios timeout configuration. Defaults to 5 minutes to handle
@@ -38,10 +31,7 @@ axios.defaults.timeout =
     ? parsedApiTimeoutMs
     : DEFAULT_API_TIMEOUT_MS;
 
-/** The configured base, without a trailing slash: `https://api.…/api/v1`. */
-export const apiBaseUrl = trimTrailingSlashes(
-  process.env.NEXT_PUBLIC_API_BASE_URL,
-);
+export { apiBaseUrl };
 
 /** The server root the generated `paths` hang off (see toApiOrigin). */
 export const apiOrigin = toApiOrigin(apiBaseUrl);

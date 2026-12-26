@@ -11,7 +11,10 @@
     "view_comparisons": "比較を見る",
     "get_started": "始める",
     "docs_guides": "ドキュメントのガイド",
-    "section_nav_label": "セクションへ移動"
+    "section_nav_label": "セクションへ移動",
+    "connect_tool_heading": "{name}をGAIAに接続する",
+    "connect_tool_desc": "{name}をAIアシスタントと一緒に使えます。2分以内に接続でき、あとは普段の言葉で{name}の作業を自動化できます。",
+    "connect_tool": "{name}を接続"
   },
   "alternatives": {
     "breadcrumb": "代替",

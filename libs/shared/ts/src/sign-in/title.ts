@@ -1,7 +1,7 @@
 /** What GAIA says in the window's title, one line melting into the next. */
 
 import type { Gaia } from "./gaia";
-import type { Activity } from "./mascot";
+import type { Activity } from "./mascot.types";
 import { EASE } from "./stage";
 
 const ASK = "Hand me";
@@ -115,9 +115,4 @@ export function introduce(title: HTMLElement, gaia: Gaia): Introduction {
   });
   timers.push(window.setTimeout(settle, HELLO_MS + things.length * THING_MS));
   return { settle, stop };
-}
-
-/** The finished title, for somebody who has already heard the rest. */
-export function sayAnything(title: HTMLElement): void {
-  title.textContent = `${ASK} ${LAST}`;
 }

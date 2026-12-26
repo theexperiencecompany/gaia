@@ -873,11 +873,11 @@ class StepScenarios:
         assert (last.narrates, last.quote_target) == (("t1",), None)
         assert [r.quote_target for r in await replies(rt)][-1] is None
 
-    async def test_a_write_up_that_says_nothing_settles_silent_and_leaves_the_cards_to_the_work(
+    async def test_a_write_up_kept_silent_settles_silent_and_leaves_the_cards_to_the_work(
         self, rt: Runtime
     ) -> None:
         await start_work(rt)
-        rt.runner.script([Finished(Replied(""))])
+        rt.runner.script([Finished(Silent())])
         await send(rt, finished("f", "t1").model_copy(update={"tool_data": (CARD,)}))
         await run(rt)
         assert (await answered(rt))[-1] == (ReplyOutcome.SILENT, ("f", "u0"))

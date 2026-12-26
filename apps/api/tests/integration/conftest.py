@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-import os
 from typing import Annotated, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -11,24 +10,39 @@ from uuid import uuid4
 from langchain_core.messages import AIMessage
 from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
-from psycopg import AsyncConnection
 from pydantic import BaseModel, Field
 import pytest
 from redis.asyncio import Redis
 from redis.asyncio.client import PubSub
 
 from app.constants.websocket import WEBSOCKET_BROADCAST_CHANNEL
-from app.db.redis import redis_cache
+from tests._harness.context_sources import unhurried_context
 from tests.factories import make_config, make_user
-from tests.helpers import pg_advisory_lock, worker_redis_url
-from tests.integration.real.db_fixtures import pg_engine, postgres_url
+from tests.integration.real.db_fixtures import (
+    checkpointer_manager,
+    lease_renewals,
+    lock_refused,
+    memory_saver,
+    pg_checkpointer,
+    pg_engine,
+    postgres_url,
+    real_redis,
+    redis_url,
+)
 
 # Imported to register the fixtures for this directory; `__all__` marks the re-export.
-__all__ = ["pg_engine", "postgres_url"]
-
-_USE_REAL_SERVICES = os.environ.get("USE_REAL_SERVICES", "0") == "1"
-_POSTGRES_URL = os.environ.get("DATABASE_URL", "")
-_REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+__all__ = [
+    "checkpointer_manager",
+    "lease_renewals",
+    "lock_refused",
+    "memory_saver",
+    "pg_checkpointer",
+    "pg_engine",
+    "postgres_url",
+    "real_redis",
+    "redis_url",
+    "unhurried_context",
+]
 
 
 class SimpleState(BaseModel):
@@ -36,36 +50,6 @@ class SimpleState(BaseModel):
 
     messages: Annotated[list, add_messages] = Field(default_factory=list)
     route: str = ""
-
-
-@pytest.fixture
-async def memory_saver():
-    """LangGraph checkpointer.
-
-    Returns AsyncPostgresSaver backed by real Postgres when USE_REAL_SERVICES=1
-    (CI), otherwise falls back to in-process MemorySaver.
-    """
-    if _USE_REAL_SERVICES:
-        from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-        from psycopg_pool import AsyncConnectionPool
-
-        pool = AsyncConnectionPool[AsyncConnection[dict[str, Any]]](
-            conninfo=_POSTGRES_URL,
-            min_size=1,
-            max_size=3,
-            kwargs={"autocommit": True, "prepare_threshold": 0},
-            open=False,
-        )
-        await pool.open(wait=True, timeout=30)
-        checkpointer = AsyncPostgresSaver(conn=pool)
-        async with pg_advisory_lock(_POSTGRES_URL):
-            await checkpointer.setup()
-        yield checkpointer
-        await pool.close()
-    else:
-        from langgraph.checkpoint.memory import MemorySaver
-
-        yield MemorySaver()
 
 
 @pytest.fixture
@@ -78,7 +62,6 @@ def thread_config() -> dict:
 def compiled_graph(memory_saver):
     """Build a simple two-node graph (echo node) compiled with a checkpointer.
 
-    Uses AsyncPostgresSaver when USE_REAL_SERVICES=1, otherwise MemorySaver.
     The graph accepts messages in state, echoes the last human message
     content prefixed with 'Echo: ', and terminates.
     """
@@ -116,38 +99,6 @@ def sample_user() -> dict:
 @pytest.fixture
 def sample_config() -> dict:
     return make_config()
-
-
-# ---------------------------------------------------------------------------
-# Real Redis fixture
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-async def real_redis(monkeypatch):
-    """Real Redis connection, patched into the app's redis_cache singleton.
-
-    USE_REAL_SERVICES=1 (CI) makes connection failure fatal; otherwise
-    the test skips if Redis is unreachable, so local runs without Docker still
-    work. Each xdist worker gets its own Redis DB so parallel flushdb()
-    teardowns can't clobber each other.
-    """
-    url = worker_redis_url(_REDIS_URL)
-    client = Redis.from_url(url, decode_responses=True)
-    try:
-        await client.ping()
-    except (ConnectionError, OSError, Exception):
-        await client.aclose()
-        if _USE_REAL_SERVICES:
-            raise  # In CI with real services, Redis must be running
-        pytest.skip("Redis not available")
-
-    monkeypatch.setattr(redis_cache, "redis", client)
-
-    yield client
-
-    await client.flushdb()
-    await client.aclose()
 
 
 @pytest.fixture

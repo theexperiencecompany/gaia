@@ -18,7 +18,6 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
-import time
 from typing import Any
 
 import httpx
@@ -35,6 +34,7 @@ from app.constants.browser_sandbox import (
     SANDBOX_BROWSER_QUIET_ENV,
 )
 from app.services.browser.sandbox_runner import RUNNER_SOURCES
+from tests._harness.waits import until
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_HIT,
     BYPASS_PAGES,
@@ -49,7 +49,6 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
 
 _KEY = "gate-test-key"
 _WAIT_SECONDS = 10.0
-_POLL_SECONDS = 0.05
 #: The runner starts browser-use's daemon and REPL worker before it says ready.
 _RUNNER_START_SECONDS = 120.0
 #: The runner checks its host each idle tick (15 s), so it is gone within two.
@@ -134,11 +133,7 @@ class _Sandbox:
 
     async def until(self, expression: str) -> None:
         """Poll a read until it holds, failing with what it waited for."""
-        deadline = time.monotonic() + _WAIT_SECONDS
-        while not await self.read(expression):
-            if time.monotonic() > deadline:
-                raise AssertionError(f"never held: {expression}")
-            await asyncio.sleep(_POLL_SECONDS)
+        await until(lambda: self.read(expression), expression, within=_WAIT_SECONDS)
 
     async def centre(self, selector: str) -> tuple[float, float]:
         box = await self.read(
@@ -630,3 +625,52 @@ async def test_a_cell_that_outruns_its_timeout_answers_inside_the_apis_margin(
 
     result = json.loads(out.decode().strip().splitlines()[-1])["result"]
     assert result["error"]
+
+
+@pytest.mark.regression
+async def test_nothing_pastes_what_another_users_session_copied(gated: _Gated) -> None:
+    field = "document.querySelector('input[type=text]')"
+    async with httpx.AsyncClient(
+        base_url=gated.host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=30
+    ) as http:
+        mine, theirs = [(await http.post("/sessions", json={})).json() for _ in range(2)]
+        async with (
+            websockets.connect(mine["cdp_ws"], max_size=None) as my_ws,
+            websockets.connect(theirs["cdp_ws"], max_size=None) as their_ws,
+            websockets.connect(theirs["live_ws"], max_size=None) as their_live,
+        ):
+            me = _Sandbox(http, mine["session_id"], my_ws)
+            them = _Sandbox(http, theirs["session_id"], their_ws)
+            for one in (me, them):
+                await one.open(gated.site.url("/form"))
+                await one.focus("input[type=text]")
+            await me.send("Input.insertText", text="private")
+            for key, code in (("a", 65), ("c", 67)):
+                await me.send(
+                    "Input.dispatchKeyEvent",
+                    type="rawKeyDown",
+                    key=key,
+                    windowsVirtualKeyCode=code,
+                    modifiers=2,
+                )
+            x, y = await them.centre("input[type=text]")
+            paste: dict[str, Any] = {"key": "v", "windowsVirtualKeyCode": 86, "modifiers": 2}
+            middle: dict[str, Any] = {"x": x, "y": y, "button": "middle", "clickCount": 1}
+
+            for viewer_says in (
+                {"type": "key", "event": "keyDown", **paste},
+                {"type": "mouse", "event": "mousePressed", **middle},
+                {"type": "mouse", "event": "mouseReleased", **middle},
+                {"type": "text", "text": "mine"},
+            ):
+                await their_live.send(json.dumps(viewer_says))
+            await them.until(f"{field}.value.includes('mine')")
+            await them.send("Input.dispatchKeyEvent", type="rawKeyDown", **paste)
+            await them.send("Input.dispatchKeyEvent", type="keyDown", commands=["paste"])
+            for event in ("mousePressed", "mouseReleased"):
+                await them.send("Input.dispatchMouseEvent", type=event, **middle)
+
+            assert await me.read(f"{field}.value") == "private"
+            assert await them.read(f"{field}.value") == "mine"
+        for session in (mine, theirs):
+            await http.delete(f"/sessions/{session['session_id']}")

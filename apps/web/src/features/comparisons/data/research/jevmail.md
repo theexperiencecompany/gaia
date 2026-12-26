@@ -19,3 +19,14 @@ Source: https://github.com/fazlerocks/jevmail
 - Runs locally (Next.js 16, Auth.js, Drizzle + SQLite); needs Node.js 22.18+, pnpm, Google Cloud OAuth client, Vercel Gateway key. Message text (sender, subject, trimmed body) is sent to Jev through the Gateway.
 - Gmail only; keyboard shortcuts (j, k, e, o).
 - Calendar, tasks, workflows, hosted version: not stated in the README as of 2026-12-19.
+
+## Rechecked 2026-12-25
+Status: Live. The rival claims checked out against the README; only a GAIA integration count was wrong.
+
+- Five trays with a 1 to 5 urgency score. "with a 1–5 urgency score" (https://raw.githubusercontent.com/fazlerocks/jevmail/main/README.md)
+- About a minute and 3 cents for 1,000 emails. "1,000 emails sort in about a minute for around 3 cents." (https://raw.githubusercontent.com/fazlerocks/jevmail/main/README.md)
+- Read-only Gmail scope. "Jevmail asks Google for a single scope, `gmail.readonly`." (https://raw.githubusercontent.com/fazlerocks/jevmail/main/README.md)
+- Independent side project. "Jevmail is an independent side project." (https://raw.githubusercontent.com/fazlerocks/jevmail/main/README.md)
+- Needs Node 22.18+ and pnpm. "You need Node.js 22.18+ and pnpm, a Google account, and a Vercel account." (https://raw.githubusercontent.com/fazlerocks/jevmail/main/README.md)
+- Free tier limit on the Gateway. "Jev is free on the Gateway's free tier, which allows 5 calls per 5-minute window." (https://raw.githubusercontent.com/fazlerocks/jevmail/main/README.md)
+- MIT licensed. "MIT license" (https://github.com/fazlerocks/jevmail)

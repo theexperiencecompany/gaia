@@ -13,6 +13,7 @@ _TEMPLATE: Final = "unsubscribe_page.html"
 _SETTINGS_PATH: Final = "/settings/notifications"
 _LOGO_PATH: Final = "/images/logos/logo.webp"
 _STILL_SENT: Final = "I'll still send receipts, support replies and anything your account needs."
+_THE_REST: Final = "Everything else stays on."
 
 
 class Stop(StrEnum):
@@ -34,6 +35,8 @@ class _Words:
     done: str
     text: str
     button: str
+    #: Said instead of text once it stopped.
+    after: str | None = None
 
 
 _ALL_BUTTON = _Button("Stop all email", Stop.ALL)
@@ -55,6 +58,14 @@ _WORDS: Final[dict[EmailTopic | None, _Words]] = {
         done="Done. No more tips or check-ins.",
         text="That's ideas for what to hand me, badges, and a nudge when you've been away.",
         button="Stop tips and check-ins",
+        after=_THE_REST,
+    ),
+    EmailTopic.NEWS: _Words(
+        question="Stop getting news and offers?",
+        done="Done. No more news or offers.",
+        text="That's what's new in GAIA, and a deal now and then.",
+        button="Stop news and offers",
+        after=_THE_REST,
     ),
     None: _Words(
         question="Stop all email from GAIA?",
@@ -82,7 +93,7 @@ def done_page(token: str, stopped: EmailTopic | None) -> str:
     words = _WORDS[stopped]
     return _page(
         title=words.done,
-        text=words.text if stopped is not EmailTopic.TIPS else "Everything else stays on.",
+        text=words.after or words.text,
         token=token,
         buttons=[_ALL_BUTTON] if stopped else [],
         settings_label="Changed your mind? Turn it back on in Settings",

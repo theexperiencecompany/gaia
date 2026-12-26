@@ -27,7 +27,7 @@ export default function DevicesSettings() {
           </p>
         </div>
         <GaiaButton
-          variant="accent-soft"
+          variant="default-soft"
           size="sm"
           className="shrink-0"
           onPress={() => router.push("/settings/devices/approve")}

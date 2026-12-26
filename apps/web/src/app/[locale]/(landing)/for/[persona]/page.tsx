@@ -1,4 +1,5 @@
 import { surfaceVariants } from "@shared/cards/surface";
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../../styles/marketing.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -87,6 +88,7 @@ export async function generateMetadata({
       title: config.metaTitle,
       description: config.metaDescription,
       path: `/for/${persona}`,
+      card: { title: `GAIA for ${config.breadcrumbName}`, pose: "team" },
       markdown: true,
       keywords: config.keywords,
       locale,
@@ -103,6 +105,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/for/${persona}`,
+    card: { title: `GAIA for ${data.role}`, pose: "team" },
     markdown: true,
     keywords: data.keywords,
     locale,
@@ -122,16 +125,15 @@ async function RelatedRoles({
   ]);
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-        {t("related_roles")}
-      </h2>
+      <h2 className="title-section mb-6">{t("related_roles")}</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {roles.map((role) => (
           <SiteLink
             key={role.slug}
             href={`/for/${role.slug}`}
             className={surfaceVariants({
-              className: "group transition-colors hover:bg-card-hover",
+              className:
+                "rounded-4xl group transition-colors hover:bg-card-hover",
             })}
           >
             <h3 className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
@@ -250,7 +252,8 @@ export default async function PersonaPage({ params }: PageProps) {
 
         {/* Hero */}
         <header className="mb-16">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
+          <PageGaia pose="coffee" isLeft />
+          <h1 className="title-page mb-4">
             {t("personas.ai_assistant_for", { role: data.role })}
           </h1>
           <p className="text-xl leading-relaxed text-ink-muted">
@@ -265,7 +268,7 @@ export default async function PersonaPage({ params }: PageProps) {
 
         {/* Pain Points */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
+          <h2 className="title-section mb-6">
             {t("personas.challenges_face", { role: data.role })}
           </h2>
           <div className="space-y-4">
@@ -273,7 +276,7 @@ export default async function PersonaPage({ params }: PageProps) {
               <div
                 key={point}
                 className={surfaceVariants({
-                  className: "flex items-start gap-3",
+                  className: "rounded-4xl flex items-start gap-3",
                 })}
               >
                 <span className="mt-0.5 shrink-0 text-danger">&#x2212;</span>
@@ -285,16 +288,19 @@ export default async function PersonaPage({ params }: PageProps) {
 
         {/* How GAIA Helps */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
+          <h2 className="title-section mb-6">
             {t("personas.how_gaia_helps", { role: data.role })}
           </h2>
           <div className="grid gap-6 md:grid-cols-2">
             {data.howGaiaHelps.map((feature) => (
               <div
                 key={feature.title}
-                className={surfaceVariants({ size: "lg" })}
+                className={surfaceVariants({
+                  size: "lg",
+                  className: "rounded-4xl",
+                })}
               >
-                <h3 className="mb-3 text-lg font-medium text-success">
+                <h3 className="mb-3 text-lg font-medium text-ink-strong">
                   {feature.title}
                 </h3>
                 <p className="leading-relaxed text-ink-muted">
@@ -307,7 +313,7 @@ export default async function PersonaPage({ params }: PageProps) {
 
         {/* Relevant Integrations */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
+          <h2 className="title-section mb-6">
             {t("personas.integrations_for", { role: data.role })}
           </h2>
           <p className="mb-6 text-ink-muted">
@@ -325,9 +331,7 @@ export default async function PersonaPage({ params }: PageProps) {
 
         {/* FAQ */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-            {t("common.faq")}
-          </h2>
+          <h2 className="title-section mb-6">{t("common.faq")}</h2>
           <FAQAccordion faqs={data.faqs} />
         </section>
 
@@ -341,14 +345,13 @@ export default async function PersonaPage({ params }: PageProps) {
 
         {/* Explore More */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-            {t("common.explore_more")}
-          </h2>
+          <h2 className="title-section mb-6">{t("common.explore_more")}</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <SiteLink
               href="/compare"
               className={surfaceVariants({
-                className: "group transition-colors hover:bg-card-hover",
+                className:
+                  "rounded-4xl group transition-colors hover:bg-card-hover",
               })}
             >
               <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
@@ -361,7 +364,8 @@ export default async function PersonaPage({ params }: PageProps) {
             <SiteLink
               href="/learn"
               className={surfaceVariants({
-                className: "group transition-colors hover:bg-card-hover",
+                className:
+                  "rounded-4xl group transition-colors hover:bg-card-hover",
               })}
             >
               <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">

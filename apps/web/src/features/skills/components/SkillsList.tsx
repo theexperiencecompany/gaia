@@ -1,10 +1,9 @@
 "use client";
 
 import { PlusSignIcon, PuzzleIcon } from "@icons";
-import { surfaceVariants } from "@shared/cards/surface";
 import { useMemo } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { IconTile } from "@/components/shared/IconTile";
 import type { Skill, SkillTarget } from "../api/types";
 import { EXECUTOR_TARGET } from "../constants";
 import { skillMatchesQuery } from "../utils";
@@ -82,7 +81,7 @@ export function SkillsList({
   }
 
   if (visible.length === 0) {
-    return <EmptyState searching={isSearching} onCreate={onCreate} />;
+    return <NoSkills searching={isSearching} onCreate={onCreate} />;
   }
 
   return (
@@ -133,46 +132,31 @@ export function SkillsList({
   );
 }
 
-function EmptyState({
+function NoSkills({
   searching,
   onCreate,
 }: Readonly<{
   searching: boolean;
   onCreate: () => void;
 }>) {
+  if (searching) {
+    return (
+      <EmptyState
+        title="No skills match your search"
+        description="Try other words, or teach GAIA a new one."
+      />
+    );
+  }
   return (
-    <div
-      className={surfaceVariants({
-        tone: "panel",
-        pad: "none",
-        className:
-          "flex flex-col items-center justify-center px-6 py-14 text-center",
-      })}
+    <EmptyState
+      pose="student"
+      title="No skills yet"
+      description="Show GAIA how you like something done once, and it does it that way every time."
     >
-      <IconTile size="md" className="mb-3">
-        <PuzzleIcon className="size-6 text-ink-faint" />
-      </IconTile>
-      <p className="text-sm text-ink-body">
-        {searching ? "No skills match your search" : "No skills yet"}
-      </p>
-      {!searching && (
-        <>
-          <p className="mt-1 max-w-sm text-xs text-ink-faint">
-            Skills are reusable workflows your assistant can follow, like
-            triaging your inbox or planning your day.
-          </p>
-          <GaiaButton
-            size="sm"
-            shape="md"
-            className="mt-4"
-            onPress={onCreate}
-            variant="primary"
-          >
-            <PlusSignIcon className="size-4" />
-            New skill
-          </GaiaButton>
-        </>
-      )}
-    </div>
+      <GaiaButton size="sm" onPress={onCreate} variant="primary">
+        <PlusSignIcon className="size-4" />
+        New skill
+      </GaiaButton>
+    </EmptyState>
   );
 }

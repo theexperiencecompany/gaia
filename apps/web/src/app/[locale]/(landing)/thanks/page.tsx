@@ -20,6 +20,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "The open-source projects and tools GAIA is built on, and the communities and maintainers behind them. A thank-you list from the GAIA team.",
   path: "/thanks",
+  card: { title: "Tools we love", pose: "love" },
   keywords: [
     "open source",
     "developer tools",

@@ -105,7 +105,7 @@ export function LapsedSubscription({
             description="Monthly and yearly Pro, side by side."
           >
             <GaiaButton
-              variant="accent-soft"
+              variant="primary"
               size="sm"
               onPress={() =>
                 openUpgradeModal(undefined, {

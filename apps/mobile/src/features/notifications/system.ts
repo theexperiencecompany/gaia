@@ -2,9 +2,9 @@ import type { PushData } from "@gaia/shared/api/generated";
 import { PUSH_ACTION } from "@gaia/shared/notifications/pushActions";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { Uniwind } from "uniwind";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import { currentSession } from "@/lib/session";
-import { colors } from "@/ui/theme";
 
 /** What a push says the app should do with it; null for a notification GAIA's server did not send. */
 export function pushDataOf(
@@ -103,7 +103,7 @@ export async function describeNotifications(): Promise<void> {
         Notifications.setNotificationChannelAsync(id, {
           ...channel,
           lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
-          lightColor: colors.accent,
+          lightColor: String(Uniwind.getCSSVariable("--color-accent")),
         }),
       ),
     );

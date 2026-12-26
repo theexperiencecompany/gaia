@@ -156,8 +156,12 @@ async def test_a_run_the_user_stopped_is_not_started_again(batch: _Batch, wrappe
     if wrapped:
         stopped = PlaybookFallbackFailed(stopped, conversation_id="conv_1", trace=[])
 
-    await batch.fire(stopped)
+    batch.seams.chat.side_effect = stopped
+    ended = await execute_workflow_by_id(
+        {}, batch.workflow.id, {"trigger_type": "integration", "trigger_batch_key": batch.key}
+    )
 
+    assert ended.endswith("stopped by the user")
     assert await batch.waiting() == []
 
 

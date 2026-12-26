@@ -10,17 +10,19 @@ from typing import Any, cast
 from PIL import Image
 import pytest
 
-from app.browser_host import screencast
+from app.browser_host import live_stream, screencast
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux
 from app.browser_host.page_fit import Viewport
 from app.constants.browser import BROWSER_FIT_MAX_SCALE
+from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import quiet
 from tests.unit.browser_host.test_screencast import _Run, _settle
 
 pytestmark = pytest.mark.unit
 
 _STILL = "Page.captureScreenshot"
-_SETTLE_SECONDS = 0.03
-_ECHO_SECONDS = 0.01
+_SETTLE_SECONDS = live_stream.SETTLE_SECONDS
+_ECHO_SECONDS = screencast._ECHO_SECONDS
 
 
 def _picture(width: int, height: int, shade: int = 0) -> str:
@@ -38,23 +40,28 @@ def _sharp(shade: int) -> str:
 _SHARP = _sharp(0)
 
 
+def _settles_in(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
+    for module in (live_stream, screencast):
+        monkeypatch.setattr(module, "SETTLE_SECONDS", seconds)
+
+
 @pytest.fixture(autouse=True)
-def _short_settle(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(screencast, "_SETTLE_SECONDS", _SETTLE_SECONDS)
-    monkeypatch.setattr(screencast, "_ECHO_SECONDS", _ECHO_SECONDS)
+async def clock(monkeypatch: pytest.MonkeyPatch) -> LoopClock:
     # These viewers never say what they drew.
-    monkeypatch.setattr(screencast, "_FIRST_WORD_SECONDS", 0)
-    monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", _SETTLE_SECONDS / 2)
+    monkeypatch.setattr(live_stream, "_FIRST_WORD_SECONDS", 0)
+    clock = LoopClock(monkeypatch)
+    clock.read_by(screencast)
+    return clock
 
 
-async def _phone(*, scale: float = 2, held: bool = True) -> _Run:
+async def _phone(clock: LoopClock, *, scale: float = 2, held: bool = True) -> _Run:
     run = _Run()
     run.mux.responses[_STILL] = {"data": _SHARP}
     if held:
         await run.session.fit.give_to_user()
     await run.start()
     run.viewer.say(type="viewport", width=390, height=700, scale=scale)
-    await _rest()
+    await _rest(clock)
     return run
 
 
@@ -62,9 +69,11 @@ def _shown(run: _Run) -> list[str]:
     return [message["data"] for message in run.viewer.sent if message["type"] == "frame"]
 
 
-async def _rest() -> None:
-    await asyncio.sleep(_SETTLE_SECONDS * 3)
-    await _settle()
+async def _rest(clock: LoopClock) -> None:
+    """Let three times the settle time pass, in steps finer than any wait under test."""
+    for _ in range(16):
+        clock.move(0.05)
+        await quiet()
 
 
 def _echo_stills(run: _Run, monkeypatch: pytest.MonkeyPatch, *echoes: str) -> None:
@@ -95,11 +104,11 @@ async def _leave(run: _Run) -> None:
     await run.finish()
 
 
-async def test_a_change_on_a_page_at_rest_is_shown_sharp_and_only_once() -> None:
-    run = await _phone()
+async def test_a_change_on_a_page_at_rest_is_shown_sharp_and_only_once(clock: LoopClock) -> None:
+    run = await _phone(clock)
 
     run.frame("<soft>")
-    await _rest()
+    await _rest(clock)
 
     assert _shown(run) == [_SHARP]
     still = next(m for m in run.viewer.sent if m["type"] == "frame")
@@ -109,33 +118,29 @@ async def test_a_change_on_a_page_at_rest_is_shown_sharp_and_only_once() -> None
 
 
 async def test_a_moving_page_streams_fast_and_sharpens_once_it_settles(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
-    run = await _phone()
-    # Long enough that a slow machine's pauses between these frames are not a rest.
-    settle = 0.4
-    monkeypatch.setattr(screencast, "_SETTLE_SECONDS", settle)
-    await asyncio.sleep(settle)
+    run = await _phone(clock)
 
     run.frame("<soft0>")
-    await asyncio.sleep(_ECHO_SECONDS)
+    await _settle()
+    clock.move(_ECHO_SECONDS)
     for index in range(1, 4):
         run.frame(f"<soft{index}>")
         await _settle()
-    await asyncio.sleep(settle)
-    await _rest()
+    await _rest(clock)
 
     assert _shown(run) == [_SHARP, "<soft1>", "<soft2>", "<soft3>", _SHARP]
     await _leave(run)
 
 
-async def test_a_blinking_cursor_never_drops_the_page_back_to_soft() -> None:
-    run = await _phone()
+async def test_a_blinking_cursor_never_drops_the_page_back_to_soft(clock: LoopClock) -> None:
+    run = await _phone(clock)
     run.mux.queues[_STILL] = [{"data": _sharp(index)} for index in range(3)]
 
     for index in range(3):
         run.frame(f"<blink{index}>")
-        await _rest()
+        await _rest(clock)
 
     assert _shown(run) == [_sharp(0), _sharp(1), _sharp(2)]
     await _leave(run)
@@ -143,12 +148,12 @@ async def test_a_blinking_cursor_never_drops_the_page_back_to_soft() -> None:
 
 @pytest.mark.parametrize(("scale", "held"), [(1, True), (2, False)])
 async def test_no_still_is_taken_for_a_plain_screen_or_while_gaia_drives(
-    scale: float, held: bool
+    scale: float, held: bool, clock: LoopClock
 ) -> None:
-    run = await _phone(scale=scale, held=held)
+    run = await _phone(clock, scale=scale, held=held)
 
     run.frame("<soft>")
-    await _rest()
+    await _rest(clock)
 
     assert _shown(run) == ["<soft>"]
     assert _STILL not in run.mux.methods
@@ -156,9 +161,9 @@ async def test_no_still_is_taken_for_a_plain_screen_or_while_gaia_drives(
 
 
 async def test_a_page_that_gives_no_still_is_shown_as_it_streamed(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
-    run = await _phone()
+    run = await _phone(clock)
     answer = run.mux.send_raw
 
     async def _no_still(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
@@ -168,15 +173,15 @@ async def test_a_page_that_gives_no_still_is_shown_as_it_streamed(
 
     monkeypatch.setattr(run.mux, "send_raw", _no_still)
     run.frame("<soft>")
-    await _rest()
+    await _rest(clock)
 
     assert _shown(run) == ["<soft>"]
     await _leave(run)
 
 
-async def test_a_stills_own_echo_in_the_stream_is_not_shown() -> None:
+async def test_a_stills_own_echo_in_the_stream_is_not_shown(clock: LoopClock) -> None:
     """Chrome sometimes streams a still's doubled surface, whose width would misplace every tap."""
-    run = await _phone()
+    run = await _phone(clock)
 
     run.mux.emit(
         {
@@ -189,49 +194,50 @@ async def test_a_stills_own_echo_in_the_stream_is_not_shown() -> None:
             },
         }
     )
-    await _rest()
+    await _rest(clock)
 
     assert _shown(run) == []
     assert ("Page.screencastFrameAck", {"sessionId": 8}, run.page_session) in run.mux.calls
     await _leave(run)
 
 
-async def test_a_screens_scale_is_held_to_what_the_host_will_draw() -> None:
-    run = await _phone(scale=9)
+async def test_a_screens_scale_is_held_to_what_the_host_will_draw(clock: LoopClock) -> None:
+    run = await _phone(clock, scale=9)
 
     fitted = run.mux.params_for("Emulation.setDeviceMetricsOverride")[-1]
     assert fitted is not None and fitted["deviceScaleFactor"] == BROWSER_FIT_MAX_SCALE
     await _leave(run)
 
 
-async def test_a_still_is_compressed_to_about_the_bytes_of_the_frame_it_replaces() -> None:
-    run = await _phone()
+async def test_a_still_is_compressed_to_about_the_bytes_of_the_frame_it_replaces(
+    clock: LoopClock,
+) -> None:
+    run = await _phone(clock)
 
     run.frame("<soft>")
-    await _rest()
+    await _rest(clock)
 
     assert run.mux.params_for(_STILL) == [{"format": "jpeg", "quality": 35}]
     await _leave(run)
 
 
 async def test_a_page_too_busy_for_a_still_is_shown_as_it_streamed_without_a_long_wait(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
-    monkeypatch.setattr(screencast, "_STILL_TIMEOUT_SECONDS", 0.005)
-    run = await _phone()
+    run = await _phone(clock)
     run.mux.hang_on = _STILL
 
     run.frame("<soft>")
-    await _rest()
+    await _rest(clock)
 
     assert _shown(run) == ["<soft>"]
     await _leave(run)
 
 
 async def test_a_still_missed_as_the_page_settles_leaves_the_stream_running(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
-    run = await _phone()
+    run = await _phone(clock)
     answer = run.mux.send_raw
     refuses = True
 
@@ -244,16 +250,18 @@ async def test_a_still_missed_as_the_page_settles_leaves_the_stream_running(
     run.frame("<soft0>")
     await _settle()
     run.frame("<soft1>")
-    await _rest()
+    await _rest(clock)
     refuses = False
     run.frame("<later>")
-    await _rest()
+    await _rest(clock)
 
     assert _shown(run) == ["<soft0>", "<soft1>", _SHARP]
     await _leave(run)
 
 
-async def test_a_tab_just_switched_to_is_not_taken_a_still_of_before_it_paints() -> None:
+async def test_a_tab_just_switched_to_is_not_taken_a_still_of_before_it_paints(
+    clock: LoopClock,
+) -> None:
     run = _Run(pages=["t1", "t2"])
     run.mux.responses[_STILL] = {"data": _SHARP}
     await run.session.fit.give_to_user()
@@ -263,7 +271,7 @@ async def test_a_tab_just_switched_to_is_not_taken_a_still_of_before_it_paints()
 
     run.host.move_focus("t2")
     await run.attached(2)
-    await _rest()
+    await _rest(clock)
 
     assert _STILL not in run.mux.methods
     await _leave(run)
@@ -275,8 +283,8 @@ async def test_a_page_counts_as_at_rest_from_the_settle_time_on(
     clock = {"now": 100.0}
     monkeypatch.setattr(screencast.time, "monotonic", lambda: clock["now"])
     run = _Run()
-    stream = screencast._Stream(target_id="t1", page_session="s1", painted_at=100.0)
-    frames: asyncio.Queue[screencast._Frame] = asyncio.Queue(maxsize=1)
+    stream = live_stream.Stream(target_id="t1", page_session="s1", painted_at=100.0)
+    frames: asyncio.Queue[live_stream.Frame] = asyncio.Queue(maxsize=1)
     rested = []
     for later in (_SETTLE_SECONDS / 2, _SETTLE_SECONDS):
         stream.painted_at = 0.0
@@ -289,7 +297,7 @@ async def test_a_page_counts_as_at_rest_from_the_settle_time_on(
     assert rested == [False, True]
 
 
-async def test_the_first_picture_is_streamed_at_once_and_sharpened_after() -> None:
+async def test_the_first_picture_is_streamed_at_once_and_sharpened_after(clock: LoopClock) -> None:
     run = _Run()
     run.mux.responses[_STILL] = {"data": _SHARP}
     await run.session.fit.give_to_user()
@@ -298,7 +306,7 @@ async def test_the_first_picture_is_streamed_at_once_and_sharpened_after() -> No
     await _settle()
 
     run.frame("<first>")
-    await _rest()
+    await _rest(clock)
 
     assert _shown(run) == ["<first>", _SHARP]
     await _leave(run)
@@ -306,18 +314,17 @@ async def test_the_first_picture_is_streamed_at_once_and_sharpened_after() -> No
 
 @pytest.mark.regression
 async def test_a_page_whose_stills_come_slowly_is_streamed_until_it_rests_far_longer(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
     """On a busy host slow stills made a moving page look at rest, which took more of them and froze it."""
-    monkeypatch.setattr(screencast, "_STILL_TIMEOUT_SECONDS", _SETTLE_SECONDS)
-    run = await _phone()
+    run = await _phone(clock)
     run.mux.hang_on = _STILL
     run.frame("<tried>")
-    await _rest()
+    await _rest(clock)
 
     for index in range(3):
         run.frame(f"<slow{index}>")
-        await _rest()
+        await _rest(clock)
 
     assert run.mux.methods.count(_STILL) == 1
     assert _shown(run) == ["<tried>", "<slow0>", "<slow1>", "<slow2>"]
@@ -326,15 +333,15 @@ async def test_a_page_whose_stills_come_slowly_is_streamed_until_it_rests_far_lo
 
 @pytest.mark.regression
 async def test_the_frames_a_still_sets_off_never_blur_the_page_it_sharpened(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
     """Chrome streams an unchanged page again after each still, which put the soft picture back."""
-    run = await _phone()
+    run = await _phone(clock)
     _echo_stills(run, monkeypatch, "<resampled>", "<soft>")
 
     run.frame("<soft>")
     for _ in range(6):
-        await _rest()
+        await _rest(clock)
 
     assert _shown(run) == [_SHARP]
     # One to show it and one to be sure of it: an unchanged page then costs nothing.
@@ -343,25 +350,25 @@ async def test_the_frames_a_still_sets_off_never_blur_the_page_it_sharpened(
 
 
 async def test_a_change_that_lands_among_a_stills_echoes_is_still_shown(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
-    run = await _phone()
+    run = await _phone(clock)
     _echo_stills(run, monkeypatch, "<soft>")
     run.frame("<soft>")
     await _settle()
 
     run.mux.responses[_STILL] = {"data": _sharp(1)}
-    await _rest()
-    await _rest()
+    await _rest(clock)
+    await _rest(clock)
 
     assert _shown(run) == [_SHARP, _sharp(1)]
     await _leave(run)
 
 
-async def test_what_the_page_answers_an_input_with_is_shown_at_once_even_right_after_a_still() -> (
-    None
-):
-    run = await _phone()
+async def test_what_the_page_answers_an_input_with_is_shown_at_once_even_right_after_a_still(
+    clock: LoopClock,
+) -> None:
+    run = await _phone(clock)
     run.frame("<soft>")
     await _settle()
     assert _shown(run) == [_SHARP]
@@ -376,10 +383,10 @@ async def test_what_the_page_answers_an_input_with_is_shown_at_once_even_right_a
 
 
 async def test_a_change_among_the_echoes_is_shown_as_it_streamed_when_no_still_will_tell(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
     monkeypatch.setattr(screencast, "_ECHO_SECONDS", 60)
-    run = await _phone()
+    run = await _phone(clock)
     run.frame("<soft>")
     await _settle()
     answer = run.mux.send_raw
@@ -391,13 +398,15 @@ async def test_a_change_among_the_echoes_is_shown_as_it_streamed_when_no_still_w
 
     monkeypatch.setattr(run.mux, "send_raw", _no_still)
     run.frame("<changed>")
-    await _rest()
+    await _rest(clock)
 
     assert _shown(run) == [_SHARP, "<changed>"]
     await _leave(run)
 
 
-def _slow_stills(run: _Run, monkeypatch: pytest.MonkeyPatch, took: list[float]) -> None:
+def _slow_stills(
+    run: _Run, monkeypatch: pytest.MonkeyPatch, clock: LoopClock, took: list[float]
+) -> None:
     """Have each still take the next of these times, then none at all, and picture a changed page."""
     answer = run.mux.send_raw
     taken = 0
@@ -405,7 +414,7 @@ def _slow_stills(run: _Run, monkeypatch: pytest.MonkeyPatch, took: list[float]) 
     async def _slowly(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
         nonlocal taken
         if method == _STILL:
-            await asyncio.sleep(took.pop(0) if took else 0)
+            await clock.pass_by(took.pop(0) if took else 0)
             taken += 1
             return {"data": _sharp(taken)}
         return await answer(method, params, session_id)
@@ -415,18 +424,16 @@ def _slow_stills(run: _Run, monkeypatch: pytest.MonkeyPatch, took: list[float]) 
 
 @pytest.mark.regression
 async def test_a_blinking_cursor_stays_sharp_when_a_still_takes_a_little_longer(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
     """A still over a fifth of the blink's period left a login page blurred for as long as its cursor blinked."""
-    run = await _phone()
-    _slow_stills(run, monkeypatch, [_SETTLE_SECONDS / 3])
-    # Far above what this still takes on the slowest machine, so only the rule is under test.
-    monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", 5)
+    run = await _phone(clock)
+    _slow_stills(run, monkeypatch, clock, [_SETTLE_SECONDS / 3])
     monkeypatch.setattr(screencast, "_REST_PER_STILL", 1000)
 
     for index in range(3):
         run.frame(f"<blink{index}>")
-        await _rest()
+        await _rest(clock)
 
     assert _shown(run) == [_sharp(1), _sharp(2), _sharp(3)]
     await _leave(run)
@@ -434,51 +441,48 @@ async def test_a_blinking_cursor_stays_sharp_when_a_still_takes_a_little_longer(
 
 @pytest.mark.regression
 async def test_a_blinking_page_one_slow_still_blurred_is_sharpened_again_before_long(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
-    run = await _phone()
-    _slow_stills(run, monkeypatch, [_SETTLE_SECONDS])
+    run = await _phone(clock)
+    _slow_stills(run, monkeypatch, clock, [_SETTLE_SECONDS])
     monkeypatch.setattr(screencast, "_REST_PER_STILL", 100)
-    monkeypatch.setattr(screencast, "_RETRY_STILL_SECONDS", 0.6)
 
     for index in range(2):
         run.frame(f"<blink{index}>")
-        await _rest()
+        await _rest(clock)
     assert _shown(run) == [_sharp(1), "<blink1>"]
-    await asyncio.sleep(0.6)
+    clock.move(screencast._RETRY_STILL_SECONDS)
     run.frame("<blink2>")
-    await _rest()
+    await _rest(clock)
 
     assert _shown(run)[-1] == _sharp(2)
     await _leave(run)
 
 
 async def test_a_change_while_a_still_is_being_taken_is_shown_after_it(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
-    run = await _phone()
-    monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", 5)
-    _slow_stills(run, monkeypatch, [0.3])
+    run = await _phone(clock)
+    _slow_stills(run, monkeypatch, clock, [0.12])
 
     run.frame("<soft>")
     await _settle()
     run.frame("<changed meanwhile>")
-    await asyncio.sleep(0.3)
-    await _rest()
+    await _rest(clock)
 
     assert _shown(run) == [_sharp(1), _sharp(2)]
     await _leave(run)
 
 
 async def test_an_answer_to_input_given_during_a_still_is_not_held_back(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
 ) -> None:
     monkeypatch.setattr(screencast, "_ECHO_SECONDS", 60)
-    run = await _phone()
-    _slow_stills(run, monkeypatch, [_SETTLE_SECONDS / 3])
+    run = await _phone(clock)
+    _slow_stills(run, monkeypatch, clock, [_SETTLE_SECONDS / 3])
     run.frame("<soft>")
     await _settle()
-    monkeypatch.setattr(screencast, "_SETTLE_SECONDS", 10)
+    _settles_in(monkeypatch, 10)
 
     run.viewer.say(type="text", text="a")
     typed = asyncio.Event()
@@ -491,6 +495,8 @@ async def test_an_answer_to_input_given_during_a_still_is_not_held_back(
         return reply
 
     monkeypatch.setattr(run.mux, "send_raw", _noticing)
+    await quiet()
+    clock.move(_SETTLE_SECONDS / 3)
     await asyncio.wait_for(typed.wait(), 5)
     run.frame("<typed>")
     await _settle()
@@ -500,10 +506,12 @@ async def test_an_answer_to_input_given_during_a_still_is_not_held_back(
 
 
 @pytest.mark.regression
-async def test_a_tap_given_during_a_still_lands_after_it(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_tap_given_during_a_still_lands_after_it(
+    monkeypatch: pytest.MonkeyPatch, clock: LoopClock
+) -> None:
     """Chrome doubles the page's scale while it takes a still, so a tap landing then hit the wrong place."""
-    run = await _phone()
-    _slow_stills(run, monkeypatch, [_SETTLE_SECONDS])
+    run = await _phone(clock)
+    _slow_stills(run, monkeypatch, clock, [_SETTLE_SECONDS])
     order: list[str] = []
     answer = run.mux.send_raw
 
@@ -517,7 +525,7 @@ async def test_a_tap_given_during_a_still_lands_after_it(monkeypatch: pytest.Mon
     run.frame("<soft>")
     await _settle()
     run.viewer.say(type="mouse", event="mousePressed", x=5, y=6, button="left")
-    await _rest()
+    await _rest(clock)
 
     tap = "Input.dispatchMouseEvent"
     assert [step for step in order if step in (_STILL, f"{_STILL} done", tap)][:3] == [
@@ -529,19 +537,21 @@ async def test_a_tap_given_during_a_still_lands_after_it(monkeypatch: pytest.Mon
 
 
 @pytest.mark.regression
-async def test_a_turned_phone_is_never_left_on_a_still_of_the_way_it_was_held() -> None:
+async def test_a_turned_phone_is_never_left_on_a_still_of_the_way_it_was_held(
+    clock: LoopClock,
+) -> None:
     """Right after a turn the engine can still give the old picture: at rest, nothing would replace it."""
-    run = await _phone()
+    run = await _phone(clock)
     turned = _picture(1400, 780)
     run.viewer.say(type="viewport", width=700, height=390, scale=2)
     await _settle()
 
     run.frame("<soft>")
-    await _rest()
+    await _rest(clock)
     assert _SHARP not in _shown(run)
     run.mux.responses[_STILL] = {"data": turned}
-    await _rest()
-    await _rest()
+    await _rest(clock)
+    await _rest(clock)
 
     assert _shown(run)[-1] == turned
     await _leave(run)
@@ -552,13 +562,13 @@ async def test_a_turned_phone_is_never_left_on_a_still_of_the_way_it_was_held() 
     [(782, 1398, True), (783, 1400, False), (780, 1397, False)],
 )
 async def test_a_still_may_round_by_two_pixels_and_no_more(
-    width: int, height: int, shown: bool
+    width: int, height: int, shown: bool, clock: LoopClock
 ) -> None:
-    run = await _phone()
+    run = await _phone(clock)
     run.mux.responses[_STILL] = {"data": _picture(width, height)}
 
     run.frame("<soft>")
-    await _rest()
+    await _rest(clock)
 
     assert (run.mux.responses[_STILL]["data"] in _shown(run)) is shown
     await _leave(run)
@@ -582,7 +592,7 @@ async def test_only_a_still_slower_than_quick_makes_the_page_rest_longer(
     monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", 0.25)
     run = _Run()
     run.mux.responses[_STILL] = {"data": _SHARP}
-    stream = screencast._Stream(target_id="t1", page_session="s1", painted_at=0.0)
+    stream = live_stream.Stream(target_id="t1", page_session="s1", painted_at=0.0)
     _clocked(monkeypatch, 100.0, 100.0 + took)
 
     await screencast._still(cast(CdpMux, run.mux), stream, Viewport(width=390, height=700, scale=2))
@@ -596,7 +606,7 @@ async def test_what_a_still_set_off_is_known_only_while_the_page_stays_the_same(
 ) -> None:
     run = _Run()
     run.mux.responses[_STILL] = {"data": _sharp(shade)}
-    stream = screencast._Stream(target_id="t1", page_session="s1", still=_SHARP, echoes={"<echo>"})
+    stream = live_stream.Stream(target_id="t1", page_session="s1", still=_SHARP, echoes={"<echo>"})
 
     await screencast._still(cast(CdpMux, run.mux), stream, Viewport(width=390, height=700, scale=2))
 
@@ -608,10 +618,10 @@ async def test_a_frame_is_an_echo_only_until_the_wait_for_them_is_over(
     monkeypatch: pytest.MonkeyPatch, at: float, in_doubt: bool
 ) -> None:
     run = _Run()
-    stream = screencast._Stream(
+    stream = live_stream.Stream(
         target_id="t1", page_session="s1", painted_at=0.0, echoes_until=100.0
     )
-    frames: asyncio.Queue[screencast._Frame] = asyncio.Queue(maxsize=1)
+    frames: asyncio.Queue[live_stream.Frame] = asyncio.Queue(maxsize=1)
     _clocked(monkeypatch, at)
 
     screencast._on_screencast_frame(
