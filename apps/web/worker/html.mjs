@@ -2,6 +2,8 @@
 
 const STYLESHEET_LINK = /<link\b(?=[^>]*rel="stylesheet")[^>]*href="([^"]+\.css)"[^>]*>/g;
 
+const BODY_TAG = /<body\b[^>]*>/;
+
 const stylesheets = new Map();
 
 /** A stylesheet's text, its urls made absolute since it leaves the folder they are relative to. */
@@ -29,13 +31,20 @@ async function stylesheet(href, env) {
   return css;
 }
 
-/** Carry each stylesheet in the page, so a first visit paints without a second round trip. */
+/**
+ * Carry each stylesheet in the page, so a first visit paints without a second round trip. They open
+ * the body: link previews (WhatsApp) give up on a head that does not close within 300 KB.
+ */
 export async function inlineStylesheets(html, env) {
   const hrefs = [...new Set([...html.matchAll(STYLESHEET_LINK)].map(([, href]) => href))];
   const css = new Map(await Promise.all(hrefs.map(async (href) => [href, await stylesheet(href, env)])));
-  return html.replace(STYLESHEET_LINK, (link, href) =>
-    css.get(href) ? `<style data-href="${href}">${css.get(href)}</style>` : link,
-  );
+  let styles = "";
+  const unlinked = html.replace(STYLESHEET_LINK, (link, href) => {
+    if (!css.get(href)) return link;
+    styles += `<style data-href="${href}">${css.get(href)}</style>`;
+    return "";
+  });
+  return unlinked.replace(BODY_TAG, (body) => body + styles);
 }
 
 /** Drop ARIA references to ids the page does not hold. */
