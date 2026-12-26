@@ -6,8 +6,7 @@ import {
 } from "@shared/mascot/composeLook";
 import type { BadgeText } from "@shared/mascot/nameBadge";
 import type { MascotPicture } from "@shared/sign-in/mascot.types";
-import { oncePerFile } from "@shared/sign-in/oncePerFile";
-import { artUrl } from "@/features/mascot/config/art";
+import { artFile } from "./artFile";
 import { drawPicture, playerPicture } from "./drawPicture";
 
 /** Enough to flick through the customiser without fetching a look twice. */
@@ -28,21 +27,6 @@ function writeBadge(
   context.textBaseline = "middle";
   context.fillStyle = colour;
   context.fillText(text, 0, 0);
-}
-
-const artFiles = oncePerFile<Blob>();
-
-/** A picture of the art folder, downloaded once: ahead of the pick that needs it, or by it. */
-export function artFile(
-  path: string,
-  priority: RequestPriority = "auto",
-): Promise<Blob> {
-  return artFiles(artUrl(path), async (url) => {
-    const file = await fetch(url, { priority });
-    if (!file.ok)
-      throw new Error(`GAIA's picture ${path} did not load: ${file.status}`);
-    return file.blob();
-  });
 }
 
 /** Pictures as one, bottom first, with the name on top if there is one. */

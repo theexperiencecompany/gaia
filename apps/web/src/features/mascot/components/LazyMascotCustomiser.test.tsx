@@ -23,8 +23,9 @@ const preferCalm = (isCalm: boolean) =>
 /** A page on which nothing has been loaded yet. */
 async function freshPage() {
   vi.resetModules();
-  const { LazyMascotCustomiser, preloadCustomiser } = await import(
-    "./LazyMascotCustomiser"
+  const { LazyMascotCustomiser } = await import("./LazyMascotCustomiser");
+  const { preloadCustomiser } = await import(
+    "@/features/mascot/lib/customiserCode"
   );
   const Opened = () => (
     <LazyMascotCustomiser edit={useMascotDraft(DEFAULT_MASCOT)} />

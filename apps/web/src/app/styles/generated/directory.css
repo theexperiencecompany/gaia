@@ -312,6 +312,7 @@
 @source "../../../features/mascot/config/urls.ts";
 @source "../../../features/mascot/hooks/useLivingMascot.ts";
 @source "../../../features/mascot/hooks/useThrow.ts";
+@source "../../../features/mascot/lib/artFile.ts";
 @source "../../../features/mascot/lib/drawPicture.ts";
 @source "../../../features/mascot/lib/dresser.ts";
 @source "../../../features/mascot/lib/handPictures.ts";

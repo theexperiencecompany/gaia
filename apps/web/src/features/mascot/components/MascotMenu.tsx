@@ -15,9 +15,9 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { preloadCustomiser } from "@/features/mascot/components/LazyMascotCustomiser";
 import { MascotModal } from "@/features/mascot/components/MascotModal";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
+import { preloadCustomiser } from "@/features/mascot/lib/customiserCode";
 
 const CustomiseContext = createContext<(() => void) | null>(null);
 

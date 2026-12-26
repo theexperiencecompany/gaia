@@ -918,6 +918,8 @@
 @source "../../../features/mascot/hooks/useMascotDraft.ts";
 @source "../../../features/mascot/hooks/usePrepareLook.ts";
 @source "../../../features/mascot/hooks/useThrow.ts";
+@source "../../../features/mascot/lib/artFile.ts";
+@source "../../../features/mascot/lib/customiserCode.ts";
 @source "../../../features/mascot/lib/drawPicture.ts";
 @source "../../../features/mascot/lib/dresser.ts";
 @source "../../../features/mascot/lib/handPictures.ts";
@@ -926,6 +928,7 @@
 @source "../../../features/mascot/lib/pointer.ts";
 @source "../../../features/mascot/lib/preloadFirstTiles.ts";
 @source "../../../features/mascot/lib/prepareLook.ts";
+@source "../../../features/mascot/lib/tilePicture.ts";
 @source "../../../features/mascot/lib/turns.ts";
 @source "../../../features/memory/api/memoryApi.ts";
 @source "../../../features/memory/components/AddMemoryModal.tsx";

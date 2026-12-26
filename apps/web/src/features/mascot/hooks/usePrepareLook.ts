@@ -1,6 +1,5 @@
 import type { MascotLook } from "@shared/mascot/options";
 import { useCallback, useEffect, useRef } from "react";
-import { prepareLook } from "@/features/mascot/lib/prepareLook";
 import useMediaQuery from "@/hooks/ui/useMediaQuery";
 
 /** Get ready for a change the pointer is about to make to a look; keeps its identity between renders. */
@@ -14,11 +13,14 @@ export function usePrepareLook(
   });
   return useCallback(
     (change) => {
-      // A GAIA that stands still wears the files themselves.
+      // A GAIA that stands still wears the files themselves, and needs no player.
       if (isCalm) return;
-      prepareLook({ ...lookRef.current, ...change }).catch(() => {
-        // Picking it asks again, and reports it if that fails too.
-      });
+      const next = { ...lookRef.current, ...change };
+      import("@/features/mascot/lib/prepareLook")
+        .then(({ prepareLook }) => prepareLook(next))
+        .catch(() => {
+          // Picking it asks again, and reports it if that fails too.
+        });
     },
     [isCalm],
   );

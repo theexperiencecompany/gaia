@@ -1,29 +1,9 @@
-import Image, { getImageProps, type ImageProps } from "next/image";
+import Image from "next/image";
 import { memo } from "react";
 import { Press } from "@/components/card-kit/press";
 import { NameTip } from "@/features/mascot/components/NameTip";
-import { artUrl } from "@/features/mascot/config/art";
+import { tilePicture } from "@/features/mascot/lib/tilePicture";
 import { cn } from "@/lib/utils";
-
-/** About as wide as a tile's picture gets, so that is the size fetched. */
-const PICTURE_PX = 88;
-
-const pictureProps = (picture: string): ImageProps => ({
-  src: artUrl(picture),
-  alt: "",
-  width: PICTURE_PX,
-  height: PICTURE_PX,
-});
-
-/** Fetch tiles' pictures before the tiles are there. */
-export function preloadTiles(pictures: readonly string[]) {
-  for (const picture of pictures) {
-    const { src, srcSet } = getImageProps(pictureProps(picture)).props;
-    const image = new window.Image();
-    if (srcSet) image.srcset = srcSet;
-    image.src = src;
-  }
-}
 
 interface LookTileProps<Id extends string> {
   id: Id;
@@ -61,7 +41,7 @@ function Tile<Id extends string>({
         )}
       >
         <Image
-          {...pictureProps(picture)}
+          {...tilePicture(picture)}
           alt=""
           loading="lazy"
           draggable={false}

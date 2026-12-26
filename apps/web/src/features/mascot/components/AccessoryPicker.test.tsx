@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { DEFAULT_MASCOT, type MascotLook } from "@shared/mascot/options";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { useMascotDraft } from "@/features/mascot/hooks/useMascotDraft";
 
 const artFile = vi.fn<(path: string, priority?: string) => Promise<Blob>>();
 vi.mock("@/hooks/ui/useMediaQuery", () => ({ default: () => false }));
-vi.mock("@/features/mascot/lib/pictures", () => ({
+vi.mock("@/features/mascot/lib/artFile", () => ({
   artFile: (path: string, priority?: string) => artFile(path, priority),
 }));
 const prepareLook = vi.fn<(look: MascotLook) => Promise<void>>();
@@ -40,14 +40,16 @@ it("downloads what the open tab holds, and another tab's only once it is opened"
   expect(downloads()).toContain("headwear/crown/top.webp");
 });
 
-it("gets an accessory ready for what GAIA has on now as the pointer reaches it", () => {
+it("gets an accessory ready for what GAIA has on now as the pointer reaches it", async () => {
   render(<Picker />);
   fireEvent.click(screen.getByRole("button", { name: "Traffic cone" }));
   fireEvent.click(screen.getByRole("tab", { name: "Glasses" }));
   fireEvent.pointerEnter(screen.getByRole("button", { name: "Aviators" }));
 
-  expect(prepareLook).toHaveBeenLastCalledWith(
-    expect.objectContaining({ gag: "traffic-cone", eyewear: "aviators" }),
+  await waitFor(() =>
+    expect(prepareLook).toHaveBeenLastCalledWith(
+      expect.objectContaining({ gag: "traffic-cone", eyewear: "aviators" }),
+    ),
   );
 });
 

@@ -10,7 +10,7 @@ import { tabsVariants } from "@/components/shared/tabsVariants";
 import { LookTile } from "@/features/mascot/components/LookTile";
 import type { MascotDraft } from "@/features/mascot/hooks/useMascotDraft";
 import { usePrepareLook } from "@/features/mascot/hooks/usePrepareLook";
-import { artFile } from "@/features/mascot/lib/pictures";
+import { artFile } from "@/features/mascot/lib/artFile";
 
 const SLOT_TABS = tabsVariants({
   variant: "light",

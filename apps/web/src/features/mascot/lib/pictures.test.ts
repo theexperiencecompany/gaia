@@ -10,7 +10,8 @@ vi.mock("./drawPicture", () => ({
   drawPicture: () => drawPicture(),
 }));
 
-import { artFile, pictureFor } from "./pictures";
+import { artFile } from "./artFile";
+import { pictureFor } from "./pictures";
 
 const wearing = (worn: Partial<MascotLook>) =>
   composeLook({ ...DEFAULT_MASCOT, ...worn });
