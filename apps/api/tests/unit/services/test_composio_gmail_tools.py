@@ -588,7 +588,10 @@ class TestFetchMessages:
 
         assert result["fetched_count"] == 5
         assert result["truncated"] is True
-        assert "higher max_messages" in result["note"]
+        assert result["note"].endswith(
+            "and more match. If the rest could matter, call again with a higher max_messages "
+            "or a range that starts where these end. Otherwise tell the user what you did not read."
+        )
 
     @pytest.mark.regression
     def test_a_mailbox_that_ends_exactly_at_the_cap_was_read_whole(self, mock_proxy):
