@@ -657,17 +657,32 @@ class TestSystemGeneratedConversations:
 
 
 @pytest.mark.unit
-class TestAConnectedAppsConversation:
-    """An app's text is not the user disclosing anything: none of it becomes their memories."""
+class TestTurnsTheUserSaidNothingIn:
+    """An app's text and GAIA's own report are not the user disclosing anything: neither becomes a memory."""
 
-    async def test_a_turn_in_a_conversation_an_app_opened_is_not_ingested(self) -> None:
-        state = State(messages=[HumanMessage(content="my anniversary is October 19")])
+    @pytest.mark.parametrize(
+        ("said", "ingested"),
+        [
+            ({"connected_app_grant_id": "grant-1"}, 0),
+            ({"reports_automation": True}, 0),
+            ({"reports_automation": False}, 1),
+        ],
+    )
+    async def test_only_a_turn_the_user_spoke_in_is_ingested(
+        self, said: dict[str, object], ingested: int
+    ) -> None:
+        state = State(
+            messages=[
+                HumanMessage(content="my anniversary is October 19"),
+                AIMessage(content="I will remember that."),
+            ]
+        )
         config: RunnableConfig = {
             "configurable": {
                 "user_id": "u1",
                 "thread_id": "t1",
                 "conversation_id": "c1",
-                "connected_app_grant_id": "grant-1",
+                **said,
             }
         }
 
@@ -680,7 +695,7 @@ class TestAConnectedAppsConversation:
         ):
             await memory_node(state, config, MagicMock())
 
-        background.assert_not_called()
+        assert background.call_count == ingested
 
 
 @pytest.mark.unit
