@@ -220,7 +220,7 @@ def parse_local_datetime(
     is stamped with the explicit offset if given, else the user's home zone.
     """
     try:
-        dt = datetime.fromisoformat(raw.replace(" ", "T"))
+        dt = datetime.fromisoformat(raw)
     except ValueError as e:
         raise ValueError(
             f"Invalid {field_name} format: {raw}. Use YYYY-MM-DD HH:MM:SS format. Error: {e}"

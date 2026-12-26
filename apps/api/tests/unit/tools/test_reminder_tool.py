@@ -1,10 +1,11 @@
 """Unit tests for app.agents.tools.reminder_tool."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import time_machine
 
 from app.agents.tools.reminder_tool import update_reminder_tool
 from app.constants.log_tags import LogTag
@@ -313,11 +314,11 @@ class TestUpdateReminderTool:
             config=_cfg(),
             reminder_id="rem-1",
             stop_after="2026-06-01 12:00:00",
-            stop_after_timezone_offset="+05:30",
+            stop_after_timezone_offset="-08:00",
         )
         assert result == {"status": "updated"}
         update = mock_scheduler.update_reminder.call_args[0][1]
-        assert update.stop_after.utcoffset() == timedelta(hours=5, minutes=30)
+        assert update.stop_after == datetime(2026, 6, 1, 20, 0, tzinfo=UTC)
 
     @pytest.mark.regression
     @patch(f"{MODULE}.reminder_scheduler")
@@ -348,9 +349,39 @@ class TestUpdateReminderTool:
         )
 
         assert result == {
-            "error": "2020-01-02T11:15:00+00:00 has passed. Pick a time still to come."
+            "error": "2020-01-02T16:45:00+05:30 has passed. Pick a time still to come."
         }
         mock_scheduler.update_reminder.assert_not_called()
+
+    @patch(f"{MODULE}.reminder_scheduler")
+    async def test_a_time_in_another_zone_is_read_in_that_zone(
+        self, mock_scheduler: MagicMock
+    ) -> None:
+        mock_scheduler.update_reminder = AsyncMock(return_value=True)
+
+        await tool_coroutine(update_reminder_tool)(
+            config=_cfg(),
+            reminder_id="rem-1",
+            scheduled_at="2099-01-02 16:45:00",
+            timezone_offset="-08:00",
+        )
+
+        update = mock_scheduler.update_reminder.call_args[0][1]
+        assert update.scheduled_at == datetime(2099, 1, 3, 0, 45, tzinfo=UTC)
+
+    async def test_a_time_that_cannot_be_read_names_the_field(self) -> None:
+        result = await tool_coroutine(update_reminder_tool)(
+            config=_cfg(), reminder_id="rem-1", scheduled_at="at noon"
+        )
+        assert result["error"].startswith("Invalid scheduled_at format: at noon.")
+
+    @time_machine.travel(datetime(2099, 1, 2, 11, 15, tzinfo=UTC), tick=False)
+    @patch(f"{MODULE}.reminder_scheduler", MagicMock())
+    async def test_this_very_moment_has_passed(self) -> None:
+        result = await tool_coroutine(update_reminder_tool)(
+            config=_cfg(), reminder_id="rem-1", scheduled_at="2099-01-02 16:45:00"
+        )
+        assert "has passed" in result["error"]
 
     @patch(f"{MODULE}.reminder_scheduler")
     async def test_a_move_that_would_ring_twice_says_what_to_do_instead(

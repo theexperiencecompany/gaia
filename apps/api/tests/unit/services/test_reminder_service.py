@@ -570,8 +570,9 @@ class TestMovingARepeatingReminder:
             (DUE + timedelta(hours=1), {"scheduled_at": DUE + timedelta(hours=8)}),
             (DUE - timedelta(hours=1), {"status": ReminderStatus.PAUSED}),
             (DUE - timedelta(hours=1), {"repeat": None}),
+            (DUE - timedelta(hours=1), {"scheduled_at": None}),
         ],
-        ids=["later", "back-but-past-its-usual-time", "not-armed", "a-one-off"],
+        ids=["later", "back-but-past-its-usual-time", "not-armed", "a-one-off", "never-set"],
     )
     async def test_a_move_that_rings_once_is_saved_as_asked(
         self, scheduler, mock_repo, mock_scheduler_base, moved_to: datetime, stored: dict
@@ -592,8 +593,8 @@ class TestMovingARepeatingReminder:
     async def test_a_new_recurrence_and_time_are_both_kept(
         self, scheduler, mock_repo, mock_scheduler_base
     ) -> None:
-        first = self.DUE - timedelta(hours=1)
-        update = ReminderUpdate(repeat="0 18 * * *", scheduled_at=first)
+        first = self.DUE - timedelta(hours=2)
+        update = ReminderUpdate(repeat="0 8 * * *", scheduled_at=first)
         assert (await self._update(scheduler, mock_repo, update)).scheduled_at == first
 
     async def test_a_recurrence_read_in_the_zone_it_is_given(
