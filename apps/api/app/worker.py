@@ -11,9 +11,6 @@ from app.constants.delivery_alerts import (
 )
 from app.constants.email import (
     SIGNUP_EMAIL_TASK,
-    SUPPORT_EMAIL_MAX_TRIES,
-    SUPPORT_TEAM_EMAIL_TASK,
-    SUPPORT_USER_EMAIL_TASK,
 )
 from app.constants.mcp import RENEW_MCP_GRANT_TASK
 from app.constants.notifications import (
@@ -73,10 +70,12 @@ from app.workers.tasks import (
     sweep_idle_sandboxes,
     sweep_undelivered_signup_emails,
 )
+from app.workers.tasks.account_deletion_tasks import account_erasure_cron
 from app.workers.tasks.app_learner_tasks import provision_app_learner_task
 from app.workers.tasks.apple_notification_tasks import replay_missed_apple_notifications
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
+from app.workers.tasks.broadcast_tasks import broadcasts_cron
 from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
 from app.workers.tasks.conversation_sweep_tasks import (
     conversation_sweep_cron,
@@ -99,12 +98,12 @@ from app.workers.tasks.paused_work_tasks import resume_paused_work_task
 from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
+from app.workers.tasks.product_total_tasks import product_totals_cron
 from app.workers.tasks.purge_tasks import purge_expired_rows
 from app.workers.tasks.push_tasks import check_push_receipts, send_push
 from app.workers.tasks.ring_tasks import ring_for_approval, ring_for_reply, send_badge
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
-from app.workers.tasks.support_email_tasks import send_support_team_email, send_support_user_email
 from app.workers.tasks.tell_tasks import tell_user_job
 from app.workers.tasks.tracked_todo_tasks import (
     continue_tracked_todo,
@@ -171,7 +170,10 @@ _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION
 _provision_app_learner = func(arq_task(provision_app_learner_task), name=PROVISION_APP_LEARNER_TASK)
 # Named from the constant the connect path enqueues by.
 _learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
-_forget_scout = func(arq_task(forget_scout_task), name=FORGET_SCOUT_TASK)
+# Only drops what a disconnected app left behind.
+_forget_scout = func(
+    arq_task(forget_scout_task, runs_for_leaving_owner=True), name=FORGET_SCOUT_TASK
+)
 _resume_paused_work = func(arq_task(resume_paused_work_task), name=RESUME_PAUSED_WORK_TASK)
 _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
@@ -215,16 +217,6 @@ _deliver_signup_emails = func(
 )
 _sweep_undelivered_signup_emails = arq_task(sweep_undelivered_signup_emails)
 # Named from the constants the support service enqueues by; each retries itself, bounded by max_tries.
-_send_support_team_email = func(
-    arq_task(send_support_team_email),
-    name=SUPPORT_TEAM_EMAIL_TASK,
-    max_tries=SUPPORT_EMAIL_MAX_TRIES,
-)
-_send_support_user_email = func(
-    arq_task(send_support_user_email),
-    name=SUPPORT_USER_EMAIL_TASK,
-    max_tries=SUPPORT_EMAIL_MAX_TRIES,
-)
 _warm_device_servers = arq_task(warm_device_servers)
 # Named from the constant delivery enqueues by; finish_tracked_todo_run bounds its own tries.
 _finish_tracked_todo_run = func(
@@ -307,8 +299,6 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _drop_expired_tool_outputs,
     _deliver_signup_emails,
     _sweep_undelivered_signup_emails,
-    _send_support_team_email,
-    _send_support_user_email,
     _warm_device_servers,
     _provision_inbox_desk,
     _provision_app_learner,
@@ -328,6 +318,11 @@ WorkerSettings.cron_jobs = [
     conversation_sweep_cron(),
     # Every 10s: what a committed change owes (billing follow-ups, emails) runs within seconds.
     outbox_drain_cron(),
+    broadcasts_cron(),
+    # Hourly: accounts deleted 14 days ago are erased, and one that failed is tried again.
+    account_erasure_cron(),
+    # Nightly: yesterday's use, counted without a user id, so an erased account never changes it.
+    product_totals_cron(),
     cron(
         _cleanup_expired_reminders,
         hour=0,  # At midnight

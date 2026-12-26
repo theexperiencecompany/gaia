@@ -36,21 +36,27 @@ def dev_client(email: str) -> httpx.AsyncClient:
     )
 
 
+def _raise_refused(step: str, response: httpx.Response) -> None:
+    if response.is_error:
+        raise RuntimeError(f"{step} refused: HTTP {response.status_code}: {response.text[:200]}")
+
+
 async def mint(
     client: httpx.AsyncClient, api_url: str, email: str, name: str = DEFAULT_NAME
 ) -> None:
     """Create the dev user. Idempotent on the API side, so a re-run is safe."""
-    await client.post(f"{api_url}/api/v1/dev/users", json={"email": email, "name": name})
+    _raise_refused(
+        "dev user mint",
+        await client.post(f"{api_url}/api/v1/dev/users", json={"email": email, "name": name}),
+    )
 
 
 async def grant_pro(client: httpx.AsyncClient, api_url: str, email: str) -> None:
-    """Give the dev user a subscription, through the API under test's own seed.
-
-    The grant lands in that API's database, whichever it is, and is the one dev grant
-    there is (dev_service.seed_dev_data), never a subscription row written by hand.
-    """
-    granted = await client.post(f"{api_url}/api/v1/dev/seed", json={"email": email, "pro": True})
-    granted.raise_for_status()
+    """Give the dev user a subscription through the API under test, whose database holds the user."""
+    _raise_refused(
+        "dev Pro grant",
+        await client.post(f"{api_url}/api/v1/dev/seed", json={"email": email, "pro": True}),
+    )
 
 
 async def set_preferences(

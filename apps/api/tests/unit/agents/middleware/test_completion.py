@@ -14,6 +14,7 @@ dead for the rest of it.
 from __future__ import annotations
 
 import json
+import re
 from typing import cast
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
@@ -27,12 +28,15 @@ from app.agents.middleware.completion import (
     playbook_decision_pending,
     playbook_nudges_spent,
 )
+from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.todo_tools import Todo
 from app.constants.agents import (
+    OUTCOME_MEANS,
     PLAYBOOK_CHECK_TAG,
     PLAYBOOK_DECISION_NUDGE_MESSAGE,
     PLAYBOOK_DECISION_TOOL_NAMES,
     AgentTag,
+    OutcomeState,
     leading_agent_tag,
     wrap_agent_payload,
 )
@@ -402,6 +406,15 @@ class TestTheFinishGateOnAFinish:
         )
 
         assert finish_gate(state) == "finish_task declared no valid outcome"
+        assert outcome not in re.findall(r"\w+", FINISH_GATE_REFUSAL)
+
+    def test_a_refusal_offers_every_outcome_as_the_tool_explains_it(self) -> None:
+        asked_for = finish_task.args["outcome"]["description"]
+
+        for outcome in OutcomeState:
+            explained = f"{outcome}: {OUTCOME_MEANS[outcome]}."
+            assert explained in FINISH_GATE_REFUSAL
+            assert explained in asked_for
 
     def test_a_finish_with_no_valid_outcome_is_refused(self) -> None:
         state = State(messages=[_task(), *_worked(1), _finishing(None)])

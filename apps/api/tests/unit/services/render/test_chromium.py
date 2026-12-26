@@ -213,7 +213,7 @@ async def test_closing_with_no_browser_launched_does_nothing(chromium: FakeChrom
 async def test_a_browser_left_idle_closes_and_the_next_render_launches_anew(
     chromium: FakeChromium, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(chromium_module, "CHROMIUM_IDLE_CLOSE_SECONDS", 0)
+    monkeypatch.setattr(chromium_module._provider, "idle_close_seconds", 0)
     async with chromium_page(_VIEWPORT):
         pass
 
@@ -229,7 +229,7 @@ async def test_a_browser_left_idle_closes_and_the_next_render_launches_anew(
 async def test_a_render_inside_the_idle_window_keeps_the_browser(
     chromium: FakeChromium, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(chromium_module, "CHROMIUM_IDLE_CLOSE_SECONDS", 0)
+    monkeypatch.setattr(chromium_module._provider, "idle_close_seconds", 0)
     async with chromium_page(_VIEWPORT):
         pass
     async with chromium_page(_VIEWPORT):
@@ -270,7 +270,7 @@ async def test_a_failed_relaunch_leaves_the_next_render_to_launch_again(
 async def test_a_browser_is_not_idle_while_an_overlapping_render_still_runs(
     chromium: FakeChromium, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(chromium_module, "CHROMIUM_IDLE_CLOSE_SECONDS", 0)
+    monkeypatch.setattr(chromium_module._provider, "idle_close_seconds", 0)
     second_started = asyncio.Event()
     first_done = asyncio.Event()
 
@@ -292,7 +292,7 @@ async def test_a_browser_is_not_idle_while_an_overlapping_render_still_runs(
 async def test_a_render_starting_as_the_idle_close_fires_keeps_the_browser(
     chromium: FakeChromium, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(chromium_module, "CHROMIUM_IDLE_CLOSE_SECONDS", 0)
+    monkeypatch.setattr(chromium_module._provider, "idle_close_seconds", 0)
     async with chromium_page(_VIEWPORT):
         pass
     # Two loop turns: the zero-delay timer fires and queues the close, which has not run yet.

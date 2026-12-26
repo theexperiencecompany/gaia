@@ -19,7 +19,7 @@ export function SettingsScreen({
   const insets = useSafeAreaInsets();
   const headerSpace = useHeaderSpace();
   return (
-    <View testID={testID} className="flex-1 bg-[#111111]">
+    <View testID={testID} className="flex-1 bg-page">
       <ScrollView
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"

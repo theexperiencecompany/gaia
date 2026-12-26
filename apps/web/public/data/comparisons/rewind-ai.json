@@ -16,7 +16,7 @@
     "AI productivity OS",
     "searchable screen history alternative"
   ],
-  "intro": "Rewind carved out a distinctive niche by recording everything that appeared on your screen and everything captured by your microphone, then making that archive instantly searchable with AI. It was a powerful recall tool — if you saw it or heard it, you could find it again. In December 2025 Meta acquired Rewind’s parent company Limitless, and screen and audio capture were disabled on December 19, 2025; the apps are no longer available for download. GAIA takes the opposite stance. Rather than recording your screen, GAIA connects directly to your email, calendar, tasks, and other tools, builds a structured graph of your work context, and then acts proactively on your behalf — drafting replies, creating calendar events, running multi-step workflows — without waiting to be asked. The choice is between a perfect memory of what you did and an assistant that helps you do what comes next.",
+  "intro": "Rewind carved out a distinctive niche by recording everything that appeared on your screen and everything captured by your microphone, then making that archive instantly searchable with AI. It was a powerful recall tool: if you saw it or heard it, you could find it again. In December 2025 Meta acquired Rewind’s parent company Limitless, and screen and audio capture were disabled on December 19, 2025, and Rewind was discontinued. GAIA takes the opposite stance. Rather than recording your screen, GAIA connects directly to your email, calendar, tasks, and other tools, builds a structured graph of your work context, and then acts proactively on your behalf, drafting replies, creating calendar events, running multi-step workflows, without waiting to be asked. The choice is between a perfect memory of what you did and an assistant that helps you do what comes next.",
   "rows": [
     {
       "feature": "Core approach",
@@ -30,8 +30,8 @@
     },
     {
       "feature": "Privacy model",
-      "gaia": "Source-available and self-hostable via Docker: you own all data, nothing is used for model training when self-hosted, and you can run the entire stack on your own infrastructure",
-      "competitor": "Processed and stored recordings locally on your Mac by default, but the application was closed-source and Mac-only; during the wind-down, remaining users were offered export and deletion tools"
+      "gaia": "Source-available and self-hostable via Docker: runs on your own server, with the AI model you choose, and GAIA never trains AI on your data",
+      "competitor": "Processed and stored recordings locally on your Mac by default, but the application was closed-source and built mainly for Mac; during the wind-down, remaining users were offered export and deletion tools"
     },
     {
       "feature": "Email management",
@@ -60,21 +60,21 @@
     },
     {
       "feature": "Platform support",
-      "gaia": "Web, macOS, Windows, Linux desktop apps, CLI, and Discord/Slack/Telegram bots",
-      "competitor": "Was macOS only; apps are no longer available for download since December 2025"
+      "gaia": "Web, macOS, Windows and Linux desktop apps, and iMessage, WhatsApp, Telegram, Discord and Slack chat",
+      "competitor": "Was built mainly for Mac; capture was disabled in December 2025"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Product discontinued: screen and audio capture disabled December 19, 2025; apps no longer available for download"
+      "competitor": "Product discontinued: screen and audio capture disabled December 19, 2025"
     }
   ],
   "gaiaAdvantages": [
     "Acts proactively on your behalf: triages email, prepares meeting briefings, and executes workflows without you opening a chat or running a search",
     "Structured graph-based memory models real relationships between tasks, people, meetings, and projects rather than storing a raw recording of past screen activity",
     "Live integrations with bi-directional read and write access mean GAIA can take action inside Gmail, Google Calendar, Slack, Notion, and more: not just recall what was once visible",
-    "Cross-platform support on Web, macOS, Windows, Linux, iOS, Android, and bots: not locked to a single operating system",
-    "Source-available (PolyForm Noncommercial) and self-hostable with Docker: complete data ownership, no closed-source dependency, and no requirement to trust a third-party with a recording of your entire screen"
+    "Works on web, macOS, Windows, Linux, phone browsers and chat apps, not one operating system",
+    "Source-available (PolyForm Noncommercial) and self-hostable with Docker, with no recording of your screen needed"
   ],
   "competitorAdvantages": [
     "Captures everything without configuration: any application, meeting, browser tab, or conversation that appears on screen is automatically included in the searchable archive",
@@ -89,7 +89,7 @@
     },
     {
       "question": "Is GAIA available on Windows and Linux, unlike Rewind?",
-      "answer": "Yes. GAIA runs on Web, macOS, Windows, and Linux via its desktop app, plus a CLI and chat bots on Discord, Slack, and Telegram. Rewind was macOS-only, and its apps are no longer available for download."
+      "answer": "Yes. GAIA runs on web, macOS, Windows and Linux via its desktop app, plus chat apps such as iMessage, WhatsApp, Telegram, Discord and Slack. Rewind was built mainly for Mac and has been discontinued."
     },
     {
       "question": "How does GAIA's memory compare to Rewind's searchable timeline?",
@@ -97,7 +97,7 @@
     },
     {
       "question": "Is Rewind still available?",
-      "answer": "No. Meta acquired Rewind’s parent company Limitless in December 2025, and screen and audio capture were disabled on December 19, 2025. The apps are no longer available for download. If you relied on Rewind for recall, export any remaining data, then rebuild the actionable half of the workflow in GAIA: email triage, task creation, calendar management, and cross-tool automations across your integrations."
+      "answer": "No. Meta acquired Rewind’s parent company Limitless in December 2025, and screen and audio capture were disabled on December 19, 2025. The product has been discontinued. If you relied on Rewind for recall, export any remaining data, then rebuild the actionable half of the workflow in GAIA: email triage, task creation, calendar management, and cross-tool automations across your integrations."
     }
   ],
   "relatedPersonas": [

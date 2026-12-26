@@ -5,11 +5,11 @@
  * failed, saying so on failure. Fidelity: the real catalog item drives the real
  * isSettingUpTools and the real heading; the websocket push that re-reads it is not run.
  */
+import { isSettingUpTools } from "@shared/integrations";
 import type { MyIntegrationItem } from "@shared/types";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { IntegrationToolsHeading } from "@/components/layout/sidebar/right-variants/integration-sidebar/IntegrationToolsHeading";
-import { isSettingUpTools } from "@/features/integrations/utils/catalog";
 
 function connectedMcp(
   toolsSetup: MyIntegrationItem["toolsSetup"],

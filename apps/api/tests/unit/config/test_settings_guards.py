@@ -369,6 +369,17 @@ def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -
     assert settings_obj.EMAIL_FROM == "GAIA <brief@gaia.example.org>"
 
 
+@pytest.mark.parametrize("missing", ["CLOUDFLARE_EMAIL_ACCOUNT_ID", "CLOUDFLARE_EMAIL_API_TOKEN"])
+def test_cloudflare_email_without_its_account_refuses_to_boot(missing: str) -> None:
+    account = {"CLOUDFLARE_EMAIL_ACCOUNT_ID": "a", "CLOUDFLARE_EMAIL_API_TOKEN": "t"}
+
+    assert _prod_settings(EMAIL_PROVIDER="cloudflare", **account)
+    with pytest.raises(ValidationError) as refused:
+        _prod_settings(EMAIL_PROVIDER="cloudflare", **(account | {missing: ""}))
+
+    assert "needs CLOUDFLARE_EMAIL_ACCOUNT_ID and CLOUDFLARE_EMAIL_API_TOKEN" in str(refused.value)
+
+
 def test_a_selfhost_frontend_url_with_no_host_refuses_to_boot(monkeypatch) -> None:
     monkeypatch.delenv("EMAIL_FROM", raising=False)
 
@@ -797,3 +808,50 @@ def test_a_content_origin_on_a_cookie_host_is_refused(template: str) -> None:
         FRONTEND_URL="https://heygaia.io",
     )
     assert settings_obj.LINK_CONTENT_URL_TEMPLATE is None
+
+
+@pytest.mark.parametrize(
+    ("setting", "keys"),
+    [
+        (
+            "RENDER_BROWSER_PROVIDER",
+            ("CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID", "CLOUDFLARE_BROWSER_RUN_TOKEN"),
+        ),
+        (
+            "CRAWL_BROWSER_PROVIDER",
+            ("CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID", "CLOUDFLARE_BROWSER_RUN_TOKEN"),
+        ),
+        ("LIVE_BROWSER_PROVIDER", ("BROWSER_CONTAINERS_URL", "BROWSER_HOST_KEY")),
+    ],
+)
+def test_a_cloudflare_browser_provider_boots_only_with_all_its_keys(monkeypatch, setting, keys):
+    monkeypatch.setenv(setting, "cloudflare")
+    for key in keys:
+        monkeypatch.setenv(key, "set")
+    assert getattr(_prod_settings(R2_ACCOUNT_ID=None), setting) == "cloudflare"
+
+    for missing in keys:
+        with monkeypatch.context() as unset:
+            unset.delenv(missing)
+            with pytest.raises(RuntimeError, match=rf"^{setting}=cloudflare needs {missing}"):
+                _prod_settings(R2_ACCOUNT_ID=None)
+
+
+@pytest.mark.parametrize(("own", "used"), [("browser-run", "browser-run"), ("", "r2")])
+def test_browser_run_uses_its_own_account_when_named_else_the_r2_one(monkeypatch, own, used):
+    monkeypatch.setenv("CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID", own)
+
+    assert _prod_settings(R2_ACCOUNT_ID="r2").browser_run_account_id == used
+
+
+def test_a_provider_missing_every_key_names_them_all_and_the_way_back(monkeypatch):
+    monkeypatch.setenv("RENDER_BROWSER_PROVIDER", "cloudflare")
+
+    with pytest.raises(RuntimeError) as refused:
+        _prod_settings(R2_ACCOUNT_ID=None)
+
+    assert str(refused.value) == (
+        "RENDER_BROWSER_PROVIDER=cloudflare needs CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID "
+        "(or R2_ACCOUNT_ID) and CLOUDFLARE_BROWSER_RUN_TOKEN; "
+        "set them, or set RENDER_BROWSER_PROVIDER=local."
+    )

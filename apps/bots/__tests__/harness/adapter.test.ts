@@ -98,15 +98,17 @@ function turnFrames(
   }
   const chunks = script.chunks ?? [];
   const text = chunks.join("");
-  const quoted = script.quote ? ids[count - 1] : null;
-  const quote = quoted
-    ? { id: quoted, content: "", role: "user" as const }
+  const quoted = script.quote
+    ? {
+        quote: { id: ids[count - 1], content: "", role: "user" as const },
+        quote_platform_message_id: posts[count - 1].platformMessageId ?? null,
+      }
     : null;
   return [
     ...frames,
-    insertFrame({ ...replyItem("r1", count + 1, chunks[0] ?? ""), quote }),
+    insertFrame({ ...replyItem("r1", count + 1, chunks[0] ?? ""), ...quoted }),
     ...chunks.map((chunk, i) => replyDelta("a1", "r1", i, chunk)),
-    updateFrame({ ...replyItem("r1", count + 1, text, "answered"), quote }),
+    updateFrame({ ...replyItem("r1", count + 1, text, "answered"), ...quoted }),
     stateFrame(count + 2, "idle"),
   ];
 }

@@ -1,4 +1,5 @@
 import { toneVariants } from "@shared/cards/tone";
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../styles/marketing.css";
 import { Link } from "@heroui/react";
 import type { Metadata } from "next";
@@ -17,6 +18,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "How GAIA collects, uses, stores, and protects your personal data, which third parties process it, and how to export or delete everything we hold.",
   path: "/privacy",
+  card: { title: "Privacy policy", pose: "folder" },
   keywords: [
     "Privacy Policy",
     "Data Protection",
@@ -31,9 +33,10 @@ export const metadata: Metadata = generatePageMetadata({
 function PrivacyIntro() {
   return (
     <>
-      <h1 className="mb-4 text-2xl font-bold">Privacy Policy</h1>
+      <PageGaia pose="folder" isLeft />
+      <h1 className="title-page mb-4">Privacy Policy</h1>
       <p className="mb-4">
-        <strong>Effective Date:</strong> August 7, 2026
+        <strong>Effective Date:</strong> December 25, 2026
       </p>
       <p className="mb-4">
         This Privacy Policy (this "Policy") describes how The Experience
@@ -319,8 +322,8 @@ function DataSharingAndGoogleData() {
             (hosted browsers).
           </li>
           <li>
-            <strong>Messaging:</strong> Resend (email), Discord, Slack,
-            Telegram, Kapso (WhatsApp Business), Photon (iMessage).
+            <strong>Messaging:</strong> Resend and Cloudflare (email), Discord,
+            Slack, Telegram, Kapso (WhatsApp Business), Photon (iMessage).
           </li>
           <li>
             <strong>Phone notifications:</strong> Expo, Apple (iPhone) and

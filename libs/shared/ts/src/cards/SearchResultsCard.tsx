@@ -83,7 +83,7 @@ function ImageResults({ images }: Readonly<{ images: string[] }>) {
             setStartIndex(nextStart >= working.length ? 0 : nextStart)
           }
           className={`relative z-10 flex h-32 w-32 shrink-0 flex-col items-center justify-center gap-1.5 ${tilt(shown.length)}`}
-          variant="tertiary"
+          variant="default-soft"
           shape="xl"
           tone="body"
           hoverTone="strong"

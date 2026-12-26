@@ -99,11 +99,11 @@ from app.workers.tasks.workflow_tasks import (
     HEAL_RUN_SUMMARY,
     OVERLAPPED_AWAITING_APPROVAL_SUMMARY,
     OVERLAPPED_SUMMARY,
-    REPLAY_CANCELLED_SUMMARY,
     REPLAY_FLAGGED_SUMMARY,
     REPLAY_NARRATION_FAILED_SUMMARY,
     REPLAY_STOPPED_SUMMARY,
     REPLAY_SUMMARY,
+    RUN_STOPPED_SUMMARY,
     SHORTCUT_DISCARDED_SUMMARY,
     FireClose,
     PendingHeal,
@@ -685,8 +685,9 @@ async def test_a_replay_the_user_stopped_hands_nothing_over_and_records_nothing_
     )
     harness.playbook_run = AsyncMock(return_value=("conv_1", stopped))
 
-    await _fire(harness)
+    result = await _fire(harness)
 
+    assert result == "Workflow wf_1 stopped by the user"
     assert harness.playbook_event() == {
         "mode": "replay",
         "reason": "stopped_by_user",
@@ -697,8 +698,15 @@ async def test_a_replay_the_user_stopped_hands_nothing_over_and_records_nothing_
     harness.record_run_outcome.assert_not_awaited()
     harness.add_messages.assert_not_awaited()
     harness.platform_delivery.assert_not_awaited()
-    assert harness.summary() == REPLAY_CANCELLED_SUMMARY
-    assert last_await(harness.complete_execution).kwargs["trace"] == stopped.trace
+    assert harness.summary() == RUN_STOPPED_SUMMARY
+    closed = last_await(harness.complete_execution).kwargs
+    assert (closed["status"], closed["end_reason"]) == ("stopped", RunEndReason.STOPPED_BY_USER)
+    assert (closed["trace"], closed["conversation_id"]) == (stopped.trace, "conv_1")
+    harness.log.info.assert_any_call(
+        f"{LogTag.WORKER} Workflow stopped by the user",
+        workflow_id="wf_1",
+        reason="the user stopped the replay",
+    )
 
 
 def _stopped_replay() -> tuple[str, PlaybookRunResult]:
@@ -3363,29 +3371,13 @@ class TestTheAdmissionNamesWhatHoldsTheConversation:
         assert harness.skipped().execution_id == "exec_manual"
 
 
-def _cancelled_replay() -> tuple[str, PlaybookRunResult]:
-    return (
-        "conv_1",
-        PlaybookRunResult(
-            ok=False,
-            stopped=True,
-            failure="Playbook stopped at step 2 (send_email): the replay was stopped.",
-            trace=[RecordedCall(tool_name="list_events")],
-            llm_calls=2,
-        ),
-    )
-
-
 @pytest.mark.asyncio
-@pytest.mark.parametrize("replay", [_finished_replay, _cancelled_replay])
-async def test_a_replay_never_checks_its_own_playbook_as_freshly_frozen(
-    replay: Callable[[], tuple[str, PlaybookRunResult]],
-) -> None:
+async def test_a_replay_never_checks_its_own_playbook_as_freshly_frozen() -> None:
     """A replay runs the playbook it was given: the run that froze it already had its check."""
     workflow = _workflow()
     harness = _Harness(workflow)
     harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
-    harness.playbook_run = AsyncMock(return_value=replay())
+    harness.playbook_run = AsyncMock(return_value=_finished_replay())
     distrust = AsyncMock(return_value=None)
     harness.extra.append(patch(f"{MODULE}.distrust_fresh_playbook", distrust))
 

@@ -9,7 +9,6 @@ import { ChunkErrorRecovery } from "@/components/shared/ChunkErrorRecovery";
 import { prerenderedLocales } from "@/i18n/prerenderedLocales";
 import { routing } from "@/i18n/routing";
 import AnalyticsLayout from "@/layouts/AnalyticsLayout";
-import RootProviders from "@/layouts/RootProviders";
 import { siteConfig } from "@/lib/seo";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme/bootScript";
 
@@ -179,9 +178,7 @@ export default async function LocaleLayout({ children, params }: Props) {
       </head>
       <body className={defaultFont.className}>
         <NextIntlClientProvider locale={locale} messages={{}}>
-          <div id="app-root">
-            <RootProviders>{children}</RootProviders>
-          </div>
+          <div id="app-root">{children}</div>
         </NextIntlClientProvider>
 
         <ChunkErrorRecovery />

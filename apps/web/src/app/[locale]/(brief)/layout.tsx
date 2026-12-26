@@ -1,6 +1,7 @@
 import "../../styles/app.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import RootProviders from "@/layouts/RootProviders";
 
 /**
  * A single brief on its own full page, outside the (main) sidebar shell: the email
@@ -15,5 +16,5 @@ export const metadata: Metadata = {
 };
 
 export default function BriefLayout({ children }: { children: ReactNode }) {
-  return children;
+  return <RootProviders>{children}</RootProviders>;
 }

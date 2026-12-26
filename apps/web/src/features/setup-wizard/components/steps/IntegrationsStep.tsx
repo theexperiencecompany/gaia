@@ -16,6 +16,7 @@ import {
 } from "@shared/utils";
 import * as m from "motion/react-m";
 import { type ReactNode, useMemo } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
@@ -83,10 +84,12 @@ export function IntegrationsStep({
     );
   } else if (suggested.length === 0) {
     suggestions = (
-      <p className="text-xs text-ink-faint">
-        No integrations available right now — you can add them anytime from
-        Settings.
-      </p>
+      <EmptyState
+        size="card"
+        pose="plug"
+        title="No apps to connect right now"
+        description="You can add them any time in Settings."
+      />
     );
   } else {
     suggestions = (
@@ -120,7 +123,7 @@ export function IntegrationsStep({
               </div>
               <GaiaButton
                 size="sm"
-                variant={state === "expired" ? "warning-soft" : "secondary"}
+                variant={state === "expired" ? "warning-soft" : "default-soft"}
                 onPress={() => {
                   void connectIntegration(integration.id);
                 }}
@@ -164,7 +167,7 @@ export function IntegrationsStep({
                 : "need a Composio key first."}
             </p>
             <LinkButton
-              variant="accent-soft"
+              variant="default-soft"
               href={COMPOSIO_SETUP_PATH}
               size="sm"
               className="shrink-0"
@@ -193,7 +196,6 @@ export function IntegrationsStep({
       </div>
 
       <LinkButton
-        shape="pill"
         href="/integrations"
         variant="ghost"
         size="sm"

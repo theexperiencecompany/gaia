@@ -11,9 +11,7 @@ const LINK_CLASS =
 export function FeaturesAtAGlance() {
   return (
     <section className="mx-auto max-w-6xl px-6 pb-16">
-      <h2 className="font-serif mb-4 text-4xl font-normal text-ink-strong">
-        GAIA features at a glance
-      </h2>
+      <h2 className="title-section mb-4">GAIA features at a glance</h2>
       <p className="mb-10 max-w-3xl text-base font-light leading-relaxed text-ink-muted">
         GAIA is a proactive personal AI assistant. This is everything it does
         today, in one list.

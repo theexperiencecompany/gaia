@@ -27,7 +27,7 @@ interface NotificationCardProps {
 }
 
 const ACTION_BUTTON_VARIANT = {
-  primary: "accent-soft",
+  primary: "default-soft",
   danger: "danger-soft",
   secondary: "default-soft",
 } as const satisfies Record<ActionStyle, string>;
@@ -99,7 +99,7 @@ export function NotificationCard({
                 size="sm"
                 variant="ghost"
                 tone="faint"
-                hoverTone="accent"
+                hoverTone="ink"
                 aria-label="Mark as read"
                 onPress={() => void onMarkAsRead(notification.id)}
               >
@@ -128,7 +128,6 @@ export function NotificationCard({
               key={action.id}
               size="sm"
               variant={ACTION_BUTTON_VARIANT[action.style]}
-              shape="md"
               isDisabled={action.disabled || action.executed}
               isPending={loading === action.id}
               onPress={() => void executeAction(notification.id, action)}

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown, ChevronRight } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
+import { PageGaia } from "@/components/shared/PageGaia";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import { appConfig } from "@/config/appConfig";
 import { GITHUB_RELEASES_BASE } from "@/features/download/constants";
@@ -35,11 +36,12 @@ const OS_META: Record<DesktopOS, { name: string; icon: string }> = {
 // Reusable section layout component
 interface DownloadSectionLayoutProps {
   webpSrc: string;
-  pngSrc: string;
+  pngSrc?: string;
   imageAlt: string;
   imagePosition?: "left" | "right";
   imageClassName?: string;
-  contentAlignment?: "left" | "right" | "center";
+  /** The picture is cut out, so it lies on the page with no panel behind it. */
+  isCutOut?: boolean;
   chip?: ReactNode;
   title: string;
   description: string;
@@ -52,19 +54,13 @@ interface DownloadSectionLayoutProps {
   imageSizes?: string | null;
 }
 
-const CONTENT_ALIGNMENT_CLASSES: Record<"left" | "right" | "center", string> = {
-  left: "md:items-start md:text-left",
-  right: "md:items-end md:text-right",
-  center: "md:items-center md:text-center",
-};
-
 function DownloadSectionLayout({
   webpSrc,
   pngSrc,
   imageAlt,
   imagePosition = "left",
   imageClassName = "object-cover object-bottom",
-  contentAlignment = "center",
+  isCutOut = false,
   chip,
   title,
   description,
@@ -73,14 +69,16 @@ function DownloadSectionLayout({
   imagePriority = true,
   imageWidth = 1920,
   imageHeight = 1080,
-  imageSizes = "(max-width: 768px) 100vw, 512px",
+  imageSizes = "(max-width: 768px) 100vw, 600px",
 }: Readonly<DownloadSectionLayoutProps>) {
   return (
-    <section className="relative z-10 w-full max-w-5xl px-4 sm:px-6 py-16">
-      <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-2">
+    <section className="w-full max-w-6xl px-4 py-11 sm:px-6">
+      <div
+        className={`grid grid-cols-1 items-center gap-8 md:gap-16 ${imagePosition === "right" ? "md:grid-cols-[1fr_1.25fr]" : "md:grid-cols-[1.25fr_1fr]"}`}
+      >
         {/* Image */}
         <div
-          className={`relative aspect-video w-full overflow-hidden rounded-4xl bg-panel ${imagePosition === "right" ? "md:order-2" : ""}`}
+          className={`relative aspect-video w-full ${isCutOut ? "" : "overflow-hidden rounded-5xl bg-panel"} ${imagePosition === "right" ? "md:order-2" : ""}`}
         >
           <ProgressiveImage
             webpSrc={webpSrc}
@@ -95,15 +93,11 @@ function DownloadSectionLayout({
         </div>
 
         {/* Content */}
-        <div
-          className={`flex flex-col items-center gap-6 text-center ${CONTENT_ALIGNMENT_CLASSES[contentAlignment]}`}
-        >
+        <div className="flex flex-col items-center gap-6 text-center md:items-start md:text-left">
           {chip}
           <div className="flex flex-col gap-2">
-            <h2 className="text-5xl font-medium text-ink-strong font-serif">
-              {title}
-            </h2>
-            <p className="text-sm text-ink-muted">{description}</p>
+            <h2 className="title-section">{title}</h2>
+            <p className="text-lg text-ink-muted">{description}</p>
           </div>
 
           {actions}
@@ -131,7 +125,7 @@ function DesktopDownloadButton({
 
   const meta = OS_META[os];
   const available = desktopDownloads[os].filter((v) => v.downloadUrl);
-  const buttonVariant = isPrimary ? "default-solid" : "default-soft";
+  const buttonVariant = isPrimary ? "primary" : "default-soft";
   const iconSize = getImageDimensions(meta.icon);
 
   const icon = (
@@ -267,11 +261,10 @@ function DesktopSection() {
 
   return (
     <DownloadSectionLayout
-      webpSrc="/images/screenshots/desktop_dock.webp"
-      pngSrc="/images/screenshots/desktop_dock.png"
+      webpSrc="/images/screenshots/mac_dock.webp"
+      pngSrc="/images/screenshots/mac_dock.png"
       imageAlt="GAIA Desktop App"
       imagePosition="left"
-      contentAlignment="right"
       title="Download for Desktop"
       chip={
         <Chip variant="soft" color="success">
@@ -280,9 +273,9 @@ function DesktopSection() {
       }
       description="Get the native desktop experience with enhanced performance."
       actions={
-        <div className="flex flex-col gap-3 justify-center items-center">
+        <div className="flex flex-col items-center gap-3 md:items-start">
           <DesktopDownloadButton os={primaryOs} isPrimary />
-          <div className="flex flex-wrap justify-center gap-2 md:justify-end">
+          <div className="flex flex-wrap justify-center gap-2 md:justify-start">
             {secondaryOses.map((os) => (
               <DesktopDownloadButton key={os} os={os} />
             ))}
@@ -318,16 +311,14 @@ function DesktopSection() {
 function MobileSection() {
   return (
     <DownloadSectionLayout
-      webpSrc="/images/screenshots/phone_dock.webp"
-      pngSrc="/images/screenshots/phone_dock.webp"
+      webpSrc="/images/screenshots/phone_cutout.webp"
       imageAlt="GAIA Mobile App"
       imagePosition="right"
       imageClassName="object-cover object-center"
-      contentAlignment="left"
+      isCutOut
       imagePriority={false}
-      imageWidth={512}
-      imageHeight={288}
-      imageSizes={null}
+      imageWidth={1600}
+      imageHeight={900}
       chip={
         <Chip variant="soft" color="warning">
           Waitlist
@@ -338,7 +329,7 @@ function MobileSection() {
       actions={
         <div className="flex flex-col gap-3">
           <LinkButton
-            variant="default-solid"
+            variant="default-soft"
             href={appConfig.site.mobileWaitlist}
             target="_blank"
             rel="noopener noreferrer"
@@ -398,13 +389,12 @@ function MobileSection() {
 function WebSection() {
   return (
     <DownloadSectionLayout
-      webpSrc="/images/screenshots/website_tab.webp"
-      pngSrc="/images/screenshots/website_tab.png"
+      webpSrc="/images/screenshots/browser_tab.webp"
+      pngSrc="/images/screenshots/browser_tab.png"
       imageAlt="GAIA Web App"
       imagePosition="left"
       imageClassName="object-cover object-top"
       imagePriority={false}
-      contentAlignment="right"
       title="Get Started on the Web"
       description="No download required. Access GAIA directly from your browser."
       actions={<GetStartedButton />}
@@ -435,10 +425,9 @@ function WebSection() {
 export default function DownloadPage() {
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center">
-      <section className="relative z-10 flex w-full max-w-5xl flex-col items-center gap-4 px-6 pb-8 pt-24 sm:pt-32">
-        <h1 className="text-4xl font-medium text-ink-strong sm:text-7xl font-serif mt-8">
-          Download GAIA
-        </h1>
+      <section className="flex w-full max-w-5xl flex-col items-center gap-4 px-6 pt-32 pb-8">
+        <PageGaia pose="download" />
+        <h1 className="title-page text-center">Download GAIA</h1>
         <p className="max-w-xl text-center text-lg text-ink-muted">
           Available for macOS, Windows and Linux. Choose your platform below.
         </p>

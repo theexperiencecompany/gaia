@@ -91,6 +91,13 @@ export const browserApi = {
       errorMessage: "Could not send your answer to the browser task",
     }),
 
+  /** Ask GAIA for a new link to the step this lapsed one was sent for; it arrives in the user's chat. */
+  reopenLapsedLink: (code: string) =>
+    api.post("/api/v1/browser/live/{code}/reopen", {
+      path: { code },
+      errorMessage: "Could not reopen the browser. Ask GAIA in your chat.",
+    }),
+
   /**
    * Mint a short-lived takeover token for opening this session's live view; the
    * card carries it on the socket and the full-page link. Minted on mount, on a

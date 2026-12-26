@@ -148,11 +148,11 @@
     if (expect.imperatives.includes(word)) fails.push(`done item opens with an imperative: ${short(it)}`);
   }
 
-  // Type: at most two families (Aeonik, GAIA's brand face, aside; marks and plots are pictures),
+  // Type: at most two families (GAIA Soft, GAIA's own face, aside; marks and plots are pictures),
   // one family per row and its "+N more", one label per section, a heading that outranks its titles.
   const fam = (e) => getComputedStyle(e).fontFamily.split(",")[0].trim().replace(/^['"]|['"]$/g, "");
   const texty = (e) => !e.closest("svg, .xb-logo") && ownText(e) && R(e).width > 0;
-  const families = new Set([art, ...art.querySelectorAll("*")].filter(texty).map(fam).filter((f) => !/^Aeonik/.test(f)));
+  const families = new Set([art, ...art.querySelectorAll("*")].filter(texty).map(fam).filter((f) => !/^GAIA Soft/.test(f)));
   if (families.size > 2) fails.push(`${families.size} type families: ${[...families].join(", ")}`);
   // Bold is a real cut, never synthesised: a 600+ weight needs a loaded 600+ face of its family.
   const cuts = [...document.fonts].filter((f) => f.status === "loaded");

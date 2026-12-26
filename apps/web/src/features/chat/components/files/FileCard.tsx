@@ -149,8 +149,7 @@ export function FileCard({
         <GaiaButton
           isIconOnly
           size="sm"
-          variant="tertiary"
-          shape="pill"
+          variant="default-soft"
           aria-label={`Remove ${name}`}
           onPress={onRemove}
           className="absolute -top-1.5 -right-1.5 z-10 h-6 w-6 min-w-0 opacity-0 transition-opacity group-hover/file:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"

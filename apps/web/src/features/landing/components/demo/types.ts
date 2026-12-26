@@ -1,13 +1,5 @@
 // ─── Demo component types ─────────────────────────────────────────────────────
 
-export type DemoPage =
-  | "dashboard"
-  | "calendar"
-  | "integrations"
-  | "workflows"
-  | "todos"
-  | "chats";
-
 export type FinalCardType =
   | "email"
   | "workflow"
@@ -15,31 +7,8 @@ export type FinalCardType =
   | "tasks"
   | "briefing";
 
-export type Phase =
-  | "idle"
-  | "user_sent"
-  | "thinking"
-  | "loading1"
-  | "loading2"
-  | "tool_calls"
-  | "responding"
-  | "final_card"
-  | "done"
-  | "cta";
-
 export interface ToolStep {
   category: string;
   name: string;
   message: string;
-}
-
-export interface UseCase {
-  id: string;
-  label: string;
-  emoji: string;
-  userMessage: string;
-  tools: ToolStep[];
-  loadingTexts: [string, string, string];
-  botResponse: string;
-  finalCard: FinalCardType;
 }

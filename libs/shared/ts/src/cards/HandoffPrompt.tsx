@@ -141,21 +141,17 @@ export function HandoffPrompt({
 /**
  * Three choices, in order of intent: an optional primary (take over), I'm done
  * (resume), stop the task. Once the user has chosen, the server's answer
- * replaces them. Shared with the live screen's control pill (the side panel,
- * and the full-page live view a bot link opens, whose code authorizes `post`).
+ * replaces them. Shared with the live screen's control pill in the side panel.
  * A question is answered only by a chat reply, so it is not `resumable`.
  */
 export function HandoffDecision({
   post,
   primary,
   resumable = true,
-  closed = false,
 }: Readonly<{
   post: PostHandoffDecision;
   primary?: ReactNode;
   resumable?: boolean;
-  /** The live view ended: an undecided ask is withdrawn, a decision's result stays. */
-  closed?: boolean;
 }>) {
   const { decide, decided, settled } = useHandoffDecision(post);
   if (settled) {
@@ -176,13 +172,12 @@ export function HandoffDecision({
       </Box>
     );
   }
-  if (closed) return null;
   return (
     <Box className="flex items-center gap-2">
       {primary}
       {resumable && (
         <Button
-          variant={primary ? "tertiary" : "primary"}
+          variant={primary ? "default-soft" : "primary"}
           tone={primary ? "ink" : "default"}
           className="flex-1 font-semibold"
           onPress={() => decide("continue")}

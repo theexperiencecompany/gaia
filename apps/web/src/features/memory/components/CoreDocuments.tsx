@@ -1,7 +1,7 @@
 "use client";
 
 import { Separator, Skeleton, Tabs, TextArea } from "@heroui/react";
-import { FileEmpty02Icon, PencilEdit02Icon } from "@icons";
+import { PencilEdit02Icon } from "@icons";
 import type { MemoryDocType, MemoryDocument } from "@shared/api/generated";
 import { CORE_DOCUMENTS } from "@shared/cards/core-documents";
 import { surfaceVariants } from "@shared/cards/surface";
@@ -10,10 +10,10 @@ import { type ReactNode, useEffect, useState, useTransition } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { separatorVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { memoryApi } from "@/features/memory/api/memoryApi";
-import { MemoryEmptyState } from "@/features/memory/components/MemoryEmptyState";
 import { toast } from "@/lib/toast";
 
 const MARKDOWN_COMPONENTS: Components = {
@@ -123,17 +123,11 @@ export function CoreDocuments() {
           autoFocus
         />
         <div className="flex justify-end gap-2">
-          <GaiaButton
-            size="sm"
-            shape="md"
-            variant="ghost"
-            onPress={() => setDraft(null)}
-          >
+          <GaiaButton size="sm" variant="ghost" onPress={() => setDraft(null)}>
             Cancel
           </GaiaButton>
           <GaiaButton
             size="sm"
-            shape="md"
             onPress={handleSave}
             isPending={isSaving}
             variant="primary"
@@ -147,10 +141,10 @@ export function CoreDocuments() {
     documentContent = <DocumentMarkdown content={document.content} />;
   } else {
     documentContent = (
-      <MemoryEmptyState
-        icon={FileEmpty02Icon}
+      <EmptyState
+        pose="pen"
         title="GAIA hasn't written this document yet"
-        description="It fills in automatically as GAIA learns about you"
+        description="It fills in by itself as GAIA gets to know you."
       />
     );
   }
@@ -208,7 +202,6 @@ export function CoreDocuments() {
               {draft === null && (
                 <GaiaButton
                   size="sm"
-                  shape="md"
                   variant="default-soft"
                   className="shrink-0"
                   onPress={() => setDraft(document.content)}

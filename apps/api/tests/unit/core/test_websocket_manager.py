@@ -10,7 +10,6 @@ Covers:
   a broadcast this replica did not originate.
 """
 
-import asyncio
 from contextlib import asynccontextmanager
 import json
 from typing import Any, cast
@@ -29,6 +28,7 @@ from app.core.websocket_manager import (
     websocket_manager,
 )
 from app.db.redis import AsyncRedisCommands, redis_cache
+from tests._harness.waits import listened, until
 
 
 @pytest.fixture
@@ -327,51 +327,53 @@ class TestMultiInstanceFanout:
     def teardown_method(self) -> None:
         websocket_manager.connections.clear()
 
-    async def _await_delivery(self, sock: AsyncMock, expected: int) -> None:
-        """Wait until expected frames have landed, then a beat longer for extras."""
-        for _ in range(40):
-            if sock.send_json.await_count >= expected:
-                break
-            await asyncio.sleep(0.05)
-        await asyncio.sleep(0.3)
+    async def _received(self, user_id: str, sock: AsyncMock) -> list[object]:
+        """Return every frame sock got before one broadcast now: frames arrive in order, so extras are in by then."""
+        last = {"type": "last"}
+        await websocket_manager.broadcast_to_user(user_id, last)
+
+        def frames() -> list[object]:
+            return [call.args[0] for call in sock.send_json.await_args_list]
+
+        await until(lambda: last in frames(), "the last broadcast", seen=frames)
+        return frames()[: frames().index(last)]
 
     async def test_publishing_replica_delivers_exactly_once(self, fake_redis) -> None:
         """The publisher must not write locally AND redeliver off its own subscription."""
         ws = AsyncMock()
         websocket_manager.add_connection("u1", ws)
         listener.websocket_broadcast_listener.start()
-        await asyncio.sleep(0.3)
+        await listened(fake_redis, WEBSOCKET_BROADCAST_CHANNEL)
         try:
             await websocket_manager.broadcast_to_user("u1", {"type": "ping"})
-            await self._await_delivery(ws, 1)
+            received = await self._received("u1", ws)
         finally:
             await listener.websocket_broadcast_listener.stop()
 
-        assert ws.send_json.await_count == 1
+        assert received == [{"type": "ping"}]
 
     async def test_delivers_a_broadcast_this_replica_did_not_originate(self, fake_redis) -> None:
         """The old RabbitMQ queue was competing-consumers, so only one replica got each broadcast and other replicas' sockets were stranded."""
         ws = AsyncMock()
         websocket_manager.add_connection("u2", ws)
         listener.websocket_broadcast_listener.start()
-        await asyncio.sleep(0.3)
+        await listened(fake_redis, WEBSOCKET_BROADCAST_CHANNEL)
         try:
             await fake_redis.publish(
                 WEBSOCKET_BROADCAST_CHANNEL,
                 json.dumps({"user_id": "u2", "message": {"type": "from_worker"}}),
             )
-            await self._await_delivery(ws, 1)
+            received = await self._received("u2", ws)
         finally:
             await listener.websocket_broadcast_listener.stop()
 
-        ws.send_json.assert_awaited_once_with({"type": "from_worker"})
+        assert received == [{"type": "from_worker"}]
 
     async def test_every_subscribed_replica_receives_the_same_broadcast(self, fake_redis) -> None:
         """Fan-out, not hand-off: two subscribers both get one publish; the real two-process proof is the live two-replica run."""
         subs = [fake_redis.pubsub() for _ in range(2)]
         for ps in subs:
             await ps.subscribe(WEBSOCKET_BROADCAST_CHANNEL)
-        await asyncio.sleep(0.1)
 
         await websocket_manager.broadcast_to_user("u3", {"type": "fan"})
 

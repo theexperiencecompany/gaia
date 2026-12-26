@@ -85,7 +85,6 @@ export function HilApprovalMode() {
       >
         <GaiaButton
           size="sm"
-          shape="md"
           variant="default-soft"
           onPress={() => router.push("/integrations")}
         >

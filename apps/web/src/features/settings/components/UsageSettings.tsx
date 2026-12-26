@@ -56,8 +56,7 @@ function UsageError({ onRetry }: Readonly<{ onRetry: () => void }>) {
         it. Try again in a moment.
       </p>
       <GaiaButton
-        shape="pill"
-        variant="accent-soft"
+        variant="default-soft"
         size="sm"
         className="mt-1 font-medium"
         onPress={onRetry}

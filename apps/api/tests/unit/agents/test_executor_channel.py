@@ -534,6 +534,17 @@ class TestAnAbsorbedUserTurnGetsItsOwnRequestCeiling:
         assert await get_request_tokens(FIRST_TURN_REQUEST) == 0
         assert event["request_ceiling_restarted"] is True
 
+    async def test_a_decision_on_an_approval_restarts_the_ceiling(
+        self, inbox: ExecutorInbox
+    ) -> None:
+        """A no that asks for something else is new work, and would have had a run of its own when idle."""
+        await self._first_turn_spent(PRO_PER_REQUEST_TOKEN_CEILING)
+        await inbox.append("d1", "DECISION ap_1=DENIED", AgentTag.HIL_DECISION)
+
+        await drain_inbox_hook(_state(), RUN_CONFIG, STORE)
+
+        assert await get_request_tokens(FIRST_TURN_REQUEST) == 0
+
     async def test_a_subagent_result_does_not_restart_it(self, inbox: ExecutorInbox) -> None:
         """Work the run started reporting back is the same turn, not a new one."""
         await self._first_turn_spent(1_000)

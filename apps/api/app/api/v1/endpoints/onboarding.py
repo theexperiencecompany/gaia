@@ -31,6 +31,7 @@ from app.models.user_models import (
     AuthenticatedUser,
     BioStatus,
     OnboardingAnswers,
+    OnboardingDraft,
     OnboardingPhase,
     OnboardingPhaseUpdateRequest,
     OnboardingPreferences,
@@ -49,6 +50,7 @@ from app.services.onboarding.onboarding_service import (
     record_onboarding_step,
     reset_onboarding,
     save_onboarding_answers,
+    save_onboarding_draft,
     update_onboarding_preferences,
 )
 from app.services.onboarding.profile_card import account_number, member_since
@@ -206,6 +208,17 @@ async def report_onboarding_step(
     first_time = await record_onboarding_step(user.user_id, request.phase)
     log.set_ns("onboarding", first_time=first_time)
     return OnboardingPhaseUpdateResponse(phase=request.phase, first_time=first_time)
+
+
+@router.put("/answers/draft")
+async def save_draft_answers(
+    draft: OnboardingDraft,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+) -> OnboardingResponse:
+    """Keep what the wizard has been told so far, after each question."""
+    log.set(user={"id": user.user_id}, onboarding={"operation": "save_draft_answers"})
+    updated_user = await save_onboarding_draft(user.user_id, draft)
+    return OnboardingResponse(success=True, message="Answers saved", user=updated_user)
 
 
 @router.put("/answers")

@@ -52,8 +52,7 @@ export function DeliverySegments<D extends WorkflowDelivery>({
             key={delivery}
             ref={index === 0 ? firstRef : undefined}
             fullWidth
-            shape="md"
-            variant={isSelected ? "default-solid" : "ghost"}
+            variant={isSelected ? "default-soft" : "ghost"}
             tone={isSelected ? "ink" : "muted"}
             aria-pressed={isSelected}
             isDisabled={isDisabled?.(delivery)}

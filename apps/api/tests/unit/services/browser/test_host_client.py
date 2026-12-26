@@ -16,7 +16,7 @@ from playwright.sync_api import StorageState
 import pytest
 
 from app.browser_host import server
-from app.browser_host.wire import CreatedSession, SessionInfo
+from app.browser_host.wire import BrowserHolder, CreatedSession, SessionInfo
 from app.config.browser_host_settings import browser_host_settings
 from app.config.settings import settings
 from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
@@ -122,6 +122,14 @@ async def test_renewing_a_lease_posts_to_the_sessions_lease(host: Any) -> None:
 
     assert [str(r.url) for r in fake.requests] == [f"{_HOST}/sessions/s1/lease"]
     assert json.loads(fake.requests[0].content) == {"seconds": 1890}
+
+
+async def test_giving_the_browser_names_who_holds_it(host: Any) -> None:
+    fake = host({"POST /sessions/s1/holder": httpx.Response(204)})
+
+    await host_client.give_browser(_SESSION, BrowserHolder.USER)
+
+    assert json.loads(fake.requests[0].content) == {"holder": "user"}
 
 
 async def test_session_info_is_read_inside_the_callers_own_deadline(host: Any) -> None:

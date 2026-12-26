@@ -22,6 +22,7 @@ interface PersistedShape {
   selectedNeeds: string[];
   otherNeed: string;
   preferencesPersisted: boolean;
+  mascotChosen: boolean;
   paidRevealAcked: boolean;
   platformsConfirmed: boolean;
   connectedPlatform: string | null;
@@ -50,6 +51,7 @@ function pick(state: OnboardingState): PersistedShape {
     selectedNeeds: state.selectedNeeds,
     otherNeed: state.otherNeed,
     preferencesPersisted: state.preferencesPersisted,
+    mascotChosen: state.mascotChosen,
     paidRevealAcked: state.paidRevealAcked,
     platformsConfirmed: state.platformsConfirmed,
     connectedPlatform: state.connectedPlatform,
@@ -73,6 +75,8 @@ function restore(raw: string): Partial<OnboardingState> {
     // field was open when they were typed.
     otherNeedOpen: (parsed.otherNeed ?? "") !== "",
     preferencesPersisted: parsed.preferencesPersisted ?? false,
+    // A run from before this step existed is not sent back to it.
+    mascotChosen: parsed.mascotChosen ?? parsed.preferencesPersisted ?? false,
     paidRevealAcked: parsed.paidRevealAcked ?? false,
     platformsConfirmed: parsed.platformsConfirmed ?? !!parsed.connectedPlatform,
     connectedPlatform: parsed.connectedPlatform ?? null,

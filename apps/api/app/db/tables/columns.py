@@ -34,6 +34,7 @@ from sqlalchemy.sql.elements import ColumnElement, TextClause
 from sqlalchemy.sql.operators import OperatorType
 from sqlalchemy.types import TypeEngine
 
+from app.db.typed_sql import typed_sql
 from app.models.field_types import CURRENCY_SHAPE, EMAIL_SHAPE, MEDIA_TYPE_SHAPE
 from shared.py.ids import OBJECT_ID_PATTERN
 
@@ -289,9 +290,9 @@ def system_owned_user_id_column() -> Mapped[str | None]:
 
 def created_at_column() -> MappedColumn[datetime]:
     """Return the creation column: the inserting statement's now() unless the row brings its own."""
-    return mapped_column(AwareDateTime(), nullable=False, server_default=func.now())
+    return mapped_column(AwareDateTime(), nullable=False, server_default=typed_sql(func.now()))
 
 
 def updated_at_column() -> MappedColumn[datetime]:
     """Return the last-write column the touch_updated_at trigger keeps on every UPDATE."""
-    return mapped_column(AwareDateTime(), nullable=False, server_default=func.now())
+    return mapped_column(AwareDateTime(), nullable=False, server_default=typed_sql(func.now()))
