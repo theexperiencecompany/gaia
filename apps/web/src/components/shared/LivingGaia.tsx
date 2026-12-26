@@ -4,8 +4,8 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { LIVING_POSES, type PagePose } from "@/config/livingPoses";
 import { Mascot } from "@/features/mascot/components/Mascot";
 
-/** Long enough to read its face. */
-const REACTION_MS = 1800;
+/** As long as the animation itself keeps the face a click gives it. */
+const REACTION_MS = 4000;
 
 interface LivingGaiaProps {
   pose: PagePose;

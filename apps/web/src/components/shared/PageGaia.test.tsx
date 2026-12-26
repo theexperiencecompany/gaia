@@ -57,6 +57,6 @@ it("shows that picture until it is alive, and answers a click with a face that p
   fireEvent.click(screen.getByRole("button", { name: "Say hi to GAIA" }));
   expect(moods.at(-1)).toBe("stars");
 
-  act(() => vi.advanceTimersByTime(3000));
+  act(() => vi.advanceTimersByTime(5000));
   expect(moods.at(-1)).toBeUndefined();
 });

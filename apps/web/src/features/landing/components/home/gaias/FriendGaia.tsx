@@ -7,8 +7,8 @@ import type { Skin } from "@/features/landing/components/home/gaias/skins";
 import { WakingGaia } from "@/features/landing/components/home/gaias/WakingGaia";
 
 const PLAIN: HandsFullActivity = { state: "idle" };
-/** How long a click's own face has before the mood comes back. */
-const FACE_MS = 1600;
+/** As long as the animation keeps the face a click gives it; then the mood comes back. */
+const FACE_MS = 4000;
 
 /** Each plain colour and the mood it is in. Their pictures are in public/images/landing/friends, taken of the living ones. */
 const MOODS = {
