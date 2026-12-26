@@ -75,10 +75,10 @@ def cache_break(
         return CacheBreak.KEY_CHANGED
     if earlier.tools != shape.tools_digest:
         return CacheBreak.TOOLS_CHANGED
-    if earlier.prefix != shape.prefix_digest(earlier.messages):
-        return CacheBreak.HISTORY_REWRITTEN
     if now - earlier.sent_at > PROMPT_CACHE_LIFETIME_SECONDS:
         return CacheBreak.EXPIRED
+    if earlier.prefix != shape.prefix_digest(earlier.messages):
+        return CacheBreak.HISTORY_REWRITTEN
     return CacheBreak.PROVIDER_MISS
 
 
