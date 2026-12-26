@@ -17,6 +17,7 @@ from app.constants.waits import (
     WaiterKind,
 )
 from app.models.agent_config import AgentConfigurableView
+from app.models.typed_answer import TypedAnswer
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitKey, WaitUpdate
 from app.services.question_service import (
     QuestionNotResumedError,
@@ -180,7 +181,9 @@ class TestAnAnswerResumesTheRun:
             patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
             patch(f"{MODULE}.enqueue_worker_job", AsyncMock()) as enqueue,
         ):
-            assert await resume_with_answer(_question(), "Use Tasks", "reply") is True
+            assert await resume_with_answer(
+                _question(), "Use Tasks", "reply", typed="the tasks one"
+            )
 
         _closes.assert_awaited_once_with(_question(), "reply")
         (to_pool, task, todo_id, origin), _ = present(enqueue.await_args)
@@ -194,7 +197,7 @@ class TestAnAnswerResumesTheRun:
             conversation_id="todo-chat",
             question="Which database?",
             answer="Use Tasks",
-            in_their_words=True,
+            typed="the tasks one",
         )
 
     async def test_what_code_says_of_an_event_is_not_the_users_own_answer(self) -> None:
@@ -205,7 +208,23 @@ class TestAnAnswerResumesTheRun:
             await resume_with_answer(_question(), "The user just connected Notion.", "event")
 
         origin = present(enqueue.await_args).args[3]
-        assert QuestionAnsweredPayload.model_validate(origin.payload).in_their_words is False
+        assert QuestionAnsweredPayload.model_validate(origin.payload).typed is None
+
+    async def test_an_answer_they_typed_is_theirs_for_the_workflows_next_run(self) -> None:
+        """Regression: it reached the run as GAIA's note only, in the words of the choice it matched."""
+        asked = _question(waiter=WaiterKind.WORKFLOW, waiter_id="wf-1")
+        with patch(
+            f"{MODULE}.WorkflowQueueService.queue_workflow_execution",
+            AsyncMock(return_value=True),
+        ) as queued:
+            assert await resume_with_answer(asked, "Use Tasks", "reply", typed="the tasks one")
+
+        queued.assert_awaited_once_with(
+            "wf-1",
+            USER,
+            context={WAIT_MET_CONTEXT_KEY: question_answered_brief("Which database?", "Use Tasks")},
+            answered=TypedAnswer(question="Which database?", words="the tasks one"),
+        )
 
     async def test_a_workflow_fires_with_the_answer_in_its_context(self) -> None:
         asked = _question(waiter=WaiterKind.WORKFLOW, waiter_id="wf-1")
@@ -219,6 +238,7 @@ class TestAnAnswerResumesTheRun:
             "wf-1",
             USER,
             context={WAIT_MET_CONTEXT_KEY: question_answered_brief("Which database?", "Use Tasks")},
+            answered=None,
         )
 
     async def test_a_chats_executor_is_handed_the_answer_in_the_chat_that_asked(

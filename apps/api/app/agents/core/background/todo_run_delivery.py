@@ -12,7 +12,7 @@ todo again.
 
 from typing import NamedTuple
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
 from redis.exceptions import RedisError
 
 from app.agents.prompts.comms_prompts import tracked_todo_delivery_note
@@ -36,6 +36,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.retry import TRANSIENT_STORE_RETRY
 from app.db.repositories.todos import todo_repository
+from app.models.arq_payload import ArqPayload
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import TodoReportForm, TodoRun
 from app.models.notification.details_models import TodoNotification
@@ -81,7 +82,7 @@ def _not_sent(outcome: TodoRunDeliveryOutcome) -> _Resolution:
     return _Resolution(outcome)
 
 
-class FinishedTodoRun(BaseModel):
+class FinishedTodoRun(ArqPayload):
     """A finished tracked-todo run's report and write-up, as much as delivering them needs.
 
     It is the durable job's payload, so it carries what the run's reply settled to, not the reply.
