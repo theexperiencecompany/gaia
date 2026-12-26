@@ -38,7 +38,7 @@ const canBeReminder = (task: Task) =>
   !task.isReminder &&
   task.state !== "done" &&
   task.when.kind !== "anytime" &&
-  !task.body &&
+  task.body === "" &&
   task.checklist.length === 0;
 
 /** The "..." menu: Stop for a one-off GAIA task, Pause for a repeating one, Delete for all. */

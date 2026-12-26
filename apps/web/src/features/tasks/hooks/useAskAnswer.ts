@@ -78,11 +78,12 @@ export function useAskAnswer(
         keep(await tasksApi.askAgain(task.id));
         toast.success(ON_IT);
       }),
-    rewrite: (async (now, change, { to, approvalIds = [] } = {}) => {
+    rewrite: (async (now, change, about) => {
+      const approvalIds = about?.approvalIds ?? [];
       const { text } = await tasksApi.rewrite(task.id, {
         text: now,
         change,
-        to: to ?? null,
+        to: about?.to ?? null,
         approval_ids: approvalIds,
       });
       if (text === null) await wentElsewhere(approvalIds.length);

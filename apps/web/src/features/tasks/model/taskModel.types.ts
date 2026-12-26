@@ -176,7 +176,7 @@ export interface Task {
   id: string;
   createdAt: string;
   title: string;
-  /** Your notes on a to-do, or what GAIA should do. */
+  /** Your notes on a to-do, or what GAIA should do; unset until the task is opened, empty when it has none. */
   body?: string;
   assignee: Assignee;
   state: ShownState;
