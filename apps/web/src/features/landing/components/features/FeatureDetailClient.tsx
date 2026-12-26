@@ -3,10 +3,9 @@
 import { CircleArrowLeft02Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import * as m from "motion/react-m";
-import Image from "next/image";
 import Link from "next/link";
 import FAQAccordion from "@/components/seo/FAQAccordion";
-import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
+import { PageGaia } from "@/components/shared/PageGaia";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import GetStartedButton from "@/features/landing/components/shared/GetStartedButton";
 import {
@@ -14,7 +13,6 @@ import {
   type FeatureData,
   getFeatureBySlug,
 } from "@/features/landing/data/featuresData";
-import { getImageDimensions } from "@/lib/imageDimensions";
 import { FeatureDemoWrapper } from "./FeatureDemoWrapper";
 import { FeatureIcon } from "./FeatureIcon";
 
@@ -22,35 +20,23 @@ interface Props {
   feature: FeatureData;
 }
 
-const HERO_WALLPAPER = getImageDimensions(
-  "/images/wallpapers/bands_gradient_1.webp",
-);
-
 const ease = [0.22, 1, 0.36, 1] as const;
 
 function SectionLabel({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <p className="mb-4 text-xs font-medium uppercase tracking-widest text-accent">
-      {children}
-    </p>
+    <p className="mb-3 copy-note font-medium text-ink-muted">{children}</p>
   );
 }
 
 function SectionHeading({ children }: Readonly<{ children: React.ReactNode }>) {
-  return (
-    <h2 className="font-serif mb-4 text-4xl font-normal text-ink-strong md:text-5xl">
-      {children}
-    </h2>
-  );
+  return <h2 className="title-section mb-4">{children}</h2>;
 }
 
 function SectionSubtitle({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <p className="mb-12 text-base font-light leading-relaxed text-ink-muted">
-      {children}
-    </p>
+    <p className="mb-12 text-lg leading-relaxed text-ink-muted">{children}</p>
   );
 }
 
@@ -59,24 +45,9 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
 
   return (
     <div className="w-full min-h-screen">
-      {/* Hero — full-width gradient band */}
-      <div className="relative overflow-hidden pt-24">
-        <GlowBackdrop glow="bands">
-          <Image
-            src="/images/wallpapers/bands_gradient_1.webp"
-            alt=""
-            width={HERO_WALLPAPER.width}
-            height={HERO_WALLPAPER.height}
-            sizes="100vw"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover select-none"
-            priority
-          />
-        </GlowBackdrop>
-        {/* Fade into page bg at the bottom */}
-        <div className="pointer-events-none absolute bottom-0 inset-x-0 hidden h-40 bg-gradient-to-b dark:block from-transparent to-background" />
-
+      <div className="pt-28">
         {/* Back link */}
-        <div className="relative z-10 px-6">
+        <div className="mx-auto max-w-6xl px-6">
           <Link
             href="/features"
             className="flex items-center gap-1 py-1 text-xs text-ink-body transition-colors hover:text-ink-strong"
@@ -86,20 +57,16 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
         </div>
 
         {/* Hero text */}
-        <section className="relative z-10 py-12 max-w-3xl mx-auto px-6 text-center">
-          <m.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease }}
-            className={`text-xs uppercase tracking-widest mb-4 font-medium ${categoryColor.icon}`}
-          >
+        <section className="mx-auto max-w-4xl px-6 py-12 text-center">
+          <PageGaia pose={feature.pose} />
+          <p className="mb-3 copy-note font-medium text-ink-muted">
             {feature.category}
-          </m.div>
+          </p>
           <m.h1
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease, delay: 0.1 }}
-            className="font-serif text-5xl md:text-6xl lg:text-7xl font-normal text-ink-strong mb-6 leading-display"
+            className="title-page mb-6"
           >
             {feature.headline}
           </m.h1>
@@ -107,7 +74,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease, delay: 0.2 }}
-            className="text-lg md:text-xl font-light leading-relaxed text-ink-strong max-w-2xl mx-auto mb-10"
+            className="mx-auto mb-10 max-w-2xl text-balance text-lg leading-relaxed text-ink-muted md:text-xl"
           >
             {feature.subheadline}
           </m.p>
@@ -116,18 +83,18 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease, delay: 0.3 }}
           >
-            <GetStartedButton text="Get started" tone="void" size="large" />
+            <GetStartedButton text="Get started" size="lg" />
           </m.div>
         </section>
 
-        {/* Demo — inside the hero gradient */}
+        {/* Demo */}
         <m.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, ease, delay: 0.4 }}
-          className="relative z-10 max-w-4xl mx-auto px-6 pb-20"
+          className="mx-auto max-w-4xl px-6 pb-20"
         >
-          <div className={surfaceVariants()}>
+          <div className={surfaceVariants({ className: "rounded-4xl" })}>
             <div
               className={surfaceVariants({
                 tone: "inset",
@@ -155,20 +122,24 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
           {feature.benefits.map((benefit) => (
             <div
               key={benefit.title}
-              className={surfaceVariants({ size: "lg" })}
+              className={surfaceVariants({
+                size: "lg",
+                className: "rounded-4xl",
+              })}
             >
               <div
-                className={`rounded-xl p-2 w-9 h-9 mb-4 flex items-center justify-center ${categoryColor.bg}`}
+                className={`mb-5 flex size-11 items-center justify-center rounded-2xl ${categoryColor.bg}`}
               >
                 <FeatureIcon
                   name={benefit.icon}
+                  size={26}
                   className={categoryColor.icon}
                 />
               </div>
-              <h3 className="text-sm font-medium text-ink mb-2">
+              <h3 className="copy-lead font-medium text-ink-strong mb-2">
                 {benefit.title}
               </h3>
-              <p className="text-sm font-light text-ink-muted leading-relaxed">
+              <p className="copy-note leading-relaxed text-ink-muted">
                 {benefit.description}
               </p>
             </div>
@@ -193,11 +164,13 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
             {feature.howItWorks.map((step) => (
               <div key={step.number} className="flex flex-col gap-2">
-                <span className="text-4xl font-mono text-ink-ghost">
+                <span className="title-section text-ink-ghost">
                   {step.number}
                 </span>
-                <h3 className="text-sm font-medium text-ink">{step.title}</h3>
-                <p className="text-sm font-light text-ink-muted">
+                <h3 className="copy-lead font-medium text-ink-strong">
+                  {step.title}
+                </h3>
+                <p className="copy-note leading-relaxed text-ink-muted">
                   {step.description}
                 </p>
               </div>
@@ -220,11 +193,17 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
           <SectionSubtitle>Real workflows, real outcomes.</SectionSubtitle>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
             {feature.useCases.map((uc) => (
-              <div key={uc.title} className={surfaceVariants({ size: "lg" })}>
-                <h3 className="text-sm font-medium text-ink mb-2">
+              <div
+                key={uc.title}
+                className={surfaceVariants({
+                  size: "lg",
+                  className: "rounded-4xl",
+                })}
+              >
+                <h3 className="copy-lead font-medium text-ink-strong mb-2">
                   {uc.title}
                 </h3>
-                <p className="text-sm font-light text-ink-muted leading-relaxed">
+                <p className="copy-note leading-relaxed text-ink-muted">
                   {uc.description}
                 </p>
               </div>
@@ -280,7 +259,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
                   })}
                 >
                   <div
-                    className={`rounded-xl p-2 w-9 h-9 mb-4 flex items-center justify-center ${relatedColor.bg}`}
+                    className={`mb-5 flex size-11 items-center justify-center rounded-2xl ${relatedColor.bg}`}
                   >
                     <FeatureIcon
                       name={related.icon}

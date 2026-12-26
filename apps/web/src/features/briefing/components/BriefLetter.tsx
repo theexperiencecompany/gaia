@@ -226,7 +226,6 @@ export function BriefLetter({ brief, trigger }: Readonly<BriefLetterProps>) {
     letterPaper = (
       <GaiaButton
         variant="default-soft"
-        shape="sm"
         fullWidth
         className="h-auto min-h-11 justify-start text-left text-sm whitespace-normal"
         aria-busy={trigger.isBusy}

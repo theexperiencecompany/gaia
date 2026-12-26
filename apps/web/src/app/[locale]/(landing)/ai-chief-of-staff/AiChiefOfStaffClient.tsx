@@ -31,7 +31,7 @@ const faqs = [
   {
     question: "Is my email data private?",
     answer:
-      "On the cloud tier, your data is processed with strict security controls, and content from your connected accounts is never used to improve our services. To generate responses, email content is shared with third-party AI model providers as described in our Privacy Policy. On the self-hosted tier, your email content never leaves your own infrastructure. GAIA processes everything locally using your own LLM API key.",
+      "On the cloud tier, your data is processed with strict security controls, and content from your connected accounts is never used to improve our services. To generate responses, email content is shared with third-party AI model providers as described in our Privacy Policy. If you self-host, your email is stored on your own servers, and each request goes only to the AI provider whose key you use. With a local model, it doesn't leave your servers at all.",
   },
 ];
 
@@ -117,6 +117,7 @@ export default function AiChiefOfStaffClient() {
   return (
     <div className="w-full">
       <PersonaHero
+        pose="calendar"
         audience="For founders, executives &amp; senior ICs"
         title="Your AI Chief of Staff"
         titleSecondLine="Runs your day before you ask."
@@ -145,7 +146,11 @@ export default function AiChiefOfStaffClient() {
             {capabilities.map((cap) => (
               <div
                 key={cap.headline}
-                className={surfaceVariants({ tone: "panel", size: "lg" })}
+                className={surfaceVariants({
+                  tone: "panel",
+                  size: "lg",
+                  className: "rounded-4xl",
+                })}
               >
                 <h3 className="mb-2 font-semibold text-ink-strong">
                   {cap.headline}
@@ -181,7 +186,7 @@ export default function AiChiefOfStaffClient() {
                 className={surfaceVariants({
                   tone: "panel",
                   size: "lg",
-                  className: "flex items-start gap-4",
+                  className: "rounded-4xl flex items-start gap-4",
                 })}
               >
                 <span className="mt-0.5 shrink-0 text-success">&#x2714;</span>
@@ -242,7 +247,7 @@ export default function AiChiefOfStaffClient() {
 
       {/* FAQ */}
       <section className="mx-auto w-full max-w-3xl px-6 py-20 sm:py-28">
-        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-ink-strong sm:text-5xl">
+        <h2 className="title-section mb-2 text-center">
           Frequently asked questions
         </h2>
         <p className="mb-10 text-center text-ink-muted">

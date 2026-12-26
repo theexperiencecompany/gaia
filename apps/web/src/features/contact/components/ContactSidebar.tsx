@@ -68,35 +68,33 @@ export default function ContactSidebar() {
   return (
     <div className="grid gap-10">
       <section aria-labelledby="email-heading">
-        <h2
-          id="email-heading"
-          className="mb-3 text-base font-semibold tracking-tight"
-        >
+        <h2 id="email-heading" className="title-part mb-3">
           Get in Touch
         </h2>
         {CONTACT_CHANNELS.map(({ href, label, icon, external }) => (
           <a
             key={label}
             href={href}
-            className="text-ink-muted inline-flex items-center gap-2 text-ink-muted hover:underline"
+            className="flex w-fit items-center gap-3 py-2 text-lg font-medium text-ink hover:underline"
             {...(external
               ? { target: "_blank", rel: "noopener noreferrer" }
               : {})}
           >
-            <ChannelIcon icon={icon} className="size-5" aria-hidden />
+            <ChannelIcon
+              icon={icon}
+              className="size-5 text-ink-muted"
+              aria-hidden
+            />
             {label}
           </a>
         ))}
       </section>
 
       <section aria-labelledby="follow-heading">
-        <h2
-          id="follow-heading"
-          className="text-base font-semibold tracking-tight"
-        >
+        <h2 id="follow-heading" className="title-part">
           Socials
         </h2>
-        <div className="mt-3 flex items-center gap-2 text-ink-muted">
+        <div className="mt-4 flex items-center gap-4 text-ink-muted">
           {CONTACT_SOCIALS.map(({ label, href, icon }) => (
             <a
               key={label}

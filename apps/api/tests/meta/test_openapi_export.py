@@ -49,7 +49,7 @@ def test_every_ref_in_the_exported_document_resolves(app: FastAPI) -> None:
 def test_a_dual_use_envelope_dangles_the_hand_written_ref() -> None:
     """A hand-written envelope ref dangles once the model splits into Input/Output."""
     document = _document(
-        {"ErrorEnvelope-Input": {}, "ErrorEnvelope-Output": {}},
+        {"ErrorEnvelope-Input": {}, "ErrorEnvelope-Output": {"required": ["code"]}},
         {"/page": {"get": {"responses": dict(NON_JSON_ROUTE_ERROR_RESPONSES)}}},
     )
     with pytest.raises(SystemExit, match="ErrorEnvelope"):
@@ -93,6 +93,61 @@ def test_renaming_rewrites_every_ref_to_the_renamed_component() -> None:
         "#/components/schemas/TodoInput"
     )
     assert_refs_resolve(renamed)
+
+
+def _ref(name: str) -> dict[str, str]:
+    return {"$ref": f"#/components/schemas/{name}"}
+
+
+def test_a_pair_that_differs_only_in_the_names_inside_it_is_one_model() -> None:
+    """The watch a user confirms is the watch GAIA proposed, not a second type of the same shape."""
+    document = _document(
+        {
+            "Watch-Input": {"properties": {"source": _ref("Source-Input")}},
+            "Watch-Output": {"properties": {"source": _ref("Source-Output")}},
+            "Source-Input": {"type": "object"},
+            "Source-Output": {"type": "object"},
+            "Note-Input": {"type": "object"},
+            "Note-Output": {"type": "object", "required": ["at"]},
+        },
+        {"/watch": {"body": _ref("Watch-Input"), "answer": _ref("Watch-Output")}},
+    )
+
+    renamed = with_identifier_component_names(document)
+
+    assert renamed["components"]["schemas"] == {
+        "Watch": {"properties": {"source": _ref("Source")}},
+        "Source": {"type": "object"},
+        "NoteInput": {"type": "object"},
+        "NoteOutput": {"type": "object", "required": ["at"]},
+    }
+    assert renamed["paths"]["/watch"] == {"body": _ref("Watch"), "answer": _ref("Watch")}
+
+
+@pytest.mark.regression
+def test_a_unions_discriminator_follows_the_rename_and_is_checked() -> None:
+    """Regression: the mapping kept the old name, and no TypeScript could be generated at all."""
+    union = {
+        "discriminator": {
+            "propertyName": "kind",
+            "mapping": {"note": "#/components/schemas/Note-Input"},
+        }
+    }
+    schemas = {"Note-Input": {}, "Note-Output": {"required": ["at"]}, "Body": union}
+    document = _document(schemas)
+
+    gone = {"propertyName": "kind", "mapping": {"x": "#/components/schemas/Gone"}}
+    with pytest.raises(SystemExit, match="Gone"):
+        assert_refs_resolve(_document({"Body": {"discriminator": gone}}))
+    renamed = with_identifier_component_names(document)
+    assert_refs_resolve(renamed)
+    mapping = renamed["components"]["schemas"]["Body"]["discriminator"]["mapping"]
+    assert mapping == {"note": "#/components/schemas/NoteInput"}
+
+
+def test_a_model_with_a_field_named_mapping_is_no_union() -> None:
+    fields = {"propertyName": {"type": "string"}, "mapping": {"type": "object", "title": "Mapping"}}
+    assert_refs_resolve(_document({"Column": {"type": "object", "properties": fields}}))
 
 
 def test_importing_the_guards_leaves_the_environment_alone() -> None:

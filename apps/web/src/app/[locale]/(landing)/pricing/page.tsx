@@ -20,8 +20,8 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Hosted GAIA is one paid Pro plan, billed monthly or yearly, with Enterprise for teams. Self-hosting is free for non-commercial use. See what each includes.",
   path: "/pricing",
+  card: { title: "$1 a day to never do busywork again", pose: "card" },
   markdown: true,
-  image: "/api/og/pricing",
   keywords: [
     "GAIA Pricing",
     "AI Assistant Pricing",

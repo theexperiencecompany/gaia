@@ -6,10 +6,11 @@ written with and a row can never carry one effect's arguments under another's na
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, ClassVar, override
+from typing import Annotated, ClassVar, Final, override
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
+from app.constants.email import EmailKind
 from app.constants.outbox import OutboxEffect, OutboxStatus
 from app.constants.payments import SubscriptionWorkflowSync
 from app.models.document_models import StoredDocument
@@ -120,12 +121,24 @@ class AppleEndedEmail(OutboxPayload):
     subscription_id: str
 
 
+class UserEmail(BaseModel):
+    """Which user an owed email goes to, what it is, and when it was owed."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    user_id: str
+    kind: EmailKind
+    step: str | None
+    owed_at: AwareDatetime
+
+
 class OutboundEmail(OutboxPayload):
-    """Send one rendered email."""
+    """Send one rendered email; about is None when it goes to no user, or was owed before it was kept."""
 
     effect: ClassVar[OutboxEffect] = OutboxEffect.EMAIL
 
     message: EmailMessage
+    about: UserEmail | None = None
 
 
 class SupportEmails(OutboxPayload):
@@ -153,8 +166,13 @@ class AccountDeletionTask(StrEnum):
     DISCONNECT_APPS = "disconnect_apps"
     UNLINK_CHATS = "unlink_chats"
     STOP_WORK = "stop_work"
-    LEAVE_MARKETING = "leave_marketing"
     TELL_OWNER = "tell_owner"
+    #: Retired, see RETIRED_DELETION_TASKS.
+    LEAVE_MARKETING = "leave_marketing"
+
+
+#: Tasks no deletion owes any more, still read because the release before this one may owe them.
+RETIRED_DELETION_TASKS: Final = frozenset({AccountDeletionTask.LEAVE_MARKETING})
 
 
 class AccountDeletionWork(OutboxPayload):
@@ -175,3 +193,11 @@ class AccountDeletionEmail(OutboxPayload):
     user_id: str
     requested_at: datetime
     message: EmailMessage
+
+
+class MarketingContactRemoval(OutboxPayload):
+    """Retired with the marketing list it took people off; there is nothing left to do."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.MARKETING_CONTACT_REMOVAL
+
+    user_id: str

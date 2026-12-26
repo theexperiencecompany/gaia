@@ -14,8 +14,8 @@ from app.agents.tools.execute.effect_claims import EffectKeyReused, StoredEffect
 from app.config.settings import settings
 from app.constants.email import EmailProviderName
 from app.models.email_models import EmailMessage
-from app.services.email import forget_recipient, remove_marketing_contact
-from app.services.email.providers import get_email_provider, get_marketing_contacts
+from app.services.email import forget_recipient
+from app.services.email.providers import get_email_provider
 from app.services.email.providers.base import EmailProvider
 from app.services.email.providers.cloudflare_provider import CloudflareEmailProvider
 from app.services.email.providers.resend_provider import ResendEmailProvider
@@ -107,8 +107,7 @@ async def test_a_plain_email_carries_no_empty_fields(cloudflare: respx.Route) ->
 
 
 async def test_an_email_already_sent_is_not_sent_again(cloudflare: respx.Route) -> None:
-    for _ in range(3):
-        await CloudflareEmailProvider().send(MESSAGE)
+    assert [await CloudflareEmailProvider().send(MESSAGE) for _ in range(3)] == [True, True, True]
 
     assert cloudflare.call_count == 1
 
@@ -242,21 +241,23 @@ async def test_a_suppressed_recipient_is_left_alone_without_an_error(
     cloudflare.mock(return_value=_refused(400, 10205, suppressed))
 
     async with captured_wide_event() as event:
-        await CloudflareEmailProvider().send(MESSAGE)
-        await CloudflareEmailProvider().send(MESSAGE)
+        taken = [await CloudflareEmailProvider().send(MESSAGE) for _ in range(2)]
 
+    assert taken == [False, False]
     assert cloudflare.call_count == 1
     assert [warning["msg"] for warning in event["warnings"]] == ["email.recipient_suppressed"]
 
 
-@pytest.mark.parametrize("field", ["permanent_bounces", "suppressed_recipients"])
-async def test_a_recipient_that_bounced_at_once_is_logged(
-    cloudflare: respx.Route, field: str
+@pytest.mark.parametrize(
+    ("field", "taken"), [("permanent_bounces", True), ("suppressed_recipients", False)]
+)
+async def test_a_recipient_that_bounced_at_once_was_sent_to_and_a_suppressed_one_was_not(
+    cloudflare: respx.Route, field: str, taken: bool
 ) -> None:
     cloudflare.mock(return_value=_accepted(**{field: MESSAGE.to}))
 
     async with captured_wide_event() as event:
-        await CloudflareEmailProvider().send(MESSAGE)
+        assert await CloudflareEmailProvider().send(MESSAGE) is taken
 
     assert [warning["msg"] for warning in event["warnings"]] == ["email.recipient_unreachable"]
 
@@ -295,22 +296,15 @@ async def test_it_is_not_ready_without_both_settings(
         (EmailProviderName.CLOUDFLARE, CloudflareEmailProvider),
     ],
 )
-def test_the_setting_picks_the_sender_and_the_audience_stays_with_resend(
+def test_the_setting_picks_the_sender(
     name: EmailProviderName, adapter: type[EmailProvider], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "EMAIL_PROVIDER", name)
-    monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", "audience")
     get_email_provider.cache_clear()
     try:
         assert isinstance(get_email_provider(), adapter)
-        assert isinstance(get_marketing_contacts(), ResendEmailProvider)
     finally:
         get_email_provider.cache_clear()
-
-
-def test_a_deployment_without_an_audience_has_no_contacts(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", None)
-    assert get_marketing_contacts() is None
 
 
 @pytest.fixture
@@ -319,24 +313,6 @@ def sends_with_cloudflare(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     get_email_provider.cache_clear()
     yield
     get_email_provider.cache_clear()
-
-
-@pytest.mark.usefixtures("sends_with_cloudflare")
-@pytest.mark.parametrize(("audience", "removed"), [("aud", 1), (None, 0)])
-async def test_an_erased_person_leaves_resends_audience_though_cloudflare_sends(
-    audience: str | None, removed: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", audience)
-    module = "app.services.email.providers.resend_provider"
-    with (
-        patch.object(ResendEmailProvider, "_apply_api_key", AsyncMock()),
-        patch(f"{module}.resend.Contacts.remove") as remove,
-    ):
-        await remove_marketing_contact("reader@example.com")
-
-    assert [call.kwargs for call in remove.call_args_list] == [
-        {"audience_id": "aud", "email": "reader@example.com"}
-    ] * removed
 
 
 def _blocked(*ids: str, read_only: str = "", cursor: str | None = None) -> httpx.Response:

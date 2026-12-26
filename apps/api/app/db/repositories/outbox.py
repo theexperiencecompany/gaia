@@ -11,7 +11,7 @@ overwrite the attempt that took the row over.
 """
 
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import (
     ColumnElement,
@@ -28,7 +28,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import aliased
 
 from app.constants.db import OUTBOX_ORDERING_LOCK_CLASS
-from app.constants.outbox import OutboxEffect, OutboxStatus
+from app.constants.outbox import EMAIL_EFFECTS, OutboxEffect, OutboxStatus
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.outbox import OutboxRow
 from app.db.unit_of_work import unit_of_work
@@ -80,6 +80,16 @@ class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
             for item in owed
         ]
         return await self._rowcount(pg_insert(OutboxRow).values(rows).on_conflict_do_nothing())
+
+    async def emails_using_day(self, start: datetime) -> int:
+        """Count the emails that use up the day beginning at start: settled in it, or still to go.
+
+        One owed before midnight and handed over after it counts against the new day.
+        """
+        return await self._count(
+            OutboxRow.effect.in_(EMAIL_EFFECTS),
+            or_(OutboxRow.status == OutboxStatus.PENDING, OutboxRow.updated_at >= start),
+        )
 
     async def claim_due(self, limit: int, lease: timedelta) -> list[OutboxDocument]:
         """Claim up to limit due rows, oldest first: count the attempt and lease them for lease.

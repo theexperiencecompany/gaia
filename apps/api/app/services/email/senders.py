@@ -15,6 +15,8 @@ from app.constants.email import (
     TWITTER_URL,
     WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     WHATSAPP_URL,
+    EmailKind,
+    EmailTopic,
 )
 from app.constants.log_tags import LogTag
 from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH
@@ -22,9 +24,8 @@ from app.models.email_models import EmailMessage
 from app.models.outbox_models import AccountDeletionEmail
 from app.models.support_models import SupportEmailNotification, SupportRequestType
 from app.schemas.account_deletion import DeletionEnds
-from app.services.email.providers import get_marketing_contacts
 from app.services.email.service import render_email_template, send_email
-from app.services.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
+from app.services.notification.unsubscribe import build_unsubscribe_url
 from shared.py.wide_events import log
 
 
@@ -64,6 +65,7 @@ async def send_support_team_notification(
                 ticket_id=notification_data.ticket_id, recipient=support_email
             ),
         ),
+        kind=EmailKind.SUPPORT,
         user_id=None,
     )
     log.info(f"{LogTag.MAIL} Support notification sent to", support_email=support_email)
@@ -93,6 +95,7 @@ async def send_support_to_user_email(
                 ticket_id=notification_data.ticket_id, recipient="user"
             ),
         ),
+        kind=EmailKind.SUPPORT,
         user_id=user_id,
     )
     log.info(
@@ -123,6 +126,7 @@ async def send_pro_subscription_email(
                 reply_to=CONTACT_EMAIL,
                 idempotency_key=idempotency_key,
             ),
+            kind=EmailKind.BILLING,
             user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Pro subscription welcome email sent to", user={"id": user_id})
@@ -155,6 +159,7 @@ async def send_apple_ended_email(
             reply_to=CONTACT_EMAIL,
             idempotency_key=idempotency_key,
         ),
+        kind=EmailKind.BILLING,
         user_id=user_id,
     )
 
@@ -178,6 +183,7 @@ async def send_paying_twice_email(
             reply_to=CONTACT_EMAIL,
             idempotency_key=idempotency_key,
         ),
+        kind=EmailKind.BILLING,
         user_id=user_id,
     )
 
@@ -208,6 +214,7 @@ async def send_welcome_email(
                 reply_to=CONTACT_EMAIL,
                 idempotency_key=WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(user_id=user_id),
             ),
+            kind=EmailKind.WELCOME,
             user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Welcome email sent to", user={"id": user_id})
@@ -219,40 +226,6 @@ async def send_welcome_email(
             error_type=type(e).__name__,
         )
         raise
-
-
-async def add_marketing_contact(
-    user_email: str, user_name: str | None = None, *, user_id: str
-) -> None:
-    """Add a new user to the marketing audience, if the deployment keeps one.
-
-    Records the failure and re-raises, like every other sender here. Swallowing
-    it made the caller's own except branch unreachable, so the worker job logged
-    a contact as added and stamped it settled while the provider had rejected
-    it — the user never entered the nurture sequence and nothing said so.
-    """
-    try:
-        contacts = get_marketing_contacts()
-        if contacts is None:
-            log.info(f"{LogTag.MAIL} No marketing audience; skipping contact", user={"id": user_id})
-            return
-        await contacts.add_contact(user_email, user_name)
-        log.info(f"{LogTag.MAIL} Contact added to marketing audience", user={"id": user_id})
-    except Exception as e:
-        log.error(
-            f"{LogTag.MAIL} Failed to add marketing contact for",
-            user={"id": user_id},
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
-async def remove_marketing_contact(user_email: str) -> None:
-    """Remove an erased user from the marketing audience, if the deployment keeps one; raises when they stay."""
-    contacts = get_marketing_contacts()
-    if contacts is not None:
-        await contacts.remove_contact(user_email)
 
 
 def _long_date(moment: datetime) -> str:
@@ -288,6 +261,7 @@ async def send_account_deletion_email(
                 user_id=user_id, requested_at=requested_at.isoformat()
             ),
         ),
+        kind=EmailKind.ACCOUNT,
         user_id=user_id,
         owed_as=lambda message: AccountDeletionEmail(
             user_id=user_id, requested_at=requested_at, message=message
@@ -309,7 +283,7 @@ async def send_inactive_user_email(
             contact_email=CONTACT_EMAIL,
             cta_url=f"{settings.FRONTEND_URL}/login",
             cta_label="Log In",
-            unsubscribe_url=build_unsubscribe_url(user_id),
+            unsubscribe_url=build_unsubscribe_url(user_id, EmailTopic.TIPS),
         )
 
         await send_email(
@@ -319,8 +293,8 @@ async def send_inactive_user_email(
                 subject="We miss you at GAIA 🌱",
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
-                headers=build_unsubscribe_headers(user_id),
             ),
+            kind=EmailKind.WIN_BACK,
             user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Inactive user email sent to", user={"id": user_id})
@@ -340,8 +314,8 @@ async def send_badge_earned_email(
     user_id: str,
     tier: str,
     top_label: str,
-) -> None:
-    """Congratulate a user the first time they reach an activity badge tier.
+) -> bool:
+    """Congratulate a user the first time they reach a badge tier; False when they turned tips off.
 
     Send-once semantics live with the caller (sync_activity_tiers promotes
     monotonically), so this stays a dumb sender like the rest of this module.
@@ -353,9 +327,10 @@ async def send_badge_earned_email(
         top_label=top_label,
         usage_url=f"{settings.FRONTEND_URL}/settings/usage",
         contact_email=CONTACT_EMAIL,
+        unsubscribe_url=build_unsubscribe_url(user_id, EmailTopic.TIPS),
     )
 
-    await send_email(
+    return await send_email(
         EmailMessage(
             sender=FOUNDER_SENDER,
             to=[user_email],
@@ -363,6 +338,6 @@ async def send_badge_earned_email(
             html=html_content,
             reply_to=CONTACT_EMAIL,
         ),
+        kind=EmailKind.BADGE,
         user_id=user_id,
     )
-    log.info(f"{LogTag.MAIL} Badge earned email sent", tier=tier)

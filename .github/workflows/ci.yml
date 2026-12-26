@@ -77,8 +77,9 @@ on:
 # (`runner.py cancel-superseded`), so a new push starts at once. A merge group's ref is unique to that group.
 # One push can still start two runs on one SHA: a push that moves a stacked
 # PR's base and head together gets two pull_request events from GitHub, with
-# the same before/after. This group cancels the older run, whose gate then
-# fails on lanes that never ran; `mise ci:remote` reads each workflow's newest run only.
+# the same before/after. The second waits for the first and then reuses its passes.
+# Cancelling one instead left its gate red on the commit, and GitHub refused to merge
+# a stack whose batch had passed (#2797).
 #
 # A manual run takes one of three lines instead, and waits there for the run before it
 # (`queue: max` keeps every waiting run). Manual runs took 62% of all machine time on
@@ -86,7 +87,7 @@ on:
 # the merge queue's own (gitea-mq-alone/): every queued PR waits for its answer.
 concurrency:
   group: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && github.ref != 'refs/heads/master' && format('ci-manual-{0}', (endsWith(github.run_number, '0') || endsWith(github.run_number, '1') || endsWith(github.run_number, '2')) && 1 || (endsWith(github.run_number, '3') || endsWith(github.run_number, '4') || endsWith(github.run_number, '5')) && 2 || 3) || format('ci-{0}-{1}', github.head_ref || github.ref, github.sha) }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/gitea-mq-alone/') || github.ref == 'refs/heads/master' }}
+  cancel-in-progress: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/gitea-mq-alone/') || github.ref == 'refs/heads/master') }}
   queue: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && github.ref != 'refs/heads/master' && 'max' || 'single' }}
 
 permissions:
@@ -389,17 +390,10 @@ jobs:
 
       # `ci:guidance-lint` — typechecks CLAUDE.md / AGENTS.md / SKILL.md
       # (frontmatter, rule blocks, broken links, stale paths) offline in ~1s.
-      # Tag-pinned so CI and `mise install` (mise.toml [tools]) run one binary.
+      # The version mise.toml [tools] pins, so CI and `mise install` run one binary.
       - name: Install ratchet
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-node'], 'ci:guidance-lint')
-        shell: bash
-        env:
-          RATCHET_VERSION: v0.1.4
-        run: |
-          if ! command -v ratchet >/dev/null 2>&1; then
-            curl -fsSL "https://raw.githubusercontent.com/itsthecsguy/ratchet/$RATCHET_VERSION/scripts/install.sh" | sh
-            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          fi
+        run: bash scripts/ci/audit.sh ratchet
 
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.

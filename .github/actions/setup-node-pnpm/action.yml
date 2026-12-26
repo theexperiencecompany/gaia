@@ -59,7 +59,12 @@ runs:
         # `--install-directory` keeps the shims out of the node install (which
         # may be read-only or shared) and per job.
         corepack enable pnpm --install-directory "$SHIMS"
-        corepack prepare "pnpm@${PNPM_VERSION}" --activate
+        # The registry download can fail once on a good day.
+        for attempt in 1 2 3; do
+          corepack prepare "pnpm@${PNPM_VERSION}" --activate && break
+          [ "$attempt" = 3 ] && exit 1
+          echo "::warning::corepack prepare pnpm@${PNPM_VERSION} failed (attempt ${attempt}/3)"
+        done
         echo "$SHIMS" >> "$GITHUB_PATH"
         echo "COREPACK_HOME=$COREPACK_HOME" >> "$GITHUB_ENV"
         export PATH="$SHIMS:$PATH"

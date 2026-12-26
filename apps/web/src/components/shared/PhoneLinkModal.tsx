@@ -122,7 +122,7 @@ export function PhoneLinkModal({
             {target ? (
               <>
                 <Modal.Header>Text GAIA to finish linking</Modal.Header>
-                <Modal.Body className="gap-2">
+                <Modal.Body className="flex flex-col gap-2">
                   <p className="text-sm text-ink-muted">
                     Send {target.command} to this number from the phone you just
                     registered.

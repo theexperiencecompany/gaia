@@ -135,7 +135,7 @@ export default function MarketplaceDemo() {
               </span>
               <button
                 type="button"
-                className="rounded-lg bg-accent-soft text-accent text-xs px-3 py-1 font-medium transition-colors hover:bg-accent-soft-hover"
+                className="rounded-full bg-default-soft text-default-soft-foreground text-xs px-3 py-1 font-medium transition-opacity hover:opacity-90"
               >
                 Install
               </button>

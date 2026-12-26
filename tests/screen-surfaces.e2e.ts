@@ -350,9 +350,7 @@ test.describe("screen surfaces", {
     await expect(
       screen
         .getByRole("button", { name: "Regenerate", exact: true })
-        .or(
-          screen.getByText("Generation failed. Try again?", { exact: false }),
-        ),
+        .or(screen.getByText("That didn't work", { exact: false })),
       "the generation outcome is pushed to the open todo",
     ).toBeVisible({ timeout: TURN_MS });
     await expect(

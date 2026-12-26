@@ -42,6 +42,7 @@ from app.services.conversation.step_writes import (
     set_comms,
     settle_inputs,
     settle_passed,
+    untold,
 )
 from shared.py.conversation_wire import (
     FailureReason,
@@ -185,9 +186,9 @@ async def finish_run(
 ) -> LoggedEntry | None:
     """Settle a run that ended on its own, or mark the attempt continuing while it owes messages.
 
-    Words ending a run answer the one message open, unnamed. The first end that owes messages
-    goes on in a run told which; a run that still owes them after that broke its contract, and
-    they fail. Inputs no message answers settle with the last reply.
+    Words ending a run answer the one message open, unnamed. The first end that owes messages,
+    or says nothing of a finished result, goes on in a run told which; a run that still owes
+    after that broke its contract, and they fail. Other inputs settle with the last reply.
     """
     if attempt.split:
         await end_interim(ports, attempt)
@@ -203,7 +204,7 @@ async def finish_run(
     if base_reply(attempt).text.strip() and answer_sole(attempt.ledger):
         # With one message open there is nothing to name: the words the run ended on answer it.
         named = await settle_passed(ports, attempt) or named
-    owing = still_open(attempt.ledger)
+    owing = [*still_open(attempt.ledger), *(logged.seq for logged in untold(attempt))]
     if owing and not attempt.reminded:
         attempt.reminded = True
         attempt.continuing = True
@@ -211,7 +212,7 @@ async def finish_run(
     if owing:
         log.error(
             "comms run still owed messages after it was told which",
-            owed=list(owing),
+            owed=owing,
             conversation_id=attempt.claim.conversation_id,
             attempt_id=attempt.attempt_id,
         )

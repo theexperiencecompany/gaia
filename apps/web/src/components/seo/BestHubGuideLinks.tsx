@@ -96,7 +96,7 @@ export function BestHubComparisonLinks({
 }) {
   return (
     <section className="mb-16">
-      <h2 className="mb-4 text-3xl font-semibold text-ink-strong">{title}</h2>
+      <h2 className="title-section mb-4">{title}</h2>
       <p className="mb-6 leading-relaxed text-ink-muted">
         We publish a full head-to-head for each tool below. Start from the{" "}
         <Link
@@ -130,7 +130,7 @@ export function BestHubAlternativeLinks({
 }) {
   return (
     <section className="mb-16">
-      <h2 className="mb-4 text-3xl font-semibold text-ink-strong">{title}</h2>
+      <h2 className="title-section mb-4">{title}</h2>
       <p className="mb-6 leading-relaxed text-ink-muted">
         Migration-focused guides with fit scores and switch steps. Browse the{" "}
         <Link

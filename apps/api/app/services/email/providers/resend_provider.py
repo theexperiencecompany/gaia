@@ -2,7 +2,6 @@
 
 import asyncio
 from collections.abc import Callable, Collection
-from functools import partial
 from http import HTTPStatus
 from urllib.parse import quote_plus
 
@@ -10,7 +9,6 @@ import resend
 from resend.exceptions import ResendError
 from resend.request import Request
 
-from app.config.settings import settings
 from app.constants.providers import CredentialProviderName
 from app.models.email_models import EmailMessage
 from app.services.providers.provider_credentials_service import (
@@ -42,8 +40,8 @@ class ResendEmailProvider:
         config: ProviderConfig | None = await resolve_resend_config(CredentialProviderName.RESEND)
         return bool(config and config.api_key)
 
-    async def send(self, message: EmailMessage) -> None:
-        """Deliver one message via Resend."""
+    async def send(self, message: EmailMessage) -> bool:
+        """Deliver one message via Resend, which reports a suppressed recipient only afterwards."""
         await self._apply_api_key()
         params: resend.Emails.SendParams = {
             "from": message.sender,
@@ -62,46 +60,15 @@ class ResendEmailProvider:
         )
         # Resend's id is the only handle for tracing a delivery in its dashboard.
         log.set(resend_message_id=response["id"])
-
-    async def add_contact(self, user_email: str, user_name: str | None = None) -> None:
-        """Add a contact to the Resend audience. No-op when RESEND_AUDIENCE_ID is unset."""
-        await self._apply_api_key()
-        if not settings.RESEND_AUDIENCE_ID:
-            return
-
-        first_name = ""
-        last_name = ""
-        if user_name:
-            name_parts = user_name.strip().split()
-            first_name = name_parts[0] if name_parts else ""
-            last_name = " ".join(name_parts[1:]) if len(name_parts) > 1 else ""
-
-        params: resend.Contacts.CreateParams = {
-            "email": user_email,
-            "first_name": first_name,
-            "last_name": last_name,
-            "unsubscribed": False,
-            "audience_id": settings.RESEND_AUDIENCE_ID,
-        }
-        await asyncio.to_thread(resend.Contacts.create, params)
-
-    async def remove_contact(self, user_email: str) -> None:
-        """Remove a contact from the Resend audience; one it no longer has is already gone."""
-        await self._apply_api_key()
-        if not settings.RESEND_AUDIENCE_ID:
-            return
-        await _delete(
-            partial(
-                resend.Contacts.remove, audience_id=settings.RESEND_AUDIENCE_ID, email=user_email
-            )
-        )
+        return True
 
     async def forget(self, address: str, sent_keys: Collection[str]) -> None:  # noqa: ARG002 -- Resend keeps the keys itself, for a day
-        """Take the address off Resend's suppression list, which needs a key with full access."""
+        """Delete the address's contact and its suppression entry, which needs a key with full access."""
         await self._apply_api_key()
-        # The pinned SDK has no call for suppressions.
-        entry: Request[object] = Request(f"/suppressions/{quote_plus(address)}", {}, "delete")
-        await _delete(entry.perform)
+        # The pinned SDK has no call for suppressions, and does not quote a contact's address.
+        for kept in ("contacts", "suppressions"):
+            entry: Request[object] = Request(f"/{kept}/{quote_plus(address)}", {}, "delete")
+            await _delete(entry.perform)
 
 
 async def _delete(call: Callable[[], object]) -> None:

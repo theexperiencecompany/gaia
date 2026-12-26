@@ -80,7 +80,7 @@ function ChannelRows({ channels, onChange }: ChannelRowsProps) {
                 className={ICON_CLASS}
               />
             ) : (
-              <MessageMultiple01Icon size={24} className="text-zinc-300" />
+              <MessageMultiple01Icon size={24} className="text-ink-body" />
             )
           }
           value={channels.includes("chat")}
@@ -89,7 +89,7 @@ function ChannelRows({ channels, onChange }: ChannelRowsProps) {
       ) : (
         <SettingsRow
           label="Link a chat app"
-          icon={<MessageMultiple01Icon size={24} className="text-zinc-300" />}
+          icon={<MessageMultiple01Icon size={24} className="text-ink-body" />}
           pushes
           onPress={() => router.push("/settings/chat-apps")}
         />
@@ -151,7 +151,7 @@ export default function BriefingsRoute() {
             <SettingsRow
               label="Days"
               trailing={
-                <Text className="text-zinc-400">
+                <Text className="text-ink-muted">
                   {DAILY_BRIEF_DAYS.find(({ days }) => days === daily.days)
                     ?.label ?? ""}
                 </Text>
@@ -161,7 +161,7 @@ export default function BriefingsRoute() {
             <SettingsRow
               label="Time"
               trailing={
-                <Text className="text-zinc-400">{formatHour(daily.hour)}</Text>
+                <Text className="text-ink-muted">{formatHour(daily.hour)}</Text>
               }
               onPress={() => setEditing("hour")}
             />

@@ -3,9 +3,9 @@
   "name": "Smartsheet",
   "domain": "smartsheet.com",
   "tagline": "Spreadsheet-based project management for enterprise teams",
-  "description": "Smartsheet is an enterprise-grade work management platform that blends the familiarity of spreadsheets with project management features like Gantt charts, resource management, and automated workflows. GAIA is a proactive AI assistant that manages your email, calendar, tasks, and workflows autonomously across your integrations — acting on your behalf rather than waiting for you to update a grid.",
+  "description": "Smartsheet is an enterprise-grade work management platform that blends the familiarity of spreadsheets with project management features like Gantt charts, resource management, and automated workflows. GAIA is a proactive AI assistant that manages your email, calendar, tasks, and workflows proactively across your integrations — acting on your behalf rather than waiting for you to update a grid.",
   "metaTitle": "Smartsheet vs GAIA: Proactive AI That Acts",
-  "metaDescription": "Smartsheet vs GAIA: Smartsheet tracks work you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "Smartsheet vs GAIA: Smartsheet runs team projects with AI agents; GAIA is a personal assistant that triages email, tasks and workflows.",
   "keywords": [
     "Smartsheet alternative",
     "GAIA vs Smartsheet",
@@ -19,61 +19,61 @@
     "Smartsheet vs GAIA",
     "enterprise project management alternative"
   ],
-  "intro": "Smartsheet occupies an interesting niche in the project management market: it looks like a spreadsheet but behaves like a project management platform. Teams already comfortable in Excel or Google Sheets often gravitate to Smartsheet because the row-and-column structure feels familiar, yet they gain Gantt charts, resource management, automated workflows, and enterprise-grade permissions on top of that familiar grid metaphor. For large enterprise deployments coordinating complex multi-phase projects across departments, Smartsheet has genuine strengths in resource allocation, portfolio dashboards, and governance controls that purpose-built project management tools match but spreadsheets cannot.\n\nBut Smartsheet has a fundamental characteristic that defines how it must be used: it is a passive record-keeping system. Information gets into Smartsheet because someone puts it there. A task row does not appear because an important email arrived; it appears because a project manager or team member manually creates it. A Gantt timeline does not update itself when a client emails to say a deliverable date has shifted; someone has to open Smartsheet and change the date. Automations exist within Smartsheet — you can trigger notifications or move rows based on status changes — but those automations operate on data already inside the platform, not on the broader context of your digital work environment. The gap between what is happening in your communication tools and what is recorded in Smartsheet is always filled by human effort.\n\nGAIA operates in the opposite direction. Rather than being a destination your team maintains, GAIA is an ambient AI layer that continuously monitors your Gmail inbox, reads your Google Calendar, and connects to your tools via MCP. When an important email arrives that implies a project needs updating, GAIA detects it. When a meeting is 15 minutes away, GAIA prepares a briefing from your calendar context and relevant email threads without being asked. When you describe a multi-step workflow in natural language — \"whenever I receive an email from a client marked urgent, create a high-priority task and send me a Slack summary\" — GAIA executes it across tools rather than requiring you to configure it within a single platform's automation engine.\n\nThe pricing model also diverges significantly. Smartsheet's pricing is per-seat and designed for enterprise contracts — meaningful features like resource management, advanced automations, and SSO require the Business or Enterprise tiers, which are substantially more expensive at scale. A team of 10 on the Business plan pays per seat just for the project management layer. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and self-hosting GAIA is free for non-commercial use (plus your own model API costs). For individuals and teams who want AI-powered productivity management rather than enterprise grid tooling, GAIA delivers a fundamentally different approach to getting work done.",
+  "intro": "Smartsheet occupies an interesting niche in the project management market: it looks like a spreadsheet but behaves like a project management platform. Teams already comfortable in Excel or Google Sheets often gravitate to Smartsheet because the row-and-column structure feels familiar, yet they gain Gantt charts, resource management, automated workflows, and enterprise-grade permissions on top of that familiar grid metaphor. For large enterprise deployments coordinating complex multi-phase projects across departments, Smartsheet has genuine strengths in resource allocation, portfolio dashboards, and governance controls that purpose-built project management tools match but spreadsheets cannot.\n\nSmartsheet now has AI built in: Smart Assist gives proactive recommendations, agents build reports and dashboards from your live data, scheduled AI requests run on their own, and an MCP server connects your sheets to Claude, ChatGPT and others. But all of this is centred on the work already tracked in Smartsheet. It does not triage your Gmail inbox or prepare you for your next meeting, as far as its site lists as of December 2026.\n\nGAIA operates in the opposite direction. Rather than being a destination your team maintains, GAIA is an ambient AI layer that continuously monitors your Gmail inbox, reads your Google Calendar, and connects to your tools via MCP. When an important email arrives that implies a project needs updating, GAIA detects it. When a meeting is 15 minutes away, GAIA prepares a briefing from your calendar context and relevant email threads without being asked. When you describe a multi-step workflow in natural language, \"whenever I receive an email from a client marked urgent, create a high-priority task and send me a Slack summary\", GAIA executes it across tools rather than requiring you to configure it within a single platform's automation engine.\n\nThe pricing model also diverges significantly. Smartsheet's pricing is per-seat and designed for enterprise contracts, and some capabilities, such as resource management, are paid add-ons. A team of 10 on the Business plan pays per seat just for the project management layer. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month per person, and self-hosting GAIA is free for non-commercial use (plus your own model API costs). For individuals and teams who want AI-powered productivity management rather than enterprise grid tooling, GAIA delivers a fundamentally different approach to getting work done.",
   "rows": [
     {
       "feature": "Core approach",
-      "gaia": "Proactive AI productivity OS that monitors email, calendar, and the rest of your tools continuously, taking autonomous action on your behalf",
-      "competitor": "Spreadsheet-style enterprise work management platform where teams manually create and update rows, Gantt charts, and project records"
+      "gaia": "Proactive AI productivity OS that monitors email, calendar, and the rest of your tools continuously, preparing next steps on your behalf",
+      "competitor": "Spreadsheet-style enterprise work platform with rows, Gantt charts and project records, now with AI and agents built in"
     },
     {
       "feature": "Task and project creation",
       "gaia": "Tasks created automatically from email content, calendar events, and natural language conversations: no manual entry required",
-      "competitor": "Manual row-based task and project creation within grid, board, Gantt, or card views; bulk import via CSV or Excel"
+      "competitor": "Row-based project creation by hand, forms, imports, or by Smartsheet AI agents from your live data"
     },
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: reads inbox proactively, triages threads by priority, drafts replies, and converts emails into tasks automatically",
-      "competitor": "Inbound email-to-row parsing available at higher tiers; no inbox reading, triage, or proactive email management"
+      "competitor": "Gmail add-on adds emails and attachments to rows; no inbox reading, triage or proactive email management listed"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Ambient AI agent that summarises threads, prepares meeting briefings, writes drafts, and orchestrates cross-tool actions without prompting",
-      "competitor": "Smartsheet AI (add-on) assists with formula generation, text summarisation, and workflow building within the Smartsheet interface on demand"
+      "competitor": "Smart Assist, AI agents, scheduled AI requests and an MCP server, on Pro and up with no add-on for most features"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Natural language multi-step automations spanning any connected tool: described in plain English and executed across email, calendar, and the rest of your tools",
-      "competitor": "Rules-based automation within Smartsheet (alerts, row moves, approval requests, recurring tasks); cross-tool automation requires Zapier or Smartsheet Bridge"
+      "competitor": "Automated workflows, alerts and approvals, Slack and Teams alerts, connectors and the Bridge add-on"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors email, calendar, and connected tools to surface insights and take action before you ask",
-      "competitor": "Sends notifications and reminders for row changes, due dates, and approval requests; does not proactively monitor external context"
+      "competitor": "Smart Assist gives proactive recommendations and flags risks, plus reminders, centred on work in Smartsheet"
     },
     {
       "feature": "Calendar management",
       "gaia": "Full Google Calendar integration: reads, creates, and updates events; prepares proactive meeting briefings before calls",
-      "competitor": "Calendar view available for date-tracked rows; basic Google Calendar and Outlook sync for deadline visibility; no proactive meeting preparation"
+      "competitor": "Calendar views and a Google Calendar integration; no meeting preparation listed on its site as of December 2026"
     },
     {
       "feature": "Memory and context",
       "gaia": "Graph-based persistent memory linking tasks, projects, meetings, emails, and people for deep contextual understanding over time",
-      "competitor": "Project and sheet history stored per workspace; no cross-project semantic memory or contextual reasoning about your broader work environment"
+      "competitor": "Smartsheet AI learns your patterns, risks and dependencies, centred on your Smartsheet work"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: your data never leaves your own infrastructure",
-      "competitor": "Proprietary closed-source SaaS platform; enterprise-only deployment options with no community self-hosting"
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
+      "competitor": "Proprietary SaaS; no self-hosting option listed on its site"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations including Gmail, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, and more",
-      "competitor": "100+ native connectors including Microsoft 365, Google Workspace, Salesforce, Jira, ServiceNow, and Slack; Smartsheet Bridge for advanced cross-system automation"
+      "competitor": "175+ integrations including Gmail, Google Calendar, Slack, Teams, Jira and Salesforce, plus an MCP server"
     },
     {
       "feature": "Platform availability",
-      "gaia": "Web app, Electron desktop app, CLI, and chat bots: available everywhere you work",
+      "gaia": "Web app (also in phone browsers), desktop apps for macOS, Windows and Linux, and chat apps",
       "competitor": "Web, iOS, and Android apps with full-featured desktop browser access"
     },
     {
@@ -87,7 +87,7 @@
     "Acts before you ask: surfaces what needs attention across email, calendar, and tools without needing to open a dashboard",
     "Natural language multi-step workflows that span your entire tool stack, not just one platform's automation engine",
     "Graph-based persistent memory builds a living map of your projects, people, and decisions across every connected tool",
-    "Source-available and self-hostable: full data ownership with no per-seat pricing when running your own infrastructure",
+    "Source-available and self-hostable: runs on your own server, free for personal, noncommercial use",
     "GAIA Pro at ${{PRO_MONTHLY_PRICE}}/month per person includes proactive AI across email, calendar, and tasks"
   ],
   "competitorAdvantages": [
@@ -104,15 +104,15 @@
     },
     {
       "question": "How does GAIA compare to Smartsheet on pricing for a team?",
-      "answer": "Smartsheet's Business plan — which includes meaningful automations and resource management — charges per seat billed annually. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, and self-hosting is free for non-commercial use (plus your own model API costs). The cost difference is substantial at any team size beyond one or two people."
+      "answer": "Smartsheet charges per member on its Pro and Business plans, and resource management is a paid add-on. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, and self-hosting is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "Is GAIA source-available unlike Smartsheet?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) and can be self-hosted via Docker, meaning your data stays entirely within your own infrastructure. Smartsheet is a proprietary SaaS platform with no self-hosting option. For organisations with strict data residency requirements, self-hosting GAIA is a meaningful advantage: for-profit organizations do so under an enterprise license (contact the GAIA team)."
+      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) and can be self-hosted via Docker, so it runs on your own server, with the AI model you choose. Smartsheet is a proprietary SaaS platform with no self-hosting option listed. For organisations with strict data residency requirements, self-hosting GAIA is a meaningful advantage: for-profit organizations do so under an enterprise license (contact the GAIA team)."
     },
     {
       "question": "Does GAIA have workflow automation like Smartsheet?",
-      "answer": "GAIA's workflow automation is broader than Smartsheet's. While Smartsheet automates actions within its own platform (alerts, row movements, approval requests), GAIA lets you describe multi-step workflows in natural language that span your entire tool stack — Gmail, Google Calendar, Slack, Notion, GitHub, Linear, and more. Automations are not limited to a single platform's data model."
+      "answer": "Both automate. Smartsheet runs alerts, row moves, approvals and scheduled AI requests around your sheets. GAIA lets you describe multi-step workflows in natural language that span Gmail, Google Calendar, Slack, Notion, GitHub, Linear and more, not one platform's data."
     },
     {
       "question": "Can GAIA work alongside Smartsheet?",
@@ -120,7 +120,7 @@
     },
     {
       "question": "What is the main difference between GAIA and Smartsheet?",
-      "answer": "Smartsheet is a destination — a structured grid your team maintains by entering and updating data manually. GAIA is ambient — it monitors your email, calendar, and tools in the background, proactively creating tasks and triggering workflows without requiring manual input. Smartsheet records what happened; GAIA helps manage what is happening."
+      "answer": "Smartsheet is a shared grid and work platform for teams, now with AI agents and Smart Assist. GAIA is a personal assistant that watches your email, calendar and tools, creating tasks and running workflows. Smartsheet manages team projects; GAIA helps you manage your own work."
     },
     {
       "question": "How does GAIA's pricing compare to Smartsheet's free trial?",
@@ -132,7 +132,7 @@
     },
     {
       "question": "Can GAIA create tasks from email like Smartsheet's email-to-row feature?",
-      "answer": "Yes — and more comprehensively. GAIA reads your Gmail inbox continuously, identifies action items from email content using AI, and creates prioritised tasks automatically across your connected task management tools. Smartsheet's email-to-row feature is available only on paid plans and requires a specific email address to be CC'd; it does not proactively monitor your inbox or use AI to interpret email intent."
+      "answer": "Yes, and more comprehensively. GAIA reads your Gmail inbox continuously, identifies action items from email content using AI, and creates prioritised tasks automatically across your connected task management tools. Smartsheet's Gmail add-on lets you add emails to rows by hand; no inbox monitoring is listed on its site."
     },
     {
       "question": "Which is better for remote teams: GAIA or Smartsheet?",
@@ -144,11 +144,11 @@
     },
     {
       "question": "Is there a source-available Smartsheet alternative I can self-host?",
-      "answer": "Yes — GAIA is the leading source-available self-hostable AI productivity assistant. Companies can deploy GAIA on their own infrastructure using Docker under an enterprise license (contact the GAIA team). The full source code is available on GitHub, which means your security team can audit it, your engineering team can extend it, and your data never touches a third-party server. This is a qualitative advantage over Smartsheet, which has no self-hosting option."
+      "answer": "Yes, GAIA is a source-available AI productivity assistant you can self-host. Companies can deploy GAIA on their own infrastructure using Docker under an enterprise license (contact the GAIA team). The full source code is available on GitHub, which means your security team can audit it, your engineering team can extend it, and GAIA runs on your own server with the AI model you choose. This is a qualitative advantage over Smartsheet, which has no self-hosting option."
     },
     {
       "question": "How does GAIA handle project visibility compared to Smartsheet's dashboards?",
-      "answer": "Smartsheet's dashboards are strong for executive-level portfolio reporting — aggregating project status, budget burn, and resource allocation into visual reports. GAIA takes a different approach: rather than static dashboards you pull up on demand, GAIA proactively surfaces the information that needs attention across your connected tools, sending relevant summaries and alerts when conditions change. Both approaches provide visibility, but through fundamentally different mechanisms that serve different audiences and use cases."
+      "answer": "Smartsheet's dashboards are strong for executive-level portfolio reporting, aggregating project status, budget burn, and resource allocation into visual reports. Smart Assist also flags risks and recommends next steps. GAIA takes a different approach: it proactively surfaces the information that needs attention across your connected tools, sending relevant summaries and alerts when conditions change. Both approaches provide visibility, but through fundamentally different mechanisms that serve different audiences and use cases."
     },
     {
       "question": "What platforms does GAIA run on compared to Smartsheet?",

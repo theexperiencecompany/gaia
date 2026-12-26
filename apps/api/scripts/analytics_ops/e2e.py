@@ -71,6 +71,8 @@ from shared.py.analytics.catalog.settings import (
     SettingsBriefingScheduleUpdated,
     SettingsBriefsOffBlocked,
     SettingsBriefsOffResolved,
+    SettingsEmailTopicsToggled,
+    SettingsMascotUpdated,
 )
 from shared.py.analytics.catalog.short_links import (
     ShortLinkAccessChanged,
@@ -256,6 +258,23 @@ def build_journeys(transcript: Path) -> list[Journey]:
                 ),
             ),
         ),
+        # Before the paywall: on the phone people dress their GAIA before they see the plans.
+        Journey(
+            "own GAIA",
+            journeys.own_gaia,
+            tuple(
+                Expect(
+                    SettingsMascotUpdated.event,
+                    PHONE,
+                    False,
+                    (("is_first", is_first), ("accessory_count", mascot.accessory_count)),
+                )
+                for is_first, mascot in (
+                    (True, journeys.OWN_GAIA),
+                    (False, journeys.DRESSED_GAIA),
+                )
+            ),
+        ),
         Journey("paywall", journeys.paywall, (Expect(PaywallBlocked.event, BROWSER, True),)),
         Journey(
             "account deletion",
@@ -307,6 +326,18 @@ def build_journeys(transcript: Path) -> list[Journey]:
                         ("hour", journeys.BRIEFING_SCHEDULE.daily.hour),
                         ("via", "settings"),
                     ),
+                ),
+            ),
+        ),
+        Journey(
+            "email choices",
+            journeys.email_choices,
+            (
+                Expect(
+                    SettingsEmailTopicsToggled.event,
+                    BROWSER,
+                    True,
+                    (("topics_enabled", []), ("topics_disabled", ["tips"])),
                 ),
             ),
         ),

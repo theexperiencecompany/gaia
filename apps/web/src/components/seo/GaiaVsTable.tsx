@@ -57,8 +57,8 @@ export function GaiaVsTable({
               label={gaiaLabel}
             />
           ),
-          headerClassName: "text-accent",
-          cellClassName: "text-success",
+          headerClassName: "text-ink-strong",
+          cellClassName: "text-ink",
         },
         {
           key: "competitor",

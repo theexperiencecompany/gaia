@@ -1,4 +1,7 @@
-import { completeOnboardingWizard } from "../support/flows/onboarding";
+import {
+  completeOnboardingWizard,
+  keepPlainGaia,
+} from "../support/flows/onboarding";
 import {
   planFor,
   readPlans,
@@ -19,6 +22,7 @@ test.describe("onboarding completion", { tags: ["payments"] }, () => {
 
     await app.open("/onboarding");
     await completeOnboardingWizard(agent);
+    await keepPlainGaia(screen);
 
     const subscribe = screen.getByRole("button", "Subscribe");
     await subscribe.waitFor({ timeout: 60_000 });

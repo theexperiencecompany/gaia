@@ -30,6 +30,7 @@ export default function EngineeringManagerClient() {
   return (
     <div className="w-full">
       <PersonaHero
+        pose="coder"
         audience="For Engineering Managers"
         title="Stop watching every thread."
         titleSecondLine="Start leading every person."
@@ -152,7 +153,7 @@ export default function EngineeringManagerClient() {
 
       {/* FAQ */}
       <section className="mx-auto w-full max-w-3xl px-6 py-20 sm:py-28">
-        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-ink-strong sm:text-5xl">
+        <h2 className="title-section mb-2 text-center">
           Frequently asked questions
         </h2>
         <p className="mb-10 text-center text-ink-muted">

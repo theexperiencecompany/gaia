@@ -267,7 +267,7 @@ function TodoModalTrigger({
   return (
     <Tooltip>
       <GaiaButton
-        variant={isIconOnly ? "ghost" : "accent-soft"}
+        variant={isIconOnly ? "ghost" : "nav-accent"}
         isIconOnly={isIconOnly}
         aria-label={isIconOnly ? "Create new todo" : undefined}
         className={isIconOnly ? undefined : "w-full justify-start text-sm"}
@@ -406,7 +406,7 @@ export default function TodoModal({
           <Modal.Container size="lg">
             <Modal.Dialog>
               <Modal.CloseTrigger aria-label="Close" />
-              <Modal.Body className="gap-6">
+              <Modal.Body className="flex flex-col gap-6">
                 <TodoTextInputFields
                   title={formData.title}
                   description={formData.description || ""}
@@ -414,34 +414,33 @@ export default function TodoModal({
                   onDescriptionChange={handleDescriptionChange}
                 />
 
-                {/* Fields Row with Chips */}
-                <TodoFieldsRow
-                  todo={formData}
-                  projects={projects}
-                  onPriorityChange={(priority) =>
-                    updateField("priority", priority)
-                  }
-                  onProjectChange={(projectId) =>
-                    updateField("project_id", projectId)
-                  }
-                  onDateChange={handleDateChange}
-                  onLabelsChange={(labels) => updateField("labels", labels)}
-                  userTimezone={userTimezone}
-                />
-
-                {/* Scheduling Row */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <ScheduledFieldChip
-                    value={formData.scheduled_at ?? undefined}
-                    onChange={(scheduledAt) =>
-                      updateField("scheduled_at", scheduledAt)
+                <div className="flex flex-col gap-2">
+                  <TodoFieldsRow
+                    todo={formData}
+                    projects={projects}
+                    onPriorityChange={(priority) =>
+                      updateField("priority", priority)
                     }
-                    timezone={userTimezone}
+                    onProjectChange={(projectId) =>
+                      updateField("project_id", projectId)
+                    }
+                    onDateChange={handleDateChange}
+                    onLabelsChange={(labels) => updateField("labels", labels)}
+                    userTimezone={userTimezone}
                   />
-                  <RecurrenceFieldChip
-                    value={formData.recurrence ?? undefined}
-                    onChange={(val) => updateField("recurrence", val)}
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ScheduledFieldChip
+                      value={formData.scheduled_at ?? undefined}
+                      onChange={(scheduledAt) =>
+                        updateField("scheduled_at", scheduledAt)
+                      }
+                      timezone={userTimezone}
+                    />
+                    <RecurrenceFieldChip
+                      value={formData.recurrence ?? undefined}
+                      onChange={(val) => updateField("recurrence", val)}
+                    />
+                  </div>
                 </div>
 
                 {/* Expires At (read-only, set by the LLM) */}

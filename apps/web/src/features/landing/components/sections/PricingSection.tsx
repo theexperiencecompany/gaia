@@ -1,40 +1,118 @@
 "use client";
 
-import { ArrowRight02Icon } from "@icons";
-import Link from "next/link";
+import { Tick02Icon } from "@icons";
+import { formatWholeOrCents } from "@shared/utils/money";
 import { useState } from "react";
+import { LinkButton } from "@/components/shared/LinkButton";
+import { SIGNUP_PATH } from "@/features/auth/constants";
+import { HomeHeading } from "@/features/landing/components/home/HomeHeading";
+import { ADVERTISED_PRO_MONTHLY } from "@/features/pricing/advertisedPrice";
+import { ProPrice } from "@/features/pricing/components/ProPrice";
+import { MONTHS_PER_YEAR } from "@/features/pricing/constants";
+import { ENTERPRISE_CONTACT_HREF } from "@/features/pricing/enterpriseContact";
+import { usePricing } from "@/features/pricing/hooks/usePricing";
+import { isProPlan } from "@/features/pricing/utils/planPredicates";
+import { getDailyPrice } from "@/features/pricing/utils/priceDisplay";
+import { track } from "@/lib/analytics";
 
-import { BillingPeriodTabs } from "@/features/pricing/components/BillingPeriodTabs";
-import { PricingCards } from "@/features/pricing/components/PricingCards";
-import { ProDailyPriceHeading } from "@/features/pricing/components/ProDailyPriceHeading";
-import LargeHeader from "../shared/LargeHeader";
+/** Short enough to stay on one line each, on a phone too. */
+const INCLUDED = [
+  "Every chat app, web and phone",
+  "Works in all your apps",
+  "Its own browser and computer",
+  "Jobs that repeat by themselves",
+  "A briefing every morning",
+  "One memory, everywhere",
+  "Nothing sent without your yes",
+] as const;
+/** Three sizes in all: the price, a title, and everything else. */
+const TITLE = "title-tile text-ink-strong";
+const TEXT = "copy-lead text-ink-muted";
+const HALF = "p-8 sm:p-11";
+
+/** What a month costs, paid either way; the yearly price is the live plan's. */
+function Price() {
+  const { plans } = usePricing();
+  const [wantsYearly, setWantsYearly] = useState(false);
+  const yearly = plans.find(
+    (plan) => isProPlan(plan) && plan.duration === "yearly",
+  );
+  const { amount, currency } =
+    wantsYearly && yearly
+      ? {
+          amount: Math.round(yearly.amount / MONTHS_PER_YEAR),
+          currency: yearly.currency,
+        }
+      : ADVERTISED_PRO_MONTHLY;
+  return (
+    <ProPrice
+      amount={amount}
+      currency={currency}
+      isYearly={wantsYearly}
+      onYearlyChange={yearly && setWantsYearly}
+    >
+      <p className={`${TITLE} mt-8`}>
+        That&apos;s {formatWholeOrCents(getDailyPrice(amount), currency)} a day,
+        <br />
+        weekends included.
+      </p>
+    </ProPrice>
+  );
+}
 
 export default function PricingSection() {
-  const [isYearly, setIsYearly] = useState(false);
-
   return (
-    <section className="flex w-full flex-col items-center px-4 py-16 sm:px-6 sm:py-24">
-      <LargeHeader
-        chipText="Pricing"
-        headingText={
-          <ProDailyPriceHeading afterPrice="a day to never work again." />
-        }
-        subHeadingText="The cheapest hire you'll ever make."
-        centered
-      />
-
-      <div className="mt-8 flex w-full flex-col items-center gap-6">
-        <BillingPeriodTabs isYearly={isYearly} onChange={setIsYearly}>
-          <PricingCards durationIsMonth={!isYearly} hideEnterprise />
-        </BillingPeriodTabs>
-
-        <Link
-          href="/pricing"
-          className="-my-1 flex items-center gap-1 py-1 text-sm text-ink-muted transition hover:text-ink"
-        >
-          Compare plans in detail
-          <ArrowRight02Icon width={16} height={16} />
-        </Link>
+    <section>
+      <HomeHeading title="The cheapest hire you'll ever make" />
+      <div className="mx-auto mt-14 max-w-6xl px-3 sm:px-5">
+        <div className="rounded-5xl bg-panel lg:grid lg:grid-cols-2">
+          <div className={`${HALF} flex flex-col items-start`}>
+            <Price />
+            <LinkButton
+              href={SIGNUP_PATH}
+              size="lg"
+              className="mt-10 lg:mt-auto"
+              onClick={() =>
+                track("cta:get_started_clicked", { has_small_text: false })
+              }
+            >
+              Get started
+            </LinkButton>
+          </div>
+          <div className="border-line max-lg:border-t lg:border-l">
+            <div className={HALF}>
+              <h3 className={TITLE}>Everything GAIA does, included</h3>
+              <ul className="mt-6 space-y-3.5">
+                {INCLUDED.map((one) => (
+                  <li
+                    key={one}
+                    className={`${TEXT} flex items-center gap-3 whitespace-nowrap`}
+                  >
+                    <Tick02Icon className="size-5 shrink-0 text-accent" />
+                    {one}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div
+              className={`${HALF} flex flex-wrap items-center justify-between gap-6 border-t border-line`}
+            >
+              <div>
+                <h3 className={TITLE}>For your whole team</h3>
+                <p className={`${TEXT} mt-1`}>
+                  Your own cloud, SSO, audit logs
+                </p>
+              </div>
+              <LinkButton
+                href={ENTERPRISE_CONTACT_HREF}
+                size="lg"
+                variant="default-soft"
+              >
+                Talk to us
+              </LinkButton>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

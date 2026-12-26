@@ -35,6 +35,9 @@ const PAGES = [
   { page: "en/compare/motion", maxScriptKB: 490 },
   { page: "en/for/consultants", maxScriptKB: 500 },
   { page: "en/blog/why-open-source", maxScriptKB: 650 },
+  // The sign-in card needs React, the router and GAIA's player, and nothing of the site's.
+  { page: "en/login", maxScriptKB: 300 },
+  { page: "en/signup", maxScriptKB: 300 },
   { page: "en/c", maxScriptKB: 910, app: true },
 ];
 

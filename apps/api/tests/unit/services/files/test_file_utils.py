@@ -1,9 +1,11 @@
 """Unit tests for app.services.files.file_utils (DocumentProcessor & generate_file_summary)."""
 
 import base64
+from collections.abc import Generator
+from contextlib import contextmanager
 import io
 import re
-import time
+import threading
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -84,9 +86,16 @@ def _strip_ws(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
 
-def _slow_block(seconds: float = 0.2) -> None:
-    """Block synchronously so a patched parser can exceed asyncio.wait_for's timeout."""
-    time.sleep(seconds)
+@contextmanager
+def _hung_parser(name: str) -> Generator[None]:
+    """Have a parser hold its thread until the block ends."""
+    ended = threading.Event()
+    target = f"app.services.files.file_utils.local_document_parser.{name}"
+    with patch(target, lambda *_: ended.wait()):
+        try:
+            yield
+        finally:
+            ended.set()
 
 
 # ---------------------------------------------------------------------------
@@ -456,10 +465,7 @@ class TestProcessDoc:
         """A local-extraction timeout surfaces as TimeoutError, not a silent hang."""
         with (
             patch("app.services.files.file_utils.LOCAL_EXTRACTION_TIMEOUT_SECONDS", 0.01),
-            patch(
-                "app.services.files.file_utils.local_document_parser.classify_pdf",
-                side_effect=lambda _data: _slow_block(),
-            ),
+            _hung_parser("classify_pdf"),
         ):
             with pytest.raises(TimeoutError):
                 await processor.process_doc(b"slow-pdf")
@@ -558,10 +564,7 @@ class TestProcessOfficeDocument:
         """A local office-extraction timeout surfaces as TimeoutError."""
         with (
             patch("app.services.files.file_utils.LOCAL_EXTRACTION_TIMEOUT_SECONDS", 0.01),
-            patch(
-                "app.services.files.file_utils.local_document_parser.extract_office_document",
-                side_effect=lambda _data, _suffix: _slow_block(),
-            ),
+            _hung_parser("extract_office_document"),
         ):
             with pytest.raises(TimeoutError):
                 await processor.process_office_document(b"slow-xlsx", suffix=".xlsx")

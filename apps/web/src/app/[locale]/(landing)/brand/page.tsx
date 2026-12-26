@@ -1,4 +1,5 @@
 import { surfaceVariants } from "@shared/cards/surface";
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../styles/marketing.css";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -22,6 +23,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Download the official GAIA logo, wordmark, and press kit in PNG and SVG, with the brand guidelines for using them in press, media, and partner materials.",
   path: "/brand",
+  card: { title: "GAIA logo and brand assets", pose: "brush" },
   markdown: true,
   keywords: [
     "brand guidelines",
@@ -44,7 +46,6 @@ export const metadata: Metadata = generatePageMetadata({
     "brand manual",
     "visual identity",
   ],
-  image: "/og-image.webp",
 });
 
 const COMPANY_ID = `${siteConfig.url}/#the-experience-company`;
@@ -71,13 +72,12 @@ export default function BrandPage() {
   return (
     <>
       <JsonLd data={BRAND_SCHEMA} />
-      <div className="flex min-h-screen w-full justify-center py-28">
-        <div className="w-full max-w-(--breakpoint-lg) space-y-16 px-4 sm:px-6 lg:px-8">
+      <div className="flex w-full justify-center pt-32 pb-16">
+        <div className="w-full max-w-6xl space-y-20 px-3 sm:px-6">
           <section>
             <div className="mx-auto max-w-3xl text-center">
-              <h1 className="mb-6 text-4xl font-medium tracking-tight md:text-5xl">
-                GAIA Logo and Brand Assets
-              </h1>
+              <PageGaia pose="brush" />
+              <h1 className="title-page mb-6">GAIA Logo and Brand Assets</h1>
               <p className="mb-4 text-lg text-ink-body">{BRAND_INTRO.lead}</p>
               <p className="mb-8 text-sm text-ink-muted">{BRAND_INTRO.note}</p>
               <DownloadAll />
@@ -98,7 +98,7 @@ export default function BrandPage() {
 
           <section>
             <div className="mx-auto max-w-3xl">
-              <h2 className="mb-8 text-3xl font-medium">Usage Guidelines</h2>
+              <h2 className="title-section mb-8">Usage Guidelines</h2>
               <div className="space-y-8">
                 {BRAND_USAGE_GUIDELINES.map((group) => (
                   <div key={group.heading}>

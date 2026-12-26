@@ -16,7 +16,7 @@ function LinkCard({
     <SiteLink
       href={href}
       className={surfaceVariants({
-        className: "group transition-colors hover:bg-card-hover",
+        className: "rounded-4xl group transition-colors hover:bg-card-hover",
       })}
     >
       <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
@@ -40,9 +40,7 @@ export function ComboIntegrationLinks({
 
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-2xl font-semibold text-ink-strong">
-        {t("automate.explore_integrations")}
-      </h2>
+      <h2 className="title-part mb-6">{t("automate.explore_integrations")}</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {toolAHref && (
           <LinkCard
@@ -76,9 +74,7 @@ export function ComboCompareLinks({
 
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-2xl font-semibold text-ink-strong">
-        {t("automate.compare_tools")}
-      </h2>
+      <h2 className="title-part mb-6">{t("automate.compare_tools")}</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {toolACompareHref && (
           <LinkCard

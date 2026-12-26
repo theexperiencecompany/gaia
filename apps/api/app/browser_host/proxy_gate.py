@@ -23,6 +23,8 @@ from app.browser_host.cdp_mux import (
     CDPTimeoutError,
 )
 from app.browser_host.cdp_policy import (
+    DIALOG_CLOSED,
+    DIALOG_OPENING,
     NAVIGATE_METHOD,
     CdpRule,
     rule_for,
@@ -59,6 +61,7 @@ from app.browser_host.sandbox_wire import (
     RefusalKind,
     RefusalNote,
 )
+from app.browser_host.shared_clipboard import MIDDLE_BUTTON, pastes
 from app.browser_host.user_only import typed_by_gaia_only, user_only_step
 
 #: Held page JavaScript on a page with a password or one-time-code field: the user approves it.
@@ -74,8 +77,6 @@ _LINE_BREAKS = "\r\n"
 _SPACE_KEYS = frozenset({" ", "Space", "Spacebar"})
 #: Dialogs whose OK commits something; an alert's OK only closes it.
 _COMMITTING_DIALOGS = frozenset({"confirm", "prompt", "beforeunload"})
-_DIALOG_OPENING = "Page.javascriptDialogOpening"
-_DIALOG_CLOSED = "Page.javascriptDialogClosed"
 _ATTACHED = "Target.attachedToTarget"
 #: Why typing into a field only the user's own secret or words may fill was refused; names the tool.
 TYPED_ONLY_SUMMARY = (
@@ -90,6 +91,11 @@ Send = Callable[[CdpFrame], Awaitable[CdpFrame]]
 #: What the gate cannot read the page through: it refuses the command (fails closed).
 _UNREADABLE = (CdpCommandError, GateUnreadable, ValidationError, CDPTimeoutError)
 CHANGING_PAGE_JS = "Run page JavaScript that changes the page"
+#: The clipboard is the engine's, so it can hold what another user copied.
+PASTE_REFUSED = "Pasting is not available in this browser; type the text instead"
+MIDDLE_CLICK_REFUSED = (
+    "Middle clicks are not available in this browser; Ctrl+click opens a link in a new tab"
+)
 
 
 def refusal_reply(message_id: int | None, reason: str, refusal: Refusal | None = None) -> CdpFrame:
@@ -167,14 +173,14 @@ class CdpGate:
             attached = AttachedEvent.model_validate(frame).params
             if attached.session_id is not None and attached.target_info is not None:
                 self._pages[attached.session_id] = attached.target_info.target_id
-        elif head.method == _DIALOG_OPENING:
+        elif head.method == DIALOG_OPENING:
             opened = DialogOpeningEvent.model_validate(frame).params
             self._dialogs[head.session_id] = opened
             waiters, self._dialog_waiters = self._dialog_waiters, []
             for waiter in waiters:
                 if not waiter.done():
                     waiter.set_result(opened)
-        elif head.method == _DIALOG_CLOSED:
+        elif head.method == DIALOG_CLOSED:
             self._dialogs.pop(head.session_id, None)
 
     def _page(self, session: str) -> str:
@@ -272,6 +278,8 @@ class CdpGate:
 
     async def _check_pointer(self, command: GatedCommand) -> Refusal | None:
         params = command.params
+        if params.button == MIDDLE_BUTTON:
+            return self._record.refuse(RefusalKind.FORBIDDEN, MIDDLE_CLICK_REFUSED)
         if params.type not in _PRESS_EVENTS:
             return None
         session = command.session_id
@@ -282,6 +290,8 @@ class CdpGate:
 
     async def _check_key(self, command: GatedCommand) -> Refusal | None:
         params = command.params
+        if pastes(params.windows_virtual_key_code, params.modifiers, params.commands):
+            return self._record.refuse(RefusalKind.FORBIDDEN, PASTE_REFUSED)
         if params.type not in _TYPING_KEY_EVENTS:
             return None
         gestures = _key_gestures(params)

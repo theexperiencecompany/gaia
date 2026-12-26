@@ -32,7 +32,7 @@ from app.constants.bot import (
     GAIA_CLOUD_TELEGRAM_BOT_USERNAME,
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
-from app.constants.browser import BROWSER_RUN_CAP_SECONDS
+from app.constants.browser import BROWSER_RUN_CAP_SECONDS, BrowserProvider
 from app.constants.email import BRIEF_SENDER, EmailProviderName, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
@@ -296,6 +296,20 @@ class Settings(BrowserHostSettings):
             return CRAWL4AI_DEFAULT_MAX_BROWSERS
         return max(CRAWL4AI_MIN_MAX_BROWSERS, parsed)
 
+    # --- Browser providers: "local" (our servers) or "cloudflare", one switch per job ---
+
+    # PDF exports and brief images; cloudflare opens a Browser Run session.
+    RENDER_BROWSER_PROVIDER: BrowserProvider = BrowserProvider.LOCAL
+    # Page fetch, deep research and profile crawls; cloudflare reads pages through Browser Run.
+    CRAWL_BROWSER_PROVIDER: BrowserProvider = BrowserProvider.LOCAL
+    # The agent's live browser; cloudflare gives each session its own Container.
+    LIVE_BROWSER_PROVIDER: BrowserProvider = BrowserProvider.LOCAL
+    # API token with "Browser Run - Edit", and its account when that is not R2_ACCOUNT_ID's.
+    CLOUDFLARE_BROWSER_RUN_TOKEN: str | None = None
+    CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID: str | None = None
+    # https origin of apps/browser-host-worker; it shares BROWSER_HOST_KEY with the API.
+    BROWSER_CONTAINERS_URL: str = ""
+
     # --- Browser automation ---
     # Always on in every environment; an unreachable host fails loudly at task time.
 
@@ -480,11 +494,16 @@ class Settings(BrowserHostSettings):
 
     # Email & Communication
     RESEND_API_KEY: str | None = None
-    RESEND_AUDIENCE_ID: str | None = None
     # Cloudflare Email Sending, used when EMAIL_PROVIDER=cloudflare.
     CLOUDFLARE_EMAIL_ACCOUNT_ID: str | None = None
     CLOUDFLARE_EMAIL_API_TOKEN: str | None = None
     EMAIL_UNSUBSCRIBE_SECRET: str | None = None
+    # Addresses a development instance may really email; every other email it owes is dropped.
+    EMAIL_TEST_RECIPIENTS: frozenset[str] = frozenset()
+    # Held by Mailroom, the founders' email dashboard; unset, broadcasts have no routes here.
+    MAILROOM_TOKEN: str | None = None
+    # Accounts a broadcast's test goes to, by address.
+    BROADCAST_TEST_RECIPIENTS: frozenset[str] = frozenset()
     # Signs single-purpose file-share grants (fetched by Composio during tool
     # execution). Dedicated secret so share tokens are domain-separated from
     # unsubscribe links.
@@ -768,6 +787,40 @@ class Settings(BrowserHostSettings):
                 "set the new name and remove the old one."
             )
         return self
+
+    @model_validator(mode="after")
+    def _cloudflare_browsers_can_be_reached(self) -> Self:
+        """Refuse a cloudflare browser provider whose keys are missing: every browser it opens would fail."""
+        needed: dict[str, tuple[BrowserProvider, dict[str, str | None]]] = {
+            "RENDER_BROWSER_PROVIDER": (self.RENDER_BROWSER_PROVIDER, self._browser_run_keys()),
+            "CRAWL_BROWSER_PROVIDER": (self.CRAWL_BROWSER_PROVIDER, self._browser_run_keys()),
+            "LIVE_BROWSER_PROVIDER": (
+                self.LIVE_BROWSER_PROVIDER,
+                {
+                    "BROWSER_CONTAINERS_URL": self.BROWSER_CONTAINERS_URL,
+                    "BROWSER_HOST_KEY": self.BROWSER_HOST_KEY,
+                },
+            ),
+        }
+        for setting, (provider, keys) in needed.items():
+            missing = [name for name, value in keys.items() if not value]
+            if provider is BrowserProvider.CLOUDFLARE and missing:
+                raise RuntimeError(
+                    f"{setting}=cloudflare needs {' and '.join(missing)}; "
+                    f"set them, or set {setting}=local."
+                )
+        return self
+
+    @property
+    def browser_run_account_id(self) -> str | None:
+        """The Cloudflare account Browser Run is billed to: its own setting, else the R2 one."""
+        return self.CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID or self.R2_ACCOUNT_ID
+
+    def _browser_run_keys(self) -> dict[str, str | None]:
+        return {
+            "CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID (or R2_ACCOUNT_ID)": self.browser_run_account_id,
+            "CLOUDFLARE_BROWSER_RUN_TOKEN": self.CLOUDFLARE_BROWSER_RUN_TOKEN,
+        }
 
     @model_validator(mode="after")
     def _browser_takeover_links_can_be_signed(self) -> Self:
