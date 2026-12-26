@@ -7,9 +7,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 
 from app.models.web_search_models import SearchResponse, SearchResultItem
-from app.utils.log_identifiers import user_text_shape
 from app.utils.search.providers.base import SearchProvider
-from shared.py.wide_events import log
 
 _ENDPOINT = "https://lite.duckduckgo.com/lite/"
 _TIMEOUT = 10.0
@@ -51,11 +49,9 @@ class DuckDuckGoProvider(SearchProvider):
             response = await client.post(_ENDPOINT, data={"q": query})
             response.raise_for_status()
 
-        # DDG Lite serves an anti-bot page (often HTTP 202) that still parses as
-        # HTML; treat it as "no results" rather than scraping a challenge page.
+        # DDG Lite serves an anti-bot page (often HTTP 202) that still parses as HTML, with no results.
         if response.status_code == 202 or "bots use duckduckgo" in response.text[:2000].lower():
-            log.warning("DuckDuckGo served a bot-challenge page", query=user_text_shape(query))
-            return SearchResponse(provider=self.name)
+            raise RuntimeError("DuckDuckGo served a bot-challenge page")
 
         soup = BeautifulSoup(response.text, "lxml")
         results: list[SearchResultItem] = []
