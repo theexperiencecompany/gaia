@@ -17,7 +17,7 @@ export function McpServerUrl() {
         description={
           <>
             Add GAIA as a connector in Claude, ChatGPT or Cursor with{" "}
-            <span className="font-mono text-zinc-300">{url}</span>
+            <span className="font-mono text-ink-body">{url}</span>
           </>
         }
       >

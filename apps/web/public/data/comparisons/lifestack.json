@@ -14,7 +14,7 @@
     "energy based planner",
     "ai planner for adhd"
   ],
-  "intro": "Lifestack, from DeMind Inc., plans your day around your body. It reads sleep, recovery and activity from Apple Health, Oura, WHOOP, Garmin and Fitbit, predicts when your focus will peak and time-blocks tasks from your calendar and to-do list into those windows, along with meals and rest. It works with Google Calendar, Outlook, Todoist and Trello and is aimed at people who want structure without burnout, including people with ADHD. GAIA does not read wearable data. It handles the work that fills the day: triaging Gmail and Outlook, drafting replies, managing your calendar and tasks, and running workflows triggered by your tools, from chat apps, the web and the desktop.",
+  "intro": "Lifestack, from DeMind Inc., plans your day around your body. It reads sleep, recovery and activity from Apple Health, Oura, WHOOP, Garmin and Fitbit, predicts when your focus will peak and time-blocks tasks from your calendar and to-do list into those windows, along with meals and rest. It works with Google, Outlook and Apple calendars and tools such as Todoist, Trello, TickTick and Notion and is aimed at people who want structure without burnout, including people with ADHD. GAIA does not read wearable data. It handles the work that fills the day: triaging Gmail and Outlook, drafting replies, managing your calendar and tasks, and running workflows triggered by your tools, from chat apps, the web and the desktop.",
   "rows": [
     {
       "feature": "Core approach",
@@ -34,17 +34,17 @@
     {
       "feature": "Email",
       "gaia": "Triages Gmail and Outlook, drafts replies and turns threads into tasks",
-      "competitor": "No email handling"
+      "competitor": "No email handling listed"
     },
     {
       "feature": "Integrations",
       "gaia": "Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Todoist, Asana, HubSpot and more, plus custom MCP servers",
-      "competitor": "Google Calendar, Outlook, Todoist and Trello, plus wearables"
+      "competitor": "Google, Outlook and Apple calendars, Todoist, Trello, TickTick, GitHub, Notion and wearables"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step workflows on a schedule or triggered by Gmail, Google Calendar, Slack, GitHub and more",
-      "competitor": "No workflow automation beyond planning your day"
+      "competitor": "No cross-tool workflow automation listed"
     },
     {
       "feature": "Where you use it",

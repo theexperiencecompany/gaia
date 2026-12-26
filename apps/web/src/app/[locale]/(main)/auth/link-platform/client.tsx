@@ -5,10 +5,11 @@ import { Link01Icon } from "@icons";
 import Image from "next/image";
 import { RedirectType, redirect } from "next/navigation";
 
-import { RaisedButton } from "@/components/ui/raised-button";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useIsSignedOut } from "@/features/auth/hooks/useCurrentUser";
 import { useLinkPlatform } from "@/features/auth/hooks/useLinkPlatform";
 import { loginHref } from "@/features/auth/utils/loginHref";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
 import { LinkCard } from "./LinkCard";
 import { InvalidLinkCard, LinkedSuccessCard } from "./LinkPlatformStates";
@@ -53,7 +54,7 @@ export default function LinkPlatformClient({
   if (!isAuthenticated) {
     return (
       <div className="flex justify-center py-16">
-        <Spinner />
+        <MascotSpinner />
       </div>
     );
   }
@@ -71,30 +72,30 @@ export default function LinkPlatformClient({
         height={64}
         className="mx-auto mb-5 h-16 w-16"
       />
-      <h2 className="mb-2 text-xl font-semibold text-white">
+      <h2 className="mb-2 text-xl font-semibold text-ink-strong">
         Connect {config.name} to GAIA
       </h2>
       {(accountInfo?.displayName || accountInfo?.username) && (
-        <p className="mb-1 text-sm font-medium text-zinc-300">
+        <p className="mb-1 text-sm font-medium text-ink-body">
           {accountInfo.displayName ?? accountInfo.username}
           {accountInfo.username && accountInfo.displayName ? (
-            <span className="ml-1 text-zinc-500">@{accountInfo.username}</span>
+            <span className="ml-1 text-ink-faint">@{accountInfo.username}</span>
           ) : null}
         </p>
       )}
-      <p className="mb-6 text-sm text-zinc-400">
+      <p className="mb-6 text-sm text-ink-muted">
         Chat with GAIA, your personal AI assistant, right inside {config.name}.
         Fully synced with your account.
       </p>
 
-      {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
+      {error && <p className="mb-4 text-sm text-danger">{error}</p>}
 
-      <RaisedButton
+      <GaiaButton
         size="lg"
-        color="#00bbff"
-        className="w-full font-medium"
-        onClick={handleLink}
-        disabled={isLinking}
+        fullWidth
+        className="font-medium"
+        onPress={handleLink}
+        isDisabled={isLinking}
       >
         {isLinking ? (
           <Spinner size="sm" color="current" />
@@ -102,7 +103,7 @@ export default function LinkPlatformClient({
           <Link01Icon className="h-5 w-5" />
         )}
         Connect {config.name}
-      </RaisedButton>
+      </GaiaButton>
     </LinkCard>
   );
 }

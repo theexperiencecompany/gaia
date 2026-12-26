@@ -1,7 +1,7 @@
 "use client";
 
 import { Chip } from "@heroui/react";
-import { getCategoryLabel } from "../constants/categories";
+import { getCategoryLabel } from "@shared/integrations";
 
 interface CategoryFilterProps {
   categories: string[];
@@ -13,7 +13,7 @@ export function CategoryFilter({
   categories,
   selectedCategory,
   onCategoryChange,
-}: CategoryFilterProps) {
+}: Readonly<CategoryFilterProps>) {
   // Add "all" as the first option
   const allCategories = ["all", ...categories];
 

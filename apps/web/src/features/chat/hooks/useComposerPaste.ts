@@ -36,12 +36,12 @@ export function useComposerPaste({
 
       const items = e.clipboardData?.items;
       if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].type.indexOf("image") !== -1) {
-          const file = items[i].getAsFile();
+      for (const item of items) {
+        if (item.type.includes("image")) {
+          const file = item.getAsFile();
           if (file) {
             e.preventDefault();
-            attachFiles([file]);
+            void attachFiles([file]);
             return;
           }
         }
@@ -52,7 +52,7 @@ export function useComposerPaste({
       const text = e.clipboardData?.getData("text/plain");
       if (text && text.length > LARGE_PASTE_THRESHOLD_CHARS) {
         e.preventDefault();
-        attachFiles([
+        void attachFiles([
           new File([text], PASTED_TEXT_FILENAME, { type: "text/plain" }),
         ]);
       }

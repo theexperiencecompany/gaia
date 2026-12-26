@@ -6,10 +6,10 @@ import { resolveArtifactSrc } from "@/features/chat/api/sessionFilesApi";
 export function GalleryImage({
   img,
   aspectRatio = "3/2",
-}: {
+}: Readonly<{
   img: { src: string; alt?: string; caption?: string };
   aspectRatio?: string;
-}) {
+}>) {
   const params = useParams<{ id?: string }>();
   const src = resolveArtifactSrc(img.src, params?.id) ?? img.src;
   return (
@@ -30,8 +30,8 @@ export function GalleryImage({
         unoptimized
       />
       {img.caption && (
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 py-2 pointer-events-none">
-          <p className="text-xs text-white/90 font-medium leading-snug">
+        <div className="on-media absolute inset-x-0 bottom-0 bg-gradient-to-t from-scrim/80 to-transparent px-3 py-2 pointer-events-none">
+          <p className="text-xs text-ink-strong font-medium leading-snug">
             {img.caption}
           </p>
         </div>

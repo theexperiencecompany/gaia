@@ -1,13 +1,12 @@
 """Transcript -> structured memories: the write-path LLM calls.
 
-Two operations, both built on the default model with structured output and
-graceful degradation — extraction failures must never break the conversation
-flow that spawned them, so total failure returns an empty batch / all-NEW
-decisions instead of raising.
+Two operations, both built on the default model with structured output. A failed
+extraction raises, so the caller retries the transcript instead of recording it as
+learned; a failed reconcile degrades to all-NEW decisions, which loses nothing.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import TypeVar
 
 from langchain_core.exceptions import OutputParserException
@@ -29,6 +28,9 @@ from app.memory.prompts import (
     EPISODE_SUMMARY_SYSTEM_PROMPT,
     EXTRACTION_FOLDER_TREE_BLOCK,
     EXTRACTION_SYSTEM_PROMPT,
+    FORGET_PROMPT,
+    PATTERN_CHECK_PROMPT,
+    PATTERN_SYSTEM_PROMPT,
     RECONCILE_SYSTEM_PROMPT,
 )
 from app.memory.schemas import (
@@ -37,8 +39,12 @@ from app.memory.schemas import (
     ExtractedFact,
     ExtractedMemoryBatch,
     FactCategorization,
+    LearnedPattern,
+    LearnedPatterns,
+    PatternChecks,
     ReconcileBatchResult,
     ReconcileDecision,
+    RevealingRecords,
     VerifiedDocument,
 )
 from app.models.message_models import CHAT_TURNS
@@ -76,12 +82,19 @@ _STRUCTURED_FAILURE_EXCEPTIONS: tuple[type[BaseException], ...] = (
 )
 
 
+class MemoryExtractionError(RuntimeError):
+    """No provider could extract memories, so the transcript has not been learned from."""
+
+
 class SimilarMemory(BaseModel):
     """An existing memory candidate handed to the reconcile LLM."""
 
     id: str = Field(description="Memory ID in the canonical store")
     content: str = Field(description="The stored fact content")
     age_days: int = Field(description="How many days ago this memory was stored")
+    happened_on: date | None = Field(
+        default=None, description="The day, for something that happened"
+    )
 
 
 def format_transcript(messages: list[dict[str, str]]) -> str:
@@ -143,6 +156,7 @@ class ExtractionContext:
     recent_facts: list[str]
     current_date: datetime
     journaled_today: list[str] | None = None
+    open_agenda: list[str] | None = None
     extraction_hints: str | None = None
 
 
@@ -151,7 +165,8 @@ async def extract_memories(
 ) -> ExtractedMemoryBatch:
     """Extract durable facts, episode entries and agenda updates from a conversation.
 
-    Returns an empty batch on total LLM failure — never raises into callers.
+    Raises MemoryExtractionError when every provider failed: an empty batch would read
+    as "nothing to remember" and the conversation would never be extracted again.
     """
     transcript = format_transcript(messages)
     if not transcript:
@@ -168,6 +183,11 @@ async def extract_memories(
         if context.journaled_today
         else "(empty)"
     )
+    agenda_section = (
+        "\n".join(f"- {item}" for item in context.open_agenda)
+        if context.open_agenda
+        else "(nothing open)"
+    )
     # The system prompt is deliberately user-agnostic (formatting the name in
     # meant no user's traffic could warm another's: measured 87% zero cache
     # hits). The name rides the volatile tail instead.
@@ -179,6 +199,7 @@ async def extract_memories(
         f"The user in this transcript (`user:`) is {context.user_name}. "
         "Write every fact using this real name.\n"
         f"Today is {context.current_date:%A, %d %B %Y}.\n"
+        f"## The user's open agenda\n{agenda_section}\n"
         "## Today's journal so far (do NOT repeat these events, even reworded)\n"
         f"{journal_section}\n"
         + EXTRACTION_FOLDER_TREE_BLOCK.format(folder_tree=context.folder_tree or "(no folders yet)")
@@ -197,10 +218,7 @@ async def extract_memories(
         user_id=user_id,
     )
     if result is None:
-        # Memory context (operation/counts) is owned by retain, the orchestrator;
-        # here we only flag that the extraction stage degraded to an empty batch.
-        log.error("memory_extraction_failed", user_id=user_id, error_type="llm_returned_none")
-        return ExtractedMemoryBatch()
+        raise MemoryExtractionError("every provider failed to extract memories")
 
     return result
 
@@ -284,15 +302,77 @@ async def verify_core_document(
     )
 
 
+async def pick_revealing(subject: str, records: list[str], *, user_id: str) -> list[int] | None:
+    """Return the numbers, from 1, of the records that give the subject away; None when the model failed."""
+    numbered = "\n".join(f"{number}. {record}" for number, record in enumerate(records, 1))
+    result = await _invoke_structured(
+        RevealingRecords,
+        [
+            SystemMessage(content=FORGET_PROMPT),
+            HumanMessage(content=f"## To forget\n{subject}\n\n## Records\n{numbered}"),
+        ],
+        operation="forget",
+        user_id=user_id,
+    )
+    return result.numbers if result else None
+
+
+async def propose_patterns(
+    memories: list[str], *, user_id: str, user_name: str
+) -> list[LearnedPattern]:
+    """Ask what the numbered memories show the user keeps doing; empty when the model failed."""
+    numbered = "\n".join(f"{number}. {memory}" for number, memory in enumerate(memories, 1))
+    result = await _invoke_structured(
+        LearnedPatterns,
+        [
+            SystemMessage(content=PATTERN_SYSTEM_PROMPT),
+            HumanMessage(content=f"The user is {user_name}.\n\n{numbered}"),
+        ],
+        operation="patterns",
+        user_id=user_id,
+    )
+    return result.patterns if result else []
+
+
+async def check_patterns(patterns: list[tuple[str, list[str]]], *, user_id: str) -> list[bool]:
+    """Judge each (statement, examples) apart from the call that proposed it; False unless it passes.
+
+    The proposer was told to leave out private things and still wrote "experiences low mood
+    on Fridays": asked one narrow question about one sentence, the same model does not.
+    """
+    result = await _invoke_structured(
+        PatternChecks,
+        [
+            SystemMessage(content=PATTERN_CHECK_PROMPT),
+            HumanMessage(
+                content="\n\n".join(
+                    f"PATTERN {number}: {statement}\n"
+                    + "\n".join(f"- {example}" for example in examples)
+                    for number, (statement, examples) in enumerate(patterns, 1)
+                )
+            ),
+        ],
+        operation="pattern_check",
+        user_id=user_id,
+    )
+    if result is None or len(result.checks) != len(patterns):
+        return [False] * len(patterns)
+    return [check.same_thing and check.useful and not check.private for check in result.checks]
+
+
+def _happened(day: date | None) -> str:
+    return f" (happened {day})" if day else ""
+
+
 def _format_reconcile_input(pairs: list[tuple[ExtractedFact, list[SimilarMemory]]]) -> str:
     """Render (new fact, similar existing memories) pairs for the reconcile LLM."""
     blocks: list[str] = []
     for index, (fact, candidates) in enumerate(pairs):
-        lines = [f"NEW FACT {index}: {fact.content}"]
+        lines = [f"NEW FACT {index}{_happened(fact.happened_on)}: {fact.content}"]
         if candidates:
             lines.append("SIMILAR EXISTING MEMORIES:")
             lines.extend(
-                f"- id={candidate.id} (age {candidate.age_days}d): {candidate.content}"
+                f"- id={candidate.id} (age {candidate.age_days}d){_happened(candidate.happened_on)}: {candidate.content}"
                 for candidate in candidates
             )
         else:

@@ -23,8 +23,9 @@ BASE_URL="http://127.0.0.1:${PORT}"
 DEFAULT_ROUTES=(
   # A prerendered page, through the entrypoint the edge caches.
   "/pricing GAIA Pricing: Pro Plan, Monthly or Yearly"
-  # A landing page the worker renders per request: the outage's first 500.
+  # The sign-in page everybody is served saved, and the one the worker renders per request.
   "/login Login | GAIA"
+  "/login?error=1 Login | GAIA"
   # A second landing page, so one page's own breakage is not the only signal.
   "/contact Contact the GAIA Team: Get Help or Send Feedback"
   # Outside [locale]: the root app tree, with its own layout.

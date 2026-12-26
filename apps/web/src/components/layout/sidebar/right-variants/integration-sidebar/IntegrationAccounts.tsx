@@ -6,6 +6,7 @@ import type {
   IntegrationAccountResponse,
   MyIntegrationItem,
 } from "@shared/api/generated";
+import { disconnectAccountMessage } from "@shared/integrations";
 import { useState } from "react";
 
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
@@ -28,7 +29,7 @@ interface IntegrationAccountsProps {
 export function IntegrationAccounts({
   integration,
   onConnect,
-}: IntegrationAccountsProps) {
+}: Readonly<IntegrationAccountsProps>) {
   const {
     accounts,
     maxAccounts,
@@ -64,7 +65,7 @@ export function IntegrationAccounts({
 
   return (
     <div className="mt-3 flex flex-col gap-2">
-      <h2 className="text-sm font-medium text-zinc-300">Accounts</h2>
+      <h2 className="text-sm font-medium text-ink-body">Accounts</h2>
       {accounts.map((account) => (
         <IntegrationAccountRow
           key={account.id}
@@ -102,9 +103,13 @@ export function IntegrationAccounts({
         isOpen={removing !== null}
         title="Disconnect account"
         message={
-          accounts.length === 1
-            ? `Disconnect ${removing?.displayName}? It is your only ${integration.name} account, so ${integration.name} will be disconnected.`
-            : `Disconnect ${removing?.displayName}? GAIA will stop using this ${integration.name} account.`
+          removing
+            ? disconnectAccountMessage(
+                removing.displayName,
+                integration.name,
+                accounts.length === 1,
+              )
+            : ""
         }
         confirmText="Disconnect"
         cancelText="Cancel"

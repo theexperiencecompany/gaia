@@ -1,25 +1,34 @@
 import type { MenuAction } from "@gaia/shared/cards/menu";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
-import { colors, fonts } from "@/ui/theme";
+import { useHold } from "@/lib/holds";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 
 interface OpenSheet {
   actions: MenuAction[];
   onClose: () => void;
+  title?: string;
 }
 
 const useSheet = create<{ sheet: OpenSheet | null }>(() => ({ sheet: null }));
 
 /** Android's own dialog holds three buttons, so menus are this sheet; iPhone's is in show-actions.ios.ts. */
-export function showActions(actions: MenuAction[], onClose: () => void) {
-  useSheet.setState({ sheet: { actions, onClose } });
+export function showActions(
+  actions: MenuAction[],
+  onClose: () => void,
+  title?: string,
+) {
+  useSheet.setState({ sheet: { actions, onClose, title } });
 }
 
 /** Draws the open menu over everything; mounted once, at the root. */
 export function ActionSheetHost() {
+  const colors = useColors();
+  const styles = useStyles();
   const sheet = useSheet((state) => state.sheet);
   const insets = useSafeAreaInsets();
+  useHold(sheet !== null);
   const close = () => {
     useSheet.setState({ sheet: null });
     sheet?.onClose();
@@ -40,6 +49,7 @@ export function ActionSheetHost() {
         onPress={close}
       >
         <View style={[styles.sheet, { marginBottom: insets.bottom + 12 }]}>
+          {sheet?.title && <Text style={styles.hint}>{sheet.title}</Text>}
           {actions.length === 1 && actions[0].hint && (
             <Text style={styles.hint}>{actions[0].hint}</Text>
           )}
@@ -67,7 +77,7 @@ export function ActionSheetHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   scrim: {
     flex: 1,
     justifyContent: "flex-end",
@@ -78,7 +88,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: 28,
     paddingVertical: 8,
-    backgroundColor: "#27272a",
+    backgroundColor: colors.card,
   },
   hint: {
     paddingHorizontal: 22,
@@ -95,4 +105,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
   },
   label: { fontFamily: fonts.medium, fontSize: 16 },
-});
+}));

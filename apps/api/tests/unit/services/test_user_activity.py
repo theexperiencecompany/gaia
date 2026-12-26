@@ -19,6 +19,7 @@ from app.services.user_activity.reactivation import reactivate_user
 from app.services.user_activity.recording import mark_user_seen
 from app.services.user_activity.status import activity_status_of
 from shared.py.analytics.catalog.attribution import EntrySurface
+from tests._harness.waits import quiet
 
 RECORDING = "app.services.user_activity.recording"
 REACTIVATION = "app.services.user_activity.reactivation"
@@ -172,10 +173,10 @@ class TestRecordActivity:
 async def test_concurrent_requests_from_one_user_write_once(fake_redis) -> None:
     """Regression: the gate was set after the update, so a burst wrote one users-row update per request."""
 
-    async def slow_write(*_: object) -> None:
-        await asyncio.sleep(0.01)
+    async def write_once_the_others_asked(*_: object) -> None:
+        await quiet()
 
-    write = AsyncMock(side_effect=slow_write)
+    write = AsyncMock(side_effect=write_once_the_others_asked)
     with (
         patch(f"{RECORDING}.redis_cache", SimpleNamespace(redis=fake_redis)),
         patch(f"{RECORDING}.activity_status_of", AsyncMock(return_value=ActivityStatus.ACTIVE)),

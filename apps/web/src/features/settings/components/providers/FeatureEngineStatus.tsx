@@ -11,11 +11,11 @@ export function BuiltInWorking({
   group,
   isOpen,
   onToggle,
-}: {
+}: Readonly<{
   group: FeatureGroup;
   isOpen: boolean;
   onToggle: () => void;
-}) {
+}>) {
   const builtIn = group.spec.built_in;
   if (!builtIn) return null;
   return (
@@ -23,19 +23,19 @@ export function BuiltInWorking({
       <div className="flex min-w-0 items-start gap-2">
         <CheckmarkCircle02Icon
           size={18}
-          className="mt-0.5 shrink-0 text-emerald-400"
+          className="mt-0.5 shrink-0 text-success"
         />
         <div className="min-w-0">
-          <p className="text-sm text-zinc-100">
+          <p className="text-sm text-ink">
             Already working with {builtIn.label}
           </p>
-          <p className="mt-0.5 text-xs text-zinc-500">{builtIn.description}</p>
+          <p className="mt-0.5 text-xs text-ink-faint">{builtIn.description}</p>
         </div>
       </div>
       {group.rows.length > 0 && (
         <GaiaButton
           size="sm"
-          variant="secondary"
+          variant="default-soft"
           aria-expanded={isOpen}
           onPress={onToggle}
         >
@@ -55,10 +55,10 @@ export function BuiltInWorking({
 export function EngineLine({
   group,
   catalog,
-}: {
+}: Readonly<{
   group: FeatureGroup;
   catalog: ProviderCatalog;
-}) {
+}>) {
   const { spec } = group;
   const [primary, ...backups] = (group.status?.in_use ?? []).map((engine) =>
     featureEngineLabel(engine, spec, catalog),
@@ -73,10 +73,10 @@ export function EngineLine({
 
   return (
     <div>
-      <p className="text-sm text-zinc-100">
+      <p className="text-sm text-ink">
         {primary ? `Using: ${primary}` : "Not set up yet"}
       </p>
-      {detail() && <p className="mt-0.5 text-xs text-zinc-500">{detail()}</p>}
+      {detail() && <p className="mt-0.5 text-xs text-ink-faint">{detail()}</p>}
     </div>
   );
 }

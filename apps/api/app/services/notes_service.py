@@ -7,13 +7,15 @@ from app.db.repositories.notes import note_repository
 from app.models.notes_models import NoteDocument, NoteModel, NoteResponse, NoteUpdate
 from shared.py.wide_events import log
 
+NOTE_NOT_FOUND = "Note not found"
+
 
 async def get_note(note_id: str, user_id: str) -> NoteResponse:
     """Retrieve a single note by its ID for the user."""
     log.set(component="notes_service", operation="get_note", note_id=note_id, user_id=user_id)
     note = await note_repository.get(note_id, user_id=user_id)
     if note is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Note not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOTE_NOT_FOUND)
     return NoteResponse.model_validate(note.model_dump())
 
 
@@ -34,7 +36,7 @@ async def update_note(note_id: str, note: NoteModel, user_id: str) -> NoteRespon
         update=NoteUpdate(content=note.content, plaintext=note.plaintext),
     )
     if updated is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Note not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOTE_NOT_FOUND)
 
     return NoteResponse.model_validate(updated.model_dump())
 
@@ -45,7 +47,7 @@ async def delete_note(note_id: str, user_id: str) -> None:
 
     deleted = await note_repository.delete(note_id, user_id=user_id)
     if not deleted:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Note not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOTE_NOT_FOUND)
 
 
 async def create_note_service(note: NoteModel, user_id: str) -> NoteResponse:

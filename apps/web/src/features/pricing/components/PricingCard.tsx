@@ -3,10 +3,8 @@
 import { useEffect } from "react";
 import { ShineBorder } from "@/components/ui/shine-border";
 import { track } from "@/lib/analytics";
-
-import type { CheckoutSource } from "../api/pricingApi";
 import { usePricingCardPrice } from "../hooks/usePricingCardPrice";
-import type { PlanViewerState } from "../types";
+import type { PlanViewerState, WebCheckoutSource } from "../types";
 import { PricingCardCta } from "./PricingCardCta";
 import { PricingCardFeatures } from "./PricingCardFeatures";
 import { PricingCardHeader } from "./PricingCardHeader";
@@ -32,7 +30,7 @@ interface PricingCardProps {
    * visitor. Defaults to "available" so a standalone render (e.g. a demo
    * card with no plan context) shows an actionable CTA. */
   planViewerState?: PlanViewerState;
-  checkoutSource?: CheckoutSource;
+  checkoutSource?: WebCheckoutSource;
   /** The onboarding wizard introduces the plan in GAIA's own bubbles, so the
    * card there carries no name or tagline of its own. */
   hideHeader?: boolean;
@@ -53,7 +51,7 @@ export function PricingCard({
   planViewerState = "available",
   checkoutSource,
   hideHeader = false,
-}: PricingCardProps) {
+}: Readonly<PricingCardProps>) {
   const { list, offer } = usePricingCardPrice({
     price,
     originalPrice,
@@ -76,15 +74,13 @@ export function PricingCard({
     <div
       className={[
         "relative flex h-full w-full flex-col overflow-hidden rounded-3xl",
-        "bg-zinc-800/50 backdrop-blur-lg",
+        "bg-pane backdrop-blur-lg",
         className,
       ]
         .filter(Boolean)
         .join(" ")}
     >
-      {isPro && (
-        <ShineBorder borderWidth={1} shineColor={["#00bbff", "#A7F3FF"]} />
-      )}
+      {isPro && <ShineBorder borderWidth={1} />}
       {hideHeader ? (
         <div className="pt-6" />
       ) : (

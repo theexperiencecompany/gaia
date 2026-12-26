@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import Link from "next/link";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import { canonicalHref } from "@/lib/canonicalLinks";
@@ -6,12 +7,17 @@ import { BrandIcon } from "./BrandIcon";
 
 export function BestHubPick({ config }: BestHubConfigProps) {
   return (
-    <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
-      <h2 className="mb-4 flex items-center gap-2.5 text-2xl font-semibold text-white">
+    <section
+      className={surfaceVariants({
+        size: "lg",
+        className: "rounded-4xl mb-16",
+      })}
+    >
+      <h2 className="title-part mb-4 flex items-center gap-2.5">
         <BrandIcon name="GAIA" slug="gaia" size={24} decorative />
         <span>Our pick: GAIA</span>
       </h2>
-      <p className="mb-4 text-lg leading-relaxed text-zinc-300">
+      <p className="mb-4 text-lg leading-relaxed text-ink-body">
         {config.pickBody}
       </p>
       <div className="flex flex-wrap gap-4 text-sm">
@@ -19,7 +25,7 @@ export function BestHubPick({ config }: BestHubConfigProps) {
           <Link
             key={link.href}
             href={canonicalHref(link.href)}
-            className="text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
+            className="text-ink-muted underline underline-offset-2 hover:text-ink"
           >
             {link.label}
           </Link>
@@ -32,9 +38,7 @@ export function BestHubPick({ config }: BestHubConfigProps) {
 export function BestHubFaq({ config }: BestHubConfigProps) {
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-white">
-        Common questions
-      </h2>
+      <h2 className="title-section mb-6">Common questions</h2>
       <FAQAccordion faqs={config.faqs} />
     </section>
   );

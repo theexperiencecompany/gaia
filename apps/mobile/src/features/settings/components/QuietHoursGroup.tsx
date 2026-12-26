@@ -23,7 +23,7 @@ export function QuietHoursGroup() {
   if (!hours) return <SettingsSkeleton rows={1} />;
 
   return (
-    <SettingsGroup footer="During quiet hours GAIA holds anything that can wait until they end, and only interrupts you for what can't.">
+    <SettingsGroup footer="During quiet hours this phone stays silent and chat apps wait until they end. Reminders and anything urgent still come through.">
       <SettingsSwitchRow
         label="Quiet hours"
         testID="toggle-quiet-hours"
@@ -36,7 +36,7 @@ export function QuietHoursGroup() {
               key={field}
               label={label}
               trailing={
-                <Text className="text-zinc-400">
+                <Text className="text-ink-muted">
                   {formatHour(hours[field])}
                 </Text>
               }

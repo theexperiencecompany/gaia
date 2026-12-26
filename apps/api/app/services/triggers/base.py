@@ -27,6 +27,7 @@ from app.db.redis import redis_cache
 from app.db.repositories.workflows import workflow_repository
 from app.models.trigger_config import TriggerOption, TriggerOptionGroup, TriggerOptionsQuery
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.composio.composio_service import get_composio_service
 from app.services.integrations.integration_accounts import primary_connected_account_id
 from app.services.todos.signal_context import get_signal_matching_context
@@ -435,7 +436,11 @@ class TriggerHandler(ABC):
 
         # Find matching workflows using handler's find_workflows method
         # Each handler decides what identifiers it needs (trigger_id, user_id, etc.)
-        workflows = await self.find_workflows(event_type, trigger_id or "", data)
+        workflows = [
+            workflow
+            for workflow in await self.find_workflows(event_type, trigger_id or "", data)
+            if not await is_being_deleted(workflow.owner_id)
+        ]
         log.set_ns("trigger", matched_count=len(workflows))
 
         # Handed off BEFORE the no-workflow return below: an event that matches no

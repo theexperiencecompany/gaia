@@ -1,60 +1,40 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { signInWithToken } from "@/features/auth/auth-store";
-import { AuthStatusScreen } from "@/features/auth/components/AuthStatusScreen";
-import { CLOUD_API_ORIGIN } from "@/lib/constants";
+import { useLocalSearchParams } from "expo-router";
+import { BootScreen } from "@/components/BootScreen";
+import { UserCircleIcon } from "@/components/icons";
+import {
+  providerSignInUnderWay,
+  signInWithToken,
+} from "@/features/auth/auth-store";
+import { SignInQuestion } from "@/features/auth/components/SignInQuestion";
+import { firstParam } from "@/features/auth/link-params";
+import { useSessionStore } from "@/lib/session";
 
-function firstParam(value: string | string[] | undefined): string | undefined {
-  if (Array.isArray(value)) return value[0];
-  return value;
-}
+const NO_SESSION = "This sign-in link has no session. Please try again.";
 
-/** OAuth deep-link callback: `gaiamobile://auth/callback?token=...` or `?error=...`. */
+/**
+ * Where Apple and Google sign-in comes back to: `gaiamobile://auth/callback?token=...` or `?error=...`.
+ * Android opens it beside the login screen that is waiting for it. Any app, page or message can
+ * open one too, so a link nobody here is waiting for signs in only once the person agrees.
+ */
 export default function AuthCallbackScreen() {
-  const router = useRouter();
-  const params = useLocalSearchParams<{
-    token?: string;
-    error?: string;
-    api?: string;
-  }>();
-  const token = firstParam(params.token);
+  const params = useLocalSearchParams<{ token?: string; error?: string }>();
+  const isRestoring = useSessionStore((state) => state.status === "loading");
+  const token = firstParam(params.token) ?? "";
   const error = firstParam(params.error);
-  const apiOrigin = firstParam(params.api)?.trim() || CLOUD_API_ORIGIN;
-  const [failure, setFailure] = useState<string | null>(null);
-  const refusal = error
-    ? `Sign-in was not completed: ${error}`
-    : token
-      ? null
-      : "This sign-in link has no session. Please try again.";
-  const shown = refusal ?? failure;
-
-  useEffect(() => {
-    if (error || !token) return;
-    let cancelled = false;
-    signInWithToken(token, apiOrigin)
-      .then(() => {
-        if (!cancelled) router.replace("/");
-      })
-      .catch((cause: unknown) => {
-        if (cancelled) return;
-        setFailure(
-          cause instanceof Error
-            ? cause.message
-            : "Could not complete sign-in. Please try again.",
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [apiOrigin, error, router, token]);
-
+  const refusal = error ? `Sign-in was not completed: ${error}` : NO_SESSION;
+  if (isRestoring) return <BootScreen />;
   return (
-    <AuthStatusScreen
+    <SignInQuestion
+      key={error ?? token}
       testID="auth-callback-screen"
-      phase={shown ? "error" : "working"}
-      title={!shown ? "Signing you in" : "Sign-in failed"}
-      message={shown ?? "Finishing sign-in…"}
-      onBack={() => router.replace("/login")}
+      icon={<UserCircleIcon size={24} className="text-accent" />}
+      title="Finish signing in?"
+      message="Only continue if you just signed in with Apple or Google yourself."
+      workingMessage="Finishing sign-in…"
+      failureTitle="Sign-in failed"
+      refusal={token && !error ? null : refusal}
+      signIn={() => signInWithToken(token)}
+      underWay={providerSignInUnderWay()}
     />
   );
 }

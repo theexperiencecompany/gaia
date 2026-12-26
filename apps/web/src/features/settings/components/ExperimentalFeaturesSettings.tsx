@@ -1,9 +1,9 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ExperimentalFeatureRow } from "@/features/settings/components/ExperimentalFeatureRow";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
-import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import { useFeatureFlags } from "@/features/settings/hooks/useFeatureFlags";
 
@@ -13,10 +13,10 @@ export default function ExperimentalFeaturesSettings() {
   return (
     <SettingsPage>
       <div>
-        <h2 className="text-lg font-medium text-white">
+        <h2 className="text-lg font-medium text-ink-strong">
           Experimental features
         </h2>
-        <p className="mt-1 text-sm leading-relaxed text-zinc-400">
+        <p className="mt-1 text-sm leading-relaxed text-ink-muted">
           Try what GAIA is still building. These can change, break on some
           tasks, or go away, and you can switch them off at any time.
         </p>
@@ -33,9 +33,11 @@ export default function ExperimentalFeaturesSettings() {
           </div>
         )}
         {isEmpty && (
-          <SettingsRow
-            label="Nothing to try right now"
-            description="New experiments will show up here."
+          <EmptyState
+            size="card"
+            pose="brush"
+            title="Nothing to try right now"
+            description="New experiments show up here first."
           />
         )}
         {features.map((feature) => (

@@ -1,19 +1,17 @@
 import { Chip } from "@heroui/react";
 import { RedoIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { READ_ISSUE_CHIPS, SIGNED_OUT_CHIP } from "@shared/integrations";
 import {
   CONNECT_ACTION_LABEL,
   formatRelativeTime,
   integrationConnectionState,
 } from "@shared/utils";
 import type React from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
-import {
-  READ_ISSUE_CHIPS,
-  SIGNED_OUT_CHIP,
-} from "@/features/integrations/constants/readIssue";
 
 const IntegrationRow: React.FC<{
   integration: MyIntegrationItem;
@@ -31,23 +29,21 @@ const IntegrationRow: React.FC<{
     state === "expired" && integration.expiredAt
       ? formatRelativeTime(integration.expiredAt)
       : null;
-  const statusChip =
-    state === "expired"
-      ? SIGNED_OUT_CHIP
-      : isConnected && integration.readIssue
-        ? READ_ISSUE_CHIPS[integration.readIssue]
-        : null;
+  const readIssueChip =
+    isConnected && integration.readIssue
+      ? READ_ISSUE_CHIPS[integration.readIssue]
+      : null;
+  const statusChip = state === "expired" ? SIGNED_OUT_CHIP : readIssueChip;
 
   const handleClick = () => {
     onClick(integration.id);
   };
 
   return (
-    <div className="flex min-h-16 items-center gap-4 overflow-hidden rounded-2xl bg-zinc-800/0 px-4 py-3 hover:bg-zinc-800 transition-colors duration-200">
-      <button
-        type="button"
+    <div className="flex min-h-16 items-center gap-4 overflow-hidden rounded-2xl bg-transparent px-4 py-3 hover:bg-card-hover transition-colors duration-200">
+      <Press
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-4 text-left"
-        onClick={handleClick}
+        onPress={handleClick}
       >
         <div className="shrink-0">
           <IntegrationIcon
@@ -68,17 +64,17 @@ const IntegrationRow: React.FC<{
             )}
           </div>
           <div className="flex min-w-0 items-center gap-2">
-            <div className="truncate text-sm font-light text-zinc-400">
+            <div className="truncate text-sm font-light text-ink-muted">
               {integration.description}
             </div>
             {disconnectedAgo && (
-              <span className="shrink-0 text-xs text-zinc-500">
+              <span className="shrink-0 text-xs text-ink-faint">
                 Disconnected {disconnectedAgo}
               </span>
             )}
           </div>
         </div>
-      </button>
+      </Press>
 
       <div className="shrink-0">
         {isConnected && (
@@ -95,7 +91,7 @@ const IntegrationRow: React.FC<{
           !isConnected &&
           !integration.instanceSetupRequired && (
             <GaiaButton
-              variant={needsAttention ? "warning-soft" : "accent-soft"}
+              variant={needsAttention ? "warning-soft" : "default-soft"}
               size="sm"
               onPress={() => {
                 onConnect(integration.id);

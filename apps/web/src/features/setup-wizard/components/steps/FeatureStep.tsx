@@ -8,6 +8,7 @@
 "use client";
 
 import type { ProviderFeature } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import * as m from "motion/react-m";
 import { MOTION_FADE_UP } from "@/features/onboarding/constants/motion";
 import type {
@@ -23,9 +24,16 @@ interface FeatureStepProps {
   catalog: ProviderCatalog;
 }
 
-export function FeatureStep({ feature, status, catalog }: FeatureStepProps) {
+export function FeatureStep({
+  feature,
+  status,
+  catalog,
+}: Readonly<FeatureStepProps>) {
   return (
-    <m.div className="w-full rounded-2xl bg-zinc-900 p-4" {...MOTION_FADE_UP}>
+    <m.div
+      className={surfaceVariants({ tone: "panel", className: "w-full" })}
+      {...MOTION_FADE_UP}
+    >
       <FeatureProviderPicker
         group={resolveFeatureGroup(feature, catalog, status)}
         catalog={catalog}

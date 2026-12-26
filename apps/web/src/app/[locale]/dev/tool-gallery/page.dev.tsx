@@ -15,7 +15,7 @@ const GalleryToolCard = dynamic(() => import("./[tool]/GalleryToolCard"), {
 export default function ToolGalleryPage(): JSX.Element {
   return (
     <div className="flex-1 overflow-y-auto px-8 py-8">
-      <h1 className="mb-8 text-2xl font-semibold text-zinc-100">
+      <h1 className="mb-8 text-2xl font-semibold text-ink">
         Tool Card Gallery
       </h1>
       <div className="flex w-full max-w-3xl flex-col gap-12">
@@ -23,7 +23,7 @@ export default function ToolGalleryPage(): JSX.Element {
           <section key={fixture.toolName} id={fixture.toolName}>
             <Link
               href={`/dev/tool-gallery/${fixture.toolName}`}
-              className="mb-3 block text-sm text-zinc-400 hover:text-zinc-200"
+              className="mb-3 block text-sm text-ink-muted hover:text-ink"
             >
               {index + 1}. {fixture.label}
             </Link>

@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from freezegun import freeze_time as _freeze_time
 import pytest
 
+from app.constants.nurture import NurtureAudience
 from app.constants.waits import WaiterKind
 from app.models.todo_models import TodoDocument
 from app.models.user_activity_models import UserActivityDates
@@ -583,12 +584,18 @@ class TestUserTasks:
                 "app.workers.tasks.user_tasks.user_repository.record_inactive_email",
                 new_callable=AsyncMock,
             ) as mock_record,
+            patch(
+                "app.workers.tasks.user_tasks.nurture_audience",
+                new=AsyncMock(return_value=NurtureAudience.HAS_ACCESS),
+            ),
             patch("app.services.email.send_inactive_user_email") as mock_send,
         ):
             result = await check_inactive_users(ARQ_CTX)
 
             mock_send.assert_awaited_once_with(
-                "inactive@example.com", inactive_user.id, "Inactive User"
+                "inactive@example.com",
+                inactive_user.id,
+                "Inactive User",
             )
             mock_record.assert_awaited_once_with(inactive_user.id, 1)
             assert "1 inactive users" in result
@@ -636,6 +643,10 @@ class TestUserTasks:
             patch(
                 "app.workers.tasks.user_tasks.user_repository.record_inactive_email",
                 new_callable=AsyncMock,
+            ),
+            patch(
+                "app.workers.tasks.user_tasks.nurture_audience",
+                new=AsyncMock(return_value=NurtureAudience.HAS_ACCESS),
             ),
             patch("app.services.email.send_inactive_user_email") as mock_send,
         ):

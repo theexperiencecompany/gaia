@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import Link from "next/link";
 
 export interface AutomateCombo {
@@ -13,14 +14,20 @@ interface IntegrationAutomateGuidesProps {
 
 export function IntegrationAutomateGuides({
   combos,
-}: IntegrationAutomateGuidesProps) {
+}: Readonly<IntegrationAutomateGuidesProps>) {
   return (
-    <section className="space-y-6 rounded-3xl bg-zinc-900/50 p-8 backdrop-blur-md">
+    <section
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "rounded-4xl space-y-6",
+      })}
+    >
       <div>
-        <h2 className="mb-2 text-2xl font-medium text-foreground">
+        <h2 className="title-part mb-2">
           Automate this integration with other tools
         </h2>
-        <p className="text-sm leading-relaxed text-zinc-400">
+        <p className="text-sm leading-relaxed text-ink-muted">
           Step-by-step guides for connecting it to the tools you already use.
         </p>
       </div>
@@ -29,12 +36,16 @@ export function IntegrationAutomateGuides({
           <Link
             key={combo.slug}
             href={`/automate/${combo.slug}`}
-            className="group rounded-3xl bg-zinc-800 p-4 transition-colors select-none hover:bg-zinc-700/50"
+            className={surfaceVariants({
+              tone: "raised",
+              className:
+                "rounded-4xl group transition-colors select-none hover:bg-card-hover",
+            })}
           >
-            <h3 className="mb-1 text-base font-medium text-zinc-100 group-hover:text-accent">
+            <h3 className="mb-1 text-base font-medium text-ink group-hover:text-accent">
               {combo.toolA} + {combo.toolB}
             </h3>
-            <p className="line-clamp-2 text-sm leading-relaxed text-zinc-400">
+            <p className="line-clamp-2 text-sm leading-relaxed text-ink-muted">
               {combo.tagline}
             </p>
           </Link>

@@ -1,8 +1,8 @@
 """The memory write path: extract -> embed -> reconcile -> apply -> journal.
 
 retain is the single ingestion pipeline, designed to run fire-and-forget
-after a turn ends — it never raises into callers for LLM failures
-(extraction degrades to an empty batch upstream). Every ingestion schedules
+after a turn ends. It raises when extraction failed, so its caller keeps the
+transcript for the next run. Every ingestion schedules
 the hash-gated /workspace/memory projection sync and a debounced
 core-document consolidation for the docs its changes touch.
 """
@@ -12,23 +12,21 @@ from dataclasses import dataclass
 from datetime import UTC, date as date_type, datetime, timedelta
 from difflib import SequenceMatcher
 import time
-from typing import TypedDict, Unpack, cast
+from typing import TypedDict, Unpack
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
+    AGENDA_INJECTED_ITEM_CAP,
     AGENDA_ITEM_TTL_DAYS,
-    CATEGORY_PATH_MAX_DEPTH,
+    AGENDA_OVERDUE_GRACE_DAYS,
     DEFAULT_MEMORY_IMPORTANCE,
     EPISODE_ENTRY_DEDUPE_RATIO,
     EPISODE_ENTRY_TIME_FORMAT,
     FREE_MEMORY_CAP_COUNT_SAFETY_MARGIN,
     FREE_MEMORY_FACT_LIMIT,
+    MEMORY_WRITE_LOCK_KEY,
     RECENT_FACTS_LIMIT,
     STATE_FACT_TTL_DAYS,
-    TRANSCRIPT_CHUNK_MAX_CHARS,
-    TRANSCRIPT_CHUNK_OVERLAP_CHARS,
-    TRANSCRIPT_CHUNK_TURNS,
-    TRANSCRIPT_CHUNKS_PER_SESSION_CAP,
     MemoryKind,
     MemoryRelationType,
     MemoryShelfLife,
@@ -36,10 +34,10 @@ from app.constants.memory import (
     ReconcileOutcome,
 )
 from app.db.tables.memory import MemoryRecord
-from app.db.vector import memory_vectors
-from app.db.vector.memory_vectors import ConversationChunk
+from app.db.vector import memory_chats, memory_vectors
 from app.embeddings.engine import active_model, embed_batch, embed_query
 from app.memory import cap_counter, pg_store, vector_index
+from app.memory.categories import FALLBACK_CATEGORY_PATH, clamp_category_path
 from app.memory.consolidation import infer_doc_types, render_agenda_document, schedule_consolidation
 from app.memory.context import invalidate_user_memory_caches
 from app.memory.extraction import (
@@ -48,7 +46,8 @@ from app.memory.extraction import (
     extract_memories,
     summarize_episode_entries,
 )
-from app.memory.management import forget_memory
+from app.memory.locks import memory_lock
+from app.memory.management import retire_memory
 from app.memory.mappers import row_to_entry
 from app.memory.pg_store import EpisodeEntry
 from app.memory.pg_store.episodes import entry_text, journal_entries
@@ -62,24 +61,10 @@ from app.services.payments.payment_service import payment_service
 from shared.py.wide_events import MemoryContext, UserContext, log
 
 _DEFAULT_USER_NAME = "the user"
-_FALLBACK_CATEGORY_PATH = "general"
-
-
-class TranscriptTurn(TypedDict):
-    """One conversation turn as retain receives it: a speaker and a body.
-
-    The shape every producer of messages builds and the one the extractor
-    renders. Named here because retain keeps the looser list-of-dicts
-    signature, so the indexer states the concrete shape where it reads it
-    instead of guessing at keys.
-    """
-
-    role: str
-    content: str
 
 
 class MemoryLimitReachedError(Exception):
-    """An explicit memory add was blocked by the free plan's live-fact cap.
+    """An explicit memory add was blocked by the live-fact cap for people without Pro.
 
     Raised only by retain_single (add_memory tool / POST endpoint) so the
     caller can surface an upgrade prompt. Passive ingestion never raises — it
@@ -89,7 +74,7 @@ class MemoryLimitReachedError(Exception):
     def __init__(self, limit: int) -> None:
         self.limit = limit
         super().__init__(
-            f"Free plan memory limit reached ({limit} saved memories). "
+            f"Memory limit without Pro reached ({limit} saved memories). "
             "Upgrade to Pro for unlimited memories."
         )
 
@@ -199,23 +184,28 @@ _SHELF_LIFE_TTL_DAYS: dict[MemoryShelfLife, int] = {
 }
 
 
-def _forget_after(shelf_life: MemoryShelfLife, since: datetime | None) -> datetime | None:
+def _forget_after(
+    shelf_life: MemoryShelfLife, since: datetime | None, due: datetime | None = None
+) -> datetime | None:
     """When a row stops being live — derived from shelf life, never from the LLM.
 
     The extractor used to pick expiry dates itself and almost never did (19 of
     1,028 production rows carried one), so every count, balance and connection
     status it stored stayed live forever.
     """
+    if shelf_life is MemoryShelfLife.TASK and due is not None:
+        return due + timedelta(days=AGENDA_OVERDUE_GRACE_DAYS)
     ttl_days = _SHELF_LIFE_TTL_DAYS.get(shelf_life)
     if ttl_days is None:
         return None
     return (since or datetime.now(UTC)) + timedelta(days=ttl_days)
 
 
-def _agenda_fact(item: str) -> ExtractedFact:
+def _agenda_fact(item: str, due: datetime | None) -> ExtractedFact:
     """Build an agenda item as a memory row: a task-shelf-life fact in the agenda folder."""
     return ExtractedFact(
         content=item,
+        occurred_start=due,
         kind=MemoryKind.FACT,
         shelf_life=MemoryShelfLife.TASK,
         category_path=AGENDA_CATEGORY_PATH,
@@ -232,20 +222,28 @@ def _route_by_shelf_life(batch: ExtractedMemoryBatch) -> tuple[ExtractedMemoryBa
     """
     facts: list[ExtractedFact] = []
     episode_entries = list(batch.episode_entries)
-    agenda_items = [update.item for update in batch.agenda_updates if not update.resolved]
+    agenda_items = [
+        (update.item, update.due) for update in batch.agenda_updates if not update.resolved
+    ]
     resolved = [update.item for update in batch.agenda_updates if update.resolved]
 
     for fact in batch.facts:
         match fact.shelf_life:
             case MemoryShelfLife.TASK:
-                agenda_items.append(fact.content)
+                agenda_items.append((fact.content, fact.occurred_start))
             case MemoryShelfLife.JOURNAL:
                 episode_entries.append(fact.content)
             case _:
                 facts.append(fact)
 
-    facts.extend(_agenda_fact(item) for item in agenda_items)
+    facts.extend(_agenda_fact(item, due) for item, due in agenda_items)
     return ExtractedMemoryBatch(facts=facts, episode_entries=episode_entries), resolved
+
+
+async def _forgotten_in(user_id: str, conversation_id: str | None) -> set[int]:
+    if conversation_id is None:
+        return set()
+    return await memory_chats.forgotten_exchanges(conversation_id, user_id)
 
 
 async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
@@ -261,13 +259,12 @@ async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
     closed = 0
     for item, embedding in zip(items, embeddings):
         similar = await memory_vectors.nearest_memories(user_id, active_model().name, embedding, 1)
-        if not similar or similar[0][1] < active_model().reconcile_similarity:
+        if not similar or similar[0][1] < active_model().same_item_similarity:
             continue
-        memory_id = similar[0][0]
-        rows = await pg_store.get_memories_by_ids(user_id, [memory_id])
-        if not rows or rows[0].category_path != AGENDA_CATEGORY_PATH:
+        row = similar[0][0]
+        if row.category_path != AGENDA_CATEGORY_PATH:
             continue
-        if await forget_memory(user_id, memory_id, f"agenda item resolved: {item}"):
+        if await retire_memory(user_id, str(row.id), f"agenda item resolved: {item}"):
             closed += 1
     return closed
 
@@ -275,12 +272,12 @@ async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
 class RetainOptions(TypedDict, total=False):
     """Optional retain() inputs; now defaults to the current UTC time.
 
-    conversation_id names the conversation the transcript is from: its facts point at it, and
-    its verbatim chunks are stored under it. A transcript from no conversation (an email) keeps
-    no verbatim chunks.
+    conversation_id names the conversation the transcript is from: its facts point at it.
+    forgotten names its exchanges already left out of the transcript.
     """
 
     conversation_id: str | None
+    forgotten: set[int]
     extraction_hints: str | None
     user_name: str | None
     now: datetime | None
@@ -294,6 +291,7 @@ class _IngestContext:
     recent_facts: list[str]
     local_now: datetime
     journaled_today: list[str]
+    open_agenda: list[str]
 
 
 async def _load_ingest_context(user_id: str, now: datetime) -> _IngestContext:
@@ -302,11 +300,13 @@ async def _load_ingest_context(user_id: str, now: datetime) -> _IngestContext:
     recent_facts = await pg_store.get_recent_facts(user_id, limit=RECENT_FACTS_LIMIT)
     local_now = (await resolve_user_timezone(user_id)).localize(now)
     today_episode = await pg_store.get_episode(user_id, local_now.date())
+    agenda = await pg_store.get_agenda_memories(user_id, limit=AGENDA_INJECTED_ITEM_CAP)
     return _IngestContext(
         folder_tree=folder_tree,
         recent_facts=recent_facts,
         local_now=local_now,
         journaled_today=[entry_text(entry) for entry in journal_entries(today_episode)],
+        open_agenda=[row.content for row in agenda],
     )
 
 
@@ -370,6 +370,10 @@ async def retain(
     local_now = context.local_now
     timings["context_ms"] = _elapsed_ms(started)
 
+    # Checked again before storing what the slow extraction found.
+    forgotten = options.get("forgotten")
+    if forgotten is None:
+        forgotten = await _forgotten_in(user_id, conversation_id)
     stage = time.perf_counter()
     batch = await extract_memories(
         messages,
@@ -379,6 +383,7 @@ async def retain(
             folder_tree=_format_folder_tree(context.folder_tree),
             recent_facts=context.recent_facts,
             journaled_today=context.journaled_today,
+            open_agenda=context.open_agenda,
             extraction_hints=options.get("extraction_hints"),
             current_date=local_now,
         ),
@@ -410,22 +415,31 @@ async def retain(
     embeddings = await embed_batch([fact.content for fact in batch.facts])
     timings["embed_ms"] = _elapsed_ms(stage)
 
-    stage = time.perf_counter()
-    reconciled = await reconcile(user_id, batch.facts, embeddings)
-    timings["reconcile_ms"] = _elapsed_ms(stage)
+    async with memory_lock(MEMORY_WRITE_LOCK_KEY.format(user_id=user_id)).hold():
+        stage = time.perf_counter()
+        reconciled = await reconcile(user_id, batch.facts, embeddings, stated_at=now)
+        timings["reconcile_ms"] = _elapsed_ms(stage)
 
-    # Free-plan cap: a batch that crosses the cap lands exactly at it, not over.
-    # Fail-open by design, so concurrent batches can transiently overshoot by a few.
-    reconciled = await _admit_under_free_cap(user_id, reconciled)
+        # Free-plan cap: a batch that crosses the cap lands exactly at it, not over.
+        reconciled = await _admit_under_free_cap(user_id, reconciled)
 
-    stage = time.perf_counter()
-    applied = await _apply_reconciled(
-        user_id,
-        reconciled,
-        source_type=source_type,
-        conversation_id=conversation_id,
-        mentioned_at=now,
-    )
+        # After the last slow step. Forgetting marks its exchanges, then waits for this lock.
+        if await _forgotten_in(user_id, conversation_id) != forgotten:
+            log.set(memory_ingest={"skipped": "forgotten_meanwhile"})
+            return RetainResult(facts_extracted=0)
+        stage = time.perf_counter()
+        applied = await _apply_reconciled(
+            user_id,
+            reconciled,
+            source_type=source_type,
+            conversation_id=conversation_id,
+            mentioned_at=now,
+        )
+        episodes_started = time.perf_counter()
+        appended, entries_deduped = await _append_episode_entries(
+            user_id, batch.episode_entries, source_type=source_type, local_now=local_now
+        )
+        timings["episodes_ms"] = _elapsed_ms(episodes_started)
     result = RetainResult(
         facts_extracted=result.facts_extracted,
         new=applied.new,
@@ -434,27 +448,13 @@ async def retain(
         duplicates=applied.duplicates,
         entities_linked=applied.entities_linked,
         edges_added=applied.edges_added,
+        episode_entries=appended,
     )
     timings["apply_ms"] = _elapsed_ms(stage)
 
     stage = time.perf_counter()
-    result.episode_entries, entries_deduped = await _append_episode_entries(
-        user_id, batch.episode_entries, source_type=source_type, local_now=local_now
-    )
     await _summarize_rolled_over_days(user_id, today=local_now.date())
-    timings["episodes_ms"] = _elapsed_ms(stage)
-
-    if conversation_id is not None:
-        stage = time.perf_counter()
-        await _store_conversation_chunks(
-            # ``retain``'s signature stays ``list[dict[str, str]]`` because the same
-            # list goes to the extractor; the turns are exactly ``TranscriptTurn``.
-            user_id,
-            cast(list[TranscriptTurn], messages),  # ty: ignore[disjoint-cast]  # each turn is a plain dict with exactly these keys
-            conversation_id=conversation_id,
-            local_now=local_now,
-        )
-        timings["chunks_ms"] = _elapsed_ms(stage)
+    timings["rollover_ms"] = _elapsed_ms(stage)
 
     stage = time.perf_counter()
     await _refresh_agenda(user_id, resolved_agenda, applied)
@@ -502,20 +502,21 @@ async def retain_single(
     fact = await _build_single_fact(user_id, content, category_path, now)
 
     embeddings = await embed_batch([fact.content])
-    reconciled = await reconcile(user_id, [fact], embeddings)
-    if not reconciled:
-        # reconcile() drops facts the batched LLM returned no verdict for.
-        raise ValueError("Memory could not be reconciled against existing memories")
+    async with memory_lock(MEMORY_WRITE_LOCK_KEY.format(user_id=user_id)).hold():
+        reconciled = await reconcile(user_id, [fact], embeddings, stated_at=now)
+        if not reconciled:
+            # reconcile() drops facts the batched LLM returned no verdict for.
+            raise ValueError("Memory could not be reconciled against existing memories")
 
-    is_growth = reconciled[0].outcome is ReconcileOutcome.NEW
-    if is_growth:
-        remaining = await _free_cap_remaining(user_id, growth=1)
-        if remaining is not None and remaining <= 0:
-            raise MemoryLimitReachedError(FREE_MEMORY_FACT_LIMIT)
+        is_growth = reconciled[0].outcome is ReconcileOutcome.NEW
+        if is_growth:
+            remaining = await _free_cap_remaining(user_id, growth=1)
+            if remaining is not None and remaining <= 0:
+                raise MemoryLimitReachedError(FREE_MEMORY_FACT_LIMIT)
 
-    applied = await _apply_reconciled(
-        user_id, reconciled, source_type=source_type, conversation_id=None
-    )
+        applied = await _apply_reconciled(
+            user_id, reconciled, source_type=source_type, conversation_id=None
+        )
     await invalidate_user_memory_caches(user_id)
     await _schedule_post_ingest(
         user_id, inserted_facts=[inserted_fact for _, inserted_fact in applied.inserted]
@@ -577,7 +578,7 @@ async def _build_single_fact(
             content=content,
             kind=MemoryKind.FACT,
             shelf_life=MemoryShelfLife.DURABLE,
-            category_path=_clamp_category_path(category_path),
+            category_path=clamp_category_path(category_path),
             importance=DEFAULT_MEMORY_IMPORTANCE,
         )
 
@@ -593,7 +594,7 @@ async def _build_single_fact(
             content=content,
             kind=MemoryKind.FACT,
             shelf_life=MemoryShelfLife.DURABLE,
-            category_path=_FALLBACK_CATEGORY_PATH,
+            category_path=FALLBACK_CATEGORY_PATH,
             importance=DEFAULT_MEMORY_IMPORTANCE,
         )
     return ExtractedFact(
@@ -628,6 +629,16 @@ async def _apply_reconciled(
     for item in reconciled:
         if item.outcome is ReconcileOutcome.DUPLICATE:
             duplicates += 1
+            if item.target_memory_id is not None:
+                await pg_store.reaffirm_memory(
+                    item.target_memory_id,
+                    user_id,
+                    mentioned_at=mentioned_at or datetime.now(UTC),
+                    shelf_life=item.fact.shelf_life,
+                    forget_after=_forget_after(
+                        item.fact.shelf_life, mentioned_at, item.fact.occurred_start
+                    ),
+                )
             continue
         record = _build_record(
             item.fact,
@@ -715,70 +726,6 @@ async def _apply_graph(
         ]
         edges_added += await pg_store.insert_edges(user_id, edges, record.id)
     return entities_linked, edges_added
-
-
-async def _store_conversation_chunks(
-    user_id: str,
-    messages: list[TranscriptTurn],
-    *,
-    conversation_id: str,
-    local_now: datetime,
-) -> None:
-    """Embed the raw transcript in chunks (verbatim retention tier).
-
-    Extracted facts compress a conversation, which loses verbatim
-    micro-details ("the exact move GAIA suggested", "the 27th item in that
-    list"). Chunking the transcript keeps those details searchable via
-    recall_transcripts without polluting the fact store.
-    """
-    chunks: list[str] = []
-    current: list[str] = []
-    current_len = 0
-
-    def _flush() -> None:
-        nonlocal current, current_len
-        if current:
-            chunks.append("\n".join(current))
-            current = []
-            current_len = 0
-
-    for message in messages:
-        content = message.get("content", "")
-        if not content.strip():
-            continue
-        line = f"{message.get('role', 'user')}: {content}"
-        if len(line) > TRANSCRIPT_CHUNK_MAX_CHARS:
-            # A single long turn: split into overlapping windows so every item
-            # stays searchable; truncating would silently drop the tail.
-            _flush()
-            step = TRANSCRIPT_CHUNK_MAX_CHARS - TRANSCRIPT_CHUNK_OVERLAP_CHARS
-            for start in range(0, len(line), step):
-                chunks.append(line[start : start + TRANSCRIPT_CHUNK_MAX_CHARS])
-            continue
-        current.append(line)
-        current_len += len(line)
-        if len(current) >= TRANSCRIPT_CHUNK_TURNS or current_len >= TRANSCRIPT_CHUNK_MAX_CHARS:
-            _flush()
-    _flush()
-    chunks = chunks[:TRANSCRIPT_CHUNKS_PER_SESSION_CAP]
-    if not chunks:
-        return
-
-    embeddings = await embed_batch(chunks)
-    await memory_vectors.upsert_conversation_chunks(
-        user_id,
-        active_model().name,
-        [
-            ConversationChunk(
-                id=f"{user_id}:{conversation_id}:{index}",
-                conversation_id=conversation_id,
-                date=local_now.date(),
-                content=chunk,
-                embedding=embedding,
-            )
-            for index, (chunk, embedding) in enumerate(zip(chunks, embeddings, strict=True))
-        ],
-    )
 
 
 def _normalize_entry(text: str) -> str:
@@ -881,21 +828,6 @@ def _format_folder_tree(folders: list[tuple[str, int]]) -> str:
     return "\n".join(f"- {path} ({count})" for path, count in folders)
 
 
-def _clamp_category_path(path: str | None) -> str:
-    """Normalize an LLM-chosen folder path to the maximum tree depth."""
-    if not path:
-        return _FALLBACK_CATEGORY_PATH
-    segments = [
-        stripped
-        for segment in path.split("/")
-        if (stripped := segment.strip())
-        and stripped not in {".", ".."}
-        and "\\" not in stripped
-        and "\x00" not in stripped
-    ]
-    return "/".join(segments[:CATEGORY_PATH_MAX_DEPTH]) or _FALLBACK_CATEGORY_PATH
-
-
 def _build_record(
     fact: ExtractedFact,
     *,
@@ -914,10 +846,10 @@ def _build_record(
         "kind": fact.kind.value,
         "shelf_life": fact.shelf_life.value,
         "content": fact.content,
-        "category_path": _clamp_category_path(fact.category_path),
+        "category_path": clamp_category_path(fact.category_path),
         "occurred_start": fact.occurred_start,
         "occurred_end": fact.occurred_end,
-        "forget_after": _forget_after(fact.shelf_life, mentioned_at),
+        "forget_after": _forget_after(fact.shelf_life, mentioned_at, fact.occurred_start),
         "importance": fact.importance,
         "source_type": source_type.value,
         "source_conversation_id": conversation_id,

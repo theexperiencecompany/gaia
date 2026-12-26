@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import uuid
 
+from app.browser_host.wire import BrowserHolder
 from app.config.settings import settings
 from app.constants.browser import (
     HANDOFF_ASKED,
@@ -28,14 +29,15 @@ from app.constants.notifications import NotificationChannel
 from app.models.chat_models import SourceCategory
 from app.models.notification.notification_models import ChannelConfig
 from app.schemas.browser import BrowserHandoffSnapshot
+from app.services.browser import host_client
 from app.services.browser.cards import show_handoff
 from app.services.browser.handoff_notify import AskedIn, tell_handoff_pending
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.live_view import create_live_view_link
 from app.services.browser.store import PendingHandoff, UserStep
 from app.services.conversation.bot_followers import followed_session
-from app.services.delivery.chat_channel import ChatChannel
-from app.services.delivery.unwatched import unwatched_chat
+from app.services.delivery.chat_channel import ChatChannel, Phone
+from app.services.delivery.unwatched import unwatched_place
 
 _CATEGORY: dict[HandoffKind, SensitiveCategory] = {
     HandoffKind.SIGN_IN: SensitiveCategory.CREDENTIALS,
@@ -55,7 +57,10 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
     if category is SensitiveCategory.CREDENTIALS:
         # Asked to sign in here, so no login is held for this site yet.
         browser.host.forget_login(url)
-    asked = await _asked_in(owner, await unwatched_chat(owner.user_id, owner.conversation_id))
+    asked = await _asked_in(owner, await unwatched_place(owner.user_id, owner.conversation_id))
+    if mode is HandoffMode.TAKE_OVER:
+        # First: a host that refuses it leaves no step waiting on a user who was never asked.
+        await host_client.give_browser(browser.host, BrowserHolder.USER)
     browser.record.handoff = PendingHandoff(
         handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
     )
@@ -72,7 +77,9 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         status=HandoffStatus.PENDING,
         saves_login=saves_login,
         live_view_url=(
-            await create_live_view_link(session_id, owner.user_id, handoff_id)
+            await create_live_view_link(
+                session_id, owner.user_id, handoff_id, owner.conversation_id
+            )
             # Only the web chat has the live view on its card: a chat app's user takes over through a link.
             if asked is not None and mode is HandoffMode.TAKE_OVER
             else None
@@ -87,7 +94,7 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
 
 
 async def _asked_in(
-    owner: BrowserOwner, reach: ChatChannel | None
+    owner: BrowserOwner, reach: ChatChannel | Phone | None
 ) -> tuple[AskedIn, tuple[ChannelConfig, ...]] | None:
     """Return the chat app chat the ask is shown in and where it is sent; None for the web chat, whose card is the ask.
 
@@ -100,7 +107,7 @@ async def _asked_in(
     if owner.source is None or SourceCategory.from_source(owner.source) is not SourceCategory.BOT:
         return None
     session = await followed_session(owner.conversation_id)
-    # No session follows it: unwatched_chat reached the user instead, or nothing can.
+    # No session follows it: unwatched_place reached the user instead, or nothing can.
     if session is None:
         return None
     channels = (ChannelConfig(channel_type=NotificationChannel(owner.source.value)),)

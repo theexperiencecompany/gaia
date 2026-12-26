@@ -8,6 +8,7 @@ import pytest
 from app.config.arq_redis import arq_redis_settings
 from app.constants.db import ARQ_REDIS_CONNECT_TIMEOUT_SECONDS
 from app.utils.redis_utils import RedisPoolManager
+from tests._harness.waits import quiet
 from tests.helpers import last_await
 
 # ---------------------------------------------------------------------------
@@ -105,8 +106,8 @@ class TestGetPool:
         async def fake_create_pool(settings: MagicMock) -> AsyncMock:
             nonlocal call_count
             call_count += 1
-            # Simulate slow initialization
-            await asyncio.sleep(0.01)
+            # Every other caller is waiting by the time it ends.
+            await quiet()
             return sentinel_pool
 
         with (

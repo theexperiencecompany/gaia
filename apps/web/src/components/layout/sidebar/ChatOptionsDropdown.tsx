@@ -29,7 +29,7 @@ export default function ChatOptionsDropdown({
   isUnread = false,
   logo2 = false,
   btnChildren = undefined,
-}: {
+}: Readonly<{
   buttonHovered: boolean;
   chatId: string;
   chatName: string;
@@ -37,9 +37,8 @@ export default function ChatOptionsDropdown({
   isUnread?: boolean;
   logo2?: boolean;
   btnChildren?: ReactNode;
-}) {
+}>) {
   const { confirm, confirmationProps } = useConfirmation();
-  const [dangerStateHovered, setDangerStateHovered] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [newName, setNewName] = useState(chatName);
   const router = useRouter();
@@ -102,12 +101,12 @@ export default function ChatOptionsDropdown({
 
   return (
     <>
-      <Dropdown className={`group/${chatId} w-fit min-w-fit dark`}>
+      <Dropdown className={`group/${chatId} w-fit min-w-fit`}>
         <GaiaButton
           aria-label={btnChildren ? undefined : "Chat options"}
-          className={`ml-auto ${buttonHovered ? "backdrop-blur-lg" : ""}`}
+          className="ml-auto"
           isIconOnly={!btnChildren}
-          variant={btnChildren ? "tertiary" : "ghost"}
+          variant={btnChildren ? "default-soft" : "ghost"}
           // size={btnChildren ? "md" : "sm"}
           size="sm"
         >
@@ -120,7 +119,7 @@ export default function ChatOptionsDropdown({
                 "transition-all " +
                 (buttonHovered
                   ? "opacity-100"
-                  : "w-[20px] min-w-[20px] opacity-0")
+                  : "w-[20px] min-w-[20px] opacity-0 in-aria-expanded:opacity-100")
               }
               width={20}
             />
@@ -134,7 +133,7 @@ export default function ChatOptionsDropdown({
               onAction={handleStarToggle}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <StarIcon color="white" width={18} height={18} />
+                <StarIcon width={18} height={18} />
                 {starred ? "Unstar" : "Star"}
               </div>
             </Dropdown.Item>
@@ -144,7 +143,7 @@ export default function ChatOptionsDropdown({
               onAction={openEditModal}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <PencilEdit02Icon color="white" width={18} height={18} />
+                <PencilEdit02Icon width={18} height={18} />
                 Rename
               </div>
             </Dropdown.Item>
@@ -154,7 +153,7 @@ export default function ChatOptionsDropdown({
               onAction={handleReadToggle}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <MessageNotificationIcon color="white" width={18} height={18} />
+                <MessageNotificationIcon width={18} height={18} />
                 {isUnread ? "Mark as read" : "Mark as unread"}
               </div>
             </Dropdown.Item>
@@ -162,16 +161,10 @@ export default function ChatOptionsDropdown({
               id="delete"
               variant="danger"
               textValue="Delete"
-              onMouseOut={() => setDangerStateHovered(false)}
-              onMouseOver={() => setDangerStateHovered(true)}
               onAction={handleDelete}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <Delete02Icon
-                  color={dangerStateHovered ? "white" : "red"}
-                  width={18}
-                  height={18}
-                />
+                <Delete02Icon width={18} height={18} />
                 Delete
               </div>
             </Dropdown.Item>
@@ -180,11 +173,11 @@ export default function ChatOptionsDropdown({
       </Dropdown>
 
       <Modal isOpen={isEditModalOpen} onOpenChange={closeEditModal}>
-        <Modal.Backdrop className="dark">
+        <Modal.Backdrop>
           <Modal.Container>
             <Modal.Dialog>
               <Modal.CloseTrigger aria-label="Close" />
-              <Modal.Header className="pb-0">
+              <Modal.Header>
                 <Modal.Heading>Rename Conversation</Modal.Heading>
               </Modal.Header>
               <Modal.Body>
@@ -192,7 +185,7 @@ export default function ChatOptionsDropdown({
                   <Label>
                     <div className="space-x-1 text-xs">
                       <span>Previous Name:</span>
-                      <span className="text-red-500">{chatName}</span>
+                      <span className="text-danger">{chatName}</span>
                     </div>
                   </Label>
                   <Input
@@ -201,7 +194,7 @@ export default function ChatOptionsDropdown({
                     variant="secondary"
                     onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
                       if (e.nativeEvent.isComposing) return;
-                      if (e.key === "Enter") handleEdit();
+                      if (e.key === "Enter") void handleEdit();
                     }}
                   />
                 </TextField>

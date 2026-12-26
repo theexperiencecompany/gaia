@@ -6,25 +6,26 @@ import { Spinner } from "./loading";
 import { Press } from "./press";
 
 const BUTTON_FILLS = {
-  primary: "bg-accent text-black",
-  secondary: "bg-zinc-700/60 text-zinc-100",
-  tertiary: "bg-zinc-700/40 text-zinc-100",
-  danger: "bg-danger text-white",
-  "danger-soft": "bg-danger/20 text-[#f54180]",
-  "success-soft": "bg-success/20 text-success",
-  "warning-soft": "bg-warning/20 text-warning",
-  ghost: "text-zinc-100",
-  text: "h-auto min-w-0 px-2 py-1 text-zinc-100",
-  outline: "border border-zinc-700 text-zinc-100",
-  "default-soft": "bg-zinc-700/40 text-zinc-100",
-  "accent-soft": "bg-accent/20 text-[#66aaf9]",
-  "default-solid": "bg-zinc-700 text-zinc-100",
-  scrim: "bg-black/50 text-white",
+  primary: "bg-accent text-accent-foreground",
+  secondary: "bg-control text-ink",
+  tertiary: "bg-tint text-ink",
+  danger: "bg-danger-solid text-on-dark",
+  "danger-soft": "bg-danger-soft text-danger",
+  "success-soft": "bg-success-soft text-success",
+  "warning-soft": "bg-warning-soft text-warning",
+  ghost: "text-ink",
+  text: "min-h-0 min-w-0 px-2 py-1 text-ink",
+  outline: "border border-line-strong text-ink",
+  "default-soft": "bg-tint text-ink",
+  "accent-soft": "bg-accent-soft text-accent",
+  "default-solid": "bg-control text-ink",
+  scrim: "bg-scrim/50 text-on-dark",
 } as const;
 
+/** A label grows with the text size; a fixed height would cut it in half. */
 const BUTTON_SIZES = {
-  sm: { label: "h-8 min-w-16 px-3 text-xs", icon: "size-8" },
-  md: { label: "h-10 min-w-20 px-4 text-sm", icon: "size-10" },
+  sm: { label: "min-h-8 min-w-16 px-3 py-1 text-xs", icon: "size-8" },
+  md: { label: "min-h-10 min-w-20 px-4 py-1.5 text-sm", icon: "size-10" },
 } as const;
 
 const SHAPES = {
@@ -34,7 +35,7 @@ const SHAPES = {
   pill: "rounded-full",
 } as const;
 
-const INSETS = { default: "", tight: "px-2", none: "h-auto p-0" } as const;
+const INSETS = { default: "", tight: "px-2", none: "min-h-0 p-0" } as const;
 
 interface ButtonLook {
   variant?: keyof typeof BUTTON_FILLS;

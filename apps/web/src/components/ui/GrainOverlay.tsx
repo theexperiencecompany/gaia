@@ -12,16 +12,12 @@ const GRAIN_TILE =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\")";
 
 /**
- * How the grain composites — picking the wrong blend makes it invisible.
- *
- * `photo` (dark, detailed art): overlay degrades to multiply against dark
- * pixels and the grain vanishes into shadow, so composite normally at low
- * opacity instead. `surface` (smooth gradients/flat color): overlay is
- * right here — it ties speckle to the underlying hue at a lower opacity.
+ * How strong the grain is. It composites normally: on dark, detailed art an overlay blend
+ * degrades to multiply and the grain vanishes into the shadows.
  */
 const VARIANT_CLASSES = {
   photo: "opacity-[0.24]",
-  surface: "opacity-[0.06] mix-blend-overlay",
+  strong: "opacity-34",
 } as const;
 
 interface GrainOverlayProps {
@@ -39,7 +35,7 @@ interface GrainOverlayProps {
 export function GrainOverlay({
   variant = "photo",
   className,
-}: GrainOverlayProps) {
+}: Readonly<GrainOverlayProps>) {
   return (
     <div
       aria-hidden

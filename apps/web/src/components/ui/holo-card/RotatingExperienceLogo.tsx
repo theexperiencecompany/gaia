@@ -19,7 +19,7 @@ export function RotatingExperienceLogo({
   size = 88,
   text = DEFAULT_TEXT,
   durationSec = 22,
-}: RotatingExperienceLogoProps) {
+}: Readonly<RotatingExperienceLogoProps>) {
   const reactId = useId();
   const pathId = `holoRingPath${reactId}`.replace(/:/g, "");
 
@@ -70,7 +70,7 @@ export function RotatingExperienceLogo({
           fill="rgba(255,255,255,0.95)"
           fontSize={fontSize}
           style={{
-            fontFamily: "var(--font-aeonik), system-ui, sans-serif",
+            fontFamily: "var(--font-gaia-soft), system-ui, sans-serif",
             fontWeight: 600,
           }}
         >

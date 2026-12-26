@@ -22,7 +22,7 @@ export function ArtifactPrintView() {
     noProgramOnServer,
   );
   return (
-    <main data-artifact-print className="light min-h-dvh bg-white">
+    <main data-artifact-print className="light min-h-dvh bg-sheet">
       <ArtifactRenderer program={program} appearance="light" />
     </main>
   );

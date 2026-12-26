@@ -10,10 +10,10 @@
 
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { Alert01Icon } from "@icons";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { useProviderCatalog } from "@/features/settings/hooks/useProviderCatalog";
 import { useSetupStatus } from "@/features/settings/hooks/useSetupStatus";
 import { ACCOUNT_STEP, WIZARD_STEPS } from "../constants";
@@ -33,8 +33,8 @@ export function SetupWizard() {
     (needsAccountStep === null && !isError)
   ) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-primary-bg">
-        <Spinner size="lg" />
+      <div className="fixed inset-0 z-nav flex items-center justify-center bg-page">
+        <MascotSpinner />
       </div>
     );
   }
@@ -43,9 +43,9 @@ export function SetupWizard() {
   // a failed status or catalog fetch must surface instead of spinning forever.
   if (isError || status === undefined || catalog === undefined) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-primary-bg px-4 text-center">
-        <Alert01Icon size={24} className="text-zinc-500" />
-        <p className="text-sm text-zinc-400">
+      <div className="fixed inset-0 z-nav flex flex-col items-center justify-center gap-3 bg-page px-4 text-center">
+        <Alert01Icon size={24} className="text-ink-faint" />
+        <p className="text-sm text-ink-muted">
           Couldn't reach your GAIA instance to check its setup status.
         </p>
         <GaiaButton

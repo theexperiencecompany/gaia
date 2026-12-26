@@ -34,7 +34,7 @@ export default function ChatBubble_Actions({
   messageRole = "assistant",
   onRetry,
   isRetrying = false,
-}: ChatBubbleActionsProps) {
+}: Readonly<ChatBubbleActionsProps>) {
   const { id: convoIdParam } = useParams<{ id: string }>();
   const { setReplyToMessage } = useReplyToMessage();
 
@@ -91,10 +91,10 @@ export default function ChatBubble_Actions({
             <GaiaButton
               aria-label="Reply"
               isIconOnly
-              className="aspect-square size-7.5 min-w-7.5 rounded-md"
+              className="aspect-square size-7.5 min-w-7.5"
               variant="ghost"
               tone="faint"
-              hoverTone="dim"
+              hoverTone="body"
               onPress={handleReply}
             >
               <LinkBackwardIcon
@@ -110,10 +110,10 @@ export default function ChatBubble_Actions({
             <GaiaButton
               aria-label="Copy to clipboard"
               isIconOnly
-              className="aspect-square size-7.5 min-w-7.5 rounded-md"
+              className="aspect-square size-7.5 min-w-7.5"
               variant="ghost"
               tone="faint"
-              hoverTone="dim"
+              hoverTone="body"
               onPress={copyToClipboard}
             >
               <Copy01Icon className="cursor-pointer" height="20" width="20" />
@@ -127,10 +127,10 @@ export default function ChatBubble_Actions({
             <GaiaButton
               aria-label="Pin message"
               isIconOnly
-              className="aspect-square size-7.5 min-w-7.5 rounded-md"
+              className="aspect-square size-7.5 min-w-7.5"
               variant="ghost"
               tone="faint"
-              hoverTone="dim"
+              hoverTone="body"
               onPress={handlePinToggle}
             >
               <PinIcon className={`cursor-pointer`} height="20" width="20" />
@@ -143,10 +143,10 @@ export default function ChatBubble_Actions({
               <GaiaButton
                 aria-label="Helpful response"
                 isIconOnly
-                className="aspect-square size-7.5 min-w-7.5 rounded-md"
+                className="aspect-square size-7.5 min-w-7.5"
                 variant="ghost"
                 tone="faint"
-                hoverTone="dim"
+                hoverTone="body"
                 onPress={handleThumbsUp}
               >
                 <ThumbsUpIcon
@@ -166,10 +166,10 @@ export default function ChatBubble_Actions({
               <GaiaButton
                 aria-label="Not helpful"
                 isIconOnly
-                className="aspect-square size-7.5 min-w-7.5 rounded-md"
+                className="aspect-square size-7.5 min-w-7.5"
                 variant="ghost"
                 tone="faint"
-                hoverTone="dim"
+                hoverTone="body"
                 onPress={handleThumbsDown}
               >
                 <ThumbsDownIcon
@@ -188,10 +188,10 @@ export default function ChatBubble_Actions({
                 aria-label="Retry"
                 isIconOnly
                 isDisabled={isRetrying}
-                className="aspect-square size-7.5 min-w-7.5 rounded-md"
+                className="aspect-square size-7.5 min-w-7.5"
                 variant="ghost"
                 tone="faint"
-                hoverTone="dim"
+                hoverTone="body"
                 onPress={onRetry}
               >
                 <div className={isRetrying ? "animate-spin" : ""}>

@@ -22,6 +22,7 @@ import {
   type GlossaryTerm,
   getAllGlossaryTermSlugs,
   getGlossaryTerm,
+  isComparedProduct,
 } from "@/features/glossary/data/glossaryData";
 import { getAllGuideSlugs, getGuide } from "@/features/guides/data/guidesData";
 import type { GuideData } from "@/features/guides/data/guidesData.types";
@@ -169,11 +170,13 @@ const learn = markdownFamily<GlossaryTermWithGuide>({
       data.definition,
       `## ${t("glossary.understanding")} ${data.term}`,
       data.extendedDescription,
-      `## ${t("glossary.how_gaia_uses")} ${data.term}`,
+      isComparedProduct(data)
+        ? `## ${t("glossary.gaia_vs", { name: data.term })}`
+        : `## ${t("glossary.how_gaia_uses")} ${data.term}`,
       data.howGaiaUsesIt,
       ...(data.guide && data.relatedGuide
         ? [
-            `${link(data.guide.heading, absoluteUrl(`/${data.relatedGuide}`))}: ${oneLine(data.guide.metaDescription)}`,
+            `${link(data.guide.heading, absoluteUrl(["", data.relatedGuide].join("/")))}: ${oneLine(data.guide.metaDescription)}`,
           ]
         : []),
       faqSection(t("common.faq"), data.faqs),
@@ -255,8 +258,8 @@ const persona = markdownFamily<PersonaPage>({
 });
 
 const feature = markdownFamily<FeatureData>({
-  slugs: async () => FEATURES.map((item) => item.slug),
-  load: async (slug) => FEATURES.find((item) => item.slug === slug),
+  slugs: () => Promise.resolve(FEATURES.map((item) => item.slug)),
+  load: (slug) => Promise.resolve(FEATURES.find((item) => item.slug === slug)),
   render: (data) =>
     document([
       `# ${oneLine(data.headline)}`,

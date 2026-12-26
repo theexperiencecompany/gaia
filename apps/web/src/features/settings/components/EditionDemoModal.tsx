@@ -31,7 +31,7 @@ export function EditionDemoModal({
   edition,
   isOpen,
   onClose,
-}: EditionDemoModalProps) {
+}: Readonly<EditionDemoModalProps>) {
   const [loadedFamily, setLoadedFamily] = useState<string | null>(null);
   const isLoaded = edition !== null && loadedFamily === edition.family;
   return (

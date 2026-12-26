@@ -12,31 +12,34 @@ from pydantic import BaseModel, ConfigDict
 
 from app.constants.briefing import EditionFamily
 
+JETBRAINS_MONO = "JetBrains Mono"
+
+
 _FONTS_DIR = Path(__file__).parent / "fonts"
 _MANIFEST = _FONTS_DIR / "fonts.json"
 
 _HEROS = "TeX Gyre Heros"
-_AEONIK = "Aeonik Extended"
+_GAIA_SOFT = "GAIA Soft"
 
 # Every family a template's CSS names; a rendered glyph never falls through to a system font.
 EDITION_FAMILIES: dict[EditionFamily, tuple[str, ...]] = {
     EditionFamily.ALMANAC: ("Libre Baskerville",),
-    EditionFamily.BAND: (_AEONIK, _HEROS),
-    EditionFamily.BOARDINGPASS: (_AEONIK, _HEROS, "JetBrains Mono"),
+    EditionFamily.BAND: (_GAIA_SOFT, _HEROS),
+    EditionFamily.BOARDINGPASS: (_GAIA_SOFT, _HEROS, JETBRAINS_MONO),
     EditionFamily.BROADSHEET: ("Broadsheet Caslon", "Source Serif 4"),
     EditionFamily.EXHIBITION: ("Bodoni Moda", _HEROS),
     EditionFamily.FLIGHTPLAN: ("Barlow Condensed",),
-    EditionFamily.GRADIENT: ("Schibsted Grotesk", "JetBrains Mono"),
-    EditionFamily.INSTRUMENT: (_AEONIK, "Sofia Sans Condensed"),
+    EditionFamily.GRADIENT: ("Schibsted Grotesk", JETBRAINS_MONO),
+    EditionFamily.INSTRUMENT: (_GAIA_SOFT, "Sofia Sans Condensed"),
     EditionFamily.INVOICE: (_HEROS,),
     EditionFamily.LIBRARYCARD: ("Special Elite", "Pinyon Script"),
     EditionFamily.MEMO: ("Courier Prime",),
     EditionFamily.MENU: ("Cormorant", "EB Garamond"),
     EditionFamily.METROMAP: ("Overpass",),
     EditionFamily.PLAYFAIR: ("Playfair Display", "Literata"),
-    EditionFamily.POSTAL: ("Source Serif 4", "Cutive", _AEONIK, _HEROS),
-    EditionFamily.RECEIPT: ("JetBrains Mono",),
-    EditionFamily.SWISS: (_AEONIK, _HEROS),
+    EditionFamily.POSTAL: ("Source Serif 4", "Cutive", _GAIA_SOFT, _HEROS),
+    EditionFamily.RECEIPT: (JETBRAINS_MONO,),
+    EditionFamily.SWISS: (_GAIA_SOFT, _HEROS),
     EditionFamily.WEEKLY: ("Newsreader", _HEROS),
 }
 

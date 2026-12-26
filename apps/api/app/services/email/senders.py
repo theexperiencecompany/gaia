@@ -1,10 +1,11 @@
 """Domain senders for every platform email GAIA delivers."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 
-from app.config.rate_limits import derive_pro_benefits, get_feature_info
 from app.config.settings import settings
+from app.constants.apple_purchases import APPLE_SUBSCRIPTIONS_URL
 from app.constants.email import (
+    ACCOUNT_DELETION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     CONTACT_EMAIL,
     DISCORD_URL,
     FOUNDER_MEETING_URL,
@@ -14,16 +15,17 @@ from app.constants.email import (
     TWITTER_URL,
     WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     WHATSAPP_URL,
+    EmailKind,
+    EmailTopic,
 )
 from app.constants.log_tags import LogTag
-from app.db.repositories.users import user_repository
+from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH
+from app.models.email_models import EmailMessage
+from app.models.outbox_models import AccountDeletionEmail
 from app.models.support_models import SupportEmailNotification, SupportRequestType
-from app.models.user_models import UserDocument
-from app.services.email.models import EmailMessage
-from app.services.email.providers import get_email_provider
-from app.services.email.providers.base import MarketingContactsProvider
+from app.schemas.account_deletion import DeletionEnds
 from app.services.email.service import render_email_template, send_email
-from app.services.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
+from app.services.notification.unsubscribe import build_unsubscribe_url
 from shared.py.wide_events import log
 
 
@@ -62,15 +64,17 @@ async def send_support_team_notification(
             idempotency_key=SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
                 ticket_id=notification_data.ticket_id, recipient=support_email
             ),
-        )
+        ),
+        kind=EmailKind.SUPPORT,
+        user_id=None,
     )
     log.info(f"{LogTag.MAIL} Support notification sent to", support_email=support_email)
 
 
 async def send_support_to_user_email(
-    notification_data: SupportEmailNotification,
+    notification_data: SupportEmailNotification, *, user_id: str | None
 ) -> None:
-    """Email the user confirming their support request was received."""
+    """Confirm to the requester that their request arrived; user_id is None for a visitor."""
     subject = f"[{notification_data.ticket_id}] Your {notification_data.type.value} request has been received"
     html_content = render_email_template(
         "support_to_user.html",
@@ -90,7 +94,9 @@ async def send_support_to_user_email(
             idempotency_key=SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
                 ticket_id=notification_data.ticket_id, recipient="user"
             ),
-        )
+        ),
+        kind=EmailKind.SUPPORT,
+        user_id=user_id,
     )
     log.info(
         f"{LogTag.MAIL} Confirmation email sent to user",
@@ -119,7 +125,9 @@ async def send_pro_subscription_email(
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
                 idempotency_key=idempotency_key,
-            )
+            ),
+            kind=EmailKind.BILLING,
+            user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Pro subscription welcome email sent to", user={"id": user_id})
     except Exception as e:
@@ -130,6 +138,54 @@ async def send_pro_subscription_email(
             error_type=type(e).__name__,
         )
         raise
+
+
+async def send_apple_ended_email(
+    *, user_name: str | None, user_email: str, user_id: str, price: str, idempotency_key: str
+) -> None:
+    """Tell someone their Pro through Apple ended, and what it costs on the web."""
+    await send_email(
+        EmailMessage(
+            sender=FOUNDER_SENDER,
+            to=[user_email],
+            subject="Your GAIA Pro through Apple has ended",
+            html=render_email_template(
+                "apple_ended.html",
+                user_name=user_name,
+                price=price,
+                pricing_url=f"{settings.FRONTEND_URL}/pricing",
+                contact_email=CONTACT_EMAIL,
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=idempotency_key,
+        ),
+        kind=EmailKind.BILLING,
+        user_id=user_id,
+    )
+
+
+async def send_paying_twice_email(
+    *, user_name: str | None, user_email: str, user_id: str, idempotency_key: str
+) -> None:
+    """Tell someone they pay both Apple and the web for Pro, and how to end either."""
+    await send_email(
+        EmailMessage(
+            sender=FOUNDER_SENDER,
+            to=[user_email],
+            subject="You're paying for GAIA twice",
+            html=render_email_template(
+                "paying_twice.html",
+                user_name=user_name,
+                plan_url=f"{settings.FRONTEND_URL}{SUBSCRIPTION_SETTINGS_PATH}",
+                apple_url=APPLE_SUBSCRIPTIONS_URL,
+                contact_email=CONTACT_EMAIL,
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=idempotency_key,
+        ),
+        kind=EmailKind.BILLING,
+        user_id=user_id,
+    )
 
 
 async def send_welcome_email(
@@ -157,7 +213,9 @@ async def send_welcome_email(
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
                 idempotency_key=WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(user_id=user_id),
-            )
+            ),
+            kind=EmailKind.WELCOME,
+            user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Welcome email sent to", user={"id": user_id})
     except Exception as e:
@@ -170,34 +228,45 @@ async def send_welcome_email(
         raise
 
 
-async def add_marketing_contact(
-    user_email: str, user_name: str | None = None, *, user_id: str
-) -> None:
-    """Add a new user to the marketing audience, if the provider supports one.
+def _long_date(moment: datetime) -> str:
+    return f"{moment:%B} {moment.day}, {moment.year}"
 
-    Records the failure and re-raises, like every other sender here. Swallowing
-    it made the caller's own except branch unreachable, so the worker job logged
-    a contact as added and stamped it settled while the provider had rejected
-    it — the user never entered the nurture sequence and nothing said so.
-    """
-    try:
-        provider = get_email_provider()
-        if not isinstance(provider, MarketingContactsProvider):
-            log.info(
-                f"{LogTag.MAIL} Email provider has no marketing audience; skipping contact",
-                user={"id": user_id},
-            )
-            return
-        await provider.add_contact(user_email, user_name)
-        log.info(f"{LogTag.MAIL} Contact added to marketing audience", user={"id": user_id})
-    except Exception as e:
-        log.error(
-            f"{LogTag.MAIL} Failed to add marketing contact for",
-            user={"id": user_id},
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
+
+async def send_account_deletion_email(
+    *,
+    user_name: str | None,
+    user_email: str,
+    user_id: str,
+    requested_at: datetime,
+    erase_after: datetime,
+    ends: DeletionEnds,
+) -> None:
+    """Tell someone, once per request, when the account they deleted is erased and how to get it back until then."""
+    await send_email(
+        EmailMessage(
+            sender=SUPPORT_SENDER,
+            to=[user_email],
+            subject="Your GAIA account will be deleted",
+            html=render_email_template(
+                "account_deletion.html",
+                user_name=user_name,
+                ends=ends,
+                erase_on=_long_date(erase_after),
+                pro_until=_long_date(ends.pro_until) if ends.pro_until else None,
+                cta_url=f"{settings.FRONTEND_URL}/login",
+                cta_label="Sign in to restore it",
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=ACCOUNT_DELETION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
+                user_id=user_id, requested_at=requested_at.isoformat()
+            ),
+        ),
+        kind=EmailKind.ACCOUNT,
+        user_id=user_id,
+        owed_as=lambda message: AccountDeletionEmail(
+            user_id=user_id, requested_at=requested_at, message=message
+        ),
+    )
 
 
 async def send_inactive_user_email(
@@ -214,7 +283,7 @@ async def send_inactive_user_email(
             contact_email=CONTACT_EMAIL,
             cta_url=f"{settings.FRONTEND_URL}/login",
             cta_label="Log In",
-            unsubscribe_url=build_unsubscribe_url(user_id),
+            unsubscribe_url=build_unsubscribe_url(user_id, EmailTopic.TIPS),
         )
 
         await send_email(
@@ -224,8 +293,9 @@ async def send_inactive_user_email(
                 subject="We miss you at GAIA 🌱",
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
-                headers=build_unsubscribe_headers(user_id),
-            )
+            ),
+            kind=EmailKind.WIN_BACK,
+            user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Inactive user email sent to", user={"id": user_id})
     except Exception as e:
@@ -241,10 +311,11 @@ async def send_inactive_user_email(
 async def send_badge_earned_email(
     user_email: str,
     user_name: str | None,
+    user_id: str,
     tier: str,
     top_label: str,
-) -> None:
-    """Congratulate a user the first time they reach an activity badge tier.
+) -> bool:
+    """Congratulate a user the first time they reach a badge tier; False when they turned tips off.
 
     Send-once semantics live with the caller (sync_activity_tiers promotes
     monotonically), so this stays a dumb sender like the rest of this module.
@@ -256,128 +327,17 @@ async def send_badge_earned_email(
         top_label=top_label,
         usage_url=f"{settings.FRONTEND_URL}/settings/usage",
         contact_email=CONTACT_EMAIL,
+        unsubscribe_url=build_unsubscribe_url(user_id, EmailTopic.TIPS),
     )
 
-    await send_email(
+    return await send_email(
         EmailMessage(
             sender=FOUNDER_SENDER,
             to=[user_email],
             subject=f"You're in the top {top_label} of GAIA users",
             html=html_content,
             reply_to=CONTACT_EMAIL,
-        )
+        ),
+        kind=EmailKind.BADGE,
+        user_id=user_id,
     )
-    log.info(f"{LogTag.MAIL} Badge earned email sent", tier=tier)
-
-
-#: One limit email of any kind per user per week, shared by both senders.
-LIMIT_EMAIL_WINDOW = timedelta(days=7)
-
-
-async def _limit_email_recipient(user_id: str) -> UserDocument | None:
-    """Return the user a limit email may go to, or None (missing/no email/weekly dedupe).
-
-    Both limit emails — the interactive upsell and the background
-    workflows-paused note — share this one weekly window via
-    last_limit_email_sent, so a user never gets more than one limit email
-    of any kind in a 7-day span.
-    """
-    user = await user_repository.get(user_id)
-    if user is None:
-        log.warning(
-            f"{LogTag.MAIL} Limit email skipped — user not found",
-            user={"id": user_id},
-        )
-        return None
-
-    # The window is CLAIMED via a conditional update, not read-then-stamped after
-    # the send — that let two concurrent hits both pass and both send. Exactly
-    # one caller wins the claim; the loser returns None and sends nothing.
-    claimed = await user_repository.claim_limit_email_slot(
-        user_id, stale_before=datetime.now(UTC) - LIMIT_EMAIL_WINDOW
-    )
-    if not claimed:
-        return None
-    return user
-
-
-async def send_limit_reached_email(
-    user_id: str,
-    hit_feature: str,
-) -> bool:
-    """Upsell email when a FREE user hits a usage wall, deduped to 1/week.
-
-    The benefits list is derived live from FEATURE_LIMITS — the same config
-    that enforces the limits — so the email can never promise something the
-    plan doesn't deliver. Returns True if sent, False if skipped (dedupe or
-    missing user/email).
-    """
-    user = await _limit_email_recipient(user_id)
-    if user is None:
-        return False
-
-    feature_title = get_feature_info(hit_feature).title
-    html_content = render_email_template(
-        "limit_reached.html",
-        user_name=user.name,
-        hit_feature_title=feature_title,
-        benefits=derive_pro_benefits(hit_feature),
-        pricing_url=f"{settings.FRONTEND_URL}/pricing",
-        contact_email=CONTACT_EMAIL,
-    )
-
-    try:
-        await send_email(
-            EmailMessage(
-                sender=FOUNDER_SENDER,
-                to=[user.email],
-                subject="You hit your GAIA limit today, here's what Pro unlocks",
-                html=html_content,
-                reply_to=CONTACT_EMAIL,
-            )
-        )
-    except Exception:
-        # The slot was claimed before sending; hand it back so a failed
-        # send does not silence this user for the rest of the week.
-        await user_repository.release_limit_email_slot(user_id, user.last_limit_email_sent)
-        raise
-    log.info(f"{LogTag.MAIL} Limit-reached upsell email sent", user={"id": user_id})
-    return True
-
-
-async def send_workflows_paused_email(user_id: str) -> bool:
-    """Tell a FREE user their background workflows are taking a break today.
-
-    Sent when a workflow run, not a user action, hits the daily usage wall, so the
-    copy explains what happened to their background work rather than claiming they
-    personally hit a limit. Shares the weekly dedupe window with the upsell email.
-    """
-    user = await _limit_email_recipient(user_id)
-    if user is None:
-        return False
-
-    html_content = render_email_template(
-        "workflows_paused.html",
-        user_name=user.name,
-        workflows_url=f"{settings.FRONTEND_URL}/workflows",
-        pricing_url=f"{settings.FRONTEND_URL}/pricing",
-        contact_email=CONTACT_EMAIL,
-    )
-
-    try:
-        await send_email(
-            EmailMessage(
-                sender=FOUNDER_SENDER,
-                to=[user.email],
-                subject="GAIA is taking a break until tomorrow",
-                html=html_content,
-                reply_to=CONTACT_EMAIL,
-            )
-        )
-    except Exception:
-        # The slot was claimed before sending; hand it back so a failed
-        # send does not silence this user for the rest of the week.
-        await user_repository.release_limit_email_slot(user_id, user.last_limit_email_sent)
-        raise
-    log.info(f"{LogTag.MAIL} Workflows-paused email sent", user={"id": user_id})
-    return True

@@ -30,7 +30,7 @@ export default function ProgressiveImage({
   width = 1920,
   height = 1080,
   quality,
-}: ProgressiveImageProps) {
+}: Readonly<ProgressiveImageProps>) {
   const [initialLoaded, setInitialLoaded] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -47,8 +47,7 @@ export default function ProgressiveImage({
         fetchPriority={priority ? "high" : undefined}
         sizes={sizes ?? undefined}
         onLoad={() => setInitialLoaded(true)}
-        style={{ width: "100%", height: "100%", objectFit: "cover" }}
-        className={`${className} transition duration-200 ${initialLoaded || !shouldHaveInitialFade ? "opacity-100" : "opacity-0"}`}
+        className={`size-full object-cover ${className} transition duration-200 ${initialLoaded || !shouldHaveInitialFade ? "opacity-100" : "opacity-0"}`}
       />
 
       {/* Higher-quality PNG fades in AFTER the webp. It is always lazy + low
@@ -67,15 +66,7 @@ export default function ProgressiveImage({
           loading="lazy"
           fetchPriority="low"
           onLoad={() => setLoaded(true)}
-          style={{
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            position: "absolute",
-            top: 0,
-            left: 0,
-          }}
-          className={`${className} transition-opacity ${loaded ? "opacity-100" : "opacity-0"}`}
+          className={`absolute inset-0 size-full object-cover ${className} transition-opacity ${loaded ? "opacity-100" : "opacity-0"}`}
         />
       )}
     </div>

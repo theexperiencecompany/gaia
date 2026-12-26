@@ -13,10 +13,9 @@ export default function ContactSupport() {
       <div className="flex w-full justify-center">
         <Tooltip>
           <GaiaButton
-            shape="pill"
             variant="default-soft"
             fullWidth
-            tone="dim"
+            tone="body"
             className="text-left flex justify-center h-7"
             size="sm"
             onPress={open}

@@ -9,8 +9,10 @@ import { tokenizeLine } from "./tokenizer";
 
 // -- Constants ----------------------------------------------------------------
 
+// The editor theme is a dark one, so a code block is dark in both of the app's.
 const COLORS = {
   muted: "#a1a1aa",
+  copied: "#34c759",
   blockBg: THEME.background,
   blockHeaderBg: THEME.headerBg,
   blockHeaderBorder: THEME.headerBorder,
@@ -95,7 +97,7 @@ function CopyButton({ code }: { code: string }) {
         <AppIcon
           icon={copied ? Tick02Icon : Copy01Icon}
           size={14}
-          color={copied ? "#34c759" : "#71717a"}
+          color={copied ? COLORS.copied : COLORS.muted}
         />
       </Animated.View>
     </Button>
@@ -183,7 +185,7 @@ export function CodeBlock({
           style={{
             fontFamily: FONT.mono,
             fontSize: 11,
-            color: "#71717a",
+            color: COLORS.muted,
           }}
         >
           {lang}

@@ -2,6 +2,7 @@
 
 import { Popover } from "@heroui/react";
 import { useState } from "react";
+import type { GaiaButtonVariant } from "@/components/shared/buttonVariants.types";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import { cn } from "@/lib/utils";
@@ -22,19 +23,18 @@ interface BaseFieldChipProps {
   children:
     | React.ReactNode
     | ((props: { onClose: () => void }) => React.ReactNode);
-  className?: string;
 }
 
 type FieldChipVariant = NonNullable<BaseFieldChipProps["variant"]>;
 
-const VALUE_TEXT_CLASS: Record<FieldChipVariant, string> = {
-  default: "",
-  secondary: "",
-  primary: "text-blue-400",
-  success: "text-green-400",
-  warning: "text-yellow-400",
-  danger: "text-red-400",
-};
+const VALUE_VARIANT = {
+  default: "default-soft",
+  secondary: "default-soft",
+  primary: "default-soft",
+  success: "success-soft",
+  warning: "warning-soft",
+  danger: "danger-soft",
+} as const satisfies Record<FieldChipVariant, GaiaButtonVariant>;
 
 export default function BaseFieldChip({
   label,
@@ -44,13 +44,13 @@ export default function BaseFieldChip({
   variant = "default",
   onOpenChange,
   children,
-  className,
-}: BaseFieldChipProps) {
+}: Readonly<BaseFieldChipProps>) {
   const [isOpen, setIsOpen] = useState(false);
 
   const hasValue = value !== undefined && value !== null && value !== "";
 
-  const valueTextClass = hasValue ? VALUE_TEXT_CLASS[variant] : "";
+  let valueLabel = "none selected";
+  if (hasValue) valueLabel = typeof value === "string" ? value : "selected";
 
   return (
     <Popover
@@ -61,24 +61,16 @@ export default function BaseFieldChip({
       }}
     >
       <GaiaButton
-        variant="tertiary"
-        tone={hasValue ? "bright" : "faint"}
+        variant={hasValue ? VALUE_VARIANT[variant] : "default-soft"}
+        tone={hasValue ? "default" : "muted"}
         hoverTone={hasValue ? "none" : "muted"}
         size="sm"
-        aria-label={`${label} selection. Current value: ${hasValue ? (typeof value === "string" ? value : "selected") : "none selected"}`}
-        className={cn(
-          "h-8 min-w-0 gap-1 border-0 font-normal shadow-none ring-0 transition-all outline-none focus:ring-0 focus:outline-none",
-          valueTextClass,
-          className,
-        )}
+        aria-label={`${label} selection. Current value: ${valueLabel}`}
+        className="h-8 min-w-0 gap-1 font-normal transition-colors"
       >
         {icon}
-        <span className="max-w-[120px] truncate">
-          {hasValue ? (
-            value
-          ) : (
-            <span className="text-zinc-400">{placeholder}</span>
-          )}
+        <span className="max-w-30 truncate">
+          {hasValue ? value : placeholder}
         </span>
         <ChevronDown
           width={14}
@@ -86,12 +78,9 @@ export default function BaseFieldChip({
           className={cn("transition-transform", isOpen && "rotate-180")}
         />
       </GaiaButton>
-      <Popover.Content
-        placement="bottom start"
-        className="min-w-68 max-w-68 shadow-xl"
-      >
+      <Popover.Content placement="bottom start" className="min-w-68 max-w-68">
         <Popover.Arrow />
-        <div className="flex w-full justify-start pl-4 pt-3 text-xs font-medium text-zinc-400">
+        <div className="flex w-full justify-start pl-4 pt-3 text-xs font-medium text-ink-muted">
           {label}
         </div>
         <div className="w-full">

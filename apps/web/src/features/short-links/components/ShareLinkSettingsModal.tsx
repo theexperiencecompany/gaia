@@ -9,14 +9,15 @@ import {
   Radio,
   RadioGroup,
   Select,
-  Spinner,
 } from "@heroui/react";
 import { Alert01Icon, Copy01Icon, RefreshIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import {
   EXPIRY_PRESETS,
   type ExpiryChoice,
@@ -59,7 +60,9 @@ function ExpiryDescription({ expiresAt }: { readonly expiresAt: string }) {
 }
 
 /** Who an artifact's heygaia.link opens for and until when, plus its URL and a way to replace it. */
-export function ShareLinkSettingsModal({ share }: { share: ShareLink }) {
+export function ShareLinkSettingsModal({
+  share,
+}: Readonly<{ share: ShareLink }>) {
   return (
     <Modal
       isOpen={share.isSettingsOpen}
@@ -74,7 +77,7 @@ export function ShareLinkSettingsModal({ share }: { share: ShareLink }) {
             <Modal.Header>
               <div className="flex flex-col gap-1">
                 <Modal.Heading>Share settings</Modal.Heading>
-                <span className="text-sm font-normal text-zinc-400">
+                <span className="text-sm font-normal text-ink-muted">
                   Who can open this link, and for how long.
                 </span>
               </div>
@@ -82,7 +85,7 @@ export function ShareLinkSettingsModal({ share }: { share: ShareLink }) {
             {share.link === undefined ? (
               <Modal.Body>
                 <div className="flex justify-center py-8">
-                  <Spinner size="sm" />
+                  <MascotSpinner size="inline" />
                 </div>
               </Modal.Body>
             ) : (
@@ -98,10 +101,10 @@ export function ShareLinkSettingsModal({ share }: { share: ShareLink }) {
 function ShareSettingsForm({
   share,
   link,
-}: {
+}: Readonly<{
   share: ShareLink;
   link: ShortLinkResponse | null;
-}) {
+}>) {
   const [access, setAccess] = useState<LinkAccess>(link?.access ?? "unlisted");
   const [expiry, setExpiry] = useState<ExpiryChoice>(
     link?.expires_at ? "keep" : "never",
@@ -159,7 +162,7 @@ function ShareSettingsForm({
         </Select>
 
         {exceedsContent && (
-          <div className="flex gap-2 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-400">
+          <div className="flex gap-2 rounded-xl bg-warning-soft p-3 text-sm text-warning">
             <Alert01Icon size={16} className="mt-0.5 shrink-0" />
             <span>
               This file can only be shown to "
@@ -196,7 +199,13 @@ function ShareSettingsForm({
         </RadioGroup>
 
         {link && (
-          <div className="flex flex-col gap-2 rounded-2xl bg-zinc-900 p-3">
+          <div
+            className={surfaceVariants({
+              tone: "panel",
+              size: "sm",
+              className: "flex flex-col gap-2",
+            })}
+          >
             <InputGroup className={inputVariants({ size: "sm" })}>
               <InputGroup.Input aria-label="Link" readOnly value={link.url} />
               <InputGroup.Suffix>
@@ -213,7 +222,7 @@ function ShareSettingsForm({
             </InputGroup>
             {confirmingRotate ? (
               <div className="flex flex-col gap-2">
-                <span className="text-sm text-zinc-400">
+                <span className="text-sm text-ink-muted">
                   The old link stops working for everyone who has it.
                 </span>
                 <div className="flex gap-2">

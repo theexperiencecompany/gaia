@@ -3,6 +3,7 @@
 import { FieldError, InputGroup, Label, TextField } from "@heroui/react";
 import { Github01Icon, PlusSignIcon } from "@icons";
 import { useMemo, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { toast } from "@/lib/toast";
@@ -124,7 +125,7 @@ export function SkillImportForm({
         <Label>GitHub repository</Label>
         <InputGroup>
           <InputGroup.Prefix>
-            <Github01Icon className="size-4 text-white" />
+            <Github01Icon className="size-4 text-ink-strong" />
           </InputGroup.Prefix>
           <InputGroup.Input
             placeholder="owner/repo or a full GitHub URL"
@@ -132,12 +133,12 @@ export function SkillImportForm({
             onChange={(e) => setRepoUrl(e.target.value)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter" && repoValid) handleDiscover();
+              if (e.key === "Enter" && repoValid) void handleDiscover();
             }}
           />
           <InputGroup.Suffix>
             <GaiaButton
-              variant="accent-soft"
+              variant="default-soft"
               size="sm"
               className="-mr-1 shrink-0"
               isPending={discovering}
@@ -154,14 +155,13 @@ export function SkillImportForm({
       {discovered !== null && discovered.length > 0 && (
         <>
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-ink-faint">
               Found {discovered.length} skill
               {discovered.length === 1 ? "" : "s"}
             </span>
             <GaiaButton
-              variant="accent-soft"
+              variant="default-soft"
               size="sm"
-              shape="md"
               isPending={installingAll}
               isDisabled={installBusy && !installingAll}
               onPress={handleInstallAll}
@@ -170,22 +170,21 @@ export function SkillImportForm({
               Add all
             </GaiaButton>
           </div>
-          <div className="divide-y divide-zinc-800/60 overflow-hidden rounded-xl bg-zinc-800/60">
+          <div className="divide-y divide-line overflow-hidden rounded-xl bg-panel">
             {discovered.map((skill) => (
               <div
                 key={`${skill.repo_url}/${skill.path}`}
                 className="flex items-center gap-3 px-3 py-2.5"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-zinc-100">{skill.name}</p>
-                  <p className="line-clamp-1 text-xs text-zinc-500">
+                  <p className="truncate text-sm text-ink">{skill.name}</p>
+                  <p className="line-clamp-1 text-xs text-ink-faint">
                     {skill.description}
                   </p>
                 </div>
                 <GaiaButton
-                  variant="accent-soft"
+                  variant="default-soft"
                   size="sm"
-                  shape="md"
                   isPending={installingPath === skill.path}
                   isDisabled={installBusy && installingPath !== skill.path}
                   onPress={() => handleInstall(skill)}
@@ -201,7 +200,7 @@ export function SkillImportForm({
         </>
       )}
       {discoverError && (
-        <p className="text-center text-xs text-zinc-500">
+        <p className="text-center text-xs text-ink-faint">
           Couldn't reach that repository. Check the name and try again.
         </p>
       )}
@@ -209,9 +208,7 @@ export function SkillImportForm({
         discovered !== null &&
         discovered.length === 0 &&
         !discovering && (
-          <p className="text-center text-xs text-zinc-500">
-            No skills found in that repository.
-          </p>
+          <EmptyState size="line" title="No skills in that repository" />
         )}
     </div>
   );

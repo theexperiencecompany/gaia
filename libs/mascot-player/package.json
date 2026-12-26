@@ -1,0 +1,20 @@
+{
+  "name": "@gaia/mascot-player",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Rive's web player with only what GAIA's animation needs: half the download of @rive-app/webgl2. Built by build.sh.",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "./player.min.js",
+  "types": "./player.d.ts",
+  "exports": {
+    ".": {
+      "types": "./player.d.ts",
+      "default": "./player.min.js"
+    },
+    "./player.wasm": "./player.wasm"
+  },
+  "dependencies": {
+    "@rive-app/webgl2": "^2.61.0"
+  }
+}

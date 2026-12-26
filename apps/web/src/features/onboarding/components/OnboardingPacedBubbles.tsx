@@ -27,7 +27,7 @@ export function OnboardingPacedBubbles({
   lines,
   revealKey,
   instant = false,
-}: OnboardingPacedBubblesProps) {
+}: Readonly<OnboardingPacedBubblesProps>) {
   const phase = useTypedLines(lines.length, revealKey, instant);
   const showLines = phase !== "typing";
   return (
@@ -51,8 +51,8 @@ export function OnboardingPacedBubbles({
             >
               {/* Wrapper pinned to the text line-height so the bubble is exactly
                   as tall as a one-line reply; dots a step lighter than
-                  HeroUI's default so they read on the bubble's zinc-800. */}
-              <span className="contents text-zinc-400">
+                  HeroUI's default so they read on the bubble. */}
+              <span className="contents text-ink-muted">
                 <Spinner color="current" size="md" className="h-6" />
               </span>
             </m.output>

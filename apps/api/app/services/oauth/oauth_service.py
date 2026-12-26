@@ -129,9 +129,9 @@ async def store_user_info(
             # Email-code signups carry no name: store none rather than guess one from the
             # address. A later login that brings a name fills it, as does settings.
             signup_name = name or None
-            # Suppressed side effects mean this user owes no signup delivery, so stamps
-            # are set on insert (the recovery sweep selects on a *missing* stamp and
-            # would otherwise mail/enrol every seeded account an hour later).
+            # Suppressed side effects mean this user is owed no welcome email, so its stamp
+            # is set on insert (the recovery sweep selects on a *missing* stamp and
+            # would otherwise mail every seeded account an hour later).
             settled_at = None if external_side_effects else datetime.now(UTC)
             existing_user, created_here = await user_repository.get_or_create_by_email(
                 UserDocument(
@@ -139,7 +139,6 @@ async def store_user_info(
                     email=email,
                     picture=picture_url or None,
                     welcome_email_sent_at=settled_at,
-                    marketing_contact_added_at=settled_at,
                     signup_method=auth_method,
                     last_login_at=datetime.now(UTC),
                     last_login_method=auth_method,
@@ -321,6 +320,7 @@ async def handle_oauth_connection(
     integration_config: OAuthIntegration,
     background_tasks: BackgroundTasks,
     connected_account_id: str,
+    replaces_account_id: str = "",  # pragma: no mutate — any id no account has means a new one
 ) -> AccountConnected | AccountLimitReached:
     """Record the account that just authorized, then run its connect side effects."""
     log.set(auth={"user_id": user_id, "provider": integration_config.id})
@@ -331,7 +331,9 @@ async def handle_oauth_connection(
         integration_id=integration_config.id,
     )
 
-    connected = await record_connected_account(user_id, integration_config, connected_account_id)
+    connected = await record_connected_account(
+        user_id, integration_config, connected_account_id, replaces_account_id
+    )
     if isinstance(connected, AccountLimitReached):
         return connected
     log.info(f"{LogTag.OAUTH} Recorded connected account for", id=integration_config.id)

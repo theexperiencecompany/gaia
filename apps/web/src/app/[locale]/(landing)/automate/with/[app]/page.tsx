@@ -56,6 +56,7 @@ export async function generateMetadata({
     title: t("app_meta_title", values),
     description: t("app_meta_description", values),
     path: appPagePath(app.slug),
+    card: { title: `${app.name} automations`, pose: "machine" },
     keywords: [
       `${app.name} automation`,
       `automate ${app.name}`,
@@ -117,11 +118,11 @@ export default async function AutomateAppPage({ params }: PageProps) {
         />
 
         <header className="mb-16">
-          <h1 className="mb-4 flex flex-col items-start gap-4 font-serif text-4xl font-normal text-white sm:flex-row sm:items-center sm:text-5xl md:text-6xl">
+          <h1 className="title-page mb-4 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
             <ComboAppIcon app={app} size={48} loading="eager" />
             {title}
           </h1>
-          <p className="max-w-2xl text-xl text-zinc-400">{subtitle}</p>
+          <p className="max-w-2xl text-xl text-ink-muted">{subtitle}</p>
         </header>
 
         <RelatedAutomationsGrid
@@ -129,7 +130,7 @@ export default async function AutomateAppPage({ params }: PageProps) {
             count: app.combos.length,
             app: app.name,
           })}
-          headingClassName="text-2xl font-semibold text-white"
+          headingClassName="text-2xl font-semibold text-ink-strong"
           combos={app.combos}
           opensInView
         />

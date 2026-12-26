@@ -60,6 +60,7 @@ UNCOVERED: dict[str, Gap] = {
     "memory:item_deleted": Gap.NOT_WRITTEN,
     "memory:updated": Gap.NOT_WRITTEN,
     "notes:created": Gap.NOT_WRITTEN,
+    "nurture:reason_given": Gap.NOT_WRITTEN,
     "notes:deleted": Gap.NOT_WRITTEN,
     "notes:updated": Gap.NOT_WRITTEN,
     "notification:action_executed": Gap.NOT_WRITTEN,
@@ -119,6 +120,7 @@ UNCOVERED: dict[str, Gap] = {
     "short_link:taken_down": Gap.NOT_WRITTEN,
     "bot:audio_transcribed": Gap.EXTERNAL_PROVIDER,
     "browser:handoff_resolved": Gap.EXTERNAL_PROVIDER,
+    "browser:reopen_requested": Gap.EXTERNAL_PROVIDER,
     "browser:logins_imported": Gap.EXTERNAL_PROVIDER,
     "browser:task_finished": Gap.EXTERNAL_PROVIDER,
     "calendar:event_created": Gap.EXTERNAL_PROVIDER,
@@ -154,7 +156,7 @@ UNCOVERED: dict[str, Gap] = {
     "integration:toolkit_enabled": Gap.SELF_HOST,
     "chat:background_update_resolved": Gap.BACKGROUND,
     "feature_flag:evaluated": Gap.BACKGROUND,
-    "nurture:email_sent": Gap.BACKGROUND,
+    "platform_email:sent": Gap.BACKGROUND,
     "todos:app_learner_provisioned": Gap.BACKGROUND,
     "todos:inbox_desk_provisioned": Gap.BACKGROUND,
     "todos:open_state_repaired": Gap.BACKGROUND,
@@ -166,6 +168,7 @@ UNCOVERED: dict[str, Gap] = {
     "briefing:provisioned": Gap.BACKGROUND,
     "notification:agent_sent": Gap.NOT_DRIVABLE,  # no journey's sim script calls send_notification
     "reminder:completed": Gap.NOT_DRIVABLE,  # no journey fires a reminder
+    "reminder:snoozed": Gap.NOT_DRIVABLE,  # nor snoozes one that fired
     "todos:run_result_delivered": Gap.NOT_DRIVABLE,  # no journey fires a tracked todo run
     "user:logged_in": Gap.NOT_DRIVABLE,  # emitted only by the WorkOS callbacks, which need a real code exchange
     "user:logged_out": Gap.NOT_DRIVABLE,  # POST /user/logout needs a sealed WorkOS session cookie
@@ -181,6 +184,7 @@ UNCOVERED: dict[str, Gap] = {
     "api:chunk_recovered": Gap.WEB_CLIENT,
     "api:request_failed": Gap.WEB_CLIENT,
     "blog:article_viewed": Gap.WEB_CLIENT,
+    "platform_email:visited": Gap.WEB_CLIENT,
     "chat:composer_plus_menu_clicked": Gap.WEB_CLIENT,
     "chat:grid_integration_connect_clicked": Gap.WEB_CLIENT,
     "chat:slash_command_category_changed": Gap.WEB_CLIENT,
@@ -220,6 +224,7 @@ UNCOVERED: dict[str, Gap] = {
     "search:global_opened": Gap.WEB_CLIENT,
     "search:result_clicked": Gap.WEB_CLIENT,
     "settings:desktop_preference_changed": Gap.WEB_CLIENT,
+    "settings:theme_changed": Gap.WEB_CLIENT,
     "skill:searched": Gap.WEB_CLIENT,
     "subscription:failed": Gap.WEB_CLIENT,
     "subscription:page_viewed": Gap.WEB_CLIENT,

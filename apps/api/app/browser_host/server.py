@@ -6,6 +6,7 @@ Endpoints (all internal; the port is never published):
   * GET    /sessions/{id}/storage-state   its storage_state now, leaving it open
   * POST   /sessions/{id}/lease           hold it {seconds} from now, its record's lifetime
   * GET    /sessions/{id}                 liveness + current page url/title
+  * POST   /sessions/{id}/holder          give it to the user or back to GAIA
   * GET    /healthz                       CDP responsiveness (503 when wedged)
   * WS     /cdp/{id}                      the per-session CDP filtering proxy
   * WS     /live/{id}                     the screencast + input live view
@@ -49,6 +50,7 @@ from app.browser_host.wire import (
     CreateSessionRequest,
     FieldValues,
     HealthResponse,
+    HolderRequest,
     LeaseRequest,
     PageLoad,
     RefusalInfo,
@@ -68,6 +70,7 @@ from app.constants.browser import (
     LiveViewCloseCode,
 )
 from app.constants.log_tags import LogTag
+from app.schemas.errors import error_responses
 from shared.py.wide_events import log, log_context
 
 # WebSocket close codes in the application 4xxx range.
@@ -214,7 +217,7 @@ async def _request_wide_event(
         return response
 
 
-@router.post("/sessions")
+@router.post("/sessions", responses=error_responses({429: "at_capacity"}))
 async def create_session(request: Request, payload: CreateSessionRequest) -> CreatedSession:
     """Create a context on the host for one session; 429 at capacity."""
     log.set(browser={"operation": "create"})
@@ -290,7 +293,9 @@ def _live_session(session_id: str) -> HostSession:
 LiveSession = Annotated[HostSession, Depends(_live_session)]
 
 
-@router.get("/sessions/{session_id}/refusals/{refusal_id}")
+@router.get(
+    "/sessions/{session_id}/refusals/{refusal_id}", responses=error_responses({409: "Conflict"})
+)
 async def read_refusal(session: LiveSession, refusal_id: str) -> RefusalInfo:
     """Return what the CDP gate stopped, from the host's own record; 409 when this session never held it."""
     log.set(browser={"session_id": session.session_id, "operation": "read_refusal"})
@@ -300,7 +305,11 @@ async def read_refusal(session: LiveSession, refusal_id: str) -> RefusalInfo:
     return refusal.info()
 
 
-@router.post("/sessions/{session_id}/refusals/{refusal_id}/permit", status_code=204)
+@router.post(
+    "/sessions/{session_id}/refusals/{refusal_id}/permit",
+    status_code=204,
+    responses=error_responses({409: "Conflict"}),
+)
 async def permit_refusal(session: LiveSession, refusal_id: str) -> None:
     """Let the one action a refusal stopped through once; 409 when it can never be permitted."""
     log.set(browser={"session_id": session.session_id, "operation": "permit"})
@@ -312,7 +321,11 @@ async def permit_refusal(session: LiveSession, refusal_id: str) -> None:
         ) from exc
 
 
-@router.post("/sessions/{session_id}/refusals/{refusal_id}/verdict", status_code=204)
+@router.post(
+    "/sessions/{session_id}/refusals/{refusal_id}/verdict",
+    status_code=204,
+    responses=error_responses({409: "Conflict"}),
+)
 async def judge_refusal(session: LiveSession, refusal_id: str, payload: RefusalVerdict) -> None:
     """Record that held page JavaScript takes a final step: it waits on the user's approval from now."""
     log.set(browser={"session_id": session.session_id, "operation": "judge"})
@@ -322,7 +335,7 @@ async def judge_refusal(session: LiveSession, refusal_id: str, payload: RefusalV
         raise HTTPException(status.HTTP_409_CONFLICT, detail=ConflictReason.NOT_JUDGEABLE) from exc
 
 
-@router.post("/sessions/{session_id}/type")
+@router.post("/sessions/{session_id}/type", responses=error_responses({409: "Conflict"}))
 async def type_secret(
     request: Request, session: LiveSession, payload: TypeSecretRequest
 ) -> TypedSecret:
@@ -341,6 +354,19 @@ async def type_secret(
             status.HTTP_409_CONFLICT, detail=ConflictReason.FIELD_NOT_FOR_SECRET
         ) from exc
     return TypedSecret(host=host)
+
+
+@router.post("/sessions/{session_id}/holder", status_code=204)
+async def give_browser(request: Request, session: LiveSession, payload: HolderRequest) -> None:
+    """Give the browser to the user, whose screen may then size the page, or back to GAIA at its own size."""
+    log.set(
+        browser={
+            "session_id": session.session_id,
+            "operation": "give_browser",
+            "holder": payload.holder.value,
+        }
+    )
+    await _within_deadline(request, partial(_host.give_browser, session, payload.holder))
 
 
 @router.get("/sessions/{session_id}/fields")

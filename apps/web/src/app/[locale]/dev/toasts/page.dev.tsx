@@ -125,8 +125,8 @@ const GROUPS: Group[] = [
 export default function ToastPlaygroundPage() {
   return (
     <div className="mx-auto max-w-3xl px-6 py-12">
-      <h1 className="font-medium text-2xl text-white">Toast playground</h1>
-      <p className="mt-1 text-sm text-zinc-400">
+      <h1 className="font-medium text-2xl text-ink-strong">Toast playground</h1>
+      <p className="mt-1 text-sm text-ink-muted">
         Dev-only. Trigger every toast pattern used across the app and verify the
         default dismiss button, action + dismiss, and width.
       </p>
@@ -134,13 +134,12 @@ export default function ToastPlaygroundPage() {
       <div className="mt-8 flex flex-col gap-8">
         {GROUPS.map((group) => (
           <section key={group.title}>
-            <h2 className="mb-3 font-medium text-sm text-zinc-300">
+            <h2 className="mb-3 font-medium text-sm text-ink-body">
               {group.title}
             </h2>
             <div className="flex flex-wrap gap-2">
               {group.triggers.map((t) => (
                 <GaiaButton
-                  shape="pill"
                   key={t.label}
                   size="sm"
                   variant="default-soft"

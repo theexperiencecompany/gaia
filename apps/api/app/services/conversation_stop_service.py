@@ -16,7 +16,7 @@ async def stop_conversation(conversation_id: str, user_id: str) -> ConversationS
 
 
 async def press_stop(conversation_id: str, user_id: str) -> ConversationStopResponse:
-    """Stop the conversation because the user pressed Stop, and count that press."""
+    """Stop the conversation because the user pressed Stop, or asked for it from another chat, and count it."""
     result = await stop_conversation(conversation_id, user_id)
     work = result.work
     capture(

@@ -17,6 +17,7 @@ import {
 import { useEffect, useMemo, useRef } from "react";
 import type { TodoProgressData, TodoProgressItem } from "../chat";
 import { toTitleCase } from "../utils/formatters";
+import { surfaceVariants } from "./surface";
 
 const accordionStyles = accordionVariants({ density: "compact" });
 
@@ -44,10 +45,10 @@ const STATUS_ICON_MAP: Record<
 };
 
 const STATUS_COLOR: Record<TodoProgressItem["status"], string> = {
-  completed: "text-emerald-400",
+  completed: "text-success",
   in_progress: "text-accent",
-  pending: "text-zinc-600",
-  cancelled: "text-zinc-600",
+  pending: "text-ink-ghost",
+  cancelled: "text-ink-ghost",
 };
 
 function getProgressColor(
@@ -62,10 +63,10 @@ function getProgressColor(
 function TaskRow({
   todo,
   isStreaming,
-}: {
+}: Readonly<{
   todo: TodoProgressItem;
   isStreaming?: boolean;
-}) {
+}>) {
   const StatusIcon = STATUS_ICON_MAP[todo.status];
   // Only spin while the stream is live. Historical messages may carry stale
   // in_progress todos (interrupted runs); spinning those forever lies to the
@@ -77,7 +78,7 @@ function TaskRow({
         <StatusIcon className={`size-4 ${STATUS_COLOR[todo.status]}`} />
       </Box>
       <Text
-        className={`text-xs leading-relaxed ${todo.status === "cancelled" ? "line-through text-zinc-600" : "text-zinc-300"}`}
+        className={`text-xs leading-relaxed ${todo.status === "cancelled" ? "line-through text-ink-ghost" : "text-ink-body"}`}
       >
         {todo.content}
       </Text>
@@ -88,10 +89,10 @@ function TaskRow({
 function SourceTaskList({
   todos,
   isStreaming,
-}: {
+}: Readonly<{
   todos: TodoProgressItem[];
   isStreaming?: boolean;
-}) {
+}>) {
   return (
     <Box className="space-y-1.5">
       {todos.map((todo) => (
@@ -104,7 +105,7 @@ function SourceTaskList({
 export function TodoProgressCard({
   todo_progress,
   isStreaming,
-}: TodoProgressCardProps) {
+}: Readonly<TodoProgressCardProps>) {
   const { getIntegrationName } = useIntegrationLookup();
   const sources = Object.keys(todo_progress);
 
@@ -151,23 +152,28 @@ function SingleSourceCard({
   todos,
   isStreaming,
   getSourceLabel,
-}: {
+}: Readonly<{
   source: string;
   todos: TodoProgressItem[];
   isStreaming?: boolean;
   getSourceLabel: SourceLabel;
-}) {
+}>) {
   const completedCount = todos.filter((t) => t.status === "completed").length;
   const pct = todos.length > 0 ? (completedCount / todos.length) * 100 : 0;
   const progressColor = getProgressColor(pct);
 
   return (
-    <Box className="mt-2 mb-2 animate-scale-in rounded-3xl bg-zinc-800/70 backdrop-blur-xl p-4 w-full max-w-96">
+    <Box
+      className={surfaceVariants({
+        tone: "panel",
+        className: "mt-2 mb-2 animate-scale-in w-full max-w-96",
+      })}
+    >
       <Box className="flex items-center justify-between mb-2">
-        <Text className="text-xs font-medium text-zinc-400">
+        <Text className="text-xs font-medium text-ink-muted">
           {getSourceLabel(source)}
         </Text>
-        <Chip size="sm" variant="soft" className="bg-zinc-700/60">
+        <Chip size="sm" variant="soft" className="bg-control">
           <Chip.Label
             className={toneVariants({ tone: "muted", className: "text-xs" })}
           >
@@ -186,12 +192,12 @@ function MultiSourceAccordion({
   todo_progress,
   isStreaming,
   getSourceLabel,
-}: {
+}: Readonly<{
   activeSources: string[];
   todo_progress: TodoProgressData;
   isStreaming?: boolean;
   getSourceLabel: SourceLabel;
-}) {
+}>) {
   const prevDataRef = useRef<TodoProgressData>({});
 
   const defaultExpandedKey = useMemo(() => {
@@ -209,7 +215,13 @@ function MultiSourceAccordion({
   }, [todo_progress]);
 
   return (
-    <Box className="mt-2 mb-2 animate-scale-in rounded-2xl bg-zinc-800/70 backdrop-blur-xl p-1 w-full max-w-96">
+    <Box
+      className={surfaceVariants({
+        tone: "panel",
+        pad: "none",
+        className: "mt-2 mb-2 animate-scale-in p-1 w-full max-w-96",
+      })}
+    >
       <Accordion defaultExpandedKeys={[defaultExpandedKey]}>
         {activeSources.map((source) => {
           const todos = todo_progress[source].todos;
@@ -225,7 +237,7 @@ function MultiSourceAccordion({
               <Accordion.Heading>
                 <Accordion.Trigger className={accordionStyles.trigger()}>
                   <Box className="flex items-center gap-2 w-full pr-1">
-                    <Text className="text-xs font-medium text-zinc-400 min-w-0 flex-1 truncate">
+                    <Text className="text-xs font-medium text-ink-muted min-w-0 flex-1 truncate">
                       {getSourceLabel(source)}
                     </Text>
                     <ProgressBar
@@ -236,7 +248,7 @@ function MultiSourceAccordion({
                     <Chip
                       size="sm"
                       variant="soft"
-                      className="shrink-0 bg-zinc-700/60"
+                      className="shrink-0 bg-control"
                     >
                       <Chip.Label
                         className={toneVariants({

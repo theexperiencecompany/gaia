@@ -78,9 +78,11 @@
       "{workspaceRoot}/libs/shared/py/conversation_wire.py",
       "{workspaceRoot}/libs/shared/py/ids.py",
       "{workspaceRoot}/libs/shared/py/logging.py",
+      "{workspaceRoot}/libs/shared/py/onboarding_needs.py",
       "{workspaceRoot}/libs/shared/py/secrets.py",
       "{workspaceRoot}/libs/shared/py/wide_events.py",
       "{workspaceRoot}/libs/shared/bot-identity.json",
+      "{workspaceRoot}/libs/shared/onboarding-needs.json",
       "python"
     ]
   },

@@ -1,3 +1,5 @@
+import { surfaceVariants } from "@shared/cards/surface";
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../styles/marketing.css";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -21,6 +23,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Download the official GAIA logo, wordmark, and press kit in PNG and SVG, with the brand guidelines for using them in press, media, and partner materials.",
   path: "/brand",
+  card: { title: "GAIA logo and brand assets", pose: "brush" },
   markdown: true,
   keywords: [
     "brand guidelines",
@@ -43,7 +46,6 @@ export const metadata: Metadata = generatePageMetadata({
     "brand manual",
     "visual identity",
   ],
-  image: "/og-image.webp",
 });
 
 const COMPANY_ID = `${siteConfig.url}/#the-experience-company`;
@@ -70,17 +72,14 @@ export default function BrandPage() {
   return (
     <>
       <JsonLd data={BRAND_SCHEMA} />
-      <div className="flex min-h-screen w-full justify-center py-28">
-        <div className="w-full max-w-(--breakpoint-lg) space-y-16 px-4 sm:px-6 lg:px-8">
+      <div className="flex w-full justify-center pt-32 pb-16">
+        <div className="w-full max-w-6xl space-y-20 px-3 sm:px-6">
           <section>
             <div className="mx-auto max-w-3xl text-center">
-              <h1 className="mb-6 text-4xl font-medium tracking-tight md:text-5xl">
-                GAIA Logo and Brand Assets
-              </h1>
-              <p className="mb-4 text-lg text-zinc-300 dark:text-zinc-500">
-                {BRAND_INTRO.lead}
-              </p>
-              <p className="mb-8 text-sm text-zinc-400">{BRAND_INTRO.note}</p>
+              <PageGaia pose="brush" />
+              <h1 className="title-page mb-6">GAIA Logo and Brand Assets</h1>
+              <p className="mb-4 text-lg text-ink-body">{BRAND_INTRO.lead}</p>
+              <p className="mb-8 text-sm text-ink-muted">{BRAND_INTRO.note}</p>
               <DownloadAll />
             </div>
           </section>
@@ -99,14 +98,14 @@ export default function BrandPage() {
 
           <section>
             <div className="mx-auto max-w-3xl">
-              <h2 className="mb-8 text-3xl font-medium">Usage Guidelines</h2>
+              <h2 className="title-section mb-8">Usage Guidelines</h2>
               <div className="space-y-8">
                 {BRAND_USAGE_GUIDELINES.map((group) => (
                   <div key={group.heading}>
                     <h3 className="mb-3 text-xl font-semibold">
                       {group.heading}
                     </h3>
-                    <div className="space-y-3 text-zinc-300 dark:text-zinc-500">
+                    <div className="space-y-3 text-ink-body">
                       {group.paragraphs.map((paragraph) => (
                         <p key={paragraph}>{paragraph}</p>
                       ))}
@@ -114,23 +113,23 @@ export default function BrandPage() {
                   </div>
                 ))}
 
-                <div className="rounded-2xl bg-warning-50 p-4 dark:border-warning-900">
+                <div className="rounded-2xl bg-warning-soft p-4">
                   <h3 className="mb-2 text-lg font-semibold text-warning">
                     Don'ts
                   </h3>
-                  <ul className="list-inside list-disc space-y-1 text-warning-800 dark:text-warning-300 text-sm">
+                  <ul className="list-inside list-disc space-y-1 text-warning text-sm">
                     {BRAND_DONTS.map((item) => (
                       <li key={item}>{item}</li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="rounded-3xl bg-zinc-800 p-4 dark:border-zinc-100">
+                <div className={surfaceVariants()}>
                   <p className="mb-3">
-                    <strong className="text-zinc-300">Important:</strong>{" "}
+                    <strong className="text-ink-body">Important:</strong>{" "}
                     {BRAND_LEGAL_NOTICE}
                   </p>
-                  <p className="text-zinc-300">
+                  <p className="text-ink-body">
                     For questions or special requests, please{" "}
                     <Link
                       href="/contact"

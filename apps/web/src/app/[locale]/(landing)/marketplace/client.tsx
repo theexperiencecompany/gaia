@@ -1,243 +1,109 @@
 "use client";
 
-import { Pagination } from "@heroui/react";
-import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { integrationsApi } from "@/features/integrations/api/integrationsApi";
-import { IntegrationsFilters } from "@/features/integrations/components/IntegrationsFilters";
-import {
-  PublicIntegrationCard,
-  PublicIntegrationCardSkeletonGrid,
-} from "@/features/integrations/components/PublicIntegrationCard";
+import { InputGroup, TextField } from "@heroui/react";
+import { SearchIcon } from "@icons";
+import { ALL_CATEGORIES, INTEGRATION_CATEGORIES } from "@shared/integrations";
+import { useEffect, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { GaiaButton } from "@/components/shared/GaiaButton";
+import { shapeVariants } from "@/components/shared/shape";
+import { MarketplaceGroups } from "@/features/integrations/components/MarketplaceGroups";
+import { PublicIntegrationCard } from "@/features/integrations/components/PublicIntegrationCard";
+import { marketplaceGroups } from "@/features/integrations/lib/marketplaceGroups";
 import type { CommunityIntegration } from "@/features/integrations/types";
 
-const ITEMS_PER_PAGE = 18;
+function matches(app: CommunityIntegration, category: string, words: string) {
+  if (category !== ALL_CATEGORIES && app.category !== category) return false;
+  return `${app.name} ${app.description}`.toLowerCase().includes(words);
+}
 
-export function IntegrationsPageClient() {
-  const searchParams = useSearchParams();
-  const [integrations, setIntegrations] = useState<CommunityIntegration[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isFiltering, setIsFiltering] = useState(false);
-  const [total, setTotal] = useState(0);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [filters, setFilters] = useState<{
-    search: string;
-    category: string;
-    sort: "popular" | "recent" | "name";
-  }>({
-    search: searchParams.get("search") || "",
-    category: searchParams.get("category") || "all",
-    sort: "popular",
-  });
-  const isInitialMount = useRef(true);
-  const hasRefreshed = useRef(false);
+/** Search and categories over the whole marketplace; the popular apps, grouped by work, until one is used. */
+export function MarketplaceBrowser({
+  integrations,
+}: Readonly<{ integrations: readonly CommunityIntegration[] }>) {
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState(ALL_CATEGORIES);
+  const [isShowingAll, setIsShowingAll] = useState(false);
 
-  // Native integrations state (fetched once, filtered client-side)
-  const [nativeIntegrations, setNativeIntegrations] = useState<
-    CommunityIntegration[]
-  >([]);
-  const [, setNativeLoading] = useState(false);
-  const nativeFetched = useRef(false);
-
-  const totalPages = useMemo(() => Math.ceil(total / ITEMS_PER_PAGE), [total]);
-  const pageNumbers = useMemo(
-    () => Array.from({ length: totalPages }, (_, idx) => idx + 1),
-    [totalPages],
-  );
-
-  const loadIntegrations = useCallback(
-    async (page: number, showFilteringSkeleton = false) => {
-      setIsLoading(true);
-      if (showFilteringSkeleton) {
-        setIsFiltering(true);
-      }
-      try {
-        const response = await integrationsApi.getCommunityIntegrations({
-          sort: filters.sort,
-          category: filters.category === "all" ? undefined : filters.category,
-          search: filters.search || undefined,
-          limit: ITEMS_PER_PAGE,
-          offset: (page - 1) * ITEMS_PER_PAGE,
-        });
-
-        setIntegrations(response.integrations);
-        setTotal(response.total);
-      } catch (error) {
-        console.error("Failed to load integrations:", error);
-      } finally {
-        setIsLoading(false);
-        setIsFiltering(false);
-      }
-    },
-    [filters],
-  );
-
-  const loadNativeIntegrations = useCallback(async () => {
-    if (nativeFetched.current) return;
-    nativeFetched.current = true;
-    setNativeLoading(true);
-    try {
-      const result = await integrationsApi.getNativeIntegrations();
-      setNativeIntegrations(result);
-    } catch (error) {
-      console.error("Failed to load native integrations:", error);
-      nativeFetched.current = false;
-    } finally {
-      setNativeLoading(false);
-    }
+  // Links to /marketplace?search=…&category=…: read here, so the page itself stays prerendered.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setSearch(params.get("search") ?? "");
+    setCategory(params.get("category") ?? ALL_CATEGORIES);
   }, []);
 
-  // Load native integrations on mount
-  useEffect(() => {
-    loadNativeIntegrations();
-  }, [loadNativeIntegrations]);
-
-  // Client-side filtering for native integrations
-  const filteredNativeIntegrations = useMemo(() => {
-    return nativeIntegrations.filter((i) => {
-      const matchesCategory =
-        filters.category === "all" || i.category === filters.category;
-      const q = filters.search.toLowerCase();
-      const matchesSearch =
-        !filters.search ||
-        i.name.toLowerCase().includes(q) ||
-        i.description.toLowerCase().includes(q);
-      return matchesCategory && matchesSearch;
-    });
-  }, [filters.category, filters.search, nativeIntegrations]);
-
-  // Handle ?refresh=true query parameter
-  useEffect(() => {
-    if (typeof window === "undefined" || hasRefreshed.current) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("refresh") === "true") {
-      hasRefreshed.current = true;
-      loadIntegrations(1, false);
-      window.history.replaceState({}, "", "/marketplace");
-    }
-  }, [loadIntegrations]);
-
-  // Load when filters change - reset to page 1
-  useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
-      loadIntegrations(1, false);
-    } else {
-      setCurrentPage(1);
-      loadIntegrations(1, true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.search, filters.category, filters.sort]);
-
-  // Handle page change
-  const handlePageChange = (page: number) => {
-    setCurrentPage(page);
-    loadIntegrations(page, false);
-    window.scrollTo({ top: 400, behavior: "smooth" });
-  };
-
-  const handleFilterChange = (newFilters: {
-    search?: string;
-    category?: string;
-    sort?: string;
-  }) => {
-    setFilters((prev) => ({
-      ...prev,
-      ...newFilters,
-      sort: (newFilters.sort as "popular" | "recent" | "name") || prev.sort,
-    }));
-  };
-
-  const showSkeletons = isLoading && (integrations.length === 0 || isFiltering);
-
-  const displayLoading = showSkeletons;
-  const displayTotal = filteredNativeIntegrations.length + total;
+  const words = search.trim().toLowerCase();
+  const isBrowsing =
+    isShowingAll || words !== "" || category !== ALL_CATEGORIES;
+  const found = integrations.filter((app) => matches(app, category, words));
 
   return (
     <>
-      <IntegrationsFilters
-        onFilterChange={handleFilterChange}
-        category={filters.category}
-        initialFilters={{ search: filters.search, sort: filters.sort }}
-      />
+      <TextField
+        className="mx-auto w-full max-w-lg"
+        aria-label="Search integrations"
+        value={search}
+        onChange={setSearch}
+      >
+        <InputGroup
+          className={shapeVariants({ shape: "pill", className: "h-12" })}
+        >
+          <InputGroup.Prefix>
+            <SearchIcon className="text-ink-muted" />
+          </InputGroup.Prefix>
+          <InputGroup.Input
+            type="search"
+            placeholder={`Search ${integrations.length} integrations`}
+          />
+        </InputGroup>
+      </TextField>
 
-      {displayLoading && (
-        <p className="mb-6 text-sm text-zinc-500">Loading...</p>
-      )}
-      {!displayLoading && (
-        <p className="mb-6 text-sm text-zinc-500">
-          {displayTotal} integration{displayTotal !== 1 ? "s" : ""} found
-        </p>
-      )}
+      <div className="mt-10 mb-6 flex flex-wrap justify-center gap-1">
+        {INTEGRATION_CATEGORIES.map(({ key, label }) => (
+          <GaiaButton
+            key={key}
+            size="sm"
+            variant={category === key ? "default-soft" : "ghost"}
+            aria-pressed={category === key}
+            onPress={() => setCategory(key)}
+          >
+            {label}
+          </GaiaButton>
+        ))}
+      </div>
 
-      {displayLoading ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          <PublicIntegrationCardSkeletonGrid count={6} />
-        </div>
-      ) : filteredNativeIntegrations.length === 0 &&
-        integrations.length === 0 ? (
-        <div className="py-20 text-center">
-          <p className="text-zinc-400">No integrations found</p>
-          <p className="mt-2 text-sm text-zinc-500">
-            Try adjusting your search or filters
-          </p>
-        </div>
-      ) : (
+      {isBrowsing ? (
         <>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {/* Native integrations are not paginated by the community endpoint,
-                  so show them once on the first page instead of re-pinning them
-                  on top of every page. */}
-            {currentPage === 1 &&
-              filteredNativeIntegrations.map((integration) => (
-                <PublicIntegrationCard
-                  key={integration.integrationId}
-                  integration={integration}
-                />
-              ))}
-            {integrations.map((integration) => (
+          <p className="mb-5 text-center text-sm text-ink-muted">
+            {found.length} integration{found.length === 1 ? "" : "s"} found
+          </p>
+          {found.length === 0 && (
+            <EmptyState
+              title="No app like that yet"
+              description="Try fewer words, or another category."
+            />
+          )}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {found.map((app) => (
               <PublicIntegrationCard
-                key={integration.integrationId}
-                integration={integration}
+                key={app.integrationId}
+                integration={app}
               />
             ))}
           </div>
-
-          {/* Pagination — community only */}
-          {totalPages > 1 && (
-            <div className="mt-12 flex justify-center">
-              <Pagination>
-                <Pagination.Content>
-                  <Pagination.Item>
-                    <Pagination.Previous
-                      isDisabled={currentPage <= 1}
-                      onPress={() => handlePageChange(currentPage - 1)}
-                    >
-                      <Pagination.PreviousIcon />
-                    </Pagination.Previous>
-                  </Pagination.Item>
-                  {pageNumbers.map((pageNumber) => (
-                    <Pagination.Item key={pageNumber}>
-                      <Pagination.Link
-                        isActive={currentPage === pageNumber}
-                        onPress={() => handlePageChange(pageNumber)}
-                      >
-                        {pageNumber}
-                      </Pagination.Link>
-                    </Pagination.Item>
-                  ))}
-                  <Pagination.Item>
-                    <Pagination.Next
-                      isDisabled={currentPage >= totalPages}
-                      onPress={() => handlePageChange(currentPage + 1)}
-                    >
-                      <Pagination.NextIcon />
-                    </Pagination.Next>
-                  </Pagination.Item>
-                </Pagination.Content>
-              </Pagination>
-            </div>
-          )}
+        </>
+      ) : (
+        <>
+          <MarketplaceGroups groups={marketplaceGroups(integrations)} />
+          <div className="mt-8 flex justify-center">
+            <GaiaButton
+              size="lg"
+              variant="default-soft"
+              onPress={() => setIsShowingAll(true)}
+            >
+              Show all {integrations.length}
+            </GaiaButton>
+          </div>
         </>
       )}
     </>

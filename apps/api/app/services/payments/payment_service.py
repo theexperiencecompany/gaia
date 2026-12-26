@@ -27,6 +27,7 @@ from app.constants.payments import (
     DODO_TEST_MODE_BILLING_ADDRESS,
     DODO_TEST_MODE_PHONE_NUMBER,
     PAYMENT_HISTORY_LIMIT,
+    SOLD_BY_APPLE_MESSAGE,
 )
 from app.db.redis import redis_cache
 from app.db.repositories.checkout_sessions import checkout_session_repository
@@ -46,13 +47,21 @@ from app.models.payment_models import (
     PlanTier,
     PlanType,
     ProCheckout,
+    Seller,
     SubscriptionDetails,
     SubscriptionDocument,
+    SubscriptionPrice,
     SubscriptionStatus,
     SubscriptionUpdate,
     UserSubscriptionStatus,
 )
 from app.models.webhook_models import DodoSubscriptionData
+from app.services.payments.apple.products import (
+    APPLE_PLAN_OF_PRODUCT,
+    APPLE_PRODUCT_IDS,
+    is_sold_through_apple,
+)
+from app.services.payments.dodo_snapshot import dodo_snapshot
 from app.services.payments.plan_cache import invalidate_plan_cache
 from app.services.payments.subscription_events import (
     SubscriptionEvent,
@@ -62,6 +71,8 @@ from app.services.payments.subscription_events import (
     resolve_subscription_owner,
 )
 from shared.py.wide_events import log
+
+INVOICE_NOT_FOUND = "Invoice not found"
 
 
 class CheckoutScanOutcome(StrEnum):
@@ -112,6 +123,22 @@ def _subscription_status(value: str | None) -> SubscriptionStatus:
         return SubscriptionStatus.PENDING
 
 
+#: A subscription's billing interval in the sellers' word for it; a day or a week is no cycle GAIA sells.
+_CYCLE_OF_INTERVAL: dict[str | None, PlanDuration] = {
+    "Month": PlanDuration.MONTHLY,
+    "Year": PlanDuration.YEARLY,
+}
+
+
+def _price_paid(subscription: SubscriptionDocument) -> SubscriptionPrice | None:
+    """Return what this person pays each period; None for a grant nobody pays for."""
+    amount = subscription.price_amount or subscription.recurring_pre_tax_amount
+    cycle = _CYCLE_OF_INTERVAL.get(subscription.payment_frequency_interval)
+    if amount is None or subscription.currency is None or cycle is None:
+        return None
+    return SubscriptionPrice(amount=amount, currency=subscription.currency, billing_cycle=cycle)
+
+
 def _billing_day(subscription: SubscriptionDocument | None) -> int | None:
     """Return the day of month a subscription bills on (UTC), from Dodo's billing dates."""
     if subscription is None:
@@ -120,6 +147,18 @@ def _billing_day(subscription: SubscriptionDocument | None) -> int | None:
         if billed:
             return billed.astimezone(UTC).day
     return subscription.created_at.day
+
+
+def _catalogue(plans: list[PlanResponse]) -> list[PlanResponse]:
+    """Return the plans on sale, each Pro one with its App Store product where the app sells it."""
+    in_app = is_sold_through_apple()
+    return [
+        plan.model_copy(update={"apple_product_id": APPLE_PRODUCT_IDS[plan.duration]})
+        if in_app and plan.plan_type is PlanTier.PRO
+        else plan
+        for plan in plans
+        if plan.plan_type is not PlanTier.FREE
+    ]
 
 
 class DodoPaymentService:
@@ -176,7 +215,7 @@ class DodoPaymentService:
                     if "dodo_product_id" not in plan_data:
                         plan_data["dodo_product_id"] = ""
                     plan_responses.append(PlanResponse.model_validate(plan_data))
-                return [plan for plan in plan_responses if plan.plan_type is not PlanTier.FREE]
+                return _catalogue(plan_responses)
             except Exception:
                 # If cached data is incompatible, clear cache and fetch fresh
                 await redis_cache.delete(cache_key)
@@ -207,7 +246,7 @@ class DodoPaymentService:
         # stays a faithful mirror of the DB; the free row is filtered on every
         # read path instead (see the cache-hit branch above).
         await redis_cache.set(cache_key, [plan.model_dump() for plan in plan_responses])
-        return [plan for plan in plan_responses if plan.plan_type is not PlanTier.FREE]
+        return _catalogue(plan_responses)
 
     async def create_subscription(
         self,
@@ -230,7 +269,7 @@ class DodoPaymentService:
 
         # Check for existing active subscription
         existing = await subscription_repository.get_active_for_user(user_id)
-        if existing:
+        if existing and not existing.is_test_purchase:
             raise HTTPException(409, "Active subscription exists")
 
         # Create hosted checkout session (preferred over deprecated subscriptions.create)
@@ -343,27 +382,34 @@ class DodoPaymentService:
 
         Cancels at the end of the current billing period (cancel_at_next_billing_date)
         so the user keeps Pro access until the period ends — matching the Terms'
-        auto-renewal promise. Dodo returns the updated subscription; the local
-        row is synced with it.
+        auto-renewal promise.
         """
         # The ACTIVE subscription is the one renewing; the latest row may be a
         # newer on-hold attempt beside an older active one. Fall back to the
         # latest only when nothing is active (recovery states stay cancellable).
-        subscription = await subscription_repository.get_active_for_user(user_id) or (
-            await subscription_repository.get_latest_for_user(user_id)
-        )
+        subscription = await subscription_repository.get_active_for_user(
+            user_id, seller=Seller.DODO
+        ) or (await subscription_repository.get_latest_for_user(user_id))
         if not subscription or subscription.status not in _CANCELLABLE_STATUSES:
             raise HTTPException(404, "No subscription to cancel")
 
-        if not subscription.dodo_subscription_id:
-            raise HTTPException(400, "Subscription has no Dodo id to cancel")
+        if subscription.dodo_subscription_id is None:
+            raise HTTPException(409, SOLD_BY_APPLE_MESSAGE)
 
+        await self.stop_renewal(subscription)
+        return await self.get_user_subscription_status(user_id)
+
+    async def stop_renewal(self, subscription: SubscriptionDocument) -> None:
+        """Cancel one Dodo subscription at its period's end and record it: Pro lasts until then.
+
+        Raises HTTPException 502 when Dodo refuses, or when no row matched its answer.
+        """
         try:
             # The Dodo SDK's client is synchronous — run it off the event loop
             # so a slow HTTP round-trip doesn't stall other requests.
             updated = await asyncio.to_thread(
                 self.client.subscriptions.update,
-                subscription.dodo_subscription_id,
+                subscription.seller_id,
                 cancel_at_next_billing_date=True,
             )
         except Exception as e:
@@ -381,8 +427,10 @@ class DodoPaymentService:
             SubscriptionEvent(
                 kind=SubscriptionEventKind.CANCELLED,
                 occurred_at=datetime.now(UTC),
-                data=DodoSubscriptionData.model_validate(
-                    {**updated.model_dump(mode="json"), "cancel_at_next_billing_date": True}
+                data=dodo_snapshot(
+                    DodoSubscriptionData.model_validate(
+                        {**updated.model_dump(), "cancel_at_next_billing_date": True}
+                    )
                 ),
             )
         )
@@ -392,15 +440,13 @@ class DodoPaymentService:
             # the change. Fail loud so it gets attention instead of looking done.
             log.error(
                 f"{LogTag.PAYMENT} Cancellation not mirrored locally; no subscription row matched",
-                dodo_subscription_id=subscription.dodo_subscription_id,
-                user_id=user_id,
+                dodo_subscription_id=subscription.seller_id,
+                user_id=subscription.user_id,
             )
             raise HTTPException(
                 502,
                 "Cancellation processed by Dodo but could not be recorded locally",
             )
-
-        return await self.get_user_subscription_status(user_id)
 
     async def _reconcile_subscription_with_dodo(
         self, user_id: str, subscription_id: str
@@ -444,7 +490,8 @@ class DodoPaymentService:
             )
             return None
 
-        owner_id = await resolve_subscription_owner(sub_data)
+        snapshot = dodo_snapshot(sub_data)
+        owner_id = await resolve_subscription_owner(snapshot)
         if owner_id != user_id:
             log.audit(
                 "payment verification refused",
@@ -458,10 +505,10 @@ class DodoPaymentService:
             SubscriptionEvent(
                 kind=SubscriptionEventKind.ACTIVATED,
                 occurred_at=datetime.now(UTC),
-                data=sub_data,
+                data=snapshot,
             )
         )
-        return await subscription_repository.get_latest_active_for_user(user_id)
+        return await subscription_repository.get_active_for_user(user_id)
 
     async def _subscription_behind_checkout(
         self, checkout: CheckoutSessionDocument
@@ -550,7 +597,7 @@ class DodoPaymentService:
         which subscription was just paid for can hand it over and have Dodo
         settle the question instead of stranding the user on the free tier.
         """
-        subscription = await subscription_repository.get_latest_active_for_user(user_id)
+        subscription = await subscription_repository.get_active_for_user(user_id)
 
         if not subscription and subscription_id:
             subscription = await self._reconcile_subscription_with_dodo(user_id, subscription_id)
@@ -574,9 +621,24 @@ class DodoPaymentService:
 
         return PaymentVerificationResponse(
             payment_completed=True,
-            subscription_id=subscription.dodo_subscription_id,
+            subscription_id=subscription.seller_id,
             message="Payment completed",
         )
+
+    async def _subscription_in_effect(
+        self, user_id: str
+    ) -> tuple[SubscriptionDocument | None, Seller | None]:
+        """Return the active subscription that goes on, and the other seller when it goes on too."""
+        subscription = await subscription_repository.get_active_for_user(user_id)
+        if subscription is None:
+            return None, None
+        other = Seller.DODO if subscription.seller is Seller.APPLE else Seller.APPLE
+        second = await subscription_repository.get_active_for_user(user_id, seller=other)
+        if second is None or second.is_test_purchase or second.cancel_at_next_billing_date:
+            return subscription, None
+        if subscription.cancel_at_next_billing_date:
+            return second, None
+        return subscription, other
 
     async def get_user_subscription_status(self, user_id: str) -> UserSubscriptionStatus:
         """Return the user's plan and subscription; every user is Pro where plans are not enforced."""
@@ -588,7 +650,7 @@ class DodoPaymentService:
                 has_subscription=False,
                 plan_type=PlanType.PRO,
             )
-        subscription = await subscription_repository.get_active_for_user(user_id)
+        subscription, also_paying = await self._subscription_in_effect(user_id)
 
         if subscription:
             plan = await self._plan_for_subscription(subscription)
@@ -601,6 +663,10 @@ class DodoPaymentService:
                 is_subscribed=True,
                 has_subscription=True,
                 has_ever_subscribed=True,
+                seller=subscription.seller,
+                price=_price_paid(subscription),
+                next_billing_cycle=APPLE_PLAN_OF_PRODUCT.get(subscription.next_product_id),
+                also_paying=also_paying,
                 plan_type=PlanType.PRO,
                 status=_subscription_status(subscription.status),
             )
@@ -633,9 +699,11 @@ class DodoPaymentService:
             is_subscribed=False,
             days_remaining=None,
             can_upgrade=True,
-            can_downgrade=latest.status in _CANCELLABLE_STATUSES,
+            can_downgrade=latest.seller is Seller.DODO and latest.status in _CANCELLABLE_STATUSES,
             has_subscription=False,
             has_ever_subscribed=True,
+            seller=latest.seller,
+            price=_price_paid(latest),
             plan_type=PlanType.FREE,
             status=_subscription_status(latest.status),
         )
@@ -657,11 +725,16 @@ class DodoPaymentService:
             # queryable without persisting unbounded upstream payloads.
             log.warning(
                 f"{LogTag.PAYMENT} Could not resolve the plan behind a subscription",
-                dodo_subscription_id=subscription.dodo_subscription_id,
+                subscription_id=subscription.seller_id,
                 failure_reason="plan_resolution_failed",
                 error_type=type(e).__name__,
             )
             return None
+        if subscription.seller is Seller.APPLE:
+            cycle = APPLE_PLAN_OF_PRODUCT.get(subscription.product_id)
+            return next(
+                (p for p in plans if p.plan_type is PlanTier.PRO and p.duration is cycle), None
+            )
         return next((p for p in plans if p.dodo_product_id == subscription.product_id), None)
 
     async def get_pro_plan(self, billing_cycle: PlanDuration) -> PlanResponse:
@@ -744,7 +817,9 @@ class DodoPaymentService:
         entries.sort(key=lambda entry: entry.created_at, reverse=True)
         return entries[:limit]
 
-    async def _subscription_customer_id(self, subscription: SubscriptionDocument) -> str:
+    async def _subscription_customer_id(
+        self, subscription: SubscriptionDocument, dodo_subscription_id: str
+    ) -> str:
         """Return the Dodo customer id for this subscription, backfilled from Dodo when absent.
 
         Legacy rows predate the stored field; the remote read is the only way to
@@ -754,7 +829,7 @@ class DodoPaymentService:
             return subscription.customer_id
         try:
             remote = await asyncio.to_thread(
-                self.client.subscriptions.retrieve, subscription.dodo_subscription_id
+                self.client.subscriptions.retrieve, dodo_subscription_id
             )
         except NotFoundError as e:
             raise HTTPException(404, "No subscription found") from e
@@ -768,12 +843,16 @@ class DodoPaymentService:
 
     async def get_customer_portal_url(self, user_id: str) -> CustomerPortalLink:
         """Mint a Dodo customer-portal session: invoices, payment method, cancel, reactivation."""
-        subscription = await subscription_repository.get_active_for_user(user_id) or (
-            await subscription_repository.get_latest_for_user(user_id)
-        )
+        subscription = await subscription_repository.get_active_for_user(
+            user_id, seller=Seller.DODO
+        ) or (await subscription_repository.get_latest_for_user(user_id))
         if not subscription:
             raise HTTPException(404, "No subscription found")
-        customer_id = await self._subscription_customer_id(subscription)
+        if subscription.dodo_subscription_id is None:
+            raise HTTPException(409, SOLD_BY_APPLE_MESSAGE)
+        customer_id = await self._subscription_customer_id(
+            subscription, subscription.dodo_subscription_id
+        )
         try:
             session = await asyncio.to_thread(
                 self.client.customers.customer_portal.create, customer_id
@@ -798,11 +877,11 @@ class DodoPaymentService:
         subscriptions = await subscription_repository.list_for_user(user_id)
         own_ids = {sub.dodo_subscription_id for sub in subscriptions if sub.dodo_subscription_id}
         if not own_ids:
-            raise HTTPException(404, "Invoice not found")
+            raise HTTPException(404, INVOICE_NOT_FOUND)
         try:
             payment = await asyncio.to_thread(self.client.payments.retrieve, payment_id)
         except NotFoundError as e:
-            raise HTTPException(404, "Invoice not found") from e
+            raise HTTPException(404, INVOICE_NOT_FOUND) from e
         except Exception as e:
             log.error(
                 f"{LogTag.PAYMENT} Error retrieving payment for invoice",
@@ -813,7 +892,7 @@ class DodoPaymentService:
             )
             raise HTTPException(502, f"Payment service error: {e!s}") from e
         if getattr(payment, "subscription_id", None) not in own_ids:
-            raise HTTPException(404, "Invoice not found")
+            raise HTTPException(404, INVOICE_NOT_FOUND)
 
         def _download() -> bytes:
             return self.client.invoices.payments.retrieve(payment_id).read()
@@ -821,7 +900,7 @@ class DodoPaymentService:
         try:
             return await asyncio.to_thread(_download)
         except NotFoundError as e:
-            raise HTTPException(404, "Invoice not found") from e
+            raise HTTPException(404, INVOICE_NOT_FOUND) from e
         except Exception as e:
             log.error(
                 f"{LogTag.PAYMENT} Error downloading invoice PDF",
@@ -838,7 +917,7 @@ class DodoPaymentService:
         """Plan, billing state, and recent charges — the flattened view GAIA reads."""
         if not settings.deployment.enforces_plans:
             return SubscriptionDetails(plan_type=PlanType.PRO, is_subscribed=False)
-        subscription = await subscription_repository.get_active_for_user(user_id)
+        subscription, _ = await self._subscription_in_effect(user_id)
         if not subscription:
             # No ACTIVE row: charges still live in Dodo under the latest
             # subscription id, and its status says lapsed/on-hold, not never-paid.
@@ -853,15 +932,22 @@ class DodoPaymentService:
 
         plan = await self._plan_for_subscription(subscription)
         payments = await self.get_payment_history(user_id, history_limit)
+        # Apple's price is its own, in the buyer's currency; the catalogue holds the web's.
+        price = _price_paid(subscription) if subscription.seller is Seller.APPLE else None
+        charged = price or plan
+        billing_cycle = plan.duration if plan else None
+        if price:
+            billing_cycle = price.billing_cycle
 
         return SubscriptionDetails(
             plan_type=PlanType.PRO,
             is_subscribed=True,
             status=_subscription_status(subscription.status),
+            seller=subscription.seller,
             plan_name=plan.name if plan else None,
-            amount=plan.amount if plan else None,
-            currency=plan.currency if plan else None,
-            billing_cycle=plan.duration if plan else None,
+            amount=charged.amount if charged else None,
+            currency=charged.currency if charged else None,
+            billing_cycle=billing_cycle,
             next_billing_date=subscription.next_billing_date,
             cancel_at_next_billing_date=bool(subscription.cancel_at_next_billing_date),
             payments=payments,

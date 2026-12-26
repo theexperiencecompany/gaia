@@ -5,10 +5,12 @@ export type {
   SessionFileEvent,
 } from "../artifacts/types";
 export {
+  FIRST_JOB_PROMPT,
   type ProfessionArchetype,
   pickStarterPrompts,
   type StarterPrompt,
   type StarterPromptIcon,
+  shuffleStarterPrompts,
 } from "../constants/starter-prompts";
 export type { ChartData } from "../tool-utils/chart-data";
 export {
@@ -62,7 +64,7 @@ export {
   DEFAULT_HIL_MODE,
   formatApprovalAge,
   isSettled,
-  RECONFIRM_AGE_SECONDS,
+  needsReconfirm,
   toolAsks,
   toolOverrideValue,
 } from "./approvals";
@@ -79,7 +81,6 @@ export type {
 } from "./streaming";
 export { TOOL_CALLS_DATA_TOOL_NAME } from "./streaming";
 export type {
-  ApiFileData,
   CalendarDeleteOptions,
   CalendarEditOptions,
   CalendarEventDateTime,
@@ -100,7 +101,6 @@ export type {
   EnhancedWebResult,
   GoogleDocsData,
   GoogleDocsDocument,
-  GroupedConversations,
   ImageResult,
   MCPAppData,
   NewsResult,

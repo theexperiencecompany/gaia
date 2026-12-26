@@ -12,6 +12,9 @@ import httpx
 import pytest
 from scripts.analytics_ops.e2e_journeys import (
     BRIEFING_SCHEDULE,
+    DRESSED_GAIA,
+    OWN_GAIA,
+    PHONE,
     JourneyError,
     Stack,
     await_execution,
@@ -19,6 +22,8 @@ from scripts.analytics_ops.e2e_journeys import (
     briefing_schedule,
     briefs_off_guard,
     connected_app,
+    own_gaia,
+    phone_notifications,
     workflow,
 )
 
@@ -27,6 +32,8 @@ from app.constants.workflows import WorkflowDelivery
 from app.models.brief_settings_models import BriefingSchedule, BriefingScheduleUpdate
 from app.models.conversation_screen_models import ScreenInsertFrame, UserItem
 from app.models.conversation_send_models import ConversationEvent
+from app.models.device_token_models import PushTokenRequest, PushUnregisterRequest
+from app.models.mascot_models import Mascot
 from app.models.workflow_models import CreateWorkflowRequest
 from shared.py.conversation_wire import FailureReason, ReplyItem, ReplyOutcome
 from tests.unit.evals.test_live_chat import reply, user
@@ -148,6 +155,48 @@ def test_the_briefing_journey_puts_a_non_default_schedule_from_the_browser() -> 
     sent = BriefingScheduleUpdate.model_validate_json(stack.sent.content)
     assert sent == BRIEFING_SCHEDULE
     assert sent.schedule != BriefingSchedule()
+
+
+@dataclass
+class _PhoneStack(Stack):
+    """A Stack whose API accepts each request and keeps it."""
+
+    sent: list[httpx.Request] = field(default_factory=list)
+
+    def client(self) -> httpx.Client:
+        def handle(request: httpx.Request) -> httpx.Response:
+            self.sent.append(request)
+            return httpx.Response(200 if request.method == "PUT" else 204)
+
+        return httpx.Client(
+            base_url="http://api.test/api/v1", transport=httpx.MockTransport(handle)
+        )
+
+
+def test_the_phone_journey_turns_on_reopens_and_turns_off_as_the_phone_app() -> None:
+    stack = _PhoneStack(api_url="http://api.test", email="e2e@example.com")
+
+    phone_notifications(stack)
+
+    on, again, off = stack.sent
+    assert on.url.path == again.url.path == "/api/v1/notifications/register-device"
+    assert off.url.path == "/api/v1/notifications/unregister-device"
+    assert PushTokenRequest.model_validate_json(on.content) == PHONE
+    assert on.content == again.content
+    turned_off = PushUnregisterRequest.model_validate_json(off.content)
+    assert turned_off.device_id == PHONE.device_id
+    assert {request.headers["X-Client-Type"] for request in stack.sent} == {"mobile"}
+
+
+def test_the_own_gaia_journey_saves_it_and_then_dresses_it_as_the_phone_app() -> None:
+    stack = _PhoneStack(api_url="http://api.test", email="e2e@example.com")
+
+    own_gaia(stack)
+
+    assert {(r.method, r.url.path) for r in stack.sent} == {("PUT", "/api/v1/user/mascot")}
+    saved = [Mascot.model_validate_json(r.content) for r in stack.sent]
+    assert saved == [OWN_GAIA, DRESSED_GAIA]
+    assert {r.headers["X-Client-Type"] for r in stack.sent} == {"mobile"}
 
 
 @dataclass

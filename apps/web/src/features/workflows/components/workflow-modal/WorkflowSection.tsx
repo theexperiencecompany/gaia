@@ -27,7 +27,7 @@ export default function WorkflowSection({
       {(label || action) && (
         <div className="flex min-h-7 items-center justify-between gap-2">
           {label ? (
-            <h3 className="text-sm font-medium text-zinc-200">{label}</h3>
+            <h3 className="text-sm font-medium text-ink">{label}</h3>
           ) : (
             <span />
           )}

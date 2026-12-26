@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Toaster } from "@/components/ui/Toaster";
 import LazyMotionProvider from "@/features/landing/components/LazyMotionProvider";
+import RootProviders from "@/layouts/RootProviders";
 
 /**
  * The browser pages a chat app's link (or the web card's "open") lands on: the
@@ -20,11 +21,13 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export default function LiveLayout({ children }: { children: ReactNode }) {
+export default function LiveLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   return (
-    <>
+    <RootProviders>
       <LazyMotionProvider>{children}</LazyMotionProvider>
       <Toaster position="top-center" />
-    </>
+    </RootProviders>
   );
 }

@@ -24,7 +24,7 @@ from app.browser_host.host import (
     HostSession,
     SessionNotFoundError,
 )
-from app.browser_host.wire import HealthResponse, SessionInfo
+from app.browser_host.wire import BrowserHolder, HealthResponse, SessionInfo
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import (
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
@@ -600,10 +600,24 @@ async def test_session_info_reads_the_focused_page_and_answers_on_the_root(
 
 
 @pytest.mark.unit
-async def test_session_info_on_a_closed_focused_tab_has_no_page(engine: FakeEngine) -> None:
+async def test_session_info_after_a_sign_in_popup_closed_itself_names_the_page_behind_it(
+    engine: FakeEngine,
+) -> None:
     host = make_host(mux=engine)
     session = await host.create_context(None)
-    host.note_focus(session.session_id, "closed-tab")
+    engine.pages[session.target_id].update(url="https://shop.example/", title="Shop")
+    host.note_focus(session.session_id, "closed-popup")
+
+    info = await host.session_info(session.session_id)
+
+    assert (info.url, info.title) == ("https://shop.example/", "Shop")
+
+
+@pytest.mark.unit
+async def test_session_info_with_no_page_open_names_none(engine: FakeEngine) -> None:
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+    engine.pages.clear()
 
     info = await host.session_info(session.session_id)
 
@@ -611,21 +625,26 @@ async def test_session_info_on_a_closed_focused_tab_has_no_page(engine: FakeEngi
 
 
 @pytest.mark.unit
-async def test_the_streamed_page_is_the_focused_then_the_sessions_own_then_the_newest(
+async def test_a_page_in_front_that_closes_gives_way_to_the_one_before_it(
     engine: FakeEngine,
 ) -> None:
     host = make_host(mux=engine)
     session = await host.create_context(None)
-    newest = engine.open_page(session.context_id, url="https://n.example/")
+    second = engine.open_page(session.context_id, url="https://two.example/")
+    third = engine.open_page(session.context_id, url="https://three.example/")
+    unseen = engine.open_page(session.context_id, url="https://unseen.example/")
 
     assert await host.focused_target_id(session) == session.target_id
-    host.note_focus(session.session_id, newest)
-    assert await host.focused_target_id(session) == newest
-    host.note_focus(session.session_id, "closed")
+    host.note_focus(session.session_id, second)
+    host.note_focus(session.session_id, third)
+    assert await host.focused_target_id(session) == third
+    del engine.pages[third]
+    assert await host.focused_target_id(session) == second
+    del engine.pages[second]
     assert await host.focused_target_id(session) == session.target_id
     del engine.pages[session.target_id]
-    assert await host.focused_target_id(session) == newest
-    del engine.pages[newest]
+    assert await host.focused_target_id(session) == unseen
+    del engine.pages[unseen]
     assert await host.focused_target_id(session) is None
 
 
@@ -1174,8 +1193,6 @@ async def test_session_info_is_its_whole_view_inside_the_liveness_budget(
         session_id=session.session_id, live=True, url="https://x.example/", title="X"
     )
     assert stub.asked_within == [BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS]
-    getinfo = [c for c in engine.calls if c[0] == "Target.getTargetInfo"]
-    assert getinfo[-1][1] == {"targetId": session.target_id}
 
     await engine.close()
     assert (await host.session_info(session.session_id)).live is False
@@ -1224,8 +1241,6 @@ async def test_a_page_whose_meta_cannot_be_read_is_reported_without_one(
     [(args, kwargs)] = host_log.of("warning")
     assert "page meta unread" in args[0]
     assert kwargs == {"error_type": "CdpCommandError"}
-    asked = [c for c in mux.calls if c[0] == "Target.getTargetInfo"]
-    assert asked[0][1] == {"targetId": "t"}
 
 
 @pytest.mark.unit
@@ -1257,3 +1272,79 @@ async def test_a_page_too_busy_to_say_where_it_is_reads_as_nowhere_inside_the_bu
     monkeypatch.setattr(host_mod, "BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS", 0.01)
 
     assert await asyncio.wait_for(host._focused_page_meta(session), 1.0) == (None, None)
+
+
+@pytest.mark.unit
+async def test_only_a_page_the_opener_just_opened_comes_to_the_front(engine: FakeEngine) -> None:
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+    earlier = engine.open_page(
+        session.context_id, url="https://a.example/", opener=session.target_id
+    )
+    engine.open_page(session.context_id, url="https://b.example/")
+    popup = engine.open_page(session.context_id, url="https://c.example/", opener=session.target_id)
+
+    await host.follow_opened(session, session.target_id, {session.target_id, earlier})
+
+    assert session.focused_target_id == popup
+
+
+@pytest.mark.unit
+async def test_a_popup_chrome_blocked_leaves_the_user_where_they_are(
+    engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(host_mod, "_OPENED_PAGE_POLL_SECONDS", 0)
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+
+    await host.follow_opened(session, session.target_id, {session.target_id})
+
+    assert session.focused_target_id == session.target_id
+
+
+@pytest.mark.unit
+async def test_gaia_gets_its_own_page_back_in_front(engine: FakeEngine) -> None:
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+    popup = engine.open_page(session.context_id, url="https://c.example/")
+    await host.give_browser(session, BrowserHolder.USER)
+    host.note_focus(session.session_id, popup)
+    # A second hand-over of a browser the user already holds does not make their page GAIA's.
+    await host.give_browser(session, BrowserHolder.USER)
+
+    await host.give_browser(session, BrowserHolder.AGENT)
+
+    assert session.focused_target_id == session.target_id
+    assert session.fit.user_holds is False
+    host.note_focus(session.session_id, popup)
+    await host.give_browser(session, BrowserHolder.AGENT)
+    assert session.focused_target_id == popup
+
+
+@pytest.mark.unit
+async def test_the_pages_in_front_before_are_remembered_in_the_order_they_were(
+    engine: FakeEngine,
+) -> None:
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+    second, third, fourth = (
+        engine.open_page(session.context_id, url=f"https://{name}.example/") for name in "234"
+    )
+    for page in (second, third, second, fourth):
+        host.note_focus(session.session_id, page)
+
+    for closing, then in ((fourth, second), (second, third)):
+        del engine.pages[closing]
+        assert await host.focused_target_id(session) == then
+
+
+@pytest.mark.unit
+async def test_a_page_list_that_never_comes_leaves_the_session_without_a_page_named(
+    engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+    monkeypatch.setattr(host_mod, "BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS", 0.01)
+    engine.hang_on = "Target.getTargets"
+
+    assert await asyncio.wait_for(host._focused_page_meta(session), 1) == (None, None)

@@ -21,7 +21,6 @@ from shared.py.wide_events import log
 @Cacheable(
     key_pattern="tools:user:{user_id}:integration_capabilities",
     ttl=ONE_DAY_TTL,
-    model=UserIntegrationCapabilities,
 )
 async def get_user_integration_capabilities(user_id: str) -> UserIntegrationCapabilities:
     """Get capabilities (tools) for user's connected integrations + core tools.

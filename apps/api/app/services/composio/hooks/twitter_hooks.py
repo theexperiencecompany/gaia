@@ -442,7 +442,12 @@ def twitter_user_lookup_after_hook(
             users = [TwitterHookUser.model_validate(raw)] if raw else []
         else:
             user_data = TwitterUserLookupData.model_validate(raw).data
-            users = user_data if isinstance(user_data, list) else [user_data] if user_data else []
+            if isinstance(user_data, list):
+                users = user_data
+            elif user_data:
+                users = [user_data]
+            else:
+                users = []
 
         if users:
             writer(tool_card("twitter_user_data", [_profile_card(user) for user in users]))

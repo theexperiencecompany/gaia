@@ -54,14 +54,14 @@ export const CONFIG: BestHubConfig = {
         than the shopping list, read{" "}
         <Link
           href="/learn/digital-executive-assistant"
-          className="text-zinc-200 underline underline-offset-2 hover:text-white"
+          className="text-ink underline underline-offset-2 hover:text-ink-strong"
         >
           what a digital executive assistant is
         </Link>
         ; if you want the bigger operating role, see{" "}
         <Link
           href="/ai-chief-of-staff"
-          className="text-zinc-200 underline underline-offset-2 hover:text-white"
+          className="text-ink underline underline-offset-2 hover:text-ink-strong"
         >
           GAIA as an AI chief of staff
         </Link>

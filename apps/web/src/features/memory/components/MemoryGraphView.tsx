@@ -1,12 +1,17 @@
 "use client";
 
-import { NeuralNetworkIcon } from "@icons";
-import { type GraphApiDocument, MemoryGraph } from "@supermemory/memory-graph";
-import { useEffect, useRef, useState } from "react";
+import {
+  type GraphApiDocument,
+  type GraphThemeColors,
+  MemoryGraph,
+} from "@supermemory/memory-graph";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { memoryApi } from "@/features/memory/api/memoryApi";
-import { MemoryEmptyState } from "@/features/memory/components/MemoryEmptyState";
-import { MEMORY_GRAPH_THEME } from "@/features/memory/constants";
+import { MEMORY_GRAPH_ROLES } from "@/features/memory/constants";
 import { adaptGraphResponse } from "@/features/memory/utils/graphAdapter";
+import { roleColor } from "@/lib/theme/roleColor";
+import { useTheme } from "@/lib/theme/theme";
 
 /** Flatten pill border-radii on the graph library's inline-styled controls. */
 function useGraphControlFlattener(ref: React.RefObject<HTMLDivElement | null>) {
@@ -37,7 +42,7 @@ function useGraphControlFlattener(ref: React.RefObject<HTMLDivElement | null>) {
       );
       for (const el of zoomBtns) {
         el.style.border = "none";
-        el.style.backgroundColor = "rgba(255,255,255,0.06)";
+        el.style.backgroundColor = "var(--color-tint)";
       }
 
       // Legend panel: 12px → 10px, strip border
@@ -66,6 +71,17 @@ function useGraphControlFlattener(ref: React.RefObject<HTMLDivElement | null>) {
 }
 
 export function MemoryGraphView() {
+  const theme = useTheme();
+  const colors = useMemo<Partial<GraphThemeColors>>(
+    () =>
+      Object.fromEntries(
+        Object.entries(MEMORY_GRAPH_ROLES).map(([part, role]) => [
+          part,
+          roleColor(role),
+        ]),
+      ),
+    [theme],
+  );
   const [documents, setDocuments] = useState<GraphApiDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -82,7 +98,7 @@ export function MemoryGraphView() {
         if (!cancelled) setLoading(false);
       }
     };
-    fetchGraph();
+    void fetchGraph();
     return () => {
       cancelled = true;
     };
@@ -93,18 +109,18 @@ export function MemoryGraphView() {
   return (
     <div
       ref={wrapperRef}
-      className="h-[65vh] overflow-hidden rounded-2xl bg-[#111111]"
+      className="h-[65vh] overflow-hidden rounded-2xl bg-page"
     >
       <MemoryGraph
         documents={documents}
         isLoading={loading}
         variant="consumer"
-        colors={MEMORY_GRAPH_THEME}
+        colors={colors}
       >
-        <MemoryEmptyState
-          icon={NeuralNetworkIcon}
+        <EmptyState
+          pose="team"
           title="No connections yet"
-          description="People, places, and projects GAIA learns about will appear here"
+          description="The people, places and projects GAIA learns about join up here."
         />
       </MemoryGraph>
     </div>

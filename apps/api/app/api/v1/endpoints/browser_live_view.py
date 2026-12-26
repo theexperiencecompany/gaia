@@ -7,7 +7,8 @@ directly; each route authenticates itself with the capability in its own URL.
 WS /live/{id} proxies frames and input between a viewer (the chat card, or the
 web app's full-page live view a bot link opens), dialled on the API's own
 origin, and the host's WS /live/{id}; POST /live/{code}/decision answers the
-handoff a bot link was sent for. A socket is opened by one of two authorities:
+handoff a bot link was sent for, and POST /live/{code}/reopen asks for a new
+link once that one lapsed. A socket is opened by one of two authorities:
 a bot link's short code, or a session id with the ?t= takeover token the web
 card fetched. Ownership is re-checked against the Redis registry each time, and
 a connection ends with its authority: a code's handoff settling, or a token's
@@ -40,7 +41,11 @@ from app.schemas.browser import (
     HandoffDecisionResponse,
 )
 from app.services.browser import registry
-from app.services.browser.handoff_buttons import decide_handoff_by_button
+from app.services.browser.handoff_buttons import (
+    decide_handoff_by_button,
+    reopen_by_button,
+    step_still_waiting,
+)
 from app.services.browser.live_code import live_code_ended, resolve_live_code
 from app.services.browser.replay import resolve_replay_code
 from app.services.browser.shot_store import SHOT_SUFFIX, read_step_screenshot
@@ -53,7 +58,8 @@ from shared.py.wide_events import log
 router = APIRouter(prefix="/browser", tags=["Browser"])
 
 #: What ends a live-view connection besides either side closing: its authority running out.
-_ConnectionEnd = Callable[[], Awaitable[None]]
+#: Returns the code the viewer is closed with.
+_ConnectionEnd = Callable[[], Awaitable[int]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,9 +73,10 @@ class _Target:
 
 @dataclass(frozen=True, slots=True)
 class _Denied:
-    """Why a viewer was turned away."""
+    """Why a viewer was turned away, and the close code that tells its page what to do next."""
 
     reason: str
+    close_code: int = status.WS_1008_POLICY_VIOLATION
 
 
 async def _authorize(code: str, token: str | None) -> _Target | _Denied:
@@ -80,9 +87,9 @@ async def _authorize(code: str, token: str | None) -> _Target | _Denied:
     if token is None:
         record = await resolve_live_code(code)
         if record is None:
-            return _Denied("Live view not found or expired")
+            return await _link_closed(code, "Live view not found or expired")
         session_id, user_id = record.session_id, record.user_id
-        ends: _ConnectionEnd = partial(live_code_ended, code)
+        ends: _ConnectionEnd = partial(_until_link_ends, code)
     else:
         try:
             claims = verify_takeover_token(token)
@@ -91,11 +98,37 @@ async def _authorize(code: str, token: str | None) -> _Target | _Denied:
         if claims.session_id != code:
             return _Denied("Link does not match this session")
         session_id, user_id = code, claims.user_id
-        ends = partial(asyncio.sleep, max(takeover_token_ttl_seconds(claims), 0.0))
+        # A lapsed token is a drop: the web card redials with the one it renews.
+        ends = partial(
+            asyncio.sleep,
+            max(takeover_token_ttl_seconds(claims), 0.0),
+            status.WS_1000_NORMAL_CLOSURE,
+        )
     entry = await registry.get_session_entry(session_id)
     if entry is None or entry.owner != user_id:
-        return _Denied("Not authorized for this session")
+        reason = "Not authorized for this session"
+        if token is None:
+            return await _link_closed(code, reason)
+        # The user's own token for a session that is over: no renewed one would open it either.
+        return _Denied(reason) if entry else _Denied(reason, LiveViewCloseCode.SESSION_GONE)
     return _Target(session_id=session_id, live_ws=entry.live_ws, ends=ends)
+
+
+async def _link_closed(code: str, reason: str) -> _Denied:
+    """Turn away a bot link that opens nothing, saying whether its step still waits on the user."""
+    return _Denied(reason, await _spent_link_code(code))
+
+
+async def _until_link_ends(code: str) -> LiveViewCloseCode:
+    """Wait for a bot link to be revoked or lapse, then say which its page is to show."""
+    await live_code_ended(code)
+    return await _spent_link_code(code)
+
+
+async def _spent_link_code(code: str) -> LiveViewCloseCode:
+    """Return the close code for a bot link that opens nothing: its step still waits on the user, or is over."""
+    waiting = await step_still_waiting(code)
+    return LiveViewCloseCode.SESSION_GONE if waiting is None else LiveViewCloseCode.LINK_LAPSED
 
 
 @router.get(f"/shots/{{code}}/{{index}}{SHOT_SUFFIX}", response_class=Response)
@@ -154,6 +187,16 @@ async def decide_live_view_handoff(
     return HandoffDecisionResponse(handoff_id=record.handoff_id, status=resolved)
 
 
+@router.post("/live/{code}/reopen", status_code=status.HTTP_204_NO_CONTENT)
+async def reopen_lapsed_live_view(code: str) -> None:
+    """Ask GAIA for a new link to the step a lapsed one was sent for; it goes to the user's own chat."""
+    log.set(browser={"operation": "live_view_reopen"})
+    lapsed = await reopen_by_button(code)
+    if lapsed is None:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=BROWSER_HANDOFF_GONE_DETAIL)
+    log.set(user={"id": lapsed.user_id}, browser={"handoff_id": lapsed.handoff_id})
+
+
 @router.websocket("/live/{code}")
 async def live_view_ws(
     websocket: WebSocket,
@@ -168,14 +211,14 @@ async def live_view_ws(
     target = await _authorize(code, t)
     if isinstance(target, _Denied):
         log.warning(f"{LogTag.BROWSER} browser live view refused", reason=target.reason)
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        await _refuse(websocket, target.close_code)
         return
     log.set(browser={"session_id": target.session_id})
     if not target.live_ws:
         log.warning(
             f"{LogTag.BROWSER} browser live view has no host stream", reason="no_host_stream"
         )
-        await websocket.close(code=LiveViewCloseCode.SESSION_GONE)
+        await _refuse(websocket, LiveViewCloseCode.SESSION_GONE)
         return
 
     await websocket.accept()
@@ -183,15 +226,28 @@ async def live_view_ws(
     await _proxy_live_view(websocket, target.live_ws, target.ends)
 
 
+async def _refuse(websocket: WebSocket, close_code: int) -> None:
+    """Turn a viewer away, in a way its page can read when the code tells it what to do next."""
+    if close_code != status.WS_1008_POLICY_VIOLATION:
+        # A socket refused before it opens reaches the page as a bare HTTP 403, its code lost.
+        await websocket.accept()
+    await websocket.close(code=close_code)
+
+
 async def _proxy_live_view(client_ws: WebSocket, host_ws_url: str, ends: _ConnectionEnd) -> None:
     """Bridge the viewer's WebSocket to the host's live-view WebSocket both ways, until either closes or ends returns."""
-    close_code = status.WS_1000_NORMAL_CLOSURE
+    close_code: int = status.WS_1000_NORMAL_CLOSURE
+
+    async def _authority_ended() -> None:
+        nonlocal close_code
+        close_code = await ends()
+
     try:
         async with websockets.connect(host_ws_url, max_size=None) as host_ws:
             await pump_until_first_close(
                 _pump_host_to_client(host_ws, client_ws),
                 _pump_client_to_host(client_ws, host_ws),
-                ends(),
+                _authority_ended(),
                 sockets=(client_ws,),
             )
             if host_ws.close_code == LiveViewCloseCode.SESSION_GONE:

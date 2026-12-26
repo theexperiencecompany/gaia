@@ -21,7 +21,7 @@ export default function WorkflowStep({
   step,
   index,
   size = "small",
-}: WorkflowStepProps) {
+}: Readonly<WorkflowStepProps>) {
   const isLarge = size === "large";
   const { getIntegrationName, getIntegrationIconUrl } = useIntegrationLookup();
 
@@ -45,7 +45,7 @@ export default function WorkflowStep({
       <div
         className={`relative z-10 mt-0.5 flex ${dotSize} shrink-0 items-center justify-center rounded-full bg-accent`}
       >
-        <span className={`${dotTextSize} font-semibold text-black`}>
+        <span className={`${dotTextSize} font-semibold text-on-bright`}>
           {index + 1}
         </span>
       </div>
@@ -74,12 +74,14 @@ export default function WorkflowStep({
 
         <div className="flex flex-col items-start">
           <h3
-            className={`${titleTextSize} leading-relaxed font-medium text-zinc-100`}
+            className={`${titleTextSize} leading-relaxed font-medium text-ink`}
           >
             {step.title}
           </h3>
 
-          <p className={`${descriptionTextSize} leading-relaxed text-zinc-400`}>
+          <p
+            className={`${descriptionTextSize} leading-relaxed text-ink-muted`}
+          >
             {step.description}
           </p>
         </div>

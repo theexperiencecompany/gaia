@@ -10,7 +10,7 @@ import * as m from "motion/react-m";
 import type { ReactNode } from "react";
 import { MOTION_COMPOSER_CTA } from "../constants/motion";
 
-export function ComposerCTA({ children }: { children: ReactNode }) {
+export function ComposerCTA({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <m.div
       className="flex justify-center pb-16 sm:pb-6"

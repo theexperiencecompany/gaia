@@ -41,7 +41,7 @@ export function SecretInput({
   isRevealed: controlledRevealed,
   onRevealedChange,
   className,
-}: SecretInputProps) {
+}: Readonly<SecretInputProps>) {
   const [ownRevealed, setOwnRevealed] = useState(false);
   const isRevealed = controlledRevealed ?? ownRevealed;
   const toggle = () => {
@@ -67,7 +67,6 @@ export function SecretInput({
         />
         <InputGroup.Suffix>
           <GaiaButton
-            shape="pill"
             isIconOnly
             size="sm"
             variant="ghost"

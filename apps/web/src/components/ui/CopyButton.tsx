@@ -3,10 +3,8 @@
 import type { ButtonProps } from "@heroui/react";
 import { CheckmarkCircle01Icon, Copy01Icon } from "@icons";
 import { useState } from "react";
-import {
-  GaiaButton,
-  type GaiaButtonVariant,
-} from "@/components/shared/GaiaButton";
+import type { GaiaButtonVariant } from "@/components/shared/buttonVariants.types";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { copyWithFeedback } from "@/lib/clipboard";
 
 interface CopyButtonProps {
@@ -27,11 +25,11 @@ export default function CopyButton({
   copied: externalCopied,
   onCopy,
   onCopied,
-}: CopyButtonProps) {
+}: Readonly<CopyButtonProps>) {
   const [internalCopied, setInternalCopied] = useState(false);
 
   // Use external copied state if provided, otherwise use internal
-  const copied = externalCopied !== undefined ? externalCopied : internalCopied;
+  const copied = externalCopied ?? internalCopied;
 
   const handleCopy = async () => {
     if (onCopy) {

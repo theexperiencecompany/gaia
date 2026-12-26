@@ -11,7 +11,7 @@ interface CopyLinkButtonProps {
 
 export default function CopyLinkButton({
   className = "",
-}: CopyLinkButtonProps) {
+}: Readonly<CopyLinkButtonProps>) {
   const [copied, setCopied] = useState(false);
 
   const handleCopyLink = async () => {

@@ -7,6 +7,7 @@ import { connectedAsLabel, readPlatformLink } from "@gaia/shared/settings";
 import { useRouter } from "expo-router";
 import { Text } from "@/components/card-kit/elements";
 import { Picture } from "@/components/card-kit/media";
+import { ThisPhoneGroup } from "@/features/notifications/components/ThisPhoneGroup";
 import { QuietHoursGroup } from "@/features/settings/components/QuietHoursGroup";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
@@ -71,7 +72,7 @@ export default function NotificationsRoute() {
                 label={NOTIFICATION_CHANNEL_LABELS[platform]}
                 icon={channelIcon(platform)}
                 trailing={
-                  <Text className="text-sm text-zinc-500">Not connected</Text>
+                  <Text className="text-sm text-ink-faint">Not connected</Text>
                 }
                 pushes
                 onPress={() => router.push("/settings/chat-apps")}
@@ -94,6 +95,7 @@ export default function NotificationsRoute() {
 
   return (
     <SettingsScreen title="Notifications">
+      <ThisPhoneGroup />
       {renderChannels()}
       <QuietHoursGroup />
     </SettingsScreen>

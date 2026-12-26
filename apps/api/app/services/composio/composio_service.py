@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.config.oauth_config import get_composio_integrations_by_provider
 from app.config.settings import settings
 from app.constants.integrations import (
+    COMPOSIO_ACCOUNT_DELETE_MAX,
     COMPOSIO_ACCOUNT_LIST_LIMIT,
     COMPOSIO_AUTH_CONFIG_PAGE_SIZE,
     COMPOSIO_SERVICE_PROVIDER,
@@ -108,6 +109,7 @@ class ComposioService:
         self.composio = Composio(
             provider=LangchainProvider(),
             api_key=api_key,
+            base_url=settings.COMPOSIO_BASE_URL,
             timeout=120,
             toolkit_versions=toolkit_versions or None,
         )
@@ -371,8 +373,15 @@ class ComposioService:
 
     async def check_connection_status(self, providers: list[str], user_id: str) -> dict[str, bool]:
         """Check if a user has active connections for given providers."""
+        active = await self.list_active_account_ids(providers, user_id)
+        return {provider: bool(ids) for provider, ids in active.items()}
+
+    async def list_active_account_ids(
+        self, providers: list[str], user_id: str
+    ) -> dict[str, set[str]]:
+        """Return the ids of the user's authorized accounts per provider; an unreadable list reads as empty."""
         log.set(composio_user_id=user_id, composio_providers=providers)
-        result = dict.fromkeys(providers, False)
+        result: dict[str, set[str]] = {provider: set() for provider in providers}
         resolved = await resolve_auth_configs()
         auth_config_provider_map: dict[str, str] = {}
         for provider in providers:
@@ -399,7 +408,7 @@ class ComposioService:
                 if not account.auth_config.is_disabled and account.status == "ACTIVE":
                     account_auth_config_id = account.auth_config.id
                     if account_auth_config_id in auth_config_provider_map:
-                        result[auth_config_provider_map[account_auth_config_id]] = True
+                        result[auth_config_provider_map[account_auth_config_id]].add(account.id)
 
             return result
 
@@ -482,6 +491,23 @@ class ComposioService:
                 f"{LogTag.COMPOSIO} Connected account already gone on Composio",
                 connected_account_id=connected_account_id,
             )
+
+    async def delete_every_connected_account(self, user_id: str) -> int:
+        """Revoke every account the user holds on any toolkit; return how many. Raises when Composio keeps one."""
+        deleted = 0
+        # Each pass lists what is left, so accounts past the first page are reached too.
+        while accounts := (
+            await asyncio.to_thread(
+                lambda: self.composio.connected_accounts.list(
+                    user_ids=[user_id], limit=COMPOSIO_ACCOUNT_LIST_LIMIT
+                )
+            )
+        ).items:
+            if deleted >= COMPOSIO_ACCOUNT_DELETE_MAX:
+                raise RuntimeError(f"Composio still lists accounts after {deleted} were deleted")
+            await asyncio.gather(*(self.delete_connected_account(a.id) for a in accounts))
+            deleted += len(accounts)
+        return deleted
 
     async def delete_all_connected_accounts(self, user_id: str, provider: str) -> int:
         """Revoke every account, of any status, the user holds on the provider; returns how many."""

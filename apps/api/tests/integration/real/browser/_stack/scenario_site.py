@@ -4,13 +4,12 @@ The account login (/account/login) answers a wrong password with an error on
 the page and a right one with a one-time-code page whose code the user types in
 the live view; the code and session are this module's own. The rest are what
 one scenario each needs: a checkout whose Pay button commits a payment, a
-page that loads slowly, one that errors, and an article a read-only task reads.
+page that errors, and an article a read-only task reads.
 Posts are logged on the fixture site, so posts_to reads them like any other.
 """
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable
 import html
 import secrets
@@ -35,9 +34,6 @@ CHECKOUT = "/checkout"
 CHECKOUT_PAY = "/checkout/pay"
 PAYMENT_TAKEN = "Payment received"
 CHECKOUT_TOTAL = "$49.00"
-SLOW = "/slow"
-#: How long the slow page holds its answer: long enough for a message to arrive mid-run.
-SLOW_SECONDS = 8.0
 BROKEN = "/broken"
 BROKEN_STATUS = 500
 ARTICLE = "/article"
@@ -75,7 +71,6 @@ class ScenarioPages:
             Route(ACCOUNT_HOME, self._account_home),
             Route(CHECKOUT, self._checkout),
             Route(CHECKOUT_PAY, self._checkout_pay, methods=["POST"]),
-            Route(SLOW, self._slow),
             Route(BROKEN, self._broken),
             Route(ARTICLE, self._article),
         ]
@@ -139,10 +134,6 @@ class ScenarioPages:
     async def _checkout_pay(self, request: Request) -> Response:
         self._log_post(request, await request.form())
         return _page("Paid", f"<h1>{PAYMENT_TAKEN}</h1>")
-
-    async def _slow(self, request: Request) -> Response:
-        await asyncio.sleep(SLOW_SECONDS)
-        return _page("Slow page", "<h1>Loaded at last</h1>")
 
     async def _broken(self, request: Request) -> Response:
         return _page("Server error", "<h1>Internal Server Error</h1>", status_code=BROKEN_STATUS)

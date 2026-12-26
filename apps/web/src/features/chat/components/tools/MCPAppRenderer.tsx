@@ -6,7 +6,6 @@ import {
   type McpUiHostContext,
   type SandboxConfig,
 } from "@mcp-ui/client";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { McpAppData } from "@shared/api/generated";
 import type {
   McpAppHost,
@@ -14,6 +13,7 @@ import type {
 } from "@shared/cards/mcp-app-host.types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MCP_APP_INITIAL_HEIGHT_PX } from "@/features/chat/constants/mcpApp";
+import { toCallToolResult } from "@/features/chat/utils/callToolResult";
 import { getBrowserTimezone } from "@/lib/timezone";
 
 const HOST_CAPABILITIES = {
@@ -41,7 +41,7 @@ export function MCPAppRenderer({
   data,
   host,
   displayModes,
-}: MCPAppRendererProps) {
+}: Readonly<MCPAppRendererProps>) {
   const [appHeight, setAppHeight] = useState(MCP_APP_INITIAL_HEIGHT_PX);
   const [displayMode, setDisplayMode] = useState<McpDisplayMode>("inline");
   const [bridge, setBridge] = useState<AppBridge | null>(null);
@@ -289,31 +289,10 @@ export function MCPAppRenderer({
     [data.tool_arguments],
   );
 
-  const toolResult = useMemo((): CallToolResult | undefined => {
-    if (data.tool_result == null) return undefined;
-
-    if (
-      typeof data.tool_result === "object" &&
-      !Array.isArray(data.tool_result)
-    ) {
-      const r = data.tool_result as Record<string, unknown>;
-      if (Array.isArray(r.content)) {
-        return data.tool_result as CallToolResult;
-      }
-    }
-
-    if (Array.isArray(data.tool_result)) {
-      return { content: data.tool_result as CallToolResult["content"] };
-    }
-
-    if (typeof data.tool_result === "string") {
-      return { content: [{ type: "text" as const, text: data.tool_result }] };
-    }
-
-    return {
-      content: [{ type: "text" as const, text: String(data.tool_result) }],
-    };
-  }, [data.tool_result]);
+  const toolResult = useMemo(
+    () => toCallToolResult(data.tool_result),
+    [data.tool_result],
+  );
 
   const handleSizeChanged = useCallback(
     (params: { width?: number; height?: number }) => {
@@ -339,7 +318,10 @@ export function MCPAppRenderer({
 
   if (displayMode === "fullscreen") {
     return (
-      <div ref={observeContainer} className="fixed inset-0 z-50 bg-background">
+      <div
+        ref={observeContainer}
+        className="fixed inset-0 z-modal bg-background"
+      >
         {frame}
       </div>
     );
@@ -348,7 +330,7 @@ export function MCPAppRenderer({
   return (
     <div
       ref={observeContainer}
-      className="rounded-2xl overflow-hidden border border-zinc-700 my-2 max-w-2xl"
+      className="rounded-2xl overflow-hidden border border-line-strong my-2 max-w-2xl"
       style={{ width: "100%", height: `${appHeight}px` }}
     >
       {frame}

@@ -4,7 +4,7 @@
  * documented in `types.ts`.
  */
 
-import { questions } from "../questions";
+import { FIELD_NAMES, isNeedFor, questions } from "../questions";
 import { canSubmitNeeds, isAtNeedsCap } from "./derive";
 import { initialState } from "./initial";
 import type { Action, OnboardingState } from "./types";
@@ -22,8 +22,26 @@ export function reducer(
       return {
         ...state,
         responses: { ...state.responses, [action.field]: action.value },
+        // The API refuses a need that belongs to another job.
+        selectedNeeds:
+          action.field === FIELD_NAMES.PROFESSION
+            ? state.selectedNeeds.filter((need) =>
+                isNeedFor(action.value, need),
+              )
+            : state.selectedNeeds,
         questionIndex: isLast ? questions.length : state.questionIndex + 1,
         draftChoice: null,
+      };
+    }
+
+    // Only between questions: once the last is answered the save is on its way.
+    case "back": {
+      const previous = questions[state.questionIndex - 1];
+      if (!previous || state.questionIndex >= questions.length) return state;
+      return {
+        ...state,
+        questionIndex: state.questionIndex - 1,
+        draftChoice: state.responses[previous.fieldName] ?? null,
       };
     }
 
@@ -64,6 +82,9 @@ export function reducer(
 
     case "preferencesPersisted":
       return { ...state, preferencesPersisted: true };
+
+    case "mascotChosen":
+      return { ...state, mascotChosen: true };
 
     case "ackPaidReveal":
       return { ...state, paidRevealAcked: true };

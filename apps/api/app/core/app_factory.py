@@ -4,8 +4,6 @@ Application factory for the GAIA FastAPI application.
 This module provides functions to create and configure the FastAPI application.
 """
 
-import secrets
-
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
@@ -31,6 +29,7 @@ from app.services import latency_metrics as _latency_metrics  # noqa: F401 -- si
 # storage layer lazy-imports on first use and /metrics omits fs_op_* metadata
 # until the first FS-shaped operation runs.
 from app.services.storage import metrics as _fs_metrics  # noqa: F401 -- side effects
+from app.utils.shared_secret import holds_secret
 from shared.py.wide_events import log as wide_log
 
 _metrics_bearer = HTTPBearer(auto_error=True)
@@ -40,8 +39,7 @@ def _verify_metrics_token(
     credentials: HTTPAuthorizationCredentials = Depends(_metrics_bearer),
 ) -> None:
     """Admit only the scraper presenting METRICS_TOKEN."""
-    token = settings.METRICS_TOKEN
-    if token is None or not secrets.compare_digest(credentials.credentials, token):
+    if not holds_secret(credentials.credentials, settings.METRICS_TOKEN):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
 
 
@@ -62,7 +60,7 @@ def create_app() -> FastAPI:
         description="Backend for General-purpose AI assistant (GAIA)",
         contact={
             "name": "The Experience Company",
-            "url": "http://heygaia.io",
+            "url": "https://heygaia.io",
             "email": "hi@heygaia.io",
         },
         openapi_url="/openapi.json" if is_dev else None,

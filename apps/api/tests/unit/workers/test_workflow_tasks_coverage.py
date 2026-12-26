@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.models.user_models import AuthenticatedUser, UserDocument
-from app.services.limit_upsell import LimitHitOrigin, current_limit_origin
+from app.services.limit_hits import LimitHitOrigin, current_limit_origin
 from app.workers.tasks.workflow_tasks import _in_run_timezone, execute_workflow_by_id
 
 MODULE = "app.workers.tasks.workflow_tasks"
@@ -117,7 +117,7 @@ class TestSystemRunGuards:
             _workflow(OWNER_ID), _user(completed=False), {"trigger_type": "schedule"}
         )
         assert "has not completed onboarding" in run.result
-        run.user_get.assert_awaited_once_with(OWNER_ID)
+        assert {call.args for call in run.user_get.await_args_list} == {(OWNER_ID,)}
 
     async def test_budget_enforced_for_owner_on_workflow_execution_feature(self) -> None:
         run = await _run_task(

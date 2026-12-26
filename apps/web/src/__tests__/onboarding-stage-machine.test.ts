@@ -1,3 +1,4 @@
+import { OPTION_STYLE } from "@shared/cards/option-style";
 import {
   FIELD_NAMES,
   needOptions,
@@ -13,7 +14,6 @@ import { reducer } from "@shared/onboarding/state/reducer";
 import type { Action, OnboardingState } from "@shared/onboarding/state/types";
 import type { Message } from "@shared/onboarding/types";
 import { describe, expect, it } from "vitest";
-import { OPTION_STYLE } from "@/features/onboarding/constants/optionStyle";
 
 function apply(state: OnboardingState, ...actions: Action[]): OnboardingState {
   return actions.reduce(reducer, state);
@@ -27,76 +27,85 @@ const answeredQuestions = apply(
   { type: "answer", field: FIELD_NAMES.HEARD_FROM, value: "friend" },
   { type: "preferencesPersisted" },
 );
+const madeTheirOwn = apply(answeredQuestions, { type: "mascotChosen" });
 
 describe("onboarding stage machine", () => {
   it("walks the paid-first queue in order", () => {
     const paid = true;
-    expect(getStage(initialState, paid)).toBe("questions");
+    expect(getStage(initialState, paid, false)).toBe("questions");
 
     let state = apply(initialState, {
       type: "answer",
       field: FIELD_NAMES.PROFESSION,
       value: "founder",
     });
-    expect(getStage(state, paid)).toBe("questions");
+    expect(getStage(state, paid, false)).toBe("questions");
 
     state = apply(state, { type: "toggleNeed", value: "inbox" });
     state = apply(state, { type: "submitNeeds" });
-    expect(getStage(state, paid)).toBe("questions");
+    expect(getStage(state, paid, false)).toBe("questions");
 
     state = apply(state, {
       type: "answer",
       field: FIELD_NAMES.HEARD_FROM,
       value: "friend",
     });
-    expect(getStage(state, paid)).toBe("questions");
+    expect(getStage(state, paid, false)).toBe("questions");
 
     state = apply(state, { type: "preferencesPersisted" });
-    expect(getStage(state, paid)).toBe("paidReveal");
+    expect(getStage(state, paid, false)).toBe("customise");
+
+    state = apply(state, { type: "mascotChosen" });
+    expect(getStage(state, paid, false)).toBe("paidReveal");
 
     state = apply(state, { type: "ackPaidReveal" });
-    expect(getStage(state, paid)).toBe("platformPick");
+    expect(getStage(state, paid, false)).toBe("platformPick");
 
     state = apply(state, { type: "skipPlatforms" });
-    expect(getStage(state, paid)).toBe("chat");
+    expect(getStage(state, paid, false)).toBe("chat");
   });
 
   it("holds answered questions until the answers are stored", () => {
     // Past this point the link opener and the first chat read the stored
     // answers; a failed save must not let the user on with them lost.
     const unsaved = { ...answeredQuestions, preferencesPersisted: false };
-    expect(getStage(unsaved, false)).toBe("questions");
-    expect(getStage(unsaved, true)).toBe("questions");
+    expect(getStage(unsaved, false, false)).toBe("questions");
+    expect(getStage(unsaved, true, false)).toBe("questions");
+  });
+
+  it("has them make GAIA their own before the plans, paid or not", () => {
+    expect(getStage(answeredQuestions, false, false)).toBe("customise");
+    expect(getStage(answeredQuestions, true, false)).toBe("customise");
   });
 
   it("parks an unpaid user on the payment stage", () => {
-    expect(getStage(answeredQuestions, false)).toBe("payment");
+    expect(getStage(madeTheirOwn, false, false)).toBe("payment");
   });
 
   it("skips the payment stage entirely for an already-subscribed user", () => {
     // No payment-specific state is ever set: the stage is done the moment
     // the backend reports a subscription.
-    expect(getStage(answeredQuestions, true)).toBe("paidReveal");
+    expect(getStage(madeTheirOwn, true, false)).toBe("paidReveal");
   });
 
   it("never advances past payment on an unknown plan status", () => {
     // `useIsPaid().isPaid` is false while unknown, so the queue holds.
     const acked = apply(
-      answeredQuestions,
+      madeTheirOwn,
       { type: "ackPaidReveal" },
       { type: "skipPlatforms" },
     );
-    expect(getStage(acked, false)).toBe("payment");
+    expect(getStage(acked, false, false)).toBe("payment");
   });
 
   it("advances the platform stage when a platform is connected", () => {
     const state = apply(
-      answeredQuestions,
+      madeTheirOwn,
       { type: "ackPaidReveal" },
       { type: "platformConnected", platform: "telegram" },
     );
     expect(state.connectedPlatform).toBe("telegram");
-    expect(getStage(state, true)).toBe("chat");
+    expect(getStage(state, true, false)).toBe("chat");
   });
 });
 
@@ -111,7 +120,7 @@ describe("Q2 multi-select", () => {
 
     const attempted = apply(afterQ1, { type: "submitNeeds" });
     expect(attempted.questionIndex).toBeLessThan(questions.length);
-    expect(getStage(attempted, true)).toBe("questions");
+    expect(getStage(attempted, true, false)).toBe("questions");
   });
 
   it("toggles a need off again", () => {

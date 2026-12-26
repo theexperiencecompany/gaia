@@ -26,7 +26,7 @@ function isWaitingOnServer(status: MutationStatus): boolean {
   return status === "pending" || status === "success";
 }
 
-export function Chat({ status }: { status: MutationStatus }) {
+export function Chat({ status }: Readonly<{ status: MutationStatus }>) {
   return (
     <m.div className="mt-4 flex flex-col gap-3" {...MOTION_FADE_UP}>
       <OnboardingBotBubble
@@ -45,13 +45,13 @@ export function Chat({ status }: { status: MutationStatus }) {
 
 export function ChatComposer({
   submission,
-}: {
+}: Readonly<{
   submission: OnboardingSubmission;
-}) {
+}>) {
   if (isWaitingOnServer(submission.status)) return null;
   return (
     <ComposerCTA>
-      <OnboardingCTAButton onClick={submission.submit}>
+      <OnboardingCTAButton onPress={submission.submit}>
         {submission.status === "error" ? FINISH_RETRY_LABEL : FINISH_CTA_LABEL}
       </OnboardingCTAButton>
     </ComposerCTA>

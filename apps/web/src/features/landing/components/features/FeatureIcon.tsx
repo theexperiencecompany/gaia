@@ -96,7 +96,6 @@ import type { ComponentType } from "react";
 
 interface IconProps {
   size?: number;
-  color?: string;
   className?: string;
 }
 
@@ -235,17 +234,17 @@ const ICON_MAP: Record<string, ComponentType<IconProps>> = {
 interface FeatureIconProps {
   name: string;
   size?: number;
-  color?: string;
+  className?: string;
 }
 
 export function FeatureIcon({
   name,
   size = 18,
-  color = "#00bbff",
-}: FeatureIconProps) {
+  className = "text-accent",
+}: Readonly<FeatureIconProps>) {
   const Icon = ICON_MAP[name] ?? ZapIcon;
   return (
-    <span style={{ color, display: "flex", alignItems: "center" }}>
+    <span className={`flex items-center ${className}`}>
       <Icon size={size} />
     </span>
   );

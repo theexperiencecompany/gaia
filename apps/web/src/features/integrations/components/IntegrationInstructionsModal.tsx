@@ -2,13 +2,21 @@
 
 import { Kbd, Modal, Tabs } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // The renderer takes streamdown's Components, not react-markdown's: the two are
 // structurally incompatible, and react-markdown's is not assignable to it.
 import type { Components } from "streamdown";
-import { modalVariants } from "@/components/shared/controlVariants";
+import {
+  fillVariants,
+  hairlineVariants,
+  modalVariants,
+} from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { IconTile } from "@/components/shared/IconTile";
+import { tabsVariants } from "@/components/shared/tabsVariants";
 import { MarkdownRenderer } from "@/features/chat";
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
 import {
@@ -157,30 +165,30 @@ export const IntegrationInstructionsModal = ({
           <Modal.Dialog
             className={modalVariants({
               size: "2xl",
-              className:
-                "max-w-2xl border border-zinc-800 bg-zinc-900/95 outline-0 backdrop-blur-3xl",
+              surface: "glass",
+              className: hairlineVariants({ className: "max-w-2xl" }),
             })}
           >
             <Modal.CloseTrigger aria-label="Close" />
             <Modal.Header className="flex gap-3">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-zinc-800">
+              <IconTile size="md">
                 <IntegrationIcon
                   integrationId={integration.id}
                   iconUrl={integration.iconUrl}
                   category={integration.category}
                   size={26}
                 />
-              </div>
+              </IconTile>
               <div className="flex min-w-0 flex-col gap-0.5">
                 <Modal.Heading
                   className={toneVariants({
-                    tone: "strong",
+                    tone: "ink",
                     className: "text-lg font-semibold",
                   })}
                 >
                   Custom instructions for {integration.name}
                 </Modal.Heading>
-                <span className="text-sm font-light text-zinc-400">
+                <span className="text-sm font-light text-ink-muted">
                   Tell GAIA how you use {integration.name}.
                   {canMention ? " Type @ to mention a tool." : ""} Markdown
                   supported.
@@ -188,7 +196,7 @@ export const IntegrationInstructionsModal = ({
               </div>
             </Modal.Header>
 
-            <Modal.Body className="gap-3">
+            <Modal.Body className="flex flex-col gap-3">
               <Tabs
                 selectedKey={tab}
                 onSelectionChange={(key) => setTab(String(key))}
@@ -196,19 +204,26 @@ export const IntegrationInstructionsModal = ({
               >
                 <Tabs.List
                   aria-label="Instructions editor"
-                  className="bg-zinc-800/60"
+                  className={fillVariants({ fill: "raised" })}
                 >
                   <Tabs.Tab id="write">
                     Write
-                    <Tabs.Indicator className="bg-zinc-700" />
+                    <Tabs.Indicator
+                      className={fillVariants({ fill: "control" })}
+                    />
                   </Tabs.Tab>
                   <Tabs.Tab id="preview">
                     Preview
-                    <Tabs.Indicator className="bg-zinc-700" />
+                    <Tabs.Indicator
+                      className={fillVariants({ fill: "control" })}
+                    />
                   </Tabs.Tab>
                 </Tabs.List>
 
-                <Tabs.Panel id="write" className="px-0 pb-0">
+                <Tabs.Panel
+                  id="write"
+                  className={tabsVariants({ panel: "flush" }).tabPanel()}
+                >
                   <LazyMentionEditor
                     value={value}
                     onChange={setValue}
@@ -218,7 +233,7 @@ export const IntegrationInstructionsModal = ({
                     placeholder={`e.g. Focus on #eng, #design, and #pm.\nNever post to #general.\nDefault to a friendly, concise tone.`}
                   />
 
-                  <div className="mt-2 flex items-center justify-between text-xs font-light text-zinc-500">
+                  <div className="mt-2 flex items-center justify-between text-xs font-light text-ink-faint">
                     <span>
                       {canMention
                         ? "Type @ to mention a tool"
@@ -230,8 +245,16 @@ export const IntegrationInstructionsModal = ({
                   </div>
                 </Tabs.Panel>
 
-                <Tabs.Panel id="preview" className="px-0 pb-0">
-                  <div className="min-h-60 rounded-2xl bg-zinc-800/50 p-4">
+                <Tabs.Panel
+                  id="preview"
+                  className={tabsVariants({ panel: "flush" }).tabPanel()}
+                >
+                  <div
+                    className={surfaceVariants({
+                      tone: "raised",
+                      className: "min-h-60",
+                    })}
+                  >
                     {value.trim() ? (
                       <MarkdownRenderer
                         content={previewContent}
@@ -240,10 +263,12 @@ export const IntegrationInstructionsModal = ({
                         extraLinkProtocols={MENTION_PROTOCOLS}
                       />
                     ) : (
-                      <p className="py-12 text-center text-sm text-zinc-500">
-                        Nothing to preview yet. Switch to Write and add some
-                        guidance.
-                      </p>
+                      <EmptyState
+                        size="card"
+                        pose="pen"
+                        title="Nothing to preview yet"
+                        description="Switch to Write and tell GAIA how to use this app."
+                      />
                     )}
                   </div>
                 </Tabs.Panel>

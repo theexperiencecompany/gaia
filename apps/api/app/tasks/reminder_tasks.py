@@ -14,6 +14,7 @@ from app.models.reminder_models import (
     StaticReminderPayload,
 )
 from app.models.scheduler_models import TaskOutcome
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import capture
 from app.services.delivery.chat_channel import ProactiveTarget, proactive_destination
 from app.services.notification_service import notification_service
@@ -72,6 +73,10 @@ async def execute_reminder(
             user_id=reminder.user_id,
         )
         raise ValueError(f"Reminder {reminder.id} has no ID, skipping execution.")
+
+    if await is_being_deleted(reminder.user_id):
+        log.info("Reminder skipped — account being deleted", reminder_id=reminder.id)
+        return TaskOutcome.OWNER_LEAVING
 
     # The scheduler pauses a blocked recurring reminder, so this fires once per job.
     if not await is_paid(reminder.user_id):

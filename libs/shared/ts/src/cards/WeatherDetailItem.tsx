@@ -13,16 +13,16 @@ export function WeatherDetailItem({
   label,
   value,
   tooltipText,
-}: WeatherDetailItemProps) {
+}: Readonly<WeatherDetailItemProps>) {
   return (
-    <Box className="flex flex-col items-start rounded-xl bg-black/15 p-2 px-3">
+    <Box className="flex flex-col items-start rounded-xl bg-scrim/15 p-2 px-3">
       <Hint
         text={tooltipText}
         className="flex w-full flex-row items-start justify-between"
       >
         <Box className="flex flex-col">
-          <Box className="w-fit text-sm text-white/70">{label}</Box>
-          <Box className="w-fit font-medium text-white">{value}</Box>
+          <Box className="w-fit text-sm text-ink-body">{label}</Box>
+          <Box className="w-fit font-medium text-ink-strong">{value}</Box>
         </Box>
         <Box>{icon}</Box>
       </Hint>
