@@ -747,7 +747,7 @@ async def _invalid_args_message(
         return _tool_message(
             call,
             f"Invalid arguments for {call.name}: {validated.detail} "
-            "Fix the arguments and retry — no approval was requested.",
+            f"No approval was requested. {validated.hint}",
             "error",
         )
     return None

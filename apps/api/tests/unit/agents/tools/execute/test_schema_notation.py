@@ -314,12 +314,10 @@ class TestSignature:
         [
             (35, "PATCH{id:str, color?:{text?:str}}"),
             (33, "PATCH{id:str, color?:{text?:str}}"),
-            (32, "PATCH{id:str, color?:obj}"),
-            (25, "PATCH{id:str, color?:obj}"),
-            (24, "PATCH"),
+            (32, "PATCH"),
         ],
     )
-    def test_it_keeps_as_much_of_the_args_as_fits(self, budget: int, signature: str) -> None:
+    def test_args_show_whole_or_not_at_all(self, budget: int, signature: str) -> None:
         assert render_signature("PATCH", _LABEL, budget) == signature
 
     @pytest.mark.parametrize("schema", [{"type": "object"}, {"type": "object", "properties": {}}])
@@ -339,6 +337,16 @@ class TestSignature:
             "required": ["kind"],
         }
         assert render_signature("ADD", schema, 160) == f"ADD{{kind:{shown}}}"
+
+
+    def test_a_field_that_must_be_sent_stays_required_even_when_it_takes_null(self) -> None:
+        nullable: dict[str, JsonValue] = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        schema: dict[str, JsonValue] = {
+            "type": "object",
+            "properties": {"id": nullable, "note": nullable},
+            "required": ["id"],
+        }
+        assert render_signature("LOOKUP", schema, 160) == "LOOKUP{id:null|str, note?:str}"
 
 
 class TestInlineLocalRefs:
