@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { buttonVariants } from "@/components/shared/buttonVariants";
+import { overlayVariants } from "@/components/shared/controlVariants";
 import { appConfig } from "@/config/appConfig";
 
 // Only a pointer over a button needs the code that draws them.
@@ -13,7 +14,7 @@ const GaiaQr = dynamic(
   { ssr: false },
 );
 
-const QR_SIZE = 176;
+const QR_SIZE = 164;
 
 interface StoreButtonProps {
   store: string;
@@ -48,23 +49,33 @@ export function StoreButton({
         </SiteLink>
       </Tooltip.Trigger>
       <Tooltip.Content
-        placement="bottom"
-        offset={12}
-        className="max-w-none text-center"
+        placement="right top"
+        offset={28}
+        containerPadding={16}
+        className={overlayVariants({
+          surface: "bare",
+          className: "max-w-none",
+        })}
       >
-        <div className="mx-auto" style={{ width: QR_SIZE, height: QR_SIZE }}>
-          <GaiaQr
-            value={target}
-            size={QR_SIZE}
-            logo="/images/landing/gaia-qr.webp"
-            logoSize={46}
-          />
+        <div className="rounded-3xl bg-control p-2.5 text-center outline-3 outline-gap">
+          {/* A code needs white around it, four of its dots wide, or cameras miss its corners. */}
+          <div className="flex justify-center rounded-2xl bg-sheet p-5">
+            <GaiaQr
+              value={target}
+              size={QR_SIZE}
+              logo="/images/landing/gaia-qr.webp"
+              logoSize={42}
+            />
+          </div>
+          <div className="px-3 pt-3 pb-2 copy-note leading-snug">
+            <p className="font-medium text-ink-strong">
+              Scan with your {device}
+            </p>
+            <p className="text-ink-body">
+              {href ? `to open ${store}` : "to join the waitlist"}
+            </p>
+          </div>
         </div>
-        <p className="mt-3 text-sm text-ink">
-          {href
-            ? `Scan with your ${device}`
-            : `Scan with your ${device} to join the waitlist`}
-        </p>
       </Tooltip.Content>
     </Tooltip>
   );

@@ -1,16 +1,3 @@
-import type { BotPlatform } from "@/config/botPlatforms";
-
-/** Where GAIA answers on each platform and what it accepts there (apps/bots/<platform>/src/adapter.ts). */
-export const BOT_PLATFORM_REACH: Record<BotPlatform, string> = {
-  discord:
-    "DMs, plus @mentions and slash commands in servers. Voice notes, images and files.",
-  telegram:
-    "Private chats, plus @mentions in groups. Voice notes, photos and documents.",
-  slack: "DMs, @mentions in channels and /gaia. Text only for now.",
-  whatsapp: "One-on-one chats. Voice notes, images and documents.",
-  imessage: "One-on-one chats. Voice notes, images and documents.",
-};
-
 /** The everyday subset of libs/shared/ts/src/bots/commands, grouped for the page. */
 export const BOT_COMMAND_GROUPS = [
   { commands: ["/gaia"], description: "Ask GAIA anything as a slash command" },

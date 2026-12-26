@@ -3,34 +3,17 @@
 import { LinkButton } from "@/components/shared/LinkButton";
 import { SIGNUP_PATH } from "@/features/auth/constants";
 import { PhoneStage } from "@/features/landing/components/home/chat/PhoneStage";
-import {
-  Scatter,
-  type Scattered,
-} from "@/features/landing/components/home/gaias/Scatter";
+import { HeroScene } from "@/features/landing/components/home/gaias/HeroScene";
 import { HomeGaia } from "@/features/landing/components/home/HomeGaia";
 import { track } from "@/lib/analytics";
-
-const icon = (name: string) => `/images/icons/macos/${name}.webp`;
-
-const AROUND: readonly Scattered[] = [
-  { x: -572, y: 188, size: 88, tilt: -8 },
-  { icon: icon("mail"), x: -458, y: 308, size: 62, tilt: 8 },
-  { x: -590, y: 418, size: 68, tilt: 8 },
-  { icon: icon("notion"), x: -470, y: 534, size: 58, tilt: -7 },
-  { icon: icon("calendar"), x: 462, y: 196, size: 62, tilt: -8 },
-  { x: 580, y: 302, size: 92, tilt: 8 },
-  { icon: icon("slack"), x: 464, y: 418, size: 60, tilt: 7 },
-  { x: 584, y: 532, size: 74, tilt: -7 },
-];
 
 /** What you get, how, and GAIA doing it. */
 export function HomeHero() {
   return (
     <section className="relative overflow-x-clip px-3 pt-26 sm:px-5 sm:pt-28">
-      <Scatter items={AROUND} firstSkin={0} />
       <div className="relative mx-auto flex max-w-4xl flex-col items-center text-center">
         <HomeGaia size={148} isFirst />
-        <h1 className="mt-6 text-balance font-serif text-5xl leading-none font-semibold tracking-tight text-ink-strong sm:text-6xl lg:text-7xl">
+        <h1 className="mt-6 text-balance font-serif text-4xl leading-none min-[23.5rem]:text-5xl font-semibold tracking-tight text-ink-strong sm:text-6xl lg:text-7xl">
           Get a workday back every week
         </h1>
         <p className="mt-5 max-w-xl text-pretty text-lg leading-relaxed text-ink-muted sm:text-xl">
@@ -52,6 +35,8 @@ export function HomeHero() {
           </LinkButton>
         </div>
       </div>
+      {/* After the buttons, so the keyboard reaches those first. */}
+      <HeroScene />
       <div className="mt-32 sm:mt-40">
         <PhoneStage />
       </div>

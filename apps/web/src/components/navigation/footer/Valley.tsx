@@ -32,12 +32,17 @@ const GLOW = {
   maskImage: `linear-gradient(${shades("0rem", "26rem")}, #000 26rem, transparent 100%)`,
 };
 
+const DUSK_HEIGHT = "32.5rem";
 /** On a dark page the sun is down: night at the top, the last light along the ridge and where it went. */
 const DUSK_SKY = {
-  background: [
+  backgroundImage: [
     "radial-gradient(52% 30% at 61% 84%, rgb(255 186 128 / 0.8), rgb(250 166 120 / 0.56) 22%, rgb(222 134 118 / 0.32) 45%, rgb(160 112 130 / 0.12) 70%, transparent)",
     "linear-gradient(transparent, rgb(4 12 26 / 0.5) 26%, rgb(8 26 52) 48%, rgb(18 48 84) 64%, rgb(40 80 120) 78%, rgb(74 114 150) 90%)",
+    // On a wide page the hills start lower: the last colour goes on until they do.
+    `linear-gradient(transparent ${DUSK_HEIGHT}, rgb(74 114 150) ${DUSK_HEIGHT})`,
   ].join(", "),
+  backgroundSize: `100% ${DUSK_HEIGHT}, 100% ${DUSK_HEIGHT}, 100% 100%`,
+  backgroundRepeat: "no-repeat",
 };
 
 /**
@@ -65,7 +70,7 @@ export function ValleySky() {
         style={GLOW}
       />
       <div
-        className="absolute inset-x-0 -top-76 hidden h-130 dark:block"
+        className="absolute inset-x-0 -top-76 hidden h-168 dark:block"
         style={DUSK_SKY}
       />
     </div>

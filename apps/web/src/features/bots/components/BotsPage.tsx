@@ -7,11 +7,9 @@ import { PageGaia } from "@/components/shared/PageGaia";
 import CopyButton from "@/components/ui/CopyButton";
 import type { BotConfig } from "../constants";
 import { useBotCards } from "../hooks/useBotCards";
-import { BOT_PLATFORM_REACH } from "../pageContent";
 import BotsGuide from "./BotsGuide";
 
 function BotRow({
-  id,
   icon,
   name,
   description,
@@ -30,11 +28,8 @@ function BotRow({
       />
       <div className="flex-1">
         <h2 className="text-xl font-semibold text-ink-strong">{name}</h2>
-        <p className="mt-1 max-w-xl text-pretty text-ink-muted">
+        <p className="mt-1 max-w-lg text-pretty text-ink-muted">
           {description}
-        </p>
-        <p className="mt-1 max-w-xl text-pretty text-ink-muted">
-          {BOT_PLATFORM_REACH[id]}
         </p>
         {setupCommand && (
           <div className="mt-4 flex max-w-xl flex-col gap-2">
@@ -90,12 +85,6 @@ export default function BotsPage() {
             Chat, delegate tasks, and get answers, right inside Discord,
             Telegram, Slack, WhatsApp, or iMessage.
           </p>
-          <Link
-            href="/ai-assistant-whatsapp-telegram-imessage"
-            className="text-balance text-center text-sm text-ink-muted underline underline-offset-4 hover:text-ink"
-          >
-            What GAIA can do on WhatsApp, Telegram and iMessage
-          </Link>
         </div>
       </section>
 
@@ -106,6 +95,12 @@ export default function BotsPage() {
           ))}
         </ul>
         <BotsGuide />
+        <Link
+          href="/ai-assistant-whatsapp-telegram-imessage"
+          className="mx-auto mt-10 text-balance text-center text-sm text-ink-muted underline underline-offset-4 hover:text-ink"
+        >
+          What GAIA can do on WhatsApp, Telegram and iMessage
+        </Link>
       </section>
     </div>
   );

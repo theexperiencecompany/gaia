@@ -1,9 +1,6 @@
-import Image from "next/image";
 import { GaiaOrb } from "@/features/landing/components/home/gaias/GaiaOrb";
 
 export interface Scattered {
-  /** An app's icon; without one it is a GAIA. */
-  icon?: string;
   /** Its middle, in pixels from the middle of the section and from its top. */
   x: number;
   y: number;
@@ -17,14 +14,11 @@ interface ScatterProps {
   firstSkin: number;
 }
 
-/** The share of a Mac icon's picture that the icon itself fills. */
-const ICON_SHARE = 206 / 256;
-
-/** GAIAs and apps around a headline, placed by hand. Left out where there is no margin. */
+/** GAIAs around a headline, placed by hand. Left out where there is no margin. */
 export function Scatter({ items, firstSkin }: Readonly<ScatterProps>) {
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 hidden xl:block">
-      {items.map(({ icon, x, y, size, tilt }, index) => (
+      {items.map(({ x, y, size, tilt }, index) => (
         <div
           key={`${x},${y}`}
           className="absolute animate-home-float motion-reduce:animate-none"
@@ -37,23 +31,7 @@ export function Scatter({ items, firstSkin }: Readonly<ScatterProps>) {
           }}
         >
           <div style={{ rotate: `${tilt}deg` }}>
-            {icon ? (
-              <Image
-                src={icon}
-                alt=""
-                width={256}
-                height={256}
-                draggable={false}
-                className="max-w-none"
-                style={{
-                  width: size / ICON_SHARE,
-                  height: size / ICON_SHARE,
-                  translate: `${(size - size / ICON_SHARE) / 2}px ${(size - size / ICON_SHARE) / 2}px`,
-                }}
-              />
-            ) : (
-              <GaiaOrb turn={firstSkin + index} size={size} />
-            )}
+            <GaiaOrb turn={firstSkin + index} size={size} />
           </div>
         </div>
       ))}
