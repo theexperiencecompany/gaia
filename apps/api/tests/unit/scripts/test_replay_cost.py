@@ -154,9 +154,9 @@ def test_messages_the_provider_tells_apart_never_share_a_fingerprint() -> None:
     assert len(set(fingerprints)) == len(messages)
 
 
-@pytest.mark.parametrize(("openings", "cached"), [(1, 2000), (2, 3000), (3, 3000)])
+@pytest.mark.parametrize(("openings", "cached"), [(1, 2000), (2, 3000), (3, 4000)])
 def test_openings_end_breakpoints_as_production_places_them(openings: int, cached: int) -> None:
-    """A run that shares the openings but not what follows reads up to the last breakpoint, two at most."""
+    """Marking the last APP_GUIDE and DYNAMIC_STABLE preserves the user block past two guides."""
     static = _message(1, 4350, Kind.SYSTEM)
     # A request keeps every app guide but only the latest block about the user.
     slots = [PromptSlot.APP_GUIDE] * (openings - 1) + [PromptSlot.DYNAMIC_STABLE]

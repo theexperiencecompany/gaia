@@ -36,10 +36,16 @@ pytestmark = pytest.mark.e2e
 HANDOFF: dict[str, object] = call("call_executor", {"task": "check the inbox"})["args"]
 
 
+def _marked_indices(body: dict[str, Any]) -> list[int]:
+    """Return indices of input items that carry a prompt cache breakpoint."""
+    return [
+        n for n, item in enumerate(body["input"]) if "prompt_cache_breakpoint" in json.dumps(item)
+    ]
+
+
 def _marked(body: dict[str, Any]) -> int:
     """Return how many input items open the request on a breakpoint each."""
-    items = body["input"]
-    marked = [n for n, item in enumerate(items) if "prompt_cache_breakpoint" in json.dumps(item)]
+    marked = _marked_indices(body)
     assert marked == list(range(len(marked))), f"input items {marked} are marked, not the opening"
     return len(marked)
 
@@ -166,8 +172,9 @@ async def test_two_users_runs_handed_the_same_apps_share_the_apps_guides_too() -
     (adas, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE], opens_with=apps)
     (bos, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE], asker=BO, opens_with=apps[::-1])
 
-    assert _marked(adas) == 3
+    assert _marked_indices(adas) == [0, 2, 3]
     assert _opening(adas, 3) == _opening(bos, 3)
+    assert adas["input"][3] != bos["input"][3]
 
 
 async def test_an_app_loaded_after_the_model_answered_keeps_its_guide_in_the_reply() -> None:

@@ -26,6 +26,7 @@ from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.types import Command
 
+from app.agents.context.slots import APP_GUIDE_MARKER
 from app.agents.core.outcome_review import SavedResult, earlier_result, effective_call
 from app.agents.core.run_progress import StallSignal, call_key
 from app.agents.core.subagents.call_record import tool_call_failed
@@ -309,11 +310,22 @@ class LoopGuardMiddleware(AgentMiddleware):
         artifact: _ActivationArtifact | None = (
             cast(_ActivationArtifact, saved.artifact) if isinstance(saved.artifact, dict) else None
         )
-        if artifact is None or not isinstance(artifact.get("activated_integration"), str):
+        if artifact is None:
             return None
-        log.info(f"{LogTag.AGENT} Loop guard answered a repeated activation with a stub")
-        log.set_ns("loop_guard", reused_reads=1)
+        activated_id = artifact.get("activated_integration")
+        if not isinstance(activated_id, str):
+            return None
         if saved.folded:
+            # Mid-run activations lose their notes/schemas when folded; only reuse
+            # the stub when the integration's APP_GUIDE still sits in live context.
+            messages = (request.state or {}).get("messages") or []
+            has_guide = any(
+                m.additional_kwargs.get(APP_GUIDE_MARKER) == activated_id for m in messages
+            )
+            if not has_guide:
+                return None
+            log.info(f"{LogTag.AGENT} Loop guard answered a repeated activation with a stub")
+            log.set_ns("loop_guard", reused_reads=1)
             return ToolMessage(
                 content=LOOP_GUARD_ACTIVATION_REUSED_NOTE,
                 tool_call_id=raw.id,
@@ -323,6 +335,8 @@ class LoopGuardMiddleware(AgentMiddleware):
                     LOOP_GUARD_POINTER_KWARG: True,
                 },
             )
+        log.info(f"{LogTag.AGENT} Loop guard answered a repeated activation with a stub")
+        log.set_ns("loop_guard", reused_reads=1)
         return self._pointer_stub(raw)
 
     @staticmethod

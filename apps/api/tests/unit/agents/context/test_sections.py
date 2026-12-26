@@ -124,8 +124,6 @@ class TestTheTableIsWellFormed:
             "new_user_guidance",
             "integrations_manifest",
             "connected_devices",
-            # What waits on the user: comms answers it with answer_open_item.
-            "open_items",
         ]
         # core_memory sits in the volatile TAIL: consolidation runs DURING a conversation,
         # so leaving it in the prefix pushed the conversation out of cache. Moving it
@@ -146,6 +144,8 @@ class TestTheTableIsWellFormed:
             "voice_reminder",
             "bg_banner",
             "active_todo_banner",
+            # What waits on the user: deduped out of DYNAMIC_STABLE so approvals/answers never bust prefix cache.
+            "open_items",
         ]
 
     def test_comms_memories_wait_no_longer_than_the_fast_lane_budget(self) -> None:
@@ -185,7 +185,6 @@ class TestTheTableIsWellFormed:
             "integrations_manifest",
             "connected_devices",
             "skills",
-            "open_items",
         ]
         assert [s.id for s in sections_for(AgentTier.EXECUTOR, PromptSlot.MEMORY_RECALL)] == [
             "workspace_session",
@@ -197,6 +196,8 @@ class TestTheTableIsWellFormed:
             "tracked_todos",
             "bg_banner",
             "active_todo_banner",
+            # What waits on the user: deduped out of DYNAMIC_STABLE so approvals/answers never bust prefix cache.
+            "open_items",
         ]
 
     def test_a_section_excludes_the_tiers_it_was_not_registered_against(self) -> None:

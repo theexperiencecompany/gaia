@@ -37,7 +37,7 @@ from app.services.latency_metrics import (
 from shared.py.wide_events import log
 
 _DEDUPE_SECTIONS: frozenset[SectionId] = frozenset(
-    {SectionId.CORE_MEMORY, SectionId.AGENDA_ACTIVITY}
+    {SectionId.CORE_MEMORY, SectionId.AGENDA_ACTIVITY, SectionId.OPEN_ITEMS}
 )
 
 

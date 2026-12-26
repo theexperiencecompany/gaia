@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain.tools import ToolRuntime
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.types import Command
 import pytest
 
@@ -1601,11 +1601,14 @@ async def test_a_repeated_activation_gets_the_pointer_stub() -> None:
 
 @pytest.mark.regression
 async def test_a_repeated_activation_folded_into_the_work_log_is_not_run_again() -> None:
-    """A fold drops the activation reply from messages; its artifact in the work log still permits reuse."""
+    """A fold drops the activation reply; its artifact permits reuse while its APP_GUIDE stays live."""
     mw = LoopGuardMiddleware()
     args = {"integration_id": "gmail"}
     folded = {
-        "messages": [HumanMessage(content="check it", id="request-1")],
+        "messages": [
+            SystemMessage(content="# App guide: gmail", additional_kwargs={"app_guide": "gmail"}),
+            HumanMessage(content="check it", id="request-1"),
+        ],
         "work_log": [
             WorkRecord(
                 request_id="request-1",
@@ -1639,6 +1642,39 @@ async def test_a_repeated_activation_folded_into_the_work_log_is_not_run_again()
     assert result.tool_call_id == "again"
     assert result.additional_kwargs[LOOP_GUARD_POINTER_KWARG] is True
     assert result.additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_REPEAT.value
+
+
+@pytest.mark.regression
+async def test_a_folded_mid_run_activation_without_app_guide_runs_again() -> None:
+    """Without a live APP_GUIDE, blocking re-activation leaves the model with no notes or schemas."""
+    mw = LoopGuardMiddleware()
+    args = {"integration_id": "gmail"}
+    folded = {
+        "messages": [HumanMessage(content="check it", id="request-1")],
+        "work_log": [
+            WorkRecord(
+                request_id="request-1",
+                call={
+                    "name": "activate_integration",
+                    "args": args,
+                    "id": "a0",
+                    "type": "tool_call",
+                },
+                result="activated",
+                artifact={"activated_integration": "gmail"},
+            )
+        ],
+    }
+    request = _request(name="activate_integration", args=args, call_id="again").override(
+        state=folded, tool=_tool_named("activate_integration")
+    )
+    handler = AsyncMock(
+        side_effect=_succeeding("full schemas", name="activate_integration", call_id="again")
+    )
+
+    result = await _wrap(mw, request, handler)
+    handler.assert_awaited_once()
+    assert result.content == "full schemas"
 
 
 @pytest.mark.regression

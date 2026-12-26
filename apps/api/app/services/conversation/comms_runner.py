@@ -21,6 +21,7 @@ from app.agents.core.graph_manager import CompiledAgentGraph, GraphManager
 from app.agents.core.interruption import record_interruption
 from app.agents.core.messages import MessageAttachments, MessageScope, human_content
 from app.agents.core.nodes.drain_conversation_log import close_feed, feed, open_feed
+from app.agents.core.nodes.manage_system_prompts import build_request
 from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.agents.middleware.summarization import (
     SummaryUpdate,
@@ -275,7 +276,9 @@ class CommsGraphRunner:
         config = _thread_config(conversation_id, user_id)
         thread = await _thread(graph, config)
         fold = self._fold()
-        if not fold.should_fold(GaiaAgentState(messages=thread)):
+        # Check the deduped request view so skipped duplicate MEMORY_CORE copies in
+        # the checkpoint do not falsely inflate foldable token counts.
+        if not fold.should_fold(GaiaAgentState(messages=build_request(thread).messages)):
             return None
         keep = await kept()
         state = GaiaAgentState(

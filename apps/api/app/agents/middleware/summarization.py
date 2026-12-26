@@ -113,7 +113,7 @@ SUMMARY_RECORD_KEY = "summary_record"
 _LOADED_TOOLS_HEADER = "## Loaded integrations & tools"
 _LOADED_TOOLS_MAX_ITEMS = 30
 _LOADED_TOOLS_MAX_CHARS = 1_500
-_TOOL_DOC_HEADING_RE = re.compile(r"^## ([A-Z][A-Z0-9_]+|[a-z][a-z0-9_]*)\s*$")
+_TOOL_DOC_HEADING_RE = re.compile(r"^## ([A-Za-z][A-Za-z0-9_.-]+)\s*$")
 _TOOL_ARG_LINE_RE = re.compile(r"^([a-zA-Z_][a-zA-Z0-9_]*\??):\s")
 
 

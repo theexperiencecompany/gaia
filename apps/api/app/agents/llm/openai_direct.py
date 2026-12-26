@@ -23,7 +23,7 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from app.agents.context.slots import MAX_OPENING_BREAKPOINTS, OPENING_SLOTS, slot_of
+from app.agents.context.slots import MAX_OPENING_BREAKPOINTS, PromptSlot, slot_of
 from app.agents.llm.recorded import RecordedChatModel
 from app.constants.llm import (
     OPENAI_AGENT_MAX_OUTPUT_TOKENS,
@@ -146,14 +146,35 @@ def _place_loaded_tools(request: _Opening) -> None:
         request["tools"] = [tool for tool in offered if tool.get("name") not in moved]
 
 
-def _mark_shared_prefix(request: _Opening, openings: int) -> None:
-    """Mark the end of what requests share: the leading system message, then each opening after it.
+def _opening_breakpoint_places(messages: Sequence[BaseMessage]) -> list[int]:
+    """Return opening indices to mark (30m): the last APP_GUIDE (if any) and DYNAMIC_STABLE."""
+    last_guide: int | None = None
+    dynamic: int | None = None
+    for place, message in enumerate(messages):
+        if place == 0:
+            continue
+        slot = slot_of(message)
+        if slot is PromptSlot.APP_GUIDE:
+            last_guide = place
+        elif slot is PromptSlot.DYNAMIC_STABLE:
+            dynamic = place
+        elif slot is not PromptSlot.ONBOARDING:
+            break
+    places = [p for p in (last_guide, dynamic) if p is not None]
+    return places[:MAX_OPENING_BREAKPOINTS]
 
-    Openings are the app guides, which every user shares, then the block a user's own runs share.
+
+def _mark_shared_prefix(request: _Opening, opening_places: Sequence[int]) -> None:
+    """Mark the end of what requests share: STATIC (12h), then each chosen opening (30m).
+
+    Marking the last APP_GUIDE and DYNAMIC_STABLE (rather than the first two openings) ensures
+    opening two or more apps never steals the user block's breakpoint.
     """
-    marked = min(openings, MAX_OPENING_BREAKPOINTS)
-    breakpoints = [_STATIC_BREAKPOINT] + [_OPENING_BREAKPOINT] * marked
-    for place, ends_here in enumerate(breakpoints[: len(request["input"])]):
+    marks: list[tuple[int, _CacheBreakpoint]] = [(0, _STATIC_BREAKPOINT)]
+    marks.extend((place, _OPENING_BREAKPOINT) for place in opening_places[:MAX_OPENING_BREAKPOINTS])
+    for place, ends_here in marks:
+        if place >= len(request["input"]):
+            continue
         item: _InputItem = request["input"][place]
         prompt = item.get("content")
         if item.get("role") == "system" and isinstance(prompt, str) and prompt:
@@ -302,8 +323,7 @@ class _ResponsesOpenAI(ChatOpenAI):
         if tool_placements:
             _place_loaded_tools(opening)
         if self.marks_shared_prefix:
-            openings = sum(slot_of(message) in OPENING_SLOTS for message in messages)
-            _mark_shared_prefix(opening, openings)
+            _mark_shared_prefix(opening, _opening_breakpoint_places(messages))
         if self.reasoning is not None:
             # The lane's reasoning replaces comms' effort; a thinking model rejects temperature,
             # and its reasoning tokens count against the cap.

@@ -16,9 +16,9 @@ PREPARED_FOLD_TTL_SECONDS = 900
 # on the XML it is actually sent as; the rest covers the estimate's error.
 SUMMARY_INPUT_BUDGET_FRACTION = 0.80
 # Comms' foldable history; the prompt slots (~34K in a real chat) and the open request
-# never count. Once a turn settles past this its oldest turns fold into the rolling
-# summary in the background (a ~64K request → ~50K).
-COMMS_SUMMARIZATION_TRIGGER_TOKENS = 30_000
+# never count. Raised from 30k so warm chats keep reading cached tokens ($0.02/1M)
+# instead of paying 12.5x cache writes after folding mid-conversation.
+COMMS_SUMMARIZATION_TRIGGER_TOKENS = 64_000
 # The fold runs inside a turn only past this (a ~128K request): turns came faster than
 # background folds landed.
 COMMS_SUMMARIZATION_CEILING_TOKENS = 94_000

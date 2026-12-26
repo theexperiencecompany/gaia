@@ -173,29 +173,44 @@ def _guide(app: str) -> SystemMessage:
     return SystemMessage(f"{app} guide", additional_kwargs={APP_GUIDE_MARKER: app})
 
 
-@pytest.mark.parametrize(("apps", "marked"), [(["a"], 1), (["a", "b"], 2), (["a", "b", "c"], 2)])
+@pytest.mark.parametrize(
+    ("apps", "expected_indices"),
+    [(["a"], [0, 1]), (["a", "b"], [0, 2]), (["a", "b", "c"], [0, 3])],
+)
 def test_each_app_guide_ends_a_prefix_up_to_the_writes_openai_takes(
-    apps: list[str], marked: int
+    apps: list[str], expected_indices: list[int]
 ) -> None:
-    """A request may write four entries, and OpenAI's own at the request's end is one."""
+    """Marks STATIC (12h) and the last APP_GUIDE (30m) so 2+ guides never consume extra breakpoints."""
     static, *rest = _thread()
 
     payload = _client(None)._get_request_payload([static, *map(_guide, apps), *rest])
     items = cast("list[dict[str, Any]]", payload["input"])
 
+    marked = [i for i, item in enumerate(items) if "prompt_cache_breakpoint" in json.dumps(item)]
+    assert marked == expected_indices
     assert items[0]["content"][0]["prompt_cache_breakpoint"] == _BREAKPOINT
-    # Kept half an hour, so a guide nobody reads again costs what sending it plainly would.
-    assert [item["content"] for item in items[1 : 1 + marked]] == [
-        [
-            {
-                "type": "input_text",
-                "text": f"{app} guide",
-                "prompt_cache_breakpoint": {"mode": "explicit"},
-            }
-        ]
-        for app in apps[:marked]
+    assert items[expected_indices[-1]]["content"] == [
+        {
+            "type": "input_text",
+            "text": f"{apps[-1]} guide",
+            "prompt_cache_breakpoint": {"mode": "explicit"},
+        }
     ]
-    assert "prompt_cache_breakpoint" not in json.dumps(items[1 + marked :])
+
+
+def test_two_app_guides_still_mark_dynamic_stable_breakpoint() -> None:
+    """Regression: 2+ APP_GUIDEs previously stole DYNAMIC_STABLE's cache breakpoint."""
+    static, *rest = _thread()
+    dynamic = SystemMessage("user prefs", additional_kwargs={"dynamic_context": True})
+
+    payload = _client(None)._get_request_payload([static, _guide("a"), _guide("b"), dynamic, *rest])
+    items = cast("list[dict[str, Any]]", payload["input"])
+
+    marked = [i for i, item in enumerate(items) if "prompt_cache_breakpoint" in json.dumps(item)]
+    assert marked == [0, 2, 3]
+    assert items[0]["content"][0]["prompt_cache_breakpoint"] == _BREAKPOINT
+    assert items[2]["content"][0]["prompt_cache_breakpoint"] == {"mode": "explicit"}
+    assert items[3]["content"][0]["prompt_cache_breakpoint"] == {"mode": "explicit"}
 
 
 def test_a_request_that_opens_on_no_static_prompt_marks_nothing() -> None:

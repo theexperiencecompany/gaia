@@ -8,7 +8,6 @@ from typing import override
 from app.agents.context.slots import (
     LEADING_SLOTS,
     MAX_OPENING_BREAKPOINTS,
-    OPENING_SLOTS,
     PromptSlot,
 )
 from app.config.model_pricing import BilledTokens, calculate_token_cost
@@ -95,12 +94,25 @@ def request_of(thread: Sequence[Message]) -> list[Message]:
 
 def _lifetimes(request: Sequence[Message]) -> list[int | None]:
     """Return how long the breakpoint after each message is kept, placed as production places them."""
-    marked = min(sum(m.slot in OPENING_SLOTS for m in request), MAX_OPENING_BREAKPOINTS)
+    last_guide: int | None = None
+    dynamic: int | None = None
+    for place, message in enumerate(request):
+        if place == 0:
+            continue
+        if message.slot == PromptSlot.APP_GUIDE:
+            last_guide = place
+        elif message.slot == PromptSlot.DYNAMIC_STABLE:
+            dynamic = place
+        elif message.slot != PromptSlot.ONBOARDING:
+            break
+    opening_places = {p for p in (last_guide, dynamic) if p is not None}
+    if len(opening_places) > MAX_OPENING_BREAKPOINTS:
+        opening_places = set(sorted(opening_places)[:MAX_OPENING_BREAKPOINTS])
     return [
         STATIC_LIFETIME_SECONDS
         if message.slot == PromptSlot.STATIC
         else LIFETIME_SECONDS
-        if 0 < place <= marked
+        if place in opening_places
         else None
         for place, message in enumerate(request)
     ]

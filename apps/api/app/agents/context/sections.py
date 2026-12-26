@@ -371,11 +371,11 @@ SECTIONS: tuple[Section, ...] = (
     # once-per-change prefix-invalidation trade integrations_manifest makes.
     Section(SectionId.SKILLS, PromptSlot.DYNAMIC_STABLE, WORKER_TIERS, 70, _skills),
     # What waits on the user: ledger and question state that changes on decisions and
-    # answers, not per turn (same stability trade as integrations_manifest above).
-    # Comms reads it to answer them; workers to withdraw a step no longer needed.
+    # answers, not per turn. Lives in MEMORY_CORE (deduped) so approvals/questions or
+    # age flips never invalidate DYNAMIC_STABLE or the shared conversation prefix.
     Section(
         SectionId.OPEN_ITEMS,
-        PromptSlot.DYNAMIC_STABLE,
+        PromptSlot.MEMORY_RECALL,
         frozenset({AgentTier.COMMS, *WORKER_TIERS}),
         75,
         build_open_items_block,

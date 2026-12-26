@@ -1681,7 +1681,13 @@ async def test_fold_preserves_loaded_integrations_and_tools_across_folds() -> No
     slack_doc = (
         "## SLACK_POST_MESSAGE\nPost message.\n"
         "Args for execute(tool_name=..., data={...}), ? = optional:\n"
-        "channel: str\ntext: str"
+        "channel: str\ntext: str\n\n"
+        "## posthog-query\nRun query.\n"
+        "Args for execute(tool_name=..., data={...}), ? = optional:\n"
+        "query: str\n\n"
+        "## getPage\nFetch page.\n"
+        "Args for execute(tool_name=..., data={...}), ? = optional:\n"
+        "pageId: str"
     )
     guide = SystemMessage(
         content="# App guide: googlecalendar\n## GOOGLECALENDAR_EVENTS_LIST",
@@ -1715,6 +1721,8 @@ async def test_fold_preserves_loaded_integrations_and_tools_across_folds() -> No
     assert "googlecalendar" not in text1
     assert "- GMAIL_FETCH_EMAILS(query, max_results?)" in text1
     assert "- SLACK_POST_MESSAGE(channel, text)" in text1
+    assert "- posthog-query(query)" in text1
+    assert "- getPage(pageId)" in text1
 
     second_folded: list[AnyMessage] = [
         summary1,
