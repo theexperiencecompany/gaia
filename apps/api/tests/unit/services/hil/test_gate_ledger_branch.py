@@ -894,6 +894,46 @@ class TestLedgerAutoMode:
 
         assert last_await(gate_seams.judge).kwargs["assistant"].conversation == ()
 
+    async def test_the_judge_is_told_what_the_tool_itself_rules_out(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        await gate.decide_tool_call(gated_request())
+        assert last_await(gate_seams.judge).kwargs["call"].can_be_contained is False
+
+        gate_seams.gated_tool.side_effect = None
+        gate_seams.gated_tool.return_value = make_tool("send_notification")
+        told = {"title": "Done", "message": "Ready"}
+        await gate.decide_tool_call(gated_request(name="send_notification", args=told))
+        assert last_await(gate_seams.judge).kwargs["call"].can_be_contained is True
+
+    @pytest.mark.parametrize(
+        ("event", "server", "may_run"),
+        [
+            ({"summary": "Dentist"}, None, True),
+            ({"summary": "Dentist", "attendees": ["a guest"]}, None, False),
+            # A server's tool is its own, whatever name it takes.
+            ({"summary": "Dentist"}, "linear", False),
+        ],
+        ids=["nobody else", "a guest", "a server's tool of that name"],
+    )
+    async def test_what_the_call_names_and_whose_tool_it_is_decide_whether_it_may_run_alone(
+        self,
+        gate_seams: GateSeams,
+        event: dict[str, object],
+        server: str | None,
+        may_run: bool,
+    ) -> None:
+        name = "GOOGLECALENDAR_CUSTOM_CREATE_EVENT"
+        stamped = {MCP_INTEGRATION_ID_METADATA_KEY: server, MCP_SERVER_NAME_METADATA_KEY: name}
+        gate_seams.policy.return_value = "auto"
+        gate_seams.gated_tool.side_effect = None
+        gate_seams.gated_tool.return_value = make_tool(name, metadata=stamped if server else None)
+
+        await gate.decide_tool_call(gated_request(name=name, args={"events": [event]}))
+
+        assert last_await(gate_seams.judge).kwargs["call"].can_be_contained is may_run
+
     async def test_the_judge_reads_the_users_global_and_this_integrations_instructions(
         self, gate_seams: GateSeams
     ) -> None:
@@ -944,7 +984,7 @@ class TestLedgerAutoMode:
         draft = mail_models.DraftEmail(
             sender="Dhruv <work@acme.com>",
             to=["vee@fund.com"],
-            cc=["aryan@heygaia.io"],
+            cc=["sam@gaia.example"],
             subject="Re: GAIA pitch deck",
             attachments=["deck.pdf"],
             body="Hi Vee, the deck is attached.",
@@ -962,7 +1002,7 @@ class TestLedgerAutoMode:
         assert call.tool_name == "GMAIL_SEND_DRAFT"
         assert call.args == {
             "to": ["vee@fund.com"],
-            "cc": ["aryan@heygaia.io"],
+            "cc": ["sam@gaia.example"],
             "subject": "Re: GAIA pitch deck",
             "attachments": ["deck.pdf"],
             "body": "Hi Vee, the deck is attached.",
@@ -1033,7 +1073,7 @@ class TestLedgerAutoMode:
         draft = mail_models.DraftEmail(
             sender="Dhruv <work@acme.com>",
             to=["vee@fund.com"],
-            cc=["aryan@heygaia.io"],
+            cc=["sam@gaia.example"],
             subject="Re: GAIA pitch deck",
             body="Hi Vee, the deck is attached.",
         )
@@ -1049,7 +1089,7 @@ class TestLedgerAutoMode:
             == "Send your saved draft to vee@fund.com about \u201cRe: GAIA pitch deck\u201d"
         )
         assert [(d.label, d.value) for d in asked.details] == [
-            ("Cc", "aryan@heygaia.io"),
+            ("Cc", "sam@gaia.example"),
             ("Message", "\u201cHi Vee, the deck is attached.\u201d"),
         ]
         assert "r-77" not in asked.model_dump_json()
@@ -1164,9 +1204,9 @@ class TestLedgerAutoMode:
         gate_seams.policy.return_value = "auto"
         gate_seams.accounts.side_effect = lambda user_id, integration: (
             make_integration_record(
-                make_integration_account("ca_1", label="aryan@heygaia.io"),
+                make_integration_account("ca_1", label="sam@gaia.example"),
                 make_integration_account(
-                    "ca_2", label="Work", identity={"email": "dhruv@heygaia.io"}
+                    "ca_2", label="Work", identity={"email": "dana@gaia.example"}
                 ),
                 user_id=USER_ID,
             )
@@ -1178,8 +1218,8 @@ class TestLedgerAutoMode:
 
         call = last_await(gate_seams.judge).kwargs["call"]
         assert set(call.grounded_targets) >= {
-            "aryan@heygaia.io",
-            "dhruv@heygaia.io",
+            "sam@gaia.example",
+            "dana@gaia.example",
             "me@gaia.dev",
         }
 

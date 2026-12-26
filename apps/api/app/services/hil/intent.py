@@ -46,6 +46,7 @@ NO_REQUEST_REASON = "Could not check this against anything you asked for."
 _JUDGE_FAILED_REASON = "The approval check could not run."
 #: Shown when a call ran on containment rather than on the user's explicit words.
 CONTAINED_RUN_REASON = "Auto mode ran this: it stays in your account and can be undone"
+_TOLD_YOU_RUN_REASON = "Auto mode ran this: it only told you something"
 GO_AHEAD_RUN_REASON = "Auto mode ran this: your reply was the go-ahead for it"
 STANDING_RUN_REASON = "Auto mode ran this under your standing permission"
 
@@ -68,6 +69,10 @@ class JudgedCall:
     summary: str
     tool_schema: dict[str, object] | None = None
     grounded_targets: tuple[str, ...] = ()
+    #: What the tool does leaves nobody else reached and nothing the user cannot undo (containment.py).
+    can_be_contained: bool = False
+    #: All it does is tell the user something (containment.py).
+    only_tells_them: bool = False
 
 
 # What auto mode decided about one call: accept runs it, ask registers the normal
@@ -284,24 +289,27 @@ async def judge_intent(
 ) -> IntentDecision:
     """Decide whether the user's own words authorize this call; fails toward asking.
 
-    A tool on the never-auto list asks without spending a call, and so do no user turns when
-    no standing permission reaches the call either. assistant is recent assistant prose: context for what a shorthand refers
-    to ("send it" after "your draft to X is ready"), never authorization.
+    A tool on the never-auto list asks without spending a call. So does a call for which the user
+    typed nothing and granted nothing, unless all it does is tell them something. assistant is
+    recent assistant prose: context for what a shorthand refers to ("send it" after "your draft to
+    X is ready"), never authorization.
     """
-    turns = [text for text in user_messages if text.strip()]
-    if not turns and not auto.permissions:
-        log.info(
-            f"{LogTag.HIL} intent judge : nothing to verify against; asking",
-            tool_name=call.tool_name,
-        )
-        return IntentDecision("ask", NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
-
     if auto.never_auto:
         return IntentDecision(
             "ask",
             f"{call.tool_name} is on your never-auto list, so it always asks.",
             user_reason=ASK_NEVER_AUTO,
         )
+
+    turns = [text for text in user_messages if text.strip()]
+    if not turns and call.only_tells_them and auto.history.denied_recent == 0:
+        return IntentDecision("accept", _TOLD_YOU_RUN_REASON)
+    if not turns and not auto.permissions:
+        log.info(
+            f"{LogTag.HIL} intent judge : nothing to verify against; asking",
+            tool_name=call.tool_name,
+        )
+        return IntentDecision("ask", NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
 
     try:
         return await judge.decide(

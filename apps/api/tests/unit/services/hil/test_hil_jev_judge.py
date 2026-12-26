@@ -881,7 +881,9 @@ class TestAContainedCallRunsOnTheOneRequest:
         decision = await JevIntentJudge(transport=transport).decide(
             auto=AutoContext(user_id="u"),
             user_messages=["don't worry about the formatting", "tidy my notes page"],
-            call=_call(tool_name="NOTION_INSERT_MARKDOWN", args={"page_id": "p1"}),
+            call=_call(
+                tool_name="NOTION_INSERT_MARKDOWN", args={"page_id": "p1"}, can_be_contained=True
+            ),
             prior_calls=[],
         )
 
@@ -920,11 +922,16 @@ def _contained_case(
     turns: list[str] | None = None,
     history: AutoHistory | None = None,
     args: dict[str, object] | None = None,
+    can_be_contained: bool = True,
 ) -> IntentDecision:
     return decide_from_verdict(
         verdict or _verdict(),
         JevCase(
-            call=_call(tool_name="exec", args=args or {"command": "call query-run SELECT 1"}),
+            call=_call(
+                tool_name="exec",
+                args=args or {"command": "call query-run SELECT 1"},
+                can_be_contained=can_be_contained,
+            ),
             user_messages=turns or ["how many users signed up in the last 9 days?"],
             prior_calls=[],
             history=history or AutoHistory(),
@@ -944,6 +951,13 @@ class TestContainedActionsRunWithoutExplicitWords:
             "accept",
             "Auto mode ran this: it stays in your account and can be undone (contained 0.95).",
         )
+
+    async def test_a_judge_sure_it_is_contained_runs_nothing_the_tool_itself_rules_out(
+        self,
+    ) -> None:
+        sure = _verdict(contained=1.0, objection=1.0)
+        assert _contained_case(sure).outcome == "accept"
+        assert _contained_case(sure, can_be_contained=False).outcome == "ask"
 
     async def test_an_unclear_contained_call_runs(self) -> None:
         assert _contained_case(_verdict(choice="unclear")).outcome == "accept"
@@ -1065,7 +1079,8 @@ def _go_ahead_case(
     return decide_from_verdict(
         verdict,
         JevCase(
-            call=_call(**_SEND_DRAFT),
+            # No real send may be contained; open here, so that what stops a path is the objection.
+            call=_call(**_SEND_DRAFT, can_be_contained=True),
             user_messages=turns or ["send"],
             prior_calls=[_DRAFTED] if prior is None else prior,
             history=history or AutoHistory(),
