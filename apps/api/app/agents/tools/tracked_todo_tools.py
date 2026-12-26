@@ -118,7 +118,7 @@ _PARENT_TODO_DESC = (
 )
 # Nobody gave a background run's sub-todo rules, and its parent's Standing rules already bind it.
 SUB_TODO_STANDING_RULES_REFUSAL = (
-    "Not created: a sub-todo opened by a background run starts with an empty Standing rules "
+    "Error: not created: a sub-todo opened by a background run starts with an empty Standing rules "
     "section. Standing rules hold only the user's own instructions, and its parent's already "
     "bind it; put what you noticed under Context and call again. Nothing was saved."
 )
@@ -149,7 +149,7 @@ async def _schedule_execution_after_create(
             error=str(e),
         )
         return (
-            f"Tracked todo created (ID: {todo_id}) but scheduling failed: {e}. "
+            f"Error: the tracked todo was created (ID: {todo_id}) but scheduling failed: {e}. "
             f"The todo exists but will NOT execute automatically."
         )
     return None
@@ -869,7 +869,7 @@ async def subscribe_todo_to_trigger(
         )
     except SubscriptionError as e:
         # The catalog rides along on failure so the retry has what it needs.
-        return f"Could not subscribe: {e}\n\n{render_catalog(trigger_name)}"
+        return f"Error: could not subscribe: {e}\n\n{render_catalog(trigger_name)}"
 
     if not created and (
         subscription.gate != gate

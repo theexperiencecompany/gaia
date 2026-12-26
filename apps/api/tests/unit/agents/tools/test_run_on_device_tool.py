@@ -67,7 +67,7 @@ async def test_refuses_a_device_the_user_does_not_own():
     exec_mock.assert_not_awaited()
     # Exact refusal message (kills string-content mutants on the not-found path).
     assert result == (
-        "No device 'someone-elses-device' is linked to your account. "
+        "Error: no device 'someone-elses-device' is linked to your account. "
         "Call list_devices to see your paired machines and their ids."
     )
 
@@ -96,7 +96,7 @@ async def test_offline_device_error_is_reported_not_raised():
     ):
         result = await _run()
 
-    assert "Could not run the command" in result
+    assert "Error: could not run the command" in result
     assert "offline" in result
 
 
