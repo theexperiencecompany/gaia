@@ -237,6 +237,8 @@ def _tell(user_id: str, place: ProactiveTarget, asks: list[_Ask]) -> Tell:
     asks_of_a_task = any(wait.waiter is WaiterKind.TASK for ask in asks for wait in ask.waits)
     if isinstance(place, ChatChannel) and asks_of_a_task:
         links.append(ask_link(user_id))
+    only = asks[0].waits if len(asks) == 1 else ()
+    task_id = only[0].waiter_id if len(only) == 1 and asks_of_a_task else None
     return Tell(
         id=notification_id(user_id, "ask_batch", _asks_key(asks)),
         user_id=user_id,
@@ -244,6 +246,7 @@ def _tell(user_id: str, place: ProactiveTarget, asks: list[_Ask]) -> Tell:
         facts=tuple(ask.fact for ask in asks),
         # A phone's tap opens the first: the live browser, when there is one.
         links=tuple(links),
+        asks_for_task=task_id if isinstance(place, ChatChannel) else None,
         source=NotificationSourceEnum.BACKGROUND_JOB,
         channels=tuple(ChannelConfig(channel_type=channel) for channel in channels),
         details=_details_of(asks),

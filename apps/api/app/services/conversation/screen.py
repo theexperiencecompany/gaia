@@ -404,6 +404,7 @@ def _item(
                 follow_up_actions=notice.follow_up_actions,
                 image_url=notice.image_url,
                 links=notice.links,
+                answers=notice.answers,
             )
         case WorkflowFired() as fired:
             return WorkflowFiredItem(id=fired.id, seq=seq, at=at, workflow=fired.run.workflow)

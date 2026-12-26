@@ -8,6 +8,7 @@ from pydantic import Field
 from app.models.conversation_frame_models import RetractFrame, StateFrame
 from app.models.conversation_log_models import ApprovalRequested, NoticeLink, UserMessage
 from app.models.message_models import SelectedWorkflowData
+from app.models.notice_models import NoticeAnswer
 from app.models.stream_events import ApprovalRequestEntry
 from app.models.todo_wake_models import TodoRunWake
 from shared.py import conversation_wire as wire
@@ -77,6 +78,8 @@ class NoticeItem(ScreenItemBase):
     image_url: str | None
     # Buttons under the text: inline buttons on a chat app, the bare URL where it has none.
     links: tuple[NoticeLink, ...] = ()
+    # Buttons that answer what the text asks, where the chat app has buttons.
+    answers: tuple[NoticeAnswer, ...] = ()
 
 
 class WorkflowFiredItem(ScreenItemBase):

@@ -15,6 +15,7 @@ from app.constants.cache import BOT_CARD_ACTION_PREFIX, BOT_CARD_ACTION_TTL, BOT
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.schemas.bot_cards import BotCardEntry
+from app.schemas.tasks import LinkAnswerRequest
 from shared.py.wide_events import log
 
 #: 12 random bytes -> a 16-char URL-safe id: unguessable, and far inside
@@ -28,6 +29,7 @@ class CardActionKind(StrEnum):
     APPROVE = "approve"
     DENY = "deny"
     SEND_EMAIL = "send_email"
+    ANSWER_TASK = "answer_task"
 
 
 class _CardActionBase(BaseModel):
@@ -57,8 +59,22 @@ class SendEmailCardAction(_CardActionBase):
     draft_id: str | None = None
 
 
+class TaskAnswerCardAction(BaseModel):
+    """An answer to what a task asked in a message, which is a card only for its buttons."""
+
+    kind: Literal[CardActionKind.ANSWER_TASK]
+    user_id: str
+    task_id: str
+    label: str
+    request: LinkAnswerRequest
+    #: A digest of what the message asked: the answer holds for nothing else.
+    seen: str
+    #: The text the buttons sit under, sent again without them once it is answered.
+    shown: str
+
+
 CardAction = Annotated[
-    ApprovalCardAction | SendEmailCardAction,
+    ApprovalCardAction | SendEmailCardAction | TaskAnswerCardAction,
     Field(discriminator="kind"),
 ]
 

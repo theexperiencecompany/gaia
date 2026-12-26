@@ -11,6 +11,7 @@ from app.constants.waits import WaitCondition
 from app.models.chat_models import ReactionBy
 from app.models.hil_models import ApprovalDescription
 from app.models.message_models import FileData, SelectedCalendarEventData, SelectedWorkflowData
+from app.models.notice_models import NoticeAnswer
 from app.models.task_record_models import RunRecord
 from app.models.todo_wake_models import TodoRunWake
 from app.models.workflow_models import TriggerType
@@ -208,6 +209,8 @@ class Notice(_Entry):
     image_url: str | None = None
     # Shown as buttons under the text, never written into it.
     links: tuple[NoticeLink, ...] = ()
+    # The answers to what it asks, as buttons where the chat app has them; a reply answers it anywhere.
+    answers: tuple[NoticeAnswer, ...] = ()
 
 
 def work_entry_id(task_id: str) -> str:

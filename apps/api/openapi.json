@@ -3143,12 +3143,24 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/BotCardActionOutcome"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
           }
         },
         "required": [
           "outcome",
           "message",
-          "card"
+          "card",
+          "text"
         ],
         "title": "BotCardActionResult",
         "type": "object"
@@ -19211,9 +19223,39 @@
         "title": "NoteSearchResult",
         "type": "object"
       },
+      "NoticeAnswer": {
+        "additionalProperties": false,
+        "description": "An answer to what a notice asks, as a button where a chat app has them.",
+        "properties": {
+          "action_id": {
+            "minLength": 1,
+            "title": "Action Id",
+            "type": "string"
+          },
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "action_id"
+        ],
+        "title": "NoticeAnswer",
+        "type": "object"
+      },
       "NoticeItem": {
         "description": "A proactive message delivered outside a reply.",
         "properties": {
+          "answers": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/NoticeAnswer"
+            },
+            "title": "Answers",
+            "type": "array"
+          },
           "at": {
             "format": "date-time",
             "title": "At",
@@ -19546,6 +19588,13 @@
               }
             ],
             "title": "Actions"
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/NoticeAnswer"
+            },
+            "title": "Answers",
+            "type": "array"
           },
           "body": {
             "title": "Body",

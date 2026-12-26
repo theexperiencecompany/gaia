@@ -8,6 +8,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validat
 from app.constants.notifications import DeliveryChannelType, ProactiveMessageClass
 from app.models.document_models import OwnedDocument
 from app.models.field_types import NonBlankStr, WireJsonObject
+from app.models.notice_models import NoticeAnswer
 from app.models.notification.details_models import NotificationDetails
 from app.schemas.common import ResponseModel
 
@@ -151,6 +152,8 @@ class NotificationContent(BaseModel):
     #: The email's subject when it is not the title.
     email_subject: str | None = None
     actions: list[NotificationAction] | None = None
+    #: The answers to the one thing it asks, as buttons in a chat app that has them.
+    answers: list[NoticeAnswer] = Field(default_factory=list)
     rich_content: WireJsonObject | None = None
 
 

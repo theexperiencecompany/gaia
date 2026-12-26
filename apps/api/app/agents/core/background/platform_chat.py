@@ -28,6 +28,7 @@ from app.constants.notifications import (
 from app.models.arq_payload import ArqPayload
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import Notice, NoticeLink
+from app.models.notice_models import NoticeAnswer
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_service import BotService
 from app.services.conversation.log import accept
@@ -58,6 +59,7 @@ class ProactiveMessage(ArqPayload):
     image_url: str | None = None
     #: Buttons under the text; the follower attaches them, never the text.
     links: tuple[NoticeLink, ...] = ()
+    answers: tuple[NoticeAnswer, ...] = ()
 
 
 class DeferredChatMessage(BaseModel):
@@ -121,6 +123,7 @@ async def post_to_platform_chat(
         origin=message.origin,
         image_url=message.image_url,
         links=message.links,
+        answers=message.answers,
     )
     await accept(runtime_ports(), conversation_id, user.user_id, notice)
     log.info(

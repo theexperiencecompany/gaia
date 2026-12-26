@@ -77,8 +77,12 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
             approval.approval_id, bot_chat_address(chat.source, approval.user_id)
         )
     description = approval.description
-    is_a_tasks = chat is not None and await conversation_repository.get_task_id(
-        approval.conversation_id, user_id=approval.user_id
+    task_id = (
+        await conversation_repository.get_task_id(
+            approval.conversation_id, user_id=approval.user_id
+        )
+        if chat is not None
+        else None
     )
     tell = Tell(
         id=notification_id(approval.user_id, "approval", approval.approval_id),
@@ -93,7 +97,8 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
                 answered=AskedWhere.IN_GAIA if chat is None else AskedWhere.REPLY_HERE,
             ),
         ),
-        links=(ask_link(approval.user_id),) if is_a_tasks else (),
+        links=(ask_link(approval.user_id),) if task_id is not None else (),
+        asks_for_task=task_id,
         source=NotificationSourceEnum.APPROVAL,
         channels=(ChannelConfig(channel_type=(place or Phone()).channel),),
         # Asked by what the user is doing now, so their quiet hours do not hush it.

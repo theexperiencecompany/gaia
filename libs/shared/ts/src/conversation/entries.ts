@@ -9,6 +9,7 @@ import type {
   FailureReason,
   FileData,
   ImageData,
+  NoticeAnswer,
   NoticeItem,
   NoticeLink,
   Reaction,
@@ -339,6 +340,11 @@ const NoticeLinkSchema = z.object({
   url: z.string(),
 }) satisfies z.ZodType<NoticeLink>;
 
+const NoticeAnswerSchema = z.object({
+  label: z.string(),
+  action_id: z.string(),
+}) satisfies z.ZodType<NoticeAnswer>;
+
 const NoticeItemSchema = z.object({
   kind: z.literal(SCREEN_ITEM_KIND.NOTICE),
   ...itemPlace,
@@ -347,6 +353,7 @@ const NoticeItemSchema = z.object({
   follow_up_actions: z.array(z.string()),
   image_url: z.string().nullable(),
   links: z.array(NoticeLinkSchema).default([]),
+  answers: z.array(NoticeAnswerSchema).default([]),
 }) satisfies z.ZodType<NoticeItem>;
 
 const WorkflowFiredItemSchema = z.object({

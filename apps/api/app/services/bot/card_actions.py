@@ -18,9 +18,9 @@ from app.schemas.bot_cards import BotCardActionOutcome, BotCardActionResult, Bot
 from app.schemas.hil_schemas import ApprovalDecisionRequest
 from app.services.bot.card_action_store import (
     ApprovalCardAction,
-    CardAction,
     CardActionKind,
     SendEmailCardAction,
+    TaskAnswerCardAction,
     claim_card_action,
     load_card,
     load_card_action,
@@ -29,6 +29,7 @@ from app.services.bot.card_action_store import (
     store_card,
 )
 from app.services.bot.card_settle import settle_card
+from app.services.bot.task_buttons import answer_from_button
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -57,6 +58,10 @@ async def perform_card_action(
     log.set(bot_card_action={"kind": action.kind.value, "platform": platform.value})
     if isinstance(action, SendEmailCardAction):
         return await _perform_send_email(action_id, action)
+    if isinstance(action, TaskAnswerCardAction):
+        answered = await answer_from_button(action_id, action)
+        log.set_ns("bot_card_action", outcome=answered.outcome.value)
+        return answered
 
     result, state_override = await _decide_approval(action)
     log.set_ns("bot_card_action", outcome=result.outcome.value)
@@ -114,7 +119,7 @@ async def _perform_send_email(action_id: str, expected: SendEmailCardAction) -> 
 
 
 async def _settle_stored_card(
-    action: CardAction,
+    action: ApprovalCardAction | SendEmailCardAction,
     action_id: str,
     outcome: BotCardActionOutcome,
     *,

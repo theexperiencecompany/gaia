@@ -57,3 +57,5 @@ class BotCardActionResult(ResponseModel):
     #: The tapped card as it now stands, for the bot to redraw in place; None
     #: when nothing on it changed (an expired or failed tap).
     card: BotCardEntry | None = None
+    #: The tapped message as it now reads, without buttons, when it was text and no card.
+    text: str | None = None

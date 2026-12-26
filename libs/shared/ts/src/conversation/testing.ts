@@ -126,6 +126,7 @@ export const noticeItem = (
   follow_up_actions: [],
   image_url: null,
   links: [],
+  answers: [],
 });
 
 /** A patch at the log head given; by default the head its item's own entry was logged at. */

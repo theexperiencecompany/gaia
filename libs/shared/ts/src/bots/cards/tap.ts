@@ -18,7 +18,7 @@ import type { Card } from "./types";
 const CARD_TAP_FAILED_MESSAGE =
   "Something went wrong with that button. Please try again.";
 
-export type CardTapResult = Omit<BotCardActionResult, "card"> & {
+export type CardTapResult = Omit<BotCardActionResult, "card" | "text"> & {
   /** The tapped card after settlement, to replace the message; `null` leaves it as-is. */
   card: Card | null;
 };
@@ -33,6 +33,13 @@ export interface CardTap {
   show: (result: CardTapResult) => Promise<void>;
 }
 
+/** A tapped text message as it now reads, its buttons gone; `null` leaves it as-is. */
+function messageAfterTap(text: string | null | undefined): Card | null {
+  return text
+    ? { blocks: [{ kind: "text", markdown: text }], actions: [] }
+    : null;
+}
+
 async function performCardTap(tap: CardTap): Promise<CardTapResult> {
   try {
     const result = await tap.gaia.performCardAction(
@@ -40,7 +47,9 @@ async function performCardTap(tap: CardTap): Promise<CardTapResult> {
       tap.user.platformUserId,
       tap.actionId,
     );
-    const card = result.card ? cardAfterTap(result.card, tap.actionId) : null;
+    const card = result.card
+      ? cardAfterTap(result.card, tap.actionId)
+      : messageAfterTap(result.text);
     wideLog.setNs("card_action", {
       result: result.outcome,
       tool_name: result.card?.tool_name,

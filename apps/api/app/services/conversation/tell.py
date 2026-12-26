@@ -16,6 +16,7 @@ from app.services.conversation.metrics import TellOutcome, count_tell
 from app.services.conversation.tell_writer import report_tell_failed, write_tell
 from app.services.notification.link_buttons import link_button
 from app.services.notification_service import notification_service
+from app.services.tasks.ask_buttons import answer_buttons
 
 
 class TellNotDelivered(Exception):
@@ -63,6 +64,11 @@ async def _request(tell: Tell, own_words: WrittenTell | None) -> NotificationReq
             title=written.title,
             body=written.message,
             actions=[link_button(link) for link in tell.links] or None,
+            answers=(
+                await answer_buttons(tell.user_id, tell.asks_for_task, written.message)
+                if tell.asks_for_task is not None
+                else []
+            ),
         ),
         details=tell.details,
         message=written.message,

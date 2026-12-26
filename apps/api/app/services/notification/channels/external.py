@@ -22,6 +22,7 @@ from app.constants.notifications import (
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import NoticeLink
+from app.models.notice_models import NoticeAnswer
 from app.models.notification.notification_models import (
     ActionType,
     ChannelDeliveryStatus,
@@ -43,6 +44,7 @@ class ExternalPayload:
     origin: str
     message_class: ProactiveMessageClass
     links: tuple[NoticeLink, ...] = ()
+    answers: tuple[NoticeAnswer, ...] = ()
 
 
 def render_notification_text(notification: NotificationRequest) -> str:
@@ -100,6 +102,7 @@ class ExternalPlatformAdapter(ChannelAdapter[ExternalPayload]):
             origin=notice_origin(notification),
             message_class=notification.message_class,
             links=notification_links(notification),
+            answers=tuple(notification.content.answers),
         )
 
     @override
@@ -125,6 +128,7 @@ class ExternalPlatformAdapter(ChannelAdapter[ExternalPayload]):
                 origin=content.origin,
                 message_class=content.message_class,
                 links=content.links,
+                answers=content.answers,
             ),
         )
         if result is OutboundResult.PUBLISHED:

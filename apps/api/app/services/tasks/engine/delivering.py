@@ -48,6 +48,7 @@ from app.services.links.placeholders import resolve_link_placeholders
 from app.services.notification.link_buttons import link_button
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
+from app.services.tasks.ask_buttons import answer_buttons
 from app.services.tasks.ask_link import ask_link
 from app.services.tasks.engine.channels import named_channels
 from app.utils.message_breaks import split_message_bubbles
@@ -162,6 +163,9 @@ async def _notify(
                 title=task.title,
                 body="\n\n".join(split_message_bubbles(message)),
                 actions=[link_button(ask_link(task.user_id))] if waits_for_them else None,
+                answers=(
+                    await answer_buttons(task.user_id, task.id, message) if waits_for_them else []
+                ),
             ),
             details=TaskNotification(kind=NotificationKind.TASK, task_id=task.id),
             message=message,

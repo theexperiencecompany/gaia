@@ -7899,6 +7899,8 @@ export interface components {
             /** Message */
             message: string;
             outcome: components["schemas"]["BotCardActionOutcome"];
+            /** Text */
+            text: string | null;
         };
         /**
          * BotCardEntry
@@ -15114,10 +15116,25 @@ export interface components {
             snippet: string;
         };
         /**
+         * NoticeAnswer
+         * @description An answer to what a notice asks, as a button where a chat app has them.
+         */
+        NoticeAnswer: {
+            /** Action Id */
+            action_id: string;
+            /** Label */
+            label: string;
+        };
+        /**
          * NoticeItem
          * @description A proactive message delivered outside a reply.
          */
         NoticeItem: {
+            /**
+             * Answers
+             * @default []
+             */
+            answers?: components["schemas"]["NoticeAnswer"][];
             /**
              * At
              * Format: date-time
@@ -15247,6 +15264,8 @@ export interface components {
         NotificationContent: {
             /** Actions */
             actions?: components["schemas"]["NotificationAction"][] | null;
+            /** Answers */
+            answers?: components["schemas"]["NoticeAnswer"][];
             /** Body */
             body: string;
             /** Email Subject */
@@ -23445,6 +23464,7 @@ export type NoteBlock = components['schemas']['NoteBlock'];
 export type NoteModel = components['schemas']['NoteModel'];
 export type NoteResponse = components['schemas']['NoteResponse'];
 export type NoteSearchResult = components['schemas']['NoteSearchResult'];
+export type NoticeAnswer = components['schemas']['NoticeAnswer'];
 export type NoticeItem = components['schemas']['NoticeItem'];
 export type NoticeLink = components['schemas']['NoticeLink'];
 export type NotificationAction = components['schemas']['NotificationAction'];

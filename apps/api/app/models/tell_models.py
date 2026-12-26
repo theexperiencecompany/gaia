@@ -236,6 +236,8 @@ class Tell(BaseModel):
     conversation_id: str | None = None
     facts: tuple[TellFact, ...] = Field(min_length=1)
     links: tuple[TellLink, ...] = ()
+    #: The task whose ask is all it says, so its answers go under it as buttons.
+    asks_for_task: str | None = None
     source: NotificationSourceEnum
     #: Where it goes; empty lets the notify pipeline route it (inbox, chat app, conversation, push).
     channels: tuple[ChannelConfig, ...] = ()

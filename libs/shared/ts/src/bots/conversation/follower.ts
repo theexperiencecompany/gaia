@@ -32,7 +32,6 @@ import type {
   ApprovalRequested,
   MessageReaction,
   NoticeItem,
-  NoticeLink,
   PartialReply,
   ReplyFile,
   ReplyItem,
@@ -60,7 +59,7 @@ import {
   toolCardsFor,
 } from "../cards/registry";
 import { renderCardText } from "../cards/render-text";
-import type { Card } from "../cards/types";
+import type { Card, CardAction } from "../cards/types";
 import { isChatGone } from "../utils/failure-reasons";
 import { PLATFORM_MARKDOWN } from "../utils/formatters";
 import { createBotLogger, sanitizeErrorForLog } from "../utils/logger";
@@ -93,6 +92,23 @@ const SKIP_TIMELINE_CARDS: ReadonlySet<string> = new Set([
   RATE_LIMIT_TOOL,
   APPROVAL_REQUEST_TOOL_NAME,
 ]);
+
+/** A notice's buttons: the answers to what it asks in one row, then the pages it links to. */
+function noticeButtons(notice: NoticeItem): CardAction[] {
+  return [
+    ...(notice.answers ?? []).map(
+      ({ label, action_id }): CardAction => ({
+        kind: "invoke",
+        label,
+        actionId: action_id,
+        objectKey: notice.id,
+      }),
+    ),
+    ...(notice.links ?? []).map(
+      ({ label, url }): CardAction => ({ kind: "link", label, url }),
+    ),
+  ];
+}
 
 /** Card types whose payload needs server preparation (connect links, action tokens). */
 const PREPARE_CARD_TOOLS: ReadonlySet<string> = new Set([
@@ -509,9 +525,9 @@ export class ConversationFollower {
       ? await this.sendNoticePhoto(imageUrl, bubbles[0] ?? "")
       : false;
     const lines = photoSent ? bubbles.slice(1) : bubbles;
-    const textSent = await this.sendTextWithLinks(
+    const textSent = await this.sendTextWithButtons(
       imageUrl && !photoSent ? [...lines, imageUrl] : lines,
-      notice.links ?? [],
+      noticeButtons(notice),
     );
     // react-doctor-disable-next-line server-sequential-independent-await -- notice text bubbles must land before its timeline cards
     const cardsSent = await this.renderTimelineCards(notice.timeline);
@@ -519,15 +535,15 @@ export class ConversationFollower {
   }
 
   /**
-   * Send a notice's text with its links as buttons on its last bubble: a card where the
-   * platform has buttons, the bare URLs after the text where it has none. The text never
-   * carries a link the server meant as a button.
+   * Send a notice's text with its buttons on its last bubble: a card where the platform has
+   * buttons, the bare URLs after the text where it has none. The text never carries a link
+   * the server meant as a button.
    */
-  private async sendTextWithLinks(
+  private async sendTextWithButtons(
     lines: readonly string[],
-    links: readonly NoticeLink[],
+    buttons: CardAction[],
   ): Promise<boolean> {
-    if (links.length === 0) return this.sendLines(lines);
+    if (buttons.length === 0) return this.sendLines(lines);
     const { platform } = this.options;
     // A card carries one chunk: the earlier chunks go as plain bubbles so none is clamped.
     const chunks = chunkResponse(
@@ -539,7 +555,7 @@ export class ConversationFollower {
     await this.sendLines([...lines.slice(0, -1), ...chunks]);
     await this.deliverCard({
       blocks: last ? [{ kind: "text", markdown: last }] : [],
-      actions: links.map(({ label, url }) => ({ kind: "link", label, url })),
+      actions: buttons,
     });
     return true;
   }

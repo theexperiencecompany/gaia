@@ -440,6 +440,33 @@ describe("ConversationFollower card delivery", () => {
       expect(calls.filter((c) => c.op === "notice")).toEqual([]);
     });
 
+    it("come after the answers to what the notice asks, one button each", async () => {
+      const { surface: base } = recorder();
+      const cards: Card[] = [];
+      const follower = new ConversationFollower(
+        startAfter(0),
+        EDITING,
+        withCardSurface(base, cards),
+        "c1",
+      );
+      await feed(follower, [
+        screenFrame([]),
+        insertFrame({
+          ...asking,
+          answers: [
+            { label: "Yes", action_id: "a1" },
+            { label: "No", action_id: "a2" },
+          ],
+        }),
+      ]);
+
+      expect(cards[0]?.actions).toEqual([
+        { kind: "invoke", label: "Yes", actionId: "a1", objectKey: "n1" },
+        { kind: "invoke", label: "No", actionId: "a2", objectKey: "n1" },
+        { kind: "link", ...LINK },
+      ]);
+    });
+
     it("keep an overlong last bubble whole: the card holds its final chunk, the earlier chunks go as text", async () => {
       const paragraphs = ["A", "B", "C", "D", "E", "F"].map((c) =>
         c.repeat(1000),
