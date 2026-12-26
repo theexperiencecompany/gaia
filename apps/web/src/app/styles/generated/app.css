@@ -1342,6 +1342,7 @@
 @source "../../../features/chat/components/artifacts/FileViewerPanel.tsx";
 @source "../../../features/chat/components/artifacts/fileViewerSource.ts";
 @source "../../../features/chat/components/banners/CreatedByGAIABanner.tsx";
+@source "../../../features/chat/components/banners/Sparkling.tsx";
 @source "../../../features/chat/components/browser/BrowserLivePanel.tsx";
 @source "../../../features/chat/components/browser/LapsedLinkPanel.tsx";
 @source "../../../features/chat/components/browser/LiveDecision.tsx";

@@ -4,6 +4,7 @@ import type { MascotActivity } from "@shared/mascot/activity";
 import { Mascot } from "@/features/mascot/components/Mascot";
 import { MascotMenu } from "@/features/mascot/components/MascotMenu";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
+import { Sparkling } from "./Sparkling";
 
 const FIGURE_PX = 88;
 const PROUD: MascotActivity = { state: "idle", mood: "excited" };
@@ -29,8 +30,8 @@ export default function CreatedByGAIABanner({
         New chat unlocked!
       </h2>
       <p className="pt-1 text-sm text-ink-muted">
-        This conversation appeared automagically, courtesy of GAIA running
-        things behind the scenes.
+        This conversation appeared <Sparkling>automagically</Sparkling>,
+        courtesy of GAIA running things behind the scenes.
       </p>
     </div>
   );
