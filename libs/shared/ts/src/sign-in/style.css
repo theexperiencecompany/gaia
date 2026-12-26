@@ -70,7 +70,7 @@
   }
 
   h1 {
-    font: 600 clamp(27px, 7.6vw, 40px) / 1.16 var(--font-aeonik, Aeonik), sans-serif;
+    font: 600 clamp(27px, 7.6vw, 40px) / 1.16 var(--font-gaia-soft, "Gaia Soft"), sans-serif;
     letter-spacing: -0.022em;
   }
 
@@ -253,7 +253,7 @@
     place-items: center;
     background: #ffffff2e;
     box-shadow: inset 0 0 0 0.5px #ffffff59;
-    font: 600 23px var(--font-aeonik, Aeonik), sans-serif;
+    font: 600 23px var(--font-gaia-soft, "Gaia Soft"), sans-serif;
     transition:
       background 0.2s,
       box-shadow 0.2s,
