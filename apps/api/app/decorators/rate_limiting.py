@@ -232,30 +232,6 @@ async def _enforce_feature_limit(user_id: str, actual_feature_key: str) -> None:
         raise
 
 
-def _attach_usage_metadata(result: dict[str, object]) -> None:
-    """Attach this call's rate-limit usage to a dict result for the caller."""
-    rl_context: RateLimitUsage | None = rate_limit_context.get()
-    if not rl_context:
-        return
-    # Convert UsageInfo objects to dicts for JSON serialization
-    usage_info_dict: dict[str, dict[str, object]] = {}
-    for period, usage_info in rl_context["usage_info"].items():
-        usage_info_dict[period] = {
-            "used": usage_info.used,
-            "limit": usage_info.limit,
-            "reset_time": usage_info.reset_time.isoformat() if usage_info.reset_time else None,
-        }
-
-    result.setdefault(
-        "_rate_limit_info",
-        {
-            "feature": rl_context["feature_key"],
-            "plan": rl_context["user_plan"],
-            "usage": usage_info_dict,
-        },
-    )
-
-
 def with_rate_limiting(
     feature_key: str | None = None,
     count_tokens: bool = False,
@@ -298,19 +274,15 @@ def with_rate_limiting(
             # Execute the original function
             result = await func(*args, **kwargs)
 
-            # Add rate limit metadata to response if it's a dict
-            if is_json_object(result):
-                _attach_usage_metadata(result)
-
-                # Handle token counting post-execution
-                if count_tokens:
-                    tokens_used = _TokenUsage.model_validate(result).tokens_used
-                    if tokens_used > 0:
-                        log.debug(
-                            f"{LogTag.API} Token usage recorded",
-                            tokens_used=tokens_used,
-                            feature_key=actual_feature_key,
-                        )
+            # Handle token counting post-execution
+            if is_json_object(result) and count_tokens:
+                tokens_used = _TokenUsage.model_validate(result).tokens_used
+                if tokens_used > 0:
+                    log.debug(
+                        f"{LogTag.API} Token usage recorded",
+                        tokens_used=tokens_used,
+                        feature_key=actual_feature_key,
+                    )
 
             return result
 

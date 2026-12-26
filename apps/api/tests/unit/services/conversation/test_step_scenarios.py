@@ -1357,6 +1357,27 @@ class StepScenarios:
         assert seen == [["user_message"]]
         assert await kinds(rt) == ["user_message", "reply", "reply_settled"]
 
+    async def test_a_hand_off_ack_settles_in_one_answered_reply_with_no_interim_segment(
+        self, rt: Runtime
+    ) -> None:
+        work = WorkStarted(id="w", task_id="t1", cause_through=1, cause_from=1, answers=("u1",))
+        rt.runner.script(
+            [
+                ModelOutput(False),
+                Do(arrive(rt, work)),
+                Close(seqs=(1,)),
+                Streamed(
+                    payload=ResponseEvent(response="Checking Priya's thread."), by_model=False
+                ),
+                Finished(Replied("Checking Priya's thread.")),
+            ]
+        )
+        await send(rt, user("u1"))
+        await run(rt)
+        assert [r.text for r in await replies(rt)] == ["Checking Priya's thread."]
+        assert await answered(rt) == [(ReplyOutcome.ANSWERED, ("u1",))]
+        assert [s.outcome for s in await settles(rt)] == [ReplyOutcome.ANSWERED]
+
     async def test_a_reply_settles_when_its_answer_is_final_and_follow_ups_arrive_as_an_update(
         self, rt: Runtime
     ) -> None:

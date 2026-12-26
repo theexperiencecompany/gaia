@@ -381,10 +381,14 @@ class TestTokenCounting:
         assert all("Token usage recorded" not in str(c.args[0]) for c in log.debug.call_args_list)
 
 
-class TestAttachUsageMetadata:
-    """The exact response-metadata contract a passing call exposes."""
+class TestNoRateLimitInfoInjected:
+    """Dict tool results stay free of unused _rate_limit_info while context remains readable."""
 
-    def test_usage_metadata_is_pinned_exactly(self) -> None:
+    async def test_wrapped_dict_result_omits_rate_limit_info(self) -> None:
+        @rl.with_rate_limiting("generate_image")
+        async def tool(config: dict[str, Any] | None = None) -> dict[str, Any]:
+            return {"ran": True}
+
         rl.rate_limit_context.set(
             {
                 "feature_key": "generate_image",
@@ -395,30 +399,14 @@ class TestAttachUsageMetadata:
                 "user_plan": "pro",
             }
         )
-        result: dict[str, Any] = {}
         try:
-            rl._attach_usage_metadata(result)
+            with patch.object(rl, "_enforce_feature_limit", new=AsyncMock()):
+                result = await tool(config={"configurable": {"user_id": USER_ID}})
         finally:
             rl.rate_limit_context.set(None)
 
-        assert result == {
-            "_rate_limit_info": {
-                "feature": "generate_image",
-                "plan": "pro",
-                "usage": {
-                    "day": {"used": 3, "limit": 50, "reset_time": RESET_AT.isoformat()},
-                    "month": {"used": 0, "limit": 100, "reset_time": None},
-                },
-            }
-        }
-
-    def test_no_stashed_context_leaves_the_result_alone(self) -> None:
-        rl.rate_limit_context.set(None)
-        result: dict[str, Any] = {"ran": True}
-
-        rl._attach_usage_metadata(result)
-
         assert result == {"ran": True}
+        assert "_rate_limit_info" not in result
 
 
 class TestSystemBypass:

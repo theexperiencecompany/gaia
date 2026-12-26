@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from langchain_core.messages import AIMessage, AIMessageChunk
+from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 from langchain_core.runnables import RunnableConfig
 import pytest
 
@@ -537,3 +537,79 @@ async def test_call_executor_ack_arg_streams_once_and_never_leaks_on_retry() -> 
     assert isinstance(silent_tail[-1], Finished)
     assert isinstance(silent_tail[-1].outcome, Replied)
     assert silent_tail[-1].outcome.text == ""
+
+
+async def test_call_executor_ack_streams_on_tools_success_and_clears_on_failure() -> None:
+    if not providers.is_initialized("tool_registry"):
+        init_tool_registry()
+    handoff_with_ack = ending(
+        CALL_EXECUTOR_NAME,
+        "",
+        task="Check calendar",
+        for_messages=[1],
+        acceptance_criteria=["Events checked"],
+        desired_outcome="Show today's events",
+        time_horizon="one_shot",
+        ack="Checking your calendar.",
+    )
+    ok_mapper = CommsEventMapper("u-1", WEB_RUN)
+    await ok_mapper.map(handoff_with_ack)
+    ok_tool: GraphEvent = (
+        (),
+        "updates",
+        {
+            "tools": {
+                "messages": [
+                    ToolMessage(
+                        content="Handed to executor (task_id: t1).",
+                        name=CALL_EXECUTOR_NAME,
+                        tool_call_id="call_call_executor",
+                    )
+                ]
+            }
+        },
+    )
+    emitted = await ok_mapper.map(ok_tool)
+    assert emitted == [
+        Streamed(payload=ResponseEvent(response="Checking your calendar."), by_model=False)
+    ]
+    tail = ok_mapper.finish()
+    assert not [
+        ev for ev in tail if isinstance(ev, Streamed) and isinstance(ev.payload, ResponseEvent)
+    ]
+    assert isinstance(tail[-1], Finished)
+    assert isinstance(tail[-1].outcome, Replied)
+    assert tail[-1].outcome.text == "Checking your calendar."
+
+    for content, status in (
+        ("Error: Not dispatched: nothing new was asked.", "success"),
+        ("Handed off", "error"),
+    ):
+        fail_mapper = CommsEventMapper("u-1", WEB_RUN)
+        await fail_mapper.map(handoff_with_ack)
+        fail_tool: GraphEvent = (
+            (),
+            "updates",
+            {
+                "tools": {
+                    "messages": [
+                        ToolMessage(
+                            content=content,
+                            name=CALL_EXECUTOR_NAME,
+                            tool_call_id="call_call_executor",
+                            status=status,
+                        )
+                    ]
+                }
+            },
+        )
+        assert await fail_mapper.map(fail_tool) == []
+        assert fail_mapper._ack_to_stream == ""
+        assert fail_mapper._answer == ""
+        assert fail_mapper._answered is False
+        fail_tail = fail_mapper.finish()
+        assert not [
+            ev
+            for ev in fail_tail
+            if isinstance(ev, Streamed) and isinstance(ev.payload, ResponseEvent)
+        ]
