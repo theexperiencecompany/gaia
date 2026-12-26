@@ -168,13 +168,13 @@ class TestTheTableIsWellFormed:
             "user_prefs",
             "global_instructions",
             "approvals_guidance",
-            "workspace_session",
             "integrations_manifest",
             "connected_devices",
             "skills",
             "open_items",
         ]
         assert [s.id for s in sections_for(AgentTier.EXECUTOR, PromptSlot.MEMORY_RECALL)] == [
+            "workspace_session",
             "core_memory",
             "agenda_activity",
             "memory_recall",

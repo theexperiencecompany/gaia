@@ -586,14 +586,15 @@
     Reply in plain English.
     </user_instructions>
     APPROVALS: the approval gate owns confirmation. Call the tool directly; never ask the user to confirm in prose or with ask_user. If a call returns PENDING, the request is already with the user, so leave it for them to decide.
-    Session directory: /workspace/sessions/conv-1
-    Public artifact URL: a file at `artifacts/<name>` is served at https://api.heygaia.io/api/v1/sessions/conv-1/artifacts/<name>
     CONNECTED INTEGRATIONS (live snapshot of the user's currently connected accounts as of this turn; this is the latest connected set, so trust it over retrieve_tools for what is connected). To act on one, call activate_integration with the id in parentheses, then use its tools yourself. If the user asks for an integration that is NOT listed here, STILL call activate_integration on it: that call is what shows the user the connect card. Telling the user to connect WITHOUT calling it leaves them hunting for a button that was never rendered. An app you have no id for is added with connect_integration (skill gaia-integrations). Built-in integrations (reminders, todos, gaia_knowledge_guide, docgen) are always available and are not listed here:
     - Gmail (gmail): composing emails, sending messages, reading inbox, organizing with labels, managing drafts, handling attachments, searching emails, server-side paginating inbox scans with timeframe shortcuts (today/7d/this_week), and automating email workflows
     ## Available skills
     - inbox-triage
 
 [2] system markers=memory_recall
+    Session directory: /workspace/sessions/conv-1
+    Public artifact URL: a file at `artifacts/<name>` is served at https://api.heygaia.io/api/v1/sessions/conv-1/artifacts/<name>
+    
     What you remember about this user (memory core):
     - Prefers short answers.
     
@@ -613,6 +614,9 @@
     [User Local Time (Asia/Kolkata): Tuesday, March 17, 2026, 15:00]
 
 [5] system markers=memory_recall
+    Session directory: /workspace/sessions/conv-1
+    Public artifact URL: a file at `artifacts/<name>` is served at https://api.heygaia.io/api/v1/sessions/conv-1/artifacts/<name>
+    
     What you remember about this user (memory core):
     - Prefers short answers.
     
