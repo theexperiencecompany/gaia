@@ -5,6 +5,7 @@ import { useMemo, useRef } from "react";
 import { SystemPurpose } from "@/features/chat/api/chatApi";
 import { useChatRows } from "@/features/chat/hooks/useChatRows";
 import { useConversationRow } from "@/features/chat/hooks/useConversationRow";
+import { useChatAsks } from "@/features/tasks/hooks/useChatAsks";
 
 interface UseChatLayoutReturn {
   hasMessages: boolean;
@@ -23,6 +24,7 @@ export const useChatLayout = (): UseChatLayoutReturn => {
   const rows = useChatRows();
   const { id: convoIdParam } = useParams<{ id: string }>();
   const conversation = useConversationRow(convoIdParam);
+  const asks = useChatAsks(convoIdParam ?? null);
 
   const chatRef = useRef<HTMLDivElement>(null);
   const dummySectionRef = useRef<HTMLDivElement>(null);
@@ -31,17 +33,17 @@ export const useChatLayout = (): UseChatLayoutReturn => {
     attachFiles: (files: File[]) => Promise<void>;
   } | null>(null);
 
-  // The chat layout shows once a row draws something.
+  // The chat layout shows once a row draws something, or GAIA asks something no row says.
   const alwaysShowsGaia =
     conversation?.is_system_generated === true &&
     conversation.system_purpose === SystemPurpose.EMAIL_PROCESSING;
-  const hasMessages = useMemo(
+  const hasRows = useMemo(
     () => rows.some((row) => rowShows(row, alwaysShowsGaia)),
     [rows, alwaysShowsGaia],
   );
 
   return {
-    hasMessages,
+    hasMessages: hasRows || asks?.last !== undefined,
     chatRef,
     dummySectionRef,
     inputRef,

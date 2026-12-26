@@ -1,5 +1,6 @@
 // Base message types to eliminate redundancy across chat bubble and conversation types
 
+import type { ToolTimeline } from "@shared/api/generated";
 import type React from "react";
 import type { Dispatch } from "react";
 
@@ -43,6 +44,8 @@ export interface BotMessageData extends BaseMessageData {
   filename?: string;
   systemPurpose?: SystemPurpose;
   isLastMessage?: boolean;
+  /** The timeline's cards to draw, when some of them are shown another way. */
+  cards?: ToolTimeline["cards"];
 
   // UI callback functions
   setOpenImage: React.Dispatch<React.SetStateAction<boolean>>;

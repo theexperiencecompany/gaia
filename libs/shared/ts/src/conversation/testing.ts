@@ -129,6 +129,25 @@ export const noticeItem = (
   answers: [],
 });
 
+/** What started a run of a task, in the task's chat. */
+export const wokeItem = (
+  id: string,
+  seq: number,
+  wake: Partial<Extract<ScreenItem, { kind: "todo_woke" }>["wake"]> = {},
+): Extract<ScreenItem, { kind: "todo_woke" }> => ({
+  kind: "todo_woke",
+  id,
+  seq,
+  at: AT,
+  wake: {
+    kind: "manual",
+    trigger_names: [],
+    approval_summary: null,
+    answered: null,
+    ...wake,
+  },
+});
+
 /** A patch at the log head given; by default the head its item's own entry was logged at. */
 export const insertFrame = (
   item: ScreenItem,

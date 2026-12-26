@@ -9,7 +9,11 @@ import {
 import { useDeferredValue } from "react";
 import { BASE_MESSAGE_SCHEMA } from "@/config/registries/baseMessageRegistry";
 import ChatBubbleBot from "@/features/chat/components/bubbles/bot/ChatBubbleBot";
+import { ChatAskCard } from "@/features/tasks/components/asks/ChatAskCard";
+import type { ChatAsk } from "@/features/tasks/model/chatAsks.types";
+import { cardsBeside } from "@/features/tasks/model/chatCards";
 import type { ChatBubbleBotProps } from "@/types/features/chatBubbleTypes";
+import { AskPlace } from "./AskPlace";
 import { NoticeLinks } from "./NoticeLinks";
 import type { RowActions, RowLayout } from "./rows";
 
@@ -86,15 +90,25 @@ const draftContent = (draft: StreamDraft): GaiaContent => ({
   retryFrom: null,
 });
 
+/** What is left of a row beside the card of what GAIA asked with it: the card says its words. */
+const besideAsk = (content: GaiaContent): GaiaContent => ({
+  ...content,
+  bubbles: [],
+  follow_up_actions: [],
+});
+
 /** A GAIA row: a reply (settled or still streaming), a piece of work, or a notice. */
 export function GaiaRow({
   item,
   draft,
+  ask,
   actions,
   layout,
 }: Readonly<{
   item: GaiaItem | null;
   draft: StreamDraft | null;
+  /** What GAIA asked with it, in a task's chat. */
+  ask?: ChatAsk;
   actions: RowActions;
   layout: RowLayout;
 }>) {
@@ -107,11 +121,16 @@ export function GaiaRow({
   if (shownItem) content = itemContent(shownItem, shownDraft);
   else if (shownDraft) content = draftContent(shownDraft);
   if (!content) return null;
+  const isCard = ask !== undefined && !ask.isUnderMessage;
+  if (isCard) content = besideAsk(content);
+  if (actions.isTaskChat && shownItem?.kind === SCREEN_ITEM_KIND.WORK)
+    content.cards = cardsBeside(shownItem);
   const { retryFrom, ...shown } = content;
   const quiet =
     layout.compact || layout.isGroupedWithNext || layout.suppressForBusy;
-  return (
+  const bubble = (
     <ChatBubbleBot
+      answers={ask?.isUnderMessage && <ChatAskCard ask={ask} />}
       {...BASE_MESSAGE_SCHEMA}
       {...shown}
       text={copyText(content.bubbles)}
@@ -134,5 +153,14 @@ export function GaiaRow({
         <NoticeLinks links={shownItem.links ?? []} />
       )}
     </ChatBubbleBot>
+  );
+  if (!isCard) return bubble;
+  return (
+    <>
+      {bubble}
+      <AskPlace isCompact={layout.compact}>
+        <ChatAskCard ask={ask} />
+      </AskPlace>
+    </>
   );
 }

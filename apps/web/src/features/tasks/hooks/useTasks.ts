@@ -8,6 +8,7 @@ import {
   type InfiniteData,
   keepPreviousData,
   type QueryClient,
+  skipToken,
   useInfiniteQuery,
   useQuery,
   useQueryClient,
@@ -55,10 +56,10 @@ export function useTasks(query: TaskListQuery) {
 }
 
 /** One task with everything its page shows; the row it was opened from stands in until it arrives. */
-export function useTask(taskId: string, row?: Task) {
+export function useTask(taskId: string | undefined, row?: Task) {
   const detail = useQuery({
-    queryKey: taskKeys.detail(taskId),
-    queryFn: () => tasksApi.get(taskId),
+    queryKey: taskKeys.detail(taskId ?? ""),
+    queryFn: taskId ? () => tasksApi.get(taskId) : skipToken,
     staleTime: STALE_MS,
     refetchInterval: ({ state }) =>
       state.data?.state === "running" ? RUNNING_REFETCH_MS : false,
@@ -67,7 +68,13 @@ export function useTask(taskId: string, row?: Task) {
     () => (detail.data ? toTask(detail.data) : row),
     [detail.data, row],
   );
-  return { task, isLoaded: detail.data !== undefined, error: detail.error };
+  return {
+    task,
+    isLoaded: detail.data !== undefined,
+    readAt: detail.dataUpdatedAt,
+    refetch: detail.refetch,
+    error: detail.error,
+  };
 }
 
 /** What GAIA did for a task, newest first. */

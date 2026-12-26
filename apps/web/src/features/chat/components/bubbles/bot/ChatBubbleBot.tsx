@@ -23,6 +23,8 @@ export default function ChatBubbleBot(
     disableActions?: boolean;
     hideAvatar?: boolean;
     grouping?: BubbleGrouping;
+    /** The ways to answer the message, right under it. */
+    answers?: ReactNode;
     children?: ReactNode;
     /** Per-part reveal cadence; see TextBubble. */
     partChoreography?: PartChoreography;
@@ -43,6 +45,7 @@ export default function ChatBubbleBot(
     disableActions = false,
     hideAvatar = false,
     grouping,
+    answers,
     children,
     onRetry,
     isRetrying,
@@ -131,6 +134,7 @@ export default function ChatBubbleBot(
       {showBubbleChrome && (
         <BotBubbleFooter
           actionsRef={actionsRef}
+          answers={answers}
           loading={!!loading}
           disableActions={disableActions}
           follow_up_actions={follow_up_actions}

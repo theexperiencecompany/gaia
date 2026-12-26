@@ -5,10 +5,16 @@ import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
 import { ON_IT } from "@/features/tasks/constants";
 import { useGiveAnswer } from "@/features/tasks/hooks/useGiveAnswer";
+import { useGivenAnswer } from "@/features/tasks/hooks/useGivenAnswer";
 import type { Kept } from "@/features/tasks/hooks/useKeptEdits";
 import { useTaskChat } from "@/features/tasks/hooks/useTaskChat";
 import { ticksOf } from "@/features/tasks/model/askEdits";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
+import {
+  answeredStep,
+  putOffStep,
+  saidStep,
+} from "@/features/tasks/model/chatAskSteps";
 import { toast } from "@/lib/toast";
 
 /** Every answer an ask can take. onAnswered runs once the server has it, so the next one can be shown. */
@@ -20,6 +26,7 @@ export function useAskAnswer(
   const { isBusy, give, keep, refresh, offerUndo } = useGiveAnswer(onAnswered);
   const { connectIntegration } = useIntegrations();
   const openChat = useTaskChat();
+  const { remember, orForget } = useGivenAnswer(task);
   const ticks = ticksOf(
     task.ask.actions.map((action) => action.id),
     kept,
@@ -31,15 +38,20 @@ export function useAskAnswer(
     send: (words?: string) =>
       give(async () => {
         keep(await tasksApi.sendDraft(task.id, words));
+        remember(saidStep("yes", 1, 1));
         offerUndo(
           `Sending to ${task.ask.draft?.call_name ?? "them"}`,
-          async () => [await tasksApi.takeBack(task.id)],
+          orForget(() => tasksApi.takeBack(task.id)),
         );
       }),
     reply: (text: string) =>
       give(async () => {
         keep(await tasksApi.answer(task.id, text));
-        offerUndo(ON_IT, async () => [await tasksApi.takeBackAnswer(task.id)]);
+        remember(answeredStep(text));
+        offerUndo(
+          ON_IT,
+          orForget(() => tasksApi.takeBackAnswer(task.id)),
+        );
       }),
     rewrite: async (now: string, change: string, to?: string) => {
       const { text } = await tasksApi.rewrite(task.id, {
@@ -71,9 +83,16 @@ export function useAskAnswer(
               : { words_for: Object.fromEntries(changed) }),
           }),
         );
+        remember(
+          saidStep(
+            decision === "approve" ? "yes" : "no",
+            ticked.length,
+            task.ask.actions.length,
+          ),
+        );
         offerUndo(
           decision === "approve" ? "Going ahead" : "Left undone",
-          async () => [await tasksApi.takeBackDecision(task.id)],
+          orForget(() => tasksApi.takeBackDecision(task.id)),
         );
       }),
     /** Yes to one action, but with a change; the others still wait. */
@@ -97,7 +116,11 @@ export function useAskAnswer(
       }
     },
     markRead: () => give(async () => keep(await tasksApi.markRead(task.id))),
-    tomorrow: () => give(async () => keep(await tasksApi.askTomorrow(task.id))),
+    tomorrow: () =>
+      give(async () => {
+        keep(await tasksApi.askTomorrow(task.id));
+        remember(putOffStep());
+      }),
     /** It goes no further, and asks for nothing until you resume it. */
     stop: () =>
       give(async () => {

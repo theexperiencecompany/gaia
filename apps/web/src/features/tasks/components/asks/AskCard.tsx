@@ -2,39 +2,42 @@
 
 import { surfaceVariants } from "@shared/cards/surface";
 
-import { GaiaButton } from "@/components/shared/GaiaButton";
+import { AskButtons } from "@/features/tasks/components/asks/AskButtons";
 import { AskContent } from "@/features/tasks/components/asks/AskContent";
+import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
 import { FullPageButton } from "@/features/tasks/components/asks/FullPageButton";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
 import { Story } from "@/features/tasks/components/asks/Story";
+import { StoryStep } from "@/features/tasks/components/asks/StoryStep";
 import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import { useAskEdits } from "@/features/tasks/hooks/useAskEdits";
 import { useKeptEdits } from "@/features/tasks/hooks/useKeptEdits";
-import {
-  canWait,
-  denyButton,
-  isFixedInSettings,
-  mainButton,
-} from "@/features/tasks/model/askButtons";
+import { isFixedInSettings } from "@/features/tasks/model/askButtons";
 import { keyOf } from "@/features/tasks/model/askEdits";
+import { wordsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { storyOf } from "@/features/tasks/model/askStory";
+import type { ChatAsk } from "@/features/tasks/model/chatAsks.types";
 
-/** An ask opened in the list: its page a size smaller, with only what began it, and the ways to answer. */
+/** An ask opened in the list or in its chat: its page a size smaller, with only what began it, and the ways to answer. */
 export function AskCard({
   task,
   onOpenPage,
+  inChat,
 }: {
   task: AskingTask;
   onOpenPage: () => void;
+  /** In its own chat no line above says what is asked, and the chat itself is the rest of the story. */
+  inChat?: Pick<ChatAsk, "told" | "steps">;
 }) {
   const { ask } = task;
   const kept = useKeptEdits(keyOf(task));
   const answer = useAskAnswer(task, kept);
   const edits = useAskEdits(kept, answer.rewrite);
-  const main = mainButton(task, answer, edits.made, onOpenPage);
-  const deny = denyButton(task, answer);
-  const { before, now } = storyOf(task);
+  const { before, now } = storyOf(task, inChat?.told);
+  const began = inChat
+    ? before.filter(({ by }) => by === "them")
+    : before.slice(0, 1);
 
   return (
     <div
@@ -43,7 +46,18 @@ export function AskCard({
         className: "@container space-y-4 text-sm leading-6",
       })}
     >
-      <Story steps={before.slice(0, 1)} isCompact>
+      {inChat && (
+        <p
+          dir="auto"
+          className="text-base leading-6 font-medium text-pretty text-ink-strong wrap-anywhere"
+        >
+          <AskHeading words={wordsOf(task)} facts={ask.facts} />
+        </p>
+      )}
+      <Story steps={began} isCompact>
+        {inChat?.steps.map((step) => (
+          <StoryStep key={step.did} step={step} isFirst={false} isCompact />
+        ))}
         <GaiaSays part={now} facts={ask.facts} after={ask.after} isCompact>
           <AskContent
             size="card"
@@ -51,49 +65,22 @@ export function AskCard({
             ticks={answer.ticks}
             found={now.found}
             onReply={answer.reply}
-            onAskGaia={answer.talk}
+            onAskGaia={inChat ? undefined : answer.talk}
             onChange={answer.allowWithChange}
             {...edits.fields}
           />
         </GaiaSays>
       </Story>
-      <div className="flex flex-wrap items-center gap-2">
-        {main && (
-          <GaiaButton
-            size="sm"
-            className="text-sm"
-            variant="primary"
-            isPending={answer.isBusy}
-            isDisabled={main.isDisabled}
-            onPress={main.onPress}
-          >
-            {main.label}
-          </GaiaButton>
+      <AskButtons
+        task={task}
+        answer={answer}
+        edits={edits.made}
+        onFix={onOpenPage}
+      >
+        {!inChat && !isFixedInSettings(task) && (
+          <FullPageButton onPress={onOpenPage} />
         )}
-        {deny && (
-          <GaiaButton
-            size="sm"
-            className="text-sm"
-            variant="default-soft"
-            isDisabled={answer.isBusy}
-            onPress={deny.onPress}
-          >
-            {deny.label}
-          </GaiaButton>
-        )}
-        {canWait(task) && (
-          <GaiaButton
-            size="sm"
-            className="text-sm"
-            variant="raised-ghost"
-            isDisabled={answer.isBusy}
-            onPress={() => void answer.tomorrow()}
-          >
-            Remind me tomorrow
-          </GaiaButton>
-        )}
-        {!isFixedInSettings(task) && <FullPageButton onPress={onOpenPage} />}
-      </div>
+      </AskButtons>
     </div>
   );
 }

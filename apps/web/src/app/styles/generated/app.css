@@ -723,6 +723,7 @@
 @source "../../../features/chat/hooks/useSlashCommandItems.ts";
 @source "../../../features/chat/hooks/useSlashCommands.ts";
 @source "../../../features/chat/hooks/useStopStream.ts";
+@source "../../../features/chat/hooks/useTallAskInView.ts";
 @source "../../../features/chat/hooks/useToolsQuery.ts";
 @source "../../../features/chat/hooks/useUrlMetadata.ts";
 @source "../../../features/chat/live/connection.ts";
@@ -1213,11 +1214,13 @@
 @source "../../../features/tasks/hooks/useAskEdits.ts";
 @source "../../../features/tasks/hooks/useAskKeys.ts";
 @source "../../../features/tasks/hooks/useAskToken.ts";
+@source "../../../features/tasks/hooks/useChatAsks.ts";
 @source "../../../features/tasks/hooks/useDeck.ts";
 @source "../../../features/tasks/hooks/useDeckCard.ts";
 @source "../../../features/tasks/hooks/useDepth.ts";
 @source "../../../features/tasks/hooks/useFocusAfterMenu.ts";
 @source "../../../features/tasks/hooks/useGiveAnswer.ts";
+@source "../../../features/tasks/hooks/useGivenAnswer.ts";
 @source "../../../features/tasks/hooks/useInboxMail.ts";
 @source "../../../features/tasks/hooks/useKeptEdits.ts";
 @source "../../../features/tasks/hooks/useQuickAnswer.ts";
@@ -1238,6 +1241,10 @@
 @source "../../../features/tasks/model/askModel.ts";
 @source "../../../features/tasks/model/askStory.ts";
 @source "../../../features/tasks/model/askTime.ts";
+@source "../../../features/tasks/model/chatAsks.ts";
+@source "../../../features/tasks/model/chatAskSteps.ts";
+@source "../../../features/tasks/model/chatCards.ts";
+@source "../../../features/tasks/model/chatRuns.ts";
 @source "../../../features/tasks/model/checklist.ts";
 @source "../../../features/tasks/model/deckModel.ts";
 @source "../../../features/tasks/model/filledSections.ts";
@@ -1257,6 +1264,7 @@
 @source "../../../features/tasks/model/watchModel.ts";
 @source "../../../features/tasks/model/whenModel.ts";
 @source "../../../features/tasks/stores/askEditsStore.ts";
+@source "../../../features/tasks/stores/givenAnswersStore.ts";
 @source "../../../features/tasks/triggers/api.ts";
 @source "../../../features/tasks/triggers/registry.ts";
 @source "../../../features/use-cases/api/templatesApi.ts";
@@ -1471,6 +1479,7 @@
 @source "../../../features/tasks/components/asks/ActionList.tsx";
 @source "../../../features/tasks/components/asks/ActionListHead.tsx";
 @source "../../../features/tasks/components/asks/AppMark.tsx";
+@source "../../../features/tasks/components/asks/AskButtons.tsx";
 @source "../../../features/tasks/components/asks/AskCard.tsx";
 @source "../../../features/tasks/components/asks/AskContent.tsx";
 @source "../../../features/tasks/components/asks/AskDock.tsx";
@@ -1480,7 +1489,9 @@
 @source "../../../features/tasks/components/asks/AskItemLine.tsx";
 @source "../../../features/tasks/components/asks/AskLine.tsx";
 @source "../../../features/tasks/components/asks/AskList.tsx";
+@source "../../../features/tasks/components/asks/AskOver.tsx";
 @source "../../../features/tasks/components/asks/AskPage.tsx";
+@source "../../../features/tasks/components/asks/ChatAskCard.tsx";
 @source "../../../features/tasks/components/asks/CheckedText.tsx";
 @source "../../../features/tasks/components/asks/ChoiceTable.tsx";
 @source "../../../features/tasks/components/asks/DraftField.tsx";
@@ -1496,6 +1507,7 @@
 @source "../../../features/tasks/components/asks/QuickRepliesPage.tsx";
 @source "../../../features/tasks/components/asks/QuickReplyList.tsx";
 @source "../../../features/tasks/components/asks/QuickReplyRow.tsx";
+@source "../../../features/tasks/components/asks/ReadButtons.tsx";
 @source "../../../features/tasks/components/asks/ReplyPeople.tsx";
 @source "../../../features/tasks/components/asks/ReviewedText.tsx";
 @source "../../../features/tasks/components/asks/StepButton.tsx";
@@ -1603,6 +1615,7 @@
 @source "../../../features/chat/components/interface/hooks/useVoiceModeControls.ts";
 @source "../../../features/chat/components/interface/layouts/ChatWithMessages.tsx";
 @source "../../../features/chat/components/interface/layouts/NewChatLayout.tsx";
+@source "../../../features/chat/components/interface/rows/AskPlace.tsx";
 @source "../../../features/chat/components/interface/rows/DayDivider.tsx";
 @source "../../../features/chat/components/interface/rows/GaiaRow.tsx";
 @source "../../../features/chat/components/interface/rows/NoticeLinks.tsx";

@@ -44,10 +44,13 @@ function StepMark({
 export function StoryStep({
   step,
   isFirst,
+  isLast = false,
   isCompact,
 }: {
   step: AskStep;
   isFirst: boolean;
+  /** Nothing comes after it. */
+  isLast?: boolean;
   isCompact: boolean;
 }) {
   const { text } = step;
@@ -56,6 +59,7 @@ export function StoryStep({
   return (
     <StoryLine
       isCompact={isCompact}
+      isLast={isLast}
       mark={
         <StepMark step={step} isFirst={isFirst} size={isCompact ? 24 : 32} />
       }
