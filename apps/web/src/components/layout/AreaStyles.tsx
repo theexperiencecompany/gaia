@@ -1,8 +1,8 @@
 "use client";
 
 import { useLayoutEffect } from "react";
-import { AREA_ROUTES } from "@/app/styles/generated/areaRoutes";
 import { usePathname } from "@/i18n/navigation";
+import { areaOfPath } from "@/lib/areaOfPath";
 
 const AREA_LAYER = "area-";
 
@@ -17,11 +17,6 @@ function areaOfSheet(sheet: CSSStyleSheet): string | null {
     if (layer) return layer.slice(AREA_LAYER.length);
   }
   return null;
-}
-
-export function areaOfPath(pathname: string): string | undefined {
-  const [, first = ""] = pathname.split("/");
-  return AREA_ROUTES[first] ?? AREA_ROUTES["*"];
 }
 
 /**

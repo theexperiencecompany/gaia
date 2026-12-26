@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { areaOfPath } from "@/components/layout/AreaStyles";
+import { areaOfPath } from "@/lib/areaOfPath";
 
 it.each([
   ["/", "marketing"],
