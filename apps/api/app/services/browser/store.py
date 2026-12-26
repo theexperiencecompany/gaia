@@ -51,6 +51,8 @@ class PendingHandoff(BaseModel):
     url: str
     #: The executor run that asked; any later run reaching the browser acts on the user's answer.
     asked_by: str | None = None
+    #: The user has its ask, with the button to the browser, as a message of its own in their chat app.
+    told: bool = False
 
 
 class UserStep(BaseModel):

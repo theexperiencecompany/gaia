@@ -95,7 +95,7 @@ from app.models.conversation_log_models import MadeInApp, WorkOutcome, work_entr
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
 from app.services.analytics_service import agent_run_lifecycle
-from app.services.browser.live import after_run
+from app.services.browser.live import after_run, step_told
 from app.services.conversation.request_booking import Booking, booking_of_work, request_id
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tool_cards import fold_cards
@@ -807,7 +807,10 @@ async def _log_work_finished(
                 cards.tool_data,
                 outcome.made,
                 note=outcome_delivery_note(
-                    review.declared, review.problem, asked=review.asked is not None
+                    review.declared,
+                    review.problem,
+                    asked=review.asked is not None,
+                    step_told=review.asked is not None and await step_told(run.conversation_id),
                 ),
                 nothing_for_user=review.nothing_for_user,
                 image=published.image,

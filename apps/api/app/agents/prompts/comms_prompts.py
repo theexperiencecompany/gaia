@@ -753,8 +753,21 @@ _ASKED_REPLY_SHAPE = (
 )
 
 
+#: The run asked for a step in the browser, and the user has that ask with its button already.
+_STEP_TOLD_REPLY_SHAPE = (
+    "it waits on a step in the browser, which they were just asked for in a message of its own, "
+    "with its button. Never ask for it, mention it or say that you wait. Give them only what the "
+    "result already has of what they asked for. When it has none of it (it opened a page, met a "
+    f"sign-in, handed the browser over), call {STAY_SILENT_TOOL_NAME} and write no text."
+)
+
+
 def outcome_delivery_note(
-    declared: OutcomeState | None, problem: str | None, *, asked: bool = False
+    declared: OutcomeState | None,
+    problem: str | None,
+    *,
+    asked: bool = False,
+    step_told: bool = False,
 ) -> str:
     """Return the outcome line comms narrates a finished executor result under.
 
@@ -762,7 +775,7 @@ def outcome_delivery_note(
     rule: the completion nudge already vetted its work, so there is nothing to add.
     """
     if asked:
-        body = _ASKED_REPLY_SHAPE
+        body = _STEP_TOLD_REPLY_SHAPE if step_told else _ASKED_REPLY_SHAPE
     elif declared is None and problem is None:
         return ""
     elif declared is None or problem is not None:
@@ -791,9 +804,10 @@ _TELL_RULES = (
     "- Never explain how to answer, where to tap or that they can reply: they know. The one "
     "exception is a fact whose answered field is in_the_group: say it is answered in the "
     "group chat that asked.\n"
-    "- A browser step in take_over mode is done on the live browser page. When saves_login "
-    "is true, say in passing that you will keep the sign-in, encrypted, for next time, and "
-    "that they can remove it in Browser settings.\n"
+    "- A browser step in take_over mode is done behind the button: one short sentence, what to "
+    "do and what you do next, like: Sign in to Amazon and I'll check your orders. Leave out "
+    "please, the page, the browser, privacy and saved sign-ins, and drop any request in the step "
+    "to say when they are done: you see it yourself.\n"
     "- No greeting, no sign-off, nothing about yourself or how you work. Usually one to "
     "three short lines.\n"
     "title is a push notification title: a few words saying what waits on them."

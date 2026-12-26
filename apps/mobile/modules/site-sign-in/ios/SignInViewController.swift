@@ -168,6 +168,17 @@ final class SignInViewController: UIViewController, WKNavigationDelegate, WKUIDe
     }
   }
 
+  /// Closed for a newer sign-in: this one ends as if its user had closed it. `then` gets the screen under it.
+  func giveUp(then: @escaping (UIViewController?) -> Void) {
+    leaving = true
+    looking?.invalidate()
+    let under = navigationController?.presentingViewController
+    under?.dismiss(animated: false) { [finish] in
+      finish(nil)
+      then(under)
+    }
+  }
+
   private func close(with login: Login?) {
     looking?.invalidate()
     let finish = self.finish

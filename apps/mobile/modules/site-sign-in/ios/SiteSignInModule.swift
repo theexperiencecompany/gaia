@@ -17,7 +17,12 @@ public class SiteSignInModule: Module {
       let sheet = UINavigationController(rootViewController: screen)
       // Never swiped away: it closes on X, the checkmark or the sign-in itself, so the promise always settles.
       sheet.isModalInPresentation = true
-      presenter.present(sheet, animated: true)
+      // A newer link takes the place of one never finished: left under it, the old site would cover how this one ended.
+      if let unfinished = (presenter as? UINavigationController)?.viewControllers.first as? SignInViewController {
+        unfinished.giveUp { $0?.present(sheet, animated: true) }
+      } else {
+        presenter.present(sheet, animated: true)
+      }
     }.runOnQueue(.main)
   }
 }

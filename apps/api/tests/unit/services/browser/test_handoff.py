@@ -289,7 +289,6 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app(
     assert queued.ask == BrowserAsk(
         step="Solve the CAPTCHA",
         mode=HandoffMode.TAKE_OVER,
-        saves_login=False,
         answered=AskedWhere.IN_GAIA,
     )
     assert queued.link == TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=card.live_view_url)
@@ -403,22 +402,6 @@ async def test_an_unattended_rerun_of_a_run_blocked_on_a_sign_in_waits_until_the
     assert answered is not None
     await answered.touch()
     assert await live.attached_browser(replace(rerun, stream_id="run-4")) is not None
-
-
-async def test_a_sign_in_that_saves_its_login_tells_the_writer_it_is_kept(
-    shown: _Shown, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "BROWSER_PERSIST_LOGINS", True)
-    browser = await _browser(ConversationSource.TELEGRAM)
-    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
-    await hand_over(browser, "Pay", HandoffKind.PAYMENT, HandoffMode.TAKE_OVER)
-    saves = [
-        fact.saves_login
-        for told in shown.told
-        for fact in told.facts
-        if isinstance(fact, BrowserAsk)
-    ]
-    assert saves == [True, False]
 
 
 async def test_a_handoff_asks_whether_its_own_conversation_is_one_nobody_follows(
@@ -563,3 +546,20 @@ async def test_a_sign_in_on_a_separate_host_starts_on_the_phone_where_the_task_d
     await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
 
     assert shown.cards[0].sign_in_url == "https://shop.test/orders"
+
+
+@pytest.mark.parametrize(
+    ("source", "mode", "told"),
+    [
+        (ConversationSource.TELEGRAM, HandoffMode.TAKE_OVER, True),
+        (ConversationSource.TELEGRAM, HandoffMode.REPLY, False),
+        (ConversationSource.WEB, HandoffMode.TAKE_OVER, False),
+    ],
+)
+async def test_a_step_sent_with_its_own_button_is_not_asked_for_again(
+    shown: _Shown, source: ConversationSource, mode: HandoffMode, told: bool
+) -> None:
+    """The run's reply asked for the sign-in a second time, right under the message with its button."""
+    browser = await _browser(source)
+    await hand_over(browser, "Sign in to Amazon", HandoffKind.SIGN_IN, mode)
+    assert await live.step_told("c1") is told

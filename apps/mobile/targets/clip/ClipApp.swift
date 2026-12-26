@@ -91,7 +91,14 @@ enum Phone {
     let sheet = UINavigationController(rootViewController: screen)
     sheet.modalPresentationStyle = .fullScreen
     let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-    scene?.keyWindow?.rootViewController?.present(sheet, animated: false)
+    let root = scene?.keyWindow?.rootViewController
+    // A newer link takes the place of one never finished.
+    if let unfinished = (root?.presentedViewController as? UINavigationController)?.viewControllers.first
+      as? SignInViewController {
+      unfinished.giveUp { $0?.present(sheet, animated: false) }
+    } else {
+      root?.present(sheet, animated: false)
+    }
   }
 
   private func send(_ login: [String: Any]) async {

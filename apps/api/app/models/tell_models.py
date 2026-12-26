@@ -80,8 +80,6 @@ class BrowserAsk(WireModel):
     step: str
     #: TAKE_OVER: done in the live browser; REPLY: answered with a reply.
     mode: HandoffMode
-    #: A sign-in GAIA keeps (encrypted) for next time; the user can remove it in Browser settings.
-    saves_login: bool = False
     answered: AskedWhere
 
 

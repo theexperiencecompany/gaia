@@ -502,6 +502,12 @@ async def end_browser(conversation_id: str, ending: Ending, show: CardSink) -> b
     return True
 
 
+async def step_told(conversation_id: str) -> bool:
+    """Return whether the browser waits on a step the user was asked for in a message of its own."""
+    record = await load_record(conversation_id)
+    return record is not None and record.handoff is not None and record.handoff.told
+
+
 async def after_run(
     conversation_id: str,
     user_id: str,

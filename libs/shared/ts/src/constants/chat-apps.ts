@@ -5,7 +5,7 @@ export interface ChatApp {
 }
 
 const CHAT_APPS: Readonly<Record<string, ChatApp | undefined>> = {
-  imessage: { name: "Messages", url: "messages://" },
+  imessage: { name: "Messages", url: "sms://open?message-guid=0" },
   telegram: { name: "Telegram", url: "tg://" },
   whatsapp: { name: "WhatsApp", url: "whatsapp://" },
   slack: { name: "Slack", url: "slack://open" },

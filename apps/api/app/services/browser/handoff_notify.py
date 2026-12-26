@@ -53,7 +53,6 @@ async def tell_handoff_pending(
     ask = BrowserAsk(
         step=handoff.reason,
         mode=handoff.mode,
-        saves_login=handoff.saves_login,
         answered=_ANSWERED[asked_in],
     )
     links = _links(handoff)

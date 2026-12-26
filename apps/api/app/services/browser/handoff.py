@@ -66,7 +66,16 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         # First: a host that refuses it leaves no step waiting on a user who was never asked.
         await host_client.give_browser(browser.host, BrowserHolder.USER)
     browser.record.handoff = PendingHandoff(
-        handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
+        handoff_id=handoff_id,
+        category=category,
+        mode=mode,
+        url=url,
+        asked_by=owner.stream_id,
+        told=(
+            mode is HandoffMode.TAKE_OVER
+            and asked is not None
+            and asked[0] is not AskedIn.UNWATCHED
+        ),
     )
     if mode is HandoffMode.TAKE_OVER:
         browser.record.user_step = UserStep(url=url, met_by=owner.stream_id)

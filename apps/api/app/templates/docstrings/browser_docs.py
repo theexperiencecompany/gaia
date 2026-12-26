@@ -117,9 +117,10 @@ or 2FA, payment card details, or a CAPTCHA (mode take_over: they do it in a live
 view of this browser), or a question only they can answer about this page (mode
 reply: they answer in chat). It shows them a card and returns at once; then end
 your run with ask_user. Their Done or reply starts your next run on this same
-browser, which waits for them meanwhile. reason is one sentence the user reads
-("Sign in to your LinkedIn account so I can open the application"); kind says
-which step a take_over is. Before a sign_in, open the site's own sign-in page: the user
+browser, which waits for them meanwhile. reason is one short sentence the user
+reads: the step, then what you do next ("Sign in to LinkedIn and I'll open the
+application"), never "please", the page, or to tell you when they are done: that is
+seen. kind says which step a take_over is. Before a sign_in, open the site's own sign-in page: the user
 starts from the page you leave.
 """
 
