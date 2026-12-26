@@ -129,6 +129,10 @@ class WaitRow(Base):
     announcement: Mapped[str | None] = mapped_column(Text)
     announcement_claimed_by: Mapped[str | None] = mapped_column(Text)
     announcement_claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    answer_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(),
+        comment="The user answered it on its task: the answer counts from then unless taken back",
+    )
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 

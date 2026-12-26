@@ -29,6 +29,7 @@ class OutboxEffect(StrEnum):
     TASK_MESSAGE = "task_message"
     TASK_DRAFT_SEND = "task_draft_send"
     APPROVAL_ANSWER = "approval_answer"
+    QUESTION_ANSWER = "question_answer"
     #: One email, rendered and ready to hand to the provider.
     EMAIL = "email"
 

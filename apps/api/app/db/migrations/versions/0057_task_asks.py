@@ -49,7 +49,7 @@ def upgrade() -> None:
         sa.Column(
             "happened",
             sa.Text(),
-            nullable=False,
+            nullable=True,
             comment="One sentence on what happened, as a list shows it",
         ),
         sa.Column(

@@ -13,6 +13,7 @@ from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.tasks import TASKS_CHANGED_EVENT, AskGroup, TaskNeed, TaskState
 from app.models.agent_config import AgentConfigurableView
+from app.models.outbox_models import QuestionAnswer
 from app.models.task_models import RunResult, TaskAnswer
 from app.models.typed_answer import TypedAnswer
 from app.models.wait_models import WaitDocument
@@ -22,6 +23,8 @@ from app.services.tasks import reading, talking, templates, writing
 from app.services.tasks.engine.finishing import finish
 from app.services.tasks.engine.starting import run_now, start_due
 from app.utils.errors import AppError
+from shared.py.analytics.catalog.attribution import Trigger
+from shared.py.analytics.context import analytics_context, worker_context
 
 ME = "6812f0b3c9a14e2b7d5a9b01"
 OTHER = "6812f0b3c9a14e2b7d5a9b02"
@@ -76,6 +79,23 @@ async def _ask(
     return asked
 
 
+async def _answer(user_id: str, task_id: str, words: str) -> None:
+    with analytics_context(worker_context(Trigger.INTERACTIVE)):
+        await talking.answer(user_id, task_id, words)
+
+
+async def _hold_is_over(db: AsyncEngine) -> None:
+    """Give every answer that is held, as the outbox does once its time comes."""
+    async with db.begin() as connection:
+        owed = (
+            await connection.scalars(
+                text("DELETE FROM outbox WHERE effect = 'question_answer' RETURNING payload")
+            )
+        ).all()
+    for payload in owed:
+        await talking.give_held_answer(QuestionAnswer.model_validate(payload))
+
+
 async def test_a_runs_question_is_listed_as_what_came_up_and_what_is_asked(
     db: AsyncEngine,
 ) -> None:
@@ -125,14 +145,19 @@ async def test_an_answer_from_the_panel_closes_the_question_and_starts_the_next_
     assert waiting.ask is not None
     assert (waiting.ask.prompt, waiting.ask.choices) == ("Window or aisle?", ["Window", "Aisle"])
 
-    await talking.answer(ME, task.id, "Aisle")
+    await _answer(ME, task.id, "Aisle")
+    held = await reading.get_task(ME, task.id)
+    assert (held.ask, held.state) == (None, TaskState.RUNNING)
+    assert await start_due(datetime.now(UTC)) == 0
+    await _hold_is_over(db)
 
     async with db.connect() as connection:
         (payload,) = (await connection.execute(text("SELECT payload FROM task_events"))).scalars()
     kept = TaskAnswer.model_validate(payload)
     assert kept.note.endswith("\n\nAisle")
     assert kept.answered == TypedAnswer(question="Window or aisle?", words="Aisle")
-    assert (await reading.get_task(ME, task.id)).ask is None
+    given = await reading.get_task(ME, task.id)
+    assert (given.ask, given.state) == (None, TaskState.RUNNING)
     assert await start_due(datetime.now(UTC)) == 1
     assert (await reading.get_task(ME, task.id)).state is TaskState.RUNNING
 
@@ -145,7 +170,8 @@ async def test_an_answer_goes_on_in_the_thread_of_whoever_asked(
     task = await _make()
     await _ask(task.id, stream_id)
 
-    await talking.answer(ME, task.id, "Aisle")
+    await _answer(ME, task.id, "Aisle")
+    await _hold_is_over(db)
 
     chat = await talking.open_chat(ME, task.id)
     async with db.connect() as connection:
@@ -158,14 +184,56 @@ async def test_an_answer_goes_on_in_the_thread_of_whoever_asked(
 async def test_a_second_answer_is_refused_and_starts_nothing(db: AsyncEngine) -> None:
     task = await _make()
     await _ask(task.id)
-    await talking.answer(ME, task.id, "Aisle")
+    await _answer(ME, task.id, "Aisle")
 
     with pytest.raises(AppError, match="isn't waiting for an answer") as refused:
-        await talking.answer(ME, task.id, "Window")
+        await _answer(ME, task.id, "Window")
 
     assert refused.value.status_code == 409
+    await _hold_is_over(db)
     assert await start_due(datetime.now(UTC)) == 1
     assert await start_due(datetime.now(UTC)) == 0
+
+
+async def test_an_answer_taken_back_is_asked_again_and_starts_nothing(db: AsyncEngine) -> None:
+    task = await _make()
+    await _ask(task.id)
+    await _answer(ME, task.id, "Aisle")
+
+    assert not await talking.take_back(OTHER, task.id)
+    assert await talking.take_back(ME, task.id)
+    assert not await talking.take_back(ME, task.id)
+
+    await _hold_is_over(db)
+    shown = await reading.get_task(ME, task.id)
+    assert shown.ask is not None
+    assert (shown.ask.prompt, shown.state) == ("Window or aisle?", TaskState.WAITING)
+    assert await start_due(datetime.now(UTC)) == 0
+
+    await _answer(ME, task.id, "Window")
+    await _hold_is_over(db)
+    assert await start_due(datetime.now(UTC)) == 1
+
+
+async def test_an_answer_given_too_late_to_take_back_stands(db: AsyncEngine) -> None:
+    task = await _make()
+    await _ask(task.id)
+    await _answer(ME, task.id, "Aisle")
+    async with db.begin() as connection:
+        await connection.execute(text("UPDATE waits SET answer_at = now() - interval '1 second'"))
+    assert not await talking.take_back(ME, task.id)
+
+
+async def test_a_question_whose_answer_got_lost_is_asked_again(db: AsyncEngine) -> None:
+    task = await _make()
+    await _ask(task.id)
+    await _answer(ME, task.id, "Aisle")
+    async with db.begin() as connection:
+        await connection.execute(text("UPDATE waits SET answer_at = now() - interval '11 minutes'"))
+    shown = await reading.get_task(ME, task.id)
+    assert (shown.needs, shown.state) == (TaskNeed.QUESTION, TaskState.WAITING)
+    await _answer(ME, task.id, "Window")
+    assert (await reading.get_task(ME, task.id)).ask is None
 
 
 async def test_nobody_answers_or_opens_someone_elses_task(db: AsyncEngine) -> None:

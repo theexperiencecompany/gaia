@@ -54,15 +54,18 @@ def state_of(
     run: LatestRun | None,
     ask: TaskAsk | None,
     now: datetime,
+    *,
+    is_answered: bool = False,
 ) -> TaskState:
-    """Say where a task stands; the first line that fits wins."""
+    """Say where a task stands; the first line that fits wins. One just answered is GAIA's to go on with."""
     if task.completed_at is not None or (task.done_until is not None and task.done_until > now):
         return TaskState.DONE
     if task.paused_at is not None:
         return TaskState.PAUSED
     if task.assignee is TaskAssignee.USER:
         return TaskState.OPEN
-    if run is not None and run.status == RUNNING:
+    is_under_way = run is not None and run.status == RUNNING
+    if is_under_way or (is_answered and ask is None):
         return TaskState.RUNNING
     if ask is not None or task.waiting_on is not None:
         return TaskState.WAITING

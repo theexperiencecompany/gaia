@@ -2,9 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-
 import { askLinkApi } from "@/features/tasks/api/askLinkApi";
 import { taskKeys } from "@/features/tasks/api/queryKeys";
+import { ON_IT } from "@/features/tasks/constants";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { cardsOf } from "@/features/tasks/model/deckModel";
 import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
@@ -110,7 +110,18 @@ export function useDeck(token: string) {
     ): Promise<boolean> => {
       setWay("yes");
       setGone((ids) => [...ids, task.id]);
-      return tell(task.id, { answer: "say", words, approval_ids: ticked });
+      const taken = tell(task.id, {
+        answer: "say",
+        words,
+        approval_ids: ticked,
+      });
+      // Only an answer is held; a yes with a change is under way at once.
+      setUndoable(
+        task.ask.kind === "question"
+          ? { taskId: task.id, message: ON_IT, taken }
+          : undefined,
+      );
+      return taken;
     },
   };
 }

@@ -17,6 +17,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.orm import aliased
 
+from app.constants.hil import HELD_ANSWER_LOST_AFTER
+from app.constants.tasks import SEND_HOLD
 from app.constants.waits import (
     ASK_CLAIM_LEASE,
     RESUME_WAITER_LEASE,
@@ -110,7 +112,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         """Keep the waiter on the condition and return it; a repeat ask restarts its time to live.
 
         One INSERT ... ON CONFLICT on the wait's key, so racing first asks leave one row. A
-        repeat ask clears the lease: the resume holding the old ask then settles nothing.
+        repeat ask clears the lease and a held answer: both were for the old ask.
         """
         asked = {**update.model_dump(), "created_at": func.now()}
         statement = (
@@ -125,7 +127,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             )
             .on_conflict_do_update(
                 index_elements=_KEY_COLUMNS,
-                set_={**asked, "claimed_by": None, "claimed_at": None},
+                set_={**asked, "claimed_by": None, "claimed_at": None, "answer_at": None},
             )
             .returning(*self._document_columns())
         )
@@ -321,6 +323,58 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             )
             .returning(*self._document_columns())
         )
+
+    async def hold_answer(self, wait: WaitDocument) -> datetime | None:
+        """Have the user's answer to this ask count once the hold is over; return when, None when it was answered already."""
+        held = await self._one(
+            sql_update(WaitRow)
+            .where(
+                self._identity_is(wait.id),
+                WaitRow.user_id == wait.user_id,
+                WaitRow.created_at == wait.created_at,
+                _live_by_condition(),
+                or_(
+                    WaitRow.answer_at.is_(None),
+                    WaitRow.answer_at < func.now() - HELD_ANSWER_LOST_AFTER,
+                ),
+            )
+            .values(answer_at=func.now() + SEND_HOLD)
+            .returning(*self._document_columns())
+        )
+        return held.answer_at if held is not None else None
+
+    async def held_until(
+        self, wait_id: str, *, user_id: str, answer_at: datetime
+    ) -> WaitDocument | None:
+        """Return the ask whose answer given for answer_at still stands."""
+        held = await self._find(
+            self._identity_is(wait_id), WaitRow.user_id == user_id, WaitRow.answer_at == answer_at
+        )
+        return held[0] if held else None
+
+    async def answered_tasks(self, user_id: str) -> set[str]:
+        """Return the tasks whose question has an answer that is held."""
+        held = await self._scalars(
+            select(WaitRow.waiter_task_id).where(
+                WaitRow.user_id == user_id,
+                WaitRow.waiter_task_id.is_not(None),
+                WaitRow.answer_at >= func.now() - HELD_ANSWER_LOST_AFTER,
+            )
+        )
+        return {str(task_id) for task_id in held}
+
+    async def take_back_answer(self, user_id: str, task_id: str) -> bool:
+        """Undo the user's answer to a task's question that is still held; False when none is."""
+        undone = await self._rowcount(
+            sql_update(WaitRow)
+            .where(
+                WaitRow.user_id == user_id,
+                WaitRow.waiter_task_id == task_id,
+                WaitRow.answer_at > func.now(),
+            )
+            .values(answer_at=None)
+        )
+        return undone > 0
 
     async def settle(self, wait_id: str, *, job_id: str) -> None:
         """Drop the wait the job resumed; a newer ask on the same waiter cleared the lease and stays."""

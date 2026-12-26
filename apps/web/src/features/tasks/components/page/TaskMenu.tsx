@@ -7,6 +7,7 @@ import {
   Notification01Icon,
   PauseIcon,
   PlayIcon,
+  ReloadIcon,
   Share01Icon,
   StopCircleIcon,
 } from "@icons";
@@ -20,6 +21,7 @@ import type { Task } from "@/features/tasks/model/taskModel.types";
 interface MenuActions {
   update: (patch: Partial<Task>) => void;
   resume: () => void;
+  reset: () => void;
   remove: () => void;
   togglePublished: () => void;
 }
@@ -44,7 +46,7 @@ const canBeReminder = (task: Task) =>
 /** The "..." menu: Stop for a one-off GAIA task, Pause for a repeating one, Delete for all. */
 function taskMenu(
   task: Task,
-  { update, resume, remove, togglePublished }: MenuActions,
+  { update, resume, reset, remove, togglePublished }: MenuActions,
 ): MenuAction[] {
   const isGaia = task.assignee === "gaia";
   const isOff = task.state === "paused";
@@ -78,6 +80,13 @@ function taskMenu(
       label: "Make it a reminder",
       Icon: Notification01Icon,
       onPress: () => update({ isReminder: true }),
+    });
+  if (task.isByGaia)
+    actions.push({
+      key: "reset",
+      label: "Reset to how it was",
+      Icon: ReloadIcon,
+      onPress: reset,
     });
   actions.push({
     key: "delete",

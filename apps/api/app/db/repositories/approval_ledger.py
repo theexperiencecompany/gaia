@@ -324,6 +324,20 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             sort=_OLDEST_FIRST,
         )
 
+    async def answered_tasks(self, user_id: str) -> set[str]:
+        """Return the tasks that have an answer to one of their approvals held."""
+        held = await self._scalars(
+            select(ConversationRow.task_id)
+            .join(ApprovalLedgerRow)
+            .where(
+                ApprovalLedgerRow.user_id == user_id,
+                ApprovalLedgerRow.outcome.is_(None),
+                ApprovalLedgerRow.answer_at >= func.now() - HELD_ANSWER_LOST_AFTER,
+                ConversationRow.task_id.is_not(None),
+            )
+        )
+        return {str(task_id) for task_id in held}
+
     async def take_back_answer(self, user_id: str, task_id: str) -> bool:
         """Undo the user's answers to a task's approvals that are still held; False when none is."""
         chats = select(ConversationRow.conversation_id).where(

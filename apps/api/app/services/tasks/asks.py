@@ -50,7 +50,8 @@ async def asks_of(user_id: str, now: datetime) -> dict[str, TaskAsk]:
     for id_, ask in (await task_ask_repository.to_read(user_id, now - READ_WITHIN)).items():
         asks[id_] = _of_result(ask)
     for wait in await wait_repository.find_open(user_id, WaitCondition.QUESTION_ANSWERED):
-        if wait.waiter is not WaiterKind.CHAT and wait.waiter_id not in put_off:
+        is_shown = wait.waiter_id not in put_off and not wait.is_answered(now)
+        if wait.waiter is not WaiterKind.CHAT and is_shown:
             asks[wait.waiter_id] = _of_question(wait, kept.get(wait.waiter_id))
     for task_id, approvals in (await approval_ledger_repository.pending_by_task(user_id)).items():
         asks[task_id] = await _of_approvals(task_id, approvals)

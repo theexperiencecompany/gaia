@@ -1,9 +1,9 @@
 "use client";
 
 import type { TaskDecideRequest } from "@shared/api/generated";
-
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
+import { ON_IT } from "@/features/tasks/constants";
 import { useGiveAnswer } from "@/features/tasks/hooks/useGiveAnswer";
 import type { Kept } from "@/features/tasks/hooks/useKeptEdits";
 import { useTaskChat } from "@/features/tasks/hooks/useTaskChat";
@@ -39,7 +39,7 @@ export function useAskAnswer(
     reply: (text: string) =>
       give(async () => {
         keep(await tasksApi.answer(task.id, text));
-        toast.success("GAIA is on it");
+        offerUndo(ON_IT, async () => [await tasksApi.takeBackAnswer(task.id)]);
       }),
     rewrite: async (now: string, change: string, to?: string) => {
       const { text } = await tasksApi.rewrite(task.id, {

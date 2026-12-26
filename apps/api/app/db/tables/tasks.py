@@ -505,8 +505,8 @@ class TaskAskRow(Base):
 
     task_id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    happened: Mapped[str] = mapped_column(
-        Text, nullable=False, comment="One sentence on what happened, as a list shows it"
+    happened: Mapped[str | None] = mapped_column(
+        Text, comment="One sentence on what happened, as a list shows it"
     )
     question: Mapped[str] = mapped_column(
         Text, nullable=False, comment="What the user is asked about it, in a few words"

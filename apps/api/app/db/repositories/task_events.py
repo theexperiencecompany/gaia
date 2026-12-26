@@ -86,6 +86,17 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
             limit=limit,
         )
 
+    async def answered_tasks(self, task_ids: Collection[str]) -> set[str]:
+        """Return which of these tasks have an answer that no run has taken yet."""
+        answered = await self._scalars(
+            select(TaskEventRow.task_id).where(
+                TaskEventRow.task_id.in_(sorted(task_ids)),
+                TaskEventRow.trigger_id.is_(None),
+                *_WAITING_ANSWER,
+            )
+        )
+        return {str(task_id) for task_id in answered}
+
     async def take_answers(self, event_ids: Collection[str], run_id: str) -> None:
         """Give a run the answers it goes on from. The caller holds the task's lock."""
         await self._rowcount(

@@ -144,6 +144,9 @@ const ASK_GAIA = /^(ask gaia to|have gaia|gaia,?|can you)\b/i;
 /** Verbs that hand work over: GAIA does the task, rather than you being reminded of it. */
 const GAIA_VERBS =
   /^(summari[sz]e|draft|reply|research|find|look up|compare|check|send|e-?mail|forward|triage|watch|track|monitor|collect|compile|prepare|book|clean up|sort|label|archive|post|update|write|review)\b/i;
+/** The same for thinking and words: "Think of three names", "Give me the numbers for May". */
+const GAIA_THINKS =
+  /^(think (of|up)|brainstorm|come up with|suggest|figure out|work out (how|what|which|whether|when|why)|analy[sz]e|translate|explain|outline|calculate|estimate|proofread|rewrite|gather|(put|pull) together|(give|get|show|tell) me)\b/i;
 
 /** Chores only you can do: repeated, they are reminders to you and no job for GAIA. */
 const YOUR_CHORES =
@@ -484,7 +487,8 @@ export function readSentence(
       (read.when.kind === "schedule" && !YOUR_CHORES.test(verb)) ||
       read.when.kind === "event" ||
       read.when.kind === "watch" ||
-      GAIA_VERBS.test(verb));
+      GAIA_VERBS.test(verb) ||
+      GAIA_THINKS.test(verb));
   const isYours = assignee ? assignee === "you" : !handsOver;
 
   const isKept = isYours || waitsFor(read.role, verb);

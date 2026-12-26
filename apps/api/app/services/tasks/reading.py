@@ -12,12 +12,15 @@ from app.constants.tasks import (
     TASK_RUNS_PAGE_SIZE,
     TaskState,
 )
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.task_asks import task_ask_repository
+from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_templates import task_template_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
+from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
 from app.memory.user_time import resolve_user_timezone
 from app.models.external_ref_models import ExternalRefSource
@@ -167,6 +170,9 @@ async def _parts(user_id: str, tasks: Sequence[TaskDocument], now: datetime) -> 
         triggers=await task_trigger_repository.for_tasks(user_id, ids),
         apps=await task_repository.apps(user_id, ids, with_heard=True),
         asks=asks,
+        answered=await wait_repository.answered_tasks(user_id)
+        | await approval_ledger_repository.answered_tasks(user_id)
+        | await task_event_repository.answered_tasks(ids),
         pasts=await pasts_of(user_id, [task.id for task in tasks if task.id in asks]),
         # A yes is held for less than this and has an undo of its own, so these are GAIA's alone.
         going_out=await task_ask_repository.going_out(user_id, now + SEND_HOLD),
@@ -184,7 +190,7 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
     apps = parts.apps.get(task.id, [])
     ask = parts.asks.get(task.id)
     run = parts.runs.get(task.id)
-    state = state_of(task, triggers, run, ask, now)
+    state = state_of(task, triggers, run, ask, now, is_answered=task.id in parts.answered)
     is_put_off = state is TaskState.DONE and task.completed_at is None
     needs = None if is_put_off else need_of(task, triggers, apps, ask, now)
     shown = None

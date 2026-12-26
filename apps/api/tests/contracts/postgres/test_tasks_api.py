@@ -184,6 +184,8 @@ async def test_a_question_is_answered_and_its_chat_opened_from_the_page(page: Pa
     )
     assert (await page.ask("GET", path))["ask"]["prompt"] == "Window or aisle?"
     assert (await page.ask("POST", f"{path}/answer", json={"text": "Aisle"}))["ask"] is None
+    assert (await page.ask("DELETE", f"{path}/answer"))["ask"]["prompt"] == "Window or aisle?"
+    await page.ask("DELETE", f"{path}/answer", 409)
 
 
 async def test_a_sentence_is_read_as_a_watch_on_their_clock(page: Page) -> None:

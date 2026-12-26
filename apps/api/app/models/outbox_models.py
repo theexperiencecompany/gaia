@@ -237,6 +237,20 @@ class ApprovalAnswer(OutboxPayload):
     given_in: AnalyticsContext
 
 
+class QuestionAnswer(OutboxPayload):
+    """Give a task the user's answer to its question, unless they took it back."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.QUESTION_ANSWER
+
+    user_id: str
+    wait_id: str
+    text: str
+    #: The answer it is, by the time it was held back to.
+    answer_at: AwareDatetime
+    #: Who gave it and where, so it is counted as theirs.
+    given_in: AnalyticsContext
+
+
 class TaskOffer(OutboxPayload):
     """Work out what GAIA could take off a to-do the user just wrote."""
 

@@ -385,9 +385,10 @@ async def test_an_answer_goes_to_the_mail_code_and_is_told_what_came_of_it(
 
     words = "The second floor"
     assert await resume_with_answer(question, words, "reply", typed=words)
-    assert (await _brief_of_the_agent(task)).answered == TypedAnswer(
-        question="Which floor plan does Priya mean?", words=words
-    )
+    answered = (await _brief_of_the_agent(task)).answered
+    assert answered is not None
+    assert answered.words == words
+    assert answered.question.endswith("Which floor plan does Priya mean?")
     gmail.says = [
         decision(draft="write", draft_text="Second floor.", tell_now=True, message="Draft saved.")
     ]

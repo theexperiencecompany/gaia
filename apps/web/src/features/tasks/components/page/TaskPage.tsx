@@ -2,7 +2,6 @@
 
 import { TextArea } from "@heroui/react";
 import { Comment01Icon, PlayIcon, Tick02Icon } from "@icons";
-import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { type ReactNode, useState } from "react";
 
@@ -142,6 +141,17 @@ export function TaskPage({
     <AskFrame
       place={place}
       heading={<Title task={task} update={update} />}
+      settings={
+        // Level with the title, which stands after its tick or icon.
+        <div className="pt-3 pl-12">
+          <TaskSettings
+            page={page}
+            isWhenOpen={isWhenOpen}
+            onWhenOpen={setIsWhenOpen}
+            onOpen={onOpen}
+          />
+        </div>
+      }
       onClose={onClose}
       dock={
         <Dock onBack={place.onBack} onNext={place.onNext}>
@@ -180,7 +190,7 @@ export function TaskPage({
       )}
 
       {!task.isReminder && (isYours || task.checklist.length > 0) && (
-        <div className={surfaceVariants({ tone: "panel" })}>
+        <div className="pl-12">
           <TaskSubtasks
             task={task}
             update={update}
@@ -197,13 +207,6 @@ export function TaskPage({
           onDismiss={() => update({ offer: undefined })}
         />
       )}
-
-      <TaskSettings
-        page={page}
-        isWhenOpen={isWhenOpen}
-        onWhenOpen={setIsWhenOpen}
-        onOpen={onOpen}
-      />
 
       {notes && (
         <Section title="GAIA's notes">

@@ -59875,8 +59875,69 @@
       }
     },
     "/api/v1/tasks/{task_id}/answer": {
+      "delete": {
+        "description": "Undo an answer while it is still held.",
+        "operationId": "tasks_take_back_task_answer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Take Back Task Answer",
+        "tags": [
+          "Tasks"
+        ]
+      },
       "post": {
-        "description": "Answer the question a task is waiting on.",
+        "description": "Answer the question a task is waiting on; it counts in a few seconds unless taken back.",
         "operationId": "tasks_answer_task",
         "parameters": [
           {

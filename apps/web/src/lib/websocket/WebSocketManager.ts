@@ -45,21 +45,26 @@ class WebSocketManager {
       return;
     }
 
-    if (this.ws?.readyState === WebSocket.OPEN) {
+    // One still being opened counts: a second beside it would hear everything twice.
+    if (
+      this.ws?.readyState === WebSocket.OPEN ||
+      this.ws?.readyState === WebSocket.CONNECTING
+    ) {
       return;
     }
 
     try {
-      this.ws = new WebSocket(this.url);
+      const ws = new WebSocket(this.url);
+      this.ws = ws;
       this.isIntentionalClose = false;
 
-      this.ws.onopen = () => {
+      ws.onopen = () => {
         streamLog("ws", "connected");
         this.reconnectAttempts = 0;
         this.connectionHandlers.forEach((handler) => handler());
       };
 
-      this.ws.onmessage = (event) => {
+      ws.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
 
@@ -89,8 +94,10 @@ class WebSocketManager {
         }
       };
 
-      this.ws.onclose = (event) => {
+      ws.onclose = (event) => {
         streamLog("ws", "disconnected", { detail: { code: event.code } });
+        // One we let go of closes late, when another may already stand in its place.
+        if (this.ws !== ws) return;
         this.ws = null;
         this.disconnectionHandlers.forEach((handler) => handler());
 
@@ -103,7 +110,7 @@ class WebSocketManager {
         this.attemptReconnect();
       };
 
-      this.ws.onerror = (error) => {
+      ws.onerror = (error) => {
         console.error("[WebSocketManager] Connection error:", error);
         this.notifyError(new Error("WebSocket connection failed"));
       };

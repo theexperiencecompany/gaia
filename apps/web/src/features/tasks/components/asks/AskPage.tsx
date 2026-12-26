@@ -70,6 +70,19 @@ export function AskPage({
       place={place}
       heading={<AskHeading words={wordsOf(task)} facts={ask.facts} />}
       due={dueWords(task)}
+      settings={
+        <Unfold isOpen={isSettings}>
+          {/* The rows reach past the words they line up with, so they light up whole. */}
+          <div className="px-2 pt-3">
+            <TaskSettings
+              page={page}
+              isWhenOpen={isWhenOpen}
+              onWhenOpen={setIsWhenOpen}
+              onOpen={onOpen}
+            />
+          </div>
+        </Unfold>
+      }
       onClose={onClose}
       onDetails={() => setIsSettings(!isSettings)}
       dock={
@@ -83,31 +96,19 @@ export function AskPage({
         />
       }
     >
-      <div>
-        <Unfold isOpen={isSettings}>
-          <div className="pb-8">
-            <TaskSettings
-              page={page}
-              isWhenOpen={isWhenOpen}
-              onWhenOpen={setIsWhenOpen}
-              onOpen={onOpen}
-            />
-          </div>
-        </Unfold>
-        <Story steps={before}>
-          <GaiaSays part={now} facts={ask.facts} after={ask.after}>
-            <AskContent
-              task={task}
-              ticks={answer.ticks}
-              found={now.found}
-              onReply={answer.reply}
-              onAskGaia={answer.talk}
-              onChange={answer.allowWithChange}
-              {...edits.fields}
-            />
-          </GaiaSays>
-        </Story>
-      </div>
+      <Story steps={before}>
+        <GaiaSays part={now} facts={ask.facts} after={ask.after}>
+          <AskContent
+            task={task}
+            ticks={answer.ticks}
+            found={now.found}
+            onReply={answer.reply}
+            onAskGaia={answer.talk}
+            onChange={answer.allowWithChange}
+            {...edits.fields}
+          />
+        </GaiaSays>
+      </Story>
     </AskFrame>
   );
 }

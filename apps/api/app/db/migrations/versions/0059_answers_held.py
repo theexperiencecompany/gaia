@@ -1,4 +1,4 @@
-"""Hold the user's answer to an approval for a moment, so it can be taken back.
+"""Hold the user's answer to an approval or a question for a moment, so it can be taken back.
 
 Revision ID: 0059_answers_held
 Revises: 0058_watches_that_prove
@@ -15,6 +15,8 @@ down_revision: str | Sequence[str] | None = "0058_watches_that_prove"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+#: What holds an answer: a call GAIA stopped at, and a question it asked.
+_ANSWERED = ("approval_ledger", "waits")
 _EFFECTS = (
     "account_deletion",
     "account_deletion_email",
@@ -40,22 +42,24 @@ _EFFECTS = (
 
 
 def upgrade() -> None:
-    op.add_column(
-        "approval_ledger",
-        sa.Column(
-            "answer_at",
-            sa.DateTime(timezone=True),
-            nullable=True,
-            comment="The user answered it on its task: the answer counts from then unless taken back",
-        ),
-    )
-    _admit((*_EFFECTS, "approval_answer"))
+    for table in _ANSWERED:
+        op.add_column(
+            table,
+            sa.Column(
+                "answer_at",
+                sa.DateTime(timezone=True),
+                nullable=True,
+                comment="The user answered it on its task: the answer counts from then unless taken back",
+            ),
+        )
+    _admit((*_EFFECTS, "approval_answer", "question_answer"))
 
 
 def downgrade() -> None:
-    op.execute("DELETE FROM outbox WHERE effect = 'approval_answer'")
+    op.execute("DELETE FROM outbox WHERE effect IN ('approval_answer', 'question_answer')")
     _admit(_EFFECTS)
-    op.drop_column("approval_ledger", "answer_at")
+    for table in _ANSWERED:
+        op.drop_column(table, "answer_at")
 
 
 def _admit(effects: Sequence[str]) -> None:

@@ -84,7 +84,7 @@ async def ask_question(
 async def list_in_short(
     asked: WaitDocument,
     *,
-    happened: str,
+    happened: str | None,
     question: str,
     found: str | None = None,
     heard: AskMail | None = None,

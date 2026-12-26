@@ -5616,10 +5616,14 @@ export interface paths {
         put?: never;
         /**
          * Answer Task
-         * @description Answer the question a task is waiting on.
+         * @description Answer the question a task is waiting on; it counts in a few seconds unless taken back.
          */
         post: operations["tasks_answer_task"];
-        delete?: never;
+        /**
+         * Take Back Task Answer
+         * @description Undo an answer while it is still held.
+         */
+        delete: operations["tasks_take_back_task_answer"];
         options?: never;
         head?: never;
         patch?: never;
@@ -40853,6 +40857,55 @@ export interface operations {
                 "application/json": components["schemas"]["TaskAnswerRequest"];
             };
         };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_take_back_task_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Client Error */
             "4XX": {

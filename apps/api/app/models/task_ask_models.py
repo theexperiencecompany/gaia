@@ -145,7 +145,8 @@ class KeptAsk(OwnedDocument):
     """What GAIA prepared for the user to say yes to, as it is kept on the task."""
 
     task_id: NonBlankStr
-    happened: NonBlankStr
+    #: None when the question says it all.
+    happened: NonBlankStr | None = None
     question: NonBlankStr
     #: Why GAIA wrote or asks it this way; None when that is plain.
     because: str | None = None

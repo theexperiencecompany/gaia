@@ -1,6 +1,5 @@
 import type { LinkAnswerRequest } from "@shared/api/generated";
-
-import { taskPath } from "@/features/tasks/constants";
+import { ON_IT, taskPath } from "@/features/tasks/constants";
 import { writtenOf } from "@/features/tasks/model/actionModel";
 import { canWait, decideLabel } from "@/features/tasks/model/askButtons";
 import {
@@ -29,6 +28,7 @@ export const cardsOf = (tasks: Task[]): AskingTask[] =>
 const saying = (words: string): Throw => ({
   label: words,
   body: { answer: "say", words },
+  undoable: ON_IT,
 });
 
 /** What the user changed in what they say yes to: one text by itself, several by what each is for. */

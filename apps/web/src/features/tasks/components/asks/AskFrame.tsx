@@ -22,6 +22,7 @@ export function AskFrame({
   place,
   heading,
   due,
+  settings,
   onClose,
   onDetails,
   dock,
@@ -30,6 +31,8 @@ export function AskFrame({
   place: AskPlace;
   heading: ReactNode;
   due?: DueWords;
+  /** How the task is set, straight under its title. */
+  settings?: ReactNode;
   onClose: () => void;
   /** Shows or hides the task's own settings; unset where they show already, or belong to several tasks. */
   onDetails?: () => void;
@@ -98,14 +101,19 @@ export function AskFrame({
         className="min-h-0 flex-1 overflow-y-auto mask-b-from-95% outline-none"
       >
         <article className="mx-auto w-full max-w-3xl space-y-8 px-5 pt-6 pb-16 text-base leading-6">
-          <header className="space-y-3">
+          <header>
             <h1
               dir="auto"
               className="text-2xl leading-8 font-medium text-pretty text-ink-strong wrap-anywhere"
             >
               {heading}
             </h1>
-            {due && <AskDue due={due} />}
+            {due && (
+              <div className="pt-3">
+                <AskDue due={due} />
+              </div>
+            )}
+            {settings}
           </header>
           {children}
         </article>

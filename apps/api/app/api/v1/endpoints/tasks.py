@@ -35,6 +35,7 @@ from app.services.tasks import allowing, making, reading, rewriting, talking, wr
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.starting import run_now
+from app.services.tasks.errors import nothing_asked
 from app.services.tasks.jobs.mail_thread import sending
 from app.services.tasks.watching.planning import read_sentence
 from shared.py.wide_events import log
@@ -163,9 +164,19 @@ async def run_task(task_id: str, user_id: UserId) -> TaskDetailResponse:
 async def answer_task(
     task_id: str, request: TaskAnswerRequest, user_id: UserId
 ) -> TaskDetailResponse:
-    """Answer the question a task is waiting on."""
+    """Answer the question a task is waiting on; it counts in a few seconds unless taken back."""
     log.set(user={"id": user_id}, user_task={"operation": "answer", "id": task_id})
     await talking.answer(user_id, task_id, request.text)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.delete("/{task_id}/answer")
+@tiered_rate_limit(_WRITES)
+async def take_back_task_answer(task_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Undo an answer while it is still held."""
+    log.set(user={"id": user_id}, user_task={"operation": "take_back_answer", "id": task_id})
+    if not await talking.take_back(user_id, task_id):
+        raise nothing_asked()
     return await reading.get_task(user_id, task_id)
 
 

@@ -4,6 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.constants.hil import HELD_ANSWER_LOST_AFTER
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.models.document_models import UserScopedDocument
 from app.models.field_types import NonBlankStr
@@ -47,6 +48,12 @@ class WaitDocument(UserScopedDocument):
     #: The ask batch holding this ask and since when, while its announcement is claimed.
     announcement_claimed_by: NonBlankStr | None = None
     announcement_claimed_at: datetime | None = None
+    #: The user answered it on its task: the answer counts from then, unless taken back.
+    answer_at: datetime | None = None
+
+    def is_answered(self, now: datetime) -> bool:
+        """Whether an answer is held for it; one that never got through leaves it asked again."""
+        return self.answer_at is not None and self.answer_at >= now - HELD_ANSWER_LOST_AFTER
 
     @model_validator(mode="after")
     def _claim_names_both_holder_and_time(self) -> "WaitDocument":

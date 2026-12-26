@@ -185,6 +185,23 @@ def test_the_first_line_that_fits_is_where_it_stands(
     assert state_of(_task(**fields), triggers, run, ask, NOW) is state
 
 
+@pytest.mark.parametrize(
+    ("fields", "ask", "state"),
+    [
+        ({}, None, TaskState.RUNNING),
+        ({"waiting_on": "time"}, None, TaskState.RUNNING),
+        ({}, ASK, TaskState.WAITING),
+        ({"paused_at": NOW}, None, TaskState.PAUSED),
+    ],
+    ids=["nothing planned", "waiting on something", "asks again", "off"],
+)
+def test_one_the_user_just_answered_is_gaias_to_go_on_with(
+    fields: dict[str, object], ask: TaskAsk | None, state: TaskState
+) -> None:
+    """Regression: a one-off read "Runs when you ask" from the answer until its next run began."""
+    assert state_of(_task(**fields), [], None, ask, NOW, is_answered=True) is state
+
+
 CONNECTED = TaskApp(integration_id="gmail", name="Gmail", is_connected=True, is_expired=False)
 NEVER = CONNECTED.model_copy(update={"is_connected": False})
 EXPIRED = NEVER.model_copy(update={"is_expired": True})

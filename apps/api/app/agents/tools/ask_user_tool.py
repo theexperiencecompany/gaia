@@ -27,9 +27,6 @@ from app.services.hil.notify import notify_question_pending
 from app.services.question_service import ask_question, list_in_short
 from app.services.wait_service import wait_for_user
 
-#: What an ask is about, when GAIA did not say what came up.
-_ABOUT = "This is about {about}."
-
 
 class AskUserArgs(BaseModel):
     """The question ask_user puts to the user, as the model sent it."""
@@ -46,7 +43,8 @@ class AskUserArgs(BaseModel):
     def worded(self) -> str:
         """The question as the user reads it: what came up, then its choices as one: "Work, Personal or Family?"."""
         asked = f"{self.happened} {self.question}" if self.happened else self.question
-        if not self.choices:
+        said = asked.casefold()
+        if not self.choices or all(choice.casefold() in said for choice in self.choices):
             return asked
         *rest, last = self.choices
         offered = f"{', '.join(rest)} or {last}" if rest else last
@@ -155,7 +153,7 @@ async def ask_user(
         if args.happened or so_far.strip() or heard is not None or compare:
             await list_in_short(
                 asked,
-                happened=args.happened or _ABOUT.format(about=args.about),
+                happened=args.happened,
                 question=args.question,
                 found=so_far.strip() or None,
                 heard=heard,

@@ -3,10 +3,8 @@
 import { PlusSignIcon } from "@icons";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { LinkButton } from "@/components/shared/LinkButton";
 import { SectionHeading } from "@/features/tasks/components/SectionHeading";
 import ViewMenu from "@/features/tasks/components/ViewMenu";
-import { EXPLORE_PATH } from "@/features/tasks/constants";
 import type { TaskAppRef } from "@/features/tasks/model/taskModel.types";
 import type { TaskView } from "@/features/tasks/model/viewModel";
 
@@ -44,16 +42,6 @@ export function BoardHeader({
         )}
         <div className="ml-auto flex items-center gap-1">
           <ViewMenu view={view} apps={apps} onChange={onView} />
-          <LinkButton
-            href={EXPLORE_PATH}
-            size="sm"
-            variant="quiet"
-            tone="muted"
-            hoverTone="ink"
-            className="text-sm @max-md:hidden"
-          >
-            Explore
-          </LinkButton>
           <GaiaButton
             size="sm"
             variant="default-soft"

@@ -1,15 +1,12 @@
 "use client";
 
-import { surfaceVariants } from "@shared/cards/surface";
-
-import { GaiaButton } from "@/components/shared/GaiaButton";
 import TaskFacts from "@/features/tasks/components/TaskFacts";
 import TaskMore from "@/features/tasks/components/TaskMore";
 import type { TaskPageState } from "@/features/tasks/hooks/useTaskPage";
 
-/** How a task is set: when it runs, how you hear of it, the apps it uses. */
+/** How a task is set, under its title: when it runs, how you hear of it, the apps it uses, and the rest behind More. */
 export function TaskSettings({
-  page: { task, isBusy, update, reset },
+  page: { task, update },
   isWhenOpen,
   onWhenOpen,
   onOpen,
@@ -21,10 +18,7 @@ export function TaskSettings({
   onOpen: (task: { id: string }) => void;
 }) {
   return (
-    <section
-      aria-label="Settings"
-      className={surfaceVariants({ tone: "panel" })}
-    >
+    <section aria-label="Settings">
       <TaskFacts
         task={task}
         update={update}
@@ -33,20 +27,6 @@ export function TaskSettings({
         onWhenOpenChange={onWhenOpen}
       />
       <TaskMore task={task} update={update} onOpen={onOpen} />
-      {task.isByGaia && (
-        <GaiaButton
-          size="sm"
-          variant="text"
-          inset="none"
-          tone="muted"
-          hoverTone="ink"
-          isDisabled={isBusy}
-          onPress={reset}
-          className="mt-2 h-7 min-w-0 text-sm"
-        >
-          Reset to how it was
-        </GaiaButton>
-      )}
     </section>
   );
 }

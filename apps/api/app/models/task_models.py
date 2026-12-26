@@ -764,6 +764,8 @@ class TaskParts(BaseModel):
     triggers: dict[str, list[TaskTriggerDocument]]
     apps: dict[str, list[TaskApp]]
     asks: dict[str, TaskAsk]
+    #: The ones the user just answered, which GAIA is about to go on with.
+    answered: set[str]
     #: What happened before each ask, for the story its page tells.
     pasts: dict[str, TaskPast]
     #: The replies GAIA is about to send by itself.

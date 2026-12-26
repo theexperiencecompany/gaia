@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from app.constants.tasks import TaskNeed
 from app.db.repositories.task_asks import task_ask_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.task_models import TaskAsk
 from app.schemas.hil_schemas import BatchDecisionItem
 from app.schemas.tasks import (
@@ -47,10 +48,11 @@ async def answer_card(
             await _hear(user_id, ask, request)
 
 
+@unit_of_work
 async def _undo(user_id: str, task_id: str) -> None:
     if await task_ask_repository.is_going_out(user_id, task_id):
         await sending.take_back(user_id, task_id)
-    else:
+    elif not await talking.take_back(user_id, task_id):
         await allowing.take_back(user_id, task_id)
 
 

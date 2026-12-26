@@ -164,6 +164,17 @@ describe("a date that is part of the work: GAIA starts now and keeps the words",
   });
 });
 
+describe("thinking and words are GAIA's work too", () => {
+  it.each([
+    "Think of three names for the new plan",
+    "Come up with a slogan",
+    "Tell me how last week went",
+    "Work out how much we spent on ads",
+  ])("%s", (sentence) => {
+    expect(read(sentence)).toEqual(["gaia", "anytime", sentence]);
+  });
+});
+
 describe("your own to-do", () => {
   it.each([
     ["Remind me to buy milk tomorrow at 6pm", "2026-12-26 18:00", "Buy milk"],
@@ -179,6 +190,8 @@ describe("your own to-do", () => {
       "Buy a present for Saturday's party",
     ],
     ["Call the dentist", "anytime", "Call the dentist"],
+    ["Think about Lena's offer", "anytime", "Think about Lena's offer"],
+    ["Work out", "anytime", "Work out"],
     ["Meeting notes from Monday", "anytime", "Meeting notes from Monday"],
     ["Finish the 1st draft", "anytime", "Finish the 1st draft"],
   ])("%s", (sentence, ...expected) => {

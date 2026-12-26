@@ -186,7 +186,10 @@ class TestClosing:
 class TestAnAnswerResumesTheRun:
     @pytest.fixture(autouse=True)
     def _closes(self):
-        with patch(f"{MODULE}.close_question", AsyncMock(return_value=True)) as closed:
+        with (
+            patch(f"{MODULE}.close_question", AsyncMock(return_value=True)) as closed,
+            patch(f"{MODULE}.task_ask_repository.get", AsyncMock(return_value=None)),
+        ):
             yield closed
 
     @pytest.mark.parametrize("via", ["reply", "event"])

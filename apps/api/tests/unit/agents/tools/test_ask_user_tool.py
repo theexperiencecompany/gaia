@@ -177,7 +177,7 @@ class TestAskUser:
 
         kept = last_await(seams.short).kwargs
         assert (kept["happened"], kept["found"]) == (
-            "This is about Mina's laptop.",
+            None,
             "I'd take the Air.",
         )
         assert kept["heard"].model_dump(exclude={"at"}) == heard
@@ -343,3 +343,26 @@ def test_choices_read_as_part_of_the_question(choices: list[str] | None, worded:
         AskUserArgs(question="Which calendar?", about="Google Calendar", choices=choices).worded
         == worded
     )
+
+
+@pytest.mark.parametrize(
+    ("question", "choices", "worded"),
+    [
+        (
+            "Which flowers: roses, tulips or lilies?",
+            ["Roses", "Tulips", "Lilies"],
+            "Which flowers: roses, tulips or lilies?",
+        ),
+        (
+            "Roses or something else?",
+            ["Roses", "Tulips"],
+            "Roses or something else? Roses or Tulips?",
+        ),
+    ],
+    ids=["names them all", "names one"],
+)
+def test_choices_the_question_names_are_not_said_twice(
+    question: str, choices: list[str], worded: str
+) -> None:
+    """Regression: "roses, tulips, or lilies? Roses, Tulips or Lilies?"."""
+    assert AskUserArgs(question=question, about="flowers", choices=choices).worded == worded

@@ -65,6 +65,12 @@ export const tasksApi = {
       body: { text },
     }),
 
+  /** Takes that answer back while it is still held. */
+  takeBackAnswer: (taskId: string) =>
+    api.delete(`${TASK}/answer`, {
+      path: { task_id: taskId },
+    }),
+
   /** Says yes to the mail a task has ready; words are the user's own, when they changed it. */
   sendDraft: (taskId: string, words?: string) =>
     api.post(`${TASK}/ask/send`, {
@@ -116,7 +122,7 @@ export const tasksApi = {
     if (!success) throw new Error("This was answered already");
   },
 
-  /** Takes that answer back while it is still held. */
+  /** Takes that yes or no back while it is still held. */
   takeBackDecision: (taskId: string) =>
     api.delete(`${TASK}/ask/decide`, {
       path: { task_id: taskId },
