@@ -12,10 +12,12 @@ a throwaway key and the decorator only records the function.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import importlib
 import inspect
 import json
 from pathlib import Path
+import pkgutil
 import re
 from typing import cast
 
@@ -24,6 +26,7 @@ from langchain_core.tools import BaseTool
 import pytest
 from scripts.sync_composio_tools import PinnedToolkit, pinned_toolkit
 
+from app.agents import prompts
 from app.agents.tools.execute.effect import (
     declared_effect,
     voices_write_intent,
@@ -32,6 +35,7 @@ from app.agents.tools.execute.effect import (
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.hil import COMPOSIO_CUSTOM_READ_TOOLS
+from app.constants.skills import BUILTIN_SKILLS_DIRNAME, SKILLS_PACKAGE_DIRNAME
 from app.models.execute_models import ToolEffect
 from app.models.mcp_config import ComposioConfig
 from app.services.composio.custom_tools.registry import CustomToolsRegistry
@@ -199,8 +203,28 @@ NAMED_LIKE_ONE = {
 }
 
 
-class TestAskFirstNamesExist:
-    """A tool renamed by its app leaves its old name on the ask-first list, and its new name runs unasked."""
+#: Apps that opened with tools they had renamed: the check fails for each without the fix.
+OPENED_WITH_OLD_NAMES = {"MICROSOFT_TEAMS", "NOTION", "GOOGLEDOCS", "GOOGLETASKS", "LINEAR"}
+BUILTIN_SKILLS_DIR = (
+    Path(prompts.__path__[0]).parent / SKILLS_PACKAGE_DIRNAME / BUILTIN_SKILLS_DIRNAME
+)
+
+
+def _instructions() -> Iterator[tuple[str, str]]:
+    """Yield every prompt and builtin skill the model reads, each with where it is written."""
+    for module in pkgutil.iter_modules(prompts.__path__):
+        written = vars(importlib.import_module(f"{prompts.__name__}.{module.name}"))
+        yield from ((module.name, each) for each in written.values() if isinstance(each, str))
+    for page in sorted(BUILTIN_SKILLS_DIR.rglob("*.md")):
+        yield page.relative_to(BUILTIN_SKILLS_DIR).as_posix(), page.read_text()
+
+
+class TestNamedToolsExist:
+    """A tool renamed by its app leaves its old name in our lists, where it silently does nothing.
+
+    On the ask-first list the new name then runs unasked; among those an app opens with, the app
+    starts without the tool and has to search for it.
+    """
 
     @pytest.fixture(scope="class")
     def pinned(self) -> dict[str, PinnedToolkit]:
@@ -250,6 +274,56 @@ class TestAskFirstNamesExist:
         # Running the script again is no review.
         assert pinned_toolkit(gained, "3", ["B", "C", "D"])["unreviewed"] == ["C", "D"]
         assert pinned_toolkit(None, "1", ["A"])["unreviewed"] == ["A"]
+
+    @pytest.mark.parametrize(
+        ("config", "opens_with"),
+        [
+            pytest.param(
+                each.composio_config,
+                each.subagent_config.auto_bind_tools,
+                id=each.composio_config.toolkit,
+                marks=[pytest.mark.regression]
+                if each.composio_config.toolkit.upper() in OPENED_WITH_OLD_NAMES
+                else [],
+            )
+            for each in OAUTH_INTEGRATIONS
+            if each.composio_config is not None
+            and each.subagent_config is not None
+            and each.subagent_config.auto_bind_tools is not None
+        ],
+    )
+    def test_every_tool_an_app_opens_with_exists_at_the_pinned_version(
+        self,
+        config: ComposioConfig,
+        opens_with: list[str],
+        pinned: dict[str, PinnedToolkit],
+        registered: tuple[dict, CustomToolsRegistry],
+    ) -> None:
+        ours, _ = registered
+        there = {*pinned[config.toolkit.upper()]["tools"], *ours}
+        assert [name for name in opens_with if name not in there] == []
+
+    @pytest.mark.regression
+    def test_every_tool_a_prompt_or_skill_names_exists_at_the_pinned_version(
+        self,
+        pinned: dict[str, PinnedToolkit],
+        registered: tuple[dict, CustomToolsRegistry],
+    ) -> None:
+        ours, _ = registered
+        there = {*ours, *(tool for app in pinned.values() for tool in app["tools"])}
+        events = {
+            trigger.slug for each in OAUTH_INTEGRATIONS for trigger in each.associated_triggers
+        }
+        an_apps = re.compile(rf"\b(?:{'|'.join(pinned)})(?:_[A-Z0-9]+)+\b")
+
+        dead = {
+            (where, name)
+            for where, text in _instructions()
+            for name in an_apps.findall(text)
+            if name not in there | events
+        }
+
+        assert dead == set()
 
 
 class TestReadsAreDeclared:
