@@ -1323,10 +1323,6 @@
     "width": 696,
     "height": 636
   },
-  "/images/readme/cloud.webp": {
-    "width": 2400,
-    "height": 1350
-  },
   "/images/readme/cta-get-started.webp": {
     "width": 296,
     "height": 104
@@ -1336,8 +1332,8 @@
     "height": 104
   },
   "/images/readme/github-header.webp": {
-    "width": 1280,
-    "height": 460
+    "width": 2560,
+    "height": 800
   },
   "/images/readme/self-host-installer.jpg": {
     "width": 2400,
