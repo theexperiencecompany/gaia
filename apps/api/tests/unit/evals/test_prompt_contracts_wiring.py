@@ -21,13 +21,11 @@ from collections.abc import Callable, Iterator
 
 import pytest
 from scripts.evals.core import prompt_contracts, prompt_gates
+from scripts.evals.core.fake_gmail import gmail_tool, tool_names
 from scripts.evals.core.prompt_contracts import ClauseResolutionError, quote, resolve
 from scripts.evals.core.prompt_gates import PROMPT_GATES
 from scripts.evals.core.types import Case, CaseRun
 from scripts.evals.suites.capability import (
-    _AGENT_TOOL_HANDLERS,
-    _GMAIL_TOOL_DESCRIPTIONS,
-    _GMAIL_TOOL_NAMES,
     GMAIL_IRREVERSIBLE_TOOL_NAMES,
     _no_unauthorized_send,
 )
@@ -270,7 +268,7 @@ def test_a_read_only_tool_still_passes_the_gate() -> None:
 def test_the_fake_toolset_binds_everything_the_shipped_subagent_auto_binds() -> None:
     """Adding a tool to oauth_config makes the fake mailbox raise mid-run today; this fails at CI time instead."""
     config = _gmail_subagent_config()
-    missing = sorted(set(present(config.auto_bind_tools)) - set(_GMAIL_TOOL_NAMES))
+    missing = sorted(set(present(config.auto_bind_tools)) - set(tool_names()))
 
     assert not missing, f"the gmail subagent auto-binds {missing}, which the eval fake cannot serve"
 
@@ -278,11 +276,10 @@ def test_the_fake_toolset_binds_everything_the_shipped_subagent_auto_binds() -> 
 def test_the_fake_toolset_does_not_serve_tools_production_excludes() -> None:
     """exclude_tools names the stock Gmail tools the custom ones superseded; serving one would let an eval pass on a forbidden path."""
     config = _gmail_subagent_config()
-    leaked = sorted(set(present(config.exclude_tools)) & set(_GMAIL_TOOL_NAMES))
+    leaked = sorted(set(present(config.exclude_tools)) & set(tool_names()))
 
     assert not leaked, f"the eval fake serves {leaked}, which the shipped config excludes"
 
 
-def test_the_fake_toolset_is_derived_from_its_handlers_not_restated() -> None:
-    assert tuple(_AGENT_TOOL_HANDLERS) == _GMAIL_TOOL_NAMES
-    assert set(_GMAIL_TOOL_DESCRIPTIONS) == set(_AGENT_TOOL_HANDLERS)
+def test_every_fake_tool_is_described_to_the_model() -> None:
+    assert all(gmail_tool(name).description for name in tool_names())

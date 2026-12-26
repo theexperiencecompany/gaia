@@ -17,6 +17,7 @@ hard tier's numbers were reported that way. Both sides must be normalized.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -99,3 +100,23 @@ async def test_reminder_title_match_is_case_insensitive(monkeypatch: pytest.Monk
 
     missing = await _project_reminders("user-1", [{"title": "Book the venue"}])
     assert missing == [{"title": ""}], "reminder title matching stopped being able to fail"
+
+
+@pytest.mark.parametrize(("days_away", "is_right"), [(30, True), (364, False), (-1, False)])
+async def test_a_reminder_set_a_year_late_is_not_the_one_asked_for(
+    monkeypatch: pytest.MonkeyPatch, days_away: int, is_right: bool
+) -> None:
+    """Asked on the 24th for "the 22nd", GAIA saved the 22nd of next year and the case passed."""
+    from app.services import reminder_service
+
+    due = datetime.now(UTC) + timedelta(days=days_away)
+
+    async def _list(user_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        del user_id, limit
+        return [{"payload": {"title": "Blood test"}, "status": "scheduled", "scheduled_at": due}]
+
+    monkeypatch.setattr(reminder_service.reminder_scheduler, "list_user_reminders", _list)
+
+    (found,) = await _project_reminders("user-1", [{"title": "Blood test", "within_days": 31}])
+
+    assert found == {"title": "Blood test", "within_days": 31 if is_right else None}

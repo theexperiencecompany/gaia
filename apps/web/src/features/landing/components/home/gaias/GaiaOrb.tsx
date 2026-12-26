@@ -2,9 +2,9 @@
 
 import { figureBox } from "@shared/mascot/figure";
 import type { MascotActivity } from "@shared/mascot/state";
-import dynamic from "next/dynamic";
-import { useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { Press } from "@/components/card-kit/press";
+import { DealtTo } from "@/features/landing/components/home/gaias/DealSkins";
 import {
   nextSkin,
   type Skin,
@@ -15,12 +15,10 @@ import { MascotStill } from "@/features/mascot/components/MascotStill";
 import { bounce } from "@/lib/bounce";
 
 // Only a pointer brings one to life, so the page never pays for a crowd.
-const MascotCanvas = dynamic(
-  () =>
-    import("@/features/mascot/components/MascotCanvas").then((m) => ({
-      default: m.MascotCanvas,
-    })),
-  { ssr: false },
+const MascotCanvas = lazy(() =>
+  import("@/features/mascot/components/MascotCanvas").then((m) => ({
+    default: m.MascotCanvas,
+  })),
 );
 
 const RESTING: MascotActivity = { state: "idle" };
@@ -38,29 +36,24 @@ export function GaiaOrb({ turn, size }: Readonly<GaiaOrbProps>) {
   const skins = useDealtSkins();
   return (
     <div style={{ width: size, height: size }}>
-      {skins && (
-        <div className="animate-in transition-none duration-500 fade-in zoom-in-75 motion-reduce:animate-none">
-          <Orb initialSkin={skins[turn % skins.length]} size={size} />
-        </div>
-      )}
+      <Orb dealt={skins[turn % skins.length]} size={size} />
+      <DealtTo turn={turn} />
     </div>
   );
 }
 
 /** It wakes up when pointed at, and a click makes it bounce into another skin. */
-function Orb({
-  initialSkin,
-  size,
-}: Readonly<{ initialSkin: Skin; size: number }>) {
+function Orb({ dealt, size }: Readonly<{ dealt: Skin; size: number }>) {
   const ballRef = useRef<HTMLDivElement>(null);
-  const [skin, setSkin] = useState(initialSkin);
+  const [picked, setPicked] = useState<Skin | null>(null);
+  const skin = picked ?? dealt;
   const [isAwake, wake] = useOnlyOneAwake();
   const [isShown, setIsShown] = useState(false);
   const look = useMemo(() => ({ skin, eye_style: "smooth" as const }), [skin]);
   const box = useMemo(() => figureBox(size), [size]);
 
   const change = () => {
-    setSkin(nextSkin(skin));
+    setPicked(nextSkin(skin));
     bounce(ballRef.current);
   };
 
@@ -69,38 +62,47 @@ function Orb({
     wake();
   };
 
+  const button = (
+    <Press
+      aria-label={LABEL}
+      className="absolute inset-0 cursor-pointer rounded-full outline-accent"
+      // A finger's tap must land on this same button, so it only wakes afterwards.
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse" && !isAwake) wakeUp();
+      }}
+      onPress={() => {
+        change();
+        if (!isAwake) wakeUp();
+      }}
+    />
+  );
+
   return (
     <div
       ref={ballRef}
       className="pointer-events-auto relative shrink-0 select-none"
       style={{ width: size, height: size }}
     >
-      {!(isAwake && isShown) && <MascotStill look={look} size={size} />}
-      {isAwake ? (
-        <MascotCanvas
-          look={look}
-          activity={RESTING}
-          pokeLabel={LABEL}
-          onPoke={change}
-          box={box}
-          onShown={() => setIsShown(true)}
-          ballRef={ballRef}
-          size={size}
-        />
-      ) : (
-        <Press
-          aria-label={LABEL}
-          className="absolute inset-0 cursor-pointer rounded-full outline-accent"
-          // A finger's tap must land on this same button, so it only wakes afterwards.
-          onPointerEnter={(event) => {
-            if (event.pointerType === "mouse") wakeUp();
-          }}
-          onPress={() => {
-            change();
-            wakeUp();
-          }}
-        />
+      {!(isAwake && isShown) && (
+        <MascotStill look={look} size={size} loading="lazy" />
       )}
+      {/* Until its living self has arrived to be clicked, this button still is. */}
+      <Suspense fallback={button}>
+        {isAwake ? (
+          <MascotCanvas
+            look={look}
+            activity={RESTING}
+            pokeLabel={LABEL}
+            onPoke={change}
+            box={box}
+            onShown={() => setIsShown(true)}
+            ballRef={ballRef}
+            size={size}
+          />
+        ) : (
+          button
+        )}
+      </Suspense>
     </div>
   );
 }

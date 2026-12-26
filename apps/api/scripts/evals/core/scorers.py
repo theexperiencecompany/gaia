@@ -177,17 +177,25 @@ def _arg_matches(actual: object, wanted: object) -> bool:
 
 
 def validate_tool_expectations(case_id: str, expected: dict[str, object]) -> None:
-    """Reject a tool expectation that no behaviour can fail.
+    """Reject a tool expectation that no behaviour can fail, or that none can meet.
 
     min_calls: 0 means "at least zero calls", which every run satisfies — a
     gate green before the agent does anything. One shipped case carried it and
     was incapable of failing; use must_not_call_tools for an absence claim.
+    A list as an expected argument matches no call, since each of a call's
+    entries is compared with the one value named.
     """
     for want in _expected_entries(expected, "tool_calls"):
         if _min_calls(want) < 1:
             raise ValueError(
                 f"{case_id}: tool expectation {want.get('tool')!r} has min_calls < 1, which no "
                 f"run can fail. Use must_not_call_tools to assert absence."
+            )
+        wanted = want.get("args")
+        if isinstance(wanted, dict) and any(isinstance(value, list) for value in wanted.values()):
+            raise ValueError(
+                f"{case_id}: tool expectation {want.get('tool')!r} names a list as an argument, "
+                "which no call matches. Name the one entry it must hold."
             )
 
 
