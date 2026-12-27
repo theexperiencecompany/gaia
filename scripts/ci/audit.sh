@@ -306,7 +306,7 @@ cmd_model_pin() {
   fail=0
   check() {
     local constant="$1" arg="$2" code docker
-    code="$(grep -E "^$constant = |^ +name=os.getenv\(\"GAIA_EMBEDDING_MODEL\"" "$CONSTANTS" | grep -oE '"[^"]+/[^"]+"' | tail -1 | tr -d '"')"
+    code="$(grep -E "^$constant = |^ +name=os.getenv\(\"GAIA_EMBEDDING_MODEL\"" "$CONSTANTS" | grep -oE '"[^"]+"' | tail -1 | tr -d '"')"
     docker="$(sed -nE "s/^ARG $arg=(.*)\$/\1/p" "$DOCKERFILE" | head -1)"
     if [ -z "$code" ] || [ -z "$docker" ]; then
       echo "::error::could not read $constant (memory.py='$code', Dockerfile ARG $arg='$docker')"; fail=1; return
@@ -321,6 +321,7 @@ cmd_model_pin() {
 
   check LOCAL_EMBEDDING_MODEL EMBEDDING_MODEL
   check RERANKER_MODEL_NAME RERANKER_MODEL
+  check RERANKER_MODEL_REVISION RERANKER_MODEL_REVISION
   exit "$fail"
 }
 

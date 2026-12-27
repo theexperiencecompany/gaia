@@ -16,6 +16,7 @@ from app.constants.memory import (
     MODEL_CACHE_DIR,
     RERANK_MAX_CHARS,
     RERANKER_MODEL_NAME,
+    RERANKER_MODEL_REVISION,
 )
 from app.embeddings.model_process import ModelProcess
 
@@ -35,7 +36,10 @@ def _embed_command() -> list[str]:
 
 def _rerank_command() -> list[str]:
     model_dir = _baked_model_path(RERANKER_MODEL_NAME) or snapshot_download(
-        RERANKER_MODEL_NAME, cache_dir=MODEL_CACHE_DIR, allow_patterns=["*.json", "onnx/model.onnx"]
+        RERANKER_MODEL_NAME,
+        revision=RERANKER_MODEL_REVISION,
+        cache_dir=MODEL_CACHE_DIR,
+        allow_patterns=["*.json", "onnx/model.onnx"],
     )
     return [sys.executable, "-m", "app.embeddings.rerank_process", model_dir]
 

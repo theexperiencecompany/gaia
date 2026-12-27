@@ -52,8 +52,9 @@ class _Running:
             if self.ended:
                 future.set_exception(self._stopped())
                 return future
-            request = ModelRequest(id=next(self._ids), payload=payload)
-            self._waiting[request["id"]] = future
+            call_id = next(self._ids)
+            self._waiting[call_id] = future
+            request = ModelRequest(id=call_id, payload=payload)
             stdin = cast("IO[str]", self._process.stdin)
             try:
                 stdin.write(json.dumps(request) + "\n")

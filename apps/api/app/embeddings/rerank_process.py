@@ -31,8 +31,18 @@ class RerankPayload(TypedDict):
     documents: list[str]
 
 
+class _TokenizerConfig(TypedDict):
+    """The part of tokenizer_config.json that says how to cut and pad."""
+
+    model_max_length: int
+    pad_token: str
+
+
 def _tokenizer(model_dir: Path) -> Tokenizer:
-    config = json.loads((model_dir / "tokenizer_config.json").read_text(encoding="utf-8"))
+    config: _TokenizerConfig = cast(
+        _TokenizerConfig,
+        json.loads((model_dir / "tokenizer_config.json").read_text(encoding="utf-8")),
+    )
     tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
     tokenizer.enable_truncation(max_length=config["model_max_length"])
     tokenizer.enable_padding(
@@ -60,7 +70,7 @@ def load_reranker(model_dir: Path) -> Callable[[object], object]:
     wanted = {tensor.name for tensor in session.get_inputs()}
 
     def scores(payload: object) -> object:
-        request = cast(RerankPayload, payload)
+        request: RerankPayload = cast(RerankPayload, payload)
         documents = request["documents"]
         found = np.empty(len(documents))
         # A batch is padded to its longest, so similar lengths go together.

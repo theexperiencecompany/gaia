@@ -10,6 +10,7 @@ from app.constants.memory import (
     LOCAL_EMBEDDING_MODEL,
     RERANK_MAX_CHARS,
     RERANKER_MODEL_NAME,
+    RERANKER_MODEL_REVISION,
 )
 from app.embeddings import local
 
@@ -65,7 +66,11 @@ class TestWhereAModelIsLoadedFrom:
         assert downloads == [
             (
                 RERANKER_MODEL_NAME,
-                {"cache_dir": "/cache", "allow_patterns": ["*.json", "onnx/model.onnx"]},
+                {
+                    "revision": RERANKER_MODEL_REVISION,
+                    "cache_dir": "/cache",
+                    "allow_patterns": ["*.json", "onnx/model.onnx"],
+                },
             )
         ]
 

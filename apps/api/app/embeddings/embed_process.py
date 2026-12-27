@@ -38,7 +38,7 @@ def load_embedder(model_dir: str | None) -> Callable[[object], object]:
     )
 
     def vectors(payload: object) -> object:
-        request = cast(EmbedPayload, payload)
+        request: EmbedPayload = cast(EmbedPayload, payload)
         # mxbai is asymmetric: query_embed prefixes the instruction its passages do not have.
         embedded = (
             model.query_embed(request["texts"])
