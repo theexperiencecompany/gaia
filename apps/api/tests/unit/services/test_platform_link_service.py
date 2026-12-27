@@ -1158,7 +1158,7 @@ class TestStartPlatformConnect:
 
         assert result.auth_url is None
         assert result.instructions == (
-            "Open WhatsApp and send /auth to the GAIA WhatsApp number to link your account."
+            "Open WhatsApp and send /auth to +15551234567 to link your account."
         )
         assert result.action_link == "https://wa.me/15551234567"
         assert result.model_fields_set == {"auth_url", "auth_type", "instructions", "action_link"}

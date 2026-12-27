@@ -142,7 +142,7 @@ async def create_link_token(
     "/redeem-link-code",
     status_code=200,
     summary="Redeem Platform Link Code",
-    description="Link a platform account using a one-tap code minted by the web at onboarding.",
+    description="Link a platform account using a one-tap code minted by the web.",
     responses=error_responses(
         {
             400: "Code expired or already used",
@@ -239,16 +239,18 @@ async def redeem_link_code(request: Request, body: RedeemLinkCodeRequest) -> Red
     try:
         await require_platform_plan(payload.user_id, body.platform)
 
-        # First contact is composed here, not as a model turn — the opener turn
-        # skipped per-pick promises and sometimes never produced connect links.
-        # Link completion delivers it on the outbound queue.
-        user = await get_user_by_id(payload.user_id)
-        bubbles = await build_first_contact(
-            payload.user_id,
-            body.platform,
-            display_first_name(user) if user else None,
-            payload.preferences,
-        )
+        # Composed here, not as a model turn: that skipped per-pick promises and
+        # sometimes the connect links. A settings code owes no first contact, so
+        # completion sends its plain "you're connected" instead.
+        bubbles: list[str] = []
+        if payload.preferences is not None:
+            user = await get_user_by_id(payload.user_id)
+            bubbles = await build_first_contact(
+                payload.user_id,
+                body.platform,
+                display_first_name(user) if user else None,
+                payload.preferences,
+            )
         completion = await complete_platform_link(
             payload.user_id,
             body.platform,
@@ -276,7 +278,8 @@ async def redeem_link_code(request: Request, body: RedeemLinkCodeRequest) -> Red
     )
     delivered = completion.first_contact_delivered
     log.set(outcome="success", is_new_link=completion.link.is_new_link, delivered=delivered)
-    await _persist_first_contact(payload.user_id, body, bubbles)
+    if bubbles:
+        await _persist_first_contact(payload.user_id, body, bubbles)
     # A publish the queue refused is never retried, so the bubbles go back to
     # the bot that asked for the link rather than being lost.
     return RedeemLinkCodeResponse(

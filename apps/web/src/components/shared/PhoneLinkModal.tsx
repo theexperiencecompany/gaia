@@ -6,12 +6,15 @@ import { E164_PHONE_PATTERN } from "@shared/settings";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
+import { ScanWithPhone } from "@/components/shared/ScanWithPhone";
 import CopyButton from "@/components/ui/CopyButton";
 
 export interface PhoneLinkTarget {
   contactNumber: string;
   command: string;
   actionLink?: string;
+  /** The same text as a QR code; null while its code is on its way. */
+  qrValue?: string | null;
 }
 
 interface PhoneLinkModalProps {
@@ -123,7 +126,19 @@ export function PhoneLinkModal({
               <>
                 <Modal.Header>Text GAIA to finish linking</Modal.Header>
                 <Modal.Body className="flex flex-col gap-2">
+                  {target.qrValue !== undefined && (
+                    <ScanWithPhone
+                      value={target.qrValue}
+                      label={`QR code to text GAIA on ${platformName}`}
+                    >
+                      Scan this with the iPhone you just registered, then send
+                      the message that's already typed in.
+                    </ScanWithPhone>
+                  )}
                   <p className="text-sm text-ink-muted">
+                    {target.qrValue !== undefined && (
+                      <span className="max-sm:hidden">Or do it by hand. </span>
+                    )}
                     Send {target.command} to this number from the phone you just
                     registered.
                   </p>

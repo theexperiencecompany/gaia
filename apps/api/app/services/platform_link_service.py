@@ -403,7 +403,9 @@ async def start_platform_connect(
             auth_url=None,
             auth_type="manual",
             instructions=(
-                "Open WhatsApp and send /auth to the GAIA WhatsApp number to link your account."
+                f"Open WhatsApp and send /auth to +{whatsapp_number} to link your account."
+                if whatsapp_number
+                else "Open WhatsApp and send /auth to the GAIA WhatsApp number to link your account."
             ),
             action_link=f"https://wa.me/{whatsapp_number}" if whatsapp_number else None,
         )

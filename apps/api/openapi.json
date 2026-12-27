@@ -15700,6 +15700,15 @@
         "title": "LinkAccess",
         "type": "string"
       },
+      "LinkCodeOrigin": {
+        "description": "Where a one-tap link code was minted, which decides what linking with it says.",
+        "enum": [
+          "onboarding",
+          "settings"
+        ],
+        "title": "LinkCodeOrigin",
+        "type": "string"
+      },
       "LinkContent": {
         "description": "The bytes a link frames from the content origin; the page asks for a content token to load them.",
         "properties": {
@@ -19005,8 +19014,13 @@
             "title": "Code",
             "type": "string"
           },
+          "expires_in": {
+            "description": "Seconds until the code stops working",
+            "title": "Expires In",
+            "type": "integer"
+          },
           "first_message": {
-            "description": "Opening message composed from the user's onboarding answers",
+            "description": "What the user sends to link: an opener composed from their onboarding answers, or a plain request when the code was minted in settings",
             "title": "First Message",
             "type": "string"
           },
@@ -19026,6 +19040,7 @@
         },
         "required": [
           "code",
+          "expires_in",
           "first_message",
           "handoff_text",
           "links"
@@ -25813,7 +25828,7 @@
         "description": "Request model for redeeming a web-minted one-tap link code.",
         "properties": {
           "code": {
-            "description": "Single-use code minted by the web at onboarding",
+            "description": "Single-use code minted by the web",
             "title": "Code",
             "type": "string"
           },
@@ -39570,7 +39585,7 @@
     },
     "/api/v1/bot/redeem-link-code": {
       "post": {
-        "description": "Link a platform account using a one-tap code minted by the web at onboarding.",
+        "description": "Link a platform account using a one-tap code minted by the web.",
         "operationId": "bot_redeem_link_code",
         "requestBody": {
           "content": {
@@ -55683,8 +55698,21 @@
     },
     "/api/v1/platform-links/code": {
       "post": {
-        "description": "Mint a single-use code that links the user on their first bot message.\n\nThe code carries the opening message composed from their onboarding answers,\nso the platform they pick starts a real conversation instead of asking them\nto type /auth.",
+        "description": "Mint a single-use code that links the user on their first bot message.\n\nAn onboarding code carries the opening message composed from their answers,\nso the platform they pick starts a real conversation instead of asking them\nto type /auth. A settings code only links: GAIA does not introduce itself again.",
         "operationId": "platform_links_mint_link_code",
+        "parameters": [
+          {
+            "description": "The screen that asks for the code",
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LinkCodeOrigin",
+              "default": "onboarding",
+              "description": "The screen that asks for the code"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
