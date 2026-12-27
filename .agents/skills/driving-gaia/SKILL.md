@@ -138,10 +138,10 @@ Under `mise dev --sim` (one switch: `GAIA_SIM_MODE=1`, read by settings — ever
 - **Nesting works.** A tool directive's args end where its JSON value ends, not at the first `]]`, so args may contain a literal `]]` — including a whole nested directive, at any depth. That is how you script a hand-off: `[[tool:handoff {"subagent_id":"gmail","task":"[[tool:GMAIL_FETCH_MESSAGES {\"max_results\":3}]]"}]]`. JSON-encode the args (`json.dumps`) and the escaping takes care of itself.
 - **Limitation:** a `[[say:…]]` body is plain text and ends at the first `]]`, so say text cannot contain that sequence. Put nested scripts in tool args.
 - **A directive opened but never closed → HTTP 500**, not a silent fall-through to the canned reply.
-- **Timing.** A wait belongs to the next tool directive after it, or to the reply when no tool follows; waits add up; a non-integer or negative count → HTTP 500. Each tier waits only on steps it emits itself: comms forwards executor tools at once and the executor waits on them, so `[[tool:create_task {"title":"a"}]] [[wait:10000]] [[tool:create_task {"title":"b"}]] [[say:Done]]` gets a quick reply and keeps background work running ~10s between the two to-dos — the window to send a second message into. A wait before the say is honoured by every tier that says it. `[[wait:3000]] [[say:hi]]` holds the first model output; `[[pace:200]] [[say:a long reply]]` streams it slowly for a mid-text send.
+- **Timing.** A wait belongs to the next tool directive after it, or to the reply when no tool follows; waits add up; a non-integer or negative count → HTTP 500. Each tier waits only on steps it emits itself: comms forwards executor tools at once and the executor waits on them, so `[[tool:create_tasks {"tasks":[{"title":"a"}]}]] [[wait:10000]] [[tool:create_tasks {"tasks":[{"title":"b"}]}]] [[say:Done]]` gets a quick reply and keeps background work running ~10s between the two to-dos — the window to send a second message into. A wait before the say is honoured by every tier that says it. `[[wait:3000]] [[say:hi]]` holds the first model output; `[[pace:200]] [[say:a long reply]]` streams it slowly for a mid-text send.
 - **Results are re-voiced.** A result payload (`<executor_result>`, `<executor_error>`, `<browser_*>`) handed to a tier after its newest script is answered with its own text, so a background run's result bubble reads the executor's say text.
 
-Example message that files a to-do then replies: `add a to-do [[tool:create_task {"title":"buy milk"}]] [[say:Added it.]]`
+Example message that files a to-do then replies: `add a to-do [[tool:create_tasks {"tasks":[{"title":"buy milk"}]}]] [[say:Added it.]]`
 
 Stub knobs: `LLM_STUB_PORT` (default 9797) / `LLM_STUB_HOST` (default 127.0.0.1) on the stub process; `OPENROUTER_BASE_URL` on the API to point at a non-default stub address. The stub's own unit tests: `uv run --frozen --isolated --only-group harness pytest tools/llm-stub -q`.
 
@@ -203,7 +203,7 @@ The full chain is comms → executor. §4's send always enters at comms; this de
 # run the EXECUTOR directly (skips comms entirely)
 curl -sfS -X POST "http://localhost:${API_PORT:-8000}/api/v1/dev/executor" \
   -H 'content-type: application/json' \
-  -d '{"email":"delivered+dev@resend.dev","task":"[[tool:create_task {\"title\":\"direct\"}]] [[say:Done.]]"}'
+  -d '{"email":"delivered+dev@resend.dev","task":"[[tool:create_tasks {\"tasks\":[{\"title\":\"direct\"}]}]] [[say:Done.]]"}'
 ```
 
 - Runs reuse the exact production preparation (`prepare_executor_execution`), so a direct run cannot drift from what comms hands the executor.

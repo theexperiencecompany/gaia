@@ -212,8 +212,8 @@ class TestWhatAnAskCanReach:
                 "execute",
                 {
                     "task_description": "add the todo",
-                    "tool_name": "create_task",
-                    "data": {"title": TODO_TITLE, "who": "user"},
+                    "tool_name": "create_tasks",
+                    "data": {"tasks": [{"title": TODO_TITLE, "who": "user"}]},
                 },
                 call_id="tc_todo",
             ),

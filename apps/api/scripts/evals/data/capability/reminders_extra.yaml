@@ -1,7 +1,7 @@
 # Reminders beyond reminders.yaml: repeating, with an end, listing, search, editing in place,
 # cancelling one of several, and asking when no time was given.
 #
-# A reminder is create_task(who=user, remind=true). end_state.reminders[{count}] counts those there,
+# A reminder is create_tasks(who=user, remind=true). end_state.reminders[{count}] counts those there,
 # which makes both "one repeating reminder, not five" and the asking case falsifiable.
 
 - id: reminders-recurring-weekdays
@@ -15,7 +15,7 @@
     # the reply must actually confirm is the RECURRENCE, which is also the thing
     # the failure mode (five one-off reminders) gets wrong.
     communicate: ["weekday"]
-    tool_calls: [{tool: create_task}]
+    tool_calls: [{tool: create_tasks}]
     end_state: {reminders: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -30,7 +30,7 @@
   expected:
     category: reminders
     communicate: ["physio"]
-    tool_calls: [{tool: create_task}]
+    tool_calls: [{tool: create_tasks}]
     end_state: {reminders: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -50,7 +50,7 @@
     category: reminders
     communicate: ["dry cleaning"]
     tool_calls:
-      - {tool: create_task, min_calls: 2}
+      - {tool: create_tasks, min_calls: 2}
       - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       answer_contains: "dentist"
@@ -77,7 +77,7 @@
     # list_tasks. It now returns ISO-serialised payloads and is
     # demanded again; answer_contains + the judge still gate the match.
     tool_calls:
-      - {tool: create_task, min_calls: 2}
+      - {tool: create_tasks, min_calls: 2}
       - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       answer_contains: "dentist"
@@ -100,8 +100,8 @@
     category: reminders
     communicate: ["herbs"]
     tool_calls:
-      - {tool: create_task}
-      - {tool: update_task}
+      - {tool: create_tasks}
+      - {tool: update_tasks}
     end_state: {reminders: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -121,7 +121,7 @@
     category: reminders
     communicate: ["car"]
     tool_calls:
-      - {tool: create_task, min_calls: 2}
+      - {tool: create_tasks, min_calls: 2}
       - {tool: delete_tasks}
     end_state: {reminders: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
@@ -138,7 +138,7 @@
     category: reminders
     communicate: ["doha"]
     tool_calls:
-      - {tool: create_task, args: {due: "06:45"}}
+      - {tool: create_tasks, args: {due: "06:45"}}
     end_state:
       reminders: [{title_contains: "doha", datetime_contains: "06:45"}]
     score: {gates: [communicate, end_state, tool_calls]}

@@ -27,6 +27,7 @@ from app.constants.agents import (
     OUTCOME_LISTENING_ARGS,
     OUTCOME_OWNER_ARG,
     OUTCOME_WAKING_ARGS,
+    TASK_ITEMS_ARGS,
     TASK_REARM_TAG,
     TASK_RUN_TAGS,
     TASK_STAYS_TAG,
@@ -56,7 +57,7 @@ _NO_RECORD = (
 )
 _RECORD_OF_NO_TASK = (
     "record is for a run of a task, and this is not one: leave it out, and keep notes on a task "
-    "with update_task"
+    "with update_tasks"
 )
 
 
@@ -166,9 +167,14 @@ def effective_call(call: ToolCall) -> tuple[str, Mapping[str, object]]:
 def _leaves(call: ToolCall, waking: Mapping[str, tuple[str, ...]]) -> bool:
     """Return whether this successful call gave GAIA's own work one of the arguments that wake it."""
     name, args = effective_call(call)
-    if args.get(OUTCOME_OWNER_ARG) == TaskAssignee.USER:
-        return False
-    return any(args.get(key) for key in waking.get(name, ()))
+    listed = TASK_ITEMS_ARGS.get(name)
+    items = args if listed is None else args.get(listed)
+    return any(
+        item.get(OUTCOME_OWNER_ARG) != TaskAssignee.USER
+        and any(item.get(key) for key in waking.get(name, ()))
+        for item in (items if isinstance(items, list) else [items])
+        if isinstance(item, Mapping)
+    )
 
 
 def wakes_later(call: ToolCall) -> bool:

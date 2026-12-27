@@ -9,6 +9,7 @@ user's zone, relative to now.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from string import Formatter
+from typing import cast
 
 from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
@@ -102,16 +103,39 @@ def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
     )
 
 
-def words_key(tool_name: str, args: Mapping[str, object]) -> str | None:
-    """Return the argument that holds the one text a call puts in front of somebody; None when it has none."""
-    keys = [
-        key
+def with_words(tool_name: str, args: Mapping[str, object], words: str) -> dict[str, object] | None:
+    """Return the call with words as the one text it puts in front of somebody; None when it has no one such text."""
+    texts = [
+        (key, row)
         for field in _spec(tool_name, args, None).fields
         if field.role is DetailRole.CONTENT
         for key in field.keys
-        if isinstance(args.get(key), str)
+        for row in _texts(args, key)
     ]
-    return keys[0] if len(keys) == 1 else None
+    if len(texts) != 1:
+        return None
+    [(key, row)] = texts
+    if row is None:
+        return {**args, key: words}
+    list_key, sub_key = key.split(_EACH, 1)  # pragma: no mutate
+    rows = list(cast("list[Mapping[str, object]]", args[list_key]))
+    rows[row] = {**rows[row], sub_key: words}
+    return {**args, list_key: rows}
+
+
+def _texts(args: Mapping[str, object], key: str) -> list[int | None]:
+    """Say where a key holds text: None for the argument itself, else each list item that has it."""
+    if _EACH not in key:
+        return [None] if isinstance(args.get(key), str) else []
+    list_key, sub_key = key.split(_EACH, 1)  # pragma: no mutate
+    rows = args.get(list_key)
+    if not isinstance(rows, list):
+        return []
+    return [
+        index
+        for index, row in enumerate(rows)
+        if isinstance(row, Mapping) and isinstance(row.get(sub_key), str)
+    ]
 
 
 def describe_action(tool_name: str, integration_name: str | None) -> str:
@@ -155,7 +179,11 @@ def _facts(spec: ToolDescription, args: Mapping[str, object], clock: UserClock) 
         ]
         is_coded = field.code is not None and any(map(field.code.fullmatch, items))
         if items:
-            role = DetailRole.OTHER if is_coded else field.role
+            # The sentence says its date of everything the call makes, so each item must have one.
+            is_of_some = field.role is DetailRole.WHEN and any(
+                _is_left_out_of_a_row(args, key) for key in field.keys
+            )
+            role = DetailRole.OTHER if is_coded or is_of_some else field.role
             facts.append(_Fact(field.label, role, tuple(items)))
     return facts
 
@@ -201,6 +229,17 @@ def _values(args: Mapping[str, object], key: str) -> list[str]:
     if not isinstance(rows, list):
         return []
     return [item for row in rows for item in _items(_nested(row, sub_key.split(".")))]
+
+
+def _is_left_out_of_a_row(args: Mapping[str, object], key: str) -> bool:
+    """Whether a list the key reads from has an item with nothing under it."""
+    if _EACH not in key:
+        return False
+    list_key, sub_key = key.split(_EACH, 1)  # pragma: no mutate
+    rows = args.get(list_key)
+    if not isinstance(rows, list):
+        return False
+    return not all(_items(_nested(row, sub_key.split("."))) for row in rows)
 
 
 def _nested(value: object, path: list[str]) -> object:

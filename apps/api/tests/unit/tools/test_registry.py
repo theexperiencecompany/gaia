@@ -1052,7 +1052,7 @@ class TestInitializeCategories:
 
     #: One tool per category, so a dropped or renamed registration is caught.
     EXPECTED: ClassVar[dict[str, str]] = {
-        "create_task": "tasks",
+        "create_tasks": "tasks",
         "finish_task": "control",
     }
 

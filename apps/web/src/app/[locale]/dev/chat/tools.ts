@@ -77,7 +77,7 @@ export const TOOLS: readonly MadeUpTool[] = [
   own("Code", "bash", "development", "Running the script"),
   own("Analyse", "query_json", "development", "Adding up the numbers"),
   own("Hand over", "spawn_subagent", "development", "Getting some help"),
-  own("Tasks", "create_task", "tasks", "Adding it to your list"),
+  own("Tasks", "create_tasks", "tasks", "Adding it to your list"),
   own("Remind", "send_notification", "notifications", "Sending a reminder"),
   own("Automate", "start_task_when", "tasks", "Setting when it starts"),
   own("Learn", "create_skill", "skills", "Learning how you like it"),

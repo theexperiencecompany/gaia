@@ -612,7 +612,7 @@ class TestAConnectedAppsAsk:
         live_grant.return_value = grant
         ran: list[str] = []
 
-        message = await self._run_as(_APP_ASK, "create_task", ran)
+        message = await self._run_as(_APP_ASK, "create_tasks", ran)
 
         assert message.status == "error"
         assert "no longer connected" in message.content
@@ -661,7 +661,7 @@ class TestAConnectedAppsAsk:
         assert ran == []
 
     @pytest.mark.parametrize(
-        ("approved", "runs"), [("set_approval_rule", False), ("create_task", True)]
+        ("approved", "runs"), [("set_approval_rule", False), ("create_tasks", True)]
     )
     async def test_an_approve_ticket_is_held_to_the_tool_it_approves(
         self, approved: str, runs: bool
@@ -711,23 +711,23 @@ class TestAConnectedAppsAsk:
     async def test_an_execute_call_of_an_exposed_tool_runs(self) -> None:
         ran: list[str] = []
         node = _real_node(self._recording_execute(ran))
-        call = {"task_description": "t", "tool_name": "create_task", "data": {"title": "x"}}
+        call = {"task_description": "t", "tool_name": "create_tasks", "data": {"title": "x"}}
 
         result = await node._afunc(
             _one_call("execute", call), _APP_ASK, Runtime(store=InMemoryStore())
         )
 
         (message,) = result["messages"]
-        assert message.content == "ran create_task"
-        assert ran == ["create_task"]
+        assert message.content == "ran create_tasks"
+        assert ran == ["create_tasks"]
 
     async def test_an_exposed_tool_runs(self) -> None:
         ran: list[str] = []
 
-        message = await self._run_as(_APP_ASK, "create_task", ran)
+        message = await self._run_as(_APP_ASK, "create_tasks", ran)
 
-        assert message.content == "create_task ran"
-        assert ran == ["create_task"]
+        assert message.content == "create_tasks ran"
+        assert ran == ["create_tasks"]
 
     @pytest.mark.parametrize(
         "source", [ConversationSource.WEB, ConversationSource.TELEGRAM, ConversationSource.VOICE]
@@ -837,7 +837,7 @@ class TestAConnectedAppsAsk:
 
     async def test_an_unknown_tool_still_runs_nowhere_in_an_ask(self) -> None:
         ran: list[str] = []
-        node = _real_node(self._recording("create_task", ran))
+        node = _real_node(self._recording("create_tasks", ran))
 
         result = await node._afunc(
             _one_call("a_tool_nobody_registered", {"query": "q"}),

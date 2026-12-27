@@ -164,3 +164,13 @@ def test_a_list_as_an_expected_argument_is_refused_when_the_case_loads() -> None
         validate_tool_expectations(
             "x", {"tool_calls": [{"tool": "LABEL", "args": {"add_label_ids": ["Label_1"]}}]}
         )
+
+
+def test_a_call_that_makes_several_tasks_counts_and_matches_each() -> None:
+    """One create_tasks call with two tasks is two tasks made, each with its own arguments."""
+    calls = [
+        {"name": "create_tasks", "args": {"tasks": [{"title": "Buy milk"}, {"title": "Buy eggs"}]}}
+    ]
+    assert _score(calls, [{"tool": "create_tasks", "min_calls": 2}]) == 1.0
+    assert _score(calls, [{"tool": "create_tasks", "args": {"title": "eggs"}}]) == 1.0
+    assert _score(calls, [{"tool": "create_tasks", "min_calls": 3}]) == 0.0

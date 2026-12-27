@@ -560,7 +560,7 @@ test.describe("screen over time — approvals", {
     : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
   timeout: 5 * TURN_MS,
 }, () => {
-  test.beforeEach(async ({ account }) => askBefore(account, ["create_task"]));
+  test.beforeEach(async ({ account }) => askBefore(account, ["create_tasks"]));
 
   /** Ask to approve a todo; `before` scripts what the work does after the ask and before `reply`. */
   async function askForApproval(

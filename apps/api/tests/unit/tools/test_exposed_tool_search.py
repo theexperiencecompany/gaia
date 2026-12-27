@@ -34,7 +34,7 @@ HITS: dict[str, dict[str, list[tuple[str, float]]]] = {
             ("bash", 0.9),
             ("set_approval_rule", 0.85),
             ("list_tasks", 0.8),
-            ("create_task", 0.7),
+            ("create_tasks", 0.7),
             ("web_search_tool", 0.4),
         ],
     },
@@ -143,7 +143,7 @@ async def test_list_my_tasks_finds_the_task_tools_and_no_plumbing(store: MagicMo
 
     assert [tool.name for tool in found] == [
         "list_tasks",
-        "create_task",
+        "create_tasks",
         "web_search_tool",
     ]
 
@@ -156,7 +156,7 @@ async def test_each_hit_carries_its_effect_and_a_one_line_description(store: Mag
         name="list_tasks", description=first.description, effect=ToolEffect.READ
     )
     assert first.description and "\n" not in first.description
-    assert {tool.name: tool.effect for tool in found}["create_task"] is ToolEffect.WRITE
+    assert {tool.name: tool.effect for tool in found}["create_tasks"] is ToolEffect.WRITE
 
 
 async def test_delegated_spaces_are_searched_without_a_conversation(store: MagicMock) -> None:
@@ -170,7 +170,7 @@ async def test_delegated_spaces_are_searched_without_a_conversation(store: Magic
 async def test_the_limit_counts_only_tools_the_app_may_call(store: MagicMock) -> None:
     found = await retrieval.search_exposed_tools(USER_ID, TASKS_QUERY, limit=2)
 
-    assert [tool.name for tool in found] == ["list_tasks", "create_task"]
+    assert [tool.name for tool in found] == ["list_tasks", "create_tasks"]
 
 
 async def test_plumbing_ranked_above_an_exposed_tool_does_not_crowd_it_out(

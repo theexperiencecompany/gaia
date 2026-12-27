@@ -7,7 +7,7 @@ name: reminder delivery
 emulate: telegram
 user: bot-reminder-scenario@gaia.local
 turns:
-  - send: 'remind me to stretch in a minute [[tool:create_task {"title":"Stretch","who":"user","remind":true,"due":"1m"}]] [[say:I will remind you.]]'
+  - send: 'remind me to stretch in a minute [[tool:create_tasks {"tasks":[{"title":"Stretch","who":"user","remind":true,"due":"1m"}]}]] [[say:I will remind you.]]'
     # It rings at the next whole minute it is due; the outbound consumer waits for it.
     settleMs: 150000
     settleUntilPassed: true

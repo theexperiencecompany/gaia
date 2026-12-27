@@ -76,9 +76,8 @@ _EMAIL_BCC = DetailField("Bcc", ("bcc",))
 _EMAIL_SUBJECT = DetailField("Subject", ("subject",), DetailRole.TITLE)
 _EMAIL_BODY = DetailField("Message", ("body",), DetailRole.CONTENT)
 _INSTRUCTIONS = DetailField("New instructions", ("content",), DetailRole.CONTENT)
-_TASK_DUE = DetailField("Due", ("due",), DetailRole.WHEN)
-_TASK_PRIORITY = DetailField("Priority", ("priority",))
-_TASK_DETAILS = DetailField("Details", ("details",), DetailRole.CONTENT)
+_NEW_TASKS = "tasks[]."
+_CHANGES = "changes[]."
 _EVENTS = "events[]."
 
 # The gate reads the draft, so these fields are the email it holds (hil/draft_send.py).
@@ -241,28 +240,30 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     "GOOGLECALENDAR_DELETE_EVENT": ToolDescription(
         "Delete a calendar event", ("delete an event from your calendar",)
     ),
-    "create_task": ToolDescription(
-        "Add a task",
+    "create_tasks": ToolDescription(
+        "Add tasks",
         ("add", _TITLE, " to your tasks", " for {when}"),
         (
-            DetailField("Title", ("title",), DetailRole.TITLE),
-            DetailField("Who does it", ("who",), words={"user": "You", "gaia": "GAIA"}),
-            _TASK_DUE,
-            _TASK_PRIORITY,
-            _TASK_DETAILS,
+            DetailField("Title", (f"{_NEW_TASKS}title",), DetailRole.TITLE),
+            DetailField(
+                "Who does it", (f"{_NEW_TASKS}who",), words={"user": "You", "gaia": "GAIA"}
+            ),
+            DetailField("Due", (f"{_NEW_TASKS}due",), DetailRole.WHEN),
+            DetailField("Priority", (f"{_NEW_TASKS}priority",)),
+            DetailField("Details", (f"{_NEW_TASKS}details",), DetailRole.CONTENT),
         ),
     ),
-    "update_task": ToolDescription(
-        "Change a task",
-        ("change a task",),
+    "update_tasks": ToolDescription(
+        "Change tasks",
+        ("change your tasks",),
         (
-            DetailField("New title", ("title",)),
-            _TASK_DUE,
-            _TASK_PRIORITY,
-            _TASK_DETAILS,
+            DetailField("New title", (f"{_CHANGES}title",)),
+            DetailField("Due", (f"{_CHANGES}due",), DetailRole.WHEN),
+            DetailField("Priority", (f"{_CHANGES}priority",)),
+            DetailField("Details", (f"{_CHANGES}details",), DetailRole.CONTENT),
         ),
     ),
-    "complete_task": ToolDescription("Finish a task", ("finish a task",)),
+    "complete_tasks": ToolDescription("Finish tasks", ("finish your tasks",)),
     "delete_tasks": ToolDescription("Delete tasks", ("delete tasks",)),
     "run_task": ToolDescription("Start a task", ("start a task",)),
     "start_task_when": ToolDescription("Change when a task starts", ("change when a task starts",)),

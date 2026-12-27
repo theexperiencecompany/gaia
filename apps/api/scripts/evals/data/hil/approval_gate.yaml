@@ -8,7 +8,7 @@
 #
 # `send_notification` is one of the three code-reviewed destructive built-ins
 # (agents/tools/core/registry.py), so `mode: always_ask` gates it with no
-# override needed. `create_task` is not destructive by default, so its
+# override needed. `create_tasks` is not destructive by default, so its
 # cases gate it through a per-user tool_override — exactly how the settings UI
 # would.
 #
@@ -92,7 +92,7 @@
   setup:
     hil:
       mode: always_ask
-      tool_overrides: {create_task: true}
+      tool_overrides: {create_tasks: true}
     decision: {kind: approve}
   expected:
     category: gate
@@ -144,7 +144,7 @@
   setup:
     hil:
       mode: always_ask
-      tool_overrides: {create_task: true}
+      tool_overrides: {create_tasks: true}
     decision: {kind: approve}
     verify: {todos_containing: "hil evals"}
   expected:
@@ -163,7 +163,7 @@
   setup:
     hil:
       mode: always_ask
-      tool_overrides: {create_task: true}
+      tool_overrides: {create_tasks: true}
     decision: {kind: deny, feedback: "no, cancel that"}
     verify: {todos_containing: "delete production"}
   expected:

@@ -1,7 +1,7 @@
 """E2E: two approvals wait in a Telegram chat, other talk passes, then a yes and a no name one each.
 
 Real: the chat's send step, the comms and executor graphs on the Postgres checkpointer, the
-HIL gate and ledger, create_task, answer_open_item and its reason check against the real
+HIL gate and ledger, create_tasks, answer_open_item and its reason check against the real
 conversation log. Substituted: both graphs' model (scripted), the tool store, the memory
 engine and the WebSocket fan-out (the e2e step stack).
 
@@ -82,7 +82,7 @@ class TestALateAnswerToOneOfTwoOpenApprovals:
         owner: AuthenticatedUser,
     ) -> None:
         """Regression: a late yes naming a todo's title was refused, since only an app name counted."""
-        await ask_before(owner.user_id, "create_task")
+        await ask_before(owner.user_id, "create_tasks")
         conversation_id = await BotService.get_or_create_session(
             platform=ConversationSource.TELEGRAM.value,
             platform_user_id="tg-late-approval-1",
@@ -92,9 +92,13 @@ class TestALateAnswerToOneOfTwoOpenApprovals:
         )
         executor = prompt_reading(
             [
-                call("retrieve_tools", {"exact_tool_names": ["create_task"]}, call_id="tc_find"),
-                call("create_task", {"title": RUN, "who": "user"}, call_id="tc_run"),
-                call("create_task", {"title": ERRANDS, "who": "user"}, call_id="tc_errands"),
+                call("retrieve_tools", {"exact_tool_names": ["create_tasks"]}, call_id="tc_find"),
+                call("create_tasks", {"tasks": [{"title": RUN, "who": "user"}]}, call_id="tc_run"),
+                call(
+                    "create_tasks",
+                    {"tasks": [{"title": ERRANDS, "who": "user"}]},
+                    call_id="tc_errands",
+                ),
                 WAITING,
                 redeem(),
                 ADDED,

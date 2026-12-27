@@ -28,11 +28,11 @@ lives nowhere else, so never report it as Todoist, Google Tasks or Notion.
 
 ## Tools (always available: no retrieve_tools)
 
-- `create_task`: add one. Its description shows how to read a request.
-- `update_task`: change what it says, who does it, when it is due, how the user hears of it; pause
+- `create_tasks`: add one or many. Its description shows how to read a request.
+- `update_tasks`: change what one or many say, who does it, when it is due, how the user hears of it; pause
   or reopen it; set its next check; keep a record on it; add or drop a Standing rule.
 - `start_task_when` / `stop_starting_task`: add or take away one thing that starts it.
-- `complete_task`: finish it. The user's own repeating to-do is only ticked for today.
+- `complete_tasks`: finish one or many. The user's own repeating to-do is only ticked for today.
 - `delete_tasks`: gone for good, only when asked. `run_task`: start one of GAIA's now.
 - `list_tasks`: what there is, by who, state, due day or what needs the user.
 - `search_tasks`: find one by what it was about, finished ones included. `get_task`: read one.
@@ -80,7 +80,7 @@ Its notes are files under `/workspace/gaia-tasks/<slug>-<shortid>/`:
     log.md, meta.json, ../index.md   what GAIA did and where it stands
 
 GAIA writes them from what you record: a run of the task in `finish_task`'s record, a chat in
-`update_task`'s record, `add_rule` and `drop_rule`. The only thing you edit as a file is a document the
+`update_tasks`'s record, `add_rule` and `drop_rule`. The only thing you edit as a file is a document the
 task is about (a plan, a spec, a list): a section of its own in canvas.md. `read` and `edit` work on it
 even when the folder is not on disk. In `bash` the folder is a read-only copy. The user's own tasks are
 listed there too, as meta.json alone: the note on one is its `details`.

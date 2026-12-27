@@ -494,7 +494,7 @@ class TestBuildCommsGraph:
             assert "search_memory" in tool_registry
             # Comms stays a thin front door: task work is delegated to
             # the executor, which owns the task tools and their rules.
-            for name in ("create_task", "update_task", "complete_task", "list_tasks"):
+            for name in ("create_tasks", "update_tasks", "complete_tasks", "list_tasks"):
                 assert name not in tool_registry, f"{name} must stay executor-only"
             # Comms runs open-web lookups itself instead of delegating to the executor.
             assert "web_search_tool" in tool_registry
@@ -694,9 +694,9 @@ class TestBuildExecutorGraph:
                 "query_json",
                 "grep",
                 "read_manual",
-                "create_task",
-                "update_task",
-                "complete_task",
+                "create_tasks",
+                "update_tasks",
+                "complete_tasks",
                 "list_tasks",
                 "get_task",
                 "search_tasks",

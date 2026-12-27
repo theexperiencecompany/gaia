@@ -18,7 +18,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.core.background.todo_run import FinishedTodoRun
+from app.config.settings import settings
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
+from app.constants.notifications import NEEDS_YOU_PATH
 from app.constants.tasks import TaskAssignee, TaskDelivery
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
@@ -64,6 +66,7 @@ from app.services.integrations import integration_expiry
 from app.services.integrations.integration_expiry import AccountExpired, announce_account_expiry
 from app.services.platform_link_service import PlatformLinkService
 from app.services.question_service import questions_sent_to
+from app.services.tasks.ask_link import asked_of
 from app.services.tasks.engine import telling
 from app.services.tasks.engine.delivering import deliver
 from app.services.tasks.engine.reminding import ring
@@ -471,8 +474,8 @@ async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
         ApprovalProposal(
             conversation_id=conversation_id,
             user_id=user_id,
-            fingerprint="create_task:renew-passport",
-            tool_name="create_task",
+            fingerprint="create_tasks:renew-passport",
+            tool_name="create_tasks",
         ),
         new_approval_id(),
     )
@@ -481,7 +484,9 @@ async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
         stream_id="stream-1",
         user_id=user_id,
         conversation_id=conversation_id,
-        tool_call=GatedCall(name="create_task", id="call-1", args={"title": "Renew passport"}),
+        tool_call=GatedCall(
+            name="create_tasks", id="call-1", args={"tasks": [{"title": "Renew passport"}]}
+        ),
         summary="Add “Renew passport” to your list",
         description=ApprovalDescription(
             action="Add a task", headline="Add “Renew passport” to your list", details=[]
@@ -572,10 +577,15 @@ async def test_an_approval_of_background_work_reaches_the_phone_alone_and_opens_
     ("oid", "bot_messages"), [(LINKED_OID, 1), (UNLINKED_OID, 0)], ids=["chat-app", "app-only"]
 )
 @pytest.mark.usefixtures("told_now")
-async def test_an_approval_asked_in_a_tasks_chat_reaches_the_chat_app_once_with_no_link(
-    pg_engine: AsyncEngine, delivered: Delivered, oid: str, bot_messages: int
+async def test_an_approval_asked_in_a_tasks_chat_reaches_the_chat_app_once_with_the_page_to_answer_on(
+    pg_engine: AsyncEngine,
+    delivered: Delivered,
+    monkeypatch: pytest.MonkeyPatch,
+    oid: str,
+    bot_messages: int,
 ) -> None:
     """Regression for bug 30: no bot follows a task's own chat, so its approvals never reached Telegram."""
+    monkeypatch.setattr(settings, "SHARE_GRANT_SECRET", "a-secret-only-this-test-knows")
     task = await _gaias_task(str(oid), "Renew passport")
     task_chat = await get_or_create_task_conversation(str(oid), task.id, "Renew passport")
 
@@ -584,10 +594,13 @@ async def test_an_approval_asked_in_a_tasks_chat_reaches_the_chat_app_once_with_
     for _ in range(2):
         await notify_approval_pending(approval)
 
-    # The chat app gets the model's message alone: a reply there decides it, so no button.
-    assert [(n["text"], n["links"]) for n in await _notices(pg_engine)] == [
-        ("Written by the model", [])
-    ] * bot_messages
+    # A reply there decides it, and so does the page its link opens with no sign-in.
+    notices = await _notices(pg_engine)
+    assert [n["text"] for n in notices] == ["Written by the model"] * bot_messages
+    for notice in notices:
+        ((page, token),) = [link["url"].split("#") for link in notice["links"]]
+        assert page.endswith(NEEDS_YOU_PATH)
+        assert await asked_of(token) == str(oid)
     assert [w["destination_id"] for w in delivered.bot_messages] == [
         TELEGRAM_USER_ID
     ] * bot_messages

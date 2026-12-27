@@ -162,8 +162,8 @@ EXPOSED_BY_CATEGORY: dict[str, frozenset[str] | WholeCategory] = {
     "skills": frozenset({"list_installed_skills"}),
     "tasks": frozenset(
         {
-            "complete_task",
-            "create_task",
+            "complete_tasks",
+            "create_tasks",
             "delete_tasks",
             "event_fields",
             "find_events",
@@ -171,7 +171,7 @@ EXPOSED_BY_CATEGORY: dict[str, frozenset[str] | WholeCategory] = {
             "list_tasks",
             "run_task",
             "search_tasks",
-            "update_task",
+            "update_tasks",
         }
     ),
     "weather": WholeCategory(),
@@ -330,7 +330,7 @@ async def test_wrong_args_are_answered_with_the_ones_the_tool_takes(
     with patch("app.agents.tools.execute.dispatch.capture"):
         result = await dispatch_tool(
             user_id=USER_ID,
-            tool_name="create_task",
+            tool_name="create_tasks",
             data={"title": 42, "who": "nobody"},
             config=in_the_ask,
             space=EXTERNAL,
@@ -850,7 +850,7 @@ async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> Non
 async def test_an_ended_grant_refuses_its_asks_every_tool(live_ask_grant: AsyncMock) -> None:
     live_ask_grant.return_value = None
 
-    refusal = await ask_turn_refusal(USER_ID, GRANT, "create_task", {}, CONVERSATION)
+    refusal = await ask_turn_refusal(USER_ID, GRANT, "create_tasks", {}, CONVERSATION)
 
     assert refusal is not None
     assert refusal.kind is DispatchErrorKind.APP_DISCONNECTED
@@ -859,7 +859,7 @@ async def test_an_ended_grant_refuses_its_asks_every_tool(live_ask_grant: AsyncM
 
 @pytest.mark.usefixtures("live_ask_grant")
 async def test_an_ask_turn_runs_the_exposed_tools() -> None:
-    assert await ask_turn_refusal(None, GRANT, "create_task", {}, CONVERSATION) is None
+    assert await ask_turn_refusal(None, GRANT, "create_tasks", {}, CONVERSATION) is None
     assert await ask_turn_refusal(None, GRANT, "list_tasks", {}, CONVERSATION) is None
 
 
@@ -882,7 +882,7 @@ def _approval(tool_name: str, conversation_id: str = CONVERSATION) -> ApprovalLe
 
 @pytest.mark.usefixtures("live_ask_grant")
 @pytest.mark.parametrize(
-    ("approved", "refused"), [("set_approval_rule", True), ("create_task", False)]
+    ("approved", "refused"), [("set_approval_rule", True), ("create_tasks", False)]
 )
 async def test_an_approve_ticket_in_an_ask_turn_is_held_to_the_tool_it_approves(
     approved: str, refused: bool

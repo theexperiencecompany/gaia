@@ -208,7 +208,7 @@ class TestVerbatimRequestComesFromTheServer:
         assert dispatched_task.startswith("triage inbox")
 
 
-_SCRIPT = '[[tool:create_task {"title": "stretch"}]] [[say:Reminder set!]]'
+_SCRIPT = '[[tool:create_tasks {"title": "stretch"}]] [[say:Reminder set!]]'
 # Every call_executor hand-off carries one, so it sits between the task and the definition of done.
 _INTENT = ExecutorIntent(desired_outcome="a reminder to stretch", time_horizon=TimeHorizon.ONE_SHOT)
 
@@ -234,7 +234,7 @@ class TestTheSimStubRunsABriefsScriptOnce:
     ) -> None:
         stub = load_llm_stub_module("directives")
         brief = compose_executor_brief(_SCRIPT, verbatim_request=_SCRIPT, **sections)
-        tools = frozenset({"create_task"})
+        tools = frozenset({"create_tasks"})
         turn: list[dict[str, object]] = [{"role": "user", "content": brief}]
         after_one: list[dict[str, object]] = [
             *turn,
@@ -245,7 +245,7 @@ class TestTheSimStubRunsABriefsScriptOnce:
                     {
                         "id": "call_1",
                         "type": "function",
-                        "function": {"name": "create_task", "arguments": "{}"},
+                        "function": {"name": "create_tasks", "arguments": "{}"},
                     }
                 ],
             },
@@ -253,7 +253,7 @@ class TestTheSimStubRunsABriefsScriptOnce:
         ]
 
         assert stub.resolve_response(turn, tools) == stub.ToolCallResponse(
-            name="create_task", args={"title": "stretch"}
+            name="create_tasks", args={"title": "stretch"}
         )
         assert stub.resolve_response(after_one, tools) == stub.SayResponse(text="Reminder set!")
 
@@ -262,7 +262,7 @@ class TestTheSimStubRunsABriefsScriptOnce:
 def test_the_stubs_scripted_hand_off_is_a_call_the_real_tool_accepts() -> None:
     """Regression: call_executor gained required args the stub never sent, so --sim and the browser stack started nothing."""
     stub = load_llm_stub_module("directives")
-    script = '[[tool:create_task {"title": "x"}]] [[say:ok]]'
+    script = '[[tool:create_tasks {"title": "x"}]] [[say:ok]]'
 
     hand_off = stub.resolve_response(
         [{"role": "user", "content": script}], frozenset({stub.CALL_EXECUTOR_TOOL})

@@ -489,7 +489,7 @@ class ToolRegistry:
             # What starts a task is GAIA's own: work it starts outlives a revoke and skips the ask turn.
             options=CategoryOptions(
                 external_tools=task_reads
-                | {"complete_task", "create_task", "delete_tasks", "run_task", "update_task"},
+                | {"complete_tasks", "create_tasks", "delete_tasks", "run_task", "update_tasks"},
                 consent_label="Your tasks",
             ),
             risk=CategoryRisk(

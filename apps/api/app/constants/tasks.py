@@ -314,6 +314,8 @@ TASK_CHECKLIST_MAX: Final = 100
 TASK_TRIGGERS_MAX: Final = 10
 #: The most open tasks one page holds: well past the busiest account (587 in December 2026).
 TASK_OPEN_MAX: Final = 2000
+#: How many tasks one tool call may make, change or finish.
+TASKS_PER_CALL_MAX: Final = 25
 #: Page size of finished tasks and of a task's runs.
 TASK_DONE_PAGE_SIZE: Final = 200
 TASK_RUNS_PAGE_SIZE: Final = 20

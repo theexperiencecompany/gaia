@@ -23,6 +23,8 @@ from typing import cast, override
 from litellm import completion
 from opik.evaluation.metrics import base_metric, score_result
 
+from app.constants.agents import TASK_ITEMS_ARGS
+
 #: A judge lane that stops responding must not hold a whole suite. LiteLLM's
 #: own default is 600s per call, which on a 90-case suite is fifteen hours of
 #: waiting for a backend that is never going to answer.
@@ -122,6 +124,16 @@ def _tool_calls_of(tool_calls: object) -> list[dict[str, object]]:
         return []
     items = cast("list[object]", tool_calls)
     return [cast("dict[str, object]", t) for t in items if isinstance(t, dict)]
+
+
+def _one_per_item(call: dict[str, object]) -> list[dict[str, object]]:
+    """Read a call that takes several tasks as one call each, so a case counts and matches tasks."""
+    args = call.get("args")
+    listed = TASK_ITEMS_ARGS.get(str(call.get("name")))
+    rows = args.get(listed) if listed and isinstance(args, dict) else None
+    if not isinstance(rows, list):
+        return [call]
+    return [{**call, "args": row} for row in cast("list[object]", rows)]
 
 
 def _messages_of(messages: object) -> list[dict[str, object]]:
@@ -286,7 +298,7 @@ class ToolCallCorrectness(Gate):
         del output
         expected = _expected_of(expected)
         wanted = _expected_entries(expected, "tool_calls")
-        actual = _tool_calls_of(tool_calls)
+        actual = [one for call in _tool_calls_of(tool_calls) for one in _one_per_item(call)]
         if not wanted:
             return score_result.ScoreResult(
                 name=self.name, value=1.0, reason="no tool calls expected"

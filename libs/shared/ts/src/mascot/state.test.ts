@@ -45,7 +45,7 @@ describe("stateForTool", () => {
     ["TWITTER_CREATION_OF_A_POST", "twitter", "posting"],
     ["bash", "development", "coding"],
     ["get_weather", "weather", "weather"],
-    ["create_task", "tasks", "checklist"],
+    ["create_tasks", "tasks", "checklist"],
     ["start_task_when", "tasks", "automating"],
   ])("%s is %s's %s", (name, category, state) => {
     expect(stateForTool(running(name, category))).toBe(state);

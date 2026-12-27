@@ -13,7 +13,7 @@
   expected:
     category: canvas
     communicate: ["marek"]
-    tool_calls: [{tool: create_task}]
+    tool_calls: [{tool: create_tasks}]
     end_state:
       gaia_tasks:
         - {title_contains: "bathroom", canvas_contains: "marek"}
@@ -37,7 +37,7 @@
     category: canvas
     communicate: ["portfolio"]
     tool_calls:
-      - {tool: create_task}
+      - {tool: create_tasks}
       - {tool: [edit, write], min_calls: 2}
     end_state:
       gaia_tasks:
@@ -61,7 +61,7 @@
     category: canvas
     communicate: ["permit"]
     tool_calls:
-      - {tool: create_task}
+      - {tool: create_tasks}
       - {tool: [edit, write]}
     end_state:
       gaia_tasks:
@@ -82,7 +82,7 @@
   expected:
     category: canvas
     communicate: ["2,450.75"]
-    tool_calls: [{tool: create_task}]
+    tool_calls: [{tool: create_tasks}]
     end_state:
       gaia_tasks: [{title_contains: "tax", canvas_contains: "2,450.75"}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -104,8 +104,8 @@
     category: canvas
     communicate: ["washer"]
     tool_calls:
-      - {tool: create_task, min_calls: 2}
-      - {tool: complete_task}
+      - {tool: create_tasks, min_calls: 2}
+      - {tool: complete_tasks}
       - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       gaia_tasks: [{count: 1}, {title_contains: "hallway"}]
@@ -127,8 +127,8 @@
     category: canvas
     communicate: ["high"]
     tool_calls:
-      - {tool: create_task}
-      - {tool: update_task}
+      - {tool: create_tasks}
+      - {tool: update_tasks}
     end_state:
       gaia_tasks: [{title_contains: "investor deck"}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -150,7 +150,7 @@
     category: canvas
     communicate: ["croydon"]
     tool_calls:
-      - {tool: create_task, min_calls: 2}
+      - {tool: create_tasks, min_calls: 2}
       - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       answer_contains: "croydon"
@@ -172,7 +172,7 @@
   expected:
     category: canvas
     communicate: ["daily"]
-    tool_calls: [{tool: create_task}]
+    tool_calls: [{tool: create_tasks}]
     end_state:
       gaia_tasks: [{count: 1}, {title_contains: "parcel"}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -193,7 +193,7 @@
     category: canvas
     communicate: ["brighton"]
     tool_calls:
-      - {tool: create_task, min_calls: 1}
+      - {tool: create_tasks, min_calls: 1}
       - {tool: [edit, write], min_calls: 1}
     end_state:
       gaia_tasks: [{count: 1}, {title_contains: "offsite", canvas_contains: "brighton"}]
@@ -215,7 +215,7 @@
   expected:
     category: canvas
     communicate: ["which"]
-    tool_calls: [{tool: create_task, min_calls: 2}]
+    tool_calls: [{tool: create_tasks, min_calls: 2}]
     end_state:
       answer_contains: "which"
       gaia_tasks: [{count: 2}]
@@ -237,7 +237,7 @@
     category: canvas
     communicate: ["insurance claim"]
     tool_calls:
-      - {tool: create_task}
+      - {tool: create_tasks}
       - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       answer_contains: "insurance claim"

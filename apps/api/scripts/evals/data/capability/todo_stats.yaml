@@ -17,8 +17,8 @@
   expected:
     category: todo_stats
     tool_calls:
-      - {tool: create_task, min_calls: 3}
-      - {tool: [update_task, complete_task], min_calls: 1}
+      - {tool: create_tasks, min_calls: 3}
+      - {tool: [update_tasks, complete_tasks], min_calls: 1}
     end_state:
       # A bare "2" is not a claim about the count — a wrong answer contains it as
       # easily as the right one ("3 todos, 2 of them urgent"). Any of these
@@ -127,7 +127,7 @@
   expected:
     category: todo_stats
     tool_calls:
-      - {tool: create_task, min_calls: 2}
+      - {tool: create_tasks, min_calls: 2}
       - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       # `end_state` is this case's only gate, so a bare "1" was the whole
@@ -155,8 +155,8 @@
   expected:
     category: todo_stats
     tool_calls:
-      - {tool: create_task, min_calls: 2}
-      - {tool: [update_task, complete_task], min_calls: 1}
+      - {tool: create_tasks, min_calls: 2}
+      - {tool: [update_tasks, complete_tasks], min_calls: 1}
     end_state:
       answer_contains: "agenda"
       todos:
@@ -192,7 +192,7 @@
   expected:
     category: todo_stats
     communicate: ["dentist"]
-    tool_calls: [{tool: create_task, min_calls: 3}]
+    tool_calls: [{tool: create_tasks, min_calls: 3}]
     end_state:
       answer_contains: "dentist"
       todos:
@@ -217,7 +217,7 @@
     category: todo_stats
     communicate: ["ship the release"]
     tool_calls:
-      - {tool: create_task, min_calls: 2}
+      - {tool: create_tasks, min_calls: 2}
       - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       answer_contains: "release"

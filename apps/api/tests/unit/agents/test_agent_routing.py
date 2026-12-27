@@ -530,13 +530,17 @@ class TestFinishGateWiring:
                 content="",
                 tool_calls=[
                     {
-                        "name": "update_task",
-                        "args": {"task_id": "t", "waits_on": "time", "check_again": "3d"},
+                        "name": "update_tasks",
+                        "args": {
+                            "changes": [
+                                {"task_ids": ["t"], "waits_on": "time", "check_again": "3d"}
+                            ]
+                        },
                         "id": "c1",
                     }
                 ],
             ),
-            ToolMessage(content="Updated", tool_call_id="c1", name="update_task"),
+            ToolMessage(content="Updated", tool_call_id="c1", name="update_tasks"),
         ]
         graph = self._compile_executor(BindableToolsFakeModel(responses=[self._finish()]))
 

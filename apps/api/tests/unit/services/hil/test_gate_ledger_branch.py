@@ -621,12 +621,12 @@ class TestLedgerRegistration:
         self, gate_seams: GateSeams
     ) -> None:
         """Two calls of the amended tool follow a yes with a change; only the one naming it is its redo."""
-        tool = "create_task"
+        tool = "create_tasks"
         amended = _row(
             outcome=ApprovalOutcome.APPROVED,
             tool_name=tool,
             approval_id="ap_before",
-            args={"title": "Pay rent", "priority": None},
+            args={"tasks": [{"title": "Pay rent", "priority": None}]},
             feedback="yes but make it high priority",
         )
 
@@ -640,11 +640,11 @@ class TestLedgerRegistration:
         redo = {
             "task_description": "Create the task",
             "tool_name": tool,
-            "data": {"title": "Pay rent", "priority": "high"},
+            "data": {"tasks": [{"title": "Pay rent", "priority": "high"}]},
             "amends": "ap_before",
         }
         await gate.decide_tool_call(
-            gated_request(name=tool, args={"title": "Pay rent", "priority": "low"})
+            gated_request(name=tool, args={"tasks": [{"title": "Pay rent", "priority": "low"}]})
         )
         await gate.decide_tool_call(gated_request(name=EXECUTE_TOOL_NAME, args=redo))
 
@@ -1418,10 +1418,10 @@ class TestLedgerAutoMode:
         self, gate_seams: GateSeams
     ) -> None:
         gate_seams.gated_tool.side_effect = None
-        gate_seams.gated_tool.return_value = make_tool("create_task")
+        gate_seams.gated_tool.return_value = make_tool("create_tasks")
         rent = gated_request(
-            name="create_task",
-            args={"title": "Pay rent", "who": "user", "due": "2026-11-15"},
+            name="create_tasks",
+            args={"tasks": [{"title": "Pay rent", "who": "user", "due": "2026-11-15"}]},
             user_timezone="Asia/Kolkata",
         )
 

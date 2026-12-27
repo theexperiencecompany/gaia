@@ -252,7 +252,7 @@ class LearnedSkillStep(BaseModel):
     goal: str = Field(
         description="What this step accomplishes (e.g. 'find the email thread', 'flag it as action-needed')"
     )
-    tool: str = Field(description="Name of the tool to call (e.g. 'gmail_search', 'create_task')")
+    tool: str = Field(description="Name of the tool to call (e.g. 'gmail_search', 'create_tasks')")
     args: dict[str, Any] = Field(
         default_factory=dict,
         description="Example arguments for the tool, as a JSON object. Use template placeholders "

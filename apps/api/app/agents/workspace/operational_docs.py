@@ -524,11 +524,11 @@ these.
 | "Always ask before <situation>" (e.g. emailing my boss) | a standing instruction for that integration | `approvals` |
 | "Remember / correct / forget <fact>" | memory tools (`add_memory`, ...) | `memory` |
 | "What did we do on <day> / when did we last ...?" | `get_journal` / `search_journal` | `memory` |
-| "Add to my list / remind me / ping me at <time>" | `create_task(who="user", ...)` | `tasks` |
-| "Follow up on this / keep an eye on it / tell me when X" | `create_task(who="gaia", ...)` | `tasks` |
-| "Automate X / every morning do Y / whenever Z happens, do W" | `create_task(who="gaia", starts=[...])` | `tasks` |
+| "Add to my list / remind me / ping me at <time>" | `create_tasks(tasks=[{who: "user", ...}])` | `tasks` |
+| "Follow up on this / keep an eye on it / tell me when X" | `create_tasks(tasks=[{who: "gaia", ...}])` | `tasks` |
+| "Automate X / every morning do Y / whenever Z happens, do W" | `create_tasks(tasks=[{who: "gaia", starts: [...]}])` | `tasks` |
 | "What are my tasks / todos / reminders / automations? What are you working on?" | `list_tasks` | `tasks` |
-| "Change / pause / resume / stop / run X now" | `update_task`, `start_task_when`, `stop_starting_task`, `run_task` (`search_tasks` first for the id) | `tasks` |
+| "Change / pause / resume / stop / run X now" | `update_tasks`, `start_task_when`, `stop_starting_task`, `run_task` (`search_tasks` first for the id) | `tasks` |
 | "Stop showing me X" (feedback on a task) | record it on that task | `tasks` |
 | "Set a goal / make a roadmap / track progress on X" | break it into tasks | `tasks` |
 | "Text / notify me on WhatsApp/Telegram/Slack" | `send_notification(channels=[...])` | `notifications` |

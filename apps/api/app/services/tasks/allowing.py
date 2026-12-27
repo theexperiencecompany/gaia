@@ -19,7 +19,7 @@ from app.schemas.hil_schemas import BatchDecisionItem, DecisionRefusal
 from app.schemas.tasks import TaskDecideRequest
 from app.services.analytics_service import capture
 from app.services.hil.call_files import are_as_asked, call_of, without_files
-from app.services.hil.describe import words_key
+from app.services.hil.describe import with_words
 from app.services.hil.draft_send import draft_digest, read_draft
 from app.services.hil.held_mail import HELD_DRAFTS, HeldDraft
 from app.services.hil.ledger_decide import decide_ledger, decide_ledger_batch
@@ -131,9 +131,9 @@ async def _made_theirs(row: ApprovalLedgerDocument, owed: ApprovalAnswer) -> str
         await _change_draft(row, draft, words, gone)
         return None
     args = without_files(row.tool_name, row.args, gone)
-    key = words_key(row.tool_name, row.args)
-    if key is not None and words is not None:
-        args[key] = words
+    said = None if words is None else with_words(row.tool_name, args, words)
+    if said is not None:
+        args = said
     if args != row.args:
         await approval_ledger_repository.change_call(
             row.approval_id,
@@ -142,7 +142,7 @@ async def _made_theirs(row: ApprovalLedgerDocument, owed: ApprovalAnswer) -> str
             draft_digest=row.approved_draft_digest,
         )
         _count_left_out(row, gone)
-    return OWN_WORDS_CHANGE.format(words=words) if words is not None and key is None else None
+    return OWN_WORDS_CHANGE.format(words=words) if words is not None and said is None else None
 
 
 async def _change_draft(
