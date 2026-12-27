@@ -16,7 +16,6 @@ from app.constants.log_tags import LogTag
 from app.embeddings.model_serving import ModelReply, ModelRequest
 from shared.py.wide_events import log
 
-
 #: Where `python -m app...` finds the app, wherever the API was started from.
 _API_ROOT = Path(__file__).resolve().parents[2]
 
