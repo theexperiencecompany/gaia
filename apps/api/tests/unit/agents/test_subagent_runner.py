@@ -3969,7 +3969,8 @@ def test_inject_todo_guide_uses_app_guide_on_fresh_and_deduped_tail_on_warm() ->
     )
     assert isinstance(fresh_msgs[1], SystemMessage)
     assert fresh_msgs[1].additional_kwargs.get(APP_GUIDE_MARKER) == TODO_GUIDE_APP_ID
-    assert fresh_msgs[1].content == TODO_SYSTEM_PROMPT
+    assert TODO_SYSTEM_PROMPT in fresh_msgs[1].content
+    assert "do NOT call read_manual('tracked-todos')" in fresh_msgs[1].content
 
     # Path 2B: warm thread appends deduped MEMORY_CORE guide at tail so Turn-1 prefix stays cached.
     warm_msgs: list[AnyMessage | RemoveMessage] = [
@@ -3983,7 +3984,7 @@ def test_inject_todo_guide_uses_app_guide_on_fresh_and_deduped_tail_on_warm() ->
     )
     assert isinstance(warm_msgs[-1], SystemMessage)
     assert warm_msgs[-1].additional_kwargs.get(SECTION_DEDUPE_MARKER) == TODO_GUIDE_DEDUPE_KEY
-    assert warm_msgs[-1].content == TODO_SYSTEM_PROMPT
+    assert TODO_SYSTEM_PROMPT in warm_msgs[-1].content
 
     # Path 2C: retrieve_tools binding a tracked-todo tool appends TODO_SYSTEM_PROMPT.
     from app.agents.tools.core.retrieval import _render_binding_response

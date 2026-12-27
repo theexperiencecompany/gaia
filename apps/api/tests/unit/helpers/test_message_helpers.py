@@ -40,9 +40,8 @@ class TestBuildCurrentTimeMessage:
         assert message.content == (
             "[Current UTC Time: Wednesday, March 04, 2026, 09:30 UTC]\n"
             "[User Local Time (Pacific/Honolulu): Tuesday, March 03, 2026, 23:30]\n"
-            "[Next 14 days: Wed Mar 04, Thu Mar 05, Fri Mar 06, Sat Mar 07, Sun Mar 08, "
-            "Mon Mar 09, Tue Mar 10, Wed Mar 11, Thu Mar 12, Fri Mar 13, Sat Mar 14, "
-            "Sun Mar 15, Mon Mar 16, Tue Mar 17]"
+            "[Next 10d: Wed 3/4, Thu 3/5, Fri 3/6, Sat 3/7, Sun 3/8, "
+            "Mon 3/9, Tue 3/10, Wed 3/11, Thu 3/12, Fri 3/13]"
         )
 
     @time_machine.travel("2026-03-04T09:30:00+00:00", tick=False)
@@ -51,9 +50,8 @@ class TestBuildCurrentTimeMessage:
 
         assert message.content == (
             "[Current UTC Time: Wednesday, March 04, 2026, 09:30 UTC]\n"
-            "[Next 14 days: Thu Mar 05, Fri Mar 06, Sat Mar 07, Sun Mar 08, Mon Mar 09, "
-            "Tue Mar 10, Wed Mar 11, Thu Mar 12, Fri Mar 13, Sat Mar 14, Sun Mar 15, "
-            "Mon Mar 16, Tue Mar 17, Wed Mar 18]"
+            "[Next 10d: Thu 3/5, Fri 3/6, Sat 3/7, Sun 3/8, Mon 3/9, "
+            "Tue 3/10, Wed 3/11, Thu 3/12, Fri 3/13, Sat 3/14]"
         )
 
 

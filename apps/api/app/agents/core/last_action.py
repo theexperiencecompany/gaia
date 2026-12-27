@@ -28,7 +28,10 @@ _ARGUMENTS: Final[dict[str, dict[str, object]]] = {
     THEN_ARG: {
         "type": "string",
         "enum": [_FINISH, "continue"],
-        "description": "finish if nothing remains after this, else continue.",
+        "description": (
+            "finish ONLY for a safe final create/update with nothing left after it; "
+            "ALWAYS use continue for reads, searches, or destructive/external sends/deletes."
+        ),
     },
     REPORT_ARG: {
         "type": "string",

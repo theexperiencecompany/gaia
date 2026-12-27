@@ -157,11 +157,11 @@ async def test_a_run_handed_an_app_makes_its_first_call_holding_the_apps_tools()
 
     (first, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE], opens_with=["reminders"])
 
-    # The same opening as any run's but for the app's guide, then the activation and its tools.
-    static, guide, *rest = first["input"]
+    # Opening app tools sit right before the app's guide so both share the cross-user 30m cache.
+    static, loaded, guide, *rest = first["input"]
     assert [static, *rest[: len(plain["input"]) - 1]] == plain["input"]
     assert "It does NOT run the agent" in json.dumps(guide)
-    call, loaded, reply = rest[len(plain["input"]) - 1 :]
+    call, reply = rest[len(plain["input"]) - 1 :]
     assert json.loads(call["arguments"]) == {"integration_id": "reminders"}
     assert "It does NOT run the agent" not in json.dumps(reply)
     assert "create_reminder_tool" in [tool["name"] for tool in loaded["tools"]]
@@ -174,9 +174,10 @@ async def test_two_users_runs_handed_the_same_apps_share_the_apps_guides_too() -
     (adas, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE], opens_with=apps)
     (bos, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE], asker=BO, opens_with=apps[::-1])
 
-    assert _marked_indices(adas) == [0, 2, 3]
-    assert _opening(adas, 3) == _opening(bos, 3)
-    assert adas["input"][3] != bos["input"][3]
+    # [0: STATIC(bp), 1: guide1, 2: opening additional_tools, 3: guide2(bp), 4: DYNAMIC_STABLE(bp)]
+    assert _marked_indices(adas) == [0, 3, 4]
+    assert _opening(adas, 4) == _opening(bos, 4)
+    assert adas["input"][4] != bos["input"][4]
 
 
 async def test_an_app_loaded_after_the_model_answered_keeps_its_guide_in_the_reply() -> None:

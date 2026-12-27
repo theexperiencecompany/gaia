@@ -359,7 +359,7 @@ def _place_loaded_tools(deps: _AgentDeps, state: State) -> dict[str, str]:
     earlier = state.get("tool_placements") or {}
     standing = {name: place for name, place in earlier.items() if place in ids}
     fixed = {tool.name for tool in _fixed_tools(deps)}
-    default_place = (_opening_app_guide_id(messages) if not standing else None) or ids[-1]
+    default_place = _opening_app_guide_id(messages) or ids[-1]
     return {
         tool.name: standing.get(tool.name, default_place)
         for tool in _registered(deps, state["selected_tool_ids"])
@@ -540,10 +540,12 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
 
         response = _finalize_model_response(response, deps)
 
-        # Build updated state with response for after_model hooks
+        # Skip persisting placements on synthetic opening steps so Step 1 pins newly activated
+        # opening tools ahead of APP_GUIDE's cache breakpoint.
         updated_state = state.copy()
         updated_state["messages"] = list(state.get("messages", [])) + [response]
-        updated_state["tool_placements"] = placements
+        if not response.response_metadata.get(OPENING_STEP_METADATA_KEY):
+            updated_state["tool_placements"] = placements
 
         # Execute middleware after_model hooks
         if middleware_executor:

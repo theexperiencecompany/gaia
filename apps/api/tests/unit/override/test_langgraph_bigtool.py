@@ -2261,6 +2261,51 @@ class TestALoadedToolIsSentWhereItWasLoaded:
         assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(3, ["late_tool"])])
         assert update["tool_placements"] == {"late_tool": "result"}
 
+    def test_step0_prebound_tools_still_pin_opening_app_tools_before_app_guide(self) -> None:
+        """Even when Step-0 prebound tools exist before APP_GUIDE arrives, Step 1 pins opening tools before APP_GUIDE."""
+        from app.agents.context.slots import APP_GUIDE_MARKER
+        from app.constants.llm import OPENING_STEP_METADATA_KEY
+
+        messages = [
+            SystemMessage(content="static", id="s0"),
+            SystemMessage(
+                content="# App guide: todos",
+                id="g1",
+                additional_kwargs={APP_GUIDE_MARKER: "todos"},
+            ),
+            HumanMessage(content="add a todo", id="h1"),
+            AIMessage(
+                content="",
+                id="a0",
+                tool_calls=[
+                    {
+                        "name": "activate_integration",
+                        "args": {"integration_id": "todos"},
+                        "id": "c0",
+                    }
+                ],
+                response_metadata={OPENING_STEP_METADATA_KEY: True},
+            ),
+            ToolMessage(content="active", tool_call_id="c0", id="t0"),
+        ]
+        state = cast(
+            State,
+            {
+                **_make_state(messages=messages, selected_tool_ids=["later_tool", "late_tool"]),
+                "tool_placements": {"later_tool": "h1"},
+            },
+        )
+        placements = _place_loaded_tools(
+            replace(
+                _make_deps(retrieve_tools=dummy_tool_b),
+                tool_registry=_make_tool_registry(
+                    dummy_tool_a, dummy_tool_b, late_tool, later_tool
+                ),
+            ),
+            state,
+        )
+        assert placements["late_tool"] == "g1"
+
     def test_the_sync_node_places_and_checkpoints_a_loaded_tool_alike(self) -> None:
         api = RecordedResponsesApi(["Done."])
         state = _make_state(messages=_loading_step(), selected_tool_ids=["late_tool"])

@@ -75,13 +75,21 @@ async def get_available_skills_text(
     return _format_skills(builtins, user_skills)
 
 
+_ALREADY_INJECTED_SKILLS = frozenset({"tracked-todo-working-memory"})
+
+
 def _format_skills(builtins: list[tuple[str, str, str]], user_skills: list[Skill]) -> str:
     """Format builtin + user skills as compact 1-line entries preserving Location: <path>."""
     lines = ["Available Skills:"]
 
     for name, description, location in builtins:
         short_desc = clip_text(" ".join(description.split()), _SKILL_DESC_MAX_CHARS)
-        lines.append(f"- {name}: {short_desc} | Location: {location}")
+        suffix = (
+            " (already in prompt when tracked-todo tools active; skip reading)"
+            if name in _ALREADY_INJECTED_SKILLS
+            else ""
+        )
+        lines.append(f"- {name}: {short_desc}{suffix} | Location: {location}")
 
     for skill in user_skills:
         location = f"{skill.vfs_path}/SKILL.md"

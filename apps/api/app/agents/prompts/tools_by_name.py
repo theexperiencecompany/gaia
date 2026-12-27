@@ -21,6 +21,26 @@ TASK_PLAN_TOOL_NAMES: Final[tuple[str, ...]] = ("plan_tasks", "update_tasks")
 ARTIFACT_TOOL_NAMES: Final[tuple[str, ...]] = ("create_artifact",)
 BROWSER_ENTRY_TOOL_NAMES: Final[tuple[str, ...]] = (BrowserTool.OPEN,)
 DEVICE_TOOL_NAMES: Final[tuple[str, ...]] = ("list_devices", "run_on_device")
+WORKFLOW_TOOL_NAMES: Final[tuple[str, ...]] = (
+    "create_workflow",
+    "create_drafted_workflow",
+    "edit_workflow",
+    "pause_workflow",
+    "resume_workflow",
+    "execute_workflow",
+    "list_workflows",
+    "get_workflow",
+    "search_triggers",
+)
+NOTIFICATION_TOOL_NAMES: Final[tuple[str, ...]] = (
+    "get_notification_count",
+    "get_notifications",
+    "search_notifications",
+    "mark_notifications_read",
+    "send_notification",
+    "get_notification_preferences",
+    "update_notification_settings",
+)
 
 
 class ToolGroup(NamedTuple):
@@ -63,16 +83,12 @@ TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
     ),
     ToolGroup("save or revise a learned skill", ("save_learned_skill", "update_skill")),
     ToolGroup(
+        "GAIA automated workflows (create, edit, pause, resume, execute, list, inspect, or search triggers)",
+        WORKFLOW_TOOL_NAMES,
+    ),
+    ToolGroup(
         "GAIA notifications (count, list, search, mark read, send, or change channel preferences)",
-        (
-            "get_notification_count",
-            "get_notifications",
-            "search_notifications",
-            "mark_notifications_read",
-            "send_notification",
-            "get_notification_preferences",
-            "update_notification_settings",
-        ),
+        NOTIFICATION_TOOL_NAMES,
     ),
     ToolGroup(
         "read subscription details or update account preferences",

@@ -12,7 +12,7 @@ the shared opening of the request, so it is billed once and read by every run.
 """
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Annotated
 
@@ -63,7 +63,10 @@ from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.subagent_models import Subagent
 from app.services.integrations.integration_accounts import get_account_record
 from app.services.integrations.integration_checker import request_integration_connection
-from app.services.integrations.user_integrations import check_user_has_integration
+from app.services.integrations.user_integrations import (
+    check_user_has_integration,
+    get_connected_integration_ids,
+)
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_errors import MCP_SIGNED_OUT_ERRORS
 from app.services.user_instructions_service import get_instructions
@@ -368,7 +371,8 @@ def _activation_header(
         # One of GAIA's own areas (todos, reminders): the tools it binds are all it brings.
         header_parts = [
             f"Integration '{integration_id}' is now active. Its {len(bind)} tools are ALREADY "
-            f"BOUND: {', '.join(bind)}. Call each directly by its own name, never through execute."
+            f"BOUND: {', '.join(bind)}. Call each directly by its own name, never through execute. "
+            "Do not call read_manual for this area — its tools and rules are already loaded."
         ]
     else:
         header_parts = [f"Integration '{integration_id}' is now active with {tool_count} tools."]
@@ -693,6 +697,135 @@ async def preload_integrations(
         messages.extend(loaded.messages(call_id))
         bind.extend(name for name in loaded.bind if name not in bind)
     return PreloadedIntegrations(messages=messages, bind=bind)
+
+
+@dataclass(frozen=True)
+class OpeningPreloadResult:
+    """Connected/internal opening integrations preloaded before the graph starts.
+
+    Guides sit at slot 1 (APP_GUIDE) and the synthetic AIMessage + ToolMessages join the
+    turn so OpeningActivationsMiddleware sees them as still_active and adds zero supersteps.
+    """
+
+    guides: list[SystemMessage] = field(default_factory=list)
+    messages: list[AnyMessage] = field(default_factory=list)
+    bind: list[str] = field(default_factory=list)
+
+
+async def _preload_one_connected(
+    integration_id: str,
+    configurable: AgentConfigurable,
+    history: Sequence[AnyMessage],
+    connected_ids_loader: Callable[[], Awaitable[set[str]]],
+) -> tuple[str, IntegrationLoad] | None:
+    """Preload integration_id outside the graph ONLY when connected/internal (never emits connect cards)."""
+    try:
+        target = await get_integration_target(integration_id)
+        if target is None or still_active(history, target.id):
+            return None
+        registry_target = _registry_backed(target)
+        if registry_target is None:
+            return None
+        user_id = configurable.get("user_id")
+        if user_id and await _not_added_by(registry_target, user_id):
+            return None
+        if registry_target.managed_by not in ("mcp", "internal") and user_id:
+            connected_ids = await connected_ids_loader()
+            if registry_target.id not in connected_ids:
+                return None
+        activated = await _activate_tools(registry_target, user_id)
+        guide = await _app_guide(registry_target, activated)
+        held = _holds(history, guide)
+        if held or not opens_the_thread(history):
+            guide = None
+        guided = held or guide is not None
+        several_accounts, stamped = await asyncio.gather(
+            _has_several_accounts(target.id, user_id),
+            _stamp_activation(configurable, target.id, activated),
+        )
+        context = await _activation_context(target, user_id, several_accounts, guided=guided)
+        body = _activation_header(target.id, activated, stamped, guided=guided) + (
+            context or "(no additional context available)"
+        )
+        if activated.docs and not guided:
+            body += "\n\n" + activated.docs
+        return target.id, IntegrationLoad(
+            text=body,
+            bind=activated.bind,
+            record=ActivationRecord(activated_integration=target.id),
+            guide=guide,
+        )
+    except Exception as e:
+        log.warning(
+            f"{LogTag.AGENT} Opening preload fell back to graph middleware",
+            integration=integration_id,
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        return None
+
+
+async def preload_connected_opening(
+    integration_ids: Sequence[str],
+    configurable: AgentConfigurable,
+    history: Sequence[AnyMessage],
+) -> OpeningPreloadResult:
+    """Pre-activate already-connected & internal opens_with integrations concurrently before superstep 1.
+
+    Unconnected, expired, unknown, or per-user MCP integrations are skipped so
+    OpeningActivationsMiddleware activates them inside the graph with full connect-card support.
+    """
+    unique = [name for name in sorted(set(integration_ids)) if not still_active(history, name)]
+    if not unique:
+        return OpeningPreloadResult()
+    user_id = configurable.get("user_id")
+    connected_cache: set[str] | None = None
+
+    async def _load_connected() -> set[str]:
+        nonlocal connected_cache
+        if connected_cache is None:
+            connected_cache = (
+                set(await get_connected_integration_ids(user_id)) if user_id else set[str]()
+            )
+        return connected_cache
+
+    results = await asyncio.gather(
+        *(_preload_one_connected(name, configurable, history, _load_connected) for name in unique)
+    )
+    loaded_pairs = [item for item in results if item is not None]
+    if not loaded_pairs:
+        return OpeningPreloadResult()
+    tool_calls = [
+        {
+            "name": ACTIVATE_INTEGRATION_TOOL_NAME,
+            "args": {"integration_id": integration_id},
+            "id": f"{PRELOAD_CALL_ID_PREFIX}{index}",
+        }
+        for index, (integration_id, _) in enumerate(loaded_pairs)
+    ]
+    guides: list[SystemMessage] = []
+    messages: list[AnyMessage] = [
+        AIMessage(
+            content="",
+            tool_calls=tool_calls,
+            response_metadata={OPENING_STEP_METADATA_KEY: True},
+        )
+    ]
+    bind: list[str] = []
+    for index, (_, loaded) in enumerate(loaded_pairs):
+        call_id = f"{PRELOAD_CALL_ID_PREFIX}{index}"
+        if loaded.guide is not None:
+            guides.append(loaded.guide)
+        messages.append(
+            ToolMessage(
+                content=loaded.text,
+                tool_call_id=call_id,
+                name=ACTIVATE_INTEGRATION_TOOL_NAME,
+                artifact=loaded.record.model_dump() if loaded.record else None,
+            )
+        )
+        bind.extend(name for name in loaded.bind if name not in bind)
+    return OpeningPreloadResult(guides=guides, messages=messages, bind=bind)
 
 
 tools = [activate_integration]

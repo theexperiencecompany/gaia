@@ -54,7 +54,11 @@ from app.agents.core.interruption import record_interruption
 from app.agents.core.run_progress import StallSignal, stuck_cycle, turn_signature
 from app.agents.core.run_watcher import RunWatcher, WatchAction, WatchState, watcher_for
 from app.agents.core.stream_utils import extract_tool_entries_from_update
-from app.agents.core.subagents.integration_activation import opens_the_thread, still_active
+from app.agents.core.subagents.integration_activation import (
+    opens_the_thread,
+    preload_connected_opening,
+    still_active,
+)
 from app.agents.core.subagents.registry import get_subagent_by_id, providers_named_in
 from app.agents.llm.lane import AgentRole, dev_option
 from app.agents.llm.multimodal import extract_text_content
@@ -65,7 +69,9 @@ from app.agents.prompts.tools_by_name import (
     ARTIFACT_TOOL_NAMES,
     BROWSER_ENTRY_TOOL_NAMES,
     DEVICE_TOOL_NAMES,
+    NOTIFICATION_TOOL_NAMES,
     TRACKED_TODO_TOOL_NAMES,
+    WORKFLOW_TOOL_NAMES,
 )
 from app.agents.prompts.workflow_prompts import (
     WORKFLOW_DELIVERY_SECTIONS,
@@ -1137,6 +1143,7 @@ class _ExecutorThreadPrep(NamedTuple):
     already_active: list[str]
     thread_is_fresh: bool
     has_todo_guide: bool
+    history: tuple[AnyMessage, ...] = ()
 
 
 _TRACKED_TODO_SIGNAL = re.compile(
@@ -1154,11 +1161,11 @@ _EXPLICIT_WORKFLOW_ONLY = re.compile(
 _EXPLICIT_TRACKED_TODO = re.compile(r"\btracked todo\b", re.IGNORECASE)
 _BROWSER_SIGNAL = re.compile(
     r"\b(browser|live view|website|webpage|fill out|fill in|sign in|log in|login|"
-    r"book |checkout|buy |order |click|submit form|portal)\b",
+    r"checkout|click|submit form|web portal)\b|https?://",
     re.IGNORECASE,
 )
 _ARTIFACT_SIGNAL = re.compile(
-    r"\b(artifact|dashboard|comparison|memo|calculator|simulator|interactive|report|visual plan)\b",
+    r"\b(artifact|dashboard|interactive|visual plan|calculator|simulator)\b",
     re.IGNORECASE,
 )
 _DOWNLOAD_FILE_EXT = re.compile(r"\b(pdf|docx|pptx|xlsx|csv)\b", re.IGNORECASE)
@@ -1166,6 +1173,30 @@ _DEVICE_SIGNAL = re.compile(
     r"\b(my mac|my laptop|my computer|my desktop|my machine|my device|"
     r"local file|on my mac|gaia bridge|paired device)\b",
     re.IGNORECASE,
+)
+_WORKFLOW_SIGNAL = re.compile(
+    r"\b(workflow|workflows|automation|automate|trigger|triggers|cron|nightly|"
+    r"every (day|morning|evening|night|week|weekday|monday|tuesday|wednesday|thursday|friday))\b",
+    re.IGNORECASE,
+)
+_NOTIFICATION_SIGNAL = re.compile(
+    r"\b(notification|notifications|notify me|in-app notification|push notification)\b",
+    re.IGNORECASE,
+)
+_INTERNAL_OPEN_SIGNALS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("reminders", re.compile(r"\b(remind|reminder|reminders|ping me|alarm)\b", re.IGNORECASE)),
+    (
+        "todos",
+        re.compile(
+            r"\b(to-?do|todos|task list|subtask|subtasks|checklist|overdue|project|projects|"
+            r"shopping list|groceries)\b",
+            re.IGNORECASE,
+        ),
+    ),
+)
+_TODO_GUIDE_ALREADY_LOADED_HEADER = (
+    "[Tracked-todo rules, canvas.md/activity.md schema & scheduling are ALREADY loaded below — "
+    "do NOT call read_manual('tracked-todos') or read('/workspace/skills/gaia-task-tracking/skill.md').]\n\n"
 )
 
 
@@ -1185,6 +1216,10 @@ def _step0_prebound_tools(
     selected: list[str] = []
     if needs_tracked_todos:
         selected.extend(TRACKED_TODO_TOOL_NAMES)
+    if _WORKFLOW_SIGNAL.search(combined):
+        selected.extend(WORKFLOW_TOOL_NAMES)
+    if _NOTIFICATION_SIGNAL.search(combined):
+        selected.extend(NOTIFICATION_TOOL_NAMES[:5])
     if _BROWSER_SIGNAL.search(combined):
         selected.extend(BROWSER_ENTRY_TOOL_NAMES)
     if _ARTIFACT_SIGNAL.search(combined) and not _DOWNLOAD_FILE_EXT.search(combined):
@@ -1217,9 +1252,10 @@ def _inject_todo_guide_if_needed(
     """
     if not needs_tracked_todos or prep.has_todo_guide:
         return
+    guide_text = f"{_TODO_GUIDE_ALREADY_LOADED_HEADER}{TODO_SYSTEM_PROMPT}"
     if prep.thread_is_fresh:
         guide = SystemMessage(
-            content=TODO_SYSTEM_PROMPT,
+            content=guide_text,
             additional_kwargs={APP_GUIDE_MARKER: TODO_GUIDE_APP_ID},
         )
         # Insert right after the leading static system message (index 1 when present).
@@ -1228,10 +1264,10 @@ def _inject_todo_guide_if_needed(
         return
     messages.append(
         SystemMessage(
-            content=TODO_SYSTEM_PROMPT,
+            content=guide_text,
             additional_kwargs={
                 SECTION_DEDUPE_MARKER: TODO_GUIDE_DEDUPE_KEY,
-                SECTION_DIGEST_MARKER: section_digest(TODO_SYSTEM_PROMPT),
+                SECTION_DIGEST_MARKER: section_digest(guide_text),
             },
         )
     )
@@ -1242,7 +1278,7 @@ async def _executor_thread_prep(
     config: AgentRunnableConfig,
     opens_with: Sequence[str],
 ) -> _ExecutorThreadPrep:
-    """Return cold-wake updates, active integrations, freshness, and todo-guide presence."""
+    """Return cold-wake updates, active integrations, freshness, todo-guide presence, and history."""
     snapshot = await graph.aget_state(config)
     values: _CheckpointStateValues | None = (
         cast(_CheckpointStateValues, snapshot.values) if isinstance(snapshot.values, dict) else None
@@ -1260,6 +1296,7 @@ async def _executor_thread_prep(
                 already_active=[],
                 thread_is_fresh=True,
                 has_todo_guide=False,
+                history=(),
             )
     already_active = [name for name in sorted(set(opens_with)) if still_active(messages, name)]
     return _ExecutorThreadPrep(
@@ -1267,6 +1304,7 @@ async def _executor_thread_prep(
         already_active=already_active,
         thread_is_fresh=opens_the_thread(messages),
         has_todo_guide=_has_todo_guide(messages),
+        history=tuple(messages),
     )
 
 
@@ -1293,9 +1331,14 @@ _AUTO_OPENS_WITH_CAP = 2
 async def _extend_opens_with_named(
     opens_with: list[str], text: str, user_id: str | None
 ) -> list[str]:
-    """Auto-add up to two connected integrations named in the request when opens_with is short."""
+    """Auto-add up to two internal or connected integrations named in the request when opens_with is short."""
     if not user_id or len(opens_with) >= _AUTO_OPENS_WITH_CAP:
         return opens_with
+    for area_id, pattern in _INTERNAL_OPEN_SIGNALS:
+        if area_id not in opens_with and pattern.search(text):
+            opens_with.append(area_id)
+            if len(opens_with) >= _AUTO_OPENS_WITH_CAP:
+                return opens_with
     candidates = [sa.id for sa in providers_named_in(text) if sa.id not in opens_with]
     if not candidates:
         return opens_with
@@ -1313,6 +1356,28 @@ def _executor_effort(configurable: AgentConfigurable) -> OpenRouterEffort:
     if configurable.get("workflow_id") or configurable.get("execution_mode") == "background":
         return "medium"
     return "low"
+
+
+async def _apply_opening_preload(
+    opens_with: Sequence[str],
+    configurable: AgentConfigurable,
+    prep: _ExecutorThreadPrep,
+    messages: list[AnyMessage | RemoveMessage],
+    selected_tool_ids: list[str],
+) -> list[str]:
+    """Preload connected/internal opening apps into messages and return updated selected_tool_ids."""
+    if not opens_with:
+        return selected_tool_ids
+    preloaded = await preload_connected_opening(opens_with, configurable, prep.history)
+    if preloaded.guides:
+        insert_at = 1 if messages and isinstance(messages[0], SystemMessage) else 0
+        for offset, guide in enumerate(preloaded.guides):
+            messages.insert(insert_at + offset, guide)
+    if preloaded.messages:
+        messages.extend(preloaded.messages)
+    if not preloaded.bind:
+        return selected_tool_ids
+    return list(dict.fromkeys([*selected_tool_ids, *preloaded.bind]))
 
 
 async def prepare_executor_execution(
@@ -1453,6 +1518,9 @@ async def prepare_executor_execution(
         messages,
         needs_tracked_todos=needs_tracked_todos and not configurable.get("active_todo_id"),
         prep=prep,
+    )
+    selected_tool_ids = await _apply_opening_preload(
+        opens_with, new_configurable, prep, messages, selected_tool_ids
     )
     if prep.cold_updates:
         log.set(executor={"cold_wake_updates": len(prep.cold_updates)})

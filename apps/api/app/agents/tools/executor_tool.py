@@ -117,24 +117,24 @@ async def call_executor(
     ],
     acceptance_criteria: Annotated[
         list[str],
-        "1-3 user-visible done checks (<=10w each).",
-    ],
-    desired_outcome: Annotated[
-        str,
-        "End goal beyond literal ask (<=12w).",
-    ],
-    time_horizon: Annotated[
-        TimeHorizon,
-        "one_shot, deadline, or ongoing (must leave follow-up).",
+        "1-2 user-visible done checks (<=8w each).",
     ],
     ack: Annotated[
         str,
         "2-5w plain hand-off ack shown now ('On it.'); never claim outcomes or ask Qs; '' only on background banners or with react.",
     ],
     integration_ids: Annotated[
-        list[str],
-        "Connected app ids to preload (e.g. ['gmail','todos']); [] if none.",
-    ],
+        list[str] | None,
+        "App ids to preload (e.g. ['gmail','todos','reminders']); omit if none.",
+    ] = None,
+    desired_outcome: Annotated[
+        str | None,
+        "End goal beyond literal ask (<=10w; omit when obvious from task).",
+    ] = None,
+    time_horizon: Annotated[
+        TimeHorizon,
+        "one_shot (default), deadline, or ongoing (must leave follow-up).",
+    ] = TimeHorizon.ONE_SHOT,
     defaults_assumed: Annotated[
         list[str] | None,
         "Safe L1 defaults picked (omit if none).",
@@ -227,7 +227,7 @@ async def call_executor(
         last_run=last_run,
         playbook_check=playbook_check,
         intent=ExecutorIntent(
-            desired_outcome=desired_outcome,
+            desired_outcome=(desired_outcome or task).strip(),
             time_horizon=time_horizon,
             defaults_assumed=tuple(defaults_assumed or ()),
         ),

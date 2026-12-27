@@ -16,7 +16,7 @@ from shared.py.wide_events import log
 
 @tool
 async def read_manual(topic: ManualTopic) -> str:
-    """Read GAIA's operating manual topic (no sandbox). Topics: account, integrations, tracked-todos, user-todos, goals, reminders, sessions-and-artifacts, notifications, workflows, memory, skills, documents, billing, approvals, device-setup."""
+    """Read GAIA's operating manual ONLY when that area's tools/rules are NOT already active in context (skip for tracked-todos/todos/reminders/workflows when already loaded). Topics: account, integrations, tracked-todos, user-todos, goals, reminders, sessions-and-artifacts, notifications, workflows, memory, skills, documents, billing, approvals, device-setup."""
     doc = get_manual(topic)
     if doc is None:
         log.set(tool={"name": "read_manual", "topic": topic, "found": False})

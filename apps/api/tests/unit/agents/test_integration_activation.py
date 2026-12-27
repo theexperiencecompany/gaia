@@ -641,6 +641,7 @@ class TestActivationHeader:
         assert header == (
             "Integration 'todos' is now active. Its 2 tools are ALREADY BOUND: create_todo, "
             "list_todos. Call each directly by its own name, never through execute. "
+            "Do not call read_manual for this area — its tools and rules are already loaded. "
             f"{SPAWN_LINE}\n\n"
         )
 
