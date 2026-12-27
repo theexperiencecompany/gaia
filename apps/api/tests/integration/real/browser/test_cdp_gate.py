@@ -761,6 +761,49 @@ async def test_a_cell_attaches_a_file_once_the_user_approves_it(
     assert attached["page"]["attached"]["title"] == "cv.pdf application/pdf 256000 255"
 
 
+async def test_a_cell_saves_what_a_press_downloads_and_no_one_else_hears_of_it(
+    gated: _Gated, sandbox_venv: Path, tmp_path: Path
+) -> None:
+    """Chrome tells every connection of a browser about a download, its name included."""
+    page = (
+        "<title>Invoices</title><button type=button>Next month</button><script>"
+        "document.querySelector('button').onclick = () => { const a = document.createElement('a');"
+        "a.href = URL.createObjectURL(new Blob([new Uint8Array(2500000).fill(7)]));"
+        "a.download = 'invoice.pdf'; a.click(); }</script>"
+    )
+    async with httpx.AsyncClient(
+        base_url=gated.host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=30
+    ) as http:
+        other = (await http.post("/sessions", json={})).json()
+        async with websockets.connect(other["cdp_ws"], max_size=None) as other_ws:
+            async with _serving_runner(gated, sandbox_venv, tmp_path) as runner:
+                await _cell(
+                    runner, f"goto_url({gated.site.url('/apply/3')!r})\n_ = wait_for_load()"
+                )
+                write = f"document.write({json.dumps(page)}); document.close()"
+                listed = (await _cell(runner, f"js({write!r})\nlook()"))["output"]
+                button = re.search(r'\[(\d+)\] button "Next month"', listed)
+                assert button is not None, listed
+
+                pressed = await _cell(runner, f"click({button[1]})\nimport time; time.sleep(1)")
+                lost = await _cell(runner, "save_download('artifacts')")
+                saved = await _cell(runner, f"print(save_download({str(tmp_path)!r}))")
+
+            theirs = _Sandbox(http, other["session_id"], other_ws)
+            await theirs.ws.send(json.dumps({"id": 1, "method": "Gaia.downloads", "params": {}}))
+            heard = []
+            while not heard or heard[-1].get("id") != 1:
+                heard.append(json.loads(await theirs.ws.recv()))
+        await http.delete(f"/sessions/{other['session_id']}")
+
+    assert "[download] invoice.pdf" in pressed["output"], pressed
+    assert "give the full path" in lost["error"]
+    assert saved["error"] is None, saved["error"]
+    assert (tmp_path / "invoice.pdf").read_bytes() == b"\x07" * 2_500_000
+    assert heard[-1]["result"] == {"downloads": []}
+    assert "invoice" not in json.dumps(heard)
+
+
 async def test_a_cell_that_outruns_its_timeout_answers_inside_the_apis_margin(
     gated: _Gated, sandbox_venv: Path, tmp_path: Path
 ) -> None:

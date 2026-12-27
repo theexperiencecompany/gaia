@@ -49,9 +49,9 @@ _BROWSER_WIDE_REFUSAL = "it reaches past this session's browser context"
 # Every method this proxy refuses outright, keyed to the reason the client is
 # told: one table, so a method can never be refused without one.
 _REFUSAL_REASONS: dict[str, str] = {
-    # Downloads are denied per context at creation; browser-use's DownloadsWatchdog would undo it.
-    "Browser.setDownloadBehavior": "downloads are denied for this session",
-    "Page.setDownloadBehavior": "downloads are denied for this session",
+    # Set per context at creation; browser-use's DownloadsWatchdog would point it elsewhere.
+    "Browser.setDownloadBehavior": "the host decides where this session downloads",
+    "Page.setDownloadBehavior": "the host decides where this session downloads",
     # A client minting contexts grows memory unreaped; one disposing them could end a sibling's.
     "Target.createBrowserContext": _CONTEXT_LIFECYCLE_REFUSAL,
     "Target.disposeBrowserContext": _CONTEXT_LIFECYCLE_REFUSAL,
