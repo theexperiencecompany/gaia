@@ -70,8 +70,9 @@ function shardWeight(target) {
   let weight = 4;
   if (target.url === "/") weight += 12;
   if (/^\/(signup|login)/.test(target.url)) weight += 12;
+  if (/^\/workflows\/wf_/.test(target.url)) weight += 45;
+  else if (/^\/(integrations|workflows)/.test(target.url)) weight += 6;
   if (/^\/c\/5eed/.test(target.url)) weight += 8;
-  if (/^\/(integrations|workflows)/.test(target.url)) weight += 6;
   weight += openersOf(target.key).length * 3;
   return weight;
 }
