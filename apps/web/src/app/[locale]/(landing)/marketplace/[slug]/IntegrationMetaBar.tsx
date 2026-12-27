@@ -1,5 +1,6 @@
 import { Avatar } from "@heroui/react";
 import {
+  CheckmarkBadge01Icon,
   DateTimeIcon,
   GitForkIcon,
   Key01Icon,
@@ -57,7 +58,14 @@ function NativeCreatorCard() {
     <MetaCard>
       <div>
         <div className="text-xs text-ink-faint">Created by</div>
-        <GaiaWordmark width={62} height={18} />
+        <div className="flex items-center gap-1.5">
+          <GaiaWordmark width={62} height={18} />
+          <CheckmarkBadge01Icon
+            width={15}
+            height={15}
+            className="shrink-0 text-accent"
+          />
+        </div>
       </div>
     </MetaCard>
   );
