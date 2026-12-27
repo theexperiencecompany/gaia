@@ -16,17 +16,14 @@ nx lint voice-agent      # runs: uv run --group dev ruff check src/
 
 # Format (ruff)
 nx format voice-agent    # runs: uv run --group dev ruff format src/
-
-# Download model files (VAD/turn-detection)
-cd apps/voice-agent && uv run python -m src download-files
 ```
 
 ## Architecture
 
 ```
 src/
-  __main__.py   — CLI entrypoint; dispatches `start` or `download-files`
-  agent.py      — prewarm(), entrypoint(), start_worker(), download_files()
+  __main__.py   — CLI entrypoint; `start`
+  agent.py      — prewarm(), entrypoint(), start_worker()
   conversation.py — VoiceConversation (send turns, follow events, barge-in) + VoiceTurnAgent
   speech.py     — ReplySpeech (TTS chunking + heard offset)
   config.py     — VoiceAgentSettings + bootstrap_settings() for Infisical
@@ -36,9 +33,11 @@ src/
 
 **VoiceConversation** (`conversation.py`): the session has no LLM. `VoiceTurnAgent.on_user_turn_completed` sends each finished user turn to `POST /api/v1/conversations/{id}/messages` (`voice: true`), which returns at once. One follower per session reads `GET /api/v1/conversations/{id}/events`, opening after the first turn's entry and reconnecting after the log head it reached (a reply's settle arrives as a `screen_patch`, applied with `shared.py.conversation_patch`), and speaks every reply opened after the first turn through `session.say()`, flushing each reply to ElevenLabs in sentence-sized chunks (`ReplySpeech` in `speech.py`: sentence boundary ≥40 chars, hard flush at 120). When the user talks over a reply, the speech handle ends interrupted; the follower maps the TTS-aligned transcript of what played back to an offset in the reply's text (rounded down to the last whole chunk heard) and posts it to `POST /api/v1/conversations/{id}/barge-in`, and the step cuts the saved reply to it.
 
-**Startup sequence**: `start_worker()` calls `inject_infisical_secrets()` once in the main process before `cli.run_app()` (`download_files()` skips it — it only fetches public model files, so it can run at Docker-build time with no secrets). Each forked `JobProcess` inherits the resulting env vars and calls `prewarm()`, which calls `bootstrap_settings()` to build `VoiceAgentSettings` from the inherited environment (no network I/O) and loads the Silero VAD model into `proc.userdata`. `MultilingualModel` is constructed per room inside `entrypoint()` because its `__init__` needs a job context. `entrypoint()` reads settings + VAD from `ctx.proc.userdata` — zero Infisical calls per room.
+**One process, a thread per call**: `start_worker()` injects the Infisical secrets, then hands over to LiveKit with `JobExecutorType.THREAD`. LiveKit keeps `WARM_JOB_THREADS` threads ready; each runs `prewarm()` (settings from the environment, a PostHog client, the VAD) and then `entrypoint()` for one room. A process per call held about 200 MB each. So a call shares the worker's GIL: never block a call's event loop, it stalls the other calls' audio too.
 
-**Settings**: `VoiceAgentSettings` extends `BaseAppSettings` from `gaia-shared`. `bootstrap_settings()` is pure: it just constructs the cached settings object. Infisical lives in the main process only because LiveKit's `forkserver` on Linux inherits the parent's env vars into every child.
+**No model runs here**: turn detection is LiveKit's hosted `v1` (`local_fallback=False`; when it can't be reached a turn ends on silence alone), and the VAD is the 2 MB one in LiveKit's native library. A local turn model costs 400 to 800 MB.
+
+**Settings**: `VoiceAgentSettings` extends `BaseAppSettings` from `gaia-shared`. `bootstrap_settings()` is pure: it just constructs the cached settings object.
 
 **Logging**: Structured JSON logs written to `apps/voice-agent/logs/` (absolute path) via `shared.py.logging.configure_file_logging` (picked up by Promtail in local dev; a no-op under `LOG_FORMAT=json`, where stdout NDJSON goes to Loki instead). Set `LOG_LEVEL=DEBUG` to enable full per-token, per-TTS-flush, per-STT, and per-participant debug timeline logs with `HH:MM:SS.mmm` timestamps and millisecond latency measurements.
 
@@ -85,6 +84,5 @@ What the hook does NOT fix, you handle manually: lint warnings ruff can't auto-r
 - `DEEPGRAM_API_KEY` and `ELEVENLABS_API_KEY` are optional: the worker warns at boot when either is unset (`src/config.py`). Self-host ships no voice (`deployment.voice` is off; the API reports `VOICE_SELF_HOST_GAP`)
 - `DEEPGRAM_API_KEY` is consumed directly by the `livekit-plugins-deepgram` plugin via environment variable — it does not need to be passed explicitly in code
 - Noise cancellation uses LiveKit's BVC (`noise_cancellation.BVC()`) — requires the `livekit-plugins-noise-cancellation` package
-- Turn detection uses `MultilingualModel` from `livekit.plugins.turn_detector.multilingual` — model files must be downloaded before first run (`download-files` command)
 - `preemptive_generation=True` and `use_tts_aligned_transcript=True` are set on `AgentSession` — do not remove these without understanding latency implications
 - Docker image is published to `ghcr.io/theexperiencecompany/gaia-voice-agent` via `nx docker:build voice-agent`

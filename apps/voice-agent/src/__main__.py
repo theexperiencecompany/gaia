@@ -4,34 +4,20 @@ import sys
 
 
 def main() -> None:
-    """Dispatch the voice-agent CLI commands.
+    """Run the voice worker for the one command, start.
 
-    Imports are deferred per command (the sanctioned inline-import exception for
-    this CLI dispatcher) so download-files does not require Infisical secrets.
-    Errors are left to propagate so failures surface with a full traceback.
+    The worker is imported only then (the sanctioned inline-import exception for this CLI
+    dispatcher); its errors propagate so failures surface with a full traceback.
     """
-    if len(sys.argv) < 2:
-        print("Usage: python -m src <command>")  # noqa: T201 -- framework contract
-        print("Commands: start, download-files")  # noqa: T201 -- framework contract
+    if sys.argv[1:2] != ["start"]:
+        print("Usage: python -m src start")  # noqa: T201 -- framework contract
         sys.exit(1)
 
-    command = sys.argv[1]
+    from src.agent import (  # noqa: PLC0415 -- heavy livekit agent module loads only when this command runs
+        start_worker,
+    )
 
-    if command == "start":
-        from src.agent import (  # noqa: PLC0415 -- heavy livekit agent module loads only when this command runs
-            start_worker,
-        )
-
-        start_worker()
-    elif command == "download-files":
-        from src.agent import (  # noqa: PLC0415 -- agent module needed only for this subcommand
-            download_files,
-        )
-
-        download_files()
-    else:
-        print(f"Unknown command: {command}")  # noqa: T201 -- framework contract
-        sys.exit(1)
+    start_worker()
 
 
 if __name__ == "__main__":

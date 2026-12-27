@@ -433,9 +433,6 @@ services:
       WORKER_TYPE: voice_agent_worker
       DEBUG: 1
       WATCHFILES_FORCE_POLLING: 1
-      HF_HUB_OFFLINE: "0"
-      LOCAL_FILES_ONLY: "0"
-      HF_HUB_ENABLE_HF_TRANSFER: "1"
       LOG_FORMAT: json
       LOG_COLORIZE: "false"
       GAIA_BACKEND_URL: http://localhost:${API_HOST_PORT:-8000}

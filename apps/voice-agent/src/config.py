@@ -45,14 +45,7 @@ def get_settings() -> VoiceAgentSettings:
 
 
 def bootstrap_settings() -> VoiceAgentSettings:
-    """
-    Build settings from the inherited process environment. No network I/O.
-
-    Infisical is contacted exactly once in the worker host process from start_worker()
-    before LiveKit's forkserver is initialised. Forkserver
-    children inherit the parent's os.environ, so each JobProcess's prewarm() reads
-    its config from the inherited env without re-fetching from Infisical.
-    """
+    """Build settings from the environment start_worker() filled from Infisical. No network I/O."""
     settings = get_settings()
     missing_voice_keys = [
         key for key in ("DEEPGRAM_API_KEY", "ELEVENLABS_API_KEY") if not getattr(settings, key)

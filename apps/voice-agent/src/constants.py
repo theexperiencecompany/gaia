@@ -44,16 +44,15 @@ TTS_FINAL_MIN_CHARS = 1
 OPEN_TAG_DEFER_CAP = 4
 
 # Prometheus metrics server (lk_agents_* worker metrics, scraped by the
-# observability stack). 9102 stays off 9100, the conventional
-# node_exporter port. The multiproc dir lets prometheus_client aggregate
-# metrics from LiveKit's forked job processes into the main worker's /metrics.
+# observability stack). 9102 stays off 9100, the conventional node_exporter port.
 PROMETHEUS_METRICS_PORT = 9102
-# World-readable metric shards only — nothing sensitive lands in this directory.
-PROMETHEUS_MULTIPROC_DIR = "/tmp/voice-agent-prometheus"  # nosec B108  # NOSONAR python:S5443
+
+# Threads kept ready for the next call; LiveKit warms another as soon as one is taken.
+WARM_JOB_THREADS = 1
 
 # Minimum silence (s) after the user stops speaking before their turn is declared
 # complete. Raised above LiveKit's 0.5s default so a brief mid-thought pause does
-# not cut the user off; the MultilingualModel still extends up to its max delay
+# not cut the user off; the turn detector still extends up to its max delay
 # when it predicts the user will continue.
 MIN_ENDPOINTING_DELAY_S = 0.8
 
@@ -88,7 +87,7 @@ __all__ = [
     "TTS_FINAL_MIN_CHARS",
     "OPEN_TAG_DEFER_CAP",
     "PROMETHEUS_METRICS_PORT",
-    "PROMETHEUS_MULTIPROC_DIR",
+    "WARM_JOB_THREADS",
     "MIN_ENDPOINTING_DELAY_S",
     "TAG_RE",
     "MARKDOWN_RE",

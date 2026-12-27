@@ -1,8 +1,7 @@
-"""The voice job's PostHog events are delivered before its process exits.
+"""The voice job's PostHog events are delivered before the job ends.
 
-LiveKit runs one job per process and leaves it through multiprocessing, which
-skips atexit, so the client's own exit flush never runs and the batch still
-queued (voice:session_ended at least) is lost unless the job flushes it.
+Each call has its own client, whose queued batch (voice:session_ended at least) is lost
+unless the job flushes it.
 """
 
 import asyncio
