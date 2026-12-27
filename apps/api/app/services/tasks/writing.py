@@ -63,9 +63,11 @@ from app.services.runtime.secrets_store import seal
 from app.services.tasks.answered import keep_last_answer
 from app.services.tasks.clocks import monday_of, next_time
 from app.services.tasks.engine.arriving import tell_followers
+from app.services.tasks.engine.asking import stop_asking
 from app.services.tasks.engine.closing import close
 from app.services.tasks.engine.next_look import look_at
 from app.services.tasks.engine.pausing import start_again, stop
+from app.services.tasks.engine.stopping import stop_work_on, stop_work_once_saved
 from app.services.tasks.errors import rule_broken, task_not_found
 from app.services.tasks.keeping_up import count, state_changed, told_at_once, words_changed
 from app.services.tasks.listeners import Agreed, Listening, forget, let_go, listen_for
@@ -216,6 +218,7 @@ async def update_task(
         await conversation_repository.retitle_task_chat(user_id, task_id, request.title)
     if is_finished:
         await close(task, by, datetime.now(UTC))
+    await _take_gaia_off(task, request, by_gaia)
     if "app_ids" in sent:
         await _require_apps(user_id, request.app_ids or [])
         await task_repository.replace_apps(task_id, request.app_ids or [])
@@ -225,6 +228,22 @@ async def update_task(
         state_changed(user_id)
     if edited := sorted(sent - {"is_done", "seen_run_id"}):
         count(user_id, TaskUpdated(fields=edited))
+
+
+async def _take_gaia_off(
+    task: TaskDocument, request: TaskUpdateRequest, by_gaia: ByGaia | None
+) -> None:
+    """End what GAIA does on a task switched off or taken back, unless that very work said so."""
+    is_taken_back = request.assignee is TaskAssignee.USER and task.assignee is not TaskAssignee.USER
+    if is_taken_back:
+        await stop_asking(task, new_object_id())
+    if not (is_taken_back or request.is_paused):
+        return
+    if by_gaia is not None and by_gaia.conversation_id is not None:
+        own_chat = await conversation_repository.find_task_conversation_id(task.user_id, task.id)
+        if by_gaia.conversation_id == own_chat:
+            return
+    stop_work_once_saved(task.user_id, task.id)
 
 
 async def _whose_wording(
@@ -298,10 +317,17 @@ async def switch_off_for(user_id: str, task_id: str, reason: DeactivationReason)
     state_changed(user_id)
 
 
-@unit_of_work
 async def delete_task(user_id: str, task_id: str) -> None:
-    """Delete a task with its subtasks, triggers and runs."""
+    """Delete a task with its subtasks, triggers and runs; what GAIA is doing on them ends first."""
     children = await task_repository.list_children(user_id, task_id)
+    # Before anything is deleted: a Stop is heard through the task's own chat.
+    for each in (task_id, *(child.id for child in children)):
+        await stop_work_on(user_id, each)
+    await _delete(user_id, task_id, children)
+
+
+@unit_of_work
+async def _delete(user_id: str, task_id: str, children: Sequence[TaskDocument]) -> None:
     listening = await task_trigger_repository.for_tasks(
         user_id, [task_id, *(child.id for child in children)]
     )

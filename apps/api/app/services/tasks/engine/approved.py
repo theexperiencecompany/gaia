@@ -44,13 +44,27 @@ class _Outcome:
         return self.template.format(action=said, detail=self.detail, why=NO_SUCH_ADDRESS)
 
 
+class StoppedMidwayError(Exception):
+    """The user stopped the work while the calls they had allowed were being made."""
+
+    def __init__(self, done: int, of: int) -> None:
+        super().__init__(f"{done} of {of} were done before you stopped it.")
+
+
 async def notes_of(run: TaskRunDocument, answers: Sequence[TaskAnswer]) -> list[str]:
     """Return what the run is told of each answer, once the calls among them have been made in order.
 
     A run that starts over after a crash is told of the calls it made: each is made once. Past a
     handful, those that worked are told as one and those that failed over the same as one.
+    Raises StoppedMidwayError once the user stops them: none of the rest is made.
     """
-    calls = [(answer.note, await _made(run, answer)) for answer in answers]
+    calls: list[tuple[str, RedeemResult | None]] = []
+    for answer in answers:
+        made = await _made(run, answer)
+        if made is not None and made.is_stopped:
+            allowed = sum(each.approval_id is not None for each in answers)
+            raise StoppedMidwayError(sum(_is_done(each) for _, each in calls), allowed)
+        calls.append((answer.note, made))
     done = [note for note, made in calls if _is_done(made)]
     if len(done) <= _TOLD_ONE_BY_ONE:
         return [note if made is None else _outcome_of(made).told_of(note) for note, made in calls]

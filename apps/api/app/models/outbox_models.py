@@ -197,7 +197,7 @@ class TellOwed(OutboxPayload):
 
 
 class TaskAsksWithdrawal(OutboxPayload):
-    """Take back the approvals a finished task was waiting for."""
+    """Take back the approvals a finished or taken back task was waiting for."""
 
     effect: ClassVar[OutboxEffect] = OutboxEffect.TASK_ASKS
 

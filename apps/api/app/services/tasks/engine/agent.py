@@ -51,7 +51,7 @@ from app.models.workflow_models import TriggerType
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil.their_words import words_for_task
 from app.services.quiet_hours import message_class
-from app.services.tasks.engine.approved import in_short, notes_of
+from app.services.tasks.engine.approved import StoppedMidwayError, in_short, notes_of
 from app.services.tasks.engine.delivering import as_read, deliver
 from app.services.tasks.engine.prompt import brief_run, how_to_end
 from app.services.tasks.engine.shortcuts import (
@@ -121,15 +121,21 @@ async def _go_on_with_answer(
 ) -> RunResult | None:
     """Hand the user's answers to the run that asked, or to a new one when none did."""
     answers = [TaskAnswer.model_validate(event.payload) for event in events]
-    answer, chat_id = answers[0], answers[0].conversation_id
-    notes = "\n\n".join(await notes_of(run, answers))
+    answer, asked_in = answers[0], answers[0].conversation_id
+    chat_id = asked_in or await get_or_create_task_conversation(task.user_id, task.id, task.title)
+    try:
+        notes = "\n\n".join(await notes_of(run, answers))
+    except StoppedMidwayError as stopped:
+        return await _broke_off(
+            run, chat_id, RunEndReason.STOPPED_BY_USER, "You stopped it", str(stopped)
+        )
     approved = [each.approved for each in answers if each.approved is not None]
     return await _run(
         task,
         run,
         _Brief(
             words=f"{notes}\n\n{how_to_end(task, triggers)}"
-            if chat_id is not None
+            if asked_in is not None
             else await brief_run(task, run, [], opens_with=answer),
             todo_run=_named(
                 task,
@@ -139,10 +145,9 @@ async def _go_on_with_answer(
                 approved=in_short(approved) or None,
                 answered=answer.answered.words if answer.answered is not None else None,
             ),
-            chat_id=chat_id
-            or await get_or_create_task_conversation(task.user_id, task.id, task.title),
+            chat_id=chat_id,
             is_repeating=is_repeating(triggers),
-            goes_on=chat_id is not None,
+            goes_on=asked_in is not None,
             answered=answer.answered,
         ),
     )

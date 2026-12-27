@@ -12,6 +12,7 @@ from app.services.tasks.engine.arriving import tell_followers
 from app.services.tasks.engine.asking import stop_asking
 from app.services.tasks.engine.next_look import gaias_check, look_at
 from app.services.tasks.engine.pausing import stop
+from app.services.tasks.engine.stopping import stop_work_once_saved
 from app.services.tasks.keeping_up import count
 from shared.py.analytics.catalog.tasks import TaskFinished
 from shared.py.ids import new_object_id
@@ -30,6 +31,8 @@ async def close(task: TaskDocument, by: TaskCompleter, now: datetime) -> None:
     )
     await stop(task, is_over=True)
     await stop_asking(task, now.isoformat())
+    if by is TaskCompleter.USER:
+        stop_work_once_saved(task.user_id, task.id)
     count(task.user_id, TaskFinished(assignee=task.assignee.value, by=by.value))
     for subtask in await task_repository.list_children(task.user_id, task.id):
         if subtask.completed_at is None:

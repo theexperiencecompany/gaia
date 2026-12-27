@@ -11,9 +11,9 @@ from app.services.question_service import take_question_of
 
 @unit_of_work
 async def stop_asking(task: TaskDocument, finish_key: str) -> None:
-    """Close what a finished task still waited for, and owe its approval cards being taken back.
+    """Close what a finished or taken back task still waited for, and owe its approval cards being taken back.
 
-    A yes to a card of a finished task would do nothing, and the user would think it had.
+    A yes to a card of such a task would do nothing, and the user would think it had.
     """
     await take_question_of(task.user_id, WaiterKind.TASK, task.id, "task_over")
     await wait_repository.drop_connections_of(task.user_id, task.id)

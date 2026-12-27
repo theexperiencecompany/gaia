@@ -41,7 +41,7 @@ from app.constants.hil import (
     ApprovalDecision,
 )
 from app.constants.log_tags import LogTag
-from app.constants.tasks import MailTrouble
+from app.constants.tasks import MailTrouble, TaskAssignee
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.tasks import task_repository
@@ -146,6 +146,8 @@ class RedeemResult:
     result: ToolExecutionResult | None = None
     #: What became of the mail it was; None for any other call.
     mail: MailEnd | None = None
+    #: The user stopped the work after their yes, so the call was never made.
+    is_stopped: bool = False
 
 
 async def decide_ledger(
@@ -504,6 +506,7 @@ async def _stopped_refusal(row: ApprovalLedgerDocument) -> RedeemResult | None:
         approval_id=row.approval_id,
         action=None,
         detail="The user stopped this work after approving it; it was not done. Report that and do not redo it.",
+        is_stopped=True,
     )
 
 
@@ -950,11 +953,11 @@ async def withdraw_write_asks_of_narrowed_grant(grant_id: str, user_id: str) -> 
 
 
 async def withdraw_asks_of_finished_task(owed: TaskAsksWithdrawal) -> None:
-    """Take back what a finished task was waiting for; one opened again meanwhile keeps its asks."""
+    """Take back what a task was waiting for once GAIA is off it; one it is on again meanwhile keeps its asks."""
     # pragma: no mutate start — what is owed names a task of its own user
     task = await task_repository.get(owed.task_id, user_id=owed.user_id)
     # pragma: no mutate end
-    if task is None or task.completed_at is None:
+    if task is None or (task.completed_at is None and task.assignee is TaskAssignee.GAIA):
         return
     for row in await approval_ledger_repository.list_pending_for_owner(
         owed.user_id, "task", owed.task_id
