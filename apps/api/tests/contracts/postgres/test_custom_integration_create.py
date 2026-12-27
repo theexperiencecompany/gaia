@@ -35,6 +35,14 @@ async def _custom_integration_rows(engine: AsyncEngine) -> int:
         return int(counted.scalar_one())
 
 
+async def _publish(engine: AsyncEngine, integration_id: str) -> None:
+    async with engine.begin() as connection:
+        await connection.execute(
+            text("UPDATE integrations SET is_public = true WHERE integration_id = :iid"),
+            {"iid": integration_id},
+        )
+
+
 async def test_a_created_integration_is_linked_to_its_creator(make_user: MakeUser) -> None:
     user_id = await make_user(new_object_id())
 
@@ -114,7 +122,7 @@ async def test_a_cache_filled_before_the_create_commits_is_cleared_after_it(
 
 
 async def test_deleting_an_integration_unlinks_every_member_and_clears_their_caches(
-    make_user: MakeUser, redis: Redis, monkeypatch: pytest.MonkeyPatch
+    make_user: MakeUser, pg_engine: AsyncEngine, redis: Redis, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     creator, member = await make_user(new_object_id()), await make_user(new_object_id())
     dropped: list[tuple[str, list[str]]] = []
@@ -126,11 +134,7 @@ async def test_deleting_an_integration_unlinks_every_member_and_clears_their_cac
     created = await custom_crud.create_custom_integration(
         creator, CreateCustomIntegrationRequest(name="Acme", server_url=SERVER_URL)
     )
-    await custom_crud.update_custom_integration(
-        creator,
-        created.integration_id,
-        UpdateCustomIntegrationRequest.model_validate({"is_public": True}),
-    )
+    await _publish(pg_engine, created.integration_id)
     await add_user_integration(member, created.integration_id)
     await set_cache(f"tool_namespaces:{member}", ["acme"])
 
