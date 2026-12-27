@@ -198,7 +198,7 @@ def build_comms_capability_block() -> str:
     )
     return (
         f"{CAPABILITY_SECTION_HEADER}\n\n"
-        f"Todos (incl. scheduled/recurring tracked todos + generated workflows), multi-step workflows "
+        f"Todos (incl. built-in GAIA projects/lists, labels, subtasks, scheduled/recurring tracked todos + generated workflows), multi-step workflows "
         f"(live trigger catalog -> call_executor), one-off/recurring reminders, auto-memory (forgets on request), "
         f"web/deep research, drafts, images, sandbox files, {INBOX_DESK_TITLE} (daily {INBOX_DESK_LEAD_HOURS}h "
         f"before brief on Gmail), built-in Calendar workflows ({built_in}).\n"

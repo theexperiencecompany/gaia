@@ -786,7 +786,8 @@ class TestLedgerCollapsesIntoExistingRows:
         assert result is not None
         assert result.content == (
             f"REFUSED ap_old: the user denied Send the old one in this run.{said} "
-            "DO NOT re-request it. State what you skipped and continue without it."
+            "DO NOT re-request it. State what you skipped and continue without it; if nothing "
+            'else remains, end now with finish_task(result=..., outcome="done") and never call ask_user.'
         )
         assert result.additional_kwargs[HIL_STATUS_KWARG] == "denied"
 

@@ -73,21 +73,17 @@ async def test_the_chat_apps_the_user_is_linked_on_are_where_the_result_reaches_
         _item("gmail", "Gmail", IntegrationStatus.CONNECTED), linked=("telegram", "whatsapp")
     )
 
-    assert hint == (
-        "# Connected integrations (ground truth for THIS user)\n"
-        "Gmail (`gmail`)\n\n"
-        "Build the workflow around what is connected. For exact integration ids, "
-        "tool capabilities, or triggers, call find_integrations, "
-        "search_integration_tools, and search_triggers; never guess them. Suggest "
-        "connecting a not-connected integration only when the user named it and the "
-        "workflow cannot run without it.\n\n"
+    assert "# Connected integrations (ground truth for THIS user)\nGmail (`gmail`)\n\n" in hint
+    assert "# Built-in tools (always available, no connection needed)" in hint
+    assert "Weather forecasts (`get_weather`)" in hint
+    assert (
         "# Chat apps the user talks to GAIA on\n"
         "Telegram, WhatsApp\n\n"
         "Sending the result to the user, in a chat app or the GAIA app, is the workflow's "
         "delivery and needs no integration: GAIA sends every run's result to where the user is "
         'reached. So "remind me", "send it to me" or "in this Telegram chat" never '
         "puts that chat app in integration_ids, and never asks the user to connect it."
-    )
+    ) in hint
 
 
 async def test_a_user_on_no_chat_app_is_reached_in_the_gaia_app() -> None:

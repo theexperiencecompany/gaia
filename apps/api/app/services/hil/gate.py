@@ -698,7 +698,8 @@ def _same_run_refusal_message(call: GatedCall, denied: ApprovalLedgerDocument) -
         call,
         f"REFUSED {denied.approval_id}: the user denied {denied.summary} "
         f"in this run.{denied_why} "
-        "DO NOT re-request it. State what you skipped and continue without it.",
+        "DO NOT re-request it. State what you skipped and continue without it; if nothing "
+        'else remains, end now with finish_task(result=..., outcome="done") and never call ask_user.',
         "denied",
     )
 
@@ -789,8 +790,9 @@ def _pending_guidance(approval_id: str, *, background: bool = False) -> str:
         f'If this step is not needed, withdraw it with execute(tool_name="revoke", '
         f'data={{"id": "{approval_id}"}}) before the run ends and the user will never see it. '
         "If it is genuinely needed, leave it and move on to independent work "
-        "or exit — you will be woken with the approval and run it via "
-        'execute(tool_name="approve", data={"id": ...}). '
+        'or end now with finish_task(result=..., outcome="done") stating plainly what awaits '
+        "approval (never call ask_user for a pending approval) — you will be woken with the "
+        'approval and run it via execute(tool_name="approve", data={"id": ...}). '
         "Re-calling with the same arguments returns the same pending id: it "
         "never runs the tool directly — after approval you run it once via "
         "the approve ticket."

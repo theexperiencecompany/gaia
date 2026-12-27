@@ -380,7 +380,8 @@ BULK_MOVE_TODOS = """
     """
 
 BULK_DELETE_TODOS = """
-    Delete multiple todos permanently.
+    Delete multiple todos permanently. Always prefer bulk_delete_todos over repeated
+    single delete_todo calls when deleting 2+ todos.
 
     This tool removes multiple tasks in a single operation. This action
     cannot be undone and should be used carefully.
@@ -402,10 +403,11 @@ BULK_DELETE_TODOS = """
     """
 
 ADD_CHECKLIST_ITEM = """
-    Add a checklist item to an existing todo.
+    Add a subtask (checklist item) to an existing todo. Use this whenever the user
+    asks to add subtasks or checklist items to a plain todo.
 
-    A checklist item is a line to tick off inside one todo. It does not run, has no
-    notes and watches nothing. It is not a sub-todo: a tracked todo's sub-todos are
+    A checklist item / subtask is a line to tick off inside one todo. It does not run, has no
+    notes and watches nothing. It is not a tracked sub-todo: a tracked todo's sub-todos are
     full tracked todos, created with create_tracked_todo(parent_todo_id=...).
 
     When to use:
@@ -510,5 +512,6 @@ GET_TODOS_SUMMARY = """
     - recently_completed: Tasks completed today
     - next_deadline: The nearest upcoming deadline
 
-    Note: This is the go-to tool for any "summary", "overview", or "briefing" request.
+    Note: This is the go-to tool for any "summary", "overview", "complete overview in one go",
+    or "briefing" request (prefer over raw list_todos).
     """

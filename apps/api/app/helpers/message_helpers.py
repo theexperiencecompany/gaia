@@ -50,8 +50,8 @@ def create_system_message(
     return SystemMessage(content=get_comms_static_prompt(source))
 
 
-def _upcoming_calendar_line(anchor: datetime, days: int = 10) -> str:
-    """Return a compact 10-day weekday lookup so agents never boot bash/date to map dates."""
+def _upcoming_calendar_line(anchor: datetime, days: int = 7) -> str:
+    """Return a compact 7-day weekday lookup so agents never boot bash/date to map dates."""
     entries = [
         f"{(anchor + timedelta(days=offset)).strftime('%a')} "
         f"{(anchor + timedelta(days=offset)).month}/{(anchor + timedelta(days=offset)).day}"
