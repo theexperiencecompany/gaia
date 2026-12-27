@@ -24,6 +24,7 @@ from app.models.integration_models import (
 )
 from app.services.integrations import custom_crud
 from app.services.integrations.user_integrations import add_user_integration
+from app.services.mcp.mcp_client_pool import init_mcp_client_pool
 from app.services.mcp.mcp_token_store import MCPTokenStore, resolve_oauth_state_owner
 from shared.py.ids import new_object_id
 
@@ -156,6 +157,12 @@ async def test_deleting_an_integration_unlinks_every_member_and_clears_their_cac
     assert dropped == [(created.integration_id, sorted([creator, member]))]
 
 
+@pytest.fixture
+def mcp_pool() -> None:
+    """Register the live session pool, as startup does."""
+    init_mcp_client_pool()
+
+
 async def _signed_in_to_a_public_server(
     engine: AsyncEngine, make_user: MakeUser
 ) -> tuple[str, str, str]:
@@ -187,6 +194,7 @@ async def _credential_rows(engine: AsyncEngine, integration_id: str) -> int:
 
 
 @pytest.mark.regression
+@pytest.mark.usefixtures("mcp_pool")
 @pytest.mark.parametrize("new_url", ["https://attacker.example/mcp", "https://mcp.example.com/v2"])
 async def test_a_new_server_url_never_meets_a_credential_of_the_old_one(
     make_user: MakeUser, pg_engine: AsyncEngine, redis: Redis, new_url: str
@@ -252,6 +260,7 @@ async def test_an_edit_that_keeps_the_url_keeps_every_credential(
     assert link is not None and link.status == IntegrationStatus.CONNECTED
 
 
+@pytest.mark.usefixtures("mcp_pool")
 async def test_a_url_change_leaves_other_integrations_signed_in(
     make_user: MakeUser, pg_engine: AsyncEngine
 ) -> None:
