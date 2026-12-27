@@ -56,6 +56,7 @@ export function asks(
     choices: [],
     commits: false,
     connects: null,
+    connects_name: null,
     draft: null,
     elsewhere: null,
     facts: [],
@@ -105,6 +106,8 @@ export const plain = (
   failure: null,
   flags: [],
   going_out: null,
+  closes_at: null,
+  is_tidied: false,
   icon: null,
   icon_color: null,
   is_reminder: false,
@@ -124,6 +127,7 @@ export const plain = (
 
 /** What the user told GAIA to do, as the first step of an ask's story. */
 export const youAsked = (text: string, hours = 20): AskStep => ({
+  address: null,
   by: "you",
   did: "asked GAIA",
   text,
@@ -136,6 +140,7 @@ export const youAsked = (text: string, hours = 20): AskStep => ({
 
 /** What GAIA told them on the way. */
 export const gaiaSaid = (text: string, hours = 2): AskStep => ({
+  address: null,
   by: "gaia",
   did: "worked on this",
   text,
@@ -153,7 +158,9 @@ export const wrote = (
   text: string,
   app = "gmail",
   hours = 1,
+  address: string | null = null,
 ): AskStep => ({
+  address,
   by: "them",
   did: app === "gmail" ? "emailed you" : "wrote to you",
   name,
@@ -169,7 +176,8 @@ export const mail = (
   said: string,
   body: string,
   app = "gmail",
-): AskMail => ({ app, at: ago(1), body, from_name, said });
+  from_address: string | null = null,
+): AskMail => ({ app, at: ago(1), body, from_address, from_name, said });
 
 export const draft = (
   to_name: string,

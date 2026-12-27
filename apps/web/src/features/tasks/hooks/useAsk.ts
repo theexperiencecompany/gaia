@@ -20,8 +20,11 @@ export function useAsk(
   {
     onAnswered,
     onSettings,
+    isTooSoon,
   }: {
     onAnswered?: () => void;
+    /** Whether it came so lately that a press can only have been meant for the one before it. */
+    isTooSoon?: () => boolean;
     /** Opens the task's settings, or in them what starts it, where some things are put right. */
     onSettings?: (part: "settings" | "start") => void;
   } = {},
@@ -33,6 +36,7 @@ export function useAsk(
   const { connectIntegration } = useIntegrations();
 
   const press = (button: AskButton) => {
+    if (isTooSoon?.()) return;
     if (button.opens === "sign_in") {
       if (task.ask.connects) void connectIntegration(task.ask.connects);
       return;

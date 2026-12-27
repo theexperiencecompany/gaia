@@ -14,6 +14,7 @@ const stepBy = (
 ): AskStep => ({
   by,
   name: null,
+  address: null,
   app: null,
   did,
   said: null,
@@ -33,14 +34,15 @@ export const askedStep = (
 export function answeredStep(
   words: string | null,
   at: string | null = null,
+  did: "answered" | "asked" = "answered",
 ): AskStep {
   const isShort =
     words !== null &&
     words.length <= ANSWER_LINE_MAX_CHARS &&
     !words.includes("\n");
   return isShort
-    ? stepBy("you", `answered “${words}”`, { at })
-    : stepBy("you", "answered", { text: words, at });
+    ? stepBy("you", `${did} “${words}”`, { at })
+    : stepBy("you", did, { text: words, at });
 }
 
 /** "You said yes", or "You said yes to 2" when it was not to all of them. */
@@ -65,7 +67,13 @@ export function stepOf(
 ): AskStep | undefined {
   if (answer === "later") return putOffStep();
   if (answer === "say")
-    return kind === "blind" ? undefined : answeredStep(words ?? null);
+    return kind === "blind"
+      ? undefined
+      : answeredStep(
+          words ?? null,
+          null,
+          kind === "read" ? "asked" : "answered",
+        );
   const isDecision = kind === "draft" || kind === "approval";
   if (!isDecision || (answer !== "yes" && answer !== "no")) return undefined;
   return saidStep(answer, approval_ids.length, actions.length);

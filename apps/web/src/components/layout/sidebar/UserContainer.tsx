@@ -1,14 +1,13 @@
 import { Skeleton } from "@heroui/react";
-import Image from "next/image";
 import React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronsDownUp, ChevronsUpDown } from "@/components/shared/icons";
+import { UserPhoto } from "@/components/shared/UserPhoto";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { paywallCopyFor } from "@/features/pricing/constants";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
 import SettingsMenu from "@/features/settings/components/SettingsMenu";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
-import { Avatar, AvatarFallback, AvatarImage } from "../../ui/avatar";
 
 export default function UserContainer() {
   const user = useCurrentUser();
@@ -25,17 +24,7 @@ export default function UserContainer() {
         inset="tight"
       >
         <div className="flex items-center gap-3">
-          <Avatar className="size-7 bg-void">
-            <AvatarImage src={user?.picture ?? undefined} alt="User Avatar" />
-            <AvatarFallback>
-              <Image
-                src={"/images/avatars/person.webp"}
-                width={30}
-                height={30}
-                alt="Default profile picture"
-              />
-            </AvatarFallback>
-          </Avatar>
+          <UserPhoto className="size-7" />
           <div className="flex flex-col items-start -space-y-0.5">
             <span className="text-sm">{user?.name || user?.email}</span>
             {!billingHidden &&

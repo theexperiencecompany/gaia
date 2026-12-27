@@ -1,4 +1,4 @@
-import type { AskStep, LastAnswer } from "@shared/api/generated";
+import type { AskStep, LastAnswer, TaskNeed } from "@shared/api/generated";
 
 import { BOT_PLATFORM_LABELS, isBotPlatform } from "@/config/botPlatforms";
 import type { ShownTicks } from "@/features/tasks/model/askEdits.types";
@@ -14,12 +14,18 @@ export interface AskEnding {
   isAnswered: boolean;
   /** The answer in words, where nothing on the page shows it. */
   step?: AskStep;
+  /** GAIA works on what you said right now; its chat, once it has one, shows how. */
+  working?: { chatId?: string };
   /** What the ask's content takes: the option that was picked and what it was for, only to be read. */
   fields: { picked?: string; ticks: ShownTicks };
 }
 
 const OVER = "GAIA no longer needs this";
 const NO_TICKS: ShownTicks = { ticked: [], isTicked: () => undefined };
+
+/** Words to one of these are no answer to it: they give GAIA something to do, and it comes back with that. */
+const SETS_TO_WORK: TaskNeed[] = ["read", "connect", "reconnect"];
+export const setsToWork = (kind: TaskNeed) => SETS_TO_WORK.includes(kind);
 
 /** The task's last answer, when that was to this very ask and not to one before it. */
 function answerTo(
@@ -75,10 +81,15 @@ export function endingOf(task: AskingTask, now: Task | undefined): AskEnding {
     answer === "say" && !isYesNo(task)
       ? optionsOf(task).find(({ name }) => name === words)?.name
       : undefined;
+  const isWorking =
+    answer === "say" && setsToWork(kind) && now?.state === "running";
   return {
-    said: `${kind === "read" ? "Read" : "Answered"}${placeOf(last)}`,
+    said: isWorking
+      ? "GAIA is on it"
+      : `${kind === "read" ? "Read" : "Answered"}${placeOf(last)}`,
     isAnswered: true,
     step: picked ? undefined : stepWith(last, task),
+    working: isWorking ? { chatId: now.chatId } : undefined,
     fields: {
       picked,
       ticks: { ticked: about, isTicked: (id) => about.includes(id) },

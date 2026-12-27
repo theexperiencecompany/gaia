@@ -20,15 +20,10 @@ from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import TaskDocument, TaskTriggerUpdate
 from app.services.system_workflows.registry import behaviour_of
 from app.services.tasks.engine.closing import close_if_open
-from app.services.tasks.engine.pausing import pause_for, resume_one
+from app.services.tasks.engine.pausing import FOR_AN_APP, pause_for, resume_one
 from app.services.tasks.listeners import let_go, listen_again, listen_through
 from app.utils.timezone import Timezone
 from shared.py.wide_events import log
-
-_FOR_AN_APP = (
-    DeactivationReason.INTEGRATION_EXPIRED,
-    DeactivationReason.INTEGRATION_NEVER_CONNECTED,
-)
 
 
 async def plan_lapsed(user_id: str) -> int:
@@ -121,7 +116,7 @@ async def app_connected(
     # A task made before the app was connected has not been able to ask it for events.
     await listen_again([trigger for trigger in listeners if trigger.task_id in live])
     waiting = [
-        task for reason in _FOR_AN_APP for task in await task_repository.paused_for(user_id, reason)
+        task for reason in FOR_AN_APP for task in await task_repository.paused_for(user_id, reason)
     ]
     apps = await task_repository.apps(user_id, [task.id for task in waiting])
     ready = [

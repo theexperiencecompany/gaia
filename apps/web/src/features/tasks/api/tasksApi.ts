@@ -3,6 +3,7 @@ import type {
   LinkAnswerRequest,
   TaskCreateRequest,
   TaskRewriteRequest,
+  TaskTidyRequest,
   TaskUpdateRequest,
 } from "@shared/api/generated";
 
@@ -69,6 +70,9 @@ export const tasksApi = {
     }),
 
   /** Answers what a task asks; "undo" takes back an answer that is still held. */
+  /** Keeps or closes what nobody touched for weeks. */
+  tidy: (body: TaskTidyRequest) => api.post("/api/v1/tasks/tidy", { body }),
+
   answerAsk: (taskId: string, body: LinkAnswerRequest) =>
     api.post(`${TASK}/ask`, {
       path: { task_id: taskId },
@@ -86,6 +90,10 @@ export const tasksApi = {
   /** The times you are free at that would answer what a task asks. */
   askTimes: (taskId: string) =>
     api.get(`${TASK}/ask/times`, { path: { task_id: taskId }, silent: true }),
+
+  /** What the people of an ask look like, by their address. */
+  askFaces: (taskId: string) =>
+    api.get(`${TASK}/ask/faces`, { path: { task_id: taskId }, silent: true }),
 
   /** A few templates that fit the apps you connected, for a page with nothing on it. */
   ideas: () => api.get("/api/v1/tasks/ideas", { silent: true }),

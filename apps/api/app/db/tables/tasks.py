@@ -172,6 +172,13 @@ class TaskRow(Base):
         Text, comment="What GAIA waits for, in a few words the panel shows"
     )
     expires_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    tidy_asked_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(),
+        comment="When GAIA last asked whether a task nobody touches is still wanted",
+    )
+    kept_until: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="The user said to keep it, so it is not asked about before this"
+    )
 
     delivery: Mapped[str] = mapped_column(Text, nullable=False, server_default="now")
     delivery_channel: Mapped[str | None] = mapped_column(
@@ -353,6 +360,15 @@ class TaskRow(Base):
             "ix_tasks_expires_at",
             "expires_at",
             postgresql_where=text("expires_at IS NOT NULL AND completed_at IS NULL"),
+        ),
+        # What nobody has touched for weeks.
+        Index(
+            "ix_tasks_activity_at_open",
+            "activity_at",
+            postgresql_where=text(
+                "completed_at IS NULL AND parent_id IS NULL AND system_key IS NULL"
+                " AND external_ref_source IS NULL"
+            ),
         ),
         Index(
             "ix_tasks_parent_id",

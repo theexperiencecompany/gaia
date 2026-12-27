@@ -276,6 +276,8 @@ class NotificationKind(StrEnum):
     ALLOWANCE_LOW = "allowance_low"
     #: The allowance is used up, so tasks wait.
     TASKS_PAUSED = "tasks_paused"
+    #: Tasks nobody touches: which GAIA asks about, and which it closed.
+    TASKS_TIDIED = "tasks_tidied"
     #: What GAIA chose to tell the user, or was asked to.
     AGENT_MESSAGE = "agent_message"
 

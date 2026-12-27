@@ -6,7 +6,6 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TaskRows } from "@/features/tasks/components/TaskRows";
 import TaskSection from "@/features/tasks/components/TaskSection";
 import { useAppName } from "@/features/tasks/hooks/useAppName";
-import type { TaskCategory } from "@/features/tasks/model/categoryLooks";
 import type { Task } from "@/features/tasks/model/taskModel.types";
 import { listed, type TaskView } from "@/features/tasks/model/viewModel";
 
@@ -17,7 +16,6 @@ import { listed, type TaskView } from "@/features/tasks/model/viewModel";
  */
 export default function OwnerSection({
   id,
-  category,
   title,
   repeatingTitle,
   tasks,
@@ -29,7 +27,6 @@ export default function OwnerSection({
   emptyLine,
 }: {
   id: string;
-  category: TaskCategory;
   title: string;
   repeatingTitle: string;
   /** What the section says when nothing is in it. */
@@ -54,7 +51,6 @@ export default function OwnerSection({
   return (
     <TaskSection
       id={id}
-      category={category}
       title={title}
       count={open.length > 0 ? open.length : undefined}
       action={
@@ -84,9 +80,12 @@ export default function OwnerSection({
       <TaskRows tasks={undated} onToggleDone={onToggleDone} onOpen={onOpen} />
       {repeating.length > 0 && (
         <>
-          <h3 className="px-2 pt-6 pb-1 text-sm font-medium text-ink-muted">
-            {repeatingTitle}
-          </h3>
+          {/* Nothing above it to tell them apart from: each says itself when it comes round. */}
+          {dated.length + undated.length > 0 && (
+            <h3 className="px-2 pt-5 pb-1 text-sm font-medium text-ink-muted">
+              {repeatingTitle}
+            </h3>
+          )}
           <TaskRows
             tasks={repeating}
             onToggleDone={onToggleDone}

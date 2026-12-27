@@ -157,6 +157,8 @@ def upgrade() -> None:
     sa.Column('waiting_on', sa.Text(), nullable=True),
     sa.Column('waiting_for', sa.Text(), nullable=True, comment='What GAIA waits for, in a few words the panel shows'),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('tidy_asked_at', sa.DateTime(timezone=True), nullable=True, comment='When GAIA last asked whether a task nobody touches is still wanted'),
+    sa.Column('kept_until', sa.DateTime(timezone=True), nullable=True, comment='The user said to keep it, so it is not asked about before this'),
     sa.Column('delivery', sa.Text(), server_default='now', nullable=False),
     sa.Column('delivery_channel', sa.Text(), nullable=True, comment="NULL follows the user's default chat, whatever it becomes"),
     sa.Column('reads_only_from_apps', sa.Boolean(), server_default='false', nullable=False),
@@ -222,6 +224,7 @@ def upgrade() -> None:
     op.create_index('ix_tasks_answerable', 'tasks', ['id'], unique=False, postgresql_where=sa.text('completed_at IS NULL AND pause_reason IS NULL'))
     op.create_index('ix_tasks_due_at_unreminded', 'tasks', ['due_at'], unique=False, postgresql_where=sa.text("completed_at IS NULL AND reminded_at IS NULL AND due_time IS NOT NULL AND delivery = 'now' AND assignee = 'user'"))
     op.create_index('ix_tasks_expires_at', 'tasks', ['expires_at'], unique=False, postgresql_where=sa.text("expires_at IS NOT NULL AND completed_at IS NULL AND NOT (flags && ARRAY['needs_reply', 'waiting_for_reply'])"))
+    op.create_index('ix_tasks_activity_at_open', 'tasks', ['activity_at'], unique=False, postgresql_where=sa.text('completed_at IS NULL AND parent_id IS NULL AND system_key IS NULL AND external_ref_source IS NULL'))
     op.create_index('ix_tasks_parent_id', 'tasks', ['parent_id', 'user_id', 'parent_level'], unique=False, postgresql_where=sa.text('parent_id IS NOT NULL'))
     op.create_index('ix_tasks_reminded_at_ignored', 'tasks', ['reminded_at'], unique=False, postgresql_where=sa.text('is_reminder AND reminder_count = 1 AND completed_at IS NULL'))
     op.create_index('ix_tasks_seen_run_id_id_user_id', 'tasks', ['seen_run_id', 'id', 'user_id'], unique=False)
@@ -671,6 +674,7 @@ def downgrade() -> None:
     op.drop_index('ix_tasks_parent_id', table_name='tasks', postgresql_where=sa.text('parent_id IS NOT NULL'))
     op.drop_index('ix_tasks_expires_at', table_name='tasks', postgresql_where=sa.text("expires_at IS NOT NULL AND completed_at IS NULL AND NOT (flags && ARRAY['needs_reply', 'waiting_for_reply'])"))
     op.drop_index('ix_tasks_due_at_unreminded', table_name='tasks', postgresql_where=sa.text("completed_at IS NULL AND reminded_at IS NULL AND due_time IS NOT NULL AND delivery = 'now' AND assignee = 'user'"))
+    op.drop_index('ix_tasks_activity_at_open', table_name='tasks', postgresql_where=sa.text('completed_at IS NULL AND parent_id IS NULL AND system_key IS NULL AND external_ref_source IS NULL'))
     op.drop_index('ix_tasks_answerable', table_name='tasks', postgresql_where=sa.text('completed_at IS NULL AND pause_reason IS NULL'))
     op.drop_table('tasks')
     op.drop_index('ix_task_template_apps_integration_id', table_name='task_template_apps')

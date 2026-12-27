@@ -1,6 +1,4 @@
-import Image from "next/image";
-
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { UserPhoto } from "@/components/shared/UserPhoto";
 import { PastWorkflowCard } from "@/features/chat/components/bubbles/PastWorkflowCard";
 import SelectedCalendarEventIndicator from "@/features/chat/components/composer/SelectedCalendarEventIndicator";
 import SelectedReplyIndicator from "@/features/chat/components/composer/SelectedReplyIndicator";
@@ -127,7 +125,7 @@ export default function ChatBubbleUser({
 }) {
   const isGroupedWithNext = grouping?.withNext ?? false;
   const isGroupedWithPrev = grouping?.withPrev ?? false;
-  const { hasContent, user, isEmojiOnly, bubbleClassName, textClassName } =
+  const { hasContent, isEmojiOnly, bubbleClassName, textClassName } =
     useChatBubbleUser({
       text,
       fileData,
@@ -194,22 +192,7 @@ export default function ChatBubbleUser({
 
           {!hideAvatar && (
             <div className="min-w-10">
-              {!isGroupedWithNext && (
-                <Avatar className=" bg-void">
-                  <AvatarImage
-                    src={user?.picture ?? undefined}
-                    alt="User Avatar"
-                  />
-                  <AvatarFallback>
-                    <Image
-                      src={"/images/avatars/person.webp"}
-                      width={35}
-                      height={35}
-                      alt="Default profile picture"
-                    />
-                  </AvatarFallback>
-                </Avatar>
-              )}
+              {!isGroupedWithNext && <UserPhoto />}
             </div>
           )}
         </div>

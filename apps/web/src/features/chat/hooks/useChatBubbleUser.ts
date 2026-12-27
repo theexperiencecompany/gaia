@@ -1,5 +1,4 @@
 import { getEmojiCount, isOnlyEmojis } from "@shared/utils";
-import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import type { ChatBubbleUserProps } from "@/types/features/chatBubbleTypes";
 import type { AttachedFileData } from "@/types/shared/fileTypes";
 
@@ -49,8 +48,6 @@ export function useChatBubbleUser({
     !!selectedCalendarEvent ||
     !!todoRunWake;
 
-  const user = useCurrentUser();
-
   // Calculate emoji state
   const isEmojiOnly = isOnlyEmojis(text);
   const emojiCount = isEmojiOnly ? getEmojiCount(text) : 0;
@@ -62,5 +59,5 @@ export function useChatBubbleUser({
     fullWidth,
   );
 
-  return { hasContent, user, isEmojiOnly, bubbleClassName, textClassName };
+  return { hasContent, isEmojiOnly, bubbleClassName, textClassName };
 }

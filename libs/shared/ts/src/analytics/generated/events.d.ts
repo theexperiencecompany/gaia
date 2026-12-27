@@ -170,6 +170,7 @@ export type ServerEventName =
   | "task:result_delivered"
   | "task:result_read"
   | "task:template_copied"
+  | "task:tidy_answered"
   | "task:trigger_fired"
   | "task:undelivered_answered"
   | "task:unpublished"
@@ -1776,6 +1777,13 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "task:tidy_answered": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "tasks": number;
+    "is_kept": boolean;
   };
   "task:trigger_fired": {
     "actor": "user" | "staff" | "agent";

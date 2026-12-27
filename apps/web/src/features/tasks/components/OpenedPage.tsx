@@ -7,6 +7,7 @@ import { AskPage } from "@/features/tasks/components/asks/AskPage";
 import { QuickRepliesPage } from "@/features/tasks/components/asks/QuickRepliesPage";
 import { TaskPage } from "@/features/tasks/components/page/TaskPage";
 import type { useOpenAsk } from "@/features/tasks/hooks/useOpenAsk";
+import { useSteadyHand } from "@/features/tasks/hooks/useSteadyHand";
 import { useTask } from "@/features/tasks/hooks/useTasks";
 import type { Task } from "@/features/tasks/model/taskModel.types";
 import { toast } from "@/lib/toast";
@@ -57,6 +58,7 @@ export function OpenedPage({
   onOpen: (task: { id: string }) => void;
   onClose: () => void;
 }) {
+  const hand = useSteadyHand();
   if (ask)
     return (
       <AskPage
@@ -64,12 +66,20 @@ export function OpenedPage({
         task={ask.task}
         endedAt={ask.endedAt}
         place={askPlace}
+        hand={hand}
         onClose={onClose}
         onOpen={onOpen}
       />
     );
   if (quick)
-    return <QuickRepliesPage item={quick} place={askPlace} onClose={onClose} />;
+    return (
+      <QuickRepliesPage
+        item={quick}
+        place={askPlace}
+        hand={hand}
+        onClose={onClose}
+      />
+    );
   if (!taskId) return null;
   return (
     <OpenedTask

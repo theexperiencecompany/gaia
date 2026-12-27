@@ -20,6 +20,7 @@ from app.constants.tasks import (
     TASK_APPROVALS_AT_ONCE,
     TASK_BODY_MAX_CHARS,
     TASK_CHECKLIST_MAX,
+    TASK_OPEN_MAX,
     TASK_TITLE_MAX_CHARS,
     TASK_TRIGGERS_MAX,
     WATCH_SLOWEST_MINUTES,
@@ -537,6 +538,9 @@ class TaskAskResponse(ResponseModel):
     connects: str | None = Field(
         default=None, description="The id of the app they have to sign in to"
     )
+    connects_name: str | None = Field(
+        default=None, description="What that app is called, as they know it"
+    )
     after: str | None = Field(default=None, description="What GAIA does once they did")
     problem: str | None = Field(default=None, description="Why their last yes did not go out")
     actions: list[AskAction] = Field(
@@ -619,7 +623,23 @@ class TaskResponse(ResponseModel):
         default=None, description="The reply on its way out with no yes asked; null when none is"
     )
     completed_at: datetime | None = None
+    closes_at: datetime | None = Field(
+        default=None,
+        description="When GAIA closes it because nobody touches it, unless somebody does; null otherwise",
+    )
+    is_tidied: bool = Field(
+        default=False, description="GAIA closed it because nobody touched it any more"
+    )
     created_at: datetime
+
+
+class TaskTidyRequest(BaseModel):
+    """What to do with tasks GAIA asked about because nobody touches them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    task_ids: list[str] = Field(min_length=1, max_length=TASK_OPEN_MAX)
+    is_kept: bool
 
 
 class LinkAsksResponse(ResponseModel):

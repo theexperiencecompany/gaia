@@ -102,6 +102,7 @@ def mail_that_came_in(decision: MailDecision, facts: MailFacts) -> AskMail | Non
         return None
     return AskMail(
         from_name=_name_of(message.sender),
+        from_address=message.from_address,
         said=said,
         body=(message.body or message.snippet).strip(),
         at=_sent_at(message),

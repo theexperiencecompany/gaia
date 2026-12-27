@@ -39,9 +39,7 @@ export function AskTalk({
   }, [count]);
   const said = (words: string, at?: string | null) => (
     <StoryLine key={`you:${at}`} isCompact={isCompact} mark={DOT}>
-      <StoryHeader who="You" at={at} isCompact={isCompact}>
-        <span className="text-ink-body">{words}</span>
-      </StoryHeader>
+      <StoryHeader who="You" at={at} isCompact={isCompact} said={words} />
     </StoryLine>
   );
   return (

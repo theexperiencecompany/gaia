@@ -102,6 +102,7 @@ def _heard(mail: AskMail, *, others: int) -> AskStep:
     return AskStep(
         by=StepBy.THEM,
         name=f"{mail.from_name}{too}",
+        address=None if others else mail.from_address,
         app=mail.app,
         did=f"{how}{where}",
         said=mail.said,

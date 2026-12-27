@@ -1,6 +1,7 @@
 """Switching a user's tasks off for a reason of GAIA's, and back on once that reason is gone."""
 
 from datetime import datetime
+from typing import Final
 
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
@@ -12,6 +13,12 @@ from app.models.task_models import TaskDocument, TaskUpdate
 from app.services.system_workflows.registry import behaviour_of
 from app.services.tasks.clocks import restart_clocks
 from app.services.tasks.listeners import let_go, listen_again
+
+#: Switched off because an app it uses can't be reached.
+FOR_AN_APP: Final = (
+    DeactivationReason.INTEGRATION_EXPIRED,
+    DeactivationReason.INTEGRATION_NEVER_CONNECTED,
+)
 
 
 @unit_of_work

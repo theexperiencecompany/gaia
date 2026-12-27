@@ -215,6 +215,22 @@ def test_what_no_answer_puts_right_opens_where_it_is(
     assert (button.label, button.opens, button.answer) == (label, opens, None)
 
 
+@pytest.mark.parametrize(
+    ("kind", "label"),
+    [
+        (TaskNeed.CONNECT, "Connect Google Drive"),
+        (TaskNeed.RECONNECT, "Sign in to Google Drive"),
+    ],
+)
+def test_a_missing_app_is_named_on_its_button_and_can_be_done_without(
+    kind: TaskNeed, label: str
+) -> None:
+    ways = ways_of(_ask(kind, connects="drive", connects_name="Google Drive"), is_repeating=False)
+    assert [each.label for each in ways.buttons] == [label]
+    assert ways.field is not None
+    assert ways.field.label == "Or say what to use instead"
+
+
 def test_every_kind_of_ask_has_a_way_to_answer_it() -> None:
     for kind in TaskNeed:
         ask = _ask(kind, draft=DRAFT, actions=[_mail("ana")])
@@ -297,8 +313,8 @@ _EVERY_WAY: dict[str, TaskAskResponse] = {
     ),
     "a full inbox": _ask(TaskNeed.UNDELIVERED, choices=["Send again"], mails=[_lost(None)]),
     "a result": _ask(TaskNeed.READ, result="Done"),
-    "an app to connect": _ask(TaskNeed.CONNECT, connects="slack"),
-    "an app to sign in to": _ask(TaskNeed.RECONNECT, connects="slack"),
+    "an app to connect": _ask(TaskNeed.CONNECT, connects="slack", connects_name="Slack"),
+    "an app to sign in to": _ask(TaskNeed.RECONNECT, connects="slack", connects_name="Slack"),
     "an app nobody knows": _ask(TaskNeed.RECONNECT),
     "a lost watch": _ask(TaskNeed.BLIND),
     "a lost watch with another place": _ask(TaskNeed.BLIND, elsewhere=_PLACE),

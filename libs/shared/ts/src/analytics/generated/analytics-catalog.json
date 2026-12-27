@@ -9701,6 +9701,37 @@
       }
     },
     {
+      "event": "task:tidy_answered",
+      "class": "TaskTidyAnswered",
+      "owner": "server",
+      "domain": "task",
+      "description": "The user kept or closed tasks GAIA asked about because nobody touched them.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The user kept or closed tasks GAIA asked about because nobody touched them.",
+        "properties": {
+          "tasks": {
+            "title": "Tasks",
+            "type": "integer"
+          },
+          "is_kept": {
+            "title": "Is Kept",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tasks",
+          "is_kept"
+        ],
+        "title": "TaskTidyAnswered",
+        "type": "object"
+      }
+    },
+    {
       "event": "task:trigger_fired",
       "class": "TaskTriggerFired",
       "owner": "server",

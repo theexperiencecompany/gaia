@@ -69,7 +69,7 @@ function When({ task }: { task: Task }) {
 }
 
 export default function TaskRow(props: TaskRowProps) {
-  const { task, onOpen } = props;
+  const { task, onOpen, onToggleDone } = props;
   const isDone = task.state === "done";
   const need = needLabel(task);
   const priority =
@@ -89,7 +89,9 @@ export default function TaskRow(props: TaskRowProps) {
       <div
         className={cn(
           "pointer-events-none relative flex gap-3 px-2 py-2",
-          (isDone || (task.state === "paused" && !need)) && "opacity-45",
+          (isDone || (task.state === "paused" && !need)) &&
+            !task.isTidied &&
+            "opacity-45",
         )}
       >
         <span className="flex size-7 shrink-0 -translate-y-0.5 items-center justify-center">
@@ -143,6 +145,19 @@ export default function TaskRow(props: TaskRowProps) {
           )}
         </div>
 
+        {isDone && task.isTidied && (
+          <span className="flex h-7 shrink-0 items-center gap-3 text-sm text-ink-muted">
+            GAIA closed this
+            <GaiaButton
+              size="sm"
+              variant="default-soft"
+              onPress={() => onToggleDone(task)}
+              className="pointer-events-auto h-7 text-sm"
+            >
+              Reopen
+            </GaiaButton>
+          </span>
+        )}
         {!isDone && (
           <span className="flex h-7 shrink-0 items-center">
             {need ? (

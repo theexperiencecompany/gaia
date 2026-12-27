@@ -16,6 +16,7 @@ export function StoryHeader({
   onToggle,
   more,
   isCompact,
+  said,
   children,
 }: {
   who: string;
@@ -25,8 +26,10 @@ export function StoryHeader({
   /** Unset when the line says it all. */
   more?: ReactNode;
   isCompact: boolean;
-  /** What they did or said, after their name. */
-  children: ReactNode;
+  /** Whole sentences of theirs, on lines of their own under the name. */
+  said?: ReactNode;
+  /** What they did, after their name. */
+  children?: ReactNode;
 }) {
   // The first line stands level with the mark beside it.
   const row = cn("flex w-full items-start gap-2", !isCompact && "py-1");
@@ -53,7 +56,18 @@ export function StoryHeader({
       )}
     </>
   );
-  if (!more) return <p className={row}>{line}</p>;
+  const words = said && (
+    <p dir="auto" className="text-ink wrap-anywhere">
+      {said}
+    </p>
+  );
+  if (!more)
+    return (
+      <>
+        <p className={row}>{line}</p>
+        {words}
+      </>
+    );
   return (
     <>
       <Press
@@ -63,6 +77,7 @@ export function StoryHeader({
       >
         {line}
       </Press>
+      {words}
       <Unfold isOpen={isOpen}>
         <div className="pt-2">{more}</div>
       </Unfold>

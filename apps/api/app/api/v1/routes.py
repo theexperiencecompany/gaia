@@ -8,6 +8,7 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     approvals,
+    ask_faces,
     ask_files,
     ask_link,
     ask_times,
@@ -138,6 +139,7 @@ router.include_router(briefings.router, tags=["Briefings"])
 router.include_router(tasks.router, tags=["Tasks"])
 router.include_router(ask_link.router, tags=["Tasks"])
 router.include_router(ask_files.router, tags=["Tasks"])
+router.include_router(ask_faces.router, tags=["Tasks"])
 router.include_router(ask_times.router, tags=["Tasks"])
 router.include_router(inbox.router, tags=["Tasks"])
 router.include_router(task_templates.router, tags=["Tasks"])

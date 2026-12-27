@@ -6,6 +6,7 @@ import { tasksApi } from "@/features/tasks/api/tasksApi";
 import { ON_IT } from "@/features/tasks/constants";
 import { useGiveAnswer } from "@/features/tasks/hooks/useGiveAnswer";
 import { useGivenAnswer } from "@/features/tasks/hooks/useGivenAnswer";
+import { setsToWork } from "@/features/tasks/model/askEnding";
 import type {
   AskingTask,
   Rewrite,
@@ -41,6 +42,8 @@ export function useAskAnswer(task: AskingTask, onAnswered?: () => void) {
         const isOver = request.answer !== "say" || !told.ask;
         const step = isOver ? stepOf(task, request) : undefined;
         if (step) remember(step);
+        // What GAIA does about it shows right here, so the page stays.
+        if (request.answer === "say" && setsToWork(task.ask.kind)) return false;
         if (said && is_undoable)
           offerUndo(
             said,

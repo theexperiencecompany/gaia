@@ -11,12 +11,13 @@ from arq import cron
 from arq.cron import CronJob
 
 from app.constants.mail_threads import MAIL_CLOCK_MINUTE
-from app.constants.tasks import TASK_START_SECONDS
+from app.constants.tasks import TASK_START_SECONDS, TIDY_CLOCK_MINUTE
 from app.services.tasks.engine.expiring import end_expired
 from app.services.tasks.engine.finishing import close_lost
 from app.services.tasks.engine.pipelines import start_ahead
 from app.services.tasks.engine.reminding import ring_due
 from app.services.tasks.engine.starting import start_due
+from app.services.tasks.engine.tidying import tidy_up
 from app.services.tasks.engine.unanswered import pick_for_the_silent
 from app.services.tasks.jobs.mail_thread.asking import ask_the_days_questions
 from app.services.tasks.jobs.mail_thread.sweep import read_missed_mail
@@ -79,6 +80,13 @@ async def tell_what_is_unseen(_ctx: ArqJobContext) -> str:
     return f"told={told}"
 
 
+async def tidy_untouched_tasks(_ctx: ArqJobContext) -> str:
+    """Ask about the tasks nobody touches, and close those nobody kept, where it is Sunday morning."""
+    told = await tidy_up(datetime.now(UTC))
+    log.set(users_tidied=told)
+    return f"told={told}"
+
+
 def task_clock_crons() -> list[CronJob]:
     """Return the engine's crons: starts every few seconds, the rest once a minute, mail threads by the hour."""
     return [
@@ -87,4 +95,5 @@ def task_clock_crons() -> list[CronJob]:
         cron(arq_task(close_what_ended), second=35),
         cron(arq_task(look_after_mail_threads), minute=MAIL_CLOCK_MINUTE, second=50),
         cron(arq_task(tell_what_is_unseen), second=45),
+        cron(arq_task(tidy_untouched_tasks), minute=set(TIDY_CLOCK_MINUTE), second=20),
     ]

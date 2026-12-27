@@ -440,6 +440,19 @@ WATCH_ROUND_SECONDS: Final = 50
 WATCH_READ_SECONDS: Final = 25
 WATCH_READ_MAX_BYTES: Final = 8 * 1024 * 1024
 
+#: Nobody acted on a task for this long and nothing will start it: GAIA asks whether it is still wanted.
+TIDY_AFTER: Final = timedelta(days=14)
+#: When it asks, on the user's clock, and closes what it asked about the time before: Sundays at ten.
+TIDY_DAY: Final = 6
+TIDY_HOUR: Final = 10
+TIDY_EVERY: Final = timedelta(days=7)
+#: Twice an hour for the places whose clocks are half an hour off; a second look the same day finds nothing.
+TIDY_CLOCK_MINUTE: Final = frozenset({5, 35})
+#: One the user keeps is not asked about again for this long.
+TIDY_KEPT_FOR: Final = timedelta(days=60)
+#: How many the message names before the rest become a number.
+TIDY_NAMED: Final = 3
+
 #: The ARQ task that resumes what a dead sign-in paused, queued by every integration connect.
 RESUME_PAUSED_WORK_TASK: Final = "resume_paused_work"
 #: What send_notification tells a task's run: its delivery setting, not the run, picks where results go.

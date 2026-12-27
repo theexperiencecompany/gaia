@@ -8,7 +8,12 @@ import { useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
+import { FieldProblem } from "@/features/tasks/components/FieldProblem";
+import type { ReadWords } from "@/features/tasks/model/addressModel";
 import type { Throw } from "@/features/tasks/model/deckModel.types";
+
+/** The button for words that are no address: GAIA does what they say. */
+const TELL_GAIA = "Tell GAIA";
 
 /** The foot of a card only words can answer: they are the main thing, and what else you can do stands beside them. */
 export function WordsAnswer({
@@ -16,6 +21,7 @@ export function WordsAnswer({
   send,
   other,
   isLater,
+  read,
   onOther,
   onAnswer,
 }: {
@@ -26,6 +32,8 @@ export function WordsAnswer({
   other: Throw;
   /** It only leaves the card for later. */
   isLater: boolean;
+  /** Looks over what is typed before it can be sent. */
+  read?: ReadWords;
   onOther: () => void;
   /** Settles false when the words did not get through, and they stay to be sent again. */
   onAnswer: (words: string) => Promise<boolean>;
@@ -33,8 +41,10 @@ export function WordsAnswer({
   const [text, setText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const said = text.trim();
+  const reading = said ? read?.(said) : undefined;
+  const isReady = reading?.isReady ?? said !== "";
   const answer = async () => {
-    if (!said || isSending) return;
+    if (!isReady || isSending) return;
     setIsSending(true);
     if (await onAnswer(said)) setText("");
     setIsSending(false);
@@ -63,6 +73,7 @@ export function WordsAnswer({
           }),
         })}
       />
+      {reading?.problem && <FieldProblem>{reading.problem}</FieldProblem>}
       <div className="flex items-center gap-2">
         <GaiaButton
           variant="default-soft"
@@ -76,12 +87,12 @@ export function WordsAnswer({
         <GaiaButton
           variant="primary"
           isPending={isSending}
-          isDisabled={!said}
+          isDisabled={!isReady}
           onPress={() => void answer()}
           className="h-12 min-w-0 flex-1"
         >
           <ArrowUp02Icon className="size-5" />
-          {send}
+          {reading?.isWords ? TELL_GAIA : send}
         </GaiaButton>
       </div>
     </div>

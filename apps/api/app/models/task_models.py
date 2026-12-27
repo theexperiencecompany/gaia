@@ -107,6 +107,8 @@ class TaskDocument(_OwnedRow):
     waiting_on: WaitingOn | None = None
     waiting_for: NonBlankStr | None = None
     expires_at: AwareDatetime | None = None
+    tidy_asked_at: datetime | None = None
+    kept_until: datetime | None = None
     delivery: TaskDelivery = TaskDelivery.NOW
     delivery_channel: NotificationChannel | None = None
     reads_only_from_apps: bool = False
@@ -251,6 +253,8 @@ class TaskUpdate(BaseModel):
     waiting_on: WaitingOn | None = None
     waiting_for: str | None = None
     expires_at: AwareDatetime | None = None
+    tidy_asked_at: datetime | None = None
+    kept_until: datetime | None = None
     delivery: TaskDelivery | None = None
     delivery_channel: NotificationChannel | None = None
     reads_only_from_apps: bool | None = None

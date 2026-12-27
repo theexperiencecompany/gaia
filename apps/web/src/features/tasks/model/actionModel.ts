@@ -21,6 +21,29 @@ export const mailsBy = (mails: AskSentMail[]) => ({
   arrived: mails.filter(({ fate }) => fate === "went_out"),
 });
 
+/** Said of a mail nobody gave a reason for. */
+const NO_REASON = "They never got it";
+/** A mail's reason said of whoever it was for, so the same trouble is one reason: "Their inbox is full". */
+const reasonOf = ({ trouble, to }: AskSentMail): string =>
+  trouble
+    ?.replace(to, "their address")
+    .replace(/^The (.+?) of their address/, "Their $1")
+    .replace(/^their/, "Their") ?? NO_REASON;
+
+/** Mails by why nobody has them, the commonest reason first. */
+export function byTrouble(
+  mails: AskSentMail[],
+): { why: string; mails: AskSentMail[] }[] {
+  const groups = new Map<string, AskSentMail[]>();
+  for (const mail of mails) {
+    const why = reasonOf(mail);
+    groups.set(why, [...(groups.get(why) ?? []), mail]);
+  }
+  return [...groups]
+    .map(([why, same]) => ({ why, mails: same }))
+    .toSorted((a, b) => b.mails.length - a.mails.length);
+}
+
 /** An action as its row is headed. */
 export interface ActionHeading {
   title: string;

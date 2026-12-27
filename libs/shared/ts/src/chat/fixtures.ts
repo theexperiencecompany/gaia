@@ -461,6 +461,8 @@ function fakeTask(
     ask: null,
     asks_again_at: null,
     going_out: null,
+    closes_at: null,
+    is_tidied: false,
     completed_at: null,
     created_at: "2026-12-20T09:00:00Z",
     delivery: "now",

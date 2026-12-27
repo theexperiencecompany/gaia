@@ -9,6 +9,7 @@ import { LaterTimes } from "@/features/tasks/components/asks/LaterTimes";
 import { WordsAnswer } from "@/features/tasks/components/deck/WordsAnswer";
 import { MessageField } from "@/features/tasks/components/MessageField";
 import { type CardDeck, useDeckCard } from "@/features/tasks/hooks/useDeckCard";
+import { addressReaderOf } from "@/features/tasks/model/addressModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { laterAt } from "@/features/tasks/model/deckModel";
 import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
@@ -64,6 +65,7 @@ export function DeckControls({
         send={task.ask.ways.field?.send ?? "Send"}
         other={no ?? later}
         isLater={!no}
+        read={addressReaderOf(task.ask)}
         onOther={() => onThrow("later", no ?? later)}
         onAnswer={onSay}
       />
@@ -127,7 +129,14 @@ export function DeckControls({
           GAIA is making the change
         </p>
       ) : (
-        saying && <MessageField label={saying} size="lg" onSend={onSay} />
+        saying && (
+          <MessageField
+            label={saying}
+            size="lg"
+            read={addressReaderOf(task.ask)}
+            onSend={onSay}
+          />
+        )
       )}
     </div>
   );

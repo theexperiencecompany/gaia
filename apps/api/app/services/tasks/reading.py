@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, time
 
 from app.config.settings import settings
+from app.constants.task_work import TaskCompleter
 from app.constants.tasks import (
     READ_WITHIN,
     SEND_HOLD,
@@ -54,7 +55,15 @@ from app.services.tasks.asks import asks_of, is_put_off, shown_ask, shown_fix
 from app.services.tasks.errors import task_not_found
 from app.services.tasks.failure import failure_of
 from app.services.tasks.run_steps import steps_of
-from app.services.tasks.state import RUNNING, delivery_of, is_repeating, need_of, state_of
+from app.services.tasks.state import (
+    APP_NEEDS,
+    RUNNING,
+    closes_at,
+    delivery_of,
+    is_repeating,
+    need_of,
+    state_of,
+)
 from app.services.tasks.story import pasts_of, story_of, talk_of
 from app.utils.timezone import Timezone
 
@@ -234,6 +243,9 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
     )
     is_done_for_now = state is TaskState.DONE and task.completed_at is None
     needs = None if is_done_for_now else need_of(task, triggers, apps, ask, now)
+    if is_at_it and ask is None and needs in APP_NEEDS:
+        # They said to do without the app, and GAIA is changing the task for that.
+        needs = None
     shown = None
     if ask is not None and ask.kind is needs:
         past = parts.pasts.get(task.id, TaskPast())
@@ -284,6 +296,8 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
         if state is TaskState.RUNNING
         else failure_of(task, triggers, run, parts.given_back.get(task.id)),
         run_count=0 if run is None else run.run_count,
+        closes_at=closes_at(task),
+        is_tidied=task.completed_by is TaskCompleter.SYSTEM and task.tidy_asked_at is not None,
     )
 
 

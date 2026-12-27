@@ -180,6 +180,7 @@ backend = [
   "pydantic-settings>=2.14.2",
   "python-dateutil>=2.9.0",
   "websockets>=15.0.1",
+  "email-validator>=2.3.0",
   "fastapi[standard]>=0.119.0",
   "uvicorn>=0.34.1",
   "starlette>=0.49.1",

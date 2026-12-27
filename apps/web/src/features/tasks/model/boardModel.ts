@@ -9,7 +9,9 @@ import {
 
 /** The tasks a view lets through, by where the page shows each: once, and under what you do about it. */
 export function boardOf(tasks: Task[], view: TaskView) {
-  const shown = tasks.filter((task) => matchesView(task, view));
+  const matching = tasks.filter((task) => matchesView(task, view));
+  const old = matching.filter(({ closesAt }) => closesAt !== undefined);
+  const shown = matching.filter(({ closesAt }) => closesAt === undefined);
   const askGroups = groupsOf(shown.filter(isAsking));
   const quiet = shown.filter((task) => isListed(task) && !isAsking(task));
   return {
@@ -17,6 +19,8 @@ export function boardOf(tasks: Task[], view: TaskView) {
     needsYou: askGroups.flatMap((group) => group.items),
     mine: quiet.filter(isYours),
     gaias: quiet.filter((task) => !isYours(task)),
+    /** Nobody touches these, so GAIA closes them soon unless you keep them. */
+    old,
   };
 }
 

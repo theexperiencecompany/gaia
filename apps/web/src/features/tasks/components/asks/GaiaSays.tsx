@@ -11,6 +11,7 @@ import { CheckedText } from "@/features/tasks/components/asks/CheckedText";
 import { StoryHeader } from "@/features/tasks/components/asks/StoryHeader";
 import { StoryLine } from "@/features/tasks/components/asks/StoryLine";
 import type { GaiaPart } from "@/features/tasks/model/askStory";
+import { cn } from "@/lib/utils";
 
 /** GAIA's part of an ask: what it says, then what it prepared, then what a yes sets off. */
 export function GaiaSays({
@@ -42,6 +43,7 @@ export function GaiaSays({
           who="GAIA"
           at={at}
           isCompact={isCompact}
+          said={line && <CheckedText text={line} facts={facts} />}
           isOpen={isOpen}
           onToggle={() => setIsOpen(!isOpen)}
           more={
@@ -52,11 +54,7 @@ export function GaiaSays({
             )
           }
         >
-          {line ? (
-            <span className="text-ink">
-              <CheckedText text={line} facts={facts} />
-            </span>
-          ) : (
+          {!line && (
             <span className="inline-flex items-center gap-2 text-ink-muted">
               {did}
               {isBusy && <Spinner size="sm" />}
@@ -78,7 +76,12 @@ export function GaiaSays({
             <span className="size-3 rounded-full border border-dashed border-ink-faint" />
           }
         >
-          <p className={isCompact ? "text-ink-muted" : "py-1 text-ink-muted"}>
+          <p
+            className={cn(
+              "whitespace-pre-line text-ink-muted",
+              !isCompact && "py-1",
+            )}
+          >
             {after}
           </p>
         </StoryLine>

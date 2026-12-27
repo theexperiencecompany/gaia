@@ -1,9 +1,13 @@
 "use client";
 
+import { Kbd, Tooltip } from "@heroui/react";
 import type { ReactNode } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { cn } from "@/lib/utils";
+
+/** The arrow key that does the same. */
+const KEYS = { Previous: "left", Next: "right" } as const;
 
 /** To the ask before or after this one; also the left and right arrow keys. */
 export function StepButton({
@@ -13,14 +17,15 @@ export function StepButton({
   className,
   children,
 }: {
-  label: string;
+  label: keyof typeof KEYS;
   /** Unset at either end of the list. */
   onStep?: () => void;
+  /** sm is for a phone, which has no keys to tell of. */
   size?: "sm" | "md";
   className?: string;
   children: ReactNode;
 }) {
-  return (
+  const button = (
     <GaiaButton
       isIconOnly
       size={size}
@@ -32,5 +37,17 @@ export function StepButton({
     >
       {children}
     </GaiaButton>
+  );
+  if (size === "sm") return button;
+  return (
+    <Tooltip delay={300} closeDelay={0}>
+      {button}
+      <Tooltip.Content placement="top" className="flex items-center gap-2">
+        {label}
+        <Kbd>
+          <Kbd.Abbr keyValue={KEYS[label]} />
+        </Kbd>
+      </Tooltip.Content>
+    </Tooltip>
   );
 }

@@ -123,6 +123,8 @@ async def finish(run: TaskRunDocument, result: RunResult, now: datetime) -> bool
         await show_with_question(task, result.made)
     if await task_run_repository.close(run.id, end) is None:
         return False
+    if result.status != "skipped":
+        await task_repository.touch(run.task_id)
     if result.status == "skipped":
         await _undo_start(run, task, triggers, result, now)
     else:

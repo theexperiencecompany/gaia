@@ -11,11 +11,12 @@ from app.agents.prompts.task_result_prompts import FIND_OUT_BRIEF
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.unit_of_work import unit_of_work
-from app.models.task_ask_models import AskStep, KeptAsk, KeptAskUpdate, StepBy
+from app.models.task_ask_models import AskStep, KeptAsk, KeptAskUpdate, LinkAnswer, StepBy
 from app.models.task_models import TaskAnswer, TaskAsk, TaskDocument
 from app.models.typed_answer import TypedAnswer
 from app.schemas.tasks import TaskUpdateRequest
 from app.services.tasks import writing
+from app.services.tasks.answered import keep_last_answer
 from app.services.tasks.ask_files import shown_made
 from app.services.tasks.errors import nothing_asked
 from app.services.tasks.keeping_up import count, state_changed
@@ -137,6 +138,7 @@ async def _find_out(
         ),
         now,
     )
+    await keep_last_answer(task.user_id, task.id, LinkAnswer.SAY, [task.id], words)
 
 
 @unit_of_work

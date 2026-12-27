@@ -8,6 +8,7 @@ import { ActionDetails } from "@/features/tasks/components/asks/ActionDetails";
 import { ActionListHead } from "@/features/tasks/components/asks/ActionListHead";
 import { FileNames } from "@/features/tasks/components/asks/files/FileNames";
 import { TickRow } from "@/features/tasks/components/asks/TickRow";
+import { SearchField } from "@/features/tasks/components/SearchField";
 import {
   areMessages,
   areSameSubject,
@@ -24,6 +25,11 @@ import type { SameChange } from "@/features/tasks/model/sameChange";
 
 /** A few more than this are shown rather than folded away. */
 const SPARE = 3;
+/** From here on, finding one by eye is work. */
+const SEARCHED_FROM = 20;
+
+const saysAnyOf = (words: string, ...texts: (string | null | undefined)[]) =>
+  texts.some((text) => text?.toLowerCase().includes(words.toLowerCase()));
 
 /** Several actions one answer is for, each a card of its own; one at a time opens to what it says. */
 export function ActionList({
@@ -53,6 +59,7 @@ export function ActionList({
     isFirstOpen ? actions[0]?.id : undefined,
   );
   const [isWhole, setIsWhole] = useState(false);
+  const [query, setQuery] = useState("");
   const changed = own?.all;
   /** What each says now, changes and all. */
   const texts = useMemo(
@@ -66,8 +73,15 @@ export function ActionList({
   );
   const isSameSubject = areSameSubject(actions);
   const isOneApp = new Set(actions.map(({ app }) => app)).size === 1;
-  const isFolded = !isWhole && actions.length > shown + SPARE;
-  const listed = isFolded ? actions.slice(0, shown) : actions;
+  const words = query.trim();
+  const rows = actions
+    .map((action, at) => ({ action, text: texts[at] }))
+    .filter(
+      ({ action: { name, to, headline }, text }) =>
+        !words || saysAnyOf(words, name, to, headline, text),
+    );
+  const isFolded = !isWhole && rows.length > shown + SPARE;
+  const listed = isFolded ? rows.slice(0, shown) : rows;
 
   /** The other ticked ones that have a text, as they read now. */
   const othersOf = (id: string) =>
@@ -103,15 +117,25 @@ export function ActionList({
         same={same}
         hasMarks={isShared !== undefined && openId !== undefined}
       />
+      {actions.length >= SEARCHED_FROM && (
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder={`Find one of the ${actions.length}`}
+        />
+      )}
+      {rows.length === 0 && (
+        <p className="px-4 py-2 text-ink-muted">None of them says “{words}”.</p>
+      )}
       <ul className="space-y-2">
-        {listed.map((action, at) => (
+        {listed.map(({ action, text }) => (
           <TickRow
             key={action.id}
             label={action.headline}
             isTicked={ticks.isTicked(action.id)}
             onTick={ticks.toggle && (() => ticks.toggle?.(action.id))}
             app={isOneApp ? undefined : action.app}
-            {...headingOf(action, texts[at], { isShared, isSameSubject })}
+            {...headingOf(action, text, { isShared, isSameSubject })}
             isChanged={own?.of(action.id) !== undefined}
             glance={
               action.files.length > 0 && <FileNames files={action.files} />
@@ -141,7 +165,7 @@ export function ActionList({
           onPress={() => setIsWhole(true)}
           className="text-sm"
         >
-          Show the other {actions.length - shown}
+          Show the other {rows.length - shown}
         </GaiaButton>
       )}
     </div>

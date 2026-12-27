@@ -11,6 +11,7 @@ import { DraftMail } from "@/features/tasks/components/asks/DraftMail";
 import { Folded } from "@/features/tasks/components/asks/Folded";
 import { FreeTimes } from "@/features/tasks/components/asks/FreeTimes";
 import { AskFiles } from "@/features/tasks/components/asks/files/AskFiles";
+import { MissingApp } from "@/features/tasks/components/asks/MissingApp";
 import { ReadText } from "@/features/tasks/components/asks/ReadText";
 import { WatchFacts } from "@/features/tasks/components/asks/WatchFacts";
 import { MessageField } from "@/features/tasks/components/MessageField";
@@ -20,7 +21,11 @@ import type {
   OwnWords,
   ShownTicks,
 } from "@/features/tasks/model/askEdits.types";
-import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
+import {
+  isMissingApp,
+  isYesNo,
+  optionsOf,
+} from "@/features/tasks/model/askModel";
 import type {
   AskingTask,
   Rewrite,
@@ -99,6 +104,18 @@ export function AskContent({
         onSend={(words) => onSay(words, [id])}
       />
     );
+  const list = actions.length > 1 && (
+    <ActionList
+      actions={actions}
+      ticks={ticks}
+      own={own}
+      same={same}
+      onRewrite={onRewrite}
+      insteadOf={insteadOf}
+      isFirstOpen={size === "page" && mails.length === 0}
+      shown={SHOWN[size]}
+    />
+  );
   return (
     <AskFilesContext value={{ taskId: task.id, edits: files }}>
       {found && (
@@ -140,6 +157,7 @@ export function AskContent({
         <div className={CARD}>
           <DraftMail
             draft={draft}
+            from={ask.mail?.from_address}
             facts={ask.facts}
             words={words}
             onWords={onWords}
@@ -157,6 +175,7 @@ export function AskContent({
         <AskMails
           task={task}
           isLostOnly={size !== "page"}
+          several={list}
           own={own}
           onRewrite={onRewrite}
           onSay={onSay}
@@ -174,24 +193,14 @@ export function AskContent({
           />
         </div>
       )}
-      {actions.length > 1 && (
-        <ActionList
-          actions={actions}
-          ticks={ticks}
-          own={own}
-          same={same}
-          onRewrite={onRewrite}
-          insteadOf={insteadOf}
-          isFirstOpen={size === "page"}
-          shown={SHOWN[size]}
-        />
-      )}
+      {mails.length === 0 && list}
+      <MissingApp task={task} isAsking={onPick !== undefined && isWaiting} />
       {ask.kind === "blind" && when.watch && (
         <div className={CARD}>
           <WatchFacts watch={when.watch} />
         </div>
       )}
-      {ask.kind === "blind" && say}
+      {(ask.kind === "blind" || isMissingApp(task)) && say}
     </AskFilesContext>
   );
 }

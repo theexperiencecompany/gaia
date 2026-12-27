@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronLeft, ChevronRight } from "@/components/shared/icons";
 import { AskNotices } from "@/features/tasks/components/asks/AskNotices";
+import { PlaceDots } from "@/features/tasks/components/asks/PlaceDots";
 import { StepButton } from "@/features/tasks/components/asks/StepButton";
 import { UndoBar } from "@/features/tasks/components/UndoBar";
 import type { AskNotice } from "@/features/tasks/model/askModel.types";
@@ -48,24 +49,20 @@ export function AskFrame({
   useEffect(() => page.current?.focus({ preventScroll: true }), []);
   return (
     <main className="@container flex h-full w-full flex-col text-ink">
-      <div className="flex h-13 shrink-0 items-center justify-between px-4">
+      <div className="grid h-13 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4">
         <GaiaButton
           size="sm"
           variant="quiet"
           tone="body"
           hoverTone="ink"
           onPress={onClose}
-          className="text-sm"
+          className="justify-self-start text-sm"
         >
           <ChevronLeft className="size-4" />
           Tasks
         </GaiaButton>
-        <div className="flex items-center gap-1">
-          {place.of > 1 && (
-            <span className="px-2 text-sm tabular-nums text-ink-muted">
-              {place.at} of {place.of}
-            </span>
-          )}
+        {place.of > 1 ? <PlaceDots at={place.at} of={place.of} /> : <span />}
+        <div className="flex items-center gap-1 justify-self-end">
           {/* A phone has no room for these beside the answers. */}
           <StepButton
             label="Previous"

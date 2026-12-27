@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
 import { AppMark } from "@/features/tasks/components/asks/AppMark";
+import { Face } from "@/features/tasks/components/asks/Face";
 import { Folded } from "@/features/tasks/components/asks/Folded";
 import { MarkTile } from "@/features/tasks/components/asks/MarkTile";
 import { StoryHeader } from "@/features/tasks/components/asks/StoryHeader";
@@ -29,7 +30,15 @@ function StepMark({
   isFirst: boolean;
   size: number;
 }) {
-  if (step.app) return <AppMark id={step.app} size={size} />;
+  if (step.app)
+    return (
+      <Face
+        address={step.address}
+        size={size}
+        badge={<AppMark id={step.app} size={Math.round(size / 2)} />}
+        fallback={<AppMark id={step.app} size={size} />}
+      />
+    );
   // What began it is worth a mark of its own; what came between is only passed.
   if (isFirst && step.by === "you")
     return (
@@ -55,7 +64,9 @@ export function StoryStep({
 }) {
   const { text } = step;
   const isLong = (text?.length ?? 0) > READ_WHOLE_CHARS;
-  const [isOpen, setIsOpen] = useState(isFirst && !isLong);
+  // On a phone your own words would push what you have to decide off the screen.
+  const isKnown = isCompact && step.by === "you";
+  const [isOpen, setIsOpen] = useState(isFirst && !isLong && !isKnown);
   return (
     <StoryLine
       isCompact={isCompact}

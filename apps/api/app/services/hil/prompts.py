@@ -326,6 +326,13 @@ MAIL_AGAIN_NOTE = (
     "to leave out."
 )
 MAIL_AGAIN_ASK = "This reached nobody: {action}. Where should it go?"
+#: Hands a task's run what the user wrote when it needed an app they have not connected.
+WITHOUT_APP_NOTE = (
+    'This task could not go on without an app. The user was asked: "{asked}" They did not connect it '
+    'and wrote: "{words}". Do what they wrote, and change this task to match: its details, the apps it '
+    "uses and what starts it. When what they name has to be connected too, ask for that one. When it "
+    "can't be done that way, say so and ask what else would do."
+)
 #: Hands a task's run the user's no.
 TASK_DENIED_NOTE = (
     "The user did not approve: {action}. It was not done and must not be tried another way. "

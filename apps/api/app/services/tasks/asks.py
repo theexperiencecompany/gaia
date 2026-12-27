@@ -206,6 +206,7 @@ def _of_question(wait: WaitDocument, kept: KeptAsk | None, now: datetime) -> Tas
             prompt=question,
             asked_at=wait.created_at,
             connects=app.id,
+            asked_back=wait.asked_back,
         )
     about = kept if kept is not None and kept.question in wait.subject_name else None
     asked = TaskAsk(
@@ -265,6 +266,7 @@ def shown_fix(
         prompt=question,
         because=because,
         connects=app.integration_id if app is not None else None,
+        connects_name=app.name if app is not None else None,
         choices=[],
         elsewhere=elsewhere,
     )
@@ -306,6 +308,7 @@ def shown_ask(task: TaskDocument, ask: TaskAsk, zone: tzinfo, now: datetime) -> 
         **ask.model_dump(exclude={"happened", "actions"}),
         actions=[_against_the_limit(action, task) for action in ask.actions],
         happened=happened,
+        connects_name=app.name if app is not None else None,
         group=_group_of(task, ask),
         after=_after(ask.draft, zone, now) if ask.draft is not None else None,
     )

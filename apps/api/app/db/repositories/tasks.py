@@ -2,10 +2,13 @@
 
 from collections.abc import Collection, Sequence
 from datetime import datetime
+from typing import override
 
+from pydantic import BaseModel
 from sqlalchemy import (
     ColumnElement,
     SQLColumnExpression,
+    Update,
     and_,
     case,
     delete,
@@ -26,6 +29,7 @@ from app.constants.integrations import IntegrationStatus
 from app.constants.task_work import TaskCompleter
 from app.constants.tasks import (
     TASK_OPEN_MAX,
+    TIDY_AFTER,
     TaskAssignee,
     TaskDelivery,
     TaskDocumentKind,
@@ -98,11 +102,79 @@ _CURSOR = inspect(TaskMailCursorRow).columns
 _ASKED = inspect(TaskAskedOnceRow).columns
 
 
+#: What GAIA's clock notes on a task: nobody acted on it by that.
+_ONLY_NOTED = frozenset({"reminded_at", "reminder_count", "seen_run_id", "tidy_asked_at"})
+#: Switched off over something that is not about the task, which comes back with it.
+_OFF_WITH_ALL = (
+    DeactivationReason.USER_DORMANT.value,
+    DeactivationReason.SUBSCRIPTION_LAPSED.value,
+    DeactivationReason.MEMBER_REMOVED.value,
+    DeactivationReason.OWNER_NOT_FOUND.value,
+)
+
+
+def _untouched(now: datetime) -> tuple[ColumnElement[bool], ...]:
+    """Say which open tasks sit: left alone for long, not due later, and with nothing that will start them."""
+    since = now - TIDY_AFTER
+    will_start = exists().where(
+        TaskTriggerRow.task_id == TaskRow.id,
+        TaskTriggerRow.status == TriggerStatus.ACTIVE.value,
+        # One that is switched off starts at nothing, whatever it once listened to.
+        TaskRow.paused_at.is_(None),
+    )
+    is_running = exists().where(TaskRunRow.task_id == TaskRow.id, TaskRunRow.status == "running")
+    return (
+        TaskRow.completed_at.is_(None),
+        TaskRow.activity_at <= since,
+        TaskRow.parent_id.is_(None),
+        TaskRow.system_key.is_(None),
+        # Followed mail lets go of itself once it goes quiet.
+        TaskRow.external_ref_source.is_(None),
+        or_(TaskRow.due_at.is_(None), TaskRow.due_at <= since),
+        or_(TaskRow.kept_until.is_(None), TaskRow.kept_until <= now),
+        or_(TaskRow.pause_reason.is_(None), TaskRow.pause_reason.not_in(_OFF_WITH_ALL)),
+        ~will_start,
+        ~is_running,
+    )
+
+
 class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
     table = TaskRow
     document_model = TaskDocument
     update_model = TaskUpdate
     uses_object_id = False
+
+    @override
+    def _update_statement(self, update: BaseModel, *where: ColumnElement[bool]) -> Update:
+        """Move activity_at along with every write that means somebody acted on the task."""
+        written = super()._update_statement(update, *where)
+        if update.model_fields_set <= _ONLY_NOTED:
+            return written
+        return written.values(activity_at=func.now())
+
+    async def touch(self, task_id: str) -> None:
+        """Note that somebody acted on what hangs on a task: a line of its checklist, or a run of it."""
+        await self._execute(
+            update(TaskRow).where(TaskRow.id == task_id).values(activity_at=func.now())
+        )
+
+    async def owners_of_untouched(self, now: datetime) -> dict[str, str | None]:
+        """Return everyone who has a task nobody touches, with their timezone."""
+        rows = await self._rows(
+            select(TaskRow.user_id, UserRow.timezone)
+            .join(UserRow)
+            .where(*_untouched(now), owner_stays(TaskRow.user_id))
+            .distinct()
+        )
+        return {str(row[_TASK.user_id]): row[_USER.timezone] for row in rows}
+
+    async def untouched(self, user_id: str, now: datetime) -> list[TaskDocument]:
+        """Return the user's open tasks that nobody touches and nothing will start, the longest left first."""
+        return await self._find(
+            TaskRow.user_id == user_id,
+            *_untouched(now),
+            sort=[("activity_at", ASCENDING), ("id", ASCENDING)],
+        )
 
     async def lock(self, task_id: str, *, user_id: str) -> TaskDocument | None:
         """Read a task and hold it until the unit ends, so edits of one task take turns."""
@@ -309,6 +381,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
             lists.setdefault(str(row[_LINE.task_id]), []).append(item)
         return lists
 
+    @unit_of_work
     async def add_checklist_items(self, task_id: str, items: Sequence[ChecklistItem]) -> None:
         """Put items at the end. The caller holds the task's lock, so two adds can't take one place."""
         if not items:
@@ -326,6 +399,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
                 ]
             )
         )
+        await self.touch(task_id)
 
     @unit_of_work
     async def edit_checklist_item(
@@ -358,8 +432,10 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
                 .where(TaskChecklistItemRow.task_id == task_id)
                 .values(position=case(places, value=TaskChecklistItemRow.id))
             )
+        await self.touch(task_id)
         return True
 
+    @unit_of_work
     async def remove_checklist_item(self, task_id: str, item_id: str) -> bool:
         """Take one line off; False when it is not there."""
         removed = await self._rowcount(
@@ -367,6 +443,8 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
                 TaskChecklistItemRow.task_id == task_id, TaskChecklistItemRow.id == item_id
             )
         )
+        if removed:
+            await self.touch(task_id)
         return removed > 0
 
     async def progress(self, task_ids: Collection[str]) -> dict[str, TaskProgress]:

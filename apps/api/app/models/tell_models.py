@@ -166,6 +166,19 @@ class AllowanceNotice(WireModel):
     pauses: tuple[str, ...] = ("chat", "tasks")
 
 
+class TasksTidied(WireModel):
+    """Tasks nobody touches: those GAIA asks about, and those it asked about before and now closed."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["tasks_tidied"] = "tasks_tidied"
+    #: The first few by name, and how many there are.
+    asked: tuple[str, ...] = ()
+    asked_count: int = 0
+    closed: tuple[str, ...] = ()
+    closed_count: int = 0
+
+
 class HeldResults(WireModel):
     """Results the user's tasks held for the brief, now sent at once instead."""
 
@@ -228,6 +241,7 @@ TellFact = Annotated[
     | AccountSignedOut
     | AllowanceNotice
     | HeldResults
+    | TasksTidied
     | BriefFailed
     | RunNotDone
     | AskedAgain,

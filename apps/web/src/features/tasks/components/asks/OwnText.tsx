@@ -36,7 +36,7 @@ export function OwnText({
   isShared?: IsShared;
   /** What to do next with a change GAIA made, by what you asked for. */
   afterChange?: (said: string) => ReactNode;
-  /** What goes along with it, shown right under it. */
+  /** What goes along with it, under the ways to change the text. */
   files?: ReactNode;
 }) {
   const [isEditing, setIsEditing] = useState(false);
@@ -97,7 +97,6 @@ export function OwnText({
           </p>
         )}
       </div>
-      {files}
       {onWords && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-end gap-2">
@@ -150,6 +149,7 @@ export function OwnText({
           )}
         </div>
       )}
+      {files}
     </div>
   );
 }

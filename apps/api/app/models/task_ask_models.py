@@ -41,6 +41,8 @@ class AskMail(ResponseModel):
     app: str = GMAIL_INTEGRATION_ID
 
     from_name: str
+    #: Where they wrote from; None outside mail, and for what was kept before it was.
+    from_address: str | None = None
     #: The few words of it that ask.
     said: str
     body: str
@@ -63,6 +65,8 @@ class AskStep(ResponseModel):
     by: StepBy
     #: Who it was, when it was neither the user nor GAIA.
     name: str | None = None
+    #: Their mail address, by which their face is found.
+    address: str | None = None
     #: The app it happened in, by its integration id.
     app: str | None = None
     #: What they did, read after who: "emailed you", "said yes to 8 emails".
@@ -221,11 +225,21 @@ class AskButton(_Answering):
     )
 
 
+class FieldTakes(StrEnum):
+    """What a field is for, beyond any words at all."""
+
+    ADDRESS = "address"
+
+
 class AskField(_Answering):
     """What words to GAIA are for on an ask."""
 
     label: str
     send: str = Field(description="The label of the button that sends them")
+    takes: FieldTakes | None = Field(
+        default=None,
+        description="What it is looked over for before it is sent; other words are taken all the same",
+    )
 
 
 class AskTime(ResponseModel):
@@ -265,6 +279,12 @@ class AskFreeTimes(ResponseModel):
     is_calendar_read: bool = Field(
         description="False when their calendar could not say, so no days means nothing"
     )
+
+
+class AskFaces(ResponseModel):
+    """What the people of an ask look like, by their mail address; whoever has no picture is left out."""
+
+    faces: dict[str, str]
 
 
 class AskWays(ResponseModel):

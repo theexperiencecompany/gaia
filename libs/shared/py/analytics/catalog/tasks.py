@@ -93,6 +93,16 @@ class TaskFinished(ServerEvent):
     by: Literal["user", "gaia", "trigger", "system"]
 
 
+class TaskTidyAnswered(ServerEvent):
+    """The user kept or closed tasks GAIA asked about because nobody touched them."""
+
+    event: ClassVar[str] = "task:tidy_answered"
+    budget_per_user_day: ClassVar[int] = 50
+
+    tasks: int
+    is_kept: bool
+
+
 class TaskDeleted(ServerEvent):
     """A task was deleted, with its subtasks."""
 

@@ -23,6 +23,7 @@ from app.schemas.tasks import (
     TaskRewriteResponse,
     TaskRunListResponse,
     TaskSnoozeRequest,
+    TaskTidyRequest,
     TaskUpdateRequest,
     TriggerInput,
     WatchReadRequest,
@@ -41,6 +42,7 @@ from app.services.tasks import (
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.starting import run_now
+from app.services.tasks.engine.tidying import settle
 from app.services.tasks.ideas import ideas_for
 from app.services.tasks.watching.planning import read_sentence
 from shared.py.wide_events import log
@@ -116,6 +118,21 @@ async def list_task_ideas(user_id: UserId) -> list[TaskTemplateResponse]:
     """List a few templates to start with, which work with the user's apps; none once they made a task."""
     log.set(user={"id": user_id}, task_template={"operation": "ideas"})
     return await ideas_for(user_id)
+
+
+@router.post("/tidy", status_code=status.HTTP_204_NO_CONTENT)
+@tiered_rate_limit(_WRITES)
+async def tidy_tasks(request: TaskTidyRequest, user_id: UserId) -> None:
+    """Keep or close tasks GAIA asked about because nobody touches them."""
+    log.set(
+        user={"id": user_id},
+        user_task={
+            "operation": "tidy",
+            "count": len(request.task_ids),
+            "is_kept": request.is_kept,
+        },
+    )
+    await settle(user_id, request.task_ids, is_kept=request.is_kept, now=datetime.now(UTC))
 
 
 @router.get("/{task_id}")

@@ -16,10 +16,7 @@ import {
   type TaskIconDef,
   taskIconLabel,
 } from "@/features/tasks/icons/taskIconCatalog";
-import {
-  DEFAULT_TASK_ICON_COLOR,
-  TASK_ICON_COLORS,
-} from "@/features/tasks/icons/taskIconStyle";
+import { TASK_ICON_COLORS } from "@/features/tasks/icons/taskIconStyle";
 import type { Task } from "@/features/tasks/model/taskModel.types";
 
 interface TaskIconPickerProps {
@@ -27,6 +24,8 @@ interface TaskIconPickerProps {
   onChange: (icon: Task["icon"]) => void;
   /** What the tile shows until an icon is chosen. */
   emptyIcon: ReactNode;
+  /** The tile's colour until then, and that of the first icon chosen. */
+  emptyColor: string;
 }
 
 interface IconGridProps {
@@ -62,6 +61,7 @@ export default function TaskIconPicker({
   icon,
   onChange,
   emptyIcon,
+  emptyColor,
 }: Readonly<TaskIconPickerProps>) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -80,7 +80,7 @@ export default function TaskIconPicker({
   );
 
   const selected = icon?.name ? TASK_ICON_MAP.get(icon.name) : undefined;
-  const color = icon?.color ?? DEFAULT_TASK_ICON_COLOR;
+  const color = icon?.color ?? emptyColor;
 
   const pickIcon = (def: TaskIconDef) => onChange({ name: def.name, color });
 
@@ -94,7 +94,7 @@ export default function TaskIconPicker({
     >
       <GaiaButton
         isIconOnly
-        variant={icon ? "picked-soft" : "default-soft"}
+        variant="picked-soft"
         aria-label={selected ? "Change icon" : "Add icon"}
         className="-mt-0.5 size-10 min-w-10 shrink-0"
         style={{ "--picked": color }}

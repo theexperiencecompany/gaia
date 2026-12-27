@@ -2,9 +2,11 @@
 /** The Tasks page with a stand-in server that keeps its tasks and the live chats they run in. */
 import type {
   LastAnswer,
+  LinkAnswerRequest,
   TaskAskResponse,
   TaskDetailResponse,
   TaskRunResponse,
+  TaskTidyRequest,
   ToolTimeline,
 } from "@shared/api/generated";
 import {
@@ -43,6 +45,7 @@ const { server, socket, toast } = vi.hoisted(() => ({
     stop: vi.fn(async () => undefined),
     usageBackAt: null as string | null,
     ideas: [] as { id: string; slug: string; title: string }[],
+    tidied: [] as TaskTidyRequest[],
   },
   socket: { handlers: new Map<string, () => void>() },
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
@@ -73,8 +76,30 @@ vi.mock("@/features/tasks/api/tasksApi", () => ({
     },
     runs: async () => ({ runs: server.runs, next_before: null }),
     markSeen: async () => undefined,
-    answerAsk: async (id: string) => {
-      change(id, { ask: null, needs: null, state: "running" });
+    tidy: async (body: TaskTidyRequest) => {
+      server.tidied.push(body);
+      for (const id of body.task_ids)
+        change(id, {
+          closes_at: null,
+          ...(!body.is_kept && {
+            state: "done",
+            completed_at: new Date().toISOString(),
+          }),
+        });
+    },
+    answerAsk: async (id: string, { answer, words }: LinkAnswerRequest) => {
+      change(id, {
+        ask: null,
+        needs: null,
+        state: "running",
+        last_answer: {
+          about: [id],
+          answer,
+          words: words ?? null,
+          given_in: null,
+          at: "2027-01-04T11:00:00Z",
+        },
+      });
       return server.tasks.find((each) => each.id === id);
     },
   },
@@ -168,6 +193,7 @@ function Page({ id }: { id: string }) {
   return <TasksBoard initialOpenId={id} />;
 }
 const openPage = (id: string) => renderWithQueryClient(<Page id={id} />);
+const openList = () => renderWithQueryClient(<TasksBoard />);
 
 /** The page a row opened; the list stays mounted under it. */
 const onPage = () => {
@@ -192,11 +218,13 @@ const moveOn = async () =>
 beforeEach(() => {
   window.history.replaceState(null, "", "/tasks");
   Element.prototype.animate = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
   server.tasks = [];
   server.runs = [];
   server.streams = [];
   server.usageBackAt = null;
   server.ideas = [];
+  server.tidied = [];
   server.stop.mockClear();
   localStorage.clear();
   useLiveConversationStore.setState({ conversations: {} });
@@ -277,7 +305,7 @@ describe("a task GAIA works on", () => {
     );
 
     const line = await theLine(/Searching for hotels/);
-    expect(screen.queryByText("is working on it")).toBeNull();
+    expect(screen.queryByText("GAIA is working on it")).toBeNull();
     expect(line.getAttribute("aria-expanded")).toBe("false");
     expect(server.streams.map(({ chat }) => chat)).toEqual([CHAT]);
 
@@ -312,11 +340,11 @@ describe("a task GAIA works on", () => {
   it("shows a run that starts while the page is open, once it has its chat", async () => {
     server.tasks = [task("t1", { state: "standing" })];
     openPage("t1");
-    expect(await screen.findByText("starts when you ask")).toBeTruthy();
+    expect(await screen.findByText("Starts when you ask")).toBeTruthy();
     expect(server.streams).toEqual([]);
 
     await changed("t1", { state: "running", run_count: 1 });
-    expect(await screen.findByText("is working on it")).toBeTruthy();
+    expect(await screen.findByText("GAIA is working on it")).toBeTruthy();
     expect(button("Stop")).toBeNull();
 
     await changed("t1", { conversation_id: CHAT });
@@ -373,7 +401,7 @@ describe("a task GAIA works on", () => {
   it("is what it was for a task that never had a chat", async () => {
     server.tasks = [task("t1", { state: "running", run_count: 1 })];
     openPage("t1");
-    expect(await screen.findByText("is working on it")).toBeTruthy();
+    expect(await screen.findByText("GAIA is working on it")).toBeTruthy();
     expect(button("Stop")).toBeNull();
     expect(server.streams).toEqual([]);
   });
@@ -393,7 +421,7 @@ describe("a task GAIA works on", () => {
     // The chat is quiet at once; the run ends a moment later.
     await live(doing(DISPLAY_STATE.IDLE));
     expect(await screen.findByText("Stopping")).toBeTruthy();
-    expect(screen.queryByText("is working on it")).toBeNull();
+    expect(screen.queryByText("GAIA is working on it")).toBeNull();
 
     server.runs = [
       {
@@ -407,7 +435,7 @@ describe("a task GAIA works on", () => {
     await changed("t1", { state: "on_demand" });
     expect(await screen.findByText("stopped it")).toBeTruthy();
     expect(screen.queryByText("Stopping")).toBeNull();
-    expect(screen.getByText("starts when you ask")).toBeTruthy();
+    expect(screen.getByText("Starts when you ask")).toBeTruthy();
   });
 
   it("keeps its last line from when the chat is quiet until the run is over", async () => {
@@ -418,10 +446,10 @@ describe("a task GAIA works on", () => {
     await theLine(/Booking/);
     await live(doing(DISPLAY_STATE.IDLE));
     expect(button(/Booking/)).toBeTruthy();
-    expect(onPage().queryByText("is working on it")).toBeNull();
+    expect(onPage().queryByText("GAIA is working on it")).toBeNull();
 
     await changed("t1", { state: "done" });
-    expect(await screen.findByText("finished this")).toBeTruthy();
+    expect(await screen.findByText("Finished")).toBeTruthy();
     expect(button(/Booking/)).toBeNull();
   });
 
@@ -755,12 +783,31 @@ describe("an ask that is answered somewhere else while its page is open", () => 
     expect(screen.queryByText(/^Answered/)).toBeNull();
     expect(button("Undo")).toBeTruthy();
   });
+
+  // Regression: "Send it" pressed twice sent the next mail too, before anybody had read it.
+  it("does not take a second press for an answer to the next one", async () => {
+    server.tasks = [
+      asking("t1", question({ choices: ["Yes", "No"] })),
+      asking(
+        "t2",
+        question({ id: "q2", prompt: "Pay it?", choices: ["Yes", "No"] }),
+      ),
+    ];
+    openPage("t1");
+    await press(/^Yes/);
+    await waitFor(() => expect(onPage().getByText("Pay it?")).toBeTruthy());
+    await press(/^Yes/);
+    expect(server.tasks[1].ask).not.toBeNull();
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now + 1000);
+    await press(/^Yes/);
+    await waitFor(() => expect(server.tasks[1].ask).toBeNull());
+    vi.restoreAllMocks();
+  });
 });
 
 describe("the list", () => {
   const IDEA = { id: "i1", slug: "chase", title: "Chase replies", apps: [] };
-  const openList = () => renderWithQueryClient(<TasksBoard />);
-
   it("offers something to start with to whoever has nothing, and no empty lists", async () => {
     server.ideas = [IDEA];
     openList();
@@ -790,13 +837,95 @@ describe("the list", () => {
   it("plays the guide once, by itself, only for whoever had Todos and Workflows", async () => {
     server.tasks = [task("a", { created_at: "2026-11-01T09:00:00Z" })];
     const { unmount } = openList();
+    expect(await screen.findByText("You say what you want")).toBeTruthy();
+    for (const _ of ["does it", "asks first", "where it is"])
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(
-      await screen.findByText("Todos and Workflows are one page now"),
+      screen.getByText(/Your todos and workflows are already in them/),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     unmount();
     openList();
     expect(await screen.findByText("Task a")).toBeTruthy();
-    expect(screen.queryByText("How Tasks works")).toBeNull();
+    expect(screen.queryByText("You say what you want")).toBeNull();
+  });
+});
+
+describe("tasks nobody touched for weeks", () => {
+  const old = (id: string) =>
+    task(id, {
+      assignee: "user",
+      state: "open",
+      closes_at: "2027-01-10T10:00:00Z",
+    });
+
+  it("stand apart until you keep or close each", async () => {
+    server.tasks = [old("a"), old("b"), task("c", { assignee: "user" })];
+    openList();
+    await press("Keep Task a");
+    await press("Close Task b");
+    expect(server.tidied).toEqual([
+      { task_ids: ["a"], is_kept: true },
+      { task_ids: ["b"], is_kept: false },
+    ]);
+    await waitFor(() =>
+      expect(screen.queryByText("Still want these?")).toBeNull(),
+    );
+    expect(button("Open Task a")).toBeTruthy();
+  });
+
+  it("are closed together, the ones not shown too", async () => {
+    const ids = ["a", "b", "c", "d", "e", "f", "g"];
+    server.tasks = ids.map(old);
+    openList();
+    expect(
+      await screen.findByRole("button", { name: "Close Task e" }),
+    ).toBeTruthy();
+    expect(button("Close Task f")).toBeNull();
+    await press("Close all 7");
+    expect(server.tidied).toEqual([{ task_ids: ids, is_kept: false }]);
+  });
+
+  it("can be reopened once GAIA closed one", async () => {
+    server.tasks = [
+      task("a", {
+        assignee: "user",
+        state: "done",
+        completed_at: new Date().toISOString(),
+        is_tidied: true,
+      }),
+    ];
+    openList();
+    expect(await screen.findByText("GAIA closed this")).toBeTruthy();
+    expect(button("Reopen")).toBeTruthy();
+  });
+});
+
+describe("words that set GAIA to work", () => {
+  const missing: TaskAskResponse = {
+    ...question(),
+    kind: "connect",
+    choices: [],
+    prompt: "Connect Google Drive?",
+    connects: "googledrive",
+    connects_name: "Google Drive",
+  };
+
+  it("keep the page, with what GAIA does about them", async () => {
+    server.tasks = [
+      task("t1", {
+        ask: { ...missing, ways: waysFor(missing) },
+        needs: "connect",
+        conversation_id: CHAT,
+      }),
+    ];
+    openPage("t1");
+    const field = await screen.findByRole("textbox", {
+      name: "Or say what to use instead",
+    });
+    fireEvent.change(field, { target: { value: "Look in Dropbox" } });
+    await press("Send");
+    expect(await screen.findByText("answered “Look in Dropbox”")).toBeTruthy();
+    expect(screen.getByText("GAIA is looking into it")).toBeTruthy();
   });
 });

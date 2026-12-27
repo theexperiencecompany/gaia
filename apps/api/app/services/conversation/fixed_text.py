@@ -23,6 +23,7 @@ from app.models.tell_models import (
     RunAfter,
     RunNotDone,
     TasksSetUp,
+    TasksTidied,
     TellFact,
     WatchFired,
     WrittenTell,
@@ -89,6 +90,26 @@ def _allowance(fact: AllowanceNotice) -> WrittenTell:
     return WrittenTell(title=text.ALLOWANCE_HEADER, message=template.format(resets=fact.resets_on))
 
 
+def _named(titles: Sequence[str], count: int) -> str:
+    """Name a few tasks and count the rest: "“Renew passport”, “Call Tom” and 4 more"."""
+    names = [f"“{title}”" for title in titles]
+    if count == len(names):
+        return _joined(names)
+    return text.TIDY_AND_MORE.format(named=", ".join(names), count=count - len(names))
+
+
+def _tidied(fact: TasksTidied) -> WrittenTell:
+    said: list[str] = []
+    for titles, count, one, many in (
+        (fact.closed, fact.closed_count, text.TIDY_CLOSED_ONE, text.TIDY_CLOSED),
+        (fact.asked, fact.asked_count, text.TIDY_ASKED_ONE, text.TIDY_ASKED),
+    ):
+        if count:
+            template = one if count == 1 else many
+            said.append(template.format(tasks=_named(titles, count), count=count))
+    return WrittenTell(title=text.TIDY_HEADER, message="\n\n".join(said))
+
+
 _RUN_AFTER = {
     RunAfter.NEXT_OCCURRENCE: text.RUN_NEXT_OCCURRENCE,
     RunAfter.STOPPED: text.RUN_STOPPED,
@@ -131,6 +152,7 @@ for _render in (
     _tasks_set_up,
     _account,
     _allowance,
+    _tidied,
     _brief_failed,
     _run,
     _asked_again,

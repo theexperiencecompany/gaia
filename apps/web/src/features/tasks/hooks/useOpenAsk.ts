@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-
+import { setsToWork } from "@/features/tasks/model/askEnding";
 import { isQuickReplies } from "@/features/tasks/model/askModel";
 import type {
   AskItem,
@@ -38,6 +38,15 @@ function isSameAsk(
   return endedAt === undefined && isReworked;
 }
 
+/** Whether it is what GAIA came back with after your words set it to work. */
+const isReplyTo = (
+  { task: { ask: before }, endedAt }: OpenAsk,
+  { ask: now }: AskingTask,
+) =>
+  endedAt !== undefined &&
+  setsToWork(before.kind) &&
+  before.asked_at !== now.asked_at;
+
 /** Follows the open ask while it waits, and holds it as it was last seen once it does not. */
 function follow(
   seen: OpenAsk | undefined,
@@ -50,6 +59,8 @@ function follow(
       seen?.task === now && seen.at === at && seen.endedAt === undefined;
     return isAsItWas ? seen : { task: now, at, since: seen?.since ?? readAt };
   }
+  if (now && seen && isReplyTo(seen, now))
+    return { task: now, at, since: readAt };
   return seen && seen.endedAt === undefined
     ? { ...seen, endedAt: readAt }
     : seen;

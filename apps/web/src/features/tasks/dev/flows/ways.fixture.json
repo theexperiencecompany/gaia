@@ -30,6 +30,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -82,6 +83,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [
@@ -145,7 +147,8 @@
         "said": "GAIA is on it",
         "is_undoable": false,
         "label": "Ask or change something",
-        "send": "Send"
+        "send": "Send",
+        "takes": null
       }
     }
   },
@@ -171,6 +174,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [
@@ -252,7 +256,8 @@
         "said": "GAIA is on it",
         "is_undoable": false,
         "label": "Ask or change something",
-        "send": "Send"
+        "send": "Send",
+        "takes": null
       }
     }
   },
@@ -278,6 +283,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [
@@ -334,7 +340,8 @@
         "said": "GAIA is on it",
         "is_undoable": false,
         "label": "Ask or change something",
-        "send": "Send"
+        "send": "Send",
+        "takes": null
       }
     }
   },
@@ -360,6 +367,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [
@@ -434,7 +442,8 @@
         "said": "GAIA is on it",
         "is_undoable": false,
         "label": "Ask or change something",
-        "send": "Send"
+        "send": "Send",
+        "takes": null
       }
     }
   },
@@ -460,6 +469,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [
@@ -522,7 +532,8 @@
         "said": "GAIA is on it",
         "is_undoable": false,
         "label": "Ask or change something",
-        "send": "Send"
+        "send": "Send",
+        "takes": null
       }
     }
   },
@@ -548,6 +559,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [
@@ -621,7 +633,8 @@
         "said": "GAIA is on it",
         "is_undoable": false,
         "label": "Ask or change something",
-        "send": "Send"
+        "send": "Send",
+        "takes": null
       }
     }
   },
@@ -647,6 +660,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -678,7 +692,8 @@
         "said": "GAIA is on it",
         "is_undoable": true,
         "label": "Or answer in your own words",
-        "send": "Answer"
+        "send": "Answer",
+        "takes": null
       }
     }
   },
@@ -709,6 +724,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -740,7 +756,8 @@
         "said": "GAIA is on it",
         "is_undoable": true,
         "label": "Or answer in your own words",
-        "send": "Answer"
+        "send": "Answer",
+        "takes": null
       }
     }
   },
@@ -766,6 +783,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -797,7 +815,8 @@
         "said": "GAIA is on it",
         "is_undoable": true,
         "label": "Answer in your own words",
-        "send": "Answer"
+        "send": "Answer",
+        "takes": null
       }
     }
   },
@@ -823,6 +842,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -867,7 +887,8 @@
         "said": "GAIA is on it",
         "is_undoable": true,
         "label": "Or answer in your own words",
-        "send": "Answer"
+        "send": "Answer",
+        "takes": null
       }
     }
   },
@@ -893,6 +914,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -910,7 +932,8 @@
         "said": "GAIA is on it",
         "is_undoable": true,
         "label": "Answer in your own words",
-        "send": "Answer"
+        "send": "Answer",
+        "takes": null
       }
     }
   },
@@ -936,6 +959,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -974,6 +998,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -1031,7 +1056,8 @@
         "said": "GAIA is on it",
         "is_undoable": true,
         "label": "Or answer in your own words",
-        "send": "Answer"
+        "send": "Answer",
+        "takes": null
       }
     }
   },
@@ -1057,6 +1083,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -1101,7 +1128,8 @@
         "said": "GAIA is on it",
         "is_undoable": true,
         "label": "Answer in your own words",
-        "send": "Answer"
+        "send": "Answer",
+        "takes": null
       }
     }
   },
@@ -1127,6 +1155,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -1168,7 +1197,8 @@
         "said": "GAIA is on it",
         "is_undoable": false,
         "label": "Give another address",
-        "send": "Send there"
+        "send": "Send there",
+        "takes": "address"
       }
     }
   },
@@ -1194,6 +1224,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -1253,7 +1284,8 @@
         "said": "GAIA is on it",
         "is_undoable": false,
         "label": "Give another address",
-        "send": "Send there"
+        "send": "Send there",
+        "takes": "address"
       }
     }
   },
@@ -1279,6 +1311,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -1333,7 +1366,8 @@
         "said": "GAIA is on it",
         "is_undoable": false,
         "label": "Or give another address",
-        "send": "Send there"
+        "send": "Send there",
+        "takes": "address"
       }
     }
   },
@@ -1359,6 +1393,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -1390,7 +1425,8 @@
         "said": "GAIA is on it",
         "is_undoable": false,
         "label": "Ask about this",
-        "send": "Ask"
+        "send": "Ask",
+        "takes": null
       }
     }
   },
@@ -1416,6 +1452,7 @@
       "files": [],
       "commits": false,
       "connects": "slack",
+      "connects_name": "Slack",
       "after": null,
       "problem": null,
       "actions": [],
@@ -1432,7 +1469,7 @@
         {
           "said": null,
           "is_undoable": false,
-          "label": "Connect",
+          "label": "Connect Slack",
           "short": null,
           "is_main": true,
           "answer": null,
@@ -1443,7 +1480,13 @@
           "label_chosen": null
         }
       ],
-      "field": null
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Or say what to use instead",
+        "send": "Send",
+        "takes": null
+      }
     }
   },
   {
@@ -1468,6 +1511,7 @@
       "files": [],
       "commits": false,
       "connects": "slack",
+      "connects_name": "Slack",
       "after": null,
       "problem": null,
       "actions": [],
@@ -1484,7 +1528,7 @@
         {
           "said": null,
           "is_undoable": false,
-          "label": "Sign in",
+          "label": "Sign in to Slack",
           "short": null,
           "is_main": true,
           "answer": null,
@@ -1495,7 +1539,13 @@
           "label_chosen": null
         }
       ],
-      "field": null
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Or say what to use instead",
+        "send": "Send",
+        "takes": null
+      }
     }
   },
   {
@@ -1520,6 +1570,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -1547,7 +1598,13 @@
           "label_chosen": null
         }
       ],
-      "field": null
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Or say what to use instead",
+        "send": "Send",
+        "takes": null
+      }
     }
   },
   {
@@ -1572,6 +1629,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -1603,7 +1661,8 @@
         "said": "Watching it there now",
         "is_undoable": false,
         "label": "Paste a link or name a site",
-        "send": "Look there"
+        "send": "Look there",
+        "takes": null
       }
     }
   },
@@ -1629,6 +1688,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -1677,7 +1737,8 @@
         "said": "Watching it there now",
         "is_undoable": false,
         "label": "Paste a link or name a site",
-        "send": "Look there"
+        "send": "Look there",
+        "takes": null
       }
     }
   },
@@ -1703,6 +1764,7 @@
       "files": [],
       "commits": false,
       "connects": "slack",
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],
@@ -1768,6 +1830,7 @@
       "files": [],
       "commits": false,
       "connects": null,
+      "connects_name": null,
       "after": null,
       "problem": null,
       "actions": [],

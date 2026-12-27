@@ -17,12 +17,12 @@ const GAP_PX = 6;
 const MORE_PX = 84;
 
 /** How many of the chips fit on a line, how wide they are together, and how wide one may be. */
-function fitIn(room: number, widths: number[]) {
+function fitIn(room: number, widths: number[], most: number) {
   const upTo = (count: number) =>
     widths
       .slice(0, count)
       .reduce((sum, width) => sum + width + GAP_PX, -GAP_PX);
-  let shown = widths.length;
+  let shown = Math.min(widths.length, most);
   if (upTo(shown) > room)
     while (shown > 1 && upTo(shown) + GAP_PX + MORE_PX > room) shown -= 1;
   return {
@@ -34,7 +34,14 @@ function fitIn(room: number, widths: number[]) {
 }
 
 /** Chips on one line. Those that don't fit wait behind "2 more" at its end, which stays where it is when they come. */
-export function ChipRow({ children }: { children: ReactNode }) {
+export function ChipRow({
+  most = Number.POSITIVE_INFINITY,
+  children,
+}: {
+  /** How many show before the rest is asked for, however much room there is. */
+  most?: number;
+  children: ReactNode;
+}) {
   const outer = useRef<HTMLDivElement>(null);
   const chips = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<ReturnType<typeof fitIn>>();
@@ -48,6 +55,7 @@ export function ChipRow({ children }: { children: ReactNode }) {
       [...chips.current.children].map(
         (chip) => chip.getBoundingClientRect().width,
       ),
+      most,
     );
     setFit((now) =>
       now?.width === next.width &&
@@ -56,7 +64,7 @@ export function ChipRow({ children }: { children: ReactNode }) {
         ? now
         : next,
     );
-  }, []);
+  }, [most]);
 
   // Without a list of what it follows: a chip that comes or goes is measured too.
   useLayoutEffect(() => {
@@ -76,7 +84,8 @@ export function ChipRow({ children }: { children: ReactNode }) {
           !isOpen && "h-8 overflow-hidden",
         )}
         style={{
-          width: fit?.width,
+          // Opened, they take the line and not only the room of the few shown before.
+          width: isOpen ? fit?.widest : fit?.width,
           "--widest": fit ? `${fit.widest}px` : "none",
         }}
       >

@@ -192,6 +192,10 @@ export interface Task {
   goingOut?: TaskGoingOut;
   /** When it asks again what you left for later (ISO). */
   asksAgainAt?: string;
+  /** When GAIA closes it because nobody touches it, unless you do (ISO). */
+  closesAt?: string;
+  /** GAIA closed it because nobody touched it any more. */
+  isTidied: boolean;
   /** What GAIA is waiting for on its own, in words; kept apart from the When you set. */
   waitingFor?: string;
   /** When GAIA looks again by itself (ISO). */

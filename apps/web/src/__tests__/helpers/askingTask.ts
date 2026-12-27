@@ -43,6 +43,7 @@ export const askButton = (button: Partial<AskButton>): AskButton => ({
 export const askField = (field: Partial<AskField>): AskField => ({
   label: "Answer in your own words",
   send: "Answer",
+  takes: null,
   said: null,
   is_undoable: false,
   ...field,

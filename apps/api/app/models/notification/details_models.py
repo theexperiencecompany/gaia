@@ -116,6 +116,14 @@ class AllowanceNotification(BaseModel):
     kind: Literal[NotificationKind.ALLOWANCE_LOW, NotificationKind.TASKS_PAUSED]
 
 
+class TasksTidiedNotification(BaseModel):
+    """What GAIA asked about or closed because nobody touches it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal[NotificationKind.TASKS_TIDIED]
+
+
 class AgentMessageNotification(BaseModel):
     """What GAIA chose to tell the user, or was asked to."""
 
@@ -139,6 +147,7 @@ NotificationDetails = Annotated[
     | BrowserStepNotification
     | BriefFailedNotification
     | HeldResultsNotification
+    | TasksTidiedNotification
     | AllowanceNotification
     | AgentMessageNotification,
     Field(discriminator="kind"),

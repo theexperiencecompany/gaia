@@ -19,6 +19,7 @@ from app.models.task_ask_models import (
     AskWays,
     ButtonNeeds,
     ButtonOpens,
+    FieldTakes,
     LinkAnswer,
 )
 from app.schemas.tasks import TaskAskResponse
@@ -32,6 +33,7 @@ _ABOUT_IT: Final = AskField(label="Ask about this", send="Ask", said=_ON_IT)
 _ANOTHER_PLACE: Final = AskField(
     label="Paste a link or name a site", send="Look there", said="Watching it there now"
 )
+_WITHOUT_IT: Final = AskField(label="Or say what to use instead", send="Send", said=_ON_IT)
 _FIX: Final = AskButton(label="Fix it", opens=ButtonOpens.SETTINGS)
 _CONNECT: Final = AskButton(label="Connect", opens=ButtonOpens.SIGN_IN)
 _SIGN_IN: Final = AskButton(label="Sign in", opens=ButtonOpens.SIGN_IN)
@@ -216,6 +218,7 @@ def _to_undelivered(ask: TaskAskResponse) -> AskWays:
     address = AskField(
         label="Or give another address" if again else "Give another address",
         send="Send there",
+        takes=FieldTakes.ADDRESS,
         said=_ON_IT,
     )
     return AskWays(buttons=[*again, leave], field=address)
@@ -254,11 +257,20 @@ def _to_result(_: TaskAskResponse) -> AskWays:
 
 
 def _to_connect(ask: TaskAskResponse) -> AskWays:
-    return AskWays(buttons=[_FIX if ask.connects is None else _CONNECT])
+    return AskWays(buttons=[_reaching(ask, _CONNECT, "Connect {app}")], field=_WITHOUT_IT)
 
 
 def _to_reconnect(ask: TaskAskResponse) -> AskWays:
-    return AskWays(buttons=[_FIX if ask.connects is None else _SIGN_IN])
+    return AskWays(buttons=[_reaching(ask, _SIGN_IN, "Sign in to {app}")], field=_WITHOUT_IT)
+
+
+def _reaching(ask: TaskAskResponse, button: AskButton, named: str) -> AskButton:
+    """Return the button that opens an app's sign-in, named after the app; its settings when it can't be told which."""
+    if ask.connects is None:
+        return _FIX
+    if ask.connects_name is None:
+        return button
+    return button.model_copy(update={"label": named.format(app=ask.connects_name)})
 
 
 def _to_broken_link(_: TaskAskResponse) -> AskWays:

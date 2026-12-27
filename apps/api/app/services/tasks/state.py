@@ -3,9 +3,11 @@
 from collections.abc import Collection, Sequence
 from datetime import datetime
 from operator import itemgetter
+from typing import Final
 
 from app.constants.tasks import (
     EVENT_KINDS,
+    TIDY_EVERY,
     WATCH_BLIND_GRACE,
     TaskAssignee,
     TaskDelivery,
@@ -87,6 +89,18 @@ def state_of(
     if live & {TriggerKind.WATCH, TriggerKind.TASK, TriggerKind.EVENT}:
         return TaskState.WAITING
     return TaskState.SCHEDULED if TriggerKind.AT in live else TaskState.ON_DEMAND
+
+
+def closes_at(task: TaskDocument) -> datetime | None:
+    """Return when GAIA closes a task nobody touches; None when it did not ask, or somebody acted on it since."""
+    asked = task.tidy_asked_at
+    if asked is None or task.completed_at is not None or task.activity_at > asked:
+        return None
+    return asked + TIDY_EVERY
+
+
+#: What waits for an app the user has to sign in to.
+APP_NEEDS: Final = frozenset({TaskNeed.CONNECT, TaskNeed.RECONNECT})
 
 
 def need_of(

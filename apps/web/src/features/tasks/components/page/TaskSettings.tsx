@@ -7,6 +7,9 @@ import TaskMore from "@/features/tasks/components/TaskMore";
 import type { TaskPageState } from "@/features/tasks/hooks/useTaskPage";
 import { failedDay } from "@/features/tasks/model/failureModel";
 
+/** When it starts and how you hear of it; the rest is seldom changed. */
+const SHOWN = 2;
+
 /** How a task is set, under its title: when it runs, how you hear of it, the apps it uses and the rest, as chips on one line. */
 export function TaskSettings({
   page: { task, update },
@@ -27,7 +30,7 @@ export function TaskSettings({
           <MetaChip tone="danger">{failedDay(task.failure)}</MetaChip>
         </div>
       )}
-      <ChipRow>
+      <ChipRow most={SHOWN}>
         <TaskFacts
           task={task}
           update={update}

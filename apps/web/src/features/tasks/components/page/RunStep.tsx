@@ -5,12 +5,11 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { type ReactNode, useState } from "react";
 
 import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
-import { AppIcon } from "@/features/tasks/components/AppIcon";
 import { StoryHeader } from "@/features/tasks/components/asks/StoryHeader";
 import { StoryLine } from "@/features/tasks/components/asks/StoryLine";
+import { RunTrace } from "@/features/tasks/components/page/RunTrace";
 import { plainText } from "@/features/tasks/model/plainText";
 import type { TaskRun } from "@/features/tasks/model/taskModel.types";
-import { cn } from "@/lib/utils";
 
 /** What came of a run in a line, and the rest it opens to. */
 function toldBy({ summary }: TaskRun): { line: string; rest: string } {
@@ -60,28 +59,9 @@ export function RunStep({
             >
               {rest && <RichContentRenderer content={rest} />}
               {run.trace.length > 0 && (
-                <ol
-                  aria-label="What GAIA did"
-                  className={cn(
-                    "space-y-1.5",
-                    rest && "border-t border-line pt-3",
-                  )}
-                >
-                  {run.trace.map((call) => (
-                    <li
-                      key={call.id}
-                      className={cn(
-                        "flex items-start gap-2.5 text-sm leading-5",
-                        call.hasFailed ? "text-danger" : "text-ink-muted",
-                      )}
-                    >
-                      <span className="flex h-5 shrink-0 items-center">
-                        <AppIcon id={call.app} size={14} />
-                      </span>
-                      {call.text}
-                    </li>
-                  ))}
-                </ol>
+                <div className={rest ? "border-t border-line pt-3" : undefined}>
+                  <RunTrace trace={run.trace} />
+                </div>
               )}
             </div>
           )

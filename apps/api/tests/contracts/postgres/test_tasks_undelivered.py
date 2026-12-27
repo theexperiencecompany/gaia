@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy import text
@@ -39,7 +39,7 @@ from app.services.hil.gate import Ask, ask_on_ledger
 from app.services.hil.second_try import is_a_second_try
 from app.services.hil.utils import GatedCall
 from app.services.hil.when import UserClock
-from app.services.tasks import ask_cards, instead, reading
+from app.services.tasks import ask_cards, instead, new_address, reading
 from app.services.tasks.engine import agent
 from app.services.tasks.engine.finishing import finish
 from app.services.tasks.engine.hearing import hear
@@ -57,6 +57,11 @@ NO_SUCH = "550 5.1.1 The email account that you tried to reach does not exist."
 @pytest.fixture
 def pooled_connections() -> bool:
     return True
+
+
+@pytest.fixture(autouse=True)
+def every_domain_takes_mail(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(new_address, "validate_email", MagicMock())
 
 
 def _address(who: str) -> str:

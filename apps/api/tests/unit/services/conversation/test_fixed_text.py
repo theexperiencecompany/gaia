@@ -16,6 +16,7 @@ from app.models.tell_models import (
     RunAfter,
     RunNotDone,
     TasksSetUp,
+    TasksTidied,
     TellFact,
     WatchFired,
     WrittenTell,
@@ -91,6 +92,24 @@ pytestmark = pytest.mark.unit
             AllowanceNotice(state=AllowanceState.TASKS_PAUSED, resets_on="January 15"),
             "Your allowance",
             "Your tasks are paused until January 15, when your allowance resets.",
+        ),
+        (
+            TasksTidied(asked=("Renew passport",), asked_count=1),
+            "Tidying your tasks",
+            "“Renew passport” has sat untouched for two weeks. Still want it? If not, I'll close it "
+            "next Sunday.",
+        ),
+        (
+            TasksTidied(
+                asked=("Garden", "Taxes", "Call Tom"),
+                asked_count=7,
+                closed=("Renew passport",),
+                closed_count=1,
+            ),
+            "Tidying your tasks",
+            "I closed “Renew passport”, since nobody touched it. You can reopen it any time.\n\n"
+            "7 tasks have sat untouched for two weeks: “Garden”, “Taxes”, “Call Tom” and 4 more. "
+            "Keep what you still want. I'll close the rest next Sunday.",
         ),
         (
             RunNotDone(title="Suggest a podcast", attempts=3, after=RunAfter.NEXT_OCCURRENCE),

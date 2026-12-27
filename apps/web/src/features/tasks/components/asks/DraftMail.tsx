@@ -5,18 +5,22 @@ import {
   FactList,
 } from "@/features/tasks/components/asks/FactList";
 import { OwnText } from "@/features/tasks/components/asks/OwnText";
+import { Recipient } from "@/features/tasks/components/asks/Recipient";
 import { ReplyPeople } from "@/features/tasks/components/asks/ReplyPeople";
 import type { Rewrite } from "@/features/tasks/model/askModel.types";
 
 /** A mail that is ready to go: who gets it and what about, then what it says. */
 export function DraftMail({
   draft: { to, to_name: name, cc, subject, body, replies },
+  from,
   facts,
   words,
   onWords,
   onRewrite,
 }: {
   draft: AskDraft;
+  /** Where the mail it answers came from. */
+  from?: string | null;
   facts: AskFact[];
   words?: string;
   onWords?: (words: string | undefined) => void;
@@ -29,9 +33,7 @@ export function DraftMail({
         replies.length > 0 ? (
           <ReplyPeople replies={replies} />
         ) : (
-          <>
-            {name} <span className="text-ink-muted">{to.join(", ")}</span>
-          </>
+          <Recipient name={name} addresses={to} isTheirs={from === to[0]} />
         ),
     },
     ...(cc.length > 0 ? [{ label: "Copy to", value: cc.join(", ") }] : []),

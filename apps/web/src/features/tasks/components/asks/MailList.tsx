@@ -3,8 +3,10 @@
 import { Cancel01Icon, Tick02Icon } from "@icons";
 import type { AskSentMail } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
+import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LostGroups } from "@/features/tasks/components/asks/LostGroups";
 import { mailsBy } from "@/features/tasks/model/actionModel";
 import { shortTime } from "@/features/tasks/model/askTime";
 import { cn } from "@/lib/utils";
@@ -40,6 +42,30 @@ function LostMail({
   );
 }
 
+/** Lost ones past this are told by why, and arrived ones past it wait behind a line. */
+const SHOWN_EACH = 5;
+
+/** One that somebody has, and when it went out. */
+function ArrivedMail({ mail: { name, to, sent_at } }: { mail: AskSentMail }) {
+  return (
+    <li className={surfaceVariants({ className: "flex items-center gap-3" })}>
+      <Tick02Icon className="size-5 shrink-0 text-success" />
+      <span
+        dir="auto"
+        title={to}
+        className={cn("min-w-0 truncate text-ink", name && "font-medium")}
+      >
+        {name ?? to}
+      </span>
+      {sent_at && (
+        <span className="ml-auto shrink-0 text-sm text-ink-muted tabular-nums">
+          {`Sent ${shortTime(sent_at)}`}
+        </span>
+      )}
+    </li>
+  );
+}
+
 /** Every mail you said yes to when some of them reached nobody: those first, then when each of the others went out. */
 export function MailList({
   mails,
@@ -55,42 +81,40 @@ export function MailList({
   /** What is for all of those together. */
   afterLost?: ReactNode;
 }) {
+  const [isAll, setIsAll] = useState(false);
   const { lost, arrived } = mailsBy(mails);
+  const isMany = arrived.length > SHOWN_EACH;
   return (
     <ul aria-label="The emails" className="space-y-2">
-      {lost.map((mail) => (
-        <LostMail
-          key={mail.id}
-          mail={mail}
-          isSaid={isLostOnly && lost.length === 1}
-        >
-          {aboutLost(mail)}
-        </LostMail>
-      ))}
+      {lost.length > SHOWN_EACH ? (
+        <LostGroups mails={lost} />
+      ) : (
+        lost.map((mail) => (
+          <LostMail
+            key={mail.id}
+            mail={mail}
+            isSaid={isLostOnly && lost.length === 1}
+          >
+            {aboutLost(mail)}
+          </LostMail>
+        ))
+      )}
       {afterLost && <li>{afterLost}</li>}
       {!isLostOnly &&
-        arrived.map(({ id, name, to, sent_at }) => (
-          <li
-            key={id}
-            className={surfaceVariants({
-              className: "flex items-center gap-3",
-            })}
+        (isAll || !isMany) &&
+        arrived.map((mail) => <ArrivedMail key={mail.id} mail={mail} />)}
+      {!isLostOnly && isMany && !isAll && (
+        <li>
+          <GaiaButton
+            fullWidth
+            variant="default-soft"
+            onPress={() => setIsAll(true)}
+            className="text-sm"
           >
-            <Tick02Icon className="size-5 shrink-0 text-success" />
-            <span
-              dir="auto"
-              title={to}
-              className={cn("min-w-0 truncate text-ink", name && "font-medium")}
-            >
-              {name ?? to}
-            </span>
-            {sent_at && (
-              <span className="ml-auto shrink-0 text-sm text-ink-muted tabular-nums">
-                {`Sent ${shortTime(sent_at)}`}
-              </span>
-            )}
-          </li>
-        ))}
+            Show the {arrived.length} that went out
+          </GaiaButton>
+        </li>
+      )}
     </ul>
   );
 }

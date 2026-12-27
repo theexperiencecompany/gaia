@@ -198,6 +198,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/asks/link/{task_id}/faces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Link Faces
+         * @description Return those pictures on a card opened from a message.
+         */
+        get: operations["tasks_get_link_faces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/asks/link/{task_id}/files/{file_id}": {
         parameters: {
             query?: never;
@@ -5685,6 +5705,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/ask/faces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ask Faces
+         * @description Return a picture of each person a task's ask names.
+         */
+        get: operations["tasks_get_ask_faces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/ask/files/{file_id}": {
         parameters: {
             query?: never;
@@ -5975,6 +6015,26 @@ export interface paths {
         get: operations["tasks_list_task_ideas"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/tidy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tidy Tasks
+         * @description Keep or close tasks GAIA asked about because nobody touches them.
+         */
+        post: operations["tasks_tidy_tasks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7607,6 +7667,16 @@ export interface components {
             url: string;
         };
         /**
+         * AskFaces
+         * @description What the people of an ask look like, by their mail address; whoever has no picture is left out.
+         */
+        AskFaces: {
+            /** Faces */
+            faces: {
+                [key: string]: string;
+            };
+        };
+        /**
          * AskFact
          * @description A few words of an ask the user can check, and where GAIA read them.
          */
@@ -7648,6 +7718,8 @@ export interface components {
              * @description The label of the button that sends them
              */
             send: string;
+            /** @description What it is looked over for before it is sent; other words are taken all the same */
+            takes: components["schemas"]["FieldTakes"] | null;
         };
         /**
          * AskFile
@@ -7718,6 +7790,8 @@ export interface components {
             at: string | null;
             /** Body */
             body: string;
+            /** From Address */
+            from_address: string | null;
             /** From Name */
             from_name: string;
             /** Said */
@@ -7802,6 +7876,8 @@ export interface components {
          * @description One thing that led to an ask, as a line that opens to all of it.
          */
         AskStep: {
+            /** Address */
+            address: string | null;
             /** App */
             app: string | null;
             /** At */
@@ -12449,6 +12525,12 @@ export interface components {
             upgrade: components["schemas"]["FeatureUpgrade"];
         };
         /**
+         * FieldTakes
+         * @description What a field is for, beyond any words at all.
+         * @enum {string}
+         */
+        FieldTakes: "address";
+        /**
          * FileData
          * @description Uploaded-file reference attached to a chat message.
          */
@@ -15804,7 +15886,7 @@ export interface components {
          * @description What a notification is about, stored as its details' kind; a channel may render each its own way.
          * @enum {string}
          */
-        NotificationKind: "briefing_daily" | "briefing_weekly" | "briefing_note" | "task" | "reminder" | "integration_expired" | "system_workflows_provisioned" | "memory_ready" | "gmail_personalized" | "approval" | "question" | "asks" | "browser_step" | "brief_failed" | "held_results" | "allowance_low" | "tasks_paused" | "agent_message";
+        NotificationKind: "briefing_daily" | "briefing_weekly" | "briefing_note" | "task" | "reminder" | "integration_expired" | "system_workflows_provisioned" | "memory_ready" | "gmail_personalized" | "approval" | "question" | "asks" | "browser_step" | "brief_failed" | "held_results" | "allowance_low" | "tasks_paused" | "tasks_tidied" | "agent_message";
         /**
          * NotificationListCard
          * @description The notification_data card: the notifications a list or search matched.
@@ -15861,7 +15943,7 @@ export interface components {
              */
             created_at?: string;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TaskNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"] | components["schemas"]["AsksNotification"] | components["schemas"]["BrowserStepNotification"] | components["schemas"]["BriefFailedNotification"] | components["schemas"]["HeldResultsNotification"] | components["schemas"]["AllowanceNotification"] | components["schemas"]["AgentMessageNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TaskNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"] | components["schemas"]["AsksNotification"] | components["schemas"]["BrowserStepNotification"] | components["schemas"]["BriefFailedNotification"] | components["schemas"]["HeldResultsNotification"] | components["schemas"]["TasksTidiedNotification"] | components["schemas"]["AllowanceNotification"] | components["schemas"]["AgentMessageNotification"]) | null;
             /** Id */
             id: string;
             /** Message */
@@ -15956,7 +16038,7 @@ export interface components {
             /** Delivered At */
             delivered_at?: string | null;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TaskNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"] | components["schemas"]["AsksNotification"] | components["schemas"]["BrowserStepNotification"] | components["schemas"]["BriefFailedNotification"] | components["schemas"]["HeldResultsNotification"] | components["schemas"]["AllowanceNotification"] | components["schemas"]["AgentMessageNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TaskNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"] | components["schemas"]["AsksNotification"] | components["schemas"]["BrowserStepNotification"] | components["schemas"]["BriefFailedNotification"] | components["schemas"]["HeldResultsNotification"] | components["schemas"]["TasksTidiedNotification"] | components["schemas"]["AllowanceNotification"] | components["schemas"]["AgentMessageNotification"]) | null;
             /** Id */
             id: string;
             /** Read At */
@@ -20270,6 +20352,11 @@ export interface components {
              * @description The id of the app they have to sign in to
              */
             connects: string | null;
+            /**
+             * Connects Name
+             * @description What that app is called, as they know it
+             */
+            connects_name: string | null;
             /** @description The mail that goes out when they say yes */
             draft: components["schemas"]["AskDraft"] | null;
             /** @description Where a watch could look instead of the page it can't see */
@@ -20477,6 +20564,11 @@ export interface components {
             body: string | null;
             /** Checklist */
             checklist: components["schemas"]["ChecklistItem"][];
+            /**
+             * Closes At
+             * @description When GAIA closes it because nobody touches it, unless somebody does; null otherwise
+             */
+            closes_at: string | null;
             /** Completed At */
             completed_at: string | null;
             /**
@@ -20524,6 +20616,12 @@ export interface components {
             is_reminder: boolean;
             /** Is Repeating */
             is_repeating: boolean;
+            /**
+             * Is Tidied
+             * @description GAIA closed it because nobody touched it any more
+             * @default false
+             */
+            is_tidied: boolean;
             /** @description What they last answered it, whatever that was for; null once taken back */
             last_answer: components["schemas"]["LastAnswer"] | null;
             latest_run: components["schemas"]["TaskLatestRun"] | null;
@@ -20742,6 +20840,11 @@ export interface components {
              */
             asks_again_at: string | null;
             assignee: components["schemas"]["TaskAssignee"];
+            /**
+             * Closes At
+             * @description When GAIA closes it because nobody touches it, unless somebody does; null otherwise
+             */
+            closes_at: string | null;
             /** Completed At */
             completed_at: string | null;
             /**
@@ -20774,6 +20877,12 @@ export interface components {
             is_reminder: boolean;
             /** Is Repeating */
             is_repeating: boolean;
+            /**
+             * Is Tidied
+             * @description GAIA closed it because nobody touched it any more
+             * @default false
+             */
+            is_tidied: boolean;
             latest_run: components["schemas"]["TaskLatestRun"] | null;
             needs: components["schemas"]["TaskNeed"] | null;
             /** Parent Id */
@@ -20912,6 +21021,17 @@ export interface components {
          */
         TaskState: "open" | "running" | "waiting" | "scheduled" | "standing" | "on_demand" | "paused" | "done";
         /**
+         * TasksTidiedNotification
+         * @description What GAIA asked about or closed because nobody touches it.
+         */
+        TasksTidiedNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "tasks_tidied";
+        };
+        /**
          * TaskTemplateListResponse
          * @description A page of templates and how many there are in all.
          */
@@ -20961,6 +21081,16 @@ export interface components {
             /** Title */
             title: string;
             trigger: components["schemas"]["TemplateTrigger"] | null;
+        };
+        /**
+         * TaskTidyRequest
+         * @description What to do with tasks GAIA asked about because nobody touches them.
+         */
+        TaskTidyRequest: {
+            /** Is Kept */
+            is_kept: boolean;
+            /** Task Ids */
+            task_ids: string[];
         };
         /**
          * TaskTriggerResponse
@@ -23669,6 +23799,7 @@ export type AskDay = components['schemas']['AskDay'];
 export type AskDraft = components['schemas']['AskDraft'];
 export type AskedFile = components['schemas']['AskedFile'];
 export type AskElsewhere = components['schemas']['AskElsewhere'];
+export type AskFaces = components['schemas']['AskFaces'];
 export type AskFact = components['schemas']['AskFact'];
 export type AskField = components['schemas']['AskField'];
 export type AskFile = components['schemas']['AskFile'];
@@ -23959,6 +24090,7 @@ export type FeatureStage = components['schemas']['FeatureStage'];
 export type FeatureStatus = components['schemas']['FeatureStatus'];
 export type FeatureUpgrade = components['schemas']['FeatureUpgrade'];
 export type FeatureUsageSummary = components['schemas']['FeatureUsageSummary'];
+export type FieldTakes = components['schemas']['FieldTakes'];
 export type FileData = components['schemas']['FileData'];
 export type FileDeletedResponse = components['schemas']['FileDeletedResponse'];
 export type FileDocument = components['schemas']['FileDocument'];
@@ -24445,8 +24577,10 @@ export type TaskRunListResponse = components['schemas']['TaskRunListResponse'];
 export type TaskRunResponse = components['schemas']['TaskRunResponse'];
 export type TaskSnoozeRequest = components['schemas']['TaskSnoozeRequest'];
 export type TaskState = components['schemas']['TaskState'];
+export type TasksTidiedNotification = components['schemas']['TasksTidiedNotification'];
 export type TaskTemplateListResponse = components['schemas']['TaskTemplateListResponse'];
 export type TaskTemplateResponse = components['schemas']['TaskTemplateResponse'];
+export type TaskTidyRequest = components['schemas']['TaskTidyRequest'];
 export type TaskTriggerResponse = components['schemas']['TaskTriggerResponse'];
 export type TaskUpdateRequest = components['schemas']['TaskUpdateRequest'];
 export type TaskWakeKind = components['schemas']['TaskWakeKind'];
@@ -25125,6 +25259,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkAnswerResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_get_link_faces: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The token after the # of the link */
+                "x-gaia-ask-link": string;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskFaces"];
+                };
+            };
+            /** @description The task asks for nothing right now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -41578,6 +41773,64 @@ export interface operations {
             };
         };
     };
+    tasks_get_ask_faces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskFaces"];
+                };
+            };
+            /** @description The task asks for nothing right now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     tasks_get_ask_file: {
         parameters: {
             query?: never;
@@ -42513,6 +42766,55 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TaskTemplateResponse"][];
                 };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_tidy_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskTidyRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {

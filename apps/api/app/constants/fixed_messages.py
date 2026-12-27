@@ -68,6 +68,19 @@ ALLOWANCE_NEARLY_USED: Final = (
 TASKS_PAUSED: Final = "Your tasks are paused until {resets}, when your allowance resets."
 ALLOWANCE_HEADER: Final = "Your allowance"
 
+# Tasks nobody touches, looked at on Sundays.
+TIDY_ASKED_ONE: Final = (
+    "{tasks} has sat untouched for two weeks. Still want it? If not, I'll close it next Sunday."
+)
+TIDY_ASKED: Final = (
+    "{count} tasks have sat untouched for two weeks: {tasks}. Keep what you still want. "
+    "I'll close the rest next Sunday."
+)
+TIDY_CLOSED_ONE: Final = "I closed {tasks}, since nobody touched it. You can reopen it any time."
+TIDY_CLOSED: Final = "I closed {count} tasks nobody touched: {tasks}. You can reopen them any time."
+TIDY_AND_MORE: Final = "{named} and {count} more"
+TIDY_HEADER: Final = "Tidying your tasks"
+
 # A reply on the phone's lock screen that failed, or that is cards alone.
 REPLY_FAILED: Final = "That didn't go through. Open the chat to try again."
 REPLY_WITHOUT_WORDS: Final = "Open the chat to see it."

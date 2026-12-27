@@ -28,6 +28,14 @@ export const askLinkApi = {
       silent: true,
     }),
 
+  /** What the people on a card look like, by their address. */
+  faces: (token: string, taskId: string) =>
+    api.get(`${LINK}/{task_id}/faces`, {
+      header: { "x-gaia-ask-link": token },
+      path: { task_id: taskId },
+      silent: true,
+    }),
+
   /** One of the files on a card, whole; it opens while the card waits for an answer. */
   file: (token: string, taskId: string, fileId: string) =>
     api.blob(FILE, {

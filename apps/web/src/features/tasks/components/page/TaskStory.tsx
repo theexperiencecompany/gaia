@@ -1,32 +1,66 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
-import { Comment01Icon, SparklesIcon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { type ReactNode, useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { AppMark } from "@/features/tasks/components/asks/AppMark";
-import { MarkTile } from "@/features/tasks/components/asks/MarkTile";
-import { StoryHeader } from "@/features/tasks/components/asks/StoryHeader";
-import { StoryLine } from "@/features/tasks/components/asks/StoryLine";
+import { GaiaMark } from "@/features/tasks/components/GaiaMark";
+import { LatestRun } from "@/features/tasks/components/page/LatestRun";
 import { LiveRun } from "@/features/tasks/components/page/LiveRun";
+import { Part } from "@/features/tasks/components/page/Part";
 import { RunStep } from "@/features/tasks/components/page/RunStep";
 import TaskNote from "@/features/tasks/components/TaskNote";
 import { useTaskRuns } from "@/features/tasks/hooks/useTasks";
+import { shortTime } from "@/features/tasks/model/askTime";
 import { runOf, whatIsNext } from "@/features/tasks/model/failureModel";
 import { standingOf } from "@/features/tasks/model/statusModel";
-import type { Task } from "@/features/tasks/model/taskModel.types";
+import type { Task, TaskRun } from "@/features/tasks/model/taskModel.types";
 
-/** The latest runs shown before the rest is asked for. */
-const RECENT_RUNS = 3;
+/** The runs before the last one shown until the rest is asked for. */
+const EARLIER_RUNS = 3;
 
-const beganBy = (task: Task) => {
-  if (task.isByGaia) return { who: "GAIA", did: "set this up for you" };
-  return { who: "You", did: task.isFromChat ? "asked GAIA" : "set this up" };
-};
+/** Where the task stands: what GAIA does right now, or what it waits for. */
+function Standing({ task }: { task: Task }) {
+  const { text, detail } = standingOf(task);
+  const said = (
+    <p className="py-1 leading-6">
+      <span className="text-ink">{text}</span>
+      {detail && <span className="ml-2 text-ink-muted">{detail}</span>}
+    </p>
+  );
+  return (
+    <div className="flex items-start gap-4">
+      <GaiaMark size={32} />
+      <div className="min-w-0 flex-1">
+        {task.state === "running" ? (
+          <LiveRun chatId={task.chatId}>{said}</LiveRun>
+        ) : (
+          said
+        )}
+      </div>
+    </div>
+  );
+}
 
-/** What GAIA's task is for, what came of it so far, and where it stands: its page's middle. */
+/** The run that broke off, and what comes of that. */
+function Failure({ task, runs }: { task: Task; runs: TaskRun[] }) {
+  const { failure } = task;
+  if (!failure) return null;
+  return (
+    <ol>
+      <RunStep
+        isLast
+        run={runs.find(({ id }) => id === failure.run_id) ?? runOf(failure)}
+      >
+        <p className={surfaceVariants({ className: "mt-2 text-ink-body" })}>
+          {whatIsNext(failure)}
+        </p>
+      </RunStep>
+    </ol>
+  );
+}
+
+/** GAIA's task on its page: where it stands, what came of it last, what came before, and what it was asked to do. */
 export function TaskStory({
   task,
   update,
@@ -42,97 +76,73 @@ export function TaskStory({
     task.id,
     task.runCount > 0,
   );
-  const over = runs.filter(({ outcome }) => outcome !== "running");
-  // The newest comes first from the server; a story is read the other way round.
-  const shown = (isAll ? over : over.slice(0, RECENT_RUNS)).toReversed();
-  const isMore = isAll ? hasNextPage : over.length > RECENT_RUNS || hasNextPage;
-  const { who, did } = beganBy(task);
-  const { failure } = task;
-  const now = standingOf(task);
-  const isRunning = task.state === "running";
-  const standing = (
-    <p className="py-1">
-      <span className="mr-1 font-medium text-ink">GAIA</span>{" "}
-      <span className="text-ink-body">{now.text}</span>
-      {now.detail && <span className="ml-2 text-ink-muted">{now.detail}</span>}
-    </p>
+  const [last, ...before] = runs.filter(
+    ({ id, outcome }) => outcome !== "running" && id !== task.failure?.run_id,
   );
+  const earlier = isAll ? before : before.slice(0, EARLIER_RUNS);
+  const isMore = isAll
+    ? hasNextPage
+    : before.length > EARLIER_RUNS || hasNextPage;
   return (
-    <ol>
-      <StoryLine
-        mark={
-          <MarkTile size={32}>
-            {task.isByGaia ? <SparklesIcon /> : <Comment01Icon />}
-          </MarkTile>
-        }
-      >
-        <StoryHeader who={who} at={task.createdAt} isCompact={false}>
-          <span className="text-ink-muted">{did}</span>
-        </StoryHeader>
+    <div className="space-y-8">
+      {task.failure ? (
+        <Failure task={task} runs={runs} />
+      ) : (
+        <Standing task={task} />
+      )}
+      <div className="space-y-8 pl-12 empty:hidden">
+        {children}
+        {last && (
+          <Part title="Last time" after={shortTime(last.startedAt)}>
+            {last.outcome === "success" ? (
+              <LatestRun run={last} />
+            ) : (
+              <ol>
+                <RunStep run={last} isLast />
+              </ol>
+            )}
+          </Part>
+        )}
+        {earlier.length > 0 && (
+          <Part title="Before that">
+            <ol>
+              {earlier.map((run, at) => (
+                <RunStep
+                  key={run.id}
+                  run={run}
+                  isLast={at === earlier.length - 1}
+                />
+              ))}
+            </ol>
+            {isMore && (
+              <GaiaButton
+                size="sm"
+                variant="default-soft"
+                onPress={() => (isAll ? void fetchNextPage() : setIsAll(true))}
+                className="text-sm"
+              >
+                Show earlier
+              </GaiaButton>
+            )}
+          </Part>
+        )}
         {task.body !== undefined && (
-          // An empty box would ask for words that are not needed.
-          <div
-            className={
-              task.body
-                ? surfaceVariants({ tone: "panel", className: "mt-2" })
-                : "mt-1"
+          <Part
+            title={
+              task.isByGaia ? "What GAIA set this up for" : "What you asked for"
             }
           >
-            <TaskNote
-              label="What GAIA should do"
-              placeholder="Add details for GAIA"
-              value={task.body}
-              onChange={(body) => update({ body })}
-            />
-          </div>
+            <div className={surfaceVariants({ tone: "panel" })}>
+              <TaskNote
+                label="What GAIA should do"
+                placeholder="Add details for GAIA"
+                value={task.body}
+                onChange={(body) => update({ body })}
+              />
+            </div>
+          </Part>
         )}
-      </StoryLine>
-      {isMore && (
-        <StoryLine
-          mark={<span className="size-2 rounded-full bg-control-hover" />}
-        >
-          <GaiaButton
-            variant="text"
-            inset="none"
-            tone="muted"
-            hoverTone="ink"
-            onPress={() => (isAll ? void fetchNextPage() : setIsAll(true))}
-            className="h-8 min-w-0 justify-start"
-          >
-            Show earlier
-          </GaiaButton>
-        </StoryLine>
-      )}
-      {shown
-        .filter(({ id }) => id !== failure?.run_id)
-        .map((run) => (
-          <RunStep key={run.id} run={run} />
-        ))}
-      {failure ? (
-        <RunStep
-          isLast
-          run={runs.find(({ id }) => id === failure.run_id) ?? runOf(failure)}
-        >
-          <p className={surfaceVariants({ className: "mt-2 text-ink-body" })}>
-            {whatIsNext(failure)}
-          </p>
-          <div className="mt-3 space-y-3 empty:hidden">{children}</div>
-        </RunStep>
-      ) : (
-        <StoryLine
-          isLast
-          mark={
-            isRunning ? <Spinner size="sm" /> : <AppMark id="gaia" size={32} />
-          }
-        >
-          {isRunning ? (
-            <LiveRun chatId={task.chatId}>{standing}</LiveRun>
-          ) : (
-            standing
-          )}
-          <div className="mt-2 space-y-3 empty:hidden">{children}</div>
-        </StoryLine>
-      )}
-    </ol>
+      </div>
+    </div>
   );
 }

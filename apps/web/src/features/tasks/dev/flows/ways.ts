@@ -33,6 +33,7 @@ const field = (
 ): AskField => ({
   label,
   send,
+  takes: null,
   said: "GAIA is on it",
   is_undoable: false,
   ...more,
@@ -61,6 +62,7 @@ const PICK = button("Choose one", {
 });
 const AGAIN = button("Ask me again", { answer: "again", said: ON_IT.said });
 const FIX = button("Fix it", { opens: "settings" });
+const WITHOUT_IT = field("Or say what to use instead", "Send");
 
 const areMessages = (actions: AskAction[]) =>
   actions.every(
@@ -171,8 +173,21 @@ function toUndelivered(ask: Made): Ways {
     field(
       again.length > 0 ? "Or give another address" : "Give another address",
       "Send there",
+      { takes: "address" },
     ),
   );
+}
+
+/** Opens the sign-in of an app, named after it. */
+function toReach(
+  { connects, connects_name: name }: Made,
+  short: string,
+  named: string,
+): AskButton {
+  if (!connects) return FIX;
+  return name
+    ? button(`${named} ${name}`, { opens: "sign_in" })
+    : button(short, { opens: "sign_in" });
 }
 
 function toBlind({ connects, elsewhere }: Made): Ways {
@@ -216,13 +231,9 @@ function answersFor(ask: Made): Ways {
         field("Ask about this", "Ask"),
       );
     case "connect":
-      return ways([
-        ask.connects ? button("Connect", { opens: "sign_in" }) : FIX,
-      ]);
+      return ways([toReach(ask, "Connect", "Connect")], WITHOUT_IT);
     case "reconnect":
-      return ways([
-        ask.connects ? button("Sign in", { opens: "sign_in" }) : FIX,
-      ]);
+      return ways([toReach(ask, "Sign in", "Sign in to")], WITHOUT_IT);
     case "blind":
       return toBlind(ask);
     case "broken_link":

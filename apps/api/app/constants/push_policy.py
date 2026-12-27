@@ -109,6 +109,7 @@ PUSH_POLICY: Final[Mapping[PushKind, PushPolicy]] = {
         Loudness.QUIET, PushScreen.USAGE, PushCategory.PLAIN
     ),
     NotificationKind.TASKS_PAUSED: PushPolicy(opens=PushScreen.USAGE, category=PushCategory.PLAIN),
+    NotificationKind.TASKS_TIDIED: PushPolicy(Loudness.QUIET),
     NotificationKind.AGENT_MESSAGE: PushPolicy(),
     ChatNews.REPLY: PushPolicy(in_own_chat=True),
     ChatNews.REPLY_FAILED: PushPolicy(category=PushCategory.PLAIN, in_own_chat=True),

@@ -2,12 +2,18 @@ import type { AskAction } from "@shared/api/generated";
 import type { ReactNode } from "react";
 
 import { CostFacts } from "@/features/tasks/components/asks/CostFacts";
+import { Face } from "@/features/tasks/components/asks/Face";
 import { FactList } from "@/features/tasks/components/asks/FactList";
 import { AskFiles } from "@/features/tasks/components/asks/files/AskFiles";
 import { OwnText } from "@/features/tasks/components/asks/OwnText";
+import { useAskFilesScope } from "@/features/tasks/hooks/useAskFiles";
 import { factsOf, writtenOf } from "@/features/tasks/model/actionModel";
 import type { Rewrite } from "@/features/tasks/model/askModel.types";
 import type { IsShared } from "@/features/tasks/model/ownParts";
+
+/** Names what goes along at the top, since the files themselves can be further down. */
+const inShort = ([first, ...rest]: AskAction["files"]) =>
+  rest.length > 0 ? `${first.name} and ${rest.length} more` : first.name;
 
 /** What one action does: the facts of it, then the text it puts in front of somebody, or a way to say what to change. */
 export function ActionDetails({
@@ -34,11 +40,29 @@ export function ActionDetails({
 }) {
   const { to, about, cost } = action;
   const written = writtenOf(action);
-  const files = <AskFiles files={action.files} />;
+  const { edits } = useAskFilesScope();
+  const files = action.files.filter(({ id }) => !edits?.isOut(id));
+  const cards = <AskFiles files={action.files} />;
   const facts = [
-    ...(to && !hasHeading ? [{ label: "To", value: to }] : []),
+    ...(to && !hasHeading
+      ? [
+          {
+            label: "To",
+            value: (
+              <span className="inline-flex items-center gap-1.5 align-bottom">
+                <Face address={to} size={20} />
+                {to}
+              </span>
+            ),
+          },
+        ]
+      : []),
     ...(to && about && !hasHeading ? [{ label: "About", value: about }] : []),
     ...factsOf(action),
+    // A row in a list names them itself.
+    ...(written && files.length > 0 && !hasHeading
+      ? [{ label: files.length > 1 ? "Files" : "File", value: inShort(files) }]
+      : []),
   ];
   return (
     <div className="space-y-3">
@@ -62,12 +86,12 @@ export function ActionDetails({
             }
             isShared={isShared}
             afterChange={afterChange}
-            files={files}
+            files={cards}
           />
         </div>
       ) : (
         <>
-          {files}
+          {cards}
           {instead}
         </>
       )}

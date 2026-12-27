@@ -13,6 +13,7 @@ import { TasksGuide } from "@/features/tasks/components/guide/TasksGuide";
 import { GoingOut } from "@/features/tasks/components/inbox/GoingOut";
 import { ReplyOffer } from "@/features/tasks/components/inbox/ReplyOffer";
 import NewTaskModal from "@/features/tasks/components/NewTaskModal";
+import { OldTasks } from "@/features/tasks/components/OldTasks";
 import { OpenedPage } from "@/features/tasks/components/OpenedPage";
 import { UndoBar } from "@/features/tasks/components/UndoBar";
 import { UsageHold } from "@/features/tasks/components/UsageHold";
@@ -95,7 +96,7 @@ export default function TasksBoard({
   };
   const tick = (task: Task) => void toggleDone(task);
 
-  const { askGroups, needsYou, mine, gaias } = boardOf(tasks, view);
+  const { askGroups, needsYou, mine, gaias, old } = boardOf(tasks, view);
   const goingOut = tasks.flatMap(({ id, goingOut: reply }) =>
     reply ? [<GoingOut key={id} taskId={id} reply={reply} />] : [],
   );
@@ -163,7 +164,8 @@ export default function TasksBoard({
             isLoading={isPending}
             onRetry={hasFailed ? () => void refetch() : undefined}
             notFound={
-              isPending || needsYou.length + mine.length + gaias.length > 0
+              isPending ||
+              needsYou.length + mine.length + gaias.length + old.length > 0
                 ? undefined
                 : search
             }
@@ -205,6 +207,7 @@ export default function TasksBoard({
               }
             />
           )}
+          <OldTasks tasks={old} onOpen={open} />
         </div>
         {!isPageOpen && (
           <div className="pointer-events-none sticky bottom-6 -mt-16">

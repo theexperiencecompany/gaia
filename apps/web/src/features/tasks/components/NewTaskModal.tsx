@@ -18,6 +18,7 @@ import { GaiaMark } from "@/features/tasks/components/GaiaMark";
 import { PropertyRow } from "@/features/tasks/components/PropertyRow";
 import Segmented from "@/features/tasks/components/Segmented";
 import { SentenceField } from "@/features/tasks/components/SentenceField";
+import { SentenceIdeas } from "@/features/tasks/components/SentenceIdeas";
 import { TemplateMatch } from "@/features/tasks/components/TemplateMatch";
 import WhenField from "@/features/tasks/components/WhenField";
 import { useAppName } from "@/features/tasks/hooks/useAppName";
@@ -51,14 +52,6 @@ const WHO: { key: Assignee; label: string; icon: React.ReactNode }[] = [
   { key: "gaia", label: "GAIA", icon: <GaiaMark size={20} /> },
 ];
 
-/** One of each shape a task can take: a repeat, a date, an app event, a watch. */
-const EXAMPLES = [
-  "Every weekday at 8am, summarise my unread Gmail",
-  "Call the dentist tomorrow at 10, urgent",
-  "Whenever I get an email from my landlord, add it to Notion",
-  "Tell me when the Billy bookcase at IKEA drops under $50",
-];
-
 /** An app GAIA will use, with a way to take it off. */
 function AppChip({ id, onRemove }: { id: string; onRemove: () => void }) {
   const appName = useAppName();
@@ -84,33 +77,6 @@ function AppChip({ id, onRemove }: { id: string; onRemove: () => void }) {
         <Cancel01Icon className="size-3" />
       </GaiaButton>
     </Chip>
-  );
-}
-
-/** What to say before anything is typed. */
-function Examples({ onPick }: { onPick: (example: string) => void }) {
-  return (
-    <div className="-mx-2">
-      <p className="px-2 pb-1 text-sm font-medium text-ink-muted">Try</p>
-      <ul>
-        {EXAMPLES.map((example) => (
-          <li key={example}>
-            <GaiaButton
-              variant="row"
-              tone="muted"
-              hoverTone="ink"
-              inset="tight"
-              onPress={() => onPick(example)}
-              className="h-9 w-full min-w-0 justify-start text-sm"
-            >
-              <span className="truncate" title={example}>
-                {example}
-              </span>
-            </GaiaButton>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
@@ -294,7 +260,7 @@ export default function NewTaskModal({
                   )}
                 </div>
               ) : (
-                <Examples onPick={setSentence} />
+                <SentenceIdeas onPick={setSentence} />
               )}
             </div>
 

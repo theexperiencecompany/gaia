@@ -15,9 +15,10 @@ import { DeckCard } from "@/features/tasks/components/deck/DeckCard";
 import { DeckControls } from "@/features/tasks/components/deck/DeckControls";
 import { DeckMessage } from "@/features/tasks/components/deck/DeckMessage";
 import { UndoLine } from "@/features/tasks/components/deck/UndoLine";
-import { CategoryGaia } from "@/features/tasks/components/GaiaMark";
+import { GaiaMark } from "@/features/tasks/components/GaiaMark";
 import { taskPath } from "@/features/tasks/constants";
 import { useDeck } from "@/features/tasks/hooks/useDeck";
+import { useSteadyHand } from "@/features/tasks/hooks/useSteadyHand";
 import { groupTitle } from "@/features/tasks/model/askModel";
 import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 
@@ -27,6 +28,7 @@ const IN_SIGHT = 3;
 /** The stack, the two ways to throw its front card, and a line to GAIA under it. */
 export function DeckScreen({ token }: { token: string }) {
   const deck = useDeck(token);
+  const hand = useSteadyHand();
   const [lean, setLean] = useState<Way>();
   /** The card you are choosing a time for. */
   const [choosing, setChoosing] = useState<string>();
@@ -65,7 +67,7 @@ export function DeckScreen({ token }: { token: string }) {
     );
 
   const onThrow = (toward: Way, what?: Throw) => {
-    if (!what?.isReady) return false;
+    if (!what?.isReady || hand.isTooSoon()) return false;
     if (what.asksWhen) {
       setChoosing(front.id);
       return false;
@@ -75,6 +77,7 @@ export function DeckScreen({ token }: { token: string }) {
       return false;
     }
     setLean(undefined);
+    hand.nextCame();
     deck.answer(front, toward, what);
     return true;
   };
@@ -83,7 +86,7 @@ export function DeckScreen({ token }: { token: string }) {
     <LazyMotion features={domMax}>
       <main className="mx-auto flex h-dvh w-full max-w-md flex-col gap-4 overflow-hidden px-4 pt-4 pb-5 text-ink">
         <header className="flex h-8 shrink-0 items-center gap-2.5 px-1 text-sm text-ink-muted">
-          <CategoryGaia category={front.ask.group} size={32} />
+          <GaiaMark size={28} />
           {undoLine ?? groupTitle(front)}
           <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums">
             {deck.total - deck.waiting.length + 1} of {deck.total}

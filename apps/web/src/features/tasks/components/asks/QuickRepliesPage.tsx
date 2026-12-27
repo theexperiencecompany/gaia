@@ -11,6 +11,7 @@ import { QuickReplyList } from "@/features/tasks/components/asks/QuickReplyList"
 import { Story } from "@/features/tasks/components/asks/Story";
 import { useAskKeys } from "@/features/tasks/hooks/useAskKeys";
 import { useQuickAnswer } from "@/features/tasks/hooks/useQuickAnswer";
+import type { SteadyHand } from "@/features/tasks/hooks/useSteadyHand";
 import { wordsOf } from "@/features/tasks/model/askModel";
 import type { QuickReplies } from "@/features/tasks/model/askModel.types";
 import { asOneAsk } from "@/features/tasks/model/quickReplies";
@@ -22,20 +23,26 @@ const LINE =
 export function QuickRepliesPage({
   item,
   place,
+  hand,
   onClose,
 }: {
   item: QuickReplies;
   place: AskPlace;
+  hand: SteadyHand;
   onClose: () => void;
 }) {
   const { replies } = item;
-  const answer = useQuickAnswer(
-    replies,
-    place.onNext ?? place.onBack ?? onClose,
-  );
-  const ask = asOneAsk(answer, replies);
+  const answer = useQuickAnswer(replies, () => {
+    hand.nextCame();
+    (place.onNext ?? place.onBack ?? onClose)();
+  });
+  const { main, ...rest } = asOneAsk(answer, replies);
+  const onPress = () => {
+    if (!hand.isTooSoon()) main.onPress();
+  };
+  const ask = { ...rest, main: { ...main, onPress } };
   useAskKeys({
-    onYes: ask.main.isDisabled ? undefined : ask.main.onPress,
+    onYes: main.isDisabled ? undefined : onPress,
     onBack: place.onBack,
     onNext: place.onNext,
   });

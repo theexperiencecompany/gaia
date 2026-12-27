@@ -22,6 +22,7 @@ pytestmark = pytest.mark.unit
 DANA = _view(
     "m1",
     "Dana Whitlock <dana@northwind.io>",
+    from_address="dana@northwind.io",
     body="The total for the year is $84,960.\nPay yearly and we take\n7% off.",
     time="Mon, 4 Jan 2027 10:12:00 +0000",
 )
@@ -231,6 +232,7 @@ def test_an_ask_shows_the_mail_it_is_about_by_its_own_words() -> None:
     assert _problems(said, _facts(DANA, OWN)) == []
     assert mail_that_came_in(said, _facts(DANA, OWN)) == AskMail(
         from_name="Dana Whitlock",
+        from_address="dana@northwind.io",
         said="pay yearly and we take 7% off",
         body="The total for the year is $84,960.\nPay yearly and we take\n7% off.",
         at=datetime(2027, 1, 4, 10, 12, tzinfo=UTC),

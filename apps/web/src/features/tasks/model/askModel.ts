@@ -95,6 +95,18 @@ export function wordsOf(item: AskItem): AskWords {
   return { about: title, happened: happened ?? undefined, question };
 }
 
+/** It waits for an app you have to sign in to, which its card shows. */
+export const isMissingApp = ({ ask }: AskingTask) =>
+  (ask.kind === "connect" || ask.kind === "reconnect") && Boolean(ask.connects);
+
+/** An ask as the title over its card, which says the question itself when an app is missing. */
+export function titleOf(task: AskingTask): AskWords {
+  const words = wordsOf(task);
+  return isMissingApp(task) && words.happened
+    ? { about: words.about, question: words.happened }
+    : words;
+}
+
 /** "You never answered. It was for Friday.": what a row says of a question whose time went by. */
 export function missedLine({ ask }: AskingTask): string {
   const said = "You never answered.";

@@ -1,5 +1,5 @@
-import { parseISO } from "date-fns";
-import { atMoment } from "@/features/tasks/model/momentWords";
+import { format, isToday, parseISO } from "date-fns";
+import { atMoment, CLOCK } from "@/features/tasks/model/momentWords";
 import { isRepeating, missingApps } from "@/features/tasks/model/taskModel";
 import type {
   Need,
@@ -12,7 +12,7 @@ import { checkDay } from "@/features/tasks/model/whenModel";
 
 /** Words that begin with a capital only where they begin a line: "Every day", not "Dana" or "Jan 6". */
 const OPENER =
-  /^(?:Every|Weekdays|Weekends|Today|Tomorrow|The|An?|Your|Their|Someone)\b/;
+  /^(?:Every|Weekdays|Weekends|Today|Tomorrow|The|An?|Any|New|From|Your|Their|Someone)\b/;
 
 /** A phrase as it reads inside a sentence. */
 const uncapitalised = (text: string) =>
@@ -93,40 +93,41 @@ const STARTS: Record<WhenKind, string> = {
   follow: "Runs after another task",
 };
 
-/** Where GAIA's task stands, read after its name on the task's page: "GAIA is working on it". */
+/** Where GAIA's task stands, as a line of its own on the task's page: "Next time: Monday at 9:00 AM". */
 export function standingOf(task: Task): Now {
   const { when, state, nextRun } = task;
-  if (state === "done") return { text: "finished this" };
+  if (state === "done") return { text: "Finished" };
   if (state === "paused")
     return {
-      text: "waits until you resume this",
-      detail: nowOf(task)?.text,
+      text: nowOf(task)?.text ?? offLabel(task),
+      detail: "Nothing happens until you resume it",
     };
-  if (state === "running") return { text: "is working on it" };
-  if (task.asksAgainAt) return { text: `asks ${again(task.asksAgainAt)}` };
+  if (state === "running") return { text: "GAIA is working on it" };
+  if (task.asksAgainAt) return { text: asksAgain(task.asksAgainAt) };
   if (when.watch) {
     const { reading } = when.watch;
     return reading
-      ? {
-          text: `last saw ${reading.value}`,
-          detail: `checked ${ago(reading.at)}`,
-        }
-      : { text: "is watching for it" };
+      ? { text: `Now: ${reading.value}`, detail: `Checked ${ago(reading.at)}` }
+      : { text: "Watching for it" };
   }
-  if (state === "waiting") {
-    const { waitingFor, nextCheck } = task;
+  if (state === "waiting") return nowOf(task) ?? { text: "Waiting" };
+  if (when.kind === "event")
     return {
-      text: waitingFor
-        ? `is waiting for ${uncapitalised(waitingFor)}`
-        : "is waiting",
-      detail: nextCheck && `looks again ${checkDay(nextCheck)}`,
+      text: when.label
+        ? `Starts on ${uncapitalised(when.label)}`
+        : "Starts when it happens",
+      detail: when.condition && `Only if: ${uncapitalised(when.condition)}`,
+    };
+  if (isRepeating(when) && nextRun) {
+    const next = parseISO(nextRun);
+    const day = isToday(next) ? "today" : checkDay(nextRun);
+    const at = `${day} at ${format(next, CLOCK)}`;
+    return {
+      text: task.isInbox ? `Reads your mail again ${at}` : `Next time: ${at}`,
     };
   }
-  if (when.kind === "event") return { text: "starts when it happens" };
-  if (isRepeating(when) && nextRun)
-    return { text: `works on this again ${checkDay(nextRun)}` };
-  if (when.label) return { text: `starts ${uncapitalised(when.label)}` };
-  return { text: "starts when you ask" };
+  if (when.label) return { text: `Starts ${uncapitalised(when.label)}` };
+  return { text: "Starts when you ask" };
 }
 
 /** What GAIA is doing with a task, for its row; nothing where the time or the reading beside it says so. */

@@ -46,6 +46,7 @@ PRODUCER_DETAILS: dict[str, dict[str, object]] = {
         "integration_display_name": "Gmail",
     },
     "memory seeded": {"kind": "memory_ready"},
+    "tasks nobody touches (tasks/engine/tidying)": {"kind": "tasks_tidied"},
     "gmail personalised": {"kind": "gmail_personalized"},
     "approval waiting (hil/notify)": {
         "kind": "approval",

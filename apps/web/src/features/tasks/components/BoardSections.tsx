@@ -40,7 +40,6 @@ export function BoardSections({
       {view.owner !== "gaia" && (
         <OwnerSection
           id="mine"
-          category="todos"
           view={view}
           title="Your to-dos"
           repeatingTitle="Repeating tasks"
@@ -65,7 +64,6 @@ export function BoardSections({
       {view.owner !== "you" && (
         <OwnerSection
           id="gaia"
-          category="gaia"
           view={view}
           title="What GAIA is doing"
           repeatingTitle="Repeating"

@@ -7,29 +7,36 @@ import { useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
+import { FieldProblem } from "@/features/tasks/components/FieldProblem";
+import type { ReadWords } from "@/features/tasks/model/addressModel";
 import { cn } from "@/lib/utils";
 
 /** Words to GAIA from inside a task: an answer to its question, a change, a question of yours. */
 export function MessageField({
   label,
   size = "md",
+  read,
   onSend,
 }: {
   label: string;
   /** lg is for a thumb. */
   size?: "md" | "lg";
+  /** Looks over what is typed before it can be sent. */
+  read?: ReadWords;
   /** Settles false when the words did not get through, and they stay to be sent again. */
   onSend: (text: string) => Promise<boolean>;
 }) {
   const [text, setText] = useState("");
   const isLarge = size === "lg";
+  const said = text.trim();
+  const reading = said ? read?.(said) : undefined;
+  const isReady = reading?.isReady ?? said !== "";
   const send = async () => {
-    const said = text.trim();
-    if (!said) return;
+    if (!isReady) return;
     setText("");
     if (!(await onSend(said))) setText(said);
   };
-  return (
+  const field = (
     <InputGroup
       className={inputVariants({
         variant: "sunken",
@@ -81,7 +88,7 @@ export function MessageField({
           size="sm"
           variant="primary"
           aria-label="Send"
-          isDisabled={!text.trim()}
+          isDisabled={!isReady}
           onPress={() => void send()}
           className="size-7 min-w-7"
         >
@@ -89,5 +96,12 @@ export function MessageField({
         </GaiaButton>
       </InputGroup.Suffix>
     </InputGroup>
+  );
+  if (!reading?.problem) return field;
+  return (
+    <div className="space-y-2">
+      {field}
+      <FieldProblem>{reading.problem}</FieldProblem>
+    </div>
   );
 }

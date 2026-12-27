@@ -2152,6 +2152,23 @@
         "title": "AskElsewhere",
         "type": "object"
       },
+      "AskFaces": {
+        "description": "What the people of an ask look like, by their mail address; whoever has no picture is left out.",
+        "properties": {
+          "faces": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Faces",
+            "type": "object"
+          }
+        },
+        "required": [
+          "faces"
+        ],
+        "title": "AskFaces",
+        "type": "object"
+      },
       "AskFact": {
         "description": "A few words of an ask the user can check, and where GAIA read them.",
         "properties": {
@@ -2231,13 +2248,25 @@
             "description": "The label of the button that sends them",
             "title": "Send",
             "type": "string"
+          },
+          "takes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldTakes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it is looked over for before it is sent; other words are taken all the same"
           }
         },
         "required": [
           "said",
           "is_undoable",
           "label",
-          "send"
+          "send",
+          "takes"
         ],
         "title": "AskField",
         "type": "object"
@@ -2406,6 +2435,17 @@
             "title": "Body",
             "type": "string"
           },
+          "from_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Address"
+          },
           "from_name": {
             "title": "From Name",
             "type": "string"
@@ -2418,6 +2458,7 @@
         "required": [
           "app",
           "from_name",
+          "from_address",
           "said",
           "body",
           "at"
@@ -2590,6 +2631,17 @@
       "AskStep": {
         "description": "One thing that led to an ask, as a line that opens to all of it.",
         "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
           "app": {
             "anyOf": [
               {
@@ -2662,6 +2714,7 @@
         "required": [
           "by",
           "name",
+          "address",
           "app",
           "did",
           "said",
@@ -13287,6 +13340,14 @@
         "title": "FeatureUsageSummary",
         "type": "object"
       },
+      "FieldTakes": {
+        "description": "What a field is for, beyond any words at all.",
+        "enum": [
+          "address"
+        ],
+        "title": "FieldTakes",
+        "type": "string"
+      },
       "FileData": {
         "description": "Uploaded-file reference attached to a chat message.",
         "properties": {
@@ -20739,6 +20800,7 @@
           "held_results",
           "allowance_low",
           "tasks_paused",
+          "tasks_tidied",
           "agent_message"
         ],
         "title": "NotificationKind",
@@ -20882,7 +20944,8 @@
                     "reminder": "#/components/schemas/TaskNotification",
                     "system_workflows_provisioned": "#/components/schemas/SystemWorkflowsProvisionedNotification",
                     "task": "#/components/schemas/TaskNotification",
-                    "tasks_paused": "#/components/schemas/AllowanceNotification"
+                    "tasks_paused": "#/components/schemas/AllowanceNotification",
+                    "tasks_tidied": "#/components/schemas/TasksTidiedNotification"
                   },
                   "propertyName": "kind"
                 },
@@ -20925,6 +20988,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/HeldResultsNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TasksTidiedNotification"
                   },
                   {
                     "$ref": "#/components/schemas/AllowanceNotification"
@@ -21194,7 +21260,8 @@
                     "reminder": "#/components/schemas/TaskNotification",
                     "system_workflows_provisioned": "#/components/schemas/SystemWorkflowsProvisionedNotification",
                     "task": "#/components/schemas/TaskNotification",
-                    "tasks_paused": "#/components/schemas/AllowanceNotification"
+                    "tasks_paused": "#/components/schemas/AllowanceNotification",
+                    "tasks_tidied": "#/components/schemas/TasksTidiedNotification"
                   },
                   "propertyName": "kind"
                 },
@@ -21237,6 +21304,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/HeldResultsNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TasksTidiedNotification"
                   },
                   {
                     "$ref": "#/components/schemas/AllowanceNotification"
@@ -30661,6 +30731,18 @@
             "description": "The id of the app they have to sign in to",
             "title": "Connects"
           },
+          "connects_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What that app is called, as they know it",
+            "title": "Connects Name"
+          },
           "draft": {
             "anyOf": [
               {
@@ -30849,6 +30931,7 @@
           "files",
           "commits",
           "connects",
+          "connects_name",
           "after",
           "problem",
           "actions",
@@ -31214,6 +31297,19 @@
             "title": "Checklist",
             "type": "array"
           },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When GAIA closes it because nobody touches it, unless somebody does; null otherwise",
+            "title": "Closes At"
+          },
           "completed_at": {
             "anyOf": [
               {
@@ -31371,6 +31467,12 @@
           },
           "is_repeating": {
             "title": "Is Repeating",
+            "type": "boolean"
+          },
+          "is_tidied": {
+            "default": false,
+            "description": "GAIA closed it because nobody touched it any more",
+            "title": "Is Tidied",
             "type": "boolean"
           },
           "last_answer": {
@@ -31562,6 +31664,8 @@
           "asks_again_at",
           "going_out",
           "completed_at",
+          "closes_at",
+          "is_tidied",
           "created_at",
           "body",
           "checklist",
@@ -31923,6 +32027,19 @@
           "assignee": {
             "$ref": "#/components/schemas/TaskAssignee"
           },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When GAIA closes it because nobody touches it, unless somebody does; null otherwise",
+            "title": "Closes At"
+          },
           "completed_at": {
             "anyOf": [
               {
@@ -32060,6 +32177,12 @@
             "title": "Is Repeating",
             "type": "boolean"
           },
+          "is_tidied": {
+            "default": false,
+            "description": "GAIA closed it because nobody touched it any more",
+            "title": "Is Tidied",
+            "type": "boolean"
+          },
           "latest_run": {
             "anyOf": [
               {
@@ -32180,6 +32303,8 @@
           "asks_again_at",
           "going_out",
           "completed_at",
+          "closes_at",
+          "is_tidied",
           "created_at"
         ],
         "title": "TaskResponse",
@@ -32588,6 +32713,31 @@
           "published_at"
         ],
         "title": "TaskTemplateResponse",
+        "type": "object"
+      },
+      "TaskTidyRequest": {
+        "additionalProperties": false,
+        "description": "What to do with tasks GAIA asked about because nobody touches them.",
+        "properties": {
+          "is_kept": {
+            "title": "Is Kept",
+            "type": "boolean"
+          },
+          "task_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Task Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "task_ids",
+          "is_kept"
+        ],
+        "title": "TaskTidyRequest",
         "type": "object"
       },
       "TaskTriggerResponse": {
@@ -33209,6 +33359,22 @@
           "last_received_at"
         ],
         "title": "TaskWebhook",
+        "type": "object"
+      },
+      "TasksTidiedNotification": {
+        "additionalProperties": false,
+        "description": "What GAIA asked about or closed because nobody touches it.",
+        "properties": {
+          "kind": {
+            "const": "tasks_tidied",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "TasksTidiedNotification",
         "type": "object"
       },
       "TemplateApp": {
@@ -39806,6 +39972,90 @@
           }
         },
         "summary": "Answer Link Ask",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/asks/link/{task_id}/faces": {
+      "get": {
+        "description": "Return those pictures on a card opened from a message.",
+        "operationId": "tasks_get_link_faces",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The token after the # of the link",
+            "in": "header",
+            "name": "x-gaia-ask-link",
+            "required": true,
+            "schema": {
+              "description": "The token after the # of the link",
+              "title": "X-Gaia-Ask-Link",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskFaces"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The task asks for nothing right now"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Link Faces",
         "tags": [
           "Tasks"
         ]
@@ -60942,6 +61192,61 @@
         ]
       }
     },
+    "/api/v1/tasks/tidy": {
+      "post": {
+        "description": "Keep or close tasks GAIA asked about because nobody touches them.",
+        "operationId": "tasks_tidy_tasks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskTidyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Tidy Tasks",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
     "/api/v1/tasks/watch": {
       "post": {
         "description": "Read \"tell me when ...\" as a watch to confirm, checking GAIA can really see it.",
@@ -61298,6 +61603,79 @@
           }
         },
         "summary": "Answer Task Ask",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/faces": {
+      "get": {
+        "description": "Return a picture of each person a task's ask names.",
+        "operationId": "tasks_get_ask_faces",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskFaces"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The task asks for nothing right now"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Ask Faces",
         "tags": [
           "Tasks"
         ]
