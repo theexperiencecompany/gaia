@@ -26,7 +26,6 @@ from app.services.conversation.comms_runner import CommsGraphRunner
 from app.services.conversation.composition import (
     PostHogTurnAnalytics,
     RuntimeEffects,
-    running_steps,
     stop_starting_steps,
 )
 from app.services.conversation.log_store import ConversationLogStore
@@ -34,6 +33,7 @@ from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.chat import ChatTurnReacted
 from shared.py.analytics.context import AnalyticsContext, current_analytics_context
+from tests._harness.steps import running_steps
 from tests.helpers import WideEventRecorder, reaction_answers
 from tests.unit.services.conversation.log_helpers import EMPTY, logged, user
 

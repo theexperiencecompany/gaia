@@ -60,10 +60,9 @@ async def _tick() -> None:
 
 
 class _Steps:
-    """The steps running in this process, and whether it still starts new ones."""
+    """Whether this process still starts steps."""
 
     def __init__(self) -> None:
-        self.running: set[asyncio.Task[None]] = set()  # pragma: no mutate — built at import
         self.stopped = False  # pragma: no mutate — only read as truthiness
 
 
@@ -98,11 +97,9 @@ class RuntimeEffects:
         """Start advancing the conversation here, unless this process stopped starting steps."""
         if _steps.stopped:
             return
-        task = spawn_background_task(
+        spawn_background_task(
             advance(self._ports(), conversation_id, user_id), name="conversation_step"
         )
-        _steps.running.add(task)
-        task.add_done_callback(_steps.running.discard)
 
     async def cancel_work(
         self, conversation_id: str, user_id: str, cancel: CancelWork
@@ -149,11 +146,9 @@ class RuntimeEffects:
             _folds.again.add(conversation_id)
             return
         _folds.running.add(conversation_id)
-        task = spawn_background_task(
+        spawn_background_task(
             self._fold(conversation_id, user_id), name="conversation_history_fold"
         )
-        _steps.running.add(task)
-        task.add_done_callback(_steps.running.discard)
 
     async def remember(self, conversation_id: str, user_id: str) -> None:
         """Index the settled exchange for search beside the step; the hourly catch-up repeats a lost one."""
@@ -246,11 +241,6 @@ def build_runtime_ports() -> RuntimePorts:
         tick=_tick,
         links=FILE_LINKS,
     )
-
-
-def running_steps() -> tuple[asyncio.Task[None], ...]:
-    """Return the conversation steps running in this process."""
-    return tuple(_steps.running)
 
 
 def stop_starting_steps() -> None:
