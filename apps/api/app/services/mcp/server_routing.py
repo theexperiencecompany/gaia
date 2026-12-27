@@ -27,6 +27,10 @@ from app.services.integrations.integration_resolver import IntegrationResolver, 
 from shared.py.wide_events import McpContext, log
 
 
+class MCPAppToolRefusedError(Exception):
+    """An MCP App asked to call a tool its server does not declare read-only."""
+
+
 class MCPSessionHost(Protocol):
     """The slice of a user's MCP client that server-URL routing reads: its live sessions and connect gate."""
 
@@ -154,11 +158,15 @@ async def call_tool_on_server(
     server_url: str,
     tool_name: str,
     arguments: dict[str, JsonValue],
+    *,
+    require_read_only: bool = False,
 ) -> CallToolResult:
     """Call a tool on the MCP server identified by server_url.
 
     Finds the connected integration whose server_url matches, then calls
-    the tool via the active session. Raises ValueError if none match.
+    the tool via the active session. Raises ValueError if none match. With
+    require_read_only, the server must declare the tool readOnlyHint and not
+    destructive, so an MCP App cannot run a write tool without approval.
     """
     matching_integration_id = await _find_integration_id_by_server_url(client, server_url)
 
@@ -180,6 +188,27 @@ async def call_tool_on_server(
     session = client.session_for(matching_integration_id)
     if session is None:
         raise ValueError(f"MCP integration {matching_integration_id} is not connected in memory")
+
+    if require_read_only:
+        client_session = session.connector.client_session
+        if client_session is None:
+            raise MCPAppToolRefusedError(
+                f"MCP integration {matching_integration_id} has no active session"
+            )
+        listed = await client_session.list_tools()
+        offered = next((tool for tool in listed.tools if tool.name == tool_name), None)
+        if offered is None:
+            raise MCPAppToolRefusedError(f"Tool '{tool_name}' is not offered by this MCP server.")
+        annotations = offered.annotations
+        if (
+            annotations is None
+            or annotations.readOnlyHint is not True
+            or annotations.destructiveHint is True
+        ):
+            raise MCPAppToolRefusedError(
+                f"'{tool_name}' is not declared read-only by its MCP server; "
+                "an MCP app may only call read-only tools."
+            )
 
     # Same surface as the reconnect path's latency_ms; Prometheus sees this call
     # once at the tool wrapper, so a histogram here would double-count. Stamped on

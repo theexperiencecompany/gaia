@@ -27,6 +27,7 @@ from app.schemas.mcp import (
 from app.services.analytics_service import capture
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.server_routing import (
+    MCPAppToolRefusedError,
     call_tool_on_server,
     list_prompts_on_server,
     list_resource_templates_on_server,
@@ -72,6 +73,7 @@ async def proxy_mcp_tool_call(
             server_url=request.server_url,
             tool_name=request.tool_name,
             arguments=request.arguments,
+            require_read_only=True,
         )
         log.set(outcome="success")
         log.set_ns("mcp", success=not result.isError)
@@ -82,6 +84,17 @@ async def proxy_mcp_tool_call(
         )
     except HTTPException:
         raise
+    except MCPAppToolRefusedError as e:
+        log.warning(
+            f"{LogTag.MCP} MCP app tool call refused",
+            user_id=user_id,
+            tool_name=request.tool_name,
+            error=str(e),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(e),
+        ) from e
     except Exception as e:
         log.error(
             f"{LogTag.MCP} MCP proxy tool call failed",
