@@ -62,12 +62,13 @@ def state_of(
     run: LatestRun | None,
     now: datetime,
     *,
-    is_asking: bool,
+    is_held: bool,
     is_answered: bool = False,
 ) -> TaskState:
     """Say where a task stands; the first line that fits wins. One just answered is GAIA's to go on with.
 
-    is_asking: something on it waits for the user, now or once what they put off comes back.
+    is_held: something on it waits for the user, now or once what they put off comes back, or for AI
+    usage to go on with what they answered.
     """
     if task.completed_at is not None or (task.done_until is not None and task.done_until > now):
         return TaskState.DONE
@@ -76,9 +77,9 @@ def state_of(
     if task.assignee is TaskAssignee.USER:
         return TaskState.OPEN
     is_under_way = run is not None and run.status == RUNNING
-    if is_under_way or (is_answered and not is_asking):
+    if is_under_way or (is_answered and not is_held):
         return TaskState.RUNNING
-    if is_asking or task.waiting_on is not None:
+    if is_held or task.waiting_on is not None:
         return TaskState.WAITING
     if is_repeating(triggers):
         return TaskState.STANDING

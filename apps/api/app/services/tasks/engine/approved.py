@@ -11,7 +11,7 @@ from app.agents.tools.execute.dispatch import dispatch_config_for
 from app.constants.general import EXECUTOR_THREAD_PREFIX
 from app.constants.tasks import NO_SUCH_ADDRESS, MailTrouble
 from app.models.task_models import TaskAnswer, TaskRunDocument
-from app.services.hil.ledger_decide import redeem_approved
+from app.services.hil.ledger_decide import RedeemResult, redeem_approved
 from app.services.hil.prompts import (
     MAIL_UNDELIVERED_NOTE,
     TASK_APPROVED_DONE_NOTE,
@@ -32,11 +32,29 @@ async def notes_of(run: TaskRunDocument, answers: Sequence[TaskAnswer]) -> list[
     return [await _note_of(run, answer) for answer in answers]
 
 
+async def make_calls(run: TaskRunDocument, answers: Sequence[TaskAnswer]) -> bool:
+    """Make the calls the user said yes to and nothing else; whether there were any and each got done."""
+    made = [each for answer in answers if (each := await _made(run, answer)) is not None]
+    return bool(made) and all(each.action is ActionResult.EXECUTED for each in made)
+
+
 async def _note_of(run: TaskRunDocument, answer: TaskAnswer) -> str:
-    if answer.approval_id is None or answer.conversation_id is None:
+    made = await _made(run, answer)
+    if made is None:
         return answer.note
+    if made.mail is not None and made.mail.why is MailTrouble.NO_SUCH_ADDRESS:
+        return MAIL_UNDELIVERED_NOTE.format(action=answer.note, why=NO_SUCH_ADDRESS)
+    is_done = made.action is ActionResult.EXECUTED
+    template = TASK_APPROVED_DONE_NOTE if is_done else TASK_APPROVED_NOT_DONE_NOTE
+    return template.format(action=answer.note, detail=clip_text(made.detail, _RESULT_MAX_CHARS))
+
+
+async def _made(run: TaskRunDocument, answer: TaskAnswer) -> RedeemResult | None:
+    """Make the call an answer allows, once however often it is asked for; None when it allows none."""
+    if answer.approval_id is None or answer.conversation_id is None:
+        return None
     chat_id = answer.conversation_id
-    made = await redeem_approved(
+    return await redeem_approved(
         answer.approval_id,
         user_id=run.user_id,
         conversation_id=chat_id,
@@ -48,8 +66,3 @@ async def _note_of(run: TaskRunDocument, answer: TaskAnswer) -> str:
             task_run_id=run.id,
         ),
     )
-    if made.mail is not None and made.mail.why is MailTrouble.NO_SUCH_ADDRESS:
-        return MAIL_UNDELIVERED_NOTE.format(action=answer.note, why=NO_SUCH_ADDRESS)
-    is_done = made.action is ActionResult.EXECUTED
-    template = TASK_APPROVED_DONE_NOTE if is_done else TASK_APPROVED_NOT_DONE_NOTE
-    return template.format(action=answer.note, detail=clip_text(made.detail, _RESULT_MAX_CHARS))

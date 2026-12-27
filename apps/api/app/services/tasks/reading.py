@@ -7,9 +7,11 @@ from app.config.settings import settings
 from app.constants.tasks import (
     READ_WITHIN,
     SEND_HOLD,
+    TASK_CHAT_BUSY_WAIT,
     TASK_DONE_PAGE_SIZE,
     TASK_OPEN_MAX,
     TASK_RUNS_PAGE_SIZE,
+    USAGE_TO_BE_BACK,
     TaskNeed,
     TaskState,
 )
@@ -185,6 +187,9 @@ async def _parts(user_id: str, tasks: Sequence[TaskDocument], now: datetime) -> 
     """Read what every one of these tasks needs, one statement a kind however many there are."""
     ids = [task.id for task in tasks]
     asks = await asks_of(user_id, now)
+    goes_on = await task_event_repository.answered_tasks(ids)
+    # A chat that is busy is free by then; an answer that waits longer waits for AI usage.
+    out_of_usage = {each for each, at in goes_on.items() if at > now + TASK_CHAT_BUSY_WAIT}
     zone = (await resolve_user_timezone(user_id)).tzinfo
     return TaskParts(
         triggers=await task_trigger_repository.for_tasks(user_id, ids),
@@ -192,7 +197,8 @@ async def _parts(user_id: str, tasks: Sequence[TaskDocument], now: datetime) -> 
         asks=asks,
         answered=await wait_repository.answered_tasks(user_id)
         | await approval_ledger_repository.answered_tasks(user_id)
-        | await task_event_repository.answered_tasks(ids),
+        | (goes_on.keys() - out_of_usage),
+        out_of_usage=out_of_usage,
         given_back=await task_event_repository.given_back(ids),
         pasts=await pasts_of(user_id, [task.id for task in tasks if task.id in asks]),
         # A yes is held for less than this and has an undo of its own, so these are GAIA's alone.
@@ -223,7 +229,7 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
         triggers,
         run,
         now,
-        is_asking=ask is not None or later is not None,
+        is_held=ask is not None or later is not None or task.id in parts.out_of_usage,
         is_answered=task.id in parts.answered,
     )
     is_done_for_now = state is TaskState.DONE and task.completed_at is None
@@ -256,7 +262,6 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
                 "icon",
                 "icon_color",
                 "flags",
-                "waiting_for",
                 "pause_reason",
                 "completed_at",
                 "created_at",
@@ -265,6 +270,7 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
         state=state,
         needs=needs,
         ask=shown,
+        waiting_for=USAGE_TO_BE_BACK if task.id in parts.out_of_usage else task.waiting_for,
         asks_again_at=later.until if later is not None and shown is None else None,
         going_out=_going_out(parts.going_out.get(task.id)),
         is_repeating=is_repeating(triggers),

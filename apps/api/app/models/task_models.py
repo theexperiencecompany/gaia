@@ -823,6 +823,8 @@ class TaskParts(BaseModel):
     asks: dict[str, TaskAsk]
     #: The ones the user just answered, which GAIA is about to go on with.
     answered: set[str]
+    #: The ones they answered with no AI usage left to go on with.
+    out_of_usage: set[str]
     #: When GAIA goes on again with an answer, or a change it saw, that a run failed over.
     given_back: dict[str, datetime]
     #: What happened before each ask, for the story its page tells.

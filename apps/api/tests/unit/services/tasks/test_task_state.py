@@ -182,7 +182,7 @@ def test_the_first_line_that_fits_is_where_it_stands(
     ask: TaskAsk | None,
     state: TaskState,
 ) -> None:
-    assert state_of(_task(**fields), triggers, run, NOW, is_asking=ask is not None) is state
+    assert state_of(_task(**fields), triggers, run, NOW, is_held=ask is not None) is state
 
 
 @pytest.mark.parametrize(
@@ -200,8 +200,7 @@ def test_one_the_user_just_answered_is_gaias_to_go_on_with(
 ) -> None:
     """Regression: a one-off read "Runs when you ask" from the answer until its next run began."""
     assert (
-        state_of(_task(**fields), [], None, NOW, is_asking=ask is not None, is_answered=True)
-        is state
+        state_of(_task(**fields), [], None, NOW, is_held=ask is not None, is_answered=True) is state
     )
 
 

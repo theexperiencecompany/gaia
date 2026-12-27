@@ -3,7 +3,7 @@
 from collections.abc import Collection
 from datetime import datetime, timedelta
 
-from sqlalchemy import case, exists, func, inspect, null, select, update
+from sqlalchemy import case, exists, func, inspect, null, or_, select, update
 
 from app.db.repositories.postgres_base import ASCENDING, UserScopedPostgresRepository
 from app.db.tables.tasks import TaskEventRow, TaskRow, TaskRunRow
@@ -98,17 +98,20 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
             limit=limit,
         )
 
-    async def answered_tasks(self, task_ids: Collection[str]) -> set[str]:
-        """Return which of these tasks have an answer that no run has taken yet."""
-        answered = await self._scalars(
-            select(TaskEventRow.task_id).where(
+    async def answered_tasks(self, task_ids: Collection[str]) -> dict[str, datetime]:
+        """Return which of these tasks have an answer that no run has gone on with yet, and when one may."""
+        soonest = func.min(TaskEventRow.ready_at).label("soonest")
+        rows = await self._rows(
+            select(_EVENT.task_id, soonest)
+            .where(
                 TaskEventRow.task_id.in_(sorted(task_ids)),
                 TaskEventRow.trigger_id.is_(None),
                 TaskEventRow.tries == 0,
                 *_WAITING_ANSWER,
             )
+            .group_by(TaskEventRow.task_id)
         )
-        return {str(task_id) for task_id in answered}
+        return {str(row[_EVENT.task_id]): row[soonest] for row in rows}
 
     async def given_back(self, task_ids: Collection[str]) -> dict[str, datetime]:
         """Return when each of these tasks goes on again with an answer or a change a run failed over."""
@@ -122,11 +125,11 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
         )
         return {str(row[_EVENT.task_id]): row[soonest] for row in rows}
 
-    async def oldest_given_back(self, task_id: str) -> TaskEventDocument | None:
-        """Return the first answer, or change a watch saw, that a run of the task failed over."""
+    async def oldest_given_back(self, task_id: str, soon: datetime) -> TaskEventDocument | None:
+        """Return the first answer, or change a watch saw, that a run failed over or that goes on only after soon."""
         return await self._find_one(
             TaskEventRow.task_id == task_id,
-            TaskEventRow.tries > 0,
+            or_(TaskEventRow.tries > 0, TaskEventRow.ready_at > soon),
             *_WAITING_ANSWER,
             sort=[("received_at", ASCENDING), ("id", ASCENDING)],
         )

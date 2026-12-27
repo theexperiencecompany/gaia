@@ -10,6 +10,7 @@ from datetime import datetime
 
 from app.constants.tasks import (
     EVENT_KINDS,
+    TASK_CHAT_BUSY_WAIT,
     TASK_RUN_EVENTS_MAX,
     TASK_RUN_PICKUP,
     TASK_START_BATCH,
@@ -81,7 +82,8 @@ async def start_due(now: datetime) -> int:
 async def run_now(user_id: str, task_id: str, now: datetime) -> TaskRunDocument:
     """Start a task because the user asked, taking along any events already waiting.
 
-    One that failed over an answer goes on with that, so what they already said yes to is not asked again.
+    One that failed over an answer, or had no AI usage left for it, goes on with that, so what they
+    already said yes to is not asked again.
     """
     task = await task_repository.lock(task_id, user_id=user_id)
     if task is None:
@@ -92,9 +94,9 @@ async def run_now(user_id: str, task_id: str, now: datetime) -> TaskRunDocument:
         raise rule_broken("This task is done. Reopen it to run it again")
     if await task_run_repository.live(task_id) is not None:
         raise rule_broken("It's already running")
-    failed_over = await task_event_repository.oldest_given_back(task_id)
-    if failed_over is not None:
-        return await _go_on_with(task, failed_over, now)
+    left = await task_event_repository.oldest_given_back(task_id, now + TASK_CHAT_BUSY_WAIT)
+    if left is not None:
+        return await _go_on_with(task, left, now)
     triggers = (await task_trigger_repository.for_tasks(user_id, [task_id])).get(task_id, [])
     for trigger in triggers:
         # Started early, a one-off's date is now; a look GAIA planned stands until the run plans another.

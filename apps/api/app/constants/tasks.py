@@ -153,6 +153,10 @@ TOOK_TOO_LONG: Final[str] = "It took too long, so I stopped it."
 CUT_OFF: Final[str] = "It was cut off before it finished."
 GOT_STUCK: Final[str] = "I got stuck and stopped."
 NO_SUCH_ADDRESS: Final[str] = "The address doesn't exist."
+#: How a run ends that did what it was allowed to and has no AI usage left for the rest.
+ALLOWED_IS_DONE: Final[str] = "Done, as you said. The rest waits until your AI usage is back"
+#: What a task waits for once it was answered and no AI usage is left to go on with, read after "Waiting for".
+USAGE_TO_BE_BACK: Final[str] = "your AI usage to be back"
 
 
 class AfterFailure(StrEnum):
