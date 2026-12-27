@@ -88,9 +88,9 @@ class Job(NamedTuple):
 JOBS = {
     "a quick chat reply": Job(AgentTier.COMMS, _quick_reply, 688),
     "a request handed off and reported": Job(AgentTier.COMMS, _handed_off, 1_390),
-    "a lookup with two tools loaded": Job(AgentTier.EXECUTOR, _lookup, 944),
-    "two runs for one person": Job(AgentTier.EXECUTOR, _two_runs, 1_126),
-    "a long run that is summarized": Job(AgentTier.EXECUTOR, _twelve_pages, 3_497),
+    "a lookup with two tools loaded": Job(AgentTier.EXECUTOR, _lookup, 660),
+    "two runs for one person": Job(AgentTier.EXECUTOR, _two_runs, 765),
+    "a long run that is summarized": Job(AgentTier.EXECUTOR, _twelve_pages, 3_213),
 }
 #: How far a price may move before its tag has to.
 SLACK = 0.03

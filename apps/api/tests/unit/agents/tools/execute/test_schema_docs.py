@@ -246,5 +246,12 @@ class TestOversizedArgsKeepTheirContract:
     async def test_a_nested_model_renders_its_fields_not_a_ref(self) -> None:
         """Regression: a $ref'd nested model (GMAIL_SEND_EMAIL attachments) reached the model as a $defs pointer to chase."""
         doc = await _doc(_tool(args_schema=_SendArgs))
-        assert "attachments?: null|{\n  url: str  # A fetchable URL to the file.\n}[]" in doc
+        assert "attachments?: {\n  url: str  # A fetchable URL to the file.\n}[]" in doc
         assert "$ref" not in doc
+
+    async def test_compact_header_omits_repeated_args_preamble(self) -> None:
+        with patch.object(tool_shapes_repository, "get_shape", new=AsyncMock(return_value=None)):
+            info = await tool_contract(ResolvedTool("GMAIL_FETCH_EMAILS", _tool(), True))
+        doc = render_tool_doc(info, None, compact_header=True)
+        assert ARGS_HEADER not in doc
+        assert "query: str  # Search query" in doc

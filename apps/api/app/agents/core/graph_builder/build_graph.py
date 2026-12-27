@@ -50,7 +50,6 @@ from app.agents.tools.todo_tools import create_todo_tools
 from app.agents.tools.weather_tool import get_weather
 from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
 from app.constants.agents import EXECUTOR_SPAWN_EXCLUDED_TOOLS
-from app.constants.browser import BrowserTool
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import ASK_USER_TOOL_NAME, COMMS_AGENT_NAME, FINISH_TASK_NAME
 from app.constants.graphs import GraphName
@@ -66,14 +65,11 @@ from app.override.langgraph_bigtool.agent_config import (
 from app.override.langgraph_bigtool.create_agent import create_agent
 from shared.py.wide_events import log
 
-#: Tools the executor binds before its first turn: the ones at least 3% of its runs call, the
-#: ones that track work, and the ones it reached less often once it had to load them. The rest
-#: load by name (TOOLS_LOADED_BY_NAME).
+#: Core tools bound before step 1; specialist tools (tracked todos, scratch plans, artifacts,
+#: browser, paired devices) pre-bind at step 0 on task signals or load by name via TOOLS_LOADED_BY_NAME.
 EXECUTOR_INITIAL_TOOL_IDS = [
     "execute",
     "get_tool_schema",
-    "plan_tasks",
-    "update_tasks",
     "read",
     "write",
     "edit",
@@ -81,24 +77,9 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     "query_json",
     "grep",
     "read_manual",
-    "create_tracked_todo",
-    "update_tracked_todo",
-    "complete_tracked_todo",
-    "search_todo_context",
-    "list_tracked_todos",
-    # Bound, not retrieved: the browser tools tell the executor to look the user's details up
-    # before guessing a field, and retrieving it first cost two retrieve_tools rounds a form.
     "search_memory",
-    # Bound, not retrieved: 67% of hard web-research runs burned Step 1 calling retrieve_tools
-    # for web_search_tool / fetch_webpages (~2.5s + 32k input tokens each) vs ~450 cached tokens.
     "web_search_tool",
     "fetch_webpages",
-    # Bound, not loaded by name: asked for a page, a site or the user's own computer, the
-    # executor began with the right tool in 6 of 6 runs when bound and 1 to 3 of 6 when not.
-    "create_artifact",
-    BrowserTool.OPEN,
-    "list_devices",
-    "run_on_device",
 ]
 
 

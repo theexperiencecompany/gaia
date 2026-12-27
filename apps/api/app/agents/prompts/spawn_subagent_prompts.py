@@ -72,65 +72,23 @@ LARGE_RESULT_SPAWN_HINT = (
 )
 
 # Tool description for spawn_subagent
-SPAWN_SUBAGENT_DESCRIPTION = """Spawn a subagent: a fresh worker that runs one task in its own context and hands back only its result.
+SPAWN_SUBAGENT_DESCRIPTION = """Spawn a fresh worker in its own context (no chat memory; inherits bound tools except spawn_subagent) that returns only its findings.
 
-It starts with no memory of this conversation. It knows only what you put in its task, and it
-has the tools you have bound (except spawn_subagent). The tool output it reads along the way
-never enters your context, which is the point: you keep its conclusion, not the pages it read.
+WHEN TO SPAWN:
+- Parallel independent parts (different apps/accounts/questions) needing several calls or bulk reading: issue all spawns in ONE turn.
+- Multi-page sweeps (mail/repos/issues): split into independent slices (by source/time/query), one spawn per slice in the same turn.
+- Mining large offloaded files or long docs that would bloat your context.
+- User asks to split work (still one spawn per slice).
 
-WHEN TO SPAWN
-- Independent work that can run side by side: issue several spawn_subagent calls in one turn
-  and merge what they return. A request with several independent parts (different
-  integrations, people, accounts, projects or questions) is this case when each part needs
-  several calls or bulk reading: one spawn per part. Parts that are each one known lookup
-  stay with you (see WHEN NOT TO).
-- A sweep: paging through many results or walking many items to report a summary (one person's
-  activity across many repositories, months of mail, every open issue in several projects).
-  Split it into independent slices (by source, by time range, by query), one spawn per slice,
-  all issued in the same turn. Spawns issued one turn at a time run one after another.
-  Done in your own context, every page stays in your history and is re-read on every later call,
-  in this turn and every later turn of the conversation.
-- Work whose raw output would bury you: mining a large saved file ("[Full output ... stored
-  at: ...]"), extracting from a long document.
-- The user asks for a subagent or for the work to be split up. For a sweep that still means one
-  spawn per slice, not one spawn for the whole sweep.
+WHEN NOT TO: single known lookup, dependent steps, or work you are also doing yourself.
 
-WHEN NOT TO
-- A few tool calls, or a lookup whose target you already know: do it yourself. A spawn costs a
-  whole model run; a direct call does not.
-- Steps that depend on each other's results: run those yourself, in order.
-- Work you are doing anyway: once you delegate something, do not also do it yourself while it
-  runs. Wait for its result.
+BRIEF: self-contained goal + exact slice (account/dates/query/repo), what you already know, `integration_ids` to preload (never paste schemas), and exact output needed (IDs, links, dates, counts, gaps). Verify returned claims against your ask.
 
-HOW TO BRIEF IT
-Brief it like a capable peer who has seen none of this conversation: the task is all it gets.
-- The goal, and the exact scope of its slice: which account, date range, query or repository.
-- What you already know or have ruled out, so it does not redo it.
-- integration_ids for every integration it needs. Each is active when it starts, with its
-  tools loaded, so never paste tool schemas into the task.
-- What to hand back: every finding with its ids, links, dates and counts, and plainly what it
-  could not cover. Only what it returns survives.
-
-READING ITS RESULT
-Its report sounds equally sure whether or not it is right: check it against what you asked.
-If it says part of its slice is missing, spawn for that part alone rather than redoing the
-whole sweep.
-
-Runs in the background by default: returns at once with the subagent's id, and its
-result arrives in your inbox on its own (waking you if you have finished). Steer it
-with message_subagent or stop it with cancel_subagent by that id. Pass
-background=False to wait for the result here instead.
+Runs with `background=True` by default (returns subagent id; result arrives automatically; steer with `message_subagent`/`cancel_subagent`). Pass `background=False` to wait (headless runs always wait). `apps_read_only=True` blocks app writes.
 
 Args:
-    task: The brief described above. Include workspace file paths if it processes stored outputs.
-    context: Background data it needs. If a skill applies, include its workspace path here
-             (e.g. "Skill path: /workspace/skills/gmail-find-contacts") so it can read it.
-    integration_ids: Integrations to activate in it before it starts, e.g. ["gmail"]. Use the
-                     ids from your CONNECTED INTEGRATIONS list.
-    background: True (default) returns at once; False waits for the result. A headless
-                run (workflow, scheduled todo) always waits.
-    apps_read_only: True for a read-only app reader (source watch): the HIL gate refuses
-                    every app write; GAIA's own tools still work.
-
-Returns:
-    An acknowledgement naming the subagent id, or its result/findings when waited for"""
+    task: Self-contained brief + workspace file paths if mining stored outputs.
+    context: Extra background or skill paths (e.g. "/workspace/skills/<slug>").
+    integration_ids: Connected integration ids to preload (e.g. ["gmail"]).
+    background: True (default) returns id immediately; False waits.
+    apps_read_only: True blocks app writes while keeping GAIA tools."""

@@ -28,14 +28,11 @@ _ARGUMENTS: Final[dict[str, dict[str, object]]] = {
     THEN_ARG: {
         "type": "string",
         "enum": [_FINISH, "continue"],
-        "description": "finish when nothing the user asked for is left after this, else continue.",
+        "description": "finish if nothing remains after this, else continue.",
     },
     REPORT_ARG: {
         "type": "string",
-        "description": (
-            "With finish: your full report. Name each thing done with its details, times and "
-            "people, and what you assumed."
-        ),
+        "description": "With finish: full factual report (details, times, people, assumptions).",
     },
 }
 _NEVER_LAST = RUN_ENDING_TOOLS | STEP_LIST_TOOLS | TOOLS_RUN_FOR_THEIR_OUTPUT

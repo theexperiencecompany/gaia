@@ -1,6 +1,6 @@
 ---
 name: create-artifacts
-description: Make reports, dashboards, plans, comparisons, memos and documents with create_artifact; code files and data exports go in artifacts/ as files.
+description: Build dashboards, reports, plans, comparisons, memos cards.
 target: executor
 ---
 

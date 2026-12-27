@@ -58,7 +58,8 @@ CLEARED_DEDUPE_TEXT: dict[str, str] = {
 }
 
 
-def _section_digest(text: str) -> str:
+def section_digest(text: str) -> str:
+    """Short stable digest for cross-turn dedupe of slow-changing system sections."""
     return hashlib.blake2b(text.encode(), digest_size=4).hexdigest()
 
 
@@ -164,7 +165,7 @@ async def _gather_sections(ctx: SectionContext) -> AssembledContext:
             content=text,
             additional_kwargs={
                 SECTION_DEDUPE_MARKER: section.id.value,
-                SECTION_DIGEST_MARKER: _section_digest(text),
+                SECTION_DIGEST_MARKER: section_digest(text),
             },
         )
         deduped.append(msg)

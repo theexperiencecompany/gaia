@@ -23,7 +23,13 @@ from prometheus_client import REGISTRY
 import pytest
 
 from app.agents.context.assemble import AssembledContext
-from app.agents.context.slots import PromptSlot
+from app.agents.context.slots import (
+    APP_GUIDE_MARKER,
+    SECTION_DEDUPE_MARKER,
+    TODO_GUIDE_APP_ID,
+    TODO_GUIDE_DEDUPE_KEY,
+    PromptSlot,
+)
 from app.agents.context.tiers import AgentTier
 from app.agents.core.agent_utils import IntegrationMetadata
 from app.agents.core.background.session import RunKind, StreamSession, create_session
@@ -40,13 +46,16 @@ from app.agents.core.subagents.subagent_runner import (
     _append_already_active_note,
     _consume_stream_event,
     _emit_finish_span,
+    _ExecutorThreadPrep,
     _finalize_run,
     _finish_call,
+    _inject_todo_guide_if_needed,
     _prior_turn_count,
     _process_messages_payload,
     _process_updates_payload,
     _seeded_watch,
     _spawn_tasks,
+    _step0_prebound_tools,
     _store_watch,
     _StreamRun,
     build_initial_messages,
@@ -3890,3 +3899,79 @@ def test_append_already_active_note_noop_when_empty() -> None:
     messages: list[AnyMessage | RemoveMessage] = [HumanMessage(content="turn 1")]
     _append_already_active_note(messages, [])
     assert messages[0].content == "turn 1"
+
+
+@pytest.mark.unit
+def test_step0_prebound_tools_matches_specialist_signals_and_skips_plain_queries() -> None:
+    from app.agents.prompts.tools_by_name import (
+        ARTIFACT_TOOL_NAMES,
+        BROWSER_ENTRY_TOOL_NAMES,
+        DEVICE_TOOL_NAMES,
+        TRACKED_TODO_TOOL_NAMES,
+    )
+
+    # Plain Gmail/Calendar query stays completely lean (zero specialist pre-binds).
+    selected, needs_todo = _step0_prebound_tools(
+        "Check my inbox for unread messages from Sarah",
+        "did sarah email me?",
+        {},
+    )
+    assert selected == []
+    assert needs_todo is False
+
+    # Active todo id pre-binds all 5 tracked-todo tools and requests the todo guide.
+    selected, needs_todo = _step0_prebound_tools("Check status", None, {"active_todo_id": "todo-1"})
+    assert all(name in selected for name in TRACKED_TODO_TOOL_NAMES)
+    assert needs_todo is True
+
+    # Browser, artifact (non-PDF), and device signals pre-bind cleanly.
+    selected_b, _ = _step0_prebound_tools("Open the website and fill out the form", None, {})
+    assert all(name in selected_b for name in BROWSER_ENTRY_TOOL_NAMES)
+
+    selected_a, _ = _step0_prebound_tools("Build an interactive comparison dashboard", None, {})
+    assert all(name in selected_a for name in ARTIFACT_TOOL_NAMES)
+
+    selected_pdf, _ = _step0_prebound_tools("Export a PDF report", None, {})
+    assert not any(name in selected_pdf for name in ARTIFACT_TOOL_NAMES)
+
+    selected_d, _ = _step0_prebound_tools("Check local file on my mac", None, {})
+    assert all(name in selected_d for name in DEVICE_TOOL_NAMES)
+
+
+@pytest.mark.unit
+def test_inject_todo_guide_uses_app_guide_on_fresh_and_deduped_tail_on_warm() -> None:
+    from app.agents.prompts.todo_prompts import TODO_SYSTEM_PROMPT
+
+    # Path 2A: fresh thread lifts guide to slot 1 (APP_GUIDE_MARKER).
+    fresh_msgs: list[AnyMessage | RemoveMessage] = [
+        SystemMessage(content="static"),
+        HumanMessage(content="track this ongoing task"),
+    ]
+    _inject_todo_guide_if_needed(
+        fresh_msgs,
+        needs_tracked_todos=True,
+        prep=_ExecutorThreadPrep([], [], thread_is_fresh=True, has_todo_guide=False),
+    )
+    assert isinstance(fresh_msgs[1], SystemMessage)
+    assert fresh_msgs[1].additional_kwargs.get(APP_GUIDE_MARKER) == TODO_GUIDE_APP_ID
+    assert fresh_msgs[1].content == TODO_SYSTEM_PROMPT
+
+    # Path 2B: warm thread appends deduped MEMORY_CORE guide at tail so Turn-1 prefix stays cached.
+    warm_msgs: list[AnyMessage | RemoveMessage] = [
+        SystemMessage(content="static"),
+        HumanMessage(content="turn 2 follow up"),
+    ]
+    _inject_todo_guide_if_needed(
+        warm_msgs,
+        needs_tracked_todos=True,
+        prep=_ExecutorThreadPrep([], [], thread_is_fresh=False, has_todo_guide=False),
+    )
+    assert isinstance(warm_msgs[-1], SystemMessage)
+    assert warm_msgs[-1].additional_kwargs.get(SECTION_DEDUPE_MARKER) == TODO_GUIDE_DEDUPE_KEY
+    assert warm_msgs[-1].content == TODO_SYSTEM_PROMPT
+
+    # Path 2C: retrieve_tools binding a tracked-todo tool appends TODO_SYSTEM_PROMPT.
+    from app.agents.tools.core.retrieval import _render_binding_response
+
+    rendered = _render_binding_response(["create_tracked_todo"], [], {}, [], [])
+    assert TODO_SYSTEM_PROMPT in rendered

@@ -36,6 +36,8 @@ from app.agents.core.subagents.integration_target import (
     get_integration_target,
 )
 from app.agents.core.subagents.registry import get_subagent_by_id, providers_named_in
+from app.agents.prompts.todo_prompts import TODO_SYSTEM_PROMPT
+from app.agents.prompts.tools_by_name import TRACKED_TODO_TOOL_NAMES
 from app.agents.tools.core.registry import (
     DESKTOP_TOOL_CATEGORY,
     DESKTOP_TOOL_SPACE,
@@ -193,7 +195,9 @@ def _is_execute_routed(tool_registry: ToolRegistry, name: str, mcp_tool_names: s
     return category is not None and category.require_integration
 
 
-async def _render_proxied_docs(user_id: str | None, names: list[str]) -> list[str]:
+async def _render_proxied_docs(
+    user_id: str | None, names: list[str], *, compact_header: bool = False
+) -> list[str]:
     docs: list[str] = []
     for name in names:
         resolved = await find_tool(user_id, name)
@@ -205,9 +209,17 @@ async def _render_proxied_docs(user_id: str | None, names: list[str]) -> list[st
             )
             continue
         if settings.ENABLE_INLINE_TOOL_RETURNS:
-            docs.append(render_tool_doc(await tool_contract(resolved), RETURNS_INLINE_MAX_CHARS))
+            docs.append(
+                render_tool_doc(
+                    await tool_contract(resolved),
+                    RETURNS_INLINE_MAX_CHARS,
+                    compact_header=compact_header,
+                )
+            )
         else:
-            docs.append(render_tool_doc(contract_from(resolved, None), None))
+            docs.append(
+                render_tool_doc(contract_from(resolved, None), None, compact_header=compact_header)
+            )
     return docs
 
 
@@ -259,10 +271,12 @@ async def render_preload_block(user_id: str | None, preload_names: list[str]) ->
     ``""`` when nothing renders; unresolvable names degrade per-name inside
     ``_render_proxied_docs``.
     """
-    docs = await _render_proxied_docs(user_id, list(preload_names))
+    docs = await _render_proxied_docs(user_id, list(preload_names), compact_header=True)
     if not docs:
         return ""
-    header = f"{len(docs)} integration tool(s) preloaded below. {_EXECUTE_DOCS_INSTRUCTION}"
+    header = (
+        f"{len(docs)} integration tool(s) preloaded (? = optional). {_EXECUTE_DOCS_INSTRUCTION}"
+    )
     return header + "\n\n" + "\n\n".join(docs)
 
 
@@ -343,29 +357,13 @@ def _is_platform_tool_space(tool_space: str) -> bool:
 # ---------------------------------------------------------------------------
 
 _RETRIEVE_TOOLS_BASE_DOC = """\
-Discover and load tools. Pass exactly ONE of `query` or `exact_tool_names`: beside names, a query is not run.
+Discover/load tools. Pass ONE of `query` or `exact_tool_names`.
 
-query: DISCOVER BY INTENT
-Semantic search over tool names and descriptions. Its best few matches come back loaded, ready
-to use, with the names of the rest.
-- Say the action and the integration in plain words: "list github pull requests", "send
-  email". Never an id, uuid or slug: those embed to noise.
-- Several intents fit in one query: "list pull requests, get repo info".
-- One well-formed query is enough. Search again only when the hits are clearly irrelevant,
-  never to be thorough, and never for the same intent in other words.
+query: plain-words intent + app ("list github pull requests", never ids/slugs); combine intents in one query. Do not re-search unless hits are irrelevant.
 
-exact_tool_names: LOAD BY NAME
-Skip the search when you know the names, and load everything the task needs in ONE call. Never
-for a tool already listed with the data it takes: execute that one.
-- INTEGRATION tools (ALLCAPS names such as GMAIL_SEND_EMAIL, and MCP tools) return their
-  args schema. They are NEVER callable by name: run them with
-  execute(task_description="Listing open PRs", tool_name="GITHUB_LIST_PULL_REQUESTS",
-  data={...}), where data matches the schema exactly and task_description is one short line
-  the user sees. On invalid_args, fix data per the error and retry once. When a doc has no
-  Returns line, or a depth-collapsed one, learn the shape before you use its fields:
-  get_tool_schema("TOOL_NAME") here, gaia.schema("TOOL_NAME") in a bash script.
-- INTERNAL tools (snake_case names such as create_reminder_tool) become callable by name.
-- Unknown names are reported back; do not retry them as they are.
+exact_tool_names: load all known names in ONE call (skip tools already listed with args).
+- ALLCAPS/MCP tools return args schemas; run via execute(task_description, tool_name, data={...}) (fix & retry once on invalid_args; inspect unknown return shapes via get_tool_schema("NAME") or gaia.schema("NAME")).
+- snake_case internal tools become directly callable. Unknown names are reported; do not retry verbatim.
 """
 
 
@@ -1117,6 +1115,9 @@ def _render_binding_response(
     if bound_tool_names:
         bind_lines.append(f"Bound {len(bound_tool_names)} tools, call them directly:")
         bind_lines.extend(f"  - {name}" for name in bound_tool_names)
+        if any(name in TRACKED_TODO_TOOL_NAMES for name in bound_tool_names):
+            bind_lines.append("")
+            bind_lines.append(TODO_SYSTEM_PROMPT)
     if proxied_docs:
         bind_lines.append(
             f"{len(proxied_docs)} integration tool(s) ready to run via execute. "

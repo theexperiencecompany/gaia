@@ -18,7 +18,10 @@ from app.agents.workspace.skill_loader import load_builtin_skills
 from app.agents.workspace.system_files import builtin_skill_rel_path
 from app.constants.log_tags import LogTag
 from app.constants.skills import EXECUTOR_SUBAGENT_ID
+from app.utils.general_utils import clip_text
 from shared.py.wide_events import SkillContext, log
+
+_SKILL_DESC_MAX_CHARS = 100
 
 
 def _builtin_entries(agent_name: str) -> list[tuple[str, str, str]]:
@@ -73,21 +76,18 @@ async def get_available_skills_text(
 
 
 def _format_skills(builtins: list[tuple[str, str, str]], user_skills: list[Skill]) -> str:
-    """Format builtin + user skills as plain text for prompt injection."""
+    """Format builtin + user skills as compact 1-line entries preserving Location: <path>."""
     lines = ["Available Skills:"]
 
     for name, description, location in builtins:
-        lines.append(f"- {name}: {description}")
-        lines.append(f"  Location: {location}")
+        short_desc = clip_text(" ".join(description.split()), _SKILL_DESC_MAX_CHARS)
+        lines.append(f"- {name}: {short_desc} | Location: {location}")
 
     for skill in user_skills:
         location = f"{skill.vfs_path}/SKILL.md"
-        lines.append(f"- {skill.name}: {skill.description}")
-        lines.append(f"  Location: {location}")
-
+        short_desc = clip_text(" ".join((skill.description or "").split()), _SKILL_DESC_MAX_CHARS)
         extra_files = [f for f in (skill.files or []) if f != "SKILL.md"]
-        if extra_files:
-            files_str = ", ".join(extra_files[:10])
-            lines.append(f"  Resources: {files_str}")
+        extra = f" [files: {', '.join(extra_files[:10])}]" if extra_files else ""
+        lines.append(f"- {skill.name}: {short_desc}{extra} | Location: {location}")
 
     return "\n".join(lines)

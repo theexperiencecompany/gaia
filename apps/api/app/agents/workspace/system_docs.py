@@ -183,11 +183,9 @@ def integration_skills_block(subagent_id: str) -> str:
     lines = [f"## Available skills for {subagent_id}"]
     lines.append(
         f"Skip `{base}/<slug>/skill.md` for straightforward reads, lookups, or simple calls "
-        "whose tool schemas suffice. Read the skill file only for multi-step or formatting "
-        "workflows, or when this integration's notes say when a skill is worth reading: then "
-        "follow them. Use the exact path shown for each skill below; do not rewrite it. The body "
-        "is the full recipe; the description below is a one-line trigger so you know which file "
-        "to cat."
+        "whose tool schemas suffice. Read only for multi-step/formatting flows or "
+        "when this integration's notes say when a skill is worth reading: then follow them. "
+        "Use the exact path shown for each skill below."
     )
     for skill in skills:
         desc = (skill.description or "").strip()

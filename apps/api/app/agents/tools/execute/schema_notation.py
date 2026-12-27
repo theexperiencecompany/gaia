@@ -44,8 +44,8 @@ _ARG_CONSTRAINT_KEYS = (
     "maxItems",
 )
 _CONSTRAINT_VALUE_MAX_CHARS = 80
-# Per-field description caps tried in order: whole, clipped, then omitted.
-_ARG_DESCRIPTION_CAPS: tuple[int | None, ...] = (120, 60, 0)
+# Per-field description caps tried in order: concise, tight, then omitted.
+_ARG_DESCRIPTION_CAPS: tuple[int | None, ...] = (80, 40, 0)
 _INDENT = "  "
 _LOCAL_REF_PREFIXES = ("#/$defs/", "#/definitions/")
 _DEFS_KEYS = ("$defs", "definitions")
@@ -92,7 +92,9 @@ def render_signature(name: str, schema: dict[str, JsonValue], budget: int) -> st
 
 def render_args_budgeted(schema: dict[str, JsonValue], budget: int) -> str:
     """Args as ``name?: type  # description [constraints]`` lines within budget."""
-    resolved = inline_local_refs(schema)
+    resolved = cast(
+        dict[str, JsonValue], _without_null(inline_local_refs(schema), keep_required=True)
+    )
     for description_cap in _ARG_DESCRIPTION_CAPS:
         rendered = _render_args(resolved, description_cap)
         if len(rendered) <= budget:

@@ -151,9 +151,10 @@ class TestExecutorPrompt:
     def test_default_matches_env_template(self) -> None:
         assert get_executor_prompt() == EXECUTOR_PROMPT_TEMPLATE
 
-    def test_planning_rules_ride_the_static_prompt(self) -> None:
-        # The todo rules used to be re-sent before every model call; they are static, so they cache.
-        assert TODO_SYSTEM_PROMPT in EXECUTOR_PROMPT_TEMPLATE
+    def test_planning_rules_are_injected_conditionally_not_statically(self) -> None:
+        # Tracked-todo rules are injected conditionally when a run involves tracked todos,
+        # keeping non-todo executor turns lean and cache-efficient.
+        assert TODO_SYSTEM_PROMPT not in EXECUTOR_PROMPT_TEMPLATE
 
     def test_prompt_never_points_at_a_card(self) -> None:
         # The executor is channel-blind: it must not describe UI-only approval

@@ -19,6 +19,6 @@ WRITE_TOOL = """Write full content to a workspace file, overwriting if present a
 
 EDIT_TOOL = """Exact string replacement inside an existing workspace file. `old_string` must match verbatim and be unique unless `replace_all=True`. Refuses `./user-uploaded/` (read-only)."""
 
-QUERY_JSON_TOOL = """Read-only query on one JSON/JSONL workspace file (filter, project, sort, count, dedupe, group) to mine offloaded payloads without reading whole files. Use `grep` for regex/free text. Returns JSONL, `{"count": N}`, grouped counts, or "(no matches)"."""
+QUERY_JSON_TOOL = """Query one workspace JSON/JSONL file (filter, project, sort, count, dedupe, group) without reading whole files. Use `grep` for regex/free text."""
 
 GREP_TOOL = """Read-only extended-regex search in ONE workspace file (set `ignore_case=True` for `-i`). Returns `line:text` or "(no matches)"."""

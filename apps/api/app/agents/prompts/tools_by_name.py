@@ -8,6 +8,19 @@ The executor's prompt lists them from this table, and build_graph binds none.
 from typing import Final, NamedTuple
 
 from app.constants.agents import PLAYBOOK_TOOL_NAMES, SUBAGENT_STEERING_TOOL_NAMES
+from app.constants.browser import BrowserTool
+
+TRACKED_TODO_TOOL_NAMES: Final[tuple[str, ...]] = (
+    "create_tracked_todo",
+    "update_tracked_todo",
+    "complete_tracked_todo",
+    "list_tracked_todos",
+    "search_todo_context",
+)
+TASK_PLAN_TOOL_NAMES: Final[tuple[str, ...]] = ("plan_tasks", "update_tasks")
+ARTIFACT_TOOL_NAMES: Final[tuple[str, ...]] = ("create_artifact",)
+BROWSER_ENTRY_TOOL_NAMES: Final[tuple[str, ...]] = (BrowserTool.OPEN,)
+DEVICE_TOOL_NAMES: Final[tuple[str, ...]] = ("list_devices", "run_on_device")
 
 
 class ToolGroup(NamedTuple):
@@ -18,6 +31,20 @@ class ToolGroup(NamedTuple):
 
 
 TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
+    ToolGroup(
+        "tracked todos (ongoing/deadline work GAIA tracks over time with canvas.md/activity.md)",
+        TRACKED_TODO_TOOL_NAMES,
+    ),
+    ToolGroup("multi-step scratch plan (5+ distinct steps only)", TASK_PLAN_TOOL_NAMES),
+    ToolGroup(
+        "interactive/PDF-exportable artifact card (report, dashboard, plan, comparison, memo)",
+        ARTIFACT_TOOL_NAMES,
+    ),
+    ToolGroup(
+        "live browser (forms, sign-in, bookings, UI clicks — only when no direct integration tool exists)",
+        BROWSER_ENTRY_TOOL_NAMES,
+    ),
+    ToolGroup("run commands on the user's paired computers/devices", DEVICE_TOOL_NAMES),
     ToolGroup(
         "find, connect or disconnect an app",
         ("find_integrations", "connect_integration", "disconnect_integration"),

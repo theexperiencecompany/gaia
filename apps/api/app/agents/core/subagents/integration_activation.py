@@ -504,7 +504,7 @@ def _holds(history: Sequence[AnyMessage], guide: SystemMessage) -> bool:
     )
 
 
-def _opens_the_thread(history: Sequence[AnyMessage]) -> bool:
+def opens_the_thread(history: Sequence[AnyMessage]) -> bool:
     """Whether no model has answered on this thread, so its opening can still change for free."""
     return not any(
         isinstance(message, AIMessage)
@@ -592,7 +592,7 @@ async def load_integration(
     shared_target = _registry_backed(target)
     guide = await _app_guide(shared_target, activated) if shared_target is not None else None
     held = guide is not None and _holds(history, guide)
-    if held or not _opens_the_thread(history):
+    if held or not opens_the_thread(history):
         guide = None
     guided = held or guide is not None
 

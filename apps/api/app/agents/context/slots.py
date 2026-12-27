@@ -30,6 +30,9 @@ TIME_CONTEXT_MARKER = "time_context"
 #: Holds the id of the integration a guide teaches: its notes, skills and tool schemas,
 #: the same for every user, written only before a thread's first model call.
 APP_GUIDE_MARKER = "app_guide"
+#: App-guide / dedupe keys for conditionally injected tracked-todo instructions.
+TODO_GUIDE_APP_ID: Final = "tracked_todos"
+TODO_GUIDE_DEDUPE_KEY: Final = "todo_guide"
 #: Written only by the retired onboarding prompt; replayed checkpoints still carry it.
 ONBOARDING_MARKER = "onboarding_context"
 

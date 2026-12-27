@@ -1,6 +1,6 @@
 ---
 name: gaia-integrations
-description: How to find, activate, connect and disconnect the user's integrations. Read this when the user asks to connect, add, set up or disconnect an app, asks what is connected or available, asks "can you use X?" or "is there an app for Y?", or when a task needs an app that is not in the connected list.
+description: Find, activate, connect, or disconnect user integrations/apps.
 target: executor
 ---
 

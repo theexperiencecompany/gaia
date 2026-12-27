@@ -1,6 +1,6 @@
 ---
 name: gaia-self-knowledge
-description: How GAIA itself works. Its agents, memory, skills, integrations, and workspace. Read this when the user asks how you work, what you can do, how to configure you, or when you are unsure about your own mechanics.
+description: How GAIA works: agents, memory, skills, workspace, config.
 target: executor
 ---
 

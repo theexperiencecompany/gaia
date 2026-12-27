@@ -76,6 +76,15 @@ def plan(*contents: str, plan_id: str = "p1") -> ToolCall:
     return call("plan_tasks", {"tasks": [{"content": c} for c in contents]}, plan_id)
 
 
+def _plan_state(prompt: str) -> dict[str, object]:
+    """Return initial executor state with scratch-plan tools loaded (plan_tasks loads on demand)."""
+    return {
+        "messages": [HumanMessage(content=prompt)],
+        "todos": [],
+        "selected_tool_ids": ["plan_tasks", "update_tasks"],
+    }
+
+
 async def _saves(**given: object) -> str:
     return f"Saved to-do t-7: {given['title']}"
 
@@ -218,8 +227,8 @@ class TestToolsBoundFromTurnOne:
     @pytest.mark.parametrize(
         "tool",
         [
-            "plan_tasks",
-            "update_tasks",
+            "read_manual",
+            "search_memory",
             "activate_integration",
             "retrieve_tools",
             # spawn_subagent comes from the middleware stack, not
@@ -257,21 +266,20 @@ class TestMixedTurns:
             [
                 [
                     {
-                        "name": "plan_tasks",
-                        "args": {"tasks": [{"content": "step one"}]},
+                        "name": "read_manual",
+                        "args": {"topic": "skills"},
                         "id": "p1",
                     },
-                    {"name": "web_search_tool", "args": {"query": "cats"}, "id": "s1"},
+                    {"name": "create_todo", "args": {"title": "milk"}, "id": "s1"},
                 ],
-                "Planned, and I will retrieve the search tool.",
+                "Read manual, and I will retrieve create_todo.",
             ]
         ) as graph:
-            run = await run_graph(graph, "plan and search")
+            run = await run_graph(graph, "check manual and add milk")
 
-        assert run.ran("plan_tasks"), "the bound tool was dropped because a sibling was unbound"
-        assert [t["content"] for t in run.todos] == ["step one"]
+        assert run.ran("read_manual"), "the bound tool was dropped because a sibling was unbound"
         assert REJECT_NODE in run.nodes()
-        assert not run.ran("web_search_tool")
+        assert not run.ran("create_todo")
 
     async def test_both_outcomes_are_reported_back_to_the_model(self):
         """The model needs both the result and the rejection reported back, not just one."""
@@ -279,19 +287,19 @@ class TestMixedTurns:
             [
                 [
                     {
-                        "name": "plan_tasks",
-                        "args": {"tasks": [{"content": "step one"}]},
+                        "name": "read_manual",
+                        "args": {"topic": "skills"},
                         "id": "p1",
                     },
-                    {"name": "web_search_tool", "args": {"query": "cats"}, "id": "s1"},
+                    {"name": "create_todo", "args": {"title": "milk"}, "id": "s1"},
                 ],
                 "Understood.",
             ]
         ) as graph:
-            run = await run_graph(graph, "plan and search")
+            run = await run_graph(graph, "check manual and add milk")
 
-        assert run.result_for("plan_tasks")
-        assert "web_search_tool" in " ".join(run.results_from(REJECT_NODE))
+        assert run.result_for("read_manual")
+        assert "create_todo" in " ".join(run.results_from(REJECT_NODE))
 
 
 class TestTodoState:
@@ -300,7 +308,9 @@ class TestTodoState:
         async with executor_graph(
             [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
         ) as graph:
-            run = await run_graph(graph, "email my landlord")
+            run = await run_graph(
+                graph, "email my landlord", state=_plan_state("email my landlord")
+            )
 
         assert [t["content"] for t in run.todos] == ["draft the email", "send it"]
         assert run.ran("plan_tasks")
@@ -308,14 +318,14 @@ class TestTodoState:
     async def test_the_first_task_starts_in_progress_and_the_rest_wait(self):
         """All-pending or all-in-progress would both be wrong."""
         async with executor_graph([plan("one", "two", "three"), "Planned."]) as graph:
-            run = await run_graph(graph, "do three things")
+            run = await run_graph(graph, "do three things", state=_plan_state("do three things"))
 
         assert [t["status"] for t in run.todos] == ["in_progress", "pending", "pending"]
 
     async def test_each_task_gets_its_own_id(self):
         """update_tasks addresses tasks by id; duplicates would land an update on the wrong row."""
         async with executor_graph([plan("one", "two", "three"), "Planned."]) as graph:
-            run = await run_graph(graph, "do three things")
+            run = await run_graph(graph, "do three things", state=_plan_state("do three things"))
 
         ids = [t["id"] for t in run.todos]
         assert len(set(ids)) == len(ids)
@@ -326,7 +336,9 @@ class TestTodoState:
         async with executor_graph(
             [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
         ) as graph:
-            run = await run_graph(graph, "email my landlord")
+            run = await run_graph(
+                graph, "email my landlord", state=_plan_state("email my landlord")
+            )
 
         result = run.result_for("plan_tasks") or ""
         assert not result.startswith("Command("), (
@@ -342,7 +354,7 @@ class TestTodoState:
                 "Done.",
             ]
         ) as graph:
-            run = await run_graph(graph, "do three things")
+            run = await run_graph(graph, "do three things", state=_plan_state("do three things"))
 
         assert [t["content"] for t in run.todos] == ["first", "second", "third"]
         assert "no changes" not in (run.result_for("update_tasks") or "")
@@ -351,7 +363,9 @@ class TestTodoState:
         async with executor_graph(
             [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
         ) as graph:
-            run = await run_graph(graph, "email my landlord")
+            run = await run_graph(
+                graph, "email my landlord", state=_plan_state("email my landlord")
+            )
 
         result = run.result_for("plan_tasks")
         assert result is not None
@@ -361,7 +375,7 @@ class TestTodoState:
     async def test_planning_nothing_leaves_the_channel_empty(self):
         """An empty plan must not crash the tool or fabricate a task."""
         async with executor_graph([call("plan_tasks", {"tasks": []}, call_id="p1"), "ok"]) as graph:
-            run = await run_graph(graph, "nothing to do")
+            run = await run_graph(graph, "nothing to do", state=_plan_state("nothing to do"))
 
         assert run.todos == []
         assert run.ran("plan_tasks")
@@ -378,7 +392,9 @@ class TestPlanInTheThread:
         async with executor_graph(
             [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
         ) as graph:
-            run = await run_graph(graph, "email my landlord")
+            run = await run_graph(
+                graph, "email my landlord", state=_plan_state("email my landlord")
+            )
 
         [plan_result] = [
             m for m in run.last_prompt() if isinstance(m, ToolMessage) and m.name == "plan_tasks"
@@ -391,7 +407,7 @@ class TestPlanInTheThread:
         async with executor_graph(
             [plan("one task", "two task"), asked("Planned. Shall I go ahead?")]
         ) as graph:
-            run = await run_graph(graph, "do two things")
+            run = await run_graph(graph, "do two things", state=_plan_state("do two things"))
 
         holding = [m for m in run.last_prompt() if "two task" in str(m.content)]
         assert len(holding) == 1
@@ -402,7 +418,7 @@ class TestPlanInTheThread:
         async with executor_graph(
             [plan("one", "two"), asked("Planned. Shall I go ahead?")]
         ) as graph:
-            run = await run_graph(graph, "do two things")
+            run = await run_graph(graph, "do two things", state=_plan_state("do two things"))
 
         # Compare each call to the last, however many the run made.
         assert len(run.prompts) >= 2
@@ -483,7 +499,7 @@ class TestTermination:
         if finishes:
             turn.append(call("finish_task", {"result": "Booked.", "outcome": "done"}, "f1"))
         async with executor_graph([turn, "unreachable"]) as graph:
-            run = await run_graph(graph, "book me a table")
+            run = await run_graph(graph, "book me a table", state=_plan_state("book me a table"))
 
         assert "unreachable" not in run.final_text()
         review = review_outcome(cast("list[AnyMessage]", [event.message for event in run.events]))

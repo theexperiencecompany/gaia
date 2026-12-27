@@ -1,6 +1,6 @@
 ---
 name: meet-invite-slack
-description: Instantly create a Google Meet space and share the link with a teammate on Slack.
+description: Create a Google Meet link and share it on Slack.
 target: executor
 ---
 

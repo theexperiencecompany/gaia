@@ -1,6 +1,6 @@
 ---
 name: claude-code-run-task
-description: Install, log in, and drive Claude Code headlessly inside the sandbox (OAuth paste-back, stream-json drive, resume/stop). Read before any bash that touches the claude CLI.
+description: Headless Claude Code CLI in sandbox; read before claude.
 target: executor
 ---
 

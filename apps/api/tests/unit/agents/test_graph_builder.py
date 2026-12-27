@@ -23,7 +23,7 @@ from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools.ask_user_tool import asks_user
 from app.config.deployment import DeploymentKind, baseline_profile
 from app.config.settings import Settings
-from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
+from app.constants.browser import BROWSER_SESSION_TOOLS
 from app.constants.db import LANGGRAPH_REDUNDANT_INDEXES, LANGGRAPH_SETUP_LOCK_ID
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from tests.helpers import last_await
@@ -692,8 +692,6 @@ class TestBuildExecutorGraph:
                 "ask_user",
                 "execute",
                 "get_tool_schema",
-                "plan_tasks",
-                "update_tasks",
                 "read",
                 "write",
                 "edit",
@@ -701,18 +699,9 @@ class TestBuildExecutorGraph:
                 "query_json",
                 "grep",
                 "read_manual",
-                "create_tracked_todo",
-                "update_tracked_todo",
-                "complete_tracked_todo",
-                "search_todo_context",
-                "list_tracked_todos",
                 "search_memory",
                 "web_search_tool",
                 "fetch_webpages",
-                "create_artifact",
-                BrowserTool.OPEN,
-                "list_devices",
-                "run_on_device",
             ]
 
     async def test_spawned_subagents_inherit_tools_but_never_the_orchestration_ones(self):

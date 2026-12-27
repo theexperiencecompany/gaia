@@ -114,7 +114,7 @@ class TestWhatTheModelIsActuallyHanded:
         bound = run.model_bound_tools()
 
         assert bound, "the model was handed no tools at all"
-        assert "activate_integration" in bound and "plan_tasks" in bound
+        assert "activate_integration" in bound and "read_manual" in bound
         assert "handoff" not in bound
 
     async def test_retrieve_tools_is_bound_or_nothing_could_ever_be_retrieved(self):
@@ -223,11 +223,13 @@ class TestScopingAndNaming:
 
     async def test_a_dashed_call_of_a_bound_tool_is_routed_not_rejected(self):
         """Same dash/underscore rewrite on the routing side — telling the model the tool exists yet rejecting the call would be the worst of both."""
-        async with executor_graph([call("plan-tasks", {"tasks": []}, call_id="c1"), "ok"]) as graph:
-            run = await run_graph(graph, "plan something")
+        async with executor_graph(
+            [call("read-manual", {"topic": "skills"}, call_id="c1"), "ok"]
+        ) as graph:
+            run = await run_graph(graph, "read the skills manual")
 
         assert REJECT_NODE not in run.nodes()
-        assert run.ran("plan_tasks")
+        assert run.ran("read_manual")
 
 
 class TestUnknownToolNames:

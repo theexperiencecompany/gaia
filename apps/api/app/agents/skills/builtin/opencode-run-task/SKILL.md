@@ -1,6 +1,6 @@
 ---
 name: opencode-run-task
-description: Install, authenticate, and drive the OpenCode CLI headlessly inside the sandbox (Zen/API-key auth, run --format json, resume/stop). Read before any bash that touches the opencode CLI.
+description: Headless OpenCode CLI in sandbox; read before opencode.
 target: executor
 ---
 

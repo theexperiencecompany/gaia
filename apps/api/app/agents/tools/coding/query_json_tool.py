@@ -78,24 +78,22 @@ def _sort_key(value: JSONValue) -> tuple[int, int | float | bool | str]:
 @with_doc(QUERY_JSON_TOOL)
 async def query_json(
     config: RunnableConfig,
-    path: Annotated[str, "JSON/JSONL file inside the workspace (relative = session scratch)"],
+    path: Annotated[str, "Workspace JSON/JSONL path (relative = session scratch)"],
     where: Annotated[
         # An LLM-supplied filter bag, so the condition shape stays an unnamed dict:
         # naming it would publish a per-property JSON schema to the model and change
         # the tool contract. `op` is validated against _OPS below.
         list[dict[str, object]] | None,
-        "Filters: [{field, op, value}]; op: contains, equals, not_equals, is_true, is_false, exists, gt, lt, in",
+        "[{field, op, value}]; op: contains, equals, not_equals, is_true, is_false, exists, gt, lt, in",
     ] = None,
-    match: Annotated[str, "Combine filters with 'all' (AND) or 'any' (OR)"] = "all",
-    fields: Annotated[list[str] | None, "Only return these fields (None = all)"] = None,
-    sort_by: Annotated[str | None, "Field to sort by"] = None,
+    match: Annotated[str, "'all' (AND) or 'any' (OR)"] = "all",
+    fields: Annotated[list[str] | None, "Fields to keep (None = all)"] = None,
+    sort_by: Annotated[str | None, "Sort field"] = None,
     order: Annotated[str, "'asc' or 'desc'"] = "desc",
-    limit: Annotated[int, "Max records to return"] = 50,
-    count_only: Annotated[bool, "Return just the match count"] = False,
-    unique_by: Annotated[str | None, "Dedupe by this field (e.g. threadId)"] = None,
-    group_count_by: Annotated[
-        str | None, "Return counts per distinct value of this field (e.g. senders)"
-    ] = None,
+    limit: Annotated[int, "Max records"] = 50,
+    count_only: Annotated[bool, "Count only"] = False,
+    unique_by: Annotated[str | None, "Dedupe field"] = None,
+    group_count_by: Annotated[str | None, "Group-count field"] = None,
 ) -> str:
     """Query a workspace JSON/JSONL file: filter, project, sort, count, dedupe, group."""
     log.set(tool={"name": "query_json", "action": "query"})

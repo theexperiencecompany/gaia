@@ -1,6 +1,6 @@
 ---
 name: gaia-delegate-long-work
-description: Delegate long-running sandbox work to a tracked todo that the run itself wakes. Read before starting any task that outlives this turn.
+description: Delegate long sandbox runs to a waking tracked todo.
 target: executor
 ---
 

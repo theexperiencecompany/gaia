@@ -1,6 +1,6 @@
 ---
 name: code-mode-scripting
-description: How to run integration work as ONE efficient bash script (gaia.execute) — schema-first, batched, delegated to a spawned subagent when heavy. Read before writing any script that calls GAIA tools.
+description: Batch integration calls in one bash script via gaia.execute.
 target: executor
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: gaia-custom-instructions
-description: How the user's standing instructions work (for every conversation or one integration), how to read and update them, how they rank against platform rules, and when a preference belongs here rather than in a skill, a tracked todo or memory. Read this when a user states how GAIA or a specific integration should behave from now on.
+description: Read/update standing instructions (global or per-integration).
 target: executor
 ---
 

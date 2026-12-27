@@ -1,6 +1,6 @@
 ---
 name: meeting-create-invite
-description: Schedule meetings and generate video conferencing links (Google Meet, Zoom, Microsoft Teams) and invite participants.
+description: Schedule meetings with Meet/Zoom/Teams video links.
 target: executor
 ---
 

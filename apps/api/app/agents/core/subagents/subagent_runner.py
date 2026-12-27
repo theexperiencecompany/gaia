@@ -7,8 +7,9 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import Enum
 import json
+import re
 import time
-from typing import Any, TypedDict, cast
+from typing import Any, NamedTuple, TypedDict, cast
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from langchain_core.messages import (
@@ -27,9 +28,16 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphRecursionError
 from langgraph.types import StateSnapshot
 
-from app.agents.context.assemble import assemble_context
+from app.agents.context.assemble import assemble_context, section_digest
 from app.agents.context.presence_note import presence_note_message
 from app.agents.context.section_context import SectionContext, SectionScope
+from app.agents.context.slots import (
+    APP_GUIDE_MARKER,
+    SECTION_DEDUPE_MARKER,
+    SECTION_DIGEST_MARKER,
+    TODO_GUIDE_APP_ID,
+    TODO_GUIDE_DEDUPE_KEY,
+)
 from app.agents.context.tiers import AgentTier
 from app.agents.core.agent_utils import IntegrationMetadata, StreamWriterCallable
 from app.agents.core.background.run_stop import stop_requested
@@ -46,12 +54,19 @@ from app.agents.core.interruption import record_interruption
 from app.agents.core.run_progress import StallSignal, stuck_cycle, turn_signature
 from app.agents.core.run_watcher import RunWatcher, WatchAction, WatchState, watcher_for
 from app.agents.core.stream_utils import extract_tool_entries_from_update
-from app.agents.core.subagents.integration_activation import still_active
+from app.agents.core.subagents.integration_activation import opens_the_thread, still_active
 from app.agents.core.subagents.registry import get_subagent_by_id, providers_named_in
 from app.agents.llm.lane import AgentRole, dev_option
 from app.agents.llm.multimodal import extract_text_content
 from app.agents.llm.reasoning import extract_reasoning_delta
 from app.agents.prompts.delegation_prompts import SUBAGENT_NARRATION_ONLY_RESULT
+from app.agents.prompts.todo_prompts import TODO_SYSTEM_PROMPT
+from app.agents.prompts.tools_by_name import (
+    ARTIFACT_TOOL_NAMES,
+    BROWSER_ENTRY_TOOL_NAMES,
+    DEVICE_TOOL_NAMES,
+    TRACKED_TODO_TOOL_NAMES,
+)
 from app.agents.prompts.workflow_prompts import (
     WORKFLOW_DELIVERY_SECTIONS,
 )
@@ -1114,12 +1129,112 @@ class _CheckpointStateValues(TypedDict, total=False):
     messages: list[AnyMessage]
 
 
+class _ExecutorThreadPrep(NamedTuple):
+    """Single-checkpoint prep state for an executor turn."""
+
+    cold_updates: list[AnyMessage | RemoveMessage]
+    already_active: list[str]
+    thread_is_fresh: bool
+    has_todo_guide: bool
+
+
+_TRACKED_TODO_SIGNAL = re.compile(
+    r"\b("
+    r"tracked todo|follow[\s-]?up|keep an eye|watch for|check back|monitor|"
+    r"every (day|week|morning|monday|hour)|recurring|ongoing|deadline|"
+    r"canvas\.md|activity\.md|claude code|opencode|run_todo_id|"
+    r"time horizon:\s*(ongoing|deadline)"
+    r")\b",
+    re.IGNORECASE,
+)
+_BROWSER_SIGNAL = re.compile(
+    r"\b(browser|live view|website|webpage|fill out|fill in|sign in|log in|login|"
+    r"book |checkout|buy |order |click|submit form|portal)\b",
+    re.IGNORECASE,
+)
+_ARTIFACT_SIGNAL = re.compile(
+    r"\b(artifact|dashboard|comparison|memo|calculator|simulator|interactive|report|visual plan)\b",
+    re.IGNORECASE,
+)
+_DOWNLOAD_FILE_EXT = re.compile(r"\b(pdf|docx|pptx|xlsx|csv)\b", re.IGNORECASE)
+_DEVICE_SIGNAL = re.compile(
+    r"\b(my mac|my laptop|my computer|my desktop|my machine|my device|"
+    r"local file|on my mac|gaia bridge|paired device)\b",
+    re.IGNORECASE,
+)
+
+
+def _step0_prebound_tools(
+    task: str,
+    verbatim_request: str | None,
+    configurable: AgentConfigurable,
+) -> tuple[list[str], bool]:
+    """Return (selected_tool_ids, needs_tracked_todos) to pre-bind at step 0 without a retrieve step."""
+    combined = f"{verbatim_request or ''}\n{task}"
+    needs_tracked_todos = bool(configurable.get("active_todo_id")) or bool(
+        _TRACKED_TODO_SIGNAL.search(combined)
+    )
+    selected: list[str] = []
+    if needs_tracked_todos:
+        selected.extend(TRACKED_TODO_TOOL_NAMES)
+    if _BROWSER_SIGNAL.search(combined):
+        selected.extend(BROWSER_ENTRY_TOOL_NAMES)
+    if _ARTIFACT_SIGNAL.search(combined) and not _DOWNLOAD_FILE_EXT.search(combined):
+        selected.extend(ARTIFACT_TOOL_NAMES)
+    if _DEVICE_SIGNAL.search(combined):
+        selected.extend(DEVICE_TOOL_NAMES)
+    if asks_for_playbook(task):
+        selected.extend(PLAYBOOK_TOOL_NAMES)
+    return list(dict.fromkeys(selected)), needs_tracked_todos
+
+
+def _has_todo_guide(messages: Sequence[AnyMessage]) -> bool:
+    return any(
+        m.additional_kwargs.get(APP_GUIDE_MARKER) == TODO_GUIDE_APP_ID
+        or m.additional_kwargs.get(SECTION_DEDUPE_MARKER) == TODO_GUIDE_DEDUPE_KEY
+        for m in messages
+    )
+
+
+def _inject_todo_guide_if_needed(
+    messages: list[AnyMessage | RemoveMessage],
+    *,
+    needs_tracked_todos: bool,
+    prep: _ExecutorThreadPrep,
+) -> None:
+    """Inject TODO_SYSTEM_PROMPT conditionally without busting warm prefixes.
+
+    Fresh threads carry it in slot 1 (APP_GUIDE, 30m cached across users); warm
+    Turn-2+ transitions append it as a deduped MEMORY_CORE section so Turn 1 stays cached.
+    """
+    if not needs_tracked_todos or prep.has_todo_guide:
+        return
+    if prep.thread_is_fresh:
+        guide = SystemMessage(
+            content=TODO_SYSTEM_PROMPT,
+            additional_kwargs={APP_GUIDE_MARKER: TODO_GUIDE_APP_ID},
+        )
+        # Insert right after the leading static system message (index 1 when present).
+        insert_at = 1 if messages and isinstance(messages[0], SystemMessage) else 0
+        messages.insert(insert_at, guide)
+        return
+    messages.append(
+        SystemMessage(
+            content=TODO_SYSTEM_PROMPT,
+            additional_kwargs={
+                SECTION_DEDUPE_MARKER: TODO_GUIDE_DEDUPE_KEY,
+                SECTION_DIGEST_MARKER: section_digest(TODO_SYSTEM_PROMPT),
+            },
+        )
+    )
+
+
 async def _executor_thread_prep(
     graph: CompiledAgentGraph,
     config: AgentRunnableConfig,
     opens_with: Sequence[str],
-) -> tuple[list[AnyMessage | RemoveMessage], list[str]]:
-    """Return (cold_wake_updates, already_active_integrations) from one checkpoint read."""
+) -> _ExecutorThreadPrep:
+    """Return cold-wake updates, active integrations, freshness, and todo-guide presence."""
     snapshot = await graph.aget_state(config)
     values: _CheckpointStateValues | None = (
         cast(_CheckpointStateValues, snapshot.values) if isinstance(snapshot.values, dict) else None
@@ -1132,9 +1247,19 @@ async def _executor_thread_prep(
     ):
         cold_updates = stale_executor_history(messages)
         if cold_updates:
-            return cold_updates, []
+            return _ExecutorThreadPrep(
+                cold_updates=cold_updates,
+                already_active=[],
+                thread_is_fresh=True,
+                has_todo_guide=False,
+            )
     already_active = [name for name in sorted(set(opens_with)) if still_active(messages, name)]
-    return [], already_active
+    return _ExecutorThreadPrep(
+        cold_updates=[],
+        already_active=already_active,
+        thread_is_fresh=opens_the_thread(messages),
+        has_todo_guide=_has_todo_guide(messages),
+    )
 
 
 def _append_already_active_note(
@@ -1282,7 +1407,7 @@ async def prepare_executor_execution(
     # The unenhanced task keeps the picked tool and the notification rules out of semantic search;
     # request_query lets the executor reuse the recall comms made on the same message.
     # Cold-wake cleanup and active-integration detection run alongside context assembly so they add no wait.
-    built_messages, (cold_updates, already_active) = await asyncio.gather(
+    built_messages, prep = await asyncio.gather(
         build_initial_messages(
             system_message=system_message,
             agent_name="executor_agent",
@@ -1297,11 +1422,19 @@ async def prepare_executor_execution(
         ),
         _executor_thread_prep(executor_graph, config, opens_with),
     )
+    selected_tool_ids, needs_tracked_todos = _step0_prebound_tools(
+        task, verbatim_request, configurable
+    )
     messages: list[AnyMessage | RemoveMessage] = list(built_messages)
-    _append_already_active_note(messages, already_active)
-    if cold_updates:
-        log.set(executor={"cold_wake_updates": len(cold_updates)})
-        messages = [*cold_updates, *messages]
+    _append_already_active_note(messages, prep.already_active)
+    _inject_todo_guide_if_needed(
+        messages,
+        needs_tracked_todos=needs_tracked_todos,
+        prep=prep,
+    )
+    if prep.cold_updates:
+        log.set(executor={"cold_wake_updates": len(prep.cold_updates)})
+        messages = [*prep.cold_updates, *messages]
 
     return SubagentExecutionContext(
         subagent_graph=executor_graph,
@@ -1312,7 +1445,7 @@ async def prepare_executor_execution(
         initial_state={
             "messages": messages,
             "todos": [],
-            "selected_tool_ids": list(PLAYBOOK_TOOL_NAMES) if asks_for_playbook(task) else [],
+            "selected_tool_ids": selected_tool_ids,
             "opens_with": opens_with,
         },
         user_id=user_id,

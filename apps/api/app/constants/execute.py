@@ -27,7 +27,7 @@ TICKET_EXECUTED_RECEIPT = "Executed '{approval_id}' ({action}): "
 # The args have their own budget inside the doc cap: an oversized schema sheds
 # description text, then nested depth, rather than eating the doc. Args must
 # render inline for the model.
-ARGS_SCHEMA_MAX_CHARS = 1500
+ARGS_SCHEMA_MAX_CHARS = 1000
 # A doc is context the model re-pays for on every later turn, so each section
 # is budgeted. With ENABLE_INLINE_TOOL_RETURNS on, discovery docs inline the return
 # shape up to this size (93% of 1074 sampled Composio shapes fit).
