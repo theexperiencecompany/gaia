@@ -49,6 +49,11 @@ UNJUDGED_FINDERS: Mapping[str, str] = {
     "SupportRequestsRepository.delete_for_requester": "account deletion, by id or email",
     "UsageDailyRepository.latest_active_days": "the one-shot last_active_at backfill",
     "WorkflowsRepository.replace_explore_templates": "the explore seed script",
+    # Looking for the rows with no vector reads every row; test_read_volume.py budgets the pages.
+    "memory_fill._memory_pages": "the hourly gap check over every live memory",
+    "memory_fill._episode_pages": "the hourly gap check over every summarized day",
+    "TodosRepository.page_lacking_vectors": "the hourly gap check over every todo",
+    "FilesRepository.page_lacking_vectors": "the hourly gap check over every file",
     # Case-insensitive substring searches: no btree index answers '%term%'.
     "IntegrationsRepository.community_search": "substring search of public integration tools",
     "IntegrationsRepository.count_community_search": "substring search of public integration tools",
