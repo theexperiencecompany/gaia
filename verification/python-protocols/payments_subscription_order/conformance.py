@@ -23,7 +23,6 @@ from app.services.payments.subscription_events import (
     SubscriptionEventResult,
     apply_subscription_event,
 )
-from shared.py.ids import new_object_id
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 SUBSCRIPTION_ID = "sub_order"
@@ -83,14 +82,7 @@ async def replay(behaviour: Behaviour) -> None:
         await db.execute(
             "INSERT INTO users (id, email) VALUES ($1, $2)", USER_ID, "payer@example.com"
         )
-        await db.execute(
-            "INSERT INTO subscription_plans "
-            "(id, name, plan_type, dodo_product_id, amount, currency, duration, created_at, updated_at) "
-            "VALUES ($1, 'Pro', 'pro', $2, 3000, 'USD', 'monthly', $3, $3)",
-            new_object_id(),
-            DATA.product_id,
-            START,
-        )
+        await db.sell_pro_plan(DATA.product_id, START)
 
         async def take(step: Step) -> None:
             if step.action == "seed":

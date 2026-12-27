@@ -121,6 +121,11 @@ def mock_plan_repository():
 
 
 @pytest.fixture
+def plan_on_sale(mock_plan_repository):
+    mock_plan_repository.list_plans.return_value = [SAMPLE_PLAN]
+
+
+@pytest.fixture
 def mock_subscription_repository():
     with patch("app.services.payments.payment_service.subscription_repository") as mock_repo:
         mock_repo.get_active_for_user = AsyncMock(return_value=None)
@@ -732,6 +737,7 @@ class TestCreateSubscription:
         assert "phone_number" not in prod_kwargs["customer"]
         assert "show_saved_payment_methods" not in prod_kwargs
 
+    @pytest.mark.usefixtures("plan_on_sale")
     @pytest.mark.parametrize(
         ("names", "expected_name"),
         [
@@ -745,12 +751,10 @@ class TestCreateSubscription:
         payment_service,
         mock_user_repository,
         mock_subscription_repository,
-        mock_plan_repository,
         mock_dodo_client,
         names: dict[str, str | None],
         expected_name: str,
     ):
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
         _set_user(mock_user_repository, {**SAMPLE_USER_DOC, **names})
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_dodo_client.checkout_sessions.create = MagicMock(
