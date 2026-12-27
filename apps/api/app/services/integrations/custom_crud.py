@@ -188,6 +188,8 @@ async def _move_to_new_server(
     # Again: a connect to the old server may have cached its endpoints before the move committed.
     await _forget_oauth_flows(integration_id, user_ids)
     await drop_local_sessions(integration_id, user_ids)
+    if not old_server_url:
+        return updated
     try:
         await cleanup_integration_catalog(integration_id, old_server_url)
     except Exception as e:

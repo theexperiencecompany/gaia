@@ -10658,11 +10658,6 @@ export interface components {
             category?: string;
             /** Description */
             description?: string | null;
-            /**
-             * Is Public
-             * @default false
-             */
-            is_public?: boolean;
             /** Name */
             name: string;
             /**
@@ -22263,8 +22258,6 @@ export interface components {
             auth_type?: ("none" | "oauth" | "bearer") | null;
             /** Description */
             description?: string | null;
-            /** Is Public */
-            is_public?: boolean | null;
             /** Name */
             name?: string | null;
             /** Requires Auth */
