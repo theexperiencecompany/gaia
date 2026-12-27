@@ -1265,13 +1265,13 @@ jobs:
       # queue fetches the map too, only to tell whether a failure is one its
       # diff cannot reach (`test_impact.py retry-scope`, in `pytest.sh slice`).
       - name: Fetch test impact map
-        if: (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') && env.SLICE_CONTEXTS == 'true' && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
+        if: (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') && env.SLICE_CONTEXTS == 'true' && env.SLICE_NAME != 'bridge' && env.SLICE_ENGINES != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/test_impact.py fetch
       - name: Select impacted tests
         id: impact
-        if: github.event_name == 'pull_request' && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
+        if: github.event_name == 'pull_request' && env.SLICE_NAME != 'bridge' && env.SLICE_ENGINES != 'true'
         run: python3 scripts/ci/test_impact.py select
       # --cov-fail-under=0: pyproject's fail_under=80 is the COMBINED gate,
       # enforced by the coverage job; one slice alone cannot reach it.
@@ -1292,7 +1292,7 @@ jobs:
           # serial lanes get -n 0 (the expression engine treats the string "0"
           # as falsy, hence the explicit flag); every other slice the count
           # detected on the VM it landed on, but the browser slice keeps its own share.
-          XDIST_N: ${{ env.SLICE_SERIAL == 'true' && '0' || (env.SLICE_NAME == 'browser' && env.SLICE_WORKERS || steps.par.outputs.py) }}
+          XDIST_N: ${{ env.SLICE_SERIAL == 'true' && '0' || (env.SLICE_ENGINES == 'true' && env.SLICE_WORKERS || steps.par.outputs.py) }}
           FLAKE_REPORT: ${{ runner.temp }}/flaky-${{ matrix.slice }}.json
         run: bash scripts/ci/pytest.sh slice
       # One `flaky: <test>` issue per test that passed only on the flake gate's
