@@ -138,7 +138,6 @@ jobs:
       # Not again on the push that ships it (85 s): the queue ran this on the same tree, and
       # deploy-web.yml reads the live site once it is out.
       - name: Wait for the e2e browsers
-        if: ${{ !inputs.queue_verified }}
         wait: e2e-browsers
 
       - name: Smoke the built worker (real routes must render and hydrate)

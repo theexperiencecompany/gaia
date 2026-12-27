@@ -170,3 +170,25 @@ def test_python_slices_keep_models_and_services_scoped() -> None:
         s["name"] for s in slices if s.get("pool") == "unit" and s.get("services") == "true"
     ]
     assert not unit_with_services, f"unit slices must not boot services: {unit_with_services}"
+
+
+def test_wait_steps_never_carry_if_and_match_background_steps() -> None:
+    """GitHub Actions rejects `wait:` steps that carry `if:` (or target an unknown background id)."""
+    for wf_name, doc in _all_workflows():
+        for job_name, job in mapping(doc["jobs"]).items():
+            bg_ids: set[str] = set()
+            for step in _steps(mapping(job).get("steps")):
+                if step.get("background") is True:
+                    step_id = step.get("id")
+                    assert isinstance(step_id, str) and step_id, (
+                        f"{wf_name}:{job_name} has background: true step without id"
+                    )
+                    bg_ids.add(step_id)
+                if "wait" in step:
+                    assert "if" not in step, (
+                        f"{wf_name}:{job_name} wait step {step['wait']!r} must not declare `if:` "
+                        "(GitHub Actions rejects conditional wait steps; gate the background step instead)"
+                    )
+                    assert step["wait"] in bg_ids, (
+                        f"{wf_name}:{job_name} waits on {step['wait']!r} with no preceding background step"
+                    )

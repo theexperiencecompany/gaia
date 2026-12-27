@@ -146,7 +146,6 @@ jobs:
           pnpm --filter ./apps/web exec opennextjs-cloudflare populateCache remote --config wrangler.jsonc
 
       - name: Wait for static asset sync
-        if: steps.freshness.outputs.stale != 'true'
         wait: keep-web-static
 
       - name: Deploy to Cloudflare Workers (production)
