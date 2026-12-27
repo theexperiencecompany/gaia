@@ -249,9 +249,7 @@ async def _rate_limit_fallback(provider: LLMProviderName) -> Result:
         reply = await ainvoke_llm(
             primary,
             _ASK_OK,
-            fallback=lambda: one_shot_client(
-                *route, use=ModelUse.HELPER, temperature=0.0, reasoning=None
-            ),
+            fallback=lambda: one_shot_client(*route, temperature=0.0, reasoning=None),
             label=_LABEL,
             options=_UNMETERED,
         )
@@ -346,9 +344,7 @@ def _helper_model(provider: LLMProviderName) -> str | None:
 
 
 async def _check_provider(provider: LLMProviderName, model_name: str) -> list[Result]:
-    model = one_shot_client(
-        provider, model_name, use=ModelUse.HELPER, temperature=0.0, reasoning=None
-    )
+    model = one_shot_client(provider, model_name, temperature=0.0, reasoning=None)
     first = await _run(_reply.__name__, _reply(model))
     if not first.passed:
         return [Result("reachable", "answers a plain call", first.observed, False)]

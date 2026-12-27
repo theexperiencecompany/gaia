@@ -36,10 +36,10 @@ from app.browser_host.gate_records import SecretDocument
 from app.browser_host.host import AgentPointer
 from app.browser_host.page_inspector import URL_SCRIPT
 from app.browser_host.proxy import run_cdp_proxy
-from app.browser_host.proxy_gate import SECRET_PAGE_READ, refusal_reply
+from app.browser_host.proxy_gate import refusal_reply
 from app.browser_host.sandbox_wire import BATCH_METHOD, REFUSAL_KEY, RefusalKind
 from app.config.browser_host_settings import browser_host_settings
-from app.constants.browser import SECRET_MASK
+from app.constants.browser import SECRET_MASK, SECRET_PAGE_READ
 from app.constants.log_tags import LogTag
 from tests.helpers import captured_wide_event, present
 from tests.unit.browser_host.conftest import FakeMux, make_session

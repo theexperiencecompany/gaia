@@ -26,17 +26,42 @@ RECOVERED_RATIO = 1.15
 RECOVERED_SECONDS = 15
 
 WHOLE_RUN = "the whole run"
+RUNNER_TIME = "total runner time"
+MAX_QUEUE_WAIT = "max queue wait"
+SETUP_TIME = "total setup time"
 QUEUE = "merge queue"
 DEPLOY = "deploy"
+PR = "pull request"
+# Collapses sharded matrix names like `web-e2e-screen (1/3)` -> `web-e2e-screen (max shard)`
+# so one regression opens one issue instead of N identical shard issues (#2891-#2893).
+_SHARD_SUFFIX = re.compile(r"\s*\(\d+/\d+\)$")
 # From the first `mise pr:ship` of a PR to its merge: the wait a person feels, the time in line
 # and every retest included, which no run's own duration shows.
 SHIPPED_TO_MERGED = f"{DEPLOY}: a PR, from shipped to merged"
 # What these may take, by step key. A slow creep never beats its own recent runs, so it needs a
-# fixed line. The median PR took 12 min from shipped to merged on 2026-12-23, 118 a day later.
+# fixed line. Ratcheted by scripts/ci/baselines.py: raising any ceiling requires founder approval.
 BUDGET_SECONDS: Mapping[str, float] = {
-    f"{QUEUE}: {WHOLE_RUN}": 12 * 60,
-    f"{DEPLOY}: {WHOLE_RUN}": 20 * 60,
-    SHIPPED_TO_MERGED: 30 * 60,
+    f"{QUEUE}: {WHOLE_RUN}": 8.5 * 60,
+    f"{QUEUE}: {RUNNER_TIME}": 105 * 60,
+    f"{QUEUE}: {MAX_QUEUE_WAIT}": 60,
+    f"{QUEUE}: {SETUP_TIME}": 28 * 60,
+    f"{PR}: {WHOLE_RUN}": 4.5 * 60,
+    f"{PR}: {RUNNER_TIME}": 15 * 60,
+    f"{PR}: {MAX_QUEUE_WAIT}": 45,
+    f"{DEPLOY}: {WHOLE_RUN}": 13 * 60,
+    f"{DEPLOY}: {RUNNER_TIME}": 38 * 60,
+    SHIPPED_TO_MERGED: 22 * 60,
+    # Critical-path job ceilings (prevent slow creep across every major lane).
+    f"{QUEUE}: detect": 75,
+    f"{QUEUE}: web-build / cf-build": 6 * 60,
+    f"{QUEUE}: web-screens (max shard)": 6 * 60,
+    f"{QUEUE}: web-e2e-screen (max shard)": 5 * 60,
+    f"{QUEUE}: bot-harness-e2e (max shard)": 4.5 * 60,
+    f"{QUEUE}: test-harness": 4 * 60,
+    f"{QUEUE}: lint-python": 4 * 60,
+    f"{PR}: detect": 75,
+    f"{PR}: test-harness": 4 * 60,
+    f"{PR}: lint-python": 4 * 60,
     # These take as long as the change makes them. Limits are well above the slowest healthy run
     # of 2026-12-20 to 25: 279 s, 326 s and 126 s.
     f"{QUEUE}: verify-contracts / Run this job's checks through nx": 7 * 60,
@@ -78,6 +103,11 @@ class Recorded(TypedDict):
     now: float
 
 
+def normalize_job_name(job: str) -> str:
+    """Collapse `foo (1/3)` shard suffixes to `foo (max shard)` so one regression opens one issue."""
+    return _SHARD_SUFFIX.sub(" (max shard)", job)
+
+
 def step_key(kind: str, job: str, step: str) -> str:
     return f"{kind}: {job} / {step}" if step else f"{kind}: {job}"
 
@@ -104,15 +134,19 @@ def slowdowns(runs: Sequence[Run], accepted: Mapping[str, float]) -> list[Slowdo
     for key in runs[-1].seconds if runs else ():
         timed = [run for run in runs if key in run.seconds]
         values = [run.seconds[key] for run in timed]
-        if len(values) <= STREAK:
-            continue
         if key in BUDGET_SECONDS:
-            usual = max(BUDGET_SECONDS[key], accepted.get(key, 0.0))
+            if len(values) < STREAK:
+                continue
+            # Hard budgets are owned in git (ratcheted by baselines.py) — closing an issue
+            # as not_planned cannot silently raise a fixed budget ceiling.
+            usual = BUDGET_SECONDS[key]
             limit = usual
         elif any(limited.startswith(f"{key} / ") for limited in BUDGET_SECONDS):
             # A job is as long as its limited step: that step's limit judges it.
             continue
         else:
+            if len(values) <= STREAK:
+                continue
             measured = _usual(values)
             if measured is None:
                 continue
@@ -135,7 +169,8 @@ def recovered(key: str, usual: float, runs: Sequence[Run]) -> bool:
     if not values:
         return True
     if key in BUDGET_SECONDS:
-        return max(values[-STREAK:]) <= usual
+        # Compare against the current hard budget so tightening BUDGET_SECONDS never causes a false recovery.
+        return max(values[-STREAK:]) <= BUDGET_SECONDS[key]
     return max(values[-STREAK:]) <= max(usual * RECOVERED_RATIO, usual + RECOVERED_SECONDS)
 
 

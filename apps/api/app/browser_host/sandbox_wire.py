@@ -14,7 +14,7 @@ from typing import Literal, TypedDict, final
 class RefusalKind(StrEnum):
     """Why the gate stopped a command."""
 
-    #: Page JavaScript with a side effect: the classifier decides (auto mode).
+    #: Page JavaScript with a side effect, or a press nothing plain settles: GAIA judges it.
     NEEDS_CHECK = "needs_check"
     #: A final step (submit, send, pay, agree, delete): the user approves it.
     NEEDS_APPROVAL = "needs_approval"
@@ -49,7 +49,7 @@ class RefusalNote(TypedDict):
 
 
 class CheckQuestion(TypedDict):
-    """Judge the page JavaScript the gate held under refusal_id."""
+    """Judge the step the gate held under refusal_id."""
 
     type: Literal[Question.CHECK]
     refusal_id: str
@@ -70,7 +70,7 @@ class RefusedQuestion(TypedDict):
 
 
 class CheckAnswer(TypedDict):
-    """Whether held page JavaScript may run; GAIA records a step it may not on the host."""
+    """Whether a held step may go through; GAIA records a step it may not on the host."""
 
     permitted: bool
 
@@ -172,5 +172,31 @@ EVALUATE_METHOD = "Runtime.evaluate"
 CALL_FUNCTION_METHOD = "Runtime.callFunctionOn"
 #: The CDP methods that run page JavaScript: the gate may hold one for GAIA to check.
 PAGE_JS_METHODS = frozenset({EVALUATE_METHOD, CALL_FUNCTION_METHOD})
+#: Sets a control keys cannot: a select by its option's name, a date or a slider by its value. The gate
+#: knows this exact text and runs it unchecked, so it must refuse every other element. True, or what it takes.
+PICK_VALUE_FUNCTION = """function(wanted) {
+  const type = this.tagName === 'INPUT' ? this.type : '';
+  const picks = ['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range'].includes(type);
+  if (this.tagName !== 'SELECT' && !picks) throw Error('not a control with a value to pick');
+  if (this.disabled) throw Error('disabled');
+  if (picks) {
+    const before = this.value;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(this, wanted);
+    if (!this.value && wanted) {
+      this.value = before;
+      return {date: ['YYYY-MM-DD'], time: ['HH:MM'], 'datetime-local': ['YYYY-MM-DDTHH:MM'],
+        month: ['YYYY-MM'], week: ['YYYY-Www']}[type] || [type];
+    }
+  } else {
+    const name = o => o.label.trim();
+    const options = [...this.options].filter(o => !o.disabled);
+    const option = options.find(o => name(o) === wanted) || options.find(o => o.value === wanted) ||
+      options.find(o => name(o).toLowerCase() === wanted.trim().toLowerCase());
+    if (!option) return options.map(name).slice(0, 60);
+    this.value = option.value;
+  }
+  for (const event of ['input', 'change']) this.dispatchEvent(new Event(event, {bubbles: true}));
+  return true;
+}"""
 #: How a cell names the stopped step the executor asks the user about.
 SUBMIT_CALL = "browser_submit(refusal_id={refusal_id!r})"

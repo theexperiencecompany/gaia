@@ -8,9 +8,13 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
-# A field's label names it (aria-label, <label>, placeholder), never what was typed in it.
-# A form reports its controls, frames, default button (what Enter presses) and toggles' texts;
-# method is a link's non-GET verb (Rails' data-method, htmx's hx-post and kin).
+#: The text around a control is read outwards until it is at least this long, and never past the limit.
+SURROUNDINGS_ENOUGH_CHARS = 80
+SURROUNDINGS_MAX_CHARS = 600
+
+# A field's label names it (aria-label, <label>, placeholder), never what was typed in it. method is a
+# link's non-GET verb (Rails' data-method, htmx); href is "" for a link only the page's script acts on;
+# opens marks a control that shows more. A form's toggle_texts and default_button (Enter's) are read too.
 FACTS = """const facts = (e, withDefault = true) => {
   if (!e || e.nodeType !== 1) return null;
   const text = el => ((el && (el.innerText || el.textContent)) || '').trim();
@@ -38,6 +42,9 @@ FACTS = """const facts = (e, withDefault = true) => {
     toggle_texts: toggleTexts(e),
     editable: !!e.isContentEditable,
     method: verb.toLowerCase(),
+    href: tag === 'a' && /^https?:/.test(e.href) && !attr(e, 'href').startsWith('#') ? e.href : '',
+    opens: tag === 'summary' || (!!e.getAttribute('aria-haspopup') && attr(e, 'aria-haspopup') !== 'false') ||
+      e.hasAttribute('aria-expanded'),
     document_url: e.ownerDocument.URL,
     frame_src: ['iframe', 'frame'].includes(tag) ? attr(e, 'src') : '',
     ancestry: (() => {
@@ -68,6 +75,19 @@ FACTS = """const facts = (e, withDefault = true) => {
 ELEMENT_FACTS_FUNCTION = f"function() {{ {FACTS} return facts(this); }}"
 #: Facts of every field of the document a CDP Runtime.evaluate runs in.
 FIELD_FACTS_SCRIPT = f"(() => {{ {FACTS} return [...document.querySelectorAll('input, textarea')].map(e => facts(e)); }})()"
+#: What the judge reads around a control whose own facts settle nothing: the page's title and the text
+#: of the nearest block that says more than the control does. Bounded: a list item, not the list.
+SURROUNDINGS_FUNCTION = f"""function() {{
+  const text = e => ((e && e.innerText) || '').replace(/\\s+/g, ' ').trim();
+  let around = text(this);
+  for (let e = this.parentElement; e && around.length < {SURROUNDINGS_ENOUGH_CHARS}; e = e.parentElement) {{
+    const more = text(e);
+    if (more.length > {SURROUNDINGS_MAX_CHARS} && around) break;
+    around = more;
+  }}
+  return {{title: this.ownerDocument.title.slice(0, 200), around: around.slice(0, {SURROUNDINGS_MAX_CHARS}),
+    markup: this.outerHTML.slice(0, 300)}};
+}}"""
 #: The type attribute of a password <input>.
 PASSWORD_INPUT_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
 
@@ -127,11 +147,25 @@ class PageElement(BaseModel):
     form: PageForm | None
     #: The name of the label clicked to reach it, "" for one reached any other way.
     clicked_label: str = ""
+    #: Where a link goes, "" when it goes nowhere by itself (no address, "#", javascript:).
+    href: str = ""
+    #: Whether the page says it only shows more: a summary, or a menu, popup or section control.
+    opens: bool = False
 
     @property
     def is_password(self) -> bool:
         """Whether it is a password field."""
         return self.input_type == PASSWORD_INPUT_TYPE
+
+
+class Surroundings(BaseModel):
+    """What a page shows around a control (SURROUNDINGS_FUNCTION), and the start of its own markup."""
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str
+    around: str
+    markup: str
 
 
 PAGE_ELEMENT: TypeAdapter[PageElement | None] = TypeAdapter(PageElement | None)

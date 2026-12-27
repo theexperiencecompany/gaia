@@ -19,6 +19,7 @@ turns:
         afterMs: 4000
     restartAfterMs: 5000
     settleMs: 30000
+    settleUntilPassed: true
     expect:
       - bubbles: ["36.", "Research finished."]
       - quotes: { "Research finished.": 1, "36.": null }

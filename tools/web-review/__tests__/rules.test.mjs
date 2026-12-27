@@ -36,10 +36,11 @@ test("a line half scrolled away is judged on the half that shows", () => {
   assert.deepEqual(rules({ texts: [{ ...run, scroller }] }, bubble), ["text is hard to read"]);
 });
 
-test("a faded icon counts at rest, not while a control fades under the pointer", () => {
+test("a faded icon counts at rest, not while a control fades under the pointer or a press", () => {
   const icon = { cls: "", text: "", colour: [0, 0, 0, 1], opacity: 0.6 };
   assert.deepEqual(rules({ icons: [icon] }, SHEET), ["a faded icon"]);
   assert.deepEqual(rules({ icons: [icon] }, SHEET, "light", { hovered: true }), []);
+  assert.deepEqual(rules({ icons: [{ ...icon, isPressed: true }] }, SHEET), []);
 });
 
 test("words on a gradient answer to the pixels round them", () => {

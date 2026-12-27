@@ -3,6 +3,7 @@
 import type { Rive } from "@rive-app/webgl2";
 import { colourSettings } from "../mascot/colourSettings";
 import type { MascotFiles, MascotHandle } from "./mascot.types";
+import { oncePerFile } from "./oncePerFile";
 
 /** How GAIA Cloud labels an animation it sends unpacked, the browser having undone a tighter packing. */
 const UNPACKED_TYPE = "application/x-rive";
@@ -21,19 +22,6 @@ async function pageDownload(url: string): Promise<Blob | undefined> {
     // The caller asks for it again, and reports it if that fails too.
     return undefined;
   }
-}
-
-/** Loads each file once for every GAIA on the page; one that failed is asked for again. */
-function oncePerFile<T>() {
-  const loads = new Map<string, Promise<T>>();
-  return (url: string, load: (url: string) => Promise<T>): Promise<T> => {
-    const known = loads.get(url);
-    if (known) return known;
-    const file = load(url);
-    loads.set(url, file);
-    file.catch(() => loads.delete(url));
-    return file;
-  };
 }
 
 const animations = oncePerFile<ArrayBuffer>();
@@ -74,17 +62,25 @@ async function startPlayer(
   }
 }
 
+/** The animation, once the player that plays it has started: a page can ask before it has a GAIA to wake. */
+export async function readyMascot({
+  animation,
+  player: { code, wasm },
+}: Pick<MascotFiles, "animation" | "player">): Promise<ArrayBuffer> {
+  // Together: the player compiles while the animation is still arriving.
+  const [buffer] = await Promise.all([
+    animations(animation, unpack),
+    players(wasm, (url) => startPlayer(code, url)),
+  ]);
+  return buffer;
+}
+
 async function open(
   canvas: HTMLCanvasElement,
   files: MascotFiles,
 ): Promise<Rive> {
-  const { code, wasm } = files.player;
-  const { Alignment, Fit, Layout, Rive } = code;
-  // Together: the player compiles while the animation is still arriving.
-  const [buffer] = await Promise.all([
-    animations(files.animation, unpack),
-    players(wasm, (url) => startPlayer(code, url)),
-  ]);
+  const { Alignment, Fit, Layout, Rive } = files.player.code;
+  const buffer = await readyMascot(files);
   return new Promise((resolve, reject) => {
     const rive = new Rive({
       buffer,
