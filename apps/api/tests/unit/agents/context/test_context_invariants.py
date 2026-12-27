@@ -478,7 +478,12 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
         async with captured_wide_event() as event:
             with fake_context_sources(ContextSources(tracked_todos=text)):
                 assembled = await assemble_context(NO_VOICE_CONTEXT)
-        return text_of(assembled.deduped[0]), event["dynamic_context"]["clipped_sections"]
+        todos = next(
+            m
+            for m in assembled.deduped
+            if m.additional_kwargs.get(SECTION_DEDUPE_MARKER) == SectionId.TRACKED_TODOS.value
+        )
+        return text_of(todos), event["dynamic_context"]["clipped_sections"]
 
     async def test_a_section_past_its_length_is_cut_at_its_end_and_named(self) -> None:
         limit = next(s for s in SECTIONS if s.id is SectionId.TRACKED_TODOS).max_chars
@@ -490,12 +495,15 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
         )
 
     async def test_nothing_per_turn_to_say_means_no_volatile_message_at_all(self) -> None:
-        """An empty volatile block would still occupy its slot and cost bytes."""
+        """An empty volatile block would still occupy its slot and cost bytes; empty clear sentinels drop on turn 1."""
+        from app.agents.core.nodes.manage_system_prompts import build_request
+
         with fake_context_sources(ContextSources()):
             assembled = await assemble_context(NO_VOICE_CONTEXT)
 
         assert assembled.volatile is None
-        assert assembled.messages() == [assembled.stable]
+        assert all(text_of(m) == "" for m in assembled.deduped)
+        assert build_request(list[AnyMessage](assembled.messages())).messages == [assembled.stable]
 
 
 @pytest.mark.unit
@@ -686,7 +694,46 @@ class TestCrossTurnMemoryCoreDeduplication:
         with fake_context_sources(replace(RICH_SOURCES, core_memory=core)):
             assembled = await assemble_context(COMMS_CONTEXT)
 
-        keys = [m.additional_kwargs.get(SECTION_DEDUPE_MARKER) for m in assembled.deduped]
-        assert keys == ["core_memory", "agenda_activity", "tracked_todos"]
-        assert all(m.additional_kwargs.get(SECTION_DIGEST_MARKER) for m in assembled.deduped)
+        by_key = {m.additional_kwargs.get(SECTION_DEDUPE_MARKER): m for m in assembled.deduped}
+        assert list(by_key) == ["core_memory", "agenda_activity", "tracked_todos", "open_items"]
+        assert by_key["open_items"].additional_kwargs.get(SECTION_DIGEST_MARKER) == ""
+        for populated in ("core_memory", "agenda_activity", "tracked_todos"):
+            assert by_key[populated].additional_kwargs.get(SECTION_DIGEST_MARKER)
         assert all(slot_of(m) is PromptSlot.MEMORY_CORE for m in assembled.deduped)
+
+    def test_clearable_dedupe_section_emits_cleared_note_once_on_transition(self) -> None:
+        """Empty -> active -> unchanged -> empty (cleared once) -> still empty (skipped)."""
+        from app.agents.context.assemble import CLEARED_DEDUPE_TEXT
+        from app.agents.core.nodes.manage_system_prompts import build_request
+
+        def empty_sentinel(msg_id: str, key: str) -> SystemMessage:
+            return SystemMessage(
+                id=msg_id,
+                content="",
+                additional_kwargs={
+                    SECTION_DEDUPE_MARKER: key,
+                    SECTION_DIGEST_MARKER: "",
+                },
+            )
+
+        for key in ("tracked_todos", "open_items"):
+            thread: list[AnyMessage] = [
+                SystemMessage(content="static"),
+                empty_sentinel("e1", key),
+                HumanMessage(content="turn 1"),
+                self._core("Active item 1", "a1", key=key),
+                HumanMessage(content="turn 2"),
+                self._core("Active item 1", "a2", key=key),
+                HumanMessage(content="turn 3"),
+                empty_sentinel("e2", key),
+                HumanMessage(content="turn 4"),
+                empty_sentinel("e3", key),
+                HumanMessage(content="turn 5"),
+            ]
+            req = build_request(thread)
+            emitted = [m for m in req.messages if m.id in {"e1", "a1", "a2", "e2", "e3"}]
+            assert [m.id for m in emitted] == ["a1", "e2"]
+            assert text_of(emitted[0]) == "Active item 1"
+            assert text_of(emitted[1]) == CLEARED_DEDUPE_TEXT[key]
+            assert "e1" not in req.pruned_ids
+            assert "e3" not in req.pruned_ids

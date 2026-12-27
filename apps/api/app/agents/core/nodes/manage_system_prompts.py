@@ -21,6 +21,7 @@ from langchain_core.messages import AnyMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 
+from app.agents.context.assemble import CLEARED_DEDUPE_TEXT
 from app.agents.context.slots import (
     LEADING_SLOTS,
     SECTION_DEDUPE_MARKER,
@@ -86,6 +87,14 @@ def build_request(thread: list[AnyMessage]) -> AppendOnlyRequest:
             dedupe_key = message.additional_kwargs.get(SECTION_DEDUPE_MARKER)
             if isinstance(dedupe_key, str):
                 digest = str(message.additional_kwargs.get(SECTION_DIGEST_MARKER, ""))
+                if digest == "":
+                    if not seen_dedupe.get(dedupe_key):
+                        continue
+                    seen_dedupe[dedupe_key] = ""
+                    cleared = CLEARED_DEDUPE_TEXT.get(dedupe_key)
+                    if cleared is not None:
+                        rest.append(message.model_copy(update={"content": cleared}))
+                    continue
                 if seen_dedupe.get(dedupe_key) == digest:
                     continue
                 seen_dedupe[dedupe_key] = digest

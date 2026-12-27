@@ -129,7 +129,17 @@ class TestSeedOrderIsAlreadyCanonical:
     @pytest.mark.parametrize("tier", list(AgentTier))
     async def test_hooks_leave_a_fresh_seed_order_unchanged(self, tier: AgentTier) -> None:
         """Asserted on the Gemini lane, the seed's native layout; the OpenAI wire's reorder is a separate, deliberate hook pinned in TestTheTailLayoutOnTheOpenAIWire."""
-        seed = slots_of(await seed_only(tier, sources=VOLATILE_SOURCES))
+        from app.agents.context.slots import SECTION_DIGEST_MARKER
+
+        raw_seed = await seed_only(tier, sources=VOLATILE_SOURCES)
+        # Empty clear-sentinels carry no bytes and are intentionally omitted on turn 1 by build_request.
+        seed = slots_of(
+            [
+                m
+                for m in raw_seed
+                if not (m.additional_kwargs.get(SECTION_DIGEST_MARKER) == "" and m.content == "")
+            ]
+        )
         effective = slots_of(
             await effective_context(
                 tier,

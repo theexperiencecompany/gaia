@@ -45,6 +45,16 @@ _DEDUPE_SECTIONS: frozenset[SectionId] = frozenset(
     }
 )
 
+# Sent once by build_request when a previously non-empty live-state section goes empty,
+# so stale items earlier in the append-only thread are visibly cleared without costing
+# tokens on turns where the section was never populated or was already cleared.
+CLEARED_DEDUPE_TEXT: dict[str, str] = {
+    SectionId.OPEN_ITEMS.value: (
+        "Open items: none remaining (all earlier open questions and approvals are resolved)."
+    ),
+    SectionId.TRACKED_TODOS.value: "Active tracked todos: none remaining.",
+}
+
 
 def _section_digest(text: str) -> str:
     return hashlib.blake2b(text.encode(), digest_size=4).hexdigest()
@@ -137,6 +147,16 @@ async def _gather_sections(ctx: SectionContext) -> AssembledContext:
             continue
         text = rendered[section.id]
         if not text:
+            if section.id.value in CLEARED_DEDUPE_TEXT:
+                deduped.append(
+                    SystemMessage(
+                        content="",
+                        additional_kwargs={
+                            SECTION_DEDUPE_MARKER: section.id.value,
+                            SECTION_DIGEST_MARKER: "",
+                        },
+                    )
+                )
             continue
         msg = SystemMessage(
             content=text,
