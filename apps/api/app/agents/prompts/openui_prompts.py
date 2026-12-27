@@ -70,7 +70,7 @@ def _extract_core_openui_spec(full_prompt: str) -> str:
 
 OPENUI_SURFACE_POLICY: str = f"""## Output Format (this app renders rich components)
 
-Write math in $$...$$; single $ is literal ($8).
+Write math in $$...$$; a single $ is a literal dollar sign ($8).
 
 SURFACE POLICY (first match wins):
 1. Data the app already shows as a native card: no component. Native-card tools: {_suppression_list}. Reports/dashboards/plans/comparisons/memos/docs -> artifacts (call_executor).

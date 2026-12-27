@@ -711,8 +711,12 @@ comms_tools_list = [
 ]
 
 tools = [
-    *comms_tools_list,
+    add_memory,
+    search_memory,
+    update_memory,
+    forget_memory,
     search_journal,
+    search_conversations,
     get_journal,
     read_memory_document,
     update_memory_document,

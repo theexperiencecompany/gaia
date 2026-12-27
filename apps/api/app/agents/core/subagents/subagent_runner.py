@@ -1438,7 +1438,7 @@ async def prepare_executor_execution(
     _append_already_active_note(messages, prep.already_active)
     _inject_todo_guide_if_needed(
         messages,
-        needs_tracked_todos=needs_tracked_todos,
+        needs_tracked_todos=needs_tracked_todos and not configurable.get("active_todo_id"),
         prep=prep,
     )
     if prep.cold_updates:

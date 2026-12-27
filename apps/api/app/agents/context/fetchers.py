@@ -41,6 +41,7 @@ from app.agents.prompts.new_user_prompts import (
     build_new_user_guidance,
     build_signup_background,
 )
+from app.agents.prompts.todo_prompts import TODO_SYSTEM_PROMPT
 from app.agents.workspace.paths import session_dir
 from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import OPEN_ITEMS_SHOWN
@@ -543,6 +544,13 @@ def format_active_todo_banner(todo: TodoDocument) -> str:
         "todo (rare).\n"
         "   - To work on a different todo, you must reference it explicitly by id."
     )
+
+
+async def build_todo_guide_block(ctx: SectionContext) -> str:
+    """Return tracked-todo instructions when the run is bound to an active_todo_id."""
+    if not ctx.active_todo_id:
+        return ""
+    return TODO_SYSTEM_PROMPT
 
 
 async def build_active_todo_banner(ctx: SectionContext) -> str:

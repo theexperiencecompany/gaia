@@ -192,6 +192,7 @@ class TestTheTableIsWellFormed:
             "core_memory",
             "agenda",
             "recent_activity",
+            "todo_guide",
             "memory_recall",
             "said_before",
             "gaia_knowledge",

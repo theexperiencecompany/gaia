@@ -31,6 +31,7 @@ from app.agents.context.fetchers import (
     build_open_items_block,
     build_recent_activity_block,
     build_said_before_block,
+    build_todo_guide_block,
     build_tracked_todos_block,
     build_workspace_session_banner,
 )
@@ -93,6 +94,7 @@ class SectionId(StrEnum):
     CORE_MEMORY = "core_memory"
     AGENDA = "agenda"
     RECENT_ACTIVITY = "recent_activity"
+    TODO_GUIDE = "todo_guide"
     MEMORY_RECALL = "memory_recall"
     FAST_MEMORY_RECALL = "fast_memory_recall"
     SAID_BEFORE = "said_before"
@@ -422,6 +424,14 @@ SECTIONS: tuple[Section, ...] = (
         12,
         build_recent_activity_block,
         max_chars=600,
+    ),
+    Section(
+        SectionId.TODO_GUIDE,
+        PromptSlot.MEMORY_RECALL,
+        frozenset({AgentTier.EXECUTOR}),
+        15,
+        build_todo_guide_block,
+        max_chars=12_000,
     ),
     # Comms answers the user, so its memories come from the fast lane and never
     # hold up the reply; the worker tiers run off that path and keep deep recall.

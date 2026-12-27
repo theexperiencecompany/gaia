@@ -54,9 +54,13 @@ def _gmail_tool() -> StructuredTool:
     )
 
 
-def _doc(name: str, tool: StructuredTool) -> str:
+def _doc(name: str, tool: StructuredTool, *, compact_header: bool = False) -> str:
     """Render the doc discovery serves by default: args only, no return shape."""
-    return render_tool_doc(contract_from(ResolvedTool(name, tool, True), None), None)
+    return render_tool_doc(
+        contract_from(ResolvedTool(name, tool, True), None),
+        None,
+        compact_header=compact_header,
+    )
 
 
 def _registry() -> MagicMock:
@@ -382,9 +386,9 @@ class TestRenderPreloadBlockContract:
                 "u1", ["GMAIL_SEND_EMAIL", "ASANA_CREATE_TASK"]
             )
         assert block.split("\n\n") == [
-            f"2 integration tool(s) preloaded below. {retrieval._EXECUTE_DOCS_INSTRUCTION}",
-            _doc("GMAIL_SEND_EMAIL", gmail),
-            _doc("ASANA_CREATE_TASK", asana),
+            f"2 integration tool(s) preloaded (? = optional). {retrieval._EXECUTE_DOCS_INSTRUCTION}",
+            _doc("GMAIL_SEND_EMAIL", gmail, compact_header=True),
+            _doc("ASANA_CREATE_TASK", asana, compact_header=True),
         ]
         assert resolver.await_args_list == [
             call("u1", "GMAIL_SEND_EMAIL"),
@@ -408,7 +412,9 @@ class TestRenderPreloadBlockContract:
             ),
         ):
             block = await retrieval.render_preload_block("u1", ["GMAIL_SEND_EMAIL"])
-        without_observed = render_tool_doc(contract_from(resolved, None), RETURNS_INLINE_MAX_CHARS)
+        without_observed = render_tool_doc(
+            contract_from(resolved, None), RETURNS_INLINE_MAX_CHARS, compact_header=True
+        )
         assert block.split("\n\n")[1:] == [without_observed]
 
     async def test_a_tool_that_vanished_is_skipped_with_a_warning_and_the_rest_render(
@@ -421,7 +427,7 @@ class TestRenderPreloadBlockContract:
                 block = await retrieval.render_preload_block(
                     "u1", ["GMAIL_GHOST", "GMAIL_SEND_EMAIL"]
                 )
-        assert block.split("\n\n")[1:] == [_doc("GMAIL_SEND_EMAIL", gmail)]
+        assert block.split("\n\n")[1:] == [_doc("GMAIL_SEND_EMAIL", gmail, compact_header=True)]
         (warning,) = event["warnings"]
         assert warning["msg"].endswith(
             "retrieve_tools: proxied tool vanished between validation and doc rendering"

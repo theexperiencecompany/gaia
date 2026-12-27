@@ -546,7 +546,7 @@ class TestRenderArgs:
         schema = _args(
             {"at": {"anyOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}}
         )
-        assert render_args_budgeted(schema, UNBOUNDED) == "at?: null|str  # [format: date-time]"
+        assert render_args_budgeted(schema, UNBOUNDED) == "at?: str  # [format: date-time]"
 
     def test_the_field_constraint_wins_over_the_arms(self) -> None:
         schema = _args(
@@ -557,7 +557,7 @@ class TestRenderArgs:
                 }
             }
         )
-        assert render_args_budgeted(schema, UNBOUNDED) == "n?: int|null  # [default: 1]"
+        assert render_args_budgeted(schema, UNBOUNDED) == "n?: int  # [default: 1]"
 
     def test_args_enums_list_more_members_than_return_enums(self) -> None:
         members: list[JsonValue] = [f"m{i}" for i in range(25)]
@@ -621,9 +621,10 @@ class TestRenderArgs:
                     "type": ["object", "null"],
                     "properties": {"k": {"type": "string"}},
                 }
-            }
+            },
+            ["meta"],
         )
-        assert render_args_budgeted(schema, UNBOUNDED) == "meta?: null|{\n  k?: str\n}"
+        assert render_args_budgeted(schema, UNBOUNDED) == "meta: null|{\n  k?: str\n}"
 
     def test_an_any_arm_never_prefixes_a_nested_object(self) -> None:
         schema = _args(
@@ -635,9 +636,10 @@ class TestRenderArgs:
                         {"type": "null"},
                     ]
                 }
-            }
+            },
+            ["meta"],
         )
-        assert render_args_budgeted(schema, UNBOUNDED) == "meta?: null|{\n  k?: str\n}"
+        assert render_args_budgeted(schema, UNBOUNDED) == "meta: null|{\n  k?: str\n}"
 
     def test_every_other_arm_prefixes_a_nested_object(self) -> None:
         members: list[JsonValue] = [f"m{i}" for i in range(7)]
@@ -650,10 +652,11 @@ class TestRenderArgs:
                         {"type": "null"},
                     ]
                 }
-            }
+            },
+            ["v"],
         )
         enum = "|".join(f'"{m}"' for m in members)
-        assert render_args_budgeted(schema, UNBOUNDED) == f"v?: {enum}|null|{{\n  k?: str\n}}"
+        assert render_args_budgeted(schema, UNBOUNDED) == f"v: {enum}|null|{{\n  k?: str\n}}"
 
     def test_a_union_of_two_objects_stays_inline(self) -> None:
         schema = _args(
@@ -675,8 +678,8 @@ class TestRenderArgs:
                 {"type": "null"},
             ]
         }
-        schema = _args({"rows": {"type": "array", "items": item}})
-        assert render_args_budgeted(schema, UNBOUNDED) == "rows?: (null|{id?:str})[]"
+        schema = _args({"rows": {"type": "array", "items": item}}, ["rows"])
+        assert render_args_budgeted(schema, UNBOUNDED) == "rows: {\n  id?: str\n}[]"
 
     def test_an_object_without_fields_stays_inline(self) -> None:
         schema = _args({"extra": {"type": "object", "additionalProperties": {"type": "string"}}})
@@ -722,12 +725,12 @@ def _described_nest() -> dict[str, JsonValue]:
 
 @pytest.mark.unit
 class TestArgsBudget:
-    def test_a_render_that_fits_clips_descriptions_to_120_first(self) -> None:
-        clipped = f'q?: str  # {clip_text("d" * 200, 120)} [default: "x"]'
+    def test_a_render_that_fits_clips_descriptions_to_80_first(self) -> None:
+        clipped = f'q?: str  # {clip_text("d" * 200, 80)} [default: "x"]'
         assert render_args_budgeted(_described(200), len(clipped)) == clipped
 
-    def test_then_to_60(self) -> None:
-        clipped = f'q?: str  # {clip_text("d" * 200, 60)} [default: "x"]'
+    def test_then_to_40(self) -> None:
+        clipped = f'q?: str  # {clip_text("d" * 200, 40)} [default: "x"]'
         assert render_args_budgeted(_described(200), len(clipped)) == clipped
 
     def test_then_descriptions_go_but_constraints_stay(self) -> None:
