@@ -2,6 +2,7 @@
 
 from composio.types import ExecuteRequestFn
 
+from app.constants.integrations import GRAPH_API_BASE
 from app.constants.log_tags import LogTag
 from app.models.common_models import GatherContextInput
 from app.models.integrations.composio import CustomToolAuthCredentials
@@ -11,7 +12,6 @@ from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
 from shared.py.wide_events import log
 
 TEAMS_TOOLKIT = "MICROSOFT_TEAMS"
-GRAPH_API_BASE = "https://graph.microsoft.com/v1.0"
 
 
 def register_microsoft_teams_custom_tools(composio: ComposioClient) -> list[str]:

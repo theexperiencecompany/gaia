@@ -33,6 +33,7 @@ from app.models.execute_models import (
 from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
 from app.models.mail_models import DraftEmail
 from app.services.conversation.work_log import WorkReport
+from app.services.hil.call_files import MailNotReadError
 from app.services.hil.connected_app import AppCall, AppPending, app_call_verdict
 from app.services.hil.draft_send import SentDraft, draft_digest
 from app.services.hil.fingerprint import approval_fingerprint
@@ -423,6 +424,17 @@ class TestAnAsk:
         assert row.fingerprint == approval_fingerprint(
             GMAIL_SEND_DRAFT_TOOL, DRAFT_ARGS, None, grant=CLAUDE.grant_id
         )
+
+    async def test_an_app_hears_that_the_mail_it_sends_on_cannot_be_read(
+        self, world: World
+    ) -> None:
+        unread = MailNotReadError("GMAIL API error (404)")
+        with patch(f"{MODULE}.ask_once", AsyncMock(side_effect=unread)):
+            verdict = await app_call_verdict(_app_call())
+
+        assert isinstance(verdict, DispatchError)
+        assert "could not be read (GMAIL API error (404))" in verdict.detail
+        assert world.ledger.rows == []
 
     async def test_an_mcp_tools_ask_names_its_integration_and_keys_its_rules_by_server(
         self, world: World

@@ -15,11 +15,12 @@ from app.db.repositories.task_asks import task_ask_repository
 from app.models.ask_file_models import AskFile
 from app.models.task_models import TaskAsk
 from app.services.files.look import pictures, words_in
-from app.services.hil.call_files import call_of, read_file
+from app.services.hil.call_files import call_of, source_of
 from app.services.tasks.ask_files import left_out_of
 from app.services.tasks.asks import asks_of
 from app.services.tasks.errors import file_not_there
 from app.services.tasks.made_files import read_made
+from app.utils.errors import AppError
 from app.utils.general_utils import clip_text
 from shared.py.wide_events import log
 
@@ -67,7 +68,7 @@ async def _words_of(user_id: str, task_id: str, file: AskFile) -> str | None:
         return None
     try:
         data = await _bytes_of(user_id, task_id, file.id)
-    except (LookupError, ValueError, OSError) as gone:
+    except (LookupError, ValueError, OSError, AppError) as gone:
         log.warning("ask_file.not_read", error_type=type(gone).__name__)
         return None
     return clip_text(await words_in(file.name, file.type, data) or "", FILE_WORDS_MAX_CHARS)
@@ -78,7 +79,7 @@ async def _bytes_of(user_id: str, task_id: str, file_id: str) -> bytes:
     row = await approval_ledger_repository.get_by_approval_id(approval_id)
     if row is not None and row.user_id == user_id:
         [own_id] = left_out_of(approval_id, [file_id])
-        return await read_file(user_id, call_of(row), own_id)
+        return await source_of(user_id, call_of(row)).read(own_id)
     kept = await task_ask_repository.get(task_id, user_id=user_id)
     made = next((each for each in kept.files if each.id == file_id), None) if kept else None
     if made is None:

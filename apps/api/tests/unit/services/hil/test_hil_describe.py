@@ -55,6 +55,16 @@ def every_word(described: ApprovalDescription) -> str:
 
 
 class TestEmail:
+    def test_a_forward_names_everybody_it_goes_to(self) -> None:
+        """Regression: the card read a field the tool does not have, so it never said who gets it."""
+        described = describe(
+            "GMAIL_FORWARD_MESSAGE",
+            {"message_id": "18f0", "recipients": ["bob@x.com", "jane@y.com"], "bcc": ["al@z.com"]},
+            "Gmail",
+        )
+        assert described.headline == "Forward the email to bob@x.com, jane@y.com"
+        assert [(each.label, each.value) for each in described.details] == [("Bcc", "al@z.com")]
+
     def test_a_send_reads_as_one_line_naming_the_recipients_and_subject(self) -> None:
         described = describe("GMAIL_SEND_EMAIL", EMAIL_ARGS, "Gmail")
 

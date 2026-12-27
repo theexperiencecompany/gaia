@@ -1,11 +1,11 @@
-"""Read a Gmail draft as the email it would send, from the account that would send it, and the files on it."""
+"""Read a Gmail draft as the email it would send, or a message it has, from the account that sends it, and the files on it."""
 
 import base64
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, nullcontext
 from urllib.parse import quote
 
-from app.agents.templates.mail_templates import draft_email, draft_files, message_parties
+from app.agents.templates.mail_templates import draft_email, held_files, message_parties
 from app.agents.tools.execute.account_choice import choose_account
 from app.constants.hil import GMAIL_SEND_DRAFT_TOOL
 from app.models.composio_schemas.gmail import GmailPartBody
@@ -53,22 +53,46 @@ async def read_draft_file(
 ) -> bytes:
     """Return the bytes of a file on a draft; raise LookupError when the draft has no such file any more."""
     async with sending_account(user_id, account):
-        message = await draft_message(user_id, draft_id)
-        part = next((part for file, part in draft_files(message) if file.id == file_id), None)
-        body = part.body if part is not None else None
-        if body is None:
-            raise LookupError(f"draft {draft_id} has no file {file_id}")
-        if body.data is None and body.attachment_id is not None:
-            held = f"messages/{segment(message.id or '')}/attachments/{segment(body.attachment_id)}"
-            body = GmailPartBody.model_validate(await _gmail_get(user_id, held))
+        return await _bytes_on(user_id, await draft_message(user_id, draft_id), file_id)
+
+
+async def read_gmail_message(user_id: str, message_id: str, *, account: str | None) -> DraftEmail:
+    """Return a message as Gmail has it; the people on its thread are not looked up."""
+    async with sending_account(user_id, account):
+        return draft_email(await _message(user_id, message_id), [])
+
+
+async def read_gmail_message_file(
+    user_id: str, message_id: str, file_id: str, *, account: str | None
+) -> bytes:
+    """Return the bytes of a file on a message; raise LookupError when it has no such file."""
+    async with sending_account(user_id, account):
+        return await _bytes_on(user_id, await _message(user_id, message_id), file_id)
+
+
+async def _message(user_id: str, message_id: str) -> RelayedGmailMessage:
+    held = await _gmail_get(user_id, f"messages/{segment(message_id)}", GMAIL_FORMAT_FULL)
+    return RelayedGmailMessage.model_validate(held)
+
+
+async def _bytes_on(user_id: str, message: RelayedGmailMessage, file_id: str) -> bytes:
+    part = next((each.part for each in held_files(message) if each.file.id == file_id), None)
+    body = part.body if part is not None else None
+    if body is None:
+        raise LookupError(f"message {message.id} has no file {file_id}")
+    if body.data is None and body.attachment_id is not None:
+        held = f"messages/{segment(message.id or '')}/attachments/{segment(body.attachment_id)}"
+        body = GmailPartBody.model_validate(await _gmail_get(user_id, held))
     # Gmail leaves out the padding now and then; more of it than needed does no harm.
     return base64.urlsafe_b64decode(f"{body.data or ''}==")
 
 
 @asynccontextmanager
-async def sending_account(user_id: str, account: str | None) -> AsyncGenerator[None]:
-    """Have what Gmail is asked meanwhile be asked of the account a draft is sent from."""
-    choice = await choose_account(user_id, GMAIL_SEND_DRAFT_TOOL, account)
+async def sending_account(
+    user_id: str, account: str | None, tool_name: str = GMAIL_SEND_DRAFT_TOOL
+) -> AsyncGenerator[None]:
+    """Have what the mail app is asked meanwhile be asked of the account a mail is sent from."""
+    choice = await choose_account(user_id, tool_name, account)
     if isinstance(choice, DispatchError):
         raise LookupError(choice.detail)
     with account_scope(choice.selection) if choice else nullcontext():

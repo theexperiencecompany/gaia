@@ -45,6 +45,7 @@ from app.services.conversation.work_log import (
     record_work_finished,
 )
 from app.services.conversation_service import SystemChat, log_in_system_conversation
+from app.services.hil.call_files import MailNotReadError
 from app.services.hil.draft_send import read_sent_draft
 from app.services.hil.gate import (
     Collapsed,
@@ -57,6 +58,7 @@ from app.services.hil.gate import (
 )
 from app.services.hil.ledger_decide import redeem_approved
 from app.services.hil.policy import call_policy
+from app.services.hil.prompts import MAIL_NOT_READ, MAIL_NOT_READ_HINT
 from app.services.hil.utils import GatedCall
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.approvals import ApprovalOutcome
@@ -106,25 +108,32 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
         await _start_ask(call, conversation_id, task_id, headline)
         return task_id
 
-    answer = await ask_once(
-        LedgerCall(
-            user_id=call.user_id,
-            conversation_id=conversation_id,
-            call=gated,
-            sent=await read_sent_draft(call.user_id, gated),
-            tool=tool,
-            clock=run_clock(agent_configurable(call.config)),
-            owner_agent=call.app.grant_id,
-            stream_id=task_id,
-            background=True,
-            owner_run_type=CONNECTED_APP_OWNER,
-            owner_id=call.app.grant_id,
-            grant=call.app.grant_id,
-            refused_outcomes=_REFUSING_OUTCOMES,
-        ),
-        refuses=_still_answers,
-        work=start,
-    )
+    try:
+        answer = await ask_once(
+            LedgerCall(
+                user_id=call.user_id,
+                conversation_id=conversation_id,
+                call=gated,
+                sent=await read_sent_draft(call.user_id, gated),
+                tool=tool,
+                clock=run_clock(agent_configurable(call.config)),
+                owner_agent=call.app.grant_id,
+                stream_id=task_id,
+                background=True,
+                owner_run_type=CONNECTED_APP_OWNER,
+                owner_id=call.app.grant_id,
+                grant=call.app.grant_id,
+                refused_outcomes=_REFUSING_OUTCOMES,
+            ),
+            refuses=_still_answers,
+            work=start,
+        )
+    except MailNotReadError as unread:
+        return DispatchError(
+            kind=DispatchErrorKind.INVALID_ARGS,
+            detail=MAIL_NOT_READ.format(tool=name, reason=unread),
+            hint=MAIL_NOT_READ_HINT,
+        )
     if isinstance(answer, Collapsed | Refused):
         return await _answer_from(answer.row, call) or _pending(answer.row, name)
     # Parked on its approval: the decision ends it, and nothing in GAIA carries it on.

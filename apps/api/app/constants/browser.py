@@ -306,6 +306,8 @@ SUBMIT_TOTAL_ARGUMENT = "total"
 SUBMIT_PARTS_ARGUMENT = "parts"
 SUBMIT_PAID_WITH_ARGUMENT = "paid_with"
 SUBMIT_LIMIT_ARGUMENT = "limit"
+#: A digest of the task's words that set that limit without its figure, read once when the user is asked; None when none do.
+SUBMIT_LIMIT_SET_IN_ARGUMENT = "limit_set_in"
 #: The host refusal browser_submit approves: it binds the approval to exactly one stopped step.
 SUBMIT_REFUSAL_ARGUMENT = "refusal_id"
 #: The plain sentence the user reads on a browser_submit approval; wording, never what the click binds to.

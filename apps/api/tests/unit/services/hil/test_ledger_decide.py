@@ -85,6 +85,7 @@ from shared.py.analytics.catalog.hil import (
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
 from tests.helpers import last_await, ledger_facts, value_error_match
 from tests.unit.services.conversation.log_helpers import described
+from tests.unit.services.hil.held_drafts import drafts_read_by
 
 pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
 
@@ -2698,9 +2699,7 @@ class TestDraftSendVerificationAtRedeem:
         repo.finish_action = AsyncMock(return_value=True)
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
-            patch.object(
-                ledger_decide, "read_gmail_draft", new=AsyncMock(return_value=draft)
-            ) as reader,
+            drafts_read_by(AsyncMock(return_value=draft)) as reader,
             patch.object(
                 ledger_decide,
                 "dispatch_tool",
@@ -2728,7 +2727,7 @@ class TestDraftSendVerificationAtRedeem:
         r_repo.finish_action = AsyncMock(return_value=True)
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=r_repo),
-            patch.object(ledger_decide, "read_gmail_draft", new=AsyncMock()) as skip_reader,
+            drafts_read_by(AsyncMock()) as skip_reader,
             patch.object(
                 ledger_decide,
                 "dispatch_tool",
@@ -2758,9 +2757,7 @@ class TestDraftSendVerificationAtRedeem:
         repo.finish_action = AsyncMock(return_value=True)
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
-            patch.object(
-                ledger_decide, "read_gmail_draft", new=AsyncMock(return_value=edited)
-            ) as reader,
+            drafts_read_by(AsyncMock(return_value=edited)) as reader,
             patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
             patch.object(ledger_decide, "_settle_terminal", new=AsyncMock()) as settle_term,
         ):
@@ -2813,7 +2810,7 @@ class TestDraftSendVerificationAtRedeem:
         repo.finish_action = AsyncMock(return_value=False)
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
-            patch.object(ledger_decide, "read_gmail_draft", new=AsyncMock()) as reader,
+            drafts_read_by(AsyncMock()) as reader,
             patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
             patch.object(ledger_decide, "_settle_terminal", new=AsyncMock()) as settle_term,
             patch(f"{MODULE}.log") as mock_log,
@@ -2830,7 +2827,7 @@ class TestDraftSendVerificationAtRedeem:
         dispatch.assert_not_awaited()
         settle_term.assert_not_awaited()
         assert mock_log.warning.call_args is not None
-        assert mock_log.warning.call_args.kwargs["draft_id"] == ""
+        assert mock_log.warning.call_args.kwargs["approval_id"] == "ap_abc"
         assert res.ok is False
         assert res.action == ActionResult.UNKNOWN
         # A reconciled UNKNOWN is an ended action: it reads finished, so a retry asks afresh.
@@ -2848,11 +2845,7 @@ class TestDraftSendVerificationAtRedeem:
         repo.finish_action = AsyncMock(return_value=True)
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
-            patch.object(
-                ledger_decide,
-                "read_gmail_draft",
-                new=AsyncMock(side_effect=LookupError("draft missing")),
-            ),
+            drafts_read_by(AsyncMock(side_effect=LookupError("draft missing"))),
             patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
         ):
             res = await redeem_approved(

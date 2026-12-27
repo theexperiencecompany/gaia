@@ -179,7 +179,7 @@ class ApprovalProposal(BaseModel):
     # resumes goes on with it, and no other run does.
     answered: TypedAnswer | None = None
     proposing_run_id: str | None = None
-    # Hash of the shown draft, its files included, when GMAIL_SEND_DRAFT was read at ask
+    # Hash of the shown draft, its files included, when a draft send read it at ask
     # time; verified again at redeem so edits after approval cannot slip through.
     approved_draft_digest: str | None = None
     #: The approval whose mail reached nobody, which this call sends again.

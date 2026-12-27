@@ -40,6 +40,7 @@ from app.constants.llm_ledger import (
     ONLY_ASKS_LABEL,
     PROVIDER_PROBE_LABEL,
     REACTION_ACK_LABEL,
+    SETS_LIMIT_LABEL,
     TRIGGER_GATE_LABEL,
 )
 from app.constants.mail_groups import SAME_ANSWER_LABEL, SORT_LABEL
@@ -126,6 +127,7 @@ class AIFeature(StrEnum):
             ASKS_BACK_LABEL,
             HIL_INSTEAD_LABEL,
             ONLY_ASKS_LABEL,
+            SETS_LIMIT_LABEL,
             MEETING_BRIEF_LABEL,
         ),
     )

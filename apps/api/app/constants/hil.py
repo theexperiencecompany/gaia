@@ -94,6 +94,10 @@ HIL_JUDGE_MAX_TURN_CHARS = 800
 HIL_JUDGE_MAX_ARGS_CHARS = 1500
 # A draft send names only an id, so the judge reads the draft itself: the email it sends.
 GMAIL_SEND_DRAFT_TOOL = "GMAIL_SEND_DRAFT"
+OUTLOOK_SEND_DRAFT_TOOL = "OUTLOOK_SEND_DRAFT"
+#: These send a mail on as it is, with every file it came with: neither provider can leave one out.
+GMAIL_FORWARD_TOOL = "GMAIL_FORWARD_MESSAGE"
+OUTLOOK_FORWARD_TOOL = "OUTLOOK_FORWARD_MESSAGE"
 #: An answer held for the user to take back that has not counted by then got lost, and is asked for again.
 HELD_ANSWER_LOST_AFTER = timedelta(minutes=10)
 #: What GAIA is told when the user's own words cannot be put into the call as it is stored.
@@ -159,6 +163,27 @@ ASKS_BACK_CRITERIA: Final[Mapping[str, str]] = MappingProxyType(
 )
 #: Under this it is taken as the answer, whose words GAIA reads all the same.
 ASKS_BACK_LINE = 0.5
+#: Whether an amount is the most a task's own words let it cost, asked when it does not stand there as a figure.
+#: On 81 phrases in eleven languages, read twice (HIL_JEV_JUDGE_MODEL_NAME), every other amount came to 0.47 and
+#: below and the limit to 0.83 and up, but for two at 0.49 and below: missing one only leaves its warning out.
+SETS_LIMIT_QUESTION_KEY = "sets_limit"
+SETS_LIMIT_INSTRUCTIONS = "Is this amount the most the user said they want to pay in all?"
+SETS_LIMIT_CRITERIA: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "true": (
+            "their own words set exactly this amount as the upper limit, in figures or in words, in "
+            "any language: 'not more than twenty bucks', 'höchstens zwanzig Euro', 'my budget is a "
+            "hundred', 'under fifty', 'thirty tops'"
+        ),
+        "false": (
+            "they set no upper limit, or one of another amount or in another currency; or the number "
+            "is what it cost once, about what they expect ('around twenty'), the least they want to "
+            "pay, for one part or for each piece only, what somebody else thinks of the price, or it "
+            "counts something else than money ('twenty people come')"
+        ),
+    }
+)
+SETS_LIMIT_LINE = 0.65
 #: Under this it is a no that carries their words; neither runs what was asked as it stood.
 HIL_INSTEAD_LINE = 0.5
 #: Every call that puts a mail in somebody's inbox.
@@ -168,7 +193,7 @@ GMAIL_SENDING_TOOLS = frozenset(
 #: Outlook names the files of a mail as paths or links, not as references with a name.
 OUTLOOK_TOOLS_WITH_FILES = frozenset({"OUTLOOK_SEND_EMAIL", "OUTLOOK_CREATE_DRAFT"})
 #: Mails whose files can stay behind; for any other call the file is what it is for.
-MAILS_WITH_FILES = GMAIL_SENDING_TOOLS | OUTLOOK_TOOLS_WITH_FILES
+MAILS_WITH_FILES = GMAIL_SENDING_TOOLS | OUTLOOK_TOOLS_WITH_FILES | {OUTLOOK_SEND_DRAFT_TOOL}
 #: How an approval says that some of its files were left out.
 WITHOUT_FILES = "{summary}, without {names}"
 HIL_JUDGE_MAX_PRIOR_CALLS = 8

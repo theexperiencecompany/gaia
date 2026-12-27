@@ -25,6 +25,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.ledger_world import pretend_decisions, pretend_requests
+from tests.contracts.postgres.outlook_world import MESSAGE, Outlook
 from tests.contracts.postgres.task_world import ME, MINUTE, OK, World
 from tests.helpers import present
 
@@ -52,17 +53,17 @@ from app.services.composio import proxy_client
 from app.services.composio.proxy_client import ProxyRequest
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil import call_files, gate, ledger_decide
-from app.services.hil.draft_send import SentDraft
+from app.services.hil.draft_send import SentDraft, read_sent_draft
 from app.services.hil.ledger_decide import RedeemResult
 from app.services.hil.utils import GatedCall
 from app.services.hil.when import UserClock
 from app.services.mail import draft_reader
-from app.services.mail.draft_reader import read_gmail_draft
 from app.services.tasks import (
     allowing,
     ask_cards,
     knowing,
     made_files,
+    opening_files,
     reading,
     rewriting,
     writing,
@@ -88,6 +89,27 @@ def _pdf(*pages: str) -> bytes:
 
 
 OFFER = _pdf("The offer", "The terms")
+LOGO = b"\x89PNG\r\n\x1a\n a small logo"
+#: The mail that came in, as Gmail's own id names it.
+RECEIVED = "18f0aa"
+
+
+def _mail(body: str, files: Mapping[str, bytes], *, logo: bool = False) -> EmailMessage:
+    """Write a mail in two forms with these files, and with a logo drawn in its text when it has one."""
+    mail = EmailMessage(policy=email.policy.SMTP)
+    mail["To"], mail["Subject"] = "dana@northwind.example", "The offer"
+    mail.set_content(body)
+    drawn = '<img src="cid:logo@acme">' if logo else ""
+    mail.add_alternative(f"<p>{body}</p>{drawn}", subtype="html")
+    if logo:
+        html = present(mail.get_body(("html",)))
+        html.add_related(LOGO, "image", "png", cid="<logo@acme>", filename="logo.png")
+    for name, data in files.items():
+        stem, _, suffix = name.rpartition("_")
+        kind = {"pdf": ("application", "pdf"), "csv": ("text", "csv"), "png": ("image", "png")}
+        maintype, subtype = kind[suffix]
+        mail.add_attachment(data, maintype=maintype, subtype=subtype, filename=f"{stem}.{suffix}")
+    return mail
 
 
 @pytest.fixture
@@ -103,24 +125,18 @@ class Gmail:
     puts: int = 0
     #: What Gmail does with the draft it is handed back, when it is not simply to keep it.
     keeps_old: bool = False
+    #: The one mail that came in.
+    received: bytes = b""
 
-    def save(self, body: str, **files: bytes) -> None:
-        mail = EmailMessage(policy=email.policy.SMTP)
-        mail["To"], mail["Subject"] = "dana@northwind.example", "The offer"
-        mail.set_content(body)
-        mail.add_alternative(f"<p>{body}</p>", subtype="html")
-        for name, data in files.items():
-            stem, _, suffix = name.rpartition("_")
-            subtype = "pdf" if suffix == "pdf" else "csv"
-            maintype = "application" if suffix == "pdf" else "text"
-            mail.add_attachment(
-                data, maintype=maintype, subtype=subtype, filename=f"{stem}.{suffix}"
-            )
-        self.raw = mail.as_bytes()
+    def save(self, body: str, *, logo: bool = False, **files: bytes) -> None:
+        self.raw = _mail(body, files, logo=logo).as_bytes()
+
+    def receive(self, body: str, *, logo: bool = False, **files: bytes) -> None:
+        self.received = _mail(body, files, logo=logo).as_bytes()
 
     @property
     def mail(self) -> EmailMessage:
-        return email.message_from_bytes(self.raw, policy=email.policy.SMTP)
+        return self._read(self.raw)
 
     @property
     def files(self) -> list[str]:
@@ -140,15 +156,21 @@ class Gmail:
             return {"id": "r-1"}
         if "/threads/" in request.endpoint:
             return {"id": "t1", "messages": []}
+        is_received = f"/messages/{RECEIVED}" in request.endpoint
+        mail = self._read(self.received) if is_received else self.mail
         if "/attachments/" in request.endpoint:
-            part = list(self.mail.walk())[int(request.endpoint.rsplit("-", 1)[-1])]
+            part = list(mail.walk())[int(request.endpoint.rsplit("-", 1)[-1])]
             return {"data": self._packed(part)}
-        message: Json = {"id": "m1", "threadId": "t1"}
+        message: Json = {"id": RECEIVED if is_received else "m1", "threadId": "t1"}
         if (request.query or {}).get("format") == "raw":
             return {"id": "r-1", "message": {**message, "raw": self._b64(self.raw)}}
-        mail = self.mail
         places = {id(part): at for at, part in enumerate(mail.walk())}
-        return {"id": "r-1", "message": {**message, "payload": self._part(mail, places)}}
+        message["payload"] = self._part(mail, places)
+        return message if is_received else {"id": "r-1", "message": message}
+
+    @staticmethod
+    def _read(raw: bytes) -> EmailMessage:
+        return email.message_from_bytes(raw, policy=email.policy.SMTP)
 
     def _part(self, part: MIMEPart, places: Mapping[int, int]) -> Json:
         said: Json = {
@@ -179,6 +201,7 @@ class Desk:
     world: World
     mount: Path
     gmail: Gmail
+    outlook: Outlook
     task: str
     chat: str
     sent: list[Mapping[str, object]] = field(default_factory=list)
@@ -208,9 +231,12 @@ class Desk:
         return await self._ask(GatedCall(name="GMAIL_SEND_EMAIL", id="c1", args=args), None)
 
     async def asks_to_send_the_draft(self) -> str:
-        draft = await read_gmail_draft(ME, "r-1", account=None)
-        call = GatedCall(name="GMAIL_SEND_DRAFT", id="c1", args={"draft_id": "r-1"})
-        return await self._ask(call, SentDraft(draft))
+        return await self.asks_for("GMAIL_SEND_DRAFT", draft_id="r-1")
+
+    async def asks_for(self, tool: str, **args: object) -> str:
+        """Have the run ask to do this with a mail Gmail or Outlook already has, as its gate does."""
+        call = GatedCall(name=tool, id="c1", args=args)
+        return await self._ask(call, await read_sent_draft(ME, call))
 
     async def _ask(self, call: GatedCall, sent: SentDraft | None) -> str:
         asked = await gate.ask_once(
@@ -269,11 +295,22 @@ class Desk:
 
 
 @pytest.fixture
-def gmail(monkeypatch: pytest.MonkeyPatch) -> Gmail:
-    here = Gmail()
-    monkeypatch.setattr(proxy_client, "proxy_request_sync", here.answer)
+def gmail() -> Gmail:
+    return Gmail()
+
+
+@pytest.fixture
+def outlook() -> Outlook:
+    return Outlook()
+
+
+@pytest.fixture(autouse=True)
+def mailboxes(monkeypatch: pytest.MonkeyPatch, gmail: Gmail, outlook: Outlook) -> None:
+    def answer(request: ProxyRequest) -> object:
+        return (gmail if request.toolkit == "GMAIL" else outlook).answer(request)
+
+    monkeypatch.setattr(proxy_client, "proxy_request_sync", answer)
     monkeypatch.setattr(draft_reader, "choose_account", AsyncMock(return_value=None))
-    return here
 
 
 @pytest.fixture
@@ -281,6 +318,7 @@ async def desk(
     pg_engine: AsyncEngine,
     make_user: MakeUser,
     gmail: Gmail,
+    outlook: Outlook,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> Desk:
@@ -292,7 +330,7 @@ async def desk(
     world = World(pg_engine, datetime.now(UTC))
     task = await world.make(title="The offer for Dana")
     chat = await get_or_create_task_conversation(ME, task, "The offer for Dana")
-    here = Desk(world, tmp_path, gmail, task, chat)
+    here = Desk(world, tmp_path, gmail, outlook, task, chat)
     monkeypatch.setattr(ledger_decide, "dispatch_tool", here.dispatch)
     return here
 
@@ -533,6 +571,238 @@ async def test_a_yes_does_not_count_while_gmail_still_holds_the_file(desk: Desk)
     with pytest.raises(allowing.AnswerNotGivenError):
         await desk.says_yes(offer.id)
     assert (await desk.row(approval)).outcome is None
+
+
+async def test_the_pictures_in_the_text_of_a_draft_are_no_files_of_it(desk: Desk) -> None:
+    desk.gmail.save("Here is the offer.", logo=True, offer_pdf=OFFER, prices_csv=PRICES)
+    approval = await desk.asks_to_send_the_draft()
+    offer, prices = await desk.files()
+    assert (offer.name, prices.name) == ("offer.pdf", "prices.csv")
+
+    await desk.says_yes(offer.id)
+    # The text still draws it, so it stays.
+    assert desk.gmail.files == ["logo.png", "prices.csv"]
+    assert (await desk.runs(approval)).ok
+
+
+async def test_the_users_own_words_leave_no_picture_behind_that_nothing_draws(desk: Desk) -> None:
+    desk.gmail.save("Here is the offer.", logo=True, offer_pdf=OFFER)
+    approval = await desk.asks_to_send_the_draft()
+    await desk.says_yes(words="Dana, here it is.")
+    assert (desk.gmail.files, desk.gmail.says) == (["offer.pdf"], "Dana, here it is.")
+    assert (await desk.runs(approval)).ok
+
+
+async def test_a_figure_changed_in_a_drafts_file_after_the_yes_is_not_sent(desk: Desk) -> None:
+    """Regression: another file of the same name and size went out on a yes to the first."""
+    desk.gmail.save("Here are the prices.", prices_csv=PRICES)
+    approval = await desk.asks_to_send_the_draft()
+    await desk.says_yes()
+    desk.gmail.save("Here are the prices.", prices_csv=PRICES.replace(b"2400", b"9400"))
+    result = await desk.runs(approval)
+    assert (result.ok, present(result.mail).why, desk.sent) == (False, MailTrouble.CHANGED, [])
+
+
+# ---- a draft saved in Outlook ----
+
+
+@pytest.fixture
+def saved(outlook: Outlook) -> Outlook:
+    """Save a draft with two files, and a logo in its text."""
+    outlook.html = '<p>Here is the offer.</p><img src="cid:logo@acme">'
+    outlook.attach("offer.pdf", "application/pdf", OFFER)
+    outlook.attach("logo.png", "image/png", LOGO, is_inline=True, content_id="logo@acme")
+    outlook.attach("prices.csv", "text/csv", PRICES)
+    return outlook
+
+
+async def _asks_to_send_it(desk: Desk) -> str:
+    return await desk.asks_for("OUTLOOK_SEND_DRAFT", message_id=MESSAGE)
+
+
+async def test_a_file_is_taken_off_a_draft_in_outlook_and_the_rest_of_it_stays(
+    desk: Desk, saved: Outlook
+) -> None:
+    approval = await _asks_to_send_it(desk)
+    [action] = (await desk.ask()).actions
+    offer, prices = action.files
+    assert action.headline == ("Send your saved draft to dana@northwind.example about “The offer”")
+    assert [detail.written for detail in action.details] == ["Here is the offer."]
+    assert (offer.name, offer.pages, offer.size_bytes) == ("offer.pdf", 2, len(OFFER))
+    assert (prices.name, prices.glance) == ("prices.csv", PRICES_SHOWN)
+    assert all(file.can_open and file.can_leave_out for file in (offer, prices))
+
+    await desk.says_yes(offer.id)
+    assert (saved.changes, saved.files) == (["offer.pdf"], ["logo.png", "prices.csv"])
+    assert (await desk.row(approval)).summary.endswith("about “The offer”, without offer.pdf")
+    # The answer is given again when the try before broke off.
+    await desk.gives_the_answer()
+    assert saved.changes == ["offer.pdf"]
+    assert (await desk.runs(approval)).ok
+    assert desk.sent == [{"message_id": MESSAGE}]
+
+
+async def test_a_draft_in_outlook_goes_out_in_the_users_own_words(
+    desk: Desk, saved: Outlook
+) -> None:
+    approval = await _asks_to_send_it(desk)
+    _, prices = await desk.files()
+    await desk.says_yes(prices.id, words="Dana, here it is.\n\nMira")
+    assert saved.html == "<html><body>Dana, here it is.<br><br>Mira</body></html>"
+    # Nothing draws the logo any more, so it would arrive as a file nobody was shown.
+    assert saved.files == ["offer.pdf"]
+    assert (await desk.runs(approval)).ok
+
+
+@pytest.mark.parametrize("change", ["a file more", "another figure", "other words"])
+async def test_a_draft_changed_in_outlook_since_is_neither_touched_nor_sent(
+    desk: Desk, saved: Outlook, change: str
+) -> None:
+    approval = await _asks_to_send_it(desk)
+    offer, _ = await desk.files()
+    if change == "a file more":
+        saved.attach("terms.pdf", "application/pdf", OFFER)
+    elif change == "another figure":
+        saved.attached[2].data = PRICES.replace(b"2400", b"9400")
+    else:
+        saved.html = saved.html.replace("the offer", "another offer")
+
+    await desk.says_yes(offer.id)
+    assert (saved.changes, saved.files[:1]) == ([], ["offer.pdf"])
+    assert (await desk.runs(approval)).ok is False
+    assert desk.sent == []
+
+
+async def test_a_yes_does_not_count_while_outlook_still_holds_the_file(
+    desk: Desk, saved: Outlook
+) -> None:
+    approval = await _asks_to_send_it(desk)
+    offer, _ = await desk.files()
+    saved.keeps_old = True
+    with pytest.raises(allowing.AnswerNotGivenError):
+        await desk.says_yes(offer.id)
+    assert (await desk.row(approval)).outcome is None
+
+
+async def test_a_draft_nobody_could_read_goes_out_with_no_file_the_user_was_not_shown(
+    desk: Desk, saved: Outlook
+) -> None:
+    saved.is_down = True
+    approval = await _asks_to_send_it(desk)
+    assert await desk.files() == []
+    await desk.says_yes()
+    saved.is_down = False
+    assert (await desk.runs(approval)).ok is False
+    assert desk.sent == []
+
+
+async def test_a_draft_in_a_shared_mailbox_is_read_where_it_is_sent_from(
+    desk: Desk, saved: Outlook
+) -> None:
+    saved.mailbox = "team@acme.example"
+    await desk.asks_for("OUTLOOK_SEND_DRAFT", message_id=MESSAGE, user_id="team@acme.example")
+    assert [file.name for file in await desk.files()] == ["offer.pdf", "prices.csv"]
+
+
+# ---- a mail that came in, sent on ----
+
+
+def _came_in(desk: Desk, app: str) -> None:
+    """Have a mail with a price list, a photo and a logo in its text come in to Gmail or Outlook."""
+    if app == "GMAIL":
+        desk.gmail.receive("The prices.", logo=True, prices_csv=PRICES, room_png=LOGO)
+        return
+    desk.outlook.html = '<p>The prices.</p><img src="cid:logo@acme">'
+    desk.outlook.attach("logo.png", "image/png", LOGO, is_inline=True, content_id="logo@acme")
+    desk.outlook.attach("prices.csv", "text/csv", PRICES)
+    # Some mail apps call every photo inline, also one the text does not draw.
+    desk.outlook.attach("room.png", "image/png", LOGO, is_inline=True, content_id="room@acme")
+
+
+async def _asks_to_send_on(desk: Desk, app: str) -> str:
+    _came_in(desk, app)
+    message = RECEIVED if app == "GMAIL" else MESSAGE
+    return await desk.asks_for(
+        f"{app}_FORWARD_MESSAGE", message_id=message, recipients=["raj@northwind.example"]
+    )
+
+
+@pytest.mark.parametrize("app", ["GMAIL", "OUTLOOK"])
+@pytest.mark.usefixtures("signed_links")
+async def test_a_mail_sent_on_shows_the_files_it_came_with(
+    desk: Desk, client: AsyncClient, app: str
+) -> None:
+    approval = await _asks_to_send_on(desk, app)
+
+    prices, photo = await desk.files()
+    assert (prices.name, prices.type, prices.size_bytes) == ("prices.csv", "text/csv", len(PRICES))
+    assert (prices.glance, photo.name) == (PRICES_SHOWN, "room.png")
+    assert await Phone(client, ME).get(desk.task, prices.id) == (200, PRICES)
+    # It is sent on as it is, so none can stay behind.
+    assert [file.can_leave_out for file in (prices, photo)] == [False, False]
+    with pytest.raises(AppError):
+        await desk.says_yes(prices.id)
+
+    await desk.says_yes()
+    assert (await desk.runs(approval)).ok
+    assert len(desk.sent) == 1
+
+
+async def test_a_file_that_came_without_a_name_is_shown_all_the_same(desk: Desk) -> None:
+    mail = _mail("The offer.", {})
+    mail.add_attachment(OFFER, maintype="application", subtype="pdf")
+    desk.gmail.received = mail.as_bytes()
+    await desk.asks_for("GMAIL_FORWARD_MESSAGE", message_id=RECEIVED)
+    [file] = await desk.files()
+    assert (file.name, file.pages, file.can_open) == ("file", 2, True)
+
+
+async def test_what_outlook_only_links_to_is_named_and_cannot_be_opened(desk: Desk) -> None:
+    desk.outlook.html = "<p>See the plan.</p>"
+    desk.outlook.attach("Plan.docx", None, None, is_inline=True)
+    await desk.asks_for("OUTLOOK_FORWARD_MESSAGE", message_id=MESSAGE, to_recipients=["r@n.io"])
+    [file] = await desk.files()
+    assert (file.name, file.can_open, file.can_leave_out) == ("Plan.docx", False, False)
+
+
+@pytest.mark.parametrize("change", ["a file more", "a file less", "another figure"])
+async def test_a_mail_whose_files_changed_since_the_yes_is_not_sent_on(
+    desk: Desk, change: str
+) -> None:
+    approval = await _asks_to_send_on(desk, "OUTLOOK")
+    await desk.says_yes()
+    held = desk.outlook.attached
+    if change == "a file more":
+        desk.outlook.attach("terms.pdf", "application/pdf", OFFER)
+    elif change == "a file less":
+        del held[1]
+    else:
+        held[1].data = PRICES.replace(b"2400", b"9400")
+    assert (await desk.runs(approval)).ok is False
+    assert desk.sent == []
+
+
+@pytest.mark.parametrize("app", ["GMAIL", "OUTLOOK"])
+async def test_nobody_is_asked_to_send_on_a_mail_whose_files_cannot_be_seen(
+    desk: Desk, app: str
+) -> None:
+    desk.outlook.is_down = True
+    with pytest.raises(call_files.MailNotReadError):
+        await desk.asks_for(f"{app}_FORWARD_MESSAGE", recipients=["raj@northwind.example"])
+    with pytest.raises(call_files.MailNotReadError):
+        await desk.asks_for("OUTLOOK_FORWARD_MESSAGE", message_id=MESSAGE)
+    assert (await reading.get_task(ME, desk.task)).ask is None
+
+
+async def test_a_question_is_answered_from_what_can_be_read_while_outlook_is_down(
+    desk: Desk,
+) -> None:
+    await _asks_to_send_on(desk, "OUTLOOK")
+    files = await desk.files()
+    desk.outlook.is_down = True
+    assert await opening_files.words_of(ME, desk.task, files) == (
+        "prices.csv: (nothing in it could be read)\n\nroom.png: (nothing in it could be read)"
+    )
 
 
 # ---- what GAIA made ----

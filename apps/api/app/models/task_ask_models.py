@@ -107,6 +107,8 @@ class AskCost(ResponseModel):
     paid_with: str | None = None
     #: The most they said it may cost, as GAIA understood them; None when they said nothing of it.
     limit: str | None = None
+    #: A digest of the task's words that set it without its figure (services/tasks/limits.py).
+    limit_set_in: str | None = Field(default=None, exclude=True)
     #: By how much it goes past what the user said it may cost: "$3.40"; None when it does not.
     over: str | None = None
 

@@ -1,12 +1,13 @@
 """The files a gated call sends: found, kept until the user answers, looked at, and left out when they say so.
 
 A call names its files in its own arguments, by a path in the workspace or a link; the files of a
-Gmail draft are on the draft itself.
+saved draft or of a mail sent on are on that mail (held_mail.py). source_of says which, for every tool.
 """
 
 import asyncio
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 import hashlib
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlparse
@@ -14,17 +15,23 @@ from urllib.parse import unquote, urlparse
 from pydantic import ValidationError
 
 from app.agents.workspace.paths import safe_upload_filename
-from app.constants.ask_files import ASK_FILE_MAX_BYTES, FILE_ID_CHARS, KEPT_FILES_DIRNAME
-from app.constants.hil import GMAIL_SEND_DRAFT_TOOL, OUTLOOK_TOOLS_WITH_FILES
+from app.constants.ask_files import (
+    ASK_FILE_MAX_BYTES,
+    FILE_ID_CHARS,
+    FILES_READ_AT_ONCE,
+    KEPT_FILES_DIRNAME,
+    NAMELESS_FILE,
+)
+from app.constants.hil import MAILS_WITH_FILES, OUTLOOK_TOOLS_WITH_FILES
 from app.constants.short_links import DOWNLOAD_MIME
 from app.models.ask_file_models import AskedFile
 from app.models.hil_models import ApprovalLedgerDocument
-from app.models.integrations.gmail import GmailSendDraftArguments
-from app.models.mail_models import AttachmentReference, DraftEmail, DraftFile
+from app.models.mail_models import AttachmentReference, DraftFile
 from app.services.files.look import look_at, type_named
+from app.services.hil.draft_send import SentDraft
 from app.services.hil.fingerprint import file_ids
+from app.services.hil.held_mail import HeldMail, held_mail
 from app.services.hil.utils import GatedCall
-from app.services.mail.draft_reader import read_draft_file
 from app.services.storage import JuiceFSUnavailable, write_session_file
 from app.services.storage.juicefs import read_user_file_bytes, to_workspace_relative_path
 from app.utils.narrowing import is_json_array
@@ -33,7 +40,6 @@ from shared.py.wide_events import log
 
 #: The argument GAIA gives every tool that takes files (file_upload_hooks.py), and Outlook's own.
 _REFERENCES, _OUTLOOK = "attachments", "attachment"
-_NAMELESS = "file"
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +56,7 @@ class NamedFile:
         said = self.reference.name or self.reference.workspace_path
         if said is None:
             said = unquote(urlparse(self.reference.url or "").path)
-        return PurePosixPath(said).name or _NAMELESS
+        return PurePosixPath(said).name or NAMELESS_FILE
 
 
 def call_of(row: ApprovalLedgerDocument) -> GatedCall:
@@ -150,42 +156,85 @@ async def _keep(user_id: str, conversation_id: str, file: NamedFile) -> str:
     return path
 
 
-async def asked_files(user_id: str, call: GatedCall, draft: DraftEmail | None) -> list[AskedFile]:
+@dataclass(frozen=True, slots=True)
+class FileSource:
+    """Where the files of one call are: which there are right now, and the bytes of one by its id."""
+
+    listed: Callable[[], Awaitable[list[DraftFile]]]
+    read: Callable[[str], Awaitable[bytes]]
+
+
+def may_send_files(call: GatedCall) -> bool:
+    """Whether a call may have files, as far as that is known without looking at a mail."""
+    return held_mail(call.name) is not None or bool(named_in(call.name, call.args))
+
+
+def source_of(user_id: str, call: GatedCall) -> FileSource:
+    """Return where a call's files are: on the mail it names, or in its own arguments; raise when it names no mail."""
+    held = held_mail(call.name)
+    if held is None:
+        named = named_in(call.name, call.args)
+        return FileSource(partial(_listed, named), partial(_read_named, user_id, named))
+    mail = held.named_in(call.args)
+    return FileSource(
+        partial(_files_on, held, user_id, mail, call.account),
+        partial(held.read_file, user_id, mail, account=call.account),
+    )
+
+
+async def _listed(named: Sequence[NamedFile]) -> list[DraftFile]:
+    return [DraftFile(id=file.id, name=file.name, type=type_named(file.name)) for file in named]
+
+
+async def _read_named(user_id: str, named: Sequence[NamedFile], file_id: str) -> bytes:
+    file = next((file for file in named if file.id == file_id), None)
+    path = file.reference.workspace_path if file is not None else None
+    if path is None:
+        raise LookupError(f"the call sends no file {file_id} that can be read")
+    return await read_workspace_file(user_id, path)
+
+
+async def _files_on(
+    held: HeldMail, user_id: str, mail: str, account: str | None
+) -> list[DraftFile]:
+    return (await held.read(user_id, mail, account=account)).files
+
+
+class MailNotReadError(Exception):
+    """The mail a call sends on cannot be read, so nobody can be shown what goes with it."""
+
+
+async def asked_files(user_id: str, call: GatedCall, sent: SentDraft | None) -> list[AskedFile]:
     """Look at every file a call sends, as the user is asked about it; one nobody can read is known by its name.
 
-    draft is the one a draft send would send, as it was just read.
+    sent is the draft a draft send would send, as it was just read. One nobody could read shows no
+    file, and is sent with none (are_as_asked); for any other mail that cannot be read this raises.
     """
-    if draft is not None:
-        found = draft.files
-    else:
-        found = [
-            DraftFile(id=file.id, name=file.name, type=type_named(file.name))
-            for file in named_in(call.name, call.args)
-        ]
-    return list(await asyncio.gather(*(_asked(user_id, call, file) for file in found)))
-
-
-async def _asked(user_id: str, call: GatedCall, file: DraftFile) -> AskedFile:
+    if sent is not None and sent.draft is None:
+        return []
     try:
-        data = await read_file(user_id, call, file.id)
+        source = source_of(user_id, call)
+        found = await source.listed() if sent is None or sent.draft is None else sent.draft.files
+    except Exception as unread:  # said to whoever wants to send it; the user is not asked
+        raise MailNotReadError(str(unread)) from unread
+    turns = asyncio.Semaphore(FILES_READ_AT_ONCE)
+
+    async def look(file: DraftFile) -> AskedFile:
+        async with turns:
+            return await _asked(source, file)
+
+    return list(await asyncio.gather(*map(look, found)))
+
+
+async def _asked(source: FileSource, file: DraftFile) -> AskedFile:
+    try:
+        data = await source.read(file.id)
     except Exception as unread:  # they are still asked, and told what it is called
         log.warning("approval.file_unread", error_type=type(unread).__name__)
         return AskedFile(**file.model_dump())
     declared = type_named(file.name) if file.type == DOWNLOAD_MIME else file.type
     look = await look_at(file.name, declared, data)
     return AskedFile(**look.model_dump(), id=file.id, digest=_digest(data))
-
-
-async def read_file(user_id: str, call: GatedCall, file_id: str) -> bytes:
-    """Return the bytes of one of a call's files; raise LookupError when the call sends no such file."""
-    if call.name == GMAIL_SEND_DRAFT_TOOL:
-        draft_id = GmailSendDraftArguments.model_validate(call.args).draft_id
-        return await read_draft_file(user_id, draft_id, file_id, account=call.account)
-    named = next((file for file in named_in(call.name, call.args) if file.id == file_id), None)
-    path = named.reference.workspace_path if named is not None else None
-    if path is None:
-        raise LookupError(f"{call.name} sends no file {file_id} that can be read")
-    return await read_workspace_file(user_id, path)
 
 
 async def read_workspace_file(user_id: str, path: str) -> bytes:
@@ -196,22 +245,21 @@ async def read_workspace_file(user_id: str, path: str) -> bytes:
 
 
 async def are_as_asked(user_id: str, call: GatedCall, asked: Sequence[AskedFile]) -> bool:
-    """Whether every file a call names is still the one the user said yes to; one that cannot be read is not.
+    """Whether a call sends the very files the user said yes to and no other; what cannot be read is not known to.
 
-    A draft answers for its own files (draft_send.py), and one nobody could read then has nothing to hold it to.
+    One may be missing only where it can be left out, and one nobody could read then has nothing to hold it to.
     """
-    was = {file.id: file.digest for file in asked if file.digest is not None}
-    for file in named_in(call.name, call.args):
-        if file.id not in was:
-            continue
-        try:
-            data = await read_file(user_id, call, file.id)
-        except Exception as unread:  # not known to be the same, so not sent on this yes
-            log.warning("approval.file_unverified", error_type=type(unread).__name__)
+    was = {file.id: file.digest for file in asked}
+    try:
+        source = source_of(user_id, call)
+        now = {file.id for file in await source.listed()}
+        if not now <= was.keys() or (call.name not in MAILS_WITH_FILES and now != was.keys()):
             return False
-        if _digest(data) != was[file.id]:
-            return False
-    return True
+        held_to = [(id_, was[id_]) for id_ in now if was[id_] is not None]
+        return all([_digest(await source.read(id_)) == digest for id_, digest in held_to])
+    except Exception as unread:  # not known to be the same, so not sent on this yes
+        log.warning("approval.file_unverified", error_type=type(unread).__name__)
+        return False
 
 
 def _digest(data: bytes) -> str:

@@ -49,7 +49,7 @@ JEV_QUESTIONS_VERSION = "v17-jev114-multi-go-ahead-correction"
 
 # A draft send is judged on the draft Gmail holds, so this replaces the tool's own description.
 JEV_DRAFT_SEND_DESCRIPTION = (
-    "Send the Gmail draft below from {sender}. These fields are the draft as Gmail holds it "
+    "Send the {app} draft below from {sender}. These fields are the draft as {app} holds it "
     "right now: this exact email goes to exactly these recipients."
 )
 JEV_DRAFT_SENDER_UNKNOWN = "the account this send acts as"
@@ -252,6 +252,15 @@ GATE_ERROR_TEMPLATE = (
     "The approval system could not verify `{tool}` due to an internal error. The "
     "action was NOT performed and the user was NOT asked. Tell the user a system "
     "error prevented the action and they can retry."
+)
+
+#: What sends on a mail that cannot be read hears, for the user is not asked about what they cannot be shown.
+MAIL_NOT_READ = (
+    "The mail `{tool}` names could not be read ({reason}), so the user could not be shown what goes "
+    "with it. They were NOT asked and nothing was sent."
+)
+MAIL_NOT_READ_HINT = (
+    "Check the message id and try again; if it still cannot be read, tell the user."
 )
 
 # A task that only reads from apps refuses their writes; GAIA's own tools (canvas, memory) still run.
