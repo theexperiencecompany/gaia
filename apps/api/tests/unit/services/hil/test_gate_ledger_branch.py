@@ -603,10 +603,10 @@ class TestLedgerRegistration:
 
         await gate.decide_tool_call(gated_request(name=BrowserTool.OPEN, args=args))
 
-        requested = gate_seams.requested.await_args.args[2]
+        requested = present(gate_seams.requested.await_args).args[2]
         assert requested.args_preview == shown
         assert password not in requested.model_dump_json()
-        proposal = gate_seams.ledger.register.await_args.args[0]
+        proposal = present(gate_seams.ledger.register.await_args).args[0]
         assert proposal.args == args
         assert proposal.preview == json.dumps(shown)
         assert password not in proposal.model_copy(update={"args": {}}).model_dump_json()
@@ -659,7 +659,7 @@ class TestLedgerRegistration:
         fingerprint = approval_fingerprint(GATED_TOOL, GATED_ARGS, GATED_ACCOUNT)
         assert fingerprint != approval_fingerprint(GATED_TOOL, GATED_ARGS)
         gate_seams.ledger.find_live.assert_awaited_once_with(fingerprint, CONVERSATION_ID)
-        proposal = gate_seams.ledger.register.await_args.args[0]
+        proposal = present(gate_seams.ledger.register.await_args).args[0]
         assert (proposal.fingerprint, proposal.account, proposal.summary) == (
             fingerprint,
             GATED_ACCOUNT,
@@ -674,7 +674,7 @@ class TestLedgerRegistration:
 
         await gate.decide_tool_call(gated_request(name=BrowserTool.SUBMIT, args=args))
 
-        proposal = gate_seams.ledger.register.await_args.args[0]
+        proposal = present(gate_seams.ledger.register.await_args).args[0]
         assert proposal.tool_key == f"{BrowserTool.SUBMIT}:{IrreversibleKind.SEND}"
 
     async def test_a_worker_with_no_thread_is_recorded_as_unknown(
@@ -687,7 +687,7 @@ class TestLedgerRegistration:
     async def test_a_background_run_with_no_owner_stamps_none(self, gate_seams: GateSeams) -> None:
         result = await gate.decide_tool_call(gated_request(execution_mode="background"))
 
-        proposal = gate_seams.ledger.register.await_args.args[0]
+        proposal = present(gate_seams.ledger.register.await_args).args[0]
         assert (proposal.owner_run_type, proposal.owner_id) == (None, None)
         assert gate_seams.announce.call_args.kwargs["background"] is True
         _assert_pending(result)

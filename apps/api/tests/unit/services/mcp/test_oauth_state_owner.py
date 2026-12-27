@@ -3,6 +3,7 @@
 import fakeredis.aioredis
 import pytest
 
+from app.constants.cache import OAUTH_DISCOVERY_PREFIX
 from app.services.mcp.mcp_oauth import oauth_state_token
 from app.services.mcp.mcp_token_store import (
     MCPTokenStore,
@@ -75,13 +76,13 @@ class TestOAuthStateOwner:
     async def test_forgetting_discovery_drops_only_that_integrations_endpoints(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        await fake_redis.set("mcp_oauth_discovery_v2:resend", "{}")
-        await fake_redis.set("mcp_oauth_discovery_v2:dodo", "{}")
+        await fake_redis.set(f"{OAUTH_DISCOVERY_PREFIX}:resend", "{}")
+        await fake_redis.set(f"{OAUTH_DISCOVERY_PREFIX}:dodo", "{}")
 
         await delete_oauth_discovery("resend")
 
-        assert await fake_redis.exists("mcp_oauth_discovery_v2:resend") == 0
-        assert await fake_redis.exists("mcp_oauth_discovery_v2:dodo") == 1
+        assert await fake_redis.exists(f"{OAUTH_DISCOVERY_PREFIX}:resend") == 0
+        assert await fake_redis.exists(f"{OAUTH_DISCOVERY_PREFIX}:dodo") == 1
 
 
 async def test_a_state_whose_owner_cannot_be_stored_is_refused(
