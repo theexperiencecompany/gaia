@@ -56,6 +56,7 @@ from app.constants.summarization import (
     COMMS_SUMMARIZATION_TRIGGER_TOKENS,
     WORKER_FOLD_KEEP_TOKENS,
     WORKER_FOLD_TRIGGER_TOKENS,
+    WORKER_SUMMARY_APPEND_MAX_TOKENS,
 )
 from app.services.storage import JuiceFSUnavailable
 from tests.helpers import BindableToolsFakeModel, present, tool_call_request
@@ -571,7 +572,7 @@ class TestCommsAndSubagentDelegation:
                 summarization_trigger=("tokens", COMMS_SUMMARIZATION_CEILING_TOKENS),
                 summarization_keep=("tokens", COMMS_SUMMARIZATION_KEEP_TOKENS),
                 summarization_prepare_at=None,
-                summarization_append_up_to=None,
+                summarization_append_up_to=WORKER_SUMMARY_APPEND_MAX_TOKENS,
             ),
         }
 

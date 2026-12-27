@@ -20,6 +20,7 @@ from app.constants.hil import (
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     DevModelOption,
+    OpenRouterReasoning,
 )
 from app.constants.llm_ledger import LlmJob
 from app.models.agent_config import ConversationLine
@@ -467,11 +468,12 @@ async def build_agent_config(
         model_lane, resolved_plan = await resolve_lane(
             acting_user.user_id, lane.role, lane.dev_option
         )
+    reasoning: OpenRouterReasoning | None = model_lane.reasoning
     if (
         identity.agent_name == SPAWN_AGENT_NAME
         and lane.dev_option is None
-        and model_lane.reasoning is not None
-        and model_lane.reasoning.get("effort") == "medium"
+        and reasoning is not None
+        and reasoning.get("effort") == "medium"
     ):
         model_lane = replace(model_lane, reasoning={"effort": "low"})
 

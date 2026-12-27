@@ -1108,6 +1108,12 @@ def extract_brief_task(brief: str, *, verbatim_request: str | None = None) -> st
     return cleaned or brief
 
 
+class _CheckpointStateValues(TypedDict, total=False):
+    """Subset of LangGraph checkpoint state values read during executor turn prep."""
+
+    messages: list[AnyMessage]
+
+
 async def _executor_thread_prep(
     graph: CompiledAgentGraph,
     config: AgentRunnableConfig,
@@ -1115,8 +1121,10 @@ async def _executor_thread_prep(
 ) -> tuple[list[AnyMessage | RemoveMessage], list[str]]:
     """Return (cold_wake_updates, already_active_integrations) from one checkpoint read."""
     snapshot = await graph.aget_state(config)
-    values = snapshot.values
-    messages = values.get("messages", []) if isinstance(values, dict) else []
+    values: _CheckpointStateValues | None = (
+        cast(_CheckpointStateValues, snapshot.values) if isinstance(snapshot.values, dict) else None
+    )
+    messages = values.get("messages", []) if values is not None else []
     if (
         not snapshot.next
         and isinstance(snapshot.created_at, str)

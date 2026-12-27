@@ -707,6 +707,8 @@ class TestBuildExecutorGraph:
                 "search_todo_context",
                 "list_tracked_todos",
                 "search_memory",
+                "web_search_tool",
+                "fetch_webpages",
                 "create_artifact",
                 BrowserTool.OPEN,
                 "list_devices",

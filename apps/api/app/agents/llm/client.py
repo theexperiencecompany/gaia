@@ -1114,9 +1114,17 @@ def _materialize_fallback(fallback: LLMFallback) -> ModelRunnable | None:
     return cast("ModelRunnable | None", fallback)
 
 
+class _PrimaryLeg(TypedDict):
+    """Log fields describing the primary LLM call before any fallback."""
+
+    label: str
+    provider: str
+    model: str
+
+
 def _primary_leg(
     label: str, provider: LLMProviderName | None, primary: ModelRunnable
-) -> dict[str, object]:
+) -> _PrimaryLeg:
     """Return the llm log fields naming a call, and the provider and model it asked first."""
     return {
         "label": label,
@@ -1127,7 +1135,7 @@ def _primary_leg(
 
 @contextmanager
 def _fallback_attempt(
-    leg: dict[str, object],
+    leg: _PrimaryLeg,
     primary_error: BaseException,
     *,
     fallback: ModelRunnable,
@@ -1162,7 +1170,7 @@ def _fallback_attempt(
 
 def _resolve_fallback(
     fallback: LLMFallback,
-    leg: dict[str, object],
+    leg: _PrimaryLeg,
     primary_error: BaseException,
     *,
     opts: "LLMInvokeOptions",

@@ -8,12 +8,19 @@ full either way, so what only an earlier turn needed is dropped for free.
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 import re
-from typing import Final
+from typing import Final, TypedDict, cast
 
 from langchain_core.messages import AnyMessage, RemoveMessage, ToolMessage
 
+
+class _ActivationArtifact(TypedDict, total=False):
+    """Activation artifact carried on an activate_integration ToolMessage."""
+
+    activated_integration: object
+
+
 from app.agents.context.slots import PRESENCE_NOTE_MARKER, PromptSlot, has_marker, slot_of
-from app.agents.workspace.offload import read_offload
+from app.agents.workspace.offload import OffloadInfo, read_offload
 from app.constants.agents import AgentTag
 from app.constants.conversation import USER_MESSAGE_OPENING
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
@@ -103,7 +110,12 @@ def stale_executor_history(thread: Sequence[AnyMessage]) -> list[AnyMessage | Re
             continue
         if message.name in _EXECUTOR_KEPT_TOOLS:
             continue
-        if isinstance(message.artifact, dict) and message.artifact.get("activated_integration"):
+        artifact: _ActivationArtifact | None = (
+            cast(_ActivationArtifact, message.artifact)
+            if isinstance(message.artifact, dict)
+            else None
+        )
+        if artifact is not None and artifact.get("activated_integration"):
             continue
         text = message.content
         if (
@@ -112,7 +124,7 @@ def stale_executor_history(thread: Sequence[AnyMessage]) -> list[AnyMessage | Re
             or EXECUTOR_COLD_TRIM_MARKER in text
         ):
             continue
-        offload = read_offload(message)
+        offload: OffloadInfo | None = read_offload(message)
         tail = (
             f"full output is at {offload['path']}]"
             if offload is not None

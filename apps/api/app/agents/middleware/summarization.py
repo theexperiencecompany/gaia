@@ -170,6 +170,12 @@ def _carry_forward_loaded_block(text: str) -> tuple[list[str], list[str]]:
     return integrations, sigs
 
 
+class _ActivationArtifact(TypedDict, total=False):
+    """Activation artifact carried on an activate_integration ToolMessage."""
+
+    activated_integration: object
+
+
 def _folded_message_tools(message: AnyMessage, guided: set[str]) -> tuple[list[str], list[str]]:
     """Extract (integration_ids, tool_signatures) carried by one folded message."""
     text = extract_text_content(message.content) if hasattr(message, "content") else ""
@@ -181,7 +187,9 @@ def _folded_message_tools(message: AnyMessage, guided: set[str]) -> tuple[list[s
         return [], _extract_tool_signatures(text)
     if message.name != ACTIVATE_INTEGRATION_TOOL_NAME:
         return [], []
-    artifact = message.artifact if isinstance(message.artifact, dict) else None
+    artifact: _ActivationArtifact | None = (
+        cast(_ActivationArtifact, message.artifact) if isinstance(message.artifact, dict) else None
+    )
     aid = artifact.get("activated_integration") if artifact else None
     if isinstance(aid, str) and aid in guided:
         return [], []

@@ -90,6 +90,11 @@ def _check_worth_learning(messages: Sequence[AnyMessage]) -> tuple[bool, str]:
     return False, "No substantive user message"
 
 
+def _tool_call_name(call: ToolCall) -> str:
+    """Return the tool name on a LangChain ToolCall."""
+    return call["name"]
+
+
 def _delta_worth_learning(delta: Sequence[AnyMessage]) -> bool:
     """Return whether the NEW slice of a thread justifies an extraction call.
 
@@ -105,7 +110,7 @@ def _delta_worth_learning(delta: Sequence[AnyMessage]) -> bool:
         if isinstance(msg, ToolMessage) and msg.name not in _TRIVIAL_COMMS_TOOLS:
             return True
         if isinstance(msg, AIMessage) and any(
-            call["name"] not in _TRIVIAL_COMMS_TOOLS for call in msg.tool_calls
+            _tool_call_name(call) not in _TRIVIAL_COMMS_TOOLS for call in msg.tool_calls
         ):
             return True
     return False
@@ -393,7 +398,7 @@ def _is_pure_handoff_turn(messages: Sequence[AnyMessage]) -> bool:
     for index in range(last_human + 1, len(messages)):
         msg = messages[index]
         if isinstance(msg, AIMessage) and any(
-            call["name"] == CALL_EXECUTOR_NAME for call in msg.tool_calls
+            _tool_call_name(call) == CALL_EXECUTOR_NAME for call in msg.tool_calls
         ):
             handoff_idx = index
     if handoff_idx < 0:

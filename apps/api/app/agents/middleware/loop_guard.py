@@ -18,12 +18,12 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, TypedDict, cast, override
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.types import Command
 
 from app.agents.context.slots import APP_GUIDE_MARKER
@@ -83,6 +83,12 @@ class _ReadArgs(TypedDict, total=False):
     """The read tool arguments the fingerprint checks."""
 
     path: object
+
+
+class _LoopMessagesState(TypedDict, total=False):
+    """Subset of agent state read when checking live APP_GUIDE messages."""
+
+    messages: Sequence[AnyMessage]
 
 
 class _ActivationArtifact(TypedDict, total=False):
@@ -318,7 +324,10 @@ class LoopGuardMiddleware(AgentMiddleware):
         if saved.folded:
             # Mid-run activations lose their notes/schemas when folded; only reuse
             # the stub when the integration's APP_GUIDE still sits in live context.
-            messages = (request.state or {}).get("messages") or []
+            state: _LoopMessagesState | None = (
+                cast(_LoopMessagesState, request.state) if isinstance(request.state, dict) else None
+            )
+            messages = state.get("messages") or [] if state is not None else []
             has_guide = any(
                 m.additional_kwargs.get(APP_GUIDE_MARKER) == activated_id for m in messages
             )

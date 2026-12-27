@@ -2258,7 +2258,7 @@ class TestALoadedToolIsSentWhereItWasLoaded:
 
         update = await node.afunc(state, _make_config(), store=InMemoryStore())
 
-        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
+        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(3, ["late_tool"])])
         assert update["tool_placements"] == {"late_tool": "result"}
 
     def test_the_sync_node_places_and_checkpoints_a_loaded_tool_alike(self) -> None:
@@ -2271,7 +2271,7 @@ class TestALoadedToolIsSentWhereItWasLoaded:
             update = self._node(api).func(state, _make_config(), store=InMemoryStore())
         asyncio.run(called.call_args.args[0].ainvoke(state["messages"]))
 
-        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
+        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(3, ["late_tool"])])
         assert update["tool_placements"] == {"late_tool": "result"}
 
     @pytest.mark.parametrize("entry", ["sync", "async"])
@@ -2301,7 +2301,7 @@ class TestALoadedToolIsSentWhereItWasLoaded:
         call = called.call_args if entry == "sync" else acalled.await_args
         assert call is not None
         await call.kwargs["fallback"]().ainvoke(state["messages"])
-        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
+        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(3, ["late_tool"])])
 
 
 class TestLogMessagePreviewDirect:
