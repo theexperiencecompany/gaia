@@ -1,6 +1,7 @@
 """What reaches Langfuse: each text once per trace, every model and tool call whole."""
 
 from collections.abc import Sequence
+import contextlib
 from dataclasses import dataclass
 import json
 from typing import Annotated, override
@@ -21,10 +22,14 @@ import pytest
 from app.config import langfuse as langfuse_config, langfuse_export
 from app.config.langfuse_export import (
     MAX_TRACKED_TRACES,
+    MAX_WAITING_CHARS,
+    MAX_WAITING_CHARS_WITH_WRAPPERS,
+    MAX_WAITING_SPANS,
     MIN_TEXT_CHARS,
     ROOT_TEXT_CHARS,
     SMALL_PAYLOAD_CHARS,
     SlimSpanExporter,
+    TraceBacklog,
 )
 
 QUESTION = "Can you move my dentist appointment to Friday?"
@@ -92,7 +97,7 @@ def _message(speaker: str, content: object) -> dict[str, object]:
 
 def _export(*spans: ReadableSpan) -> list[ReadableSpan]:
     sink = _Sink()
-    SlimSpanExporter(sink).export(spans)
+    SlimSpanExporter(sink, TraceBacklog()).export(spans)
     return sink.spans
 
 
@@ -319,7 +324,7 @@ def test_traces_do_not_share_what_they_recorded() -> None:
 @pytest.mark.parametrize("delivered", [True, False])
 def test_text_counts_as_recorded_only_once_delivered(delivered: bool) -> None:
     sink = _Sink(SpanExportResult.SUCCESS if delivered else SpanExportResult.FAILURE)
-    exporter = SlimSpanExporter(sink)
+    exporter = SlimSpanExporter(sink, TraceBacklog())
 
     assert exporter.export([_span("generation", HISTORY)]) is sink.result
     exporter.export([_span("chain", HISTORY)])
@@ -329,7 +334,7 @@ def test_text_counts_as_recorded_only_once_delivered(delivered: bool) -> None:
 
 def test_only_the_oldest_trace_is_forgotten() -> None:
     sink = _Sink()
-    exporter = SlimSpanExporter(sink)
+    exporter = SlimSpanExporter(sink, TraceBacklog())
     for trace_id in range(MAX_TRACKED_TRACES):
         exporter.export([_span("tool", HISTORY, trace_id=trace_id)])
     exporter.export([_span("tool", QUESTION, trace_id=0)])  # trace 1 is now the oldest
@@ -357,7 +362,7 @@ def test_a_span_that_cannot_be_slimmed_goes_out_whole(monkeypatch: pytest.Monkey
 
 def test_flush_and_shutdown_reach_the_real_exporter() -> None:
     sink = _Sink()
-    exporter = SlimSpanExporter(sink)
+    exporter = SlimSpanExporter(sink, TraceBacklog())
 
     assert exporter.force_flush(5) is False
     exporter.shutdown()
@@ -391,6 +396,10 @@ def test_the_client_sends_through_the_slimming_exporter(monkeypatch: pytest.Monk
     exporter = client.call_args.kwargs["span_exporter"]
     assert isinstance(exporter, SlimSpanExporter)
     assert exporter._exporter is http.return_value
+    has_room = client.call_args.kwargs["should_export_span"]
+    foreign = _span("tool", "x")
+    assert has_room(foreign) is False  # no scope of Langfuse's or an LLM library's
+    assert exporter._backlog.admit(foreign) is True
 
 
 @pytest.mark.parametrize("missing", ["HOST", "PUBLIC_KEY", "SECRET_KEY"])
@@ -413,7 +422,7 @@ def test_a_real_graph_run_records_each_text_once() -> None:
         secret_key="sk",  # pragma: allowlist secret
         host="http://127.0.0.1:9",
         tracer_provider=TracerProvider(),
-        span_exporter=SlimSpanExporter(sink),
+        span_exporter=SlimSpanExporter(sink, TraceBacklog()),
     )
     model = FakeListChatModel(responses=[REPLY])
     graph = StateGraph(_Conversation)
@@ -435,3 +444,60 @@ def test_a_real_graph_run_records_each_text_once() -> None:
     assert _input(spans["agent"]) is None
     assert _input(spans["LangGraph"]) == QUESTION
     assert _output(spans["LangGraph"]) == REPLY
+
+
+def _of_size(kind: str, chars: int) -> ReadableSpan:
+    return _span(kind, "x" * (chars - len(kind)))
+
+
+def test_a_slow_collector_keeps_a_bounded_amount_of_text_waiting() -> None:
+    backlog = TraceBacklog()
+    quarter = MAX_WAITING_CHARS // 4
+
+    admitted = [backlog.admit(_of_size("generation", quarter)) for _ in range(6)]
+
+    assert admitted == [True] * 4 + [False] * 2
+
+
+def test_wrappers_give_way_to_the_calls_they_repeat() -> None:
+    backlog = TraceBacklog()
+    half = _of_size("chain", MAX_WAITING_CHARS_WITH_WRAPPERS)
+
+    assert backlog.admit(half) is True
+    assert backlog.admit(_of_size("agent", 100)) is False
+    assert backlog.admit(_of_size("generation", 100)) is True
+
+
+def test_the_number_of_waiting_spans_is_bounded_too() -> None:
+    backlog = TraceBacklog()
+    small = _of_size("tool", 10)
+
+    admitted = [backlog.admit(small) for _ in range(MAX_WAITING_SPANS + 1)]
+
+    assert admitted == [True] * MAX_WAITING_SPANS + [False]
+
+
+@pytest.mark.parametrize("failure", [None, RuntimeError("collector down")])
+def test_a_finished_batch_makes_room_whether_or_not_it_arrived(
+    failure: Exception | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = MagicMock()
+    monkeypatch.setattr(langfuse_export, "log", log)
+    sink, backlog = _Sink(), TraceBacklog()
+    if failure is not None:
+        monkeypatch.setattr(sink, "export", MagicMock(side_effect=failure))
+    full = _of_size("generation", MAX_WAITING_CHARS)
+    assert [backlog.admit(full), backlog.admit(full)] == [True, False]
+
+    with contextlib.suppress(RuntimeError):
+        SlimSpanExporter(sink, backlog).export([full])
+
+    log.warning.assert_called_once_with(
+        "langfuse_backlog_full",
+        spans_dropped=1,
+        waiting_chars=0,
+        hint="the collector is slower than the traces; these spans are missing there",
+    )
+    assert backlog.admit(full) is True
+    backlog.settle([full])
+    log.warning.assert_called_once()
