@@ -88,6 +88,7 @@ class TestSandboxExecuteRoute:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -104,6 +105,7 @@ class TestSandboxExecuteRoute:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -130,6 +132,7 @@ class TestSandboxExecuteRoute:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -156,6 +159,7 @@ class TestSandboxExecuteRoute:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=["GMAIL_SEND_EMAIL"],
@@ -194,6 +198,7 @@ class TestSandboxExecuteRoute:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -217,6 +222,7 @@ class TestSandboxExecuteRoute:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -245,6 +251,7 @@ class TestSandboxExecuteRoute:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -266,6 +273,7 @@ class TestSandboxExecuteRoute:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -305,6 +313,7 @@ class TestSandboxExecuteBudget:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -324,6 +333,7 @@ class TestSandboxExecuteBudget:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -344,6 +354,7 @@ class TestSandboxExecuteBudget:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -364,6 +375,7 @@ class TestSandboxExecuteBudget:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -403,6 +415,7 @@ def _bearer(
     token = mint_execute_token(
         ExecuteGrant(
             effect=None if app is not None else AllowedEffect.READ_WRITE,
+            apps_read_only=False,
             user_id=USER_ID,
             run_id=run_id,
             sandbox_id=sandbox_id,
@@ -536,6 +549,7 @@ class TestSandboxExecuteAuthorizationHeader:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -557,6 +571,7 @@ class TestSandboxExecuteAuthorizationHeader:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -574,6 +589,7 @@ class TestSandboxExecuteAuthorizationHeader:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id=USER_ID,
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -628,6 +644,7 @@ class TestSandboxExecuteRecord:
                 run_id="run-1",
                 scoped_tool_names=["GMAIL_SEND_EMAIL"],
                 effect=None,
+                apps_read_only=False,
                 app=AppRun(grant_id=CLAUDE.grant_id),
             ),
             ttl_seconds=60,
@@ -815,6 +832,7 @@ class TestReadOnlyToken:
                 run_id="run-1",
                 scoped_tool_names=None,
                 effect=AllowedEffect.READ_ONLY,
+                apps_read_only=False,
                 app=None,
             ),
             ttl_seconds=60,

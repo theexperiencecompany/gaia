@@ -13,6 +13,7 @@ from app.agents.llm.client import SILENT_LLM_CONFIG, StructuredCallOptions
 from app.agents.llm.lane import ModelLane
 from app.agents.tools.execute.effect import (
     _ReadOnlyJudgement,
+    app_write_refusal,
     classifier_fingerprint,
     declared_effect,
     effect_refusal,
@@ -25,8 +26,9 @@ from app.agents.tools.execute.effect import (
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_LLM_TIMEOUT_SECONDS
 from app.constants.llm import LLMProviderName, ModelUse
+from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable
-from app.models.execute_models import AllowedEffect, DispatchErrorKind, ToolEffect
+from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, ToolEffect
 from app.models.hil_models import ToolReadOnlyVerdict
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from tests.factories import make_tool
@@ -64,6 +66,32 @@ class TestWritesToAnApp:
 
     async def test_a_name_nothing_resolves_writes_nothing(self) -> None:
         assert await writes_to_an_app(None) is False
+
+
+class TestAppWriteRefusal:
+    async def test_an_apps_write_is_refused_and_says_so(self) -> None:
+        tool = make_tool("GMAIL_SEND_EMAIL")
+
+        with patch(f"{MODULE}.log") as log:
+            refusal = await app_write_refusal(_resolved(tool, ToolEffect.WRITE))
+
+        assert refusal == DispatchError(
+            kind=DispatchErrorKind.READ_ONLY,
+            detail=(
+                "'GMAIL_SEND_EMAIL' can change a connected app, and this run may only read from apps."
+            ),
+            hint=(
+                "Nothing was run. Do not retry it. Use a tool that only reads, "
+                "or tell the user this needs write access."
+            ),
+        )
+        log.warning.assert_called_once_with(
+            f"{LogTag.TOOL} app write refused on an apps-read-only space",
+            tool_name="GMAIL_SEND_EMAIL",
+        )
+
+    async def test_an_apps_read_runs(self) -> None:
+        assert await app_write_refusal(_resolved(make_tool("LIST"), ToolEffect.READ)) is None
 
 
 class TestDeclaredEffect:

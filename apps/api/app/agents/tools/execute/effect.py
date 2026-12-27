@@ -74,6 +74,26 @@ async def reads_only(resolved: ResolvedTool | None) -> bool:
     return resolved is not None and await tool_effect(resolved) is ToolEffect.READ
 
 
+_WRITE_REFUSED_HINT = (
+    "Nothing was run. Do not retry it. Use a tool that only reads, "
+    "or tell the user this needs write access."
+)
+
+
+async def app_write_refusal(resolved: ResolvedTool) -> DispatchError | None:
+    """Refuse a connected app's writing tool to a caller that may only read from apps."""
+    if not await writes_to_an_app(resolved):
+        return None
+    log.warning(
+        f"{LogTag.TOOL} app write refused on an apps-read-only space", tool_name=resolved.name
+    )
+    return DispatchError(
+        kind=DispatchErrorKind.READ_ONLY,
+        detail=f"'{resolved.name}' can change a connected app, and this run may only read from apps.",
+        hint=_WRITE_REFUSED_HINT,
+    )
+
+
 async def effect_refusal(
     allowed: AllowedEffect, tool_name: str, resolved: ResolvedTool | None
 ) -> DispatchError | None:
@@ -88,10 +108,7 @@ async def effect_refusal(
     return DispatchError(
         kind=DispatchErrorKind.READ_ONLY,
         detail=f"'{tool_name}' can change data, and this run or connection may only read.",
-        hint=(
-            "Nothing was run. Do not retry it. Use a tool that only reads, "
-            "or tell the user this needs write access."
-        ),
+        hint=_WRITE_REFUSED_HINT,
     )
 
 
