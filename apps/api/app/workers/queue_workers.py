@@ -17,7 +17,7 @@ from typing import TypedDict
 from arq.worker import Function, Worker
 
 from app.constants.log_tags import LogTag
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.workers.config.worker_settings import WorkerSettings
 from shared.py.wide_events import log
 
@@ -84,7 +84,7 @@ def start_queue_workers(
             worker.async_run(),
             name=f"{worker.queue_name}:worker",
             on_done=_stop_process_if_it_ended,
-            endless=True,
+            if_cut=IfCut.ENDLESS,
         )
         running.started.append(RunningQueueWorker(worker=worker, task=task))
 

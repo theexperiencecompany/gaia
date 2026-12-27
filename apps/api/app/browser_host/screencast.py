@@ -61,7 +61,7 @@ from app.constants.browser import (
     BROWSER_VIEWPORT_WIDTH,
 )
 from app.constants.log_tags import LogTag
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 if TYPE_CHECKING:
@@ -224,7 +224,7 @@ async def _follow_focus(stream: Stream, focus_moved: asyncio.Event) -> None:
 async def _close_stream(session: HostSession, stream: Stream) -> None:
     """Let go of the page, or have it let go of once it can be: one that waits on an answer takes nothing else."""
     if session.questions.on(stream.target_id) is not None:
-        spawn_background_task(_let_go_once_answered(session, stream))
+        spawn_background_task(_let_go_once_answered(session, stream), if_cut=IfCut.LOST)
         return
     await _let_go(session, stream)
 

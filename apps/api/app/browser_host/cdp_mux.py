@@ -25,7 +25,7 @@ from typing import Any, Protocol
 import websockets
 
 from app.constants.log_tags import LogTag
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 # Outbound CDP ids come from one allocator, so a control call and a forwarded
@@ -374,7 +374,7 @@ class CdpMux:
         if isinstance(session_id, str):
             self._sinks.append((owner, session_id))
             if owner is _discard:
-                spawn_background_task(self._detach_abandoned(session_id))
+                spawn_background_task(self._detach_abandoned(session_id), if_cut=IfCut.LOST)
         # Claimed first, so the owner's own announcement routes to it like any of its frames.
         withheld, self._withheld = self._withheld, []
         for frame in withheld:

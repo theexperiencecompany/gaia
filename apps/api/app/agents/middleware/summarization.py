@@ -63,7 +63,7 @@ from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.services.latency_metrics import observe_history_fold_wait
 from app.services.storage import JuiceFSUnavailable, write_session_file
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 # The {messages} placeholder is filled with the folded messages (XML): older
@@ -306,7 +306,7 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         if fold is None:
             return
         summary = spawn_background_task(
-            self._asummarize(fold.content, config), name=HISTORY_FOLD_LABEL
+            self._asummarize(fold.content, config), name=HISTORY_FOLD_LABEL, if_cut=IfCut.LOST
         )
         self._prepared.add(thread_id, PreparedFold(fold.messages, summary))
 

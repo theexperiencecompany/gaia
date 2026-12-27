@@ -14,7 +14,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 import pytest
 
 from app.agents.core.agent_utils import IntegrationMetadata
@@ -133,6 +133,13 @@ async def redis() -> AsyncIterator[Any]:
     with patch.object(redis_cache, "redis", client):
         yield client
     await client.aclose()
+
+
+@pytest.fixture(autouse=True)
+def on_thread() -> Iterator[AsyncMock]:
+    """Return what the subagent's thread already holds; nothing, for a call entered the first time."""
+    with patch(f"{MODULE}.thread_messages", new=AsyncMock(return_value=[])) as held:
+        yield held
 
 
 @pytest.fixture
@@ -313,6 +320,22 @@ class TestABlockingRun:
         h.execute.assert_not_awaited()
         assert result.startswith("summarise the report is already running on this integration")
         assert "message_subagent" in result and "cancel_subagent" in result
+
+    @pytest.mark.regression
+    async def test_a_call_entered_again_goes_on_from_its_thread(
+        self, redis: Any, on_thread: AsyncMock
+    ) -> None:
+        """Its server died mid-run: the task was sent again, and what it had done was done twice."""
+        first = _delegation()
+        await RunningSubagents(CONVERSATION).claim(
+            first.running_record(stream_id="dead", dispatched_by="dead")
+        )
+        on_thread.return_value = [HumanMessage("summarise the report")]
+        run = AsyncMock(return_value=SubagentOutcome(text="done"))
+        with patch(f"{MODULE}.execute_subagent_stream", new=run):
+            assert await delegate(_delegation(), background=False) == "done"
+
+        assert last_await(run).kwargs["ctx"].initial_state is None
 
 
 class TestABackgroundDispatch:
@@ -891,10 +914,10 @@ async def test_a_resumed_runs_call_record_holds_every_call_on_its_thread() -> No
         patch(
             f"{MODULE}.execute_subagent_stream", AsyncMock(side_effect=[RuntimeError("x"), resumed])
         ),
-        patch(f"{MODULE}.thread_messages", AsyncMock(return_value=thread)) as read,
+        patch(f"{MODULE}.thread_messages", AsyncMock(side_effect=[[], thread])) as read,
     ):
         outcome = await _drive(delegation, delegation.ctx, MagicMock())
 
     assert outcome.run_messages == tuple(thread)
     assert outcome.text == "done"
-    read.assert_awaited_once_with(delegation.ctx)
+    read.assert_awaited_with(delegation.ctx)

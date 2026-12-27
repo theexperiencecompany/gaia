@@ -67,7 +67,7 @@ from app.services.onboarding.social_profile_service import (
     extract_social_profiles_from_emails,
 )
 from app.services.onboarding.writing_style_service import learn_writing_style
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.user_display import display_name
 from app.workers.queue import enqueue_worker_job
@@ -179,7 +179,7 @@ async def process_onboarding_intelligence(user_id: str) -> None:
     )
 
     inbox_ctx = InboxScanContext()
-    spawn_background_task(_scan_then_enqueue_memory(user_id, inbox_ctx))
+    spawn_background_task(_scan_then_enqueue_memory(user_id, inbox_ctx), if_cut=IfCut.LOST)
 
     t_gather = time.monotonic()
     triage, writing_style = await asyncio.gather(

@@ -22,7 +22,7 @@ from app.browser_host.cdp_shapes import (
     EventHead,
 )
 from app.browser_host.sandbox_wire import DownloadState, SavedDownload
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 
 #: The largest file a page may download, and how many one session may hold.
 DOWNLOAD_MAX_BYTES = 25_000_000
@@ -81,7 +81,9 @@ class SessionDownloads:
     def _refuse(self, guid: str, why: DownloadState) -> None:
         self._own[guid] = why
         params = {"guid": guid, "browserContextId": self._context_id}
-        spawn_background_task(cdp_call(self._mux, "Browser.cancelDownload", params))
+        spawn_background_task(
+            cdp_call(self._mux, "Browser.cancelDownload", params), if_cut=IfCut.LOST
+        )
 
     def listed(self) -> list[SavedDownload]:
         """Return the session's own downloads, oldest first; the paths stay on the host."""

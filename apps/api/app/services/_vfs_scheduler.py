@@ -31,7 +31,7 @@ from app.services.storage._vfs_common import (
 )
 from app.services.storage.juicefs import _is_mounted, user_workspace_path
 from app.services.storage.metrics import fs_timer
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import UserContext, log, wide_task
 
 # Generic over each module's projection TypedDict; the bound is the id every
@@ -134,6 +134,6 @@ def make_scheduler(
             dirty.add(user_id)
             return
         in_flight.add(user_id)
-        spawn_background_task(_drain(user_id))
+        spawn_background_task(_drain(user_id), if_cut=IfCut.LOST)
 
     return schedule

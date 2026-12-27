@@ -43,7 +43,7 @@ from app.browser_host.sandbox_wire import (
     MOUSE_PRESSED,
 )
 from app.constants.log_tags import LogTag
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 if TYPE_CHECKING:
@@ -118,7 +118,7 @@ class _Bridge:
                 )
                 continue
             # A gated command reads the page first; its own task keeps the reads off this loop.
-            task = spawn_background_task(self._answer_gated(message))
+            task = spawn_background_task(self._answer_gated(message), if_cut=IfCut.LOST)
             self.gated.add(task)
             task.add_done_callback(self.gated.discard)
 

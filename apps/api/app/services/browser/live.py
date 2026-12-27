@@ -96,7 +96,7 @@ from app.services.browser.store import (
     user_records,
 )
 from app.services.browser.tasks import site_waiting_on_user
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.redis_lock import DistributedLock
 from app.utils.url_safety import http_origin
 from shared.py.analytics import UserId
@@ -207,7 +207,7 @@ def _connect(owner: BrowserOwner, record: BrowserRecord, secrets: RunSecrets) ->
     """Take the host context as this process's live browser and start holding its lease."""
     browser = LiveBrowser(owner=owner, record=record, secrets=secrets)
     _LIVE[owner.conversation_id] = browser
-    spawn_background_task(_hold(browser), name="browser_lease", endless=True)
+    spawn_background_task(_hold(browser), name="browser_lease", if_cut=IfCut.ENDLESS)
     return browser
 
 

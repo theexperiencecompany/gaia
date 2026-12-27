@@ -75,7 +75,7 @@ from app.services.conversation.request_booking import request_id
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import record_work_carried
 from app.services.hil.their_words import TheirWords
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.user_preferences_utils import onboarding_preferences
@@ -202,6 +202,7 @@ async def run_todo_on_executor(request: TodoRunRequest) -> FinishedTodoRun | Non
             run=replace(run, owner_continues=True), task=request.task, configurable=configurable
         ),
         name=TODO_EXECUTOR_TASK_NAME,
+        if_cut=IfCut.GOES_ON,
     )
     if await _wait_for_the_run(conversation_id, stream_id, run_task) is RunCut.PAUSED:
         try:

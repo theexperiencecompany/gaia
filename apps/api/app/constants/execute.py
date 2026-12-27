@@ -109,6 +109,10 @@ SANDBOX_SCHEMA_CACHE_TTL_SECONDS = 900
 # its client, schema cache, workdir and log live in the sandbox user's own home.
 APP_RUN_DIR = f"{SANDBOX_USER_HOME}/gaia-run"
 
+#: Goes on with a run cut off mid-call instead of asking the model to check it: a spawned
+#: subagent keeps its place on a thread named by the call.
+RESUMABLE_TOOLS: frozenset[str] = frozenset({"spawn_subagent"})
+
 # Exactly-once proxied calls (agents/tools/execute/effect_claims.py): a call is claimed
 # per (thread, tool call id) before it runs and its result kept under the claim, so a
 # superstep replayed after a crash, or a resumed run, answers from the record.

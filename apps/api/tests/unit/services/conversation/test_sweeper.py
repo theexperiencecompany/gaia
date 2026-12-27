@@ -71,6 +71,7 @@ class Seams:
     log: MagicMock
     ledger_repo: MagicMock
     hand_off: AsyncMock
+    continued: AsyncMock
 
 
 @pytest.fixture
@@ -81,6 +82,7 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.runtime_ports", return_value=ports),
         patch(f"{MODULE}.conversation_sweep_repository") as repo,
         patch(f"{MODULE}.run_is_lost", AsyncMock(return_value=False)) as lost,
+        patch(f"{MODULE}.continue_lost_run", AsyncMock(return_value=False)) as continued,
         patch(f"{MODULE}.record_work_lost", AsyncMock(return_value=WorkOutcome.LOST)) as finished,
         patch(f"{MODULE}.approval_ledger_repository") as ledger_repo,
         patch(f"{MODULE}.expire_ledger_approval", AsyncMock(return_value=False)) as expire,
@@ -103,6 +105,7 @@ def seams() -> Iterator[Seams]:
             log,
             ledger_repo,
             hand_off,
+            continued,
         )
 
 
@@ -147,6 +150,7 @@ async def test_it_ends_lost_work_and_kicks_unsettled_inputs(seams: Seams) -> Non
     seams.kick.assert_awaited_once_with("c-a", "u-a")
     assert report == SweepReport(lost_work=1, kicked=1)
     assert _report(seams) == {
+        "recovered": 0,
         "lost_work": 1,
         "unsaved_work": 0,
         "undecidable_approvals": 0,
@@ -154,6 +158,20 @@ async def test_it_ends_lost_work_and_kicks_unsettled_inputs(seams: Seams) -> Non
         "handed_off": 0,
         "failed": 0,
     }
+
+
+@pytest.mark.regression
+async def test_work_whose_server_died_goes_on_instead_of_ending(seams: Seams) -> None:
+    """A crash ended the work and only told the user so, where a deploy handed it on."""
+    seams.repo.list_heads_to_sweep.side_effect = [[_head("a", work=(_work("dead"),))]]
+    seams.lost.return_value = True
+    seams.continued.return_value = True
+
+    report = await sweep_conversations()
+
+    seams.continued.assert_awaited_once_with("c-a", "dead")
+    seams.finished.assert_not_awaited()
+    assert report == SweepReport(recovered=1)
 
 
 async def test_every_piece_of_lost_work_on_a_head_is_counted(seams: Seams) -> None:

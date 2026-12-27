@@ -60,7 +60,7 @@ from app.models.agent_models import (
 )
 from app.models.stream_events import SubagentAgentType
 from app.services.conversation.work_deltas import WorkDeltas
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import get_trace_id, log, wide_task
 
 #: Task name for a background subagent run. Tests drain by this name to wait out
@@ -204,7 +204,10 @@ async def _dispatch_background(delegation: Delegation) -> str:
 async def _drive(
     delegation: Delegation, ctx: SubagentExecutionContext, writer: StreamWriterCallable
 ) -> SubagentOutcome:
-    """Drive the run; one a crash cut off is resumed once on its own thread, never redone."""
+    """Drive the run; one cut off, by a crash here or with an earlier process, goes on from its own thread, never redone."""
+    if await thread_messages(ctx):
+        # The call's thread is its own: anything on it is this run's, from before its process ended.
+        ctx = resume_subagent(ctx)
     try:
         return await execute_subagent_stream(
             ctx=ctx,
@@ -238,6 +241,7 @@ def _start_background_run(delegation: Delegation, record: RunningSubagent, strea
     spawn_background_task(
         _run_background(delegation, record, stream_id),
         name=BACKGROUND_SUBAGENT_TASK_NAME,
+        if_cut=IfCut.GOES_ON,
     )
 
 

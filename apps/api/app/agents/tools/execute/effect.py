@@ -24,6 +24,7 @@ from app.constants.hil import (
     HIL_LLM_TIMEOUT_SECONDS,
     MCP_DESTRUCTIVE_HINT,
     MCP_READ_ONLY_HINT,
+    TOOL_EFFECT_METADATA_KEY,
     WRITE_INTENT_TOKENS,
 )
 from app.constants.log_tags import LogTag
@@ -103,12 +104,15 @@ def run_effect(configurable: AgentConfigurable) -> AllowedEffect:
 def declared_effect(tool: BaseTool) -> ToolEffect | None:
     """Return what the tool's own metadata says it does; None when it says nothing.
 
-    MCP: a true destructiveHint is WRITE, else a present readOnlyHint decides (only true
+    The registry's stamp stands over the rest. MCP: a true destructiveHint is WRITE, else a present readOnlyHint decides (only true
     reads). Composio: a tags list declares, READ when tagged readOnlyHint with no write tag.
     """
     metadata = tool.metadata
     if metadata is None:
         return None
+    stamped = metadata.get(TOOL_EFFECT_METADATA_KEY)
+    if stamped is not None:
+        return ToolEffect(stamped)
     annotations = metadata.get(MCP_ANNOTATIONS_METADATA_KEY)
     if isinstance(annotations, dict):
         if annotations.get(MCP_DESTRUCTIVE_HINT) is True:

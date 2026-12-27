@@ -27,7 +27,7 @@ from app.memory.forgetting import (
     _revealing,
     forget_memory,
 )
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 
 USER, MEMORY = "user-1", "mem-1"
 
@@ -51,7 +51,7 @@ def edges() -> Iterator[_Edges]:
     edges = _Edges()
 
     def spawn(coro: Coroutine[object, object, None], *, name: str) -> None:
-        edges.tasks.append(spawn_background_task(coro, name=name))
+        edges.tasks.append(spawn_background_task(coro, name=name, if_cut=IfCut.LOST))
 
     with (
         patch.object(pg_store, "get_memory", edges.memory),

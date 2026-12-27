@@ -21,7 +21,7 @@ from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.models.todo_progress_card_models import TodoProgressStatus
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 #: Not progress: the plan tools are shown as the plan itself, and a live run's
@@ -156,7 +156,7 @@ class ProgressRecorder:
                 )
                 return
             if changed and (self._flush is None or self._flush.done()):
-                self._flush = spawn_background_task(self._write_latest())
+                self._flush = spawn_background_task(self._write_latest(), if_cut=IfCut.LOST)
 
         return recording
 

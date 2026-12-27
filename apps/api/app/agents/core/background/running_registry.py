@@ -47,7 +47,10 @@ class RunningSubagents:
         if not await client.set(
             thread_key, subagent.subagent_id, nx=True, ex=RUNNING_SUBAGENTS_TTL
         ):
-            return False
+            # The same call entered again: the run that held the thread died with its process.
+            if await client.get(thread_key) != subagent.subagent_id:
+                return False
+            await client.expire(thread_key, RUNNING_SUBAGENTS_TTL)
         # Equivalent under mutation: every reader json.loads the record, so key order is invisible.
         record = json.dumps(asdict(subagent), sort_keys=True)  # pragma: no mutate
         await client.hset(self._key, mapping={subagent.subagent_id: record})

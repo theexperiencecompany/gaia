@@ -82,6 +82,7 @@ def _spawn_harness(outcomes):
         patch(f"{MODULE}.build_initial_messages", new=AsyncMock(return_value=[])),
         patch(f"{DELEGATION}.current_stream_writer", return_value=writer),
         patch(f"{DELEGATION}.execute_subagent_stream", new=execute),
+        patch(f"{DELEGATION}.thread_messages", new=AsyncMock(return_value=[])),
         patch(f"{DELEGATION}.RunningSubagents", return_value=registry),
     ):
         yield SimpleNamespace(writer=writer, execute=execute, registry=registry)

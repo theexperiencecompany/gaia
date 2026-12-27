@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.agents.core.background import executor_runner as er
+from app.agents.core.background.run_recovery import note_run_started
 from app.agents.core.background.session import (
     ExecutorRun,
     RunKind,
@@ -197,8 +198,10 @@ async def test_a_run_cancelled_mid_run_is_finalized_stopped_never_done() -> None
 
 @pytest.mark.unit
 @pytest.mark.regression
-@pytest.mark.parametrize("showed_a_frame", [True, False])
-async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(showed_a_frame: bool) -> None:
+@pytest.mark.parametrize("started", [True, False])
+async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(
+    started: bool, fake_redis: Any
+) -> None:
     """Prod, 2026-12-25: a deploy cut a run mid-step, logged its work cancelled, and the chat went silent."""
     run = ExecutorRun(
         stream_id="stream-1",
@@ -208,15 +211,19 @@ async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(showed_a_fr
         task_id="task-1",
         user_message_id=None,
     )
-    session = create_session("stream-1", RunKind.LIVE)
-    session.executor_first_frame_perf = 1.0 if showed_a_frame else None
+
+    async def cut_off(*_: object) -> None:
+        if started:
+            await note_run_started("conv-1", "task-1")
+        raise asyncio.CancelledError
+
     stopping = asyncio.Event()
     stopping.set()
     finalize, queued = AsyncMock(), AsyncMock()
     with (
         patch.object(er, "shutdown_requested", return_value=stopping),
         patch.object(er, "keep_alive", AsyncMock(return_value=MagicMock())),
-        patch.object(er, "_execute_executor", AsyncMock(side_effect=asyncio.CancelledError)),
+        patch.object(er, "_execute_executor", cut_off),
         patch.object(er, "_finalize_executor_run", finalize),
         patch.object(er, "queue_continuation", queued),
         patch("app.services.analytics_service.capture"),
@@ -231,8 +238,8 @@ async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(showed_a_fr
         "do the thing",
         "stream-1",
     )
-    # With no frame shown the thread never took the task: resuming it would end at once, undone.
-    assert item["resumes"] is showed_a_frame
+    # A thread that never took the task has nothing to resume: it would end at once, undone.
+    assert item["resumes"] is started
 
 
 @pytest.mark.unit
