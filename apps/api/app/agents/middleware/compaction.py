@@ -450,6 +450,39 @@ def _stub_spill_message(
     )
 
 
+def _inline_preview_unspilled_message(output: _CompactionTarget) -> ToolMessage:
+    """Return a bounded head+tail inline preview when workspace spill is unavailable."""
+    tail_chars = min(2_000, COMPACTION_INLINE_HEAD_CHARS // 4)
+    head_chars = COMPACTION_INLINE_HEAD_CHARS - tail_chars
+    head = output.content_str[:head_chars]
+    tail = output.content_str[-tail_chars:]
+    omitted = max(0, len(output.content_str) - head_chars - tail_chars)
+    body = (
+        f"[{output.tool_name} preview: {output.reason}; "
+        f"{len(output.content_str)} chars total, {omitted} middle chars omitted]\n"
+        f"{head}\n\n... [{omitted} chars omitted] ...\n\n{tail}"
+    )
+    log.info(
+        f"{LogTag.AGENT} Compacted tool output with unspilled inline preview",
+        tool_name=output.tool_name,
+        content_chars=len(output.content_str),
+        reason=output.reason,
+    )
+    return ToolMessage(
+        content=body,
+        tool_call_id=output.tool_call_id,
+        name=output.tool_name,
+        status=output.status,
+        additional_kwargs={
+            **output.existing_additional_kwargs,
+            "original_length": len(output.content_str),
+            "compacted": True,
+            "compaction_reason": output.reason,
+            "compaction_strategy": "inline_preview_truncated",
+        },
+    )
+
+
 def _summarized_compact_message(
     output: _CompactionTarget, *, summary: str, spilled: tuple[OffloadFmt, str] | None
 ) -> ToolMessage:
@@ -763,14 +796,12 @@ async def compact_tool_output(
         existing_additional_kwargs=output.existing_additional_kwargs or {},
     )
 
-    # When the raw output is safely spilled and under the LLM-digest threshold,
-    # return a deterministic inline preview with zero extra model calls.
-    if (
-        spilled is not None
-        and policy.llm_digest_min_chars > 0
-        and len(content_str) <= policy.llm_digest_min_chars
-    ):
-        return _inline_preview_spill_message(target, fmt=spilled[0], sandbox_path=spilled[1])
+    # Outputs under the LLM-digest threshold return a deterministic inline
+    # preview with zero extra model calls (with or without workspace spill).
+    if policy.llm_digest_min_chars > 0 and len(content_str) <= policy.llm_digest_min_chars:
+        if spilled is not None:
+            return _inline_preview_spill_message(target, fmt=spilled[0], sandbox_path=spilled[1])
+        return _inline_preview_unspilled_message(target)
 
     # Primary payload — the LLM digest. On failure this degrades to the
     # deterministic tiers below rather than failing the tool call.

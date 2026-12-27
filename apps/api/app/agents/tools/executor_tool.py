@@ -109,7 +109,7 @@ async def call_executor(
     tool_call_id: Annotated[str, InjectedToolCallId],
     task: Annotated[
         str,
-        "1-2 crisp sentences with resolved details/IDs/emails/URLs/pinned tool (verbatim message rides automatically; never restate it, explain searching, or add unstated time limits like 'today').",
+        "1-2 crisp sentences with resolved details/IDs/emails/URLs/pinned tool (keep user-provided identifying tokens like email addresses verbatim in requested titles; verbatim message rides automatically; never restate it, explain searching, or add unstated time limits like 'today' or 'received this week').",
     ],
     for_messages: Annotated[
         list[int],
@@ -159,7 +159,7 @@ async def call_executor(
         "Existing tracked-todo ID to bind canvas writes and context to.",
     ] = None,
 ) -> str:
-    """Delegate work to the background executor (results arrive automatically). Ends your turn immediately and shows `ack` to the user right away."""
+    """Delegate work to the background executor (results arrive automatically). Ends your turn immediately and shows `ack` to the user right away. NEVER call this to guess past an L2 ambiguity (bare quantity with no unit like 'in 15', ambiguous numeric date like '03/04', or unqualified pronoun/referent when 2+ people or items in this chat fit like 'cancel it' or 'follow up with her') - ask ONE short question in chat instead."""
     del ack
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the

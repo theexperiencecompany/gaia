@@ -193,6 +193,21 @@ async def test_httpx_fetcher_extracts_main_content_to_markdown() -> None:
 
 
 @respx.mock
+async def test_httpx_fetcher_rejects_binary_media_content_type() -> None:
+    """Binary image/media responses must fail loud instead of being decoded as text."""
+    respx.get("https://example.com/photo.jpg").mock(
+        return_value=httpx.Response(
+            200,
+            headers={"content-type": "image/jpeg"},
+            content=b"\xff\xd8\xff\xe0" + b"\x00" * 512,
+        )
+    )
+
+    with pytest.raises(FetchError, match="binary content-type 'image/jpeg'"):
+        await HttpxFetcher().fetch("https://example.com/photo.jpg")
+
+
+@respx.mock
 async def test_httpx_fetcher_blocks_private_first_url() -> None:
     # The entry URL itself resolves to loopback: the fetch must be refused
     # before any outbound request is made (no SSRF to an internal service).

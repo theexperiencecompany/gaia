@@ -178,6 +178,17 @@ class HttpxFetcher(WebpageFetcher):
                     url, lambda hop: client.stream("GET", hop)
                 ) as response:
                     response.raise_for_status()
+                    content_type = (
+                        (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+                    )
+                    if (
+                        content_type.startswith(("image/", "audio/", "video/"))
+                        or content_type == "application/octet-stream"
+                    ):
+                        raise FetchError(
+                            f"binary content-type '{content_type}' cannot be decoded as text",
+                            url=url,
+                        )
                     chunks: list[bytes] = []
                     total = 0
                     async for chunk in response.aiter_bytes():

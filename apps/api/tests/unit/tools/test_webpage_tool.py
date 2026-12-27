@@ -178,7 +178,30 @@ class TestFetchWebpages:
         )
 
         assert "Good content" in result["webpage_data"]
+        assert "[Fetch failed for https://bad.com: Timeout]" in result["webpage_data"]
         assert len(result["fetched_urls"]) == 2
+
+    @patch(f"{MODULE}.current_stream_writer")
+    @patch(f"{MODULE}.fetch_webpage", new_callable=AsyncMock)
+    async def test_multi_url_fetch_caps_each_page(
+        self,
+        mock_firecrawl: AsyncMock,
+        mock_writer_factory: MagicMock,
+    ) -> None:
+        """Multi-URL fetches cap per-page length so combined payloads stay bounded."""
+        writer = _writer_mock()
+        mock_writer_factory.return_value = writer
+        mock_firecrawl.side_effect = ["A" * 35_000, "B" * 35_000]
+
+        from app.agents.tools.webpage_tool import fetch_webpages
+
+        result = await tool_coroutine(fetch_webpages, dict[str, Any])(
+            config=_make_config(),
+            urls=["https://a.example", "https://b.example"],
+        )
+
+        assert "truncated in multi-URL fetch" in result["webpage_data"]
+        assert len(result["webpage_data"]) < 55_000
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.fetch_webpage", new_callable=AsyncMock)

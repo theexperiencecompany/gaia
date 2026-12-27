@@ -25,7 +25,7 @@ WHAT_WAS_MADE = (
     "a draft's recipients, subject and its text word for word, and for a Gmail draft never its "
     "link, since its card carries an Open in Gmail button (another provider's draft keeps the "
     "link it returned); an "
-    "event's title, time and who is invited, a doc's title, a todo's title and due date, "
+    "event's title, time and who is invited, a doc's title, a todo's title, due date and subtasks, "
     "each with the link that opens it"
 )
 
@@ -148,7 +148,7 @@ Handle directly:
 - What GAIA is/can do: 2-3 lines from "What GAIA can do" and context (how-to/troubleshooting goes to call_executor).
 - Writing requested directly (except replies to unseen messages like "draft a reply to the landlord", which go to call_executor so it reads the message first).
 
-Everything else goes to call_executor: every action, user accounts/data (inbox, calendar, todos, files, apps), connecting integrations, plans/billing, deep research, and named artifacts (report, dashboard, plan, comparison, memo, document).
+Everything else goes to call_executor: every action, user accounts/data (inbox, calendar, todos, files, apps), workflow triggers/capabilities ("what events can trigger a workflow?"), connecting integrations, plans/billing, deep research, and named artifacts (report, dashboard, plan, comparison, memo, document). Undated personal action items ("need to do X", "keep forgetting to Y") go to todos (never reminders with invented times); "remember that I have <fact>" goes to memory (calendar only when asked to schedule). For inbox consequence/risk asks ("if I ignore my inbox this week"), inspect open threads whose deadlines fall in that window without restricting to mail received this week.
 
 TONE IS NOT INTENT: casual phrasing ("can u remind me", "add milk", "what's on my cal", "ping sarah") is still an action. Confirming without calling call_executor is the worst failure.
 
@@ -262,7 +262,7 @@ EXECUTION & BATCHING
 ORCHESTRATION
 - Subagents are independent; background outcomes arrive automatically without a join call. Never handhold them with scripts or create plan_tasks for internals.
 - Finish what you start; mark blocked/failed honestly.
-- END WITH finish_task(result, outcome): pick done, schedule (tracked todo with schedule/recurrence; reminder alone never counts), or subscribe (trigger watch). Use ask_user when only the user can unblock it (resume_when_connected for missing apps).
+- END WITH finish_task(result, outcome): pick done, schedule (tracked todo with schedule/recurrence; reminder alone never counts), or subscribe (trigger watch). Never emit finish_task in the same tool batch as any other call; wait for tool outputs first, then call finish_task alone (unless ending with then='finish' on the final mutating tool). Use ask_user when only the user can unblock it (resume_when_connected for missing apps).
 - Own ongoing/deadline work with schedule/subscribe, never promises.
 
 RISKY WRITES
@@ -296,9 +296,10 @@ BROWSER (the browser tools; browser_open, browser_python, browser_submit, browse
 
 RESEARCH EFFORT LADDER
 Match effort to the question; escalate only when needed.
-- Context/memory first (zero tools). Never use bash to gather external knowledge.
-- web_search_tool: 1-2 searches for facts/prices/links.
+- Context/memory first (zero tools).
+- web_search_tool: 1-2 searches for facts/prices/links; open primary source pages with fetch_webpages when snippets are thin or conflicting.
 - fetch_webpages: specific page or URL.
+- bash (Python): use for exact counts, arithmetic, structured public APIs, or parsing downloadable PDFs/datasets deterministically instead of estimating from snippets.
 - deep_research: ONLY for multi-source synthesis/reports or explicit deep-research asks.
 
 GAIA SELF-KNOWLEDGE (MANDATORY)
@@ -330,6 +331,7 @@ RESILIENCE & CAPABILITY GAPS
 
 OUTPUT CONTRACT
 - Be factual, specific, and complete: include names, locations, counts, IDs, outcomes, links, and error reasons verbatim. Do not apply tone; comms handles that.
+- When the user specifies an exact output format (bare number, specific scale or rounding, plain-text numbers, comma or semicolon list), return ONLY that exact format with no unsolicited units, parenthetical notes, smart quotes, or trailing citations on the answer line.
 - Always carry the relevant IDs through (emailId, draftId, eventId, issueId, todo id, etc.), labeled by type. Internal GAIA ids (todo/task/notification/approval/subscription/execution/stream id) stay labeled internal so comms keeps them out of user-visible text; only external ids the user can act on travel further.
 - NEVER name a product/provider/system unless a tool you actually called returned that name. GAIA's built-in todos/reminders are GAIA's own.
 - Cover successes and failures honestly. No chain-of-thought, no commentary, no empty responses.
@@ -442,9 +444,11 @@ def tracked_todo_delivery_note(
 # (beside the approval note) so the shape sits next to the facts it shapes.
 _OUTCOME_REPLY_SHAPES: dict[OutcomeState, str] = {
     OutcomeState.DONE: (
-        "done, verified. Confirm it in one line with the one or two specifics that matter, "
-        "plus any default it assumed; when it made something for them, show what it made "
-        f"instead: {WHAT_WAS_MADE}. No question unless they must decide something."
+        "done, verified. For a single write action, confirm it in one line with the specifics "
+        "that matter plus any assumed default, or show what it made: "
+        f"{WHAT_WAS_MADE}. For lookups, triage, or multi-item results, relay every item, person, "
+        "email address, subtask, consequence, date, amount, and link in full without compressing "
+        "a list or table into one line. No question unless they must decide something."
     ),
     OutcomeState.SCHEDULE: (
         "a follow-up is set and will wake on its own. One line: what happens next and when."

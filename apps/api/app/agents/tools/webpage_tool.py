@@ -59,10 +59,19 @@ async def fetch_webpages(
         fetch_tasks = [fetch_webpage(url) for url in processed_urls]
         fetched_pages = await asyncio.gather(*fetch_tasks, return_exceptions=True)
 
+        per_url_cap = 24_000 if len(processed_urls) > 1 else None
         for i, page_content in enumerate(fetched_pages):
-            if isinstance(page_content, Exception):
-                writer({"progress": f"Error processing {processed_urls[i]}: {page_content!s}"})
+            if isinstance(page_content, BaseException):
+                if not isinstance(page_content, Exception):
+                    raise page_content
+                err_msg = f"Error processing {processed_urls[i]}: {page_content!s}"
+                writer({"progress": err_msg})
+                combined_content += f"\n[Fetch failed for {processed_urls[i]}: {page_content!s}]\n"
                 continue
+
+            if per_url_cap is not None and len(page_content) > per_url_cap:
+                omitted = len(page_content) - per_url_cap
+                page_content = f"{page_content[:per_url_cap]}\n... [{omitted} chars truncated in multi-URL fetch]"
 
             combined_content += FETCH_TEMPLATE.format(
                 page_content=page_content,

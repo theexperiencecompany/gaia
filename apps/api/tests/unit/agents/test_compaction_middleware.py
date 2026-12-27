@@ -2254,14 +2254,38 @@ class TestInlinePreviewThreshold:
         msg = result.update["messages"][0] if isinstance(result, Command) else result
         assert msg.additional_kwargs["compaction_strategy"] == "llm_summary_workspace_spill"
 
-    async def test_unspilled_output_under_threshold_still_uses_llm_digest(self) -> None:
+    async def test_unspilled_output_under_threshold_skips_llm_digest(self) -> None:
         _DIGEST_CAPTURE.clear()
         mw = WorkspaceCompactionMiddleware(
             max_output_chars=1_000,
             summary_llm=_RecordingDigestModel(),
             llm_digest_min_chars=60_000,
         )
-        content = "x" * 20_000
+        content = "UNSPILLED_HEAD_" + ("x" * 20_000) + "_UNSPILLED_TAIL"
+
+        async def handler(_req: ToolCallRequest) -> ToolMessage:
+            return _tool_msg(content, name="search")
+
+        with patch.object(
+            cm, "write_session_file", new_callable=AsyncMock, side_effect=JuiceFSUnavailable("down")
+        ):
+            result = await mw.awrap_tool_call(_request(), handler)
+
+        assert _DIGEST_CAPTURE == {}
+        assert isinstance(result, ToolMessage)
+        assert result.additional_kwargs["compaction_strategy"] == "inline_preview_truncated"
+        assert "UNSPILLED_HEAD_" in result.content
+        assert "_UNSPILLED_TAIL" in result.content
+        assert "middle chars omitted]" in result.content
+
+    async def test_unspilled_output_over_threshold_uses_llm_digest(self) -> None:
+        _DIGEST_CAPTURE.clear()
+        mw = WorkspaceCompactionMiddleware(
+            max_output_chars=1_000,
+            summary_llm=_RecordingDigestModel(),
+            llm_digest_min_chars=60_000,
+        )
+        content = "x" * 65_000
 
         async def handler(_req: ToolCallRequest) -> ToolMessage:
             return _tool_msg(content, name="search")

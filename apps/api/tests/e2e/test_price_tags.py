@@ -86,7 +86,7 @@ class Job(NamedTuple):
 
 
 JOBS = {
-    "a quick chat reply": Job(AgentTier.COMMS, _quick_reply, 665),
+    "a quick chat reply": Job(AgentTier.COMMS, _quick_reply, 688),
     "a request handed off and reported": Job(AgentTier.COMMS, _handed_off, 1_390),
     "a lookup with two tools loaded": Job(AgentTier.EXECUTOR, _lookup, 944),
     "two runs for one person": Job(AgentTier.EXECUTOR, _two_runs, 1_126),
