@@ -13,17 +13,45 @@ import { NoLongerPublishedNote } from "@/features/integrations/components/NoLong
 
 const ROW_BODY_CLASS = "flex min-w-0 flex-1 items-center gap-4";
 
+/** What a row ends with: the connected chip, the setup notice, or the button that connects. */
+export function IntegrationRowAction({
+  integration,
+  onConnect,
+}: Readonly<{
+  integration: MyIntegrationItem;
+  onConnect: (id: string) => void;
+}>) {
+  const state = integration.connectionState;
+  if (state === "connected")
+    return (
+      <Chip size="sm" variant="soft" color="success">
+        Connected
+      </Chip>
+    );
+  if (integration.instanceSetupRequired) return <InstanceSetupNotice />;
+  const needsAttention = state === "pending" || state === "expired";
+  // Custom integrations are always available, platform integrations use available field
+  const isAvailable = integration.source === "custom" || integration.available;
+  if (!isAvailable && !needsAttention) return null;
+  return (
+    <GaiaButton
+      variant={needsAttention ? "warning-soft" : "default-soft"}
+      size="sm"
+      onPress={() => onConnect(integration.id)}
+    >
+      {needsAttention ? <RedoIcon width={16} height={16} /> : undefined}
+      {CONNECT_ACTION_LABEL[state]}
+    </GaiaButton>
+  );
+}
+
 const IntegrationRow: React.FC<{
   integration: MyIntegrationItem;
   onConnect: (id: string) => void;
-  /** Absent for an app with no detail panel yet: the row is then not pressable. */
-  onClick?: (id: string) => void;
+  onClick?: (integration: MyIntegrationItem) => void;
 }> = ({ integration, onConnect, onClick }) => {
   const state = integration.connectionState;
   const isConnected = state === "connected";
-  // Custom integrations are always available, platform integrations use available field
-  const isAvailable = integration.source === "custom" || integration.available;
-  const needsAttention = state === "pending" || state === "expired";
   // How long the grant has been dead — the difference between "I never set this
   // up" and "this broke while I wasn't looking".
   const disconnectedAgo =
@@ -79,7 +107,7 @@ const IntegrationRow: React.FC<{
       {onClick ? (
         <Press
           className={`${ROW_BODY_CLASS} cursor-pointer text-left`}
-          onPress={() => onClick(integration.id)}
+          onPress={() => onClick(integration)}
         >
           {body}
         </Press>
@@ -88,30 +116,7 @@ const IntegrationRow: React.FC<{
       )}
 
       <div className="shrink-0">
-        {isConnected && (
-          <Chip size="sm" variant="soft" color="success">
-            Connected
-          </Chip>
-        )}
-
-        {integration.instanceSetupRequired && !isConnected && (
-          <InstanceSetupNotice />
-        )}
-
-        {(isAvailable || needsAttention) &&
-          !isConnected &&
-          !integration.instanceSetupRequired && (
-            <GaiaButton
-              variant={needsAttention ? "warning-soft" : "default-soft"}
-              size="sm"
-              onPress={() => {
-                onConnect(integration.id);
-              }}
-            >
-              {needsAttention ? <RedoIcon width={16} height={16} /> : undefined}
-              {CONNECT_ACTION_LABEL[state]}
-            </GaiaButton>
-          )}
+        <IntegrationRowAction integration={integration} onConnect={onConnect} />
       </div>
     </div>
   );
@@ -126,9 +131,7 @@ interface IntegrationSectionProps {
   /** Sits under the rows, inside the section. */
   footer?: React.ReactNode;
   onConnect: (id: string) => void;
-  onIntegrationClick?: (id: string) => void;
-  /** Whether an app has a detail panel to open; every one does unless told. */
-  hasDetails?: (id: string) => boolean;
+  onIntegrationClick?: (integration: MyIntegrationItem) => void;
 }
 
 export const IntegrationSection: React.FC<IntegrationSectionProps> = ({
@@ -139,7 +142,6 @@ export const IntegrationSection: React.FC<IntegrationSectionProps> = ({
   footer,
   onConnect,
   onIntegrationClick,
-  hasDetails = () => true,
 }) => {
   if (integrations.length === 0) return null;
 
@@ -161,9 +163,7 @@ export const IntegrationSection: React.FC<IntegrationSectionProps> = ({
             key={integration.id}
             integration={integration}
             onConnect={onConnect}
-            onClick={
-              hasDetails(integration.id) ? onIntegrationClick : undefined
-            }
+            onClick={onIntegrationClick}
           />
         ))}
       </div>

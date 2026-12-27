@@ -69,6 +69,13 @@ const PANELS: Record<IntegrationCategory, PanelCopy> = {
   productivity: { title: "Productivity.", text: "The work in between." },
   education: { title: "Education.", text: "Papers found, lessons planned." },
   news: { title: "News.", text: "Only what you'd want to know." },
+  travel: { title: "Travel.", text: "Trips compared and planned." },
+  health: { title: "Health.", text: "Workouts, records and research." },
+  hr: {
+    title: "Hiring and HR.",
+    text: "Candidates found, people looked after.",
+  },
+  legal: { title: "Legal.", text: "Cases found, contracts checked." },
   personal: { title: "Personal.", text: "Games, music and home." },
   capabilities: { title: "GAIA's abilities.", text: "Built in, always on." },
   other: { title: "Everything else.", text: "It fits nowhere, and works." },
