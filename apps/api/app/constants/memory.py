@@ -49,10 +49,10 @@ HOSTED_EMBEDDING_MODEL = EmbeddingModel(
 EMBEDDING_MODELS: dict[str, EmbeddingModel] = {
     model.name: model for model in (LOCAL_EMBEDDING_MODEL, HOSTED_EMBEDDING_MODEL)
 }
-# Memory search walks a per-model HNSW index; relaxed_order keeps scanning past rows the
-# user/liveness filters drop, so a filtered search still fills its limit.
-HNSW_EF_SEARCH = 100
-HNSW_ITERATIVE_SCAN = "relaxed_order"
+# Memories ranked by their short vector, then again by their full one. On production's vectors the
+# full ranking's top 30 were all within the short one's top 120 (24 of 24 searches).
+RESCORE_CANDIDATES_PER_HIT = 4
+RESCORE_CANDIDATES_MIN = 120
 
 # ONNX CPU mem arena retains buffers to fill RAM (~5GB for ~2GB of weights); off
 # keeps RSS near model size. Thread cap bounds per-thread arenas. Vectors unchanged.

@@ -49,6 +49,7 @@ UNJUDGED_FINDERS: Mapping[str, str] = {
     "SupportRequestsRepository.delete_for_requester": "account deletion, by id or email",
     "UsageDailyRepository.latest_active_days": "the one-shot last_active_at backfill",
     "WorkflowsRepository.replace_explore_templates": "the explore seed script",
+    "memory_vectors.fill_short_vectors": "the one-shot release step that fills a new column",
     # Looking for the rows with no vector reads every row; test_read_volume.py budgets the pages.
     "memory_fill._memory_pages": "the hourly gap check over every live memory",
     "memory_fill._episode_pages": "the hourly gap check over every summarized day",

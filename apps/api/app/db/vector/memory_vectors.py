@@ -1,9 +1,9 @@
 """The memory engine's vectors in Postgres (pgvector): facts, day summaries and conversation chunks.
 
 Every row is keyed by the model that embedded it, so the fast lane's hosted
-vectors and self-host's local ones live side by side. Search is an exact cosine
-scan of one user's rows (a user holds thousands at most), so nothing an index
-approximates is ever missed. Whether a memory is live is read from memories at
+vectors and self-host's local ones live side by side. Search scans one user's rows
+(a user holds thousands at most): memories by a short vector kept in the row, then the best of
+them by the full one, which Postgres stores out of line, several page reads each. Whether a memory is live is read from memories at
 query time; nothing here is copied from it.
 """
 
@@ -12,17 +12,24 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 import uuid
 
+from pgvector.sqlalchemy import HALFVEC
 from sqlalchemy import (
     ColumnElement,
     delete,
     func,
     select,
+    tuple_,
+    update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.constants.memory import HNSW_EF_SEARCH, HNSW_ITERATIVE_SCAN
+from app.constants.memory import (
+    PASSAGE_VECTOR_DIMS,
+    RESCORE_CANDIDATES_MIN,
+    RESCORE_CANDIDATES_PER_HIT,
+)
 from app.db.memory_scope import EVERYTHING, RecallScope, TimeWindow
-from app.db.pgvector import cosine_distance, cosine_similarity, model_vector
+from app.db.pgvector import cosine_distance, cosine_similarity, model_vector, shortened
 from app.db.tables.memory import (
     MemoryEmbedding,
     MemoryEpisode,
@@ -53,7 +60,13 @@ async def upsert_memories(
         return
     statement = pg_insert(MemoryEmbedding).values(
         [
-            {"memory_id": memory_id, "model": model, "user_id": user_id, "embedding": list(vector)}
+            {
+                "memory_id": memory_id,
+                "model": model,
+                "user_id": user_id,
+                "embedding": list(vector),
+                "embedding_short": shortened(vector),
+            }
             for memory_id, vector in vectors
         ]
     )
@@ -61,10 +74,36 @@ async def upsert_memories(
         await session.execute(
             statement.on_conflict_do_update(
                 index_elements=[MemoryEmbedding.memory_id, MemoryEmbedding.model],
-                set_={"embedding": statement.excluded.embedding},
+                set_={
+                    "embedding": statement.excluded.embedding,
+                    "embedding_short": statement.excluded.embedding_short,
+                },
             )
         )
         await session.commit()
+
+
+def _short_of_full() -> ColumnElement[list[float]]:
+    return func.subvector(MemoryEmbedding.embedding, 1, PASSAGE_VECTOR_DIMS).cast(HALFVEC())
+
+
+async def fill_short_vectors(*, batch: int) -> int:
+    """Write the short vector of up to batch rows that lack one; return how many were written."""
+    lacking = (
+        select(MemoryEmbedding.memory_id, MemoryEmbedding.model)
+        .where(MemoryEmbedding.embedding_short.is_(None))
+        .limit(batch)
+    )
+    async with memory_session() as session:
+        written = await session.execute(
+            update(MemoryEmbedding)
+            .where(tuple_(MemoryEmbedding.memory_id, MemoryEmbedding.model).in_(lacking))
+            .values(embedding_short=_short_of_full())
+            .returning(MemoryEmbedding.memory_id)
+        )
+        count = len(written.all())
+        await session.commit()
+    return count
 
 
 async def nearest_memories(
@@ -81,10 +120,11 @@ async def nearest_memories(
     Forgotten, expired and superseded memories never match; min_similarity drops weaker
     matches and scope those outside it.
     """
-    distance = cosine_distance(model_vector(MemoryEmbedding.embedding, model), query)
-    statement = (
-        select(MemoryRecord, (1 - distance).label("similarity"))
-        .join(MemoryEmbedding)
+    # A row the release step has not reached yet is ranked by its full vector's opening.
+    short = func.coalesce(MemoryEmbedding.embedding_short, _short_of_full())
+    candidates = (
+        select(MemoryEmbedding.memory_id)
+        .join(MemoryRecord)
         .where(
             MemoryEmbedding.user_id == user_id,
             MemoryEmbedding.model == model,
@@ -93,22 +133,24 @@ async def nearest_memories(
             _not_expired(),
             *scope.filters(),
         )
+        .order_by(cosine_distance(short, shortened(query)))
+        .limit(max(n * RESCORE_CANDIDATES_PER_HIT, RESCORE_CANDIDATES_MIN))
+        .subquery("candidates")
+    )
+    distance = cosine_distance(model_vector(MemoryEmbedding.embedding, model), query)
+    statement = (
+        select(MemoryRecord, (1 - distance).label("similarity"))
+        .join(MemoryEmbedding)
+        .join(candidates, candidates.c.memory_id == MemoryRecord.id)
+        .where(MemoryEmbedding.model == model)
         .order_by(distance)
         .limit(n)
     )
     if min_similarity is not None:
         statement = statement.where(distance <= 1 - min_similarity)
     async with memory_session() as session:
-        await session.execute(
-            select(
-                func.set_config("hnsw.ef_search", str(HNSW_EF_SEARCH), True),
-                func.set_config("hnsw.iterative_scan", HNSW_ITERATIVE_SCAN, True),
-            )
-        )
         rows = (await session.execute(statement)).all()
-    # relaxed_order may return near-ties out of order; the caller gets best first.
-    hits = [(record, float(score)) for record, score in rows]
-    return sorted(hits, key=lambda hit: hit[1], reverse=True)
+    return [(record, float(score)) for record, score in rows]
 
 
 async def upsert_episode(
