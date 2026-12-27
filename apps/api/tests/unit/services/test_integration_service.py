@@ -1971,7 +1971,9 @@ class TestUpdateCustomIntegration:
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_configless_doc_builds_fresh_config(self, mock_repo, mock_catalog_cleanup):
+    async def test_update_configless_doc_builds_fresh_config(
+        self, mock_repo, mock_catalog_cleanup, server_move
+    ):
         # A legacy doc without mcp_config takes the model_validate branch (not
         # model_copy): the new URL lands on a fresh config, and with no old
         # URL there is no namespace to clean.

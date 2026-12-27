@@ -8582,11 +8582,6 @@
             ],
             "title": "Description"
           },
-          "is_public": {
-            "default": false,
-            "title": "Is Public",
-            "type": "boolean"
-          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -34564,17 +34559,6 @@
               }
             ],
             "title": "Description"
-          },
-          "is_public": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Public"
           },
           "name": {
             "anyOf": [
