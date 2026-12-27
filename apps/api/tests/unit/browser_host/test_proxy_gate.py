@@ -10,7 +10,7 @@ import pytest
 
 from app.browser_host import page_inspector, proxy_gate
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux
-from app.browser_host.cdp_shapes import OpenDialog
+from app.browser_host.cdp_shapes import GatedCommand, OpenDialog
 from app.browser_host.elements import PAGE_ELEMENT, FormField, PageForm
 from app.browser_host.gate_records import (
     GateRecord,
@@ -25,6 +25,7 @@ from app.browser_host.proxy_gate import (
     CDP_REFUSED_CODE,
     CdpGate,
     is_side_effect_reply,
+    picks_a_value,
     refusal_reply,
 )
 from app.browser_host.sandbox_wire import (
@@ -377,6 +378,7 @@ async def test_anything_but_the_exact_picker_is_checked(command: dict[str, Any])
 
     assert (await _refused(gate, command)).kind is RefusalKind.NEEDS_CHECK
     assert _guarded(engine)
+    assert picks_a_value(GatedCommand.model_validate(command)) is False
 
 
 async def test_a_click_on_a_final_button_waits_for_its_permit_and_then_goes_through_once() -> None:

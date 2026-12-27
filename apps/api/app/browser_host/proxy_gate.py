@@ -119,17 +119,16 @@ def _code_of(command: GatedCommand) -> str:
     return f"({params.function_declaration}).apply(...{binding})"
 
 
-def _picks_a_value(command: GatedCommand) -> bool:
+def picks_a_value(command: GatedCommand) -> bool:
     """Whether a command runs GAIA's own picker on one element with one plain text: it can only set a value."""
     params = command.params
     if command.method != CALL_FUNCTION_METHOD or params.function_declaration != PICK_VALUE_FUNCTION:
         return False
     match params.arguments:
         case [{"value": str()}]:
-            one_text = True
+            return True
         case _:
-            one_text = False
-    return one_text
+            return False
 
 
 def _key_gestures(params: CommandParams) -> tuple[Gesture, ...]:
@@ -251,7 +250,7 @@ class CdpGate:
 
     async def _evaluate(self, command: GatedCommand, message: CdpFrame) -> CdpFrame | Refusal:
         """Run page JavaScript side-effect free unless its code is permitted; hold what V8 stops."""
-        if _picks_a_value(command):
+        if picks_a_value(command):
             return await self._send(message)
         session = command.session_id
         code = _code_of(command)
