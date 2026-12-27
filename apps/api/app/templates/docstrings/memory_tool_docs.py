@@ -1,12 +1,12 @@
 """Docstrings for memory-related tools; each argument is described once, on the argument itself."""
 
-ADD_MEMORY = """Store a durable long-term memory the user explicitly asked to remember (auto-deduped/filed; pass `folder` only if named). Not for one-off context or tasks (use todo tools)."""
+ADD_MEMORY = "Save a durable user fact (pass folder only if named); not for tasks."
 
-SEARCH_MEMORY = """Semantic search over user memories (optional `folder`, `since`, `until`). Returns IDs (for `update_memory`), folders, dates, scores."""
+SEARCH_MEMORY = "Search user memories (call when recalling/comparing remembered facts or dates). Returns IDs, folders, dates."
 
-UPDATE_MEMORY = """Correct an existing memory by ID (from `search_memory`); chains a new version, archiving the old. Returns new version ID and folder."""
+UPDATE_MEMORY = "Correct a memory by ID (from search_memory)."
 
-FORGET_MEMORY = """Forget something across notes, past chats, and journal. Always call this when asked to forget (never claim it's gone/never kept without calling). Use `update_memory` to correct facts."""
+FORGET_MEMORY = "Forget a fact across notes, chats, and journal (always call on forget requests)."
 
 SEARCH_JOURNAL = """Search day-by-day episodic journal (optional `since`/`until`). Returns matching entries/summaries with dates. Use `get_journal` for one date."""
 

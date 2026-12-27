@@ -36,8 +36,8 @@ from app.constants.reactions import (
 from app.models.agent_config import read_agent_configurable
 from shared.py.analytics.catalog.properties import Emoji
 
-_HANDLES = "The [#n] handles of the user's messages, as numbers (#7 is 7)."
-_ATTACH = "Paths of the files your work wrote that this reply sends the user. Only these go; empty sends none."
+_HANDLES = "[#n] message handles as ints."
+_ATTACH = "Output file paths to send (empty sends none)."
 
 
 class AnsweredArgs(BaseModel):
@@ -52,15 +52,15 @@ class AnsweredArgs(BaseModel):
 
 
 class ReactArgs(BaseModel):
-    emoji: Emoji = Field(description="Exactly one emoji, nothing else.")
-    message_id: int = Field(description="The [#n] handle of the message to react to, as a number.")
+    emoji: Emoji = Field(description="One emoji only.")
+    message_id: int = Field(description="[#n] handle to react to.")
 
 
 class StaySilentArgs(BaseModel):
-    reason: str = Field(description="Why nothing is worth saying. For the logs, never shown.")
+    reason: str = Field(description="Log-only reason.")
     message_ids: list[int] = Field(
         default_factory=list,
-        description=f"{_HANDLES} Empty when no message is open (a background result, a hand-off).",
+        description=f"{_HANDLES} Empty if none open.",
     )
 
 
@@ -98,7 +98,7 @@ async def answered(
     message_ids: Annotated[list[int] | None, _HANDLES] = None,
     attach: Annotated[list[str] | None, _ATTACH] = None,
 ) -> str:
-    """Mark open user message(s) answered (needed when 2+ are open; write reply text first) and/or attach output file paths to send (omit message_ids if none open)."""
+    """Mark open msg(s) answered (2+ open; write reply first) and/or attach output file paths."""
     if not message_ids and not attach:
         raise ToolException("Name the messages you answered, attach files, or both.")
     if message_ids:
@@ -134,11 +134,7 @@ def unanswered_in_words(messages: Sequence[AnyMessage], seqs: Sequence[int]) -> 
 
 @tool(REACT_TOOL_NAME, args_schema=ReactArgs)
 async def react(emoji: str, message_id: int, config: RunnableConfig) -> str:
-    """Answer one message with a tap-back reaction instead of words; ends your turn.
-
-    It shows as a reaction on that message, or as the bare emoji where the platform has
-    none. Write no text beside it.
-    """
+    """React to one message with an emoji (ends turn; write no text)."""
     refusal = reaction_refusal(emoji, config)
     if refusal is not None:
         return refusal
@@ -150,7 +146,7 @@ async def react(emoji: str, message_id: int, config: RunnableConfig) -> str:
 async def stay_silent(
     reason: str, config: RunnableConfig, message_ids: list[int] | None = None
 ) -> str:
-    """Send the user nothing for these messages; ends your turn. Write no text beside it."""
+    """Stay silent on background/no-op updates (ends turn; write no text)."""
     del reason
     if message_ids:
         close(config, Closing.SILENT, message_ids)

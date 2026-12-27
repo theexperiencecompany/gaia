@@ -54,37 +54,16 @@ async def answer_open_item(
     messages: Annotated[list[AnyMessage], InjectedState("messages")],
     tool_call_id: Annotated[str, InjectedToolCallId],
     item_id: Annotated[str, "Open item id."],
-    user_words: Annotated[
-        str,
-        "Exact words answering this item only (no new requests).",
-    ],
-    anchor: Annotated[
-        Anchor,
-        "follows (last thing sent), named (quote names 'about'), or reply_to.",
-    ],
-    sure: Annotated[
-        Literal["yes", "unsure"],
-        "unsure if ambiguous; nothing is recorded.",
-    ],
-    requests: Annotated[
-        list[str] | None,
-        "Separate new requests in the same message (exact quotes).",
-    ] = None,
-    message: Annotated[
-        int | None,
-        "[#n] message handle if multiple in this turn.",
-    ] = None,
-    choice: Annotated[str | None, "Picked option verbatim if choices were offered."] = None,
-    decision: Annotated[
-        ApprovalDecision | None,
-        "approve or deny for approvals/drafts; None for questions.",
-    ] = None,
-    change: Annotated[
-        str | None,
-        "Only requested edits to an approval/draft; None if just deciding.",
-    ] = None,
+    user_words: Annotated[str, "Exact words answering this item only."],
+    anchor: Annotated[Anchor, "follows, named, or reply_to."],
+    sure: Annotated[Literal["yes", "unsure"], "unsure if ambiguous."],
+    requests: Annotated[list[str] | None, "Separate new requests (exact quotes)."] = None,
+    message: Annotated[int | None, "[#n] handle if multiple."] = None,
+    choice: Annotated[str | None, "Picked option verbatim."] = None,
+    decision: Annotated[ApprovalDecision | None, "approve/deny for approvals/drafts."] = None,
+    change: Annotated[str | None, "Requested edits to approval/draft."] = None,
 ) -> str:
-    """Record the user's answer to one pending item (approval, draft, or question)."""
+    """Record user's answer to one pending approval, draft, or question."""
     conversation_id = read_agent_configurable(config).thread_id
     if conversation_id is None:
         raise ToolException("This run has no chat, so there is no item to answer here.")

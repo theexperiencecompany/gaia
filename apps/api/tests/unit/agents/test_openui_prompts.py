@@ -112,8 +112,8 @@ def test_core_openui_prompt_extracts_verbatim_signatures_and_stays_compact() -> 
         _extract_core_openui_spec,
     )
 
-    assert len(CORE_OPENUI_COMPONENTS) == 18
-    assert len(OPENUI_CORE_PROMPT) < 6_000
+    assert len(CORE_OPENUI_COMPONENTS) == 8
+    assert len(OPENUI_CORE_PROMPT) < 3_500
     full_sigs = {line.split(" - ", 1)[0] for line in OPENUI_COMPONENT_PROMPT.splitlines()}
     for name in CORE_OPENUI_COMPONENTS:
         matching = [line for line in OPENUI_CORE_PROMPT.splitlines() if line.startswith(f"{name}(")]

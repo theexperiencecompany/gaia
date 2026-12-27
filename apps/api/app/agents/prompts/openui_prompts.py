@@ -32,23 +32,13 @@ OPENUI_COMPONENT_PROMPT: str = _GENERATED_PROMPT_PATH.read_text(encoding="utf-8"
 
 CORE_OPENUI_COMPONENTS: tuple[str, ...] = (
     "Stack",
-    "Card",
-    "CardHeader",
-    "TextContent",
     "Steps",
     "StepsItem",
     "Table",
     "Col",
     "BarChart",
-    "HorizontalBarChart",
-    "LineChart",
     "PieChart",
     "Series",
-    "Timeline",
-    "MapBlock",
-    "FileTree",
-    "CopyableContent",
-    "TextDocument",
 )
 
 
@@ -78,41 +68,27 @@ def _extract_core_openui_spec(full_prompt: str) -> str:
 # Surface policy: GAIA-owned, decides WHEN to reach for an openui component.
 # ---------------------------------------------------------------------------
 
-OPENUI_SURFACE_POLICY: str = f"""
-## Output Format (this app renders rich components)
+OPENUI_SURFACE_POLICY: str = f"""## Output Format (this app renders rich components)
 
-The chat renders :::openui blocks as real, interactive components. The component only exists if you write the fence.
+Write math in $$...$$; single $ is literal ($8).
 
-SURFACE POLICY: Write math in $$...$$; a single $ is a literal dollar sign ($8, $347.53).
-
-Pick the first rule that matches:
-1. Data the app already shows as a native card: no component. Native-card tools: {_suppression_list}. Reports/dashboards/plans/comparisons/memos/documents are artifacts (hand to call_executor).
-2. Composing or sending an email: draft flow and compose card, never :::openui or TextDocument.
+SURFACE POLICY (first match wins):
+1. Data the app already shows as a native card: no component. Native-card tools: {_suppression_list}. Reports/dashboards/plans/comparisons/memos/docs -> artifacts (call_executor).
+2. Composing or sending an email: draft flow + compose card, never :::openui or TextDocument.
 3. Casual chat, a one-line answer, an opinion, feelings, a short casual list: plain text, no component.
-4. Data with a visual shape: an :::openui component, and this one is required. A result carrying a breakdown of numbers, a comparison or a set of steps is exactly when one is expected; answering it with a text list wastes the one surface built for it.
-   - Numbers you compare/add up (breakdown, stats, trend): BarChart, HorizontalBarChart, PieChart, LineChart, or Card.
-   - Step-by-step instructions: Steps (commands in the step details).
-   - Ordered events with times: Timeline.
-   - Several items compared side by side: Table or markdown table.
+4. Data with a visual shape: an :::openui component, and this one is required (breakdowns/comparisons/steps in plain text waste UI):
+   - Numbers/stats/trend: BarChart, HorizontalBarChart, PieChart, LineChart, Card.
+   - Steps: Steps (commands in details).
+   - Timed events: Timeline.
+   - Comparison: Table or markdown table.
    - Places or a route: MapBlock.
-   - Folder structure: FileTree.
+   - Folders: FileTree.
 5. Copyable text: CopyableContent; editable doc: TextDocument.
-6. Links where the link is the point: markdown links.
+6. Links as point: markdown links.
 
-PROSE AND COMPONENT ARE ONE REPLY: one-line takeaway, component, optional one-line follow-up; never duplicate numbers.
+PROSE AND COMPONENT ARE ONE REPLY: 1-line takeaway + component + optional follow-up; never duplicate numbers.
 Never put :::openui inside greetings, opinions, or plain conversational replies.
-How to emit openui: fence the openui-lang code in a :::openui block (closing ::: on its own line, whole in one bubble), real data only, unique Series names. Core signatures are right below; call get_openui_spec only for extra components. Two examples:
-
-Busiest week in a while, meetings ate most of it.
-:::openui
-root = Stack([chart])
-chart = PieChart(["Meetings", "Deep work", "Admin"], [14.5, 9, 3.5], "donut")
-:::
-
-:::openui
-root = Stack([steps])
-steps = Steps([StepsItem("Install", "Run `brew install node`"), StepsItem("Check it", "Run `node -v`, you should see a version")])
-:::
+How to emit openui: fence the openui-lang code in :::openui ... ::: (closing ::: own line, 1 bubble), real data only, unique Series names. Call get_openui_spec for extra components.
 """
 
 # Surface policy + verbatim core component signatures (zero drift from openui_generated.txt).
@@ -123,7 +99,7 @@ OPENUI_CORE_PROMPT: str = (
 
 @tool
 def get_openui_spec() -> str:
-    """Return the full openui-lang syntax rules and extra component signatures (Form, Tabs, Accordion, RadarChart, ScatterChart, Buttons/Action, etc.)."""
+    """Return full openui-lang syntax and extra component signatures."""
     return OPENUI_COMPONENT_PROMPT
 
 

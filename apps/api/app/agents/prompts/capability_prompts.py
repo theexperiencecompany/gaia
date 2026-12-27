@@ -186,4 +186,26 @@ def build_capability_block() -> str:
     return f"{CAPABILITY_SECTION_HEADER}\n\n" + "\n\n".join(sections)
 
 
+def build_comms_capability_block() -> str:
+    """Compact registry-derived capability block for Comms (leaves live trigger catalog to executor)."""
+    channels = ", ".join(
+        _CHANNEL_NAMES[s] for s in sorted(BOT_CONVERSATION_SOURCES, key=lambda s: _CHANNEL_NAMES[s])
+    )
+    built_in = ", ".join(
+        f"{factory().title} ({_describe_trigger(factory().trigger_config)})"
+        for _, entries in SYSTEM_WORKFLOWS_BY_INTEGRATION.items()
+        for _, factory in entries
+    )
+    return (
+        f"{CAPABILITY_SECTION_HEADER}\n\n"
+        f"Todos (incl. scheduled/recurring tracked todos + generated workflows), multi-step workflows "
+        f"(live trigger catalog -> call_executor), one-off/recurring reminders, auto-memory (forgets on request), "
+        f"web/deep research, drafts, images, sandbox files, {INBOX_DESK_TITLE} (daily {INBOX_DESK_LEAD_HOURS}h "
+        f"before brief on Gmail), built-in Calendar workflows ({built_in}).\n"
+        f"Integrations: {len(all_integrations())} catalog services + connect cards + any remote MCP server by URL "
+        f"(no auth/OAuth/token via secure form, never chat). Channels: {channels}, web."
+    )
+
+
 CAPABILITY_BLOCK = build_capability_block()
+COMMS_CAPABILITY_BLOCK = build_comms_capability_block()

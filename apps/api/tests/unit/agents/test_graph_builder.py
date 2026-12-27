@@ -464,7 +464,7 @@ class TestBuildCommsGraph:
                 "react",
                 "stay_silent",
                 "get_openui_spec",
-                *[memory_tool.name for memory_tool in memory_tools.tools],
+                *[memory_tool.name for memory_tool in memory_tools.comms_tools_list],
             ]
 
     async def test_comms_graph_has_end_graph_hooks(self):

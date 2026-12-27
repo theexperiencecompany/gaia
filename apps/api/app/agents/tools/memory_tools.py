@@ -186,8 +186,8 @@ def _format_entry_line(index: int, entry: MemoryEntry) -> str:
     return f"{index}. {entry_to_note(entry)}\n   ({', '.join(details)})"
 
 
-_SINCE_ARG = "Earliest day to search, as YYYY-MM-DD; omit for no limit"
-_UNTIL_ARG = "Latest day to search, as YYYY-MM-DD; omit for no limit"
+_SINCE_ARG = "Min YYYY-MM-DD."
+_UNTIL_ARG = "Max YYYY-MM-DD."
 
 
 def _time_window(since: str | None, until: str | None) -> TimeWindow:
@@ -213,11 +213,8 @@ def _resolve_doc_type(doc_type: str) -> MemoryDocType | None:
 @with_doc(ADD_MEMORY)
 async def add_memory(
     config: RunnableConfig,
-    content: Annotated[str, "The fact to remember, as one self-contained assertion"],
-    folder: Annotated[
-        str | None,
-        "Optional folder to file under (e.g. 'work/gaia'); omit to auto-categorize",
-    ] = None,
+    content: Annotated[str, "Self-contained fact to remember."],
+    folder: Annotated[str | None, "Optional folder (e.g. 'work/gaia')."] = None,
 ) -> str:
     user_id = get_user_id(config)
 
@@ -286,12 +283,9 @@ async def add_memory(
 @with_doc(SEARCH_MEMORY)
 async def search_memory(
     config: RunnableConfig,
-    query: Annotated[str, "Query string to search for"],
-    limit: Annotated[int, "Maximum number of results to return"] = 5,
-    folder: Annotated[
-        str | None,
-        "Optional folder to search within (e.g. 'relationships'); includes subfolders",
-    ] = None,
+    query: Annotated[str, "Search query."],
+    limit: Annotated[int, "Max results."] = 5,
+    folder: Annotated[str | None, "Optional folder filter."] = None,
     since: Annotated[str | None, _SINCE_ARG] = None,
     until: Annotated[str | None, _UNTIL_ARG] = None,
 ) -> str:
@@ -349,8 +343,8 @@ async def search_memory(
 @with_doc(UPDATE_MEMORY)
 async def update_memory(
     config: RunnableConfig,
-    memory_id: Annotated[str, "ID of the memory to correct (from search_memory)"],
-    new_content: Annotated[str, "The corrected fact, as one self-contained assertion"],
+    memory_id: Annotated[str, "Memory ID (from search_memory)."],
+    new_content: Annotated[str, "Corrected self-contained fact."],
 ) -> str:
     user_id = get_user_id(config)
 
@@ -383,11 +377,7 @@ async def update_memory(
 @with_doc(FORGET_MEMORY)
 async def forget_memory(
     config: RunnableConfig,
-    about: Annotated[
-        str,
-        "What to forget, as one bare fact with its names and no dates, reasons or feelings: "
-        "'Sam is allergic to peanuts', 'Sam has read Emma'",
-    ],
+    about: Annotated[str, "Bare fact to forget with names (e.g. 'Sam is allergic to peanuts')."],
 ) -> str:
     user_id = get_user_id(config)
 
@@ -502,7 +492,7 @@ def _unread(chat: RecalledChat, read: str) -> RecalledChat | None:
 async def search_conversations(
     config: RunnableConfig,
     messages: Annotated[list[AnyMessage], InjectedState("messages")],
-    query: Annotated[str, "What was said, in the words they would have used"],
+    query: Annotated[str, "Words likely said in past chat."],
     since: Annotated[str | None, _SINCE_ARG] = None,
     until: Annotated[str | None, _UNTIL_ARG] = None,
 ) -> str:
@@ -712,13 +702,17 @@ async def update_memory_document(
     return f"{message}. The full content was replaced; prior versions are kept as history."
 
 
-tools = [
+comms_tools_list = [
     add_memory,
     search_memory,
     update_memory,
     forget_memory,
-    search_journal,
     search_conversations,
+]
+
+tools = [
+    *comms_tools_list,
+    search_journal,
     get_journal,
     read_memory_document,
     update_memory_document,

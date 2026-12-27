@@ -28,10 +28,7 @@ from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 # Approvals inside the app (web, mobile, desktop and a voice call) are decided on a card.
 _APP_APPROVALS: Final[str] = (
     "\n## Approvals in the app\n"
-    "An action that needs the user's go-ahead renders as an approval card they can "
-    "approve or decline on screen. While one is pending, tell them an approval needs "
-    "their decision and point them at the card; they decide from the card, so do not "
-    "ask them to type a reply in chat.\n"
+    "Actions needing approval show a card on screen; point them at the card, never ask them to type a reply in chat.\n"
 )
 
 # Output-format addendum for renderable channels (web, mobile, desktop).

@@ -561,3 +561,48 @@ def test_stop_sequences_are_handed_to_the_request_builder() -> None:
         client._get_request_payload([HumanMessage("hi")], stop=["END"])
 
     assert build.call_args.kwargs["stop"] == ["END"]
+
+
+def test_optional_nullable_tool_params_are_compacted_without_mutating_caller_schema() -> None:
+    original_tool: dict[str, Any] = {
+        "type": "function",
+        "function": {
+            "name": "sample",
+            "description": "Sample tool.",
+            "parameters": {
+                "type": "object",
+                "required": ["req"],
+                "properties": {
+                    "req": {"anyOf": [{"type": "string"}, {"type": "null"}], "description": "Req."},
+                    "opt": {
+                        "anyOf": [{"type": "string"}, {"type": "null"}],
+                        "default": None,
+                        "description": "Opt.",
+                    },
+                },
+            },
+        },
+    }
+    strict_tool: dict[str, Any] = {
+        "type": "function",
+        "function": {
+            "name": "strict_sample",
+            "strict": True,
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "opt": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None}
+                },
+            },
+        },
+    }
+    payload = _client(None)._get_request_payload(
+        [HumanMessage("hi")], tools=[original_tool, strict_tool]
+    )
+    tools_by_name = {t["name"]: t for t in cast("list[dict[str, Any]]", payload["tools"])}
+    sample_props = tools_by_name["sample"]["parameters"]["properties"]
+    assert sample_props["opt"] == {"type": "string", "description": "Opt."}
+    assert "anyOf" in sample_props["req"]
+    assert "anyOf" in tools_by_name["strict_sample"]["parameters"]["properties"]["opt"]
+    # Caller's dict stayed untouched.
+    assert "anyOf" in original_tool["function"]["parameters"]["properties"]["opt"]

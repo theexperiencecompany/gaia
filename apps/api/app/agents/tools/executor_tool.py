@@ -109,57 +109,54 @@ async def call_executor(
     tool_call_id: Annotated[str, InjectedToolCallId],
     task: Annotated[
         str,
-        "1-2 crisp sentences with resolved details/IDs/emails/URLs/pinned tool (keep user-provided identifying tokens like email addresses verbatim in requested titles; verbatim message rides automatically; never restate it, explain searching, or add unstated time limits like 'today' or 'received this week').",
+        "1-2 crisp sentences: resolved IDs/emails/URLs/pinned tool (verbatim msg rides auto; no unstated time limits).",
     ],
     for_messages: Annotated[
         list[int],
-        "[#n] user message handles this task covers (empty when none).",
+        "[#n] user msg handles covered ([] if none).",
     ],
     acceptance_criteria: Annotated[
         list[str],
-        "1-3 concise user-visible done checks (<=10 words each).",
+        "1-3 user-visible done checks (<=10w each).",
     ],
     desired_outcome: Annotated[
         str,
-        "End goal beyond literal ask (<=12 words).",
+        "End goal beyond literal ask (<=12w).",
     ],
     time_horizon: Annotated[
         TimeHorizon,
-        "one_shot (done now, incl. setting up recurring items), deadline, or ongoing (must leave follow-up).",
+        "one_shot, deadline, or ongoing (must leave follow-up).",
     ],
     ack: Annotated[
         str,
-        "Short 2-5 word plain friend-like hand-off line shown to the user immediately while work runs "
-        "(e.g. 'On it.' or 'Checking your calendar.'). Say the work as it starts; NEVER claim "
-        "outcomes ('done', 'set', 'scheduled', 'I'll remind/ping/nudge', 'you'll get'), NEVER ask a "
-        "question. Pass '' ONLY on background execution banners or when paired with react.",
+        "2-5w plain hand-off ack shown now ('On it.'); never claim outcomes or ask Qs; '' only on background banners or with react.",
     ],
     integration_ids: Annotated[
         list[str],
-        "Connected app ids to preload before the worker's first step (e.g. ['gmail'], ['googlecalendar'], ['todos'], ['reminders']); pass [] only when no app is needed.",
+        "Connected app ids to preload (e.g. ['gmail','todos']); [] if none.",
     ],
     defaults_assumed: Annotated[
         list[str] | None,
-        "Safe L1 defaults picked for missing details (omit if none).",
+        "Safe L1 defaults picked (omit if none).",
     ] = None,
     answer_words: Annotated[
         str | None,
-        "Exact words answering a waiting question (omit for new requests).",
+        "Exact words answering a waiting Q.",
     ] = None,
     choice: Annotated[
         str | None,
-        "Picked option text verbatim if answering choices.",
+        "Picked option text verbatim.",
     ] = None,
     requests: Annotated[
         list[str] | None,
-        "Separate new requests in the same message (exact quotes).",
+        "Separate new requests in same msg (exact quotes).",
     ] = None,
     active_todo_id: Annotated[
         str | None,
-        "Existing tracked-todo ID to bind canvas writes and context to.",
+        "Existing tracked-todo ID to bind to.",
     ] = None,
 ) -> str:
-    """Delegate work to the background executor (results arrive automatically). Ends your turn immediately and shows `ack` to the user right away. NEVER call this to guess past an L2 ambiguity (bare quantity with no unit like 'in 15', ambiguous numeric date like '03/04', or unqualified pronoun/referent when 2+ people or items in this chat fit like 'cancel it' or 'follow up with her') - ask ONE short question in chat instead."""
+    """Delegate real account/app work to background executor (ends turn, shows ack). NEVER call for: (1) chat-only Qs/math/advice/follow-ups answerable from this thread (incl. updated/superseded values or pronouns); (2) L2 ambiguity/contradictions (missing target/slot like 'send the email'/'cancel it'/'in 15'/'03/04', 2+ matching people/items in chat, or conflicting/impossible dates like '1st and 30th'/Feb 30); (3) capability gaps (physical errands like buying milk, unsupported/defunct apps like MySpace, desktop control off-desktop). Answer, ask 1 short question, or decline directly instead."""
     del ack
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the
@@ -440,16 +437,14 @@ async def cancel_executor(
     config: RunnableConfig,
     task_ids: Annotated[
         list[str],
-        "task_ids of this chat, or ids of work listed as running outside it. Empty = all of this chat's.",
+        "task_ids to stop ([] = all in this chat).",
     ] = [],  # noqa: B006 -- empty default is the cancel-all sentinel; list is never mutated
     message: Annotated[
         str | None,
-        "What the user wants INSTEAD, when they are redirecting rather than just "
-        "stopping ('stop that, do X'). Delivered to the executor together with the "
-        "stop, so prefer this over a separate call_executor for a redirect.",
+        "Replacement ask on redirect ('stop that, do X').",
     ] = None,
 ) -> str:
-    """Cancel background work only on explicit stop/cancel/abort (never topic changes). Empty task_ids stops all in this chat; pass named task_ids or external running-work id; use `message` for redirects ('stop that, do X')."""
+    """Cancel background work on explicit stop/cancel/abort (never topic changes). Empty task_ids stops all here; pass message for redirects."""
     configurable: AgentConfigurable = agent_configurable(config)
     conversation_id = configurable.get("thread_id", "")
 

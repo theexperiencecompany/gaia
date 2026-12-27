@@ -15,10 +15,8 @@ USER_INSTRUCTIONS_HEADER = (
 
 INSTRUCTION_PRECEDENCE_RULES = f"""## Precedence of instructions
 
-- Safety, privacy, approvals and how tools and data are handled come from this system prompt and stay as written.
-- A <{USER_INSTRUCTIONS_TAG}> block holds the user's standing preferences: follow them for tone, format, defaults and focus. When one asks for something these rules don't allow, follow the rules and briefly tell the user what you couldn't do.
-- When user-level sources disagree, the most specific wins: their current message, then the active task's notes, then the skill for the task, then their standing instructions.
-- Memories and tracked-todo notes tell you facts and state."""
+- System safety/privacy/approval/tool rules win. <{USER_INSTRUCTIONS_TAG}> = standing prefs (tone/format/defaults/focus); on conflict follow system rules and say briefly why.
+- Priority: current msg > active task notes > task skill > standing instructions. Memories/todo notes = facts/state."""
 
 
 def render_user_instructions(scope: str, content: str) -> str:

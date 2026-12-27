@@ -1,8 +1,9 @@
 """Docstrings for integration management tools."""
 
-FIND_INTEGRATIONS = """Look up user's integrations and search marketplace/Composio (omit `query` to list all user integrations). Read-only; connect via executor (`connect_integration`).
-Each hit has `source` (`platform`/`custom`/`public`/`composio`) and `status`: only `connected` is usable now (`created`, `expired`, `not_added`, `needs_setup`=needs admin credentials, never say app doesn't exist).
-Marketplace hits show as cards (don't re-list). Empty list means GAIA lacks it. Playbook: `gaia-integrations`."""
+FIND_INTEGRATIONS = (
+    "List user integrations (omit query) or search marketplace/Composio (read-only; connect via call_executor). "
+    "Only status='connected' is usable; needs_setup=admin creds. Cards auto-show."
+)
 
 LIST_DEVICES = """List paired user machines (`gaia bridge`) and their local MCP servers: `id`, `name`, `platform`, `online`, `servers` (`server_key`, `display_name`, `integration_id`, `kind`, `status`, `tools_synced_at`).
 `tools_synced_at=null` means unreachable (tell user to bring device online). Activate online synced device servers with `activate_integration`, not `connect_integration`. Playbook: `gaia-integrations`."""

@@ -41,7 +41,7 @@ TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
         ARTIFACT_TOOL_NAMES,
     ),
     ToolGroup(
-        "live browser (forms, sign-in, bookings, UI clicks — only when no direct integration tool exists)",
+        "live browser (forms, sign-in, bookings, UI clicks; only when no direct integration tool exists)",
         BROWSER_ENTRY_TOOL_NAMES,
     ),
     ToolGroup("run commands on the user's paired computers/devices", DEVICE_TOOL_NAMES),

@@ -296,7 +296,7 @@ def comms_tools() -> dict[str, BaseTool]:
         react.name: react,
         stay_silent.name: stay_silent,
         get_openui_spec.name: get_openui_spec,
-        **{memory_tool.name: memory_tool for memory_tool in memory_tools.tools},
+        **{memory_tool.name: memory_tool for memory_tool in memory_tools.comms_tools_list},
     }
 
 
