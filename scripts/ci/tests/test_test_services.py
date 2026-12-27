@@ -432,6 +432,40 @@ def test_a_second_exec_on_one_lane_waits_instead_of_wiping_the_first(tmp_path: P
         _stop(procs)
 
 
+def test_an_exec_on_other_flags_waits_instead_of_replacing_a_database_in_use(
+    tmp_path: Path,
+) -> None:
+    # Two checkouts of different commits share a lane; the newer flags must not cost the first its server.
+    release = tmp_path / "release"
+    started = tmp_path / "started"
+    first = _popen_exec(
+        tmp_path, f"touch {started}; while [ ! -f {release} ]; do sleep 0.1; done", "first"
+    )
+    procs = [first]
+    try:
+        for _ in range(100):
+            if started.exists():
+                break
+            time.sleep(0.1)
+        assert started.exists(), "first run never reached its command"
+        (tmp_path / "label-gaia-test-postgres-3").write_text("stale-fingerprint\n")
+        (tmp_path / "docker.log").unlink()
+        second = _popen_exec(tmp_path, "echo second-ran", "second")
+        procs.append(second)
+        for _ in range(100):
+            if "waiting for it to finish" in (tmp_path / "second.err").read_text():
+                break
+            time.sleep(0.1)
+        assert "rm -f gaia-test-postgres-3" not in docker_log(tmp_path)
+        release.touch()
+        second.wait(timeout=60)
+        assert second.returncode == 0, (tmp_path / "second.err").read_text()
+        assert "rm -f gaia-test-postgres-3" in docker_log(tmp_path)
+    finally:
+        release.touch()
+        _stop(procs)
+
+
 def test_the_lane_lock_is_owned_by_the_command_itself(tmp_path: Path) -> None:
     # A SIGKILL to a supervising shell would leave the command running on a lane that looks free.
     lock = tmp_path / "gaia-test-services-lane-3.lock"
