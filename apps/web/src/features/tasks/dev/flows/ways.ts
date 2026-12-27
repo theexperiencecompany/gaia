@@ -1,9 +1,11 @@
 import type {
   AskButton,
   AskField,
+  AskTime,
   AskWays,
   TaskAskResponse,
 } from "@shared/api/generated";
+import { addDays, nextMonday, set } from "date-fns";
 
 const button = (label: string, more: Partial<AskButton> = {}): AskButton => ({
   label,
@@ -76,11 +78,11 @@ function toApproval({ actions, mails }: Made): AskWays {
         : refuse,
     ],
     field: field("Say what to do instead", "Do that"),
-    can_wait: false,
+    later: [],
   };
 }
 
-function toQuestion({ choices, options, happened, is_missed }: Made): AskWays {
+function toQuestion({ choices, options, is_missed }: Made): AskWays {
   const names = options.length > 0 ? options.map(({ name }) => name) : choices;
   const words = field(
     names.length > 0
@@ -91,7 +93,7 @@ function toQuestion({ choices, options, happened, is_missed }: Made): AskWays {
   if (is_missed) {
     const again = button("Ask me again", { answer: "again" });
     const buttons = names.length > 0 ? [PICK, again, DROP] : [again, DROP];
-    return { buttons, field: words, can_wait: false };
+    return { buttons, field: words, later: [] };
   }
   const say = { ...ON_IT, answer: "say" } as const;
   const yesNo = [
@@ -102,7 +104,7 @@ function toQuestion({ choices, options, happened, is_missed }: Made): AskWays {
   return {
     buttons: isYesNo(names) ? yesNo : picks,
     field: words,
-    can_wait: happened !== null,
+    later: [],
   };
 }
 
@@ -114,14 +116,14 @@ function toBlind({ connects, elsewhere }: Made): AskWays {
   return {
     buttons: [...there, STOP],
     field: field("Paste a link or name a site", "Look there"),
-    can_wait: false,
+    later: [],
   };
 }
 
 const only = (...buttons: AskButton[]): AskWays => ({
   buttons,
   field: null,
-  can_wait: false,
+  later: [],
 });
 
 const signIn = (label: string, connects: string | null) =>
@@ -131,14 +133,38 @@ const signIn = (label: string, connects: string | null) =>
     }),
   );
 
+const morning = (days: number, hour: number) =>
+  set(addDays(new Date(), days), { hours: hour, minutes: 0, seconds: 0 });
+const time = (
+  label: string,
+  at: Date,
+  when: string,
+  said: string,
+): AskTime => ({
+  label,
+  at: at.toISOString(),
+  when,
+  said,
+});
+const LATER = [
+  time("Tonight", morning(0, 20), "8 PM", "Back tonight at 8 PM"),
+  time("Tomorrow", morning(1, 9), "9 AM", "Back tomorrow at 9 AM"),
+  time("Monday", nextMonday(morning(0, 9)), "9 AM", "Back on Monday at 9 AM"),
+];
+
 /** The ways to answer an invented ask, close to those the API sends with a real one. */
 export function waysFor(ask: Made): AskWays {
+  const ways = answersFor(ask);
+  return ask.asked_back || ask.is_missed ? ways : { ...ways, later: LATER };
+}
+
+function answersFor(ask: Made): AskWays {
   if (ask.asked_back) return only();
   switch (ask.kind) {
     case "draft":
       return {
         ...only(button(`Send to ${ask.draft?.call_name}`, { answer: "yes" })),
-        can_wait: true,
+        later: [],
       };
     case "approval":
       return toApproval(ask);
@@ -155,7 +181,10 @@ export function waysFor(ask: Made): AskWays {
         field: field("Give another address", "Send there"),
       };
     case "read":
-      return only(button("Mark as read", { short: "Got it", answer: "yes" }));
+      return {
+        ...only(button("Mark as read", { short: "Got it", answer: "yes" })),
+        field: field("Ask about this", "Ask"),
+      };
     case "connect":
       return signIn("Connect", ask.connects);
     case "reconnect":

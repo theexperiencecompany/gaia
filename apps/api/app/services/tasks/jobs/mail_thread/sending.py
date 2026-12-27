@@ -5,12 +5,12 @@ changed since, by the user in Gmail or by GAIA for newer mail, stays where it is
 """
 
 import asyncio
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
 from app.constants.hil import GMAIL_SEND_DRAFT_TOOL
 from app.constants.mail_groups import GOES_BY_ITSELF_AFTER, MAY_GO_BY_ITSELF, SENT_AT_ONCE
-from app.constants.mail_threads import ASK_AGAIN_HOUR, GMAIL_REPLY_TOOL, GMAIL_UPDATE_DRAFT_TOOL
+from app.constants.mail_threads import GMAIL_REPLY_TOOL, GMAIL_UPDATE_DRAFT_TOOL
 from app.constants.task_work import TaskCompleter
 from app.constants.tasks import SEND_HOLD, TaskFlag
 from app.db.repositories.outbox import outbox_repository
@@ -33,8 +33,7 @@ from app.services.tasks.jobs.mail_thread.drafts import saved_draft, update_draft
 from app.services.tasks.jobs.mail_thread.facts import thread_of
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding, read_standing
 from app.services.tasks.keeping_up import count, state_changed
-from app.utils.timezone import Timezone
-from shared.py.analytics.catalog.tasks import TaskAskAnswered, TaskAskPutOff
+from shared.py.analytics.catalog.tasks import TaskAskAnswered
 
 _NOT_TAKEN = "Gmail didn't send this. Try again."
 _SOME_NOT_TAKEN = "Gmail didn't send {count} of the {all}. Try those again."
@@ -131,25 +130,6 @@ async def take_back(user_id: str, task_id: str) -> None:
     """Undo a yes that is still held; refused once the mail is on its way."""
     if not await task_ask_repository.take_back(user_id, task_id):
         raise nothing_asked()
-    state_changed(user_id)
-
-
-@unit_of_work
-async def put_off(user_id: str, task_id: str, timezone: str, now: datetime) -> None:
-    """Leave an ask out of what waits for the user until tomorrow morning."""
-    tomorrow = now.astimezone(Timezone.parse_strict(timezone).tzinfo) + timedelta(days=1)
-    kept = await task_ask_repository.update(
-        task_id,
-        user_id=user_id,
-        update=KeptAskUpdate(
-            remind_at=datetime.combine(
-                tomorrow.date(), time(ASK_AGAIN_HOUR), tzinfo=tomorrow.tzinfo
-            )
-        ),
-    )
-    if kept is None:
-        raise nothing_asked()
-    count(user_id, TaskAskPutOff())
     state_changed(user_id)
 
 

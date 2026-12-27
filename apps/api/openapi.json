@@ -2412,6 +2412,38 @@
         "title": "AskStep",
         "type": "object"
       },
+      "AskTime": {
+        "description": "A time an ask can be put off to.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "said": {
+            "description": "What confirms it once it is chosen",
+            "title": "Said",
+            "type": "string"
+          },
+          "when": {
+            "description": "The hour of it, as it is said beside the label",
+            "title": "When",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "at",
+          "when",
+          "said"
+        ],
+        "title": "AskTime",
+        "type": "object"
+      },
       "AskWays": {
         "description": "Every way to answer an ask, in the order they are offered; none while GAIA looks into what was asked back.\n\nOf several main ones the first that can be pressed is the one shown.",
         "properties": {
@@ -2422,12 +2454,6 @@
             "title": "Buttons",
             "type": "array"
           },
-          "can_wait": {
-            "default": false,
-            "description": "It can be left for tomorrow",
-            "title": "Can Wait",
-            "type": "boolean"
-          },
           "field": {
             "anyOf": [
               {
@@ -2437,12 +2463,20 @@
                 "type": "null"
               }
             ]
+          },
+          "later": {
+            "description": "When it can be asked again, soonest first, or at any time they pick; empty when it can't wait",
+            "items": {
+              "$ref": "#/components/schemas/AskTime"
+            },
+            "title": "Later",
+            "type": "array"
           }
         },
         "required": [
           "buttons",
           "field",
-          "can_wait"
+          "later"
         ],
         "title": "AskWays",
         "type": "object"
@@ -15849,6 +15883,19 @@
             "maxItems": 200,
             "title": "Approval Ids",
             "type": "array"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With later, when to ask again; null is tomorrow morning",
+            "title": "At"
           },
           "words": {
             "anyOf": [
@@ -30340,6 +30387,14 @@
             "title": "Story",
             "type": "array"
           },
+          "talk": {
+            "description": "What they asked about the result and what GAIA answered, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/AskStep"
+            },
+            "title": "Talk",
+            "type": "array"
+          },
           "ways": {
             "$ref": "#/components/schemas/AskWays",
             "description": "How it can be answered"
@@ -30355,6 +30410,7 @@
           "mail",
           "app",
           "story",
+          "talk",
           "found",
           "options",
           "facts",
@@ -30691,6 +30747,19 @@
               }
             ],
             "description": "What waits for the user on it; null when nothing does"
+          },
+          "asks_again_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it asks again what they put off; null when nothing is",
+            "title": "Asks Again At"
           },
           "assignee": {
             "$ref": "#/components/schemas/TaskAssignee"
@@ -31047,6 +31116,7 @@
           "failure",
           "run_count",
           "ask",
+          "asks_again_at",
           "going_out",
           "completed_at",
           "created_at",
@@ -31379,6 +31449,19 @@
             ],
             "description": "What waits for the user on it; null when nothing does"
           },
+          "asks_again_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it asks again what they put off; null when nothing is",
+            "title": "Asks Again At"
+          },
           "assignee": {
             "$ref": "#/components/schemas/TaskAssignee"
           },
@@ -31636,6 +31719,7 @@
           "failure",
           "run_count",
           "ask",
+          "asks_again_at",
           "going_out",
           "completed_at",
           "created_at"

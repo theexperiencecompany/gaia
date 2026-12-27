@@ -33,7 +33,7 @@ export function QuickRepliesPage({
     replies,
     place.onNext ?? place.onBack ?? onClose,
   );
-  const ask = asOneAsk(answer, replies.length);
+  const ask = asOneAsk(answer, replies);
   useAskKeys({
     onYes: ask.main.isDisabled ? undefined : ask.main.onPress,
     onBack: place.onBack,

@@ -118,12 +118,6 @@ def upgrade() -> None:
             comment="Whether a yes agrees to or promises something in the user's name",
         ),
         sa.Column(
-            "remind_at",
-            sa.DateTime(timezone=True),
-            nullable=True,
-            comment="The user put it off until then; news on the task ends that",
-        ),
-        sa.Column(
             "send_at",
             sa.DateTime(timezone=True),
             nullable=True,
@@ -164,12 +158,43 @@ def upgrade() -> None:
     )
     op.create_index("ix_task_asks_user_id_task_id", "task_asks", ["user_id", "task_id"])
     op.execute(touch_trigger("task_asks"))
+    op.create_table(
+        "put_off_asks",
+        sa.Column("task_id", sa.Text(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column(
+            "asked",
+            sa.Text(),
+            nullable=False,
+            comment="A digest of what was put off: anything else the task asks shows at once",
+        ),
+        sa.Column("until", sa.DateTime(timezone=True), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+        ),
+        sa.CheckConstraint("asked <> ''", name=op.f("put_off_asks_asked_nonblank_check")),
+        sa.ForeignKeyConstraint(
+            ["task_id", "user_id"],
+            ["tasks.id", "tasks.user_id"],
+            name=op.f("put_off_asks_task_id_user_id_fkey"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], name=op.f("put_off_asks_user_id_fkey"), ondelete="CASCADE"
+        ),
+        sa.PrimaryKeyConstraint("task_id", name=op.f("put_off_asks_pkey")),
+        comment="An ask the user wants to hear again later. It is left out until then, and gone "
+        "once it was told again.",
+    )
+    op.create_index("ix_put_off_asks_user_id_task_id", "put_off_asks", ["user_id", "task_id"])
+    op.create_index("ix_put_off_asks_until", "put_off_asks", ["until"])
     _admit((*_EFFECTS, "task_draft_send"))
 
 
 def downgrade() -> None:
     op.execute("DELETE FROM outbox WHERE effect = 'task_draft_send'")
     _admit(_EFFECTS)
+    op.drop_table("put_off_asks")
     op.drop_table("task_asks")
 
 

@@ -44,7 +44,7 @@ export function answeredStep(
 }
 
 /** "You said yes", or "You said yes to 2" when it was not to all of them. */
-export const saidStep = (
+const saidStep = (
   word: "yes" | "no",
   count: number,
   of: number,
@@ -56,8 +56,7 @@ export const saidStep = (
     more,
   );
 
-export const putOffStep = (at: string | null = null) =>
-  stepBy("you", "asked to hear this again tomorrow", { at });
+const putOffStep = () => stepBy("you", "left this for later");
 
 /** What you answered, as its chat tells it; unset for what is no answer to a question or a yes to anything. */
 export function stepOf(

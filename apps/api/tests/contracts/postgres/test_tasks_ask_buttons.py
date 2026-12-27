@@ -11,13 +11,11 @@ from tests.contracts.postgres.task_world import ME, World
 from tests.contracts.postgres.test_tasks_approvals import _card
 
 from app.constants.chat import ConversationSource
-from app.constants.waits import WaitCondition
 from app.db.repositories.approval_ledger import approval_ledger_repository
-from app.db.repositories.waits import wait_repository
 from app.schemas.bot_cards import BotCardActionOutcome, BotCardActionResult
 from app.services.bot.card_actions import perform_card_action
 from app.services.conversation_service import get_or_create_task_conversation
-from app.services.question_service import ask_for_task, list_in_short
+from app.services.question_service import ask_for_task
 from app.services.tasks import asks, reading
 from app.services.tasks.ask_buttons import answer_buttons
 
@@ -62,7 +60,7 @@ async def _is_asking(task: str) -> bool:
 async def test_a_question_with_choices_is_answered_by_pressing_one_of_them(world: World) -> None:
     task = await _question(world, "Riverside", "Garden house")
     buttons = await _buttons(task, f"Hi!\n\n{ASKED}")
-    assert list(buttons) == ["Riverside", "Garden house"]
+    assert list(buttons) == ["Riverside", "Garden house", "Tomorrow"]
 
     # Somebody else's press is told nothing and does nothing.
     assert (await _press(buttons["Riverside"], "someone-else")).outcome.value == "expired"
@@ -80,12 +78,9 @@ async def test_a_question_with_choices_is_answered_by_pressing_one_of_them(world
     assert late.outcome is BotCardActionOutcome.ALREADY_DONE
 
 
-async def test_a_question_told_in_short_can_be_left_for_tomorrow(world: World) -> None:
+async def test_a_question_can_be_left_for_tomorrow(world: World) -> None:
     task = await _question(world, "Riverside", "Garden house")
-    [asked] = await wait_repository.find_open(ME, WaitCondition.QUESTION_ANSWERED)
-    await list_in_short(asked, happened=ASKED, question="Which venue?")
     buttons = await _buttons(task)
-    assert list(buttons) == ["Riverside", "Garden house", "Tomorrow"]
     assert (await _press(buttons["Tomorrow"])).outcome is BotCardActionOutcome.DONE
     assert not await _is_asking(task)
 
@@ -106,7 +101,7 @@ async def test_one_action_is_allowed_by_a_press_and_several_are_gone_through_ins
     task = await world.make()
     approval = await _card(task, "Email Dana")
     buttons = await _buttons(task)
-    assert list(buttons) == ["Yes", "No"]
+    assert list(buttons) == ["Yes", "No", "Tomorrow"]
     assert (await _press(buttons["Yes"])).outcome is BotCardActionOutcome.DONE
     row = await approval_ledger_repository.get_by_approval_id(approval)
     assert row is not None and row.answer_at is not None

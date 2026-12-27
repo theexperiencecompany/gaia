@@ -36,8 +36,6 @@ CALENDAR_SOURCE: Final[str] = "Your calendar"
 CHOICES_MIN: Final[int] = 2
 CHOICES_MAX: Final[int] = 4
 CHOICE_MAX_CHARS: Final[int] = 40
-#: The hour of the next morning at which something the user put off is shown again.
-ASK_AGAIN_HOUR: Final[int] = 8
 
 #: What a look's model call is booked under.
 MAIL_THREAD_LABEL: Final[str] = "mail_thread_look"

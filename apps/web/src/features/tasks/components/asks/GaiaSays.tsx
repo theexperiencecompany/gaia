@@ -18,6 +18,7 @@ export function GaiaSays({
   facts = [],
   after,
   isCompact = false,
+  isFollowed = false,
   children,
 }: {
   part: GaiaPart;
@@ -25,6 +26,8 @@ export function GaiaSays({
   /** What happens once you said yes. */
   after?: string | null;
   isCompact?: boolean;
+  /** Something was said since. */
+  isFollowed?: boolean;
   children: ReactNode;
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -33,7 +36,7 @@ export function GaiaSays({
       <StoryLine
         isCompact={isCompact}
         mark={<AppMark id="gaia" size={isCompact ? 24 : 32} />}
-        isLast={!after}
+        isLast={!after && !isFollowed}
       >
         <StoryHeader
           who="GAIA"

@@ -4,6 +4,7 @@ import { AskContent } from "@/features/tasks/components/asks/AskContent";
 import { AskDue } from "@/features/tasks/components/asks/AskDue";
 import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
+import { ResultTalk } from "@/features/tasks/components/asks/ResultTalk";
 import { Story } from "@/features/tasks/components/asks/Story";
 import type { DeckCardState } from "@/features/tasks/hooks/useDeckCard";
 import { dueWords, wordsOf } from "@/features/tasks/model/askModel";
@@ -13,7 +14,7 @@ import { storyOf } from "@/features/tasks/model/askStory";
 /** What a card holds: the ask's own page, a size smaller. */
 export function DeckCardBody({
   task,
-  card: { fields },
+  card: { fields, asking },
 }: {
   task: AskingTask;
   card: DeckCardState;
@@ -34,7 +35,13 @@ export function DeckCardBody({
         {due && <AskDue due={due} />}
       </header>
       <Story steps={before} isCompact>
-        <GaiaSays part={now} facts={ask.facts} after={ask.after} isCompact>
+        <GaiaSays
+          part={now}
+          facts={ask.facts}
+          after={ask.after}
+          isCompact
+          isFollowed={ask.talk?.length > 0 || asking !== undefined}
+        >
           <AskContent
             size="phone"
             task={task}
@@ -44,6 +51,7 @@ export function DeckCardBody({
             onRewrite={ask.actions.length > 1 ? fields.onRewrite : undefined}
           />
         </GaiaSays>
+        {ask.result && <ResultTalk talk={ask.talk} asking={asking} isCompact />}
       </Story>
     </div>
   );

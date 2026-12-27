@@ -122,6 +122,13 @@ RUN_LINE_MAX_CHARS: Final[int] = 160
 
 #: How long a mail the user said yes to is held back, for them to take it back.
 SEND_HOLD: Final[timedelta] = timedelta(seconds=8)
+#: The hours an ask is put off to, on the user's clock.
+LATER_IN_THE_MORNING: Final = 9
+LATER_IN_THE_EVENING: Final = 20
+#: Nearer than this, tonight is now.
+LATER_AT_LEAST: Final[timedelta] = timedelta(hours=1)
+#: Further away than this it is a slip of the calendar.
+LATER_AT_MOST: Final[timedelta] = timedelta(days=366)
 #: How long after a mail went out it is still known by its address when it comes back on another thread.
 MAIL_COMES_BACK_WITHIN: Final[timedelta] = timedelta(days=7)
 #: How long a link in a message opens what waits for the user, with no sign-in.
@@ -361,6 +368,8 @@ SORT_INBOX: Final = "sort_inbox"
 EVERY_WEEKS_MAX: Final = 52
 #: Books what a change the user asks for in one text costs.
 REWRITE_LABEL: Final = "task_rewrite"
+#: Books what an answer to a question about a result costs.
+ABOUT_RESULT_LABEL: Final = "task_about_result"
 #: The largest request a task's own link accepts, and how many a minute.
 WEBHOOK_BODY_MAX_BYTES: Final = 256 * 1024
 WEBHOOK_RATE_LIMIT: Final = "120/minute"

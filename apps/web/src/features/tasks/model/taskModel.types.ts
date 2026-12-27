@@ -189,6 +189,8 @@ export interface Task {
   ask?: TaskAskResponse;
   /** A reply GAIA sends by itself in a moment, unless you stop it. */
   goingOut?: TaskGoingOut;
+  /** When it asks again what you left for later (ISO). */
+  asksAgainAt?: string;
   /** What GAIA is waiting for on its own, in words; kept apart from the When you set. */
   waitingFor?: string;
   /** When GAIA looks again by itself (ISO). */

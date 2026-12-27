@@ -1,3 +1,5 @@
+import { parseISO } from "date-fns";
+import { atMoment } from "@/features/tasks/model/momentWords";
 import { isRepeating, missingApps } from "@/features/tasks/model/taskModel";
 import type {
   Need,
@@ -31,6 +33,8 @@ const PAUSED: Partial<Record<PauseReason, string>> = {
   subscription_lapsed: "Paused until you renew",
 };
 
+const asksAgain = (at: string) => `Asks you again ${atMoment(parseISO(at))}`;
+
 /** Says what the icon beside it means; nothing when a card or a banner below already does. */
 function nowOf(task: Task): Now | undefined {
   const paused = task.pauseReason && PAUSED[task.pauseReason];
@@ -45,6 +49,7 @@ function nowOf(task: Task): Now | undefined {
       : { text: "Watching" };
   }
   if (task.state === "running") return { text: "Working on it" };
+  if (task.asksAgainAt) return { text: asksAgain(task.asksAgainAt) };
   if (task.state === "scheduled") return { text: "Not started yet" };
   if (task.state !== "waiting") return undefined;
   return {
@@ -125,6 +130,7 @@ export function standingOf(task: Task): Now {
 /** What GAIA is doing with a task, for its row; nothing where the time or the reading beside it says so. */
 export function doingLabel(task: Task): string | undefined {
   if (task.assignee !== "gaia" || task.state === "paused") return undefined;
+  if (task.asksAgainAt) return asksAgain(task.asksAgainAt);
   if (task.state === "running") return "Working on it";
   if (task.when.label) return undefined;
   return task.state === "waiting" ? nowOf(task)?.text : STARTS.anytime;

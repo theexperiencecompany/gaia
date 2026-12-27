@@ -165,6 +165,7 @@ export type ServerEventName =
   | "task:ran"
   | "task:reminder_rang"
   | "task:reminder_snoozed"
+  | "task:result_asked_about"
   | "task:result_delivered"
   | "task:result_read"
   | "task:template_copied"
@@ -1670,6 +1671,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "hours": number;
   };
   "task:ask_rewritten": {
     "actor": "user" | "staff" | "agent";
@@ -1734,6 +1736,12 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "task:result_asked_about": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "is_known": boolean;
   };
   "task:result_delivered": {
     "actor": "user" | "staff" | "agent";

@@ -28,6 +28,8 @@ const IN_SIGHT = 3;
 export function DeckScreen({ token }: { token: string }) {
   const deck = useDeck(token);
   const [lean, setLean] = useState<Way>();
+  /** The card you are choosing a time for. */
+  const [choosing, setChoosing] = useState<string>();
   const pull = useMotionValue(0);
   const front = deck.waiting.at(0);
 
@@ -54,6 +56,10 @@ export function DeckScreen({ token }: { token: string }) {
 
   const onThrow = (toward: Way, what?: Throw) => {
     if (!front || !what?.isReady) return false;
+    if (what.asksWhen) {
+      setChoosing(front.id);
+      return false;
+    }
     if (what.opens) {
       window.location.assign(what.opens);
       return false;
@@ -122,6 +128,8 @@ export function DeckScreen({ token }: { token: string }) {
             deck={deck}
             lean={lean}
             onThrow={onThrow}
+            isChoosing={choosing === front.id}
+            onCancel={() => setChoosing(undefined)}
           />
         )}
       </main>

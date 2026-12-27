@@ -70,6 +70,7 @@ export const STORED_TASK: TaskDetailResponse = {
   related: [],
   notes: [],
   ask: null,
+  asks_again_at: null,
   suggestion: null,
   reads_only_from_apps: false,
   origin: null,

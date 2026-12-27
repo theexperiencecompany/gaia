@@ -9130,15 +9130,23 @@
       "class": "TaskAskPutOff",
       "owner": "server",
       "domain": "task",
-      "description": "A user left something a task asks of them for tomorrow.",
+      "description": "A user left something a task asks of them for later.",
       "previous_names": [],
       "budget_per_user_day": 300,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A user left something a task asks of them for tomorrow.",
-        "properties": {},
+        "description": "A user left something a task asks of them for later.",
+        "properties": {
+          "hours": {
+            "title": "Hours",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hours"
+        ],
         "title": "TaskAskPutOff",
         "type": "object"
       }
@@ -9479,6 +9487,32 @@
         "description": "A user asked for a reminder that just rang again an hour later.",
         "properties": {},
         "title": "TaskReminderSnoozed",
+        "type": "object"
+      }
+    },
+    {
+      "event": "task:result_asked_about",
+      "class": "TaskResultAskedAbout",
+      "owner": "server",
+      "domain": "task",
+      "description": "A user asked GAIA something about a result it left them.",
+      "previous_names": [],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user asked GAIA something about a result it left them.",
+        "properties": {
+          "is_known": {
+            "title": "Is Known",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_known"
+        ],
+        "title": "TaskResultAskedAbout",
         "type": "object"
       }
     },

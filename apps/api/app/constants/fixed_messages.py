@@ -32,6 +32,10 @@ WATCH_MOVED: Final = "{old} doesn't show {label} any more, so I read it at {new}
 SITE_DOWN: Final = "{label} is down: {why}."
 SITE_BACK: Final = "{label} is up again."
 
+# Something a task asks that the user put off until now.
+ASKED_AGAIN: Final = "You wanted this back now. {asks}"
+ASKED_AGAIN_HEADER: Final = "{task}"
+
 # GAIA saved memories about the user.
 MEMORIES_ADDED: Final = "I picked up a few new things about you from {source}."
 MEMORIES_AND_HOLO_CARD: Final = (

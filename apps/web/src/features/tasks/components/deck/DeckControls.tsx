@@ -5,10 +5,12 @@ import { Clock01Icon, Tick02Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LaterTimes } from "@/features/tasks/components/asks/LaterTimes";
 import { WordsAnswer } from "@/features/tasks/components/deck/WordsAnswer";
 import { MessageField } from "@/features/tasks/components/MessageField";
 import { type CardDeck, useDeckCard } from "@/features/tasks/hooks/useDeckCard";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
+import { laterAt } from "@/features/tasks/model/deckModel";
 import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 import { cn } from "@/lib/utils";
 
@@ -22,13 +24,39 @@ export function DeckControls({
   deck,
   lean,
   onThrow,
+  isChoosing = false,
+  onCancel,
 }: {
   task: AskingTask;
   deck: CardDeck;
   lean?: Way;
   onThrow: (way: Way, what?: Throw) => void;
+  /** It is being left for later, and the times to choose from are open. */
+  isChoosing?: boolean;
+  onCancel?: () => void;
 }) {
   const { yes, no, later, saying, isChanging, onSay } = useDeckCard(task, deck);
+  if (isChoosing)
+    return (
+      <div className="shrink-0 space-y-3">
+        <div className={surfaceVariants({ tone: "raised", pad: "none" })}>
+          <LaterTimes
+            later={{
+              times: task.ask.ways.later,
+              onPick: (time) => onThrow("later", laterAt(time)),
+            }}
+          />
+        </div>
+        <GaiaButton
+          fullWidth
+          variant="default-soft"
+          onPress={onCancel}
+          className="h-12"
+        >
+          Cancel
+        </GaiaButton>
+      </div>
+    );
   if (!yes && saying)
     return (
       <WordsAnswer

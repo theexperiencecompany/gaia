@@ -13,6 +13,7 @@ from app.models.tell_models import (
     AllowanceNotice,
     AllowanceState,
     ApprovalAsk,
+    AskedAgain,
     BriefFailed,
     BrowserAsk,
     ExpiryCause,
@@ -105,6 +106,13 @@ def _run(fact: RunNotDone) -> WrittenTell:
     )
 
 
+def _asked_again(fact: AskedAgain) -> WrittenTell:
+    return WrittenTell(
+        title=text.ASKED_AGAIN_HEADER.format(task=fact.task),
+        message=text.ASKED_AGAIN.format(asks=fact.asks),
+    )
+
+
 def _brief_failed(fact: BriefFailed) -> WrittenTell:
     del fact
     return WrittenTell(title=text.BRIEF_FAILED_HEADER, message=text.BRIEF_FAILED)
@@ -125,6 +133,7 @@ for _render in (
     _allowance,
     _brief_failed,
     _run,
+    _asked_again,
 ):
     _fixed.register(_render)
 

@@ -40,7 +40,9 @@ from app.models.task_ask_models import (
     AskOption,
     AskSentMail,
     AskStep,
+    AskTime,
     KeptAsk,
+    PutOffAsk,
 )
 from app.models.task_record_models import RunRecord
 from app.models.trigger_configs import SubscriptionTriggerName
@@ -814,6 +816,9 @@ class TaskParts(BaseModel):
     going_out: dict[str, KeptAsk]
     #: Where the user is, for the days an ask names.
     zone: tzinfo
+    #: What the user is not to be asked yet, and when anything else could be put off to.
+    put_off: dict[str, PutOffAsk]
+    times: list[AskTime]
     progress: dict[str, TaskProgress]
     runs: dict[str, LatestRun]
     parents: dict[str, str]

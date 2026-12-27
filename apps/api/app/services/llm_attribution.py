@@ -43,7 +43,7 @@ from app.constants.mail_groups import SAME_ANSWER_LABEL, SORT_LABEL
 from app.constants.mail_threads import MAIL_THREAD_LABEL
 from app.constants.meetings import MEETING_BRIEF_LABEL
 from app.constants.task_work import DESK_REPORT_LABEL, DESK_SORT_LABEL
-from app.constants.tasks import REWRITE_LABEL
+from app.constants.tasks import ABOUT_RESULT_LABEL, REWRITE_LABEL
 from app.models.agent_config import AgentConfigurable, StepTurnRef, agent_configurable
 from app.services.analytics_service import AIFeature
 from shared.py.wide_events import current_task_run_id, log
@@ -104,6 +104,7 @@ _JOB_OF_LABEL: Final[dict[str, LlmJob]] = {
     SORT_LABEL: LlmJob.INBOX_DESK,
     SAME_ANSWER_LABEL: LlmJob.INBOX_DESK,
     REWRITE_LABEL: LlmJob.TASK,
+    ABOUT_RESULT_LABEL: LlmJob.TASK,
     MEETING_BRIEF_LABEL: LlmJob.MEETING_PREP,
 }
 
