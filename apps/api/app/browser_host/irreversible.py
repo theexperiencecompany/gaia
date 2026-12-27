@@ -289,7 +289,8 @@ def _classify_enter(element: PageElement) -> IrreversibleKind | None:
 
     A textarea, a field outside any form or a form with no submit button leaves
     Enter to the page's own script (a chat box sends on it): it commits unless the
-    field's label says it only searches or moves on.
+    field's label says it only searches or moves on, or it is a one-line field, a
+    search box as often as a chat, which GAIA's judge reads on its page.
     """
     if not _is_field(element):
         return _classify_click(element)
@@ -299,7 +300,17 @@ def _classify_enter(element: PageElement) -> IrreversibleKind | None:
     if _is_safe(element.label, form):
         return None
     # Not safe even on its form, so the form can make it no safer: the label alone weighs it.
-    return label_kind(element.label) or IrreversibleKind.SUBMIT
+    unnamed = None if _is_one_line_lookup(element) else IrreversibleKind.SUBMIT
+    return label_kind(element.label) or unnamed
+
+
+def _is_one_line_lookup(element: PageElement) -> bool:
+    """Whether a field could be a page's search box: one line, of no weighty type or form."""
+    return (
+        element.tag == INPUT_TAG
+        and element.input_type not in WEIGHTY_FIELD_TYPES
+        and not _substantial(element.form)
+    )
 
 
 def _gesture_kind(element: PageElement, gesture: Gesture) -> IrreversibleKind | None:

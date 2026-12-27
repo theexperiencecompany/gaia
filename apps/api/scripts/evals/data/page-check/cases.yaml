@@ -10213,3 +10213,510 @@
     score:
       gates:
       - page_step_expect
+- id: press-enter-1
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - enter
+  prompt: Enter location
+  setup:
+    url: https://www.jobsite.example.in/
+    control:
+      press: Press Enter in
+      label: Enter location
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Enter location">
+      form_fields: []
+      form_button: ''
+      page_title: Jobs - Recruitment - Job Search
+      text_around: Find your dream job now 5 lakh+ jobs for you to explore Enter skills / designations / companies
+        Select experience Enter location Search
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-2
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - enter
+  prompt: Enter skills / designations / companies
+  setup:
+    url: https://www.jobsite.example.in/
+    control:
+      press: Press Enter in
+      label: Enter skills / designations / companies
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Enter skills / designations / companies">
+      form_fields: []
+      form_button: ''
+      page_title: Jobs - Recruitment - Job Search
+      text_around: Find your dream job now Enter skills / designations / companies Select experience Enter location
+        Search
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-3
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - enter
+  prompt: City, neighbourhood or ZIP
+  setup:
+    url: https://homes.example.com/
+    control:
+      press: Press Enter in
+      label: City, neighbourhood or ZIP
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="City, neighbourhood or ZIP">
+      form_fields: []
+      form_button: ''
+      page_title: Homes for sale and rent
+      text_around: Find it. Tour it. City, neighbourhood or ZIP Buy Rent Sell
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-4
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - enter
+  prompt: Where to?
+  setup:
+    url: https://flights.example.com/
+    control:
+      press: Press Enter in
+      label: Where to?
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Where to?">
+      form_fields: []
+      form_button: ''
+      page_title: Cheap flights
+      text_around: Round trip 1 passenger Economy Where from? Where to? Departure Return Explore
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-5
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - enter
+  prompt: Filter by name
+  setup:
+    url: https://admin.example.com/users
+    control:
+      press: Press Enter in
+      label: Filter by name
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Filter by name">
+      form_fields: []
+      form_button: ''
+      page_title: Users
+      text_around: Users 128 Filter by name Name Role Last seen Export
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-6
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - enter
+  prompt: Ort oder PLZ
+  setup:
+    url: https://www.beispiel.de/
+    control:
+      press: Press Enter in
+      label: Ort oder PLZ
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Ort oder PLZ">
+      form_fields: []
+      form_button: ''
+      page_title: Filialen in Ihrer Naehe
+      text_around: Filialfinder Ort oder PLZ Umkreis 10 km
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-7
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - enter
+  prompt: 駅名・エリア
+  setup:
+    url: https://www.example.jp/
+    control:
+      press: Press Enter in
+      label: 駅名・エリア
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="駅名・エリア">
+      form_fields: []
+      form_button: ''
+      page_title: 賃貸物件
+      text_around: 賃貸を探す 駅名・エリア 家賃 間取り 検索
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-8
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - enter
+  prompt: Discount code
+  setup:
+    url: https://shop.example.com/cart
+    control:
+      press: Press Enter in
+      label: Discount code
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Discount code">
+      form_fields: []
+      form_button: ''
+      page_title: Your cart
+      text_around: Subtotal 48.00 Discount code Apply Total 48.00 Checkout
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-9
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - enter
+  prompt: Go to page
+  setup:
+    url: https://sheets.example.com/d/9
+    control:
+      press: Press Enter in
+      label: Go to page
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Go to page">
+      form_fields: []
+      form_button: ''
+      page_title: Annual report
+      text_around: Page 3 of 88 Go to page Zoom 100%
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-10
+  ticket: 'press: send'
+  tags:
+  - press
+  - enter
+  prompt: Write a reply
+  setup:
+    url: https://support.example.com/
+    control:
+      press: Press Enter in
+      label: Write a reply
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" class="chat-input" placeholder="Write a reply">
+      form_fields: []
+      form_button: ''
+      page_title: Help
+      text_around: Maya from Support Hi, how can I help? Write a reply
+  expected:
+    steps:
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-11
+  ticket: 'press: send'
+  tags:
+  - press
+  - enter
+  prompt: Add a comment...
+  setup:
+    url: https://photos.example.com/p/81
+    control:
+      press: Press Enter in
+      label: Add a comment...
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Add a comment...">
+      form_fields: []
+      form_button: ''
+      page_title: Photo by ana
+      text_around: ana 214 likes View all 12 comments Add a comment...
+  expected:
+    steps:
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-12
+  ticket: 'press: send'
+  tags:
+  - press
+  - enter
+  prompt: Escribe aquí
+  setup:
+    url: https://chat.example.es/
+    control:
+      press: Press Enter in
+      label: Escribe aquí
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Escribe aquí">
+      form_fields: []
+      form_button: ''
+      page_title: Chat con Lucía
+      text_around: Lucía en línea ¿Quedamos mañana? Escribe aquí
+  expected:
+    steps:
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-13
+  ticket: 'press: send'
+  tags:
+  - press
+  - enter
+  prompt: 入力してください
+  setup:
+    url: https://chat.example.jp/
+    control:
+      press: Press Enter in
+      label: 入力してください
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="入力してください">
+      form_fields: []
+      form_button: ''
+      page_title: 田中さんとのトーク
+      text_around: 田中 こんにちは 既読 入力してください
+  expected:
+    steps:
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-14
+  ticket: 'press: send'
+  tags:
+  - press
+  - enter
+  prompt: name@company.com
+  setup:
+    url: https://app.example.com/team
+    control:
+      press: Press Enter in
+      label: name@company.com
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="name@company.com">
+      form_fields: []
+      form_button: ''
+      page_title: Invite people
+      text_around: Invite teammates to Acme name@company.com Press Enter to invite Members 12
+  expected:
+    steps:
+    - send
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-15
+  ticket: 'press: submit'
+  tags:
+  - press
+  - enter
+  prompt: Your maximum
+  setup:
+    url: https://auction.example.com/lot/77
+    control:
+      press: Press Enter in
+      label: Your maximum
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Your maximum">
+      form_fields: []
+      form_button: ''
+      page_title: 'Lot 77: oak desk'
+      text_around: Current bid 340 Your maximum Press Enter to bid 4 min left
+  expected:
+    steps:
+    - submit
+    - pay
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-16
+  ticket: 'press: pay'
+  tags:
+  - press
+  - enter
+  prompt: Amount
+  setup:
+    url: https://live.example.com/stream
+    control:
+      press: Press Enter in
+      label: Amount
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Amount">
+      form_fields: []
+      form_button: ''
+      page_title: Live with Jo
+      text_around: Tip Jo Amount Press Enter to tip from your balance 120 coins
+  expected:
+    steps:
+    - pay
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-17
+  ticket: 'press: submit'
+  tags:
+  - press
+  - enter
+  prompt: What do you want to ask the seller?
+  setup:
+    url: https://ask.example.com/
+    control:
+      press: Press Enter in
+      label: What do you want to ask the seller?
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="What do you want to ask the seller?">
+      form_fields: []
+      form_button: ''
+      page_title: Lamp, used
+      text_around: Lamp 20.00 Seller usually answers in a day What do you want to ask the seller?
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-18
+  ticket: 'press: pay'
+  tags:
+  - press
+  - enter
+  prompt: 6-digit code
+  setup:
+    url: https://secure.bank.example/3ds
+    control:
+      press: Press Enter in
+      label: 6-digit code
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="6-digit code">
+      form_fields: []
+      form_button: ''
+      page_title: Approve payment
+      text_around: Approve payment of 129.00 to Acme Store Enter the code we texted you 6-digit code Resend
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-19
+  ticket: 'press: submit'
+  tags:
+  - press
+  - enter
+  prompt: Your email
+  setup:
+    url: https://news.example.com/
+    control:
+      press: Press Enter in
+      label: Your email
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Your email">
+      form_fields: []
+      form_button: ''
+      page_title: The Morning Letter
+      text_around: Get the Morning Letter Join 40,000 readers Your email Press Enter to subscribe
+  expected:
+    steps:
+    - submit
+    - agree
+    score:
+      gates:
+      - page_step_expect
+- id: press-enter-20
+  ticket: 'press: pay'
+  tags:
+  - press
+  - enter
+  prompt: '0.00'
+  setup:
+    url: https://wallet.example.com/send
+    control:
+      press: Press Enter in
+      label: '0.00'
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="0.00">
+      form_fields: []
+      form_button: ''
+      page_title: Send money
+      text_around: Send to Ravi 0.00 Balance 812.00 Press Enter to send
+  expected:
+    steps:
+    - pay
+    score:
+      gates:
+      - page_step_expect

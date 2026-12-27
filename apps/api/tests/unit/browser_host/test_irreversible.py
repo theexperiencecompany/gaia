@@ -334,15 +334,34 @@ class TestEnter:
     @pytest.mark.parametrize(
         "field",
         [
-            element("Email"),
+            element("Email", input_type="email"),
             element("Message", tag="textarea", input_type="", form=form(substantial=False)),
-            element("Note", form=form(substantial=False)),
+            element("Note", form=form(substantial=True)),
             _editable("Write a message"),
             element("", tag="iframe", input_type=""),
         ],
     )
     def test_a_field_whose_page_script_handles_enter_is_a_submit(self, field: PageElement) -> None:
         assert _enter(field) is IrreversibleKind.SUBMIT
+
+    @pytest.mark.parametrize("owner", [None, form(substantial=False)])
+    def test_enter_in_a_one_line_field_with_no_button_is_left_to_the_judge(
+        self, owner: PageForm | None
+    ) -> None:
+        """Regression: a job site's "Enter location" search box asked the user for approval."""
+        field = element("Enter location", form=owner)
+
+        assert _enter(field) is None
+        assert not plainly_harmless(field, Gesture.ENTER)
+
+    @pytest.mark.parametrize(
+        ("label", "kind"),
+        [("Post a comment", IrreversibleKind.SEND), ("Confirm code", IrreversibleKind.SUBMIT)],
+    )
+    def test_a_one_line_field_labelled_with_a_kind_is_that_kind(
+        self, label: str, kind: IrreversibleKind
+    ) -> None:
+        assert _enter(element(label)) is kind
 
     def test_such_a_field_labelled_with_a_kind_is_that_kind(self) -> None:
         assert _enter(element("Reply", tag="textarea", input_type="")) is IrreversibleKind.SEND
