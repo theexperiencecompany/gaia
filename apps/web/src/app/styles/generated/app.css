@@ -887,6 +887,7 @@
 @source "../../../features/integrations/components/PermissionToolList.tsx";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/hooks/useAddableApps.ts";
+@source "../../../features/integrations/hooks/useCategoryParam.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
 @source "../../../features/integrations/hooks/useConnectLinkPreview.ts";
 @source "../../../features/integrations/hooks/useIntegrationAccounts.ts";

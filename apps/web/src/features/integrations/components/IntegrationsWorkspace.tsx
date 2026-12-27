@@ -18,6 +18,7 @@ import {
 } from "@/features/integrations/components/IntegrationsList";
 import { IntegrationsSearchInput } from "@/features/integrations/components/IntegrationsSearchInput";
 import { CONNECT_LINK_ERROR_MESSAGES } from "@/features/integrations/constants/connect";
+import { useCategoryParam } from "@/features/integrations/hooks/useCategoryParam";
 import { useIntegrationDeepLink } from "@/features/integrations/hooks/useIntegrationDeepLink";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { usePendingDeepLink } from "@/features/integrations/hooks/usePendingDeepLink";
@@ -54,13 +55,13 @@ export function IntegrationsWorkspace({
     unpublishIntegration,
   } = useIntegrations();
 
-  // Search + category filter — page-owned, so they reset when you leave.
+  // The search resets when you leave; the category stays in the address.
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORIES);
+  const [selectedCategory, setSelectedCategory] = useCategoryParam();
   const clearFilters = useCallback(() => {
     setSearchQuery("");
     setSelectedCategory(ALL_CATEGORIES);
-  }, []);
+  }, [setSelectedCategory]);
   const { filteredIntegrations } = useIntegrationSearch(
     integrations,
     searchQuery,
