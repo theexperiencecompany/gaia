@@ -183,7 +183,7 @@ class TestProductionRoutingIsPinned:
     @pytest.mark.parametrize(
         ("use", "expected"),
         [
-            (ModelUse.HELPER, ("openrouter", "openai/gpt-6-luna")),
+            (ModelUse.HELPER, ("openai", "gpt-6-luna")),
             (ModelUse.JUDGE, ("openrouter", "google/gemini-3.5-flash-lite")),
             (ModelUse.MEMORY, ("gemini", "gemini-3.1-flash-lite")),
             (ModelUse.VISION, ("gemini", "gemini-3.1-flash-lite")),
@@ -386,9 +386,11 @@ class TestCloudflareOverridesProduction:
     ) -> None:
         monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
 
-        assert one_shot_route(ModelUse.HELPER, LLMProviderName.CLOUDFLARE) == (
+        # HELPER's hosted provider IS OpenAI, so without it there is no hosted fallback.
+        assert one_shot_route(ModelUse.HELPER, LLMProviderName.CLOUDFLARE) is None
+        assert one_shot_route(ModelUse.JUDGE, LLMProviderName.CLOUDFLARE) == (
             "openrouter",
-            "openai/gpt-6-luna",
+            "google/gemini-3.5-flash-lite",
         )
         assert one_shot_route(ModelUse.MEMORY, LLMProviderName.CLOUDFLARE) == (
             "gemini",
@@ -746,7 +748,7 @@ def test_nothing_configured_names_the_role_and_where_to_configure_it(
         resolve_model(ModelUse.HELPER)
 
     assert str(refused.value) == (
-        "No configured AI provider can serve helper calls. Configure openrouter "
+        "No configured AI provider can serve helper calls. Configure openai "
         "(or, off production, any provider that serves it) in Settings → AI Providers "
         "or via its API-key env var."
     )

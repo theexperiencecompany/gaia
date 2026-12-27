@@ -837,7 +837,7 @@ async def test_the_summary_is_a_record_of_the_past_not_a_plan() -> None:
     )
     assert prompt.endswith("</messages>")
     assert model.call_metadata[0]["lc_source"] == SUMMARY_SOURCE
-    assert model.call_configurable[0]["reasoning"] == {"effort": "low"}
+    assert model.call_configurable[0]["reasoning"] == {"effort": "none"}
     for task_framing in ("SESSION INTENT", "NEXT STEPS", "What should you do next"):
         assert task_framing not in instructions
     assert (
@@ -1814,9 +1814,28 @@ def test_render_folded_clips_large_tool_outputs_without_mutating() -> None:
 
     assert older_tool.content == huge
     assert progress_tool.content == huge
-    assert rendered.count("[clipped 16000 chars for fold]") == 2
+    assert rendered.count("[clipped 18400 chars for fold]") == 2
     assert "HEAD_" in rendered
     assert "_TAIL" in rendered
     assert "H" * 5_000 in rendered
     assert "A" * 5_000 in rendered
     assert "x" * 5_000 not in rendered
+
+
+def test_render_folded_omits_tool_schema_walls() -> None:
+    schema_wall = "tool_schema " * 2_000
+    activate_msg = ToolMessage(content=schema_wall, tool_call_id="a1", name="activate_integration")
+    retrieve_msg = ToolMessage(content=schema_wall, tool_call_id="r1", name="retrieve_tools")
+
+    rendered = summarization_module._render_folded(
+        summarization_module._FoldedMessages(
+            older=[activate_msg],
+            request="check",
+            progress=[retrieve_msg],
+        )
+    )
+
+    assert activate_msg.content == schema_wall
+    assert retrieve_msg.content == schema_wall
+    assert rendered.count("[tool schemas omitted — loaded tools preserved separately]") == 2
+    assert "tool_schema" not in rendered

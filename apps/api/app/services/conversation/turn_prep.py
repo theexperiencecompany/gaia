@@ -10,6 +10,10 @@ from app.embeddings.engine import start_query_embedding
 
 
 def start_turn_prep(message: str) -> None:
-    """Start the turn's background prep: today, the memory and catalog query embeddings."""
+    """Start the turn's background prep: memory and catalog query embeddings.
+
+    When HostedEmbeddings is active, start_query_embedding warms the shared hosted
+    query task and start_catalog_query_embedding is a no-op.
+    """
     start_query_embedding(message)
     start_catalog_query_embedding(message)

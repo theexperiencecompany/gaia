@@ -61,7 +61,12 @@ from app.agents.middleware.prepared_folds import PreparedFold, PreparedFolds
 from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.agents.tools.todo_tools import format_work_list
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
-from app.constants.llm import HISTORY_FOLD_LABEL, REASONING_FIELD_ID
+from app.constants.llm import (
+    HISTORY_FOLD_LABEL,
+    OPENAI_REASONING_EFFORT,
+    REASONING_FIELD_ID,
+    ReasoningLevel,
+)
 from app.constants.log_tags import LogTag
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
 from app.models.agent_models import AgentConfigurable, agent_configurable
@@ -573,9 +578,11 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
             SystemMessage(content=CONVERSATION_SUMMARY_INSTRUCTIONS),
             HumanMessage(content=_render_folded(folded, recorded)),
         ]
+        configurable: AgentConfigurable = agent_configurable(config)
+        thread_id = configurable.get("thread_id")
         try:
             # One attempt: a failed fold keeps the history and the next call folds again.
-            # Low reasoning avoids spending thousands of thinking tokens summarizing past work.
+            # Reasoning off avoids spending thinking tokens summarizing past work.
             response = cast(
                 "AIMessage",
                 await ainvoke_llm(
@@ -585,11 +592,18 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
                         config,
                         {
                             "metadata": {"lc_source": SUMMARY_SOURCE},
-                            "configurable": {REASONING_FIELD_ID: {"effort": "low"}},
+                            "configurable": {
+                                REASONING_FIELD_ID: {
+                                    "effort": OPENAI_REASONING_EFFORT[ReasoningLevel.OFF]
+                                }
+                            },
                         },
                     ),
                     label=HISTORY_FOLD_LABEL,
-                    options=LLMInvokeOptions(max_attempts=1),
+                    options=LLMInvokeOptions(
+                        max_attempts=1,
+                        sticky_session_id=f"fold:{thread_id}" if thread_id else None,
+                    ),
                 ),
             )
         except Exception as e:
@@ -760,27 +774,37 @@ def _without_summary(messages: list[AnyMessage]) -> list[AnyMessage]:
     return [m for m in messages if not is_conversation_summary(m)]
 
 
-_FOLD_TOOL_OUTPUT_MAX_CHARS = 4_000
-_FOLD_TOOL_OUTPUT_HEAD_CHARS = 3_000
-_FOLD_TOOL_OUTPUT_TAIL_CHARS = 1_000
+_FOLD_TOOL_OUTPUT_MAX_CHARS = 1_600
+_FOLD_TOOL_OUTPUT_HEAD_CHARS = 1_200
+_FOLD_TOOL_OUTPUT_TAIL_CHARS = 400
+_FOLD_OMITTED_SCHEMA_TOOLS = frozenset({ACTIVATE_INTEGRATION_TOOL_NAME, "retrieve_tools"})
 
 
 def _clip_for_fold(messages: Sequence[AnyMessage]) -> list[AnyMessage]:
-    """Clip large plain-text ToolMessage bodies before handing them to the fold summarizer."""
+    """Clip large plain-text ToolMessage bodies and omit preserved tool-schema walls before folding."""
     clipped: list[AnyMessage] = []
     for msg in messages:
-        if (
-            isinstance(msg, ToolMessage)
-            and isinstance(msg.content, str)
-            and len(msg.content) > _FOLD_TOOL_OUTPUT_MAX_CHARS
-        ):
-            dropped = len(msg.content) - _FOLD_TOOL_OUTPUT_HEAD_CHARS - _FOLD_TOOL_OUTPUT_TAIL_CHARS
-            body = (
-                f"{msg.content[:_FOLD_TOOL_OUTPUT_HEAD_CHARS]}"
-                f"\n... [clipped {dropped} chars for fold] ...\n"
-                f"{msg.content[-_FOLD_TOOL_OUTPUT_TAIL_CHARS:]}"
-            )
-            clipped.append(msg.model_copy(update={"content": body}))
+        if isinstance(msg, ToolMessage) and isinstance(msg.content, str):
+            if msg.name in _FOLD_OMITTED_SCHEMA_TOOLS:
+                clipped.append(
+                    msg.model_copy(
+                        update={
+                            "content": "[tool schemas omitted — loaded tools preserved separately]"
+                        }
+                    )
+                )
+            elif len(msg.content) > _FOLD_TOOL_OUTPUT_MAX_CHARS:
+                dropped = (
+                    len(msg.content) - _FOLD_TOOL_OUTPUT_HEAD_CHARS - _FOLD_TOOL_OUTPUT_TAIL_CHARS
+                )
+                body = (
+                    f"{msg.content[:_FOLD_TOOL_OUTPUT_HEAD_CHARS]}"
+                    f"\n... [clipped {dropped} chars for fold] ...\n"
+                    f"{msg.content[-_FOLD_TOOL_OUTPUT_TAIL_CHARS:]}"
+                )
+                clipped.append(msg.model_copy(update={"content": body}))
+            else:
+                clipped.append(msg)
         else:
             clipped.append(msg)
     return clipped

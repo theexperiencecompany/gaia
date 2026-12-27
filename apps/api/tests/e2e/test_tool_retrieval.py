@@ -35,7 +35,7 @@ pytestmark = pytest.mark.e2e
 
 #: A real registry tool that is NOT in the executor's initial_tool_ids, so it
 #: can only become callable by being retrieved.
-RETRIEVABLE = "web_search_tool"
+RETRIEVABLE = "deep_research"
 
 
 def retrieve(*names: str, retrieve_id: str = "r1") -> ToolCall:
@@ -216,7 +216,7 @@ class TestScopingAndNaming:
 
     async def test_a_dashed_tool_name_resolves_to_its_real_underscored_tool(self):
         """Models echo dashed MCP names with underscores (or the reverse); without canonicalization the call is rejected forever."""
-        async with executor_graph([retrieve("web-search-tool"), "ok"]) as graph:
+        async with executor_graph([retrieve(RETRIEVABLE.replace("_", "-")), "ok"]) as graph:
             run = await run_graph(graph, "search the web")
 
         assert run.bound_tools() == [RETRIEVABLE]

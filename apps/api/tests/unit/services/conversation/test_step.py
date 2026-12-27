@@ -233,6 +233,88 @@ async def test_a_todo_run_that_found_nothing_settles_silently_without_a_run() ->
     )
 
 
+async def test_a_scheduled_workflow_that_found_nothing_settles_silently_without_waking_comms() -> (
+    None
+):
+    from app.services.conversation.outcome import entry_outcome
+
+    rt = Runtime()
+    fire = fired("wf1")
+    work = WorkStarted(id="w", task_id="t1", cause_through=1, answers=("wf1",))
+    rt.runner.script([Do(lambda: send(rt, work)), Finished(Replied(""))])
+    await send(rt, fire)
+    await run(rt)
+    assert len(rt.runner.calls) == 1
+
+    done = WorkFinished(
+        id="f", task_id="t1", outcome=WorkOutcome.DONE, report="nothing new", nothing_for_user=True
+    )
+    await send(rt, done)
+    await run(rt)
+
+    # Comms was NOT woken a second time for the silent workflow completion.
+    assert len(rt.runner.calls) == 1
+    assert [(item.outcome, item.answers) for item in await settles(rt)][-1] == (
+        ReplyOutcome.SILENT,
+        ("f", "wf1"),
+    )
+    # workflow_tasks.await_outcome sees a clean silent outcome with empty text and no failure.
+    state = await rt.log.state(CONVERSATION, USER)
+    entries = await rt.log.read_after(CONVERSATION, USER, 1)
+    outcome = entry_outcome("wf1", 1, entries, state)
+    assert outcome is not None
+    assert outcome.failure is None
+    assert outcome.text == ""
+
+
+async def test_a_scheduled_workflow_with_something_for_user_still_wakes_comms() -> None:
+    rt = Runtime()
+    work = WorkStarted(id="w", task_id="t1", cause_through=1, answers=("wf1",))
+    rt.runner.script(
+        [Do(lambda: send(rt, work)), Finished(Replied(""))],
+        [Finished(Replied("Found 2 urgent emails"))],
+    )
+    await send(rt, fired("wf1"))
+    await run(rt)
+    done = WorkFinished(
+        id="f",
+        task_id="t1",
+        outcome=WorkOutcome.DONE,
+        report="2 urgent emails",
+        nothing_for_user=False,
+    )
+    await send(rt, done)
+    await run(rt)
+
+    assert len(rt.runner.calls) == 2
+    assert [(item.outcome, item.answers) for item in await settles(rt)][-1] == (
+        ReplyOutcome.ANSWERED,
+        ("f", "wf1"),
+    )
+
+
+async def test_a_mixed_batch_of_user_message_and_silent_workflow_still_wakes_comms() -> None:
+    rt = Runtime()
+    work = WorkStarted(id="w", task_id="t1", cause_through=1, answers=("wf1",))
+    rt.runner.script(
+        [Do(lambda: send(rt, work)), Finished(Replied(""))],
+        [Finished(Replied("Here is the answer to your message"))],
+    )
+    await send(rt, fired("wf1"))
+    await run(rt)
+    done = WorkFinished(
+        id="f", task_id="t1", outcome=WorkOutcome.DONE, report="nothing new", nothing_for_user=True
+    )
+    await send(rt, done, user("u1"))
+    await run(rt)
+
+    assert len(rt.runner.calls) == 2
+    assert [(item.outcome, item.answers) for item in await settles(rt)][-1] == (
+        ReplyOutcome.ANSWERED,
+        ("f", "u1", "wf1"),
+    )
+
+
 async def test_a_workflow_fire_with_no_live_work_resets_its_threads() -> None:
     rt = Runtime()
     rt.runner.script([Finished(Replied("ran"))])

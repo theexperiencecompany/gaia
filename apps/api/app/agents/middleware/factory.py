@@ -295,7 +295,7 @@ def create_comms_middleware(
             summarization_trigger=("tokens", COMMS_SUMMARIZATION_CEILING_TOKENS),
             summarization_keep=("tokens", COMMS_SUMMARIZATION_KEEP_TOKENS),
             summarization_prepare_at=None,
-            summarization_append_up_to=None,
+            summarization_append_up_to=WORKER_SUMMARY_APPEND_MAX_TOKENS,
         ),
     )
     stack.append(InterruptedLookupsMiddleware(lookup_tools))
@@ -316,6 +316,7 @@ def create_comms_history_fold(
         trigger=("tokens", COMMS_SUMMARIZATION_TRIGGER_TOKENS),
         keep=("tokens", COMMS_SUMMARIZATION_KEEP_TOKENS),
         archive="executor",
+        run=RunFolds(COMMS_AGENT_NAME, append_up_to=WORKER_SUMMARY_APPEND_MAX_TOKENS),
     )
 
 

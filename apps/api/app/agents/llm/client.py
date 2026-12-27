@@ -18,6 +18,7 @@ from langchain_core.messages import AIMessage, BaseMessage, InvalidToolCall, Too
 from langchain_core.outputs import LLMResult
 from langchain_core.runnables import (
     Runnable,
+    RunnableBinding,
     RunnableConfig,
     RunnableLambda,
 )
@@ -1154,19 +1155,17 @@ def _fallback_attempt(
 
 def _resolve_fallback(
     fallback: LLMFallback,
-    label: str,
+    leg: dict[str, object],
     primary_error: BaseException,
     *,
-    primary: ModelRunnable,
-    provider: LLMProviderName | None,
-    session_id: str | None = None,
+    opts: "LLMInvokeOptions",
+    config: RunnableConfig | None = None,
 ) -> tuple[ModelRunnable, str, ModelRunnable]:
     """Materialize the fallback, log the downgrade, and return it retry-wrapped, the model it asks for, and unwrapped.
 
     Re-raises primary_error when no fallback is available.
     """
     resolved = _materialize_fallback(fallback)
-    leg = _primary_leg(label, provider, primary)
     if resolved is None:
         observe_llm_fallback(LLMFallbackOutcome.EXHAUSTED)
         log.warning(
@@ -1181,7 +1180,14 @@ def _resolve_fallback(
         **failed_call_fields(primary_error),
     )
     requested = _requested_model(resolved)
-    resolved = bind_sticky_session(resolved, session_id)
+    if not _has_prompt_cache_key(resolved):
+        label = str(leg["label"])
+        key = opts.sticky_session_id or (
+            _aux_session_key(resolved, config, label=label)
+            if opts.meter_auxiliary
+            else _sticky_session_id(config)
+        )
+        resolved = bind_sticky_session(resolved, key)
     return with_llm_retry(resolved), requested, resolved
 
 
@@ -1212,6 +1218,36 @@ def _call_provider(
     if is_openai_wire(runnable):
         return LLMProviderName.OPENAI
     return None
+
+
+# Shared prompt_cache_key prefix for stateless auxiliary one-shots on OpenAI's own API:
+# keyed by call label (e.g. "gaia:aux:memory:extraction") so all users and conversations
+# share one warm prefix cache without colliding with any conversation's cache.
+_AUX_CACHE_KEY_PREFIX = "gaia:aux:"
+
+
+def _has_prompt_cache_key(runnable: ModelRunnable) -> bool:
+    """Return whether runnable already has an OpenAI prompt_cache_key bound at its top layer."""
+    kwargs = getattr(runnable, "kwargs", None)
+    return (
+        isinstance(runnable, RunnableBinding)
+        and isinstance(kwargs, Mapping)
+        and "prompt_cache_key" in kwargs
+    )
+
+
+def _aux_session_key(
+    runnable: ModelRunnable, config: RunnableConfig | None, *, label: str | None = None
+) -> str | None:
+    """Return the sticky-routing or prompt-cache key for an auxiliary one-shot runnable.
+
+    OpenAI's own API keeps a prompt cache per key, so stateless helper calls share one
+    per-label key across all users and conversations (warming turn 1 and never colliding
+    with a conversation's cache). Every other wire keeps the suffixed session_id.
+    """
+    if is_openai_wire(runnable):
+        return f"{_AUX_CACHE_KEY_PREFIX}{label}" if label else None
+    return _sticky_session_id(config, auxiliary=True)
 
 
 def _sticky_session_id(config: RunnableConfig | None, *, auxiliary: bool = False) -> str | None:
@@ -1314,6 +1350,10 @@ async def ainvoke_llm(
         else None
     )
     provider = _call_provider(primary, config)
+    if opts.meter_auxiliary and is_openai_wire(primary) and not _has_prompt_cache_key(primary):
+        primary = bind_sticky_session(
+            primary, opts.sticky_session_id or _aux_session_key(primary, config, label=label)
+        )
     primary_counted = False
     try:
         async with asyncio.timeout(opts.timeout):
@@ -1333,18 +1373,17 @@ async def ainvoke_llm(
                 # Runs under ``fallback_config``: reusing ``config`` made failover
                 # a no-op, since LangChain merges a passed config OVER a
                 # ``with_config`` one, putting the just-failed provider back.
+                leg = _primary_leg(label, provider, primary)
                 fallback_runnable, fallback_requested, fallback_asked = _resolve_fallback(
                     fallback,
-                    label,
+                    leg,
                     primary_error,
-                    primary=primary,
-                    provider=provider,
-                    session_id=opts.sticky_session_id
-                    or _sticky_session_id(config, auxiliary=opts.meter_auxiliary),
+                    opts=opts,
+                    config=config,
                 )
                 fallback_model = opts.fallback_model or fallback_requested
                 with _fallback_attempt(
-                    _primary_leg(label, provider, primary),
+                    leg,
                     primary_error,
                     fallback=fallback_asked,
                     config=fallback_config,
@@ -1392,20 +1431,29 @@ def invoke_llm(
         return reply
     except LLM_FALLBACK_EXCEPTIONS as primary_error:
         observe_llm_call_failed(provider, primary_error)
+        leg = _primary_leg(label, provider, primary)
+        sync_opts = (
+            opts
+            if opts.sticky_session_id is not None
+            else LLMInvokeOptions(
+                max_attempts=opts.max_attempts,
+                timeout=opts.timeout,
+                meter_auxiliary=False,
+                fallback_config=opts.fallback_config,
+                sticky_session_id=_sticky_session_id(config),
+                fallback_model=opts.fallback_model,
+            )
+        )
         fallback_runnable, fallback_requested, fallback_asked = _resolve_fallback(
             fallback,
-            label,
+            leg,
             primary_error,
-            primary=primary,
-            provider=provider,
-            # Passed through like the async path — this branch used to hand
-            # _resolve_fallback nothing, so a sync fallback silently landed
-            # on whatever provider the router picked.
-            session_id=opts.sticky_session_id or _sticky_session_id(config),
+            opts=sync_opts,
+            config=config,
         )
         fallback_model = opts.fallback_model or fallback_requested
         with _fallback_attempt(
-            _primary_leg(label, provider, primary),
+            leg,
             primary_error,
             fallback=fallback_asked,
             config=opts.fallback_config,
@@ -1661,28 +1709,34 @@ def _structured_runnable(
     config: RunnableConfig | None,
     options: StructuredCallOptions,
     exclude: LLMProviderName | None = None,
+    *,
+    label: str | None = None,
 ) -> ModelRunnable:
     """Build the structured runnable a one-shot runs on, on the model resolve_model picks for it off exclude.
 
-    Aux one-shots get their OWN suffixed sticky session, bound after bind_tools
-    (which drops outer bindings): sharing the conversation's session_id re-pinned
-    its provider (measured: rotation dips). Only an OpenRouter wire receives it.
+    Bound after bind_tools (which drops outer bindings): OpenAI one-shots get a shared
+    per-label prompt_cache_key so every user hits the same warm prefix; OpenRouter keeps
+    a suffixed per-conversation session_id so it never re-pins the conversation's provider.
     """
     model = resolve_model(
         options.use, temperature=options.temperature, reasoning=options.reasoning, exclude=exclude
     )
     structured = structured_runnable(model, schema, held=options.schema_held)
-    return bind_sticky_session(structured, _sticky_session_id(config, auxiliary=True))
+    return bind_sticky_session(structured, _aux_session_key(structured, config, label=label))
 
 
 def _structured_fallback(
-    schema: type[_StructuredT], config: RunnableConfig | None, options: StructuredCallOptions
+    schema: type[_StructuredT],
+    config: RunnableConfig | None,
+    options: StructuredCallOptions,
+    *,
+    label: str | None = None,
 ) -> LLMFallback:
     """Return the same structured call on the next provider that serves its use; None when there is no other."""
     primary = one_shot_route(options.use)
     if primary is None or one_shot_route(options.use, primary[0]) is None:
         return None
-    return lambda: _structured_runnable(schema, config, options, primary[0])
+    return lambda: _structured_runnable(schema, config, options, primary[0], label=label)
 
 
 async def ainvoke_structured(
@@ -1701,9 +1755,9 @@ async def ainvoke_structured(
     return cast(
         _StructuredT,
         await ainvoke_llm(
-            _structured_runnable(schema, config, options),
+            _structured_runnable(schema, config, options, label=label),
             prompt,
-            fallback=_structured_fallback(schema, config, options),
+            fallback=_structured_fallback(schema, config, options, label=label),
             config=config,
             label=label,
             options=LLMInvokeOptions(timeout=options.timeout, max_attempts=options.max_attempts),
@@ -1767,7 +1821,7 @@ async def ainvoke_structured_gemini(
     return cast(
         _StructuredT,
         await ainvoke_llm(
-            _structured_runnable(schema, config, options),
+            _structured_runnable(schema, config, options, label=label),
             prompt,
             fallback=fallback,
             config=config,

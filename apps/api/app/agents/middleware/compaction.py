@@ -52,7 +52,12 @@ from app.agents.workspace.offload import (
     sniff_offload_fmt,
     tools_for_offload,
 )
-from app.constants.llm import DEFAULT_MAX_TOKENS, REASONING_FIELD_ID
+from app.constants.llm import (
+    DEFAULT_MAX_TOKENS,
+    OPENAI_REASONING_EFFORT,
+    REASONING_FIELD_ID,
+    ReasoningLevel,
+)
 from app.constants.llm_ledger import DIGEST_LABEL
 from app.constants.log_tags import LogTag
 from app.constants.offload import (
@@ -265,7 +270,11 @@ async def _llm_summarize_output(
             config=merge_configs(
                 ensure_config(),
                 SILENT_LLM_CONFIG,
-                {"configurable": {REASONING_FIELD_ID: {"effort": "low"}}},
+                {
+                    "configurable": {
+                        REASONING_FIELD_ID: {"effort": OPENAI_REASONING_EFFORT[ReasoningLevel.OFF]}
+                    }
+                },
             ),
             label=DIGEST_LABEL,
             options=LLMInvokeOptions(max_attempts=1, timeout=COMPACTION_SUMMARY_TIMEOUT_SECONDS),

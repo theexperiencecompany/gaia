@@ -46,6 +46,7 @@ from app.agents.core.interruption import record_interruption
 from app.agents.core.run_progress import StallSignal, stuck_cycle, turn_signature
 from app.agents.core.run_watcher import RunWatcher, WatchAction, WatchState, watcher_for
 from app.agents.core.stream_utils import extract_tool_entries_from_update
+from app.agents.core.subagents.integration_activation import still_active
 from app.agents.core.subagents.registry import get_subagent_by_id, providers_named_in
 from app.agents.llm.lane import AgentRole, dev_option
 from app.agents.llm.multimodal import extract_text_content
@@ -1107,20 +1108,42 @@ def extract_brief_task(brief: str, *, verbatim_request: str | None = None) -> st
     return cleaned or brief
 
 
-async def _executor_cold_updates(
-    graph: CompiledAgentGraph, config: AgentRunnableConfig
-) -> list[AnyMessage | RemoveMessage]:
-    """Return cold-wake cleanup updates for an idle settled executor thread, else empty."""
+async def _executor_thread_prep(
+    graph: CompiledAgentGraph,
+    config: AgentRunnableConfig,
+    opens_with: Sequence[str],
+) -> tuple[list[AnyMessage | RemoveMessage], list[str]]:
+    """Return (cold_wake_updates, already_active_integrations) from one checkpoint read."""
     snapshot = await graph.aget_state(config)
-    if (
-        snapshot.next
-        or not isinstance(snapshot.created_at, str)
-        or not cache_expired(snapshot.created_at, datetime.now(UTC))
-    ):
-        return []
     values = snapshot.values
     messages = values.get("messages", []) if isinstance(values, dict) else []
-    return stale_executor_history(messages)
+    if (
+        not snapshot.next
+        and isinstance(snapshot.created_at, str)
+        and cache_expired(snapshot.created_at, datetime.now(UTC))
+    ):
+        cold_updates = stale_executor_history(messages)
+        if cold_updates:
+            return cold_updates, []
+    already_active = [name for name in sorted(set(opens_with)) if still_active(messages, name)]
+    return [], already_active
+
+
+def _append_already_active_note(
+    messages: list[AnyMessage | RemoveMessage], already_active: Sequence[str]
+) -> None:
+    """Append an already-active reminder to the turn's final HumanMessage to stop redundant re-activations."""
+    if not already_active:
+        return
+    note = (
+        "\n\nAlready active in this conversation (tools are already loaded — call them directly, "
+        f"do NOT call activate_integration again): {', '.join(already_active)}."
+    )
+    for idx in range(len(messages) - 1, -1, -1):
+        msg = messages[idx]
+        if isinstance(msg, HumanMessage) and isinstance(msg.content, str):
+            messages[idx] = msg.model_copy(update={"content": f"{msg.content}{note}"})
+            return
 
 
 _AUTO_OPENS_WITH_CAP = 2
@@ -1250,8 +1273,8 @@ async def prepare_executor_execution(
 
     # The unenhanced task keeps the picked tool and the notification rules out of semantic search;
     # request_query lets the executor reuse the recall comms made on the same message.
-    # Cold-wake cleanup runs alongside context assembly so it adds no wall-clock wait.
-    built_messages, cold_updates = await asyncio.gather(
+    # Cold-wake cleanup and active-integration detection run alongside context assembly so they add no wait.
+    built_messages, (cold_updates, already_active) = await asyncio.gather(
         build_initial_messages(
             system_message=system_message,
             agent_name="executor_agent",
@@ -1264,9 +1287,10 @@ async def prepare_executor_execution(
                 request_query=verbatim_request,
             ),
         ),
-        _executor_cold_updates(executor_graph, config),
+        _executor_thread_prep(executor_graph, config, opens_with),
     )
     messages: list[AnyMessage | RemoveMessage] = list(built_messages)
+    _append_already_active_note(messages, already_active)
     if cold_updates:
         log.set(executor={"cold_wake_updates": len(cold_updates)})
         messages = [*cold_updates, *messages]

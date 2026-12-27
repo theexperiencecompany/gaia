@@ -90,7 +90,7 @@ async def test_a_tool_loaded_mid_run_extends_the_request_instead_of_changing_it(
     tier: AgentTier,
 ) -> None:
     """Regression: a loaded tool joined the tools list, so the next call read nothing from the cache."""
-    weather, pages = load("get_weather"), load("fetch_webpages")
+    weather, pages = load("get_weather"), load("deep_research")
 
     bodies = await agent_requests(tier, [weather, pages, weather, DONE])
 
@@ -103,7 +103,7 @@ async def test_a_tool_loaded_mid_run_extends_the_request_instead_of_changing_it(
         for item in bodies[-1]["input"]
         if item.get("type") == "additional_tools"
     ]
-    assert loaded == [["get_weather"], ["fetch_webpages"]]
+    assert loaded == [["get_weather"], ["deep_research"]]
 
 
 async def _next_turn(tier: AgentTier, asker: Asker, query: str) -> list[AnyMessage]:
@@ -140,7 +140,7 @@ async def test_the_next_turn_on_a_thread_extends_the_last_one(
 
 async def test_a_run_cut_off_and_resumed_goes_on_from_the_request_it_had() -> None:
     """A long run pauses at its time slot and resumes from its checkpoint, loaded tools included."""
-    script = [load("get_weather"), load("fetch_webpages"), DONE]
+    script = [load("get_weather"), load("deep_research"), DONE]
 
     whole = await agent_requests(AgentTier.EXECUTOR, script)
     resumed = await resumed_requests(AgentTier.EXECUTOR, script, cut_after=2)

@@ -54,7 +54,7 @@ async def _handed_off() -> Bodies:
 
 
 async def _lookup() -> Bodies:
-    script = [load("get_weather"), load("fetch_webpages"), DONE]
+    script = [load("get_weather"), load("deep_research"), DONE]
     return await agent_requests(AgentTier.EXECUTOR, script, asker=REGULAR)
 
 
@@ -88,9 +88,9 @@ class Job(NamedTuple):
 JOBS = {
     "a quick chat reply": Job(AgentTier.COMMS, _quick_reply, 665),
     "a request handed off and reported": Job(AgentTier.COMMS, _handed_off, 1_390),
-    "a lookup with two tools loaded": Job(AgentTier.EXECUTOR, _lookup, 890),
+    "a lookup with two tools loaded": Job(AgentTier.EXECUTOR, _lookup, 944),
     "two runs for one person": Job(AgentTier.EXECUTOR, _two_runs, 1_126),
-    "a long run that is summarized": Job(AgentTier.EXECUTOR, _twelve_pages, 4_161),
+    "a long run that is summarized": Job(AgentTier.EXECUTOR, _twelve_pages, 3_497),
 }
 #: How far a price may move before its tag has to.
 SLACK = 0.03

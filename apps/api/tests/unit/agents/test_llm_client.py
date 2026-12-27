@@ -787,7 +787,7 @@ class TestResolveModelOnOpenRouter:
         # stream_usage only attaches usage to a STREAM; without streaming it is inert.
         assert llm.streaming is True
         assert llm.stream_usage is True
-        assert llm.reasoning is None
+        assert llm.reasoning == {"effort": "none"}
 
     @pytest.mark.usefixtures("openrouter")
     def test_the_cap_is_a_copy_so_the_shared_client_keeps_the_full_reservation(self) -> None:
@@ -882,7 +882,7 @@ class TestResolveModelOnOpenRouter:
     @pytest.mark.parametrize(
         ("use", "provider"),
         [
-            (ModelUse.HELPER, "openrouter"),
+            (ModelUse.HELPER, "openai"),
             (ModelUse.JUDGE, "openrouter"),
             (ModelUse.MEMORY, "gemini"),
             (ModelUse.VISION, "gemini"),
@@ -893,6 +893,7 @@ class TestResolveModelOnOpenRouter:
     ) -> None:
         """Callers only log this: the line itself has to tell the operator which lane is down and what to configure."""
         monkeypatch.setattr(settings, "ENV", "production")
+        monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
         monkeypatch.setattr(settings, "OPENROUTER_API_KEY", None)
         monkeypatch.setattr(settings, "GOOGLE_API_KEY", None)
 
@@ -1654,7 +1655,7 @@ class TestMemoryLaneProviderSelection:
     """
 
     @patch("app.agents.llm.client.settings")
-    def test_the_aux_lane_predicate_reads_the_openrouter_key(
+    def test_the_aux_lane_predicate_reads_the_openai_key(
         self, mock_settings: MagicMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The real predicate body, not a patch of it — the lane choice hangs off this one boolean, so its truth table is contract."""
@@ -1663,11 +1664,11 @@ class TestMemoryLaneProviderSelection:
         mock_settings.GAIA_SIM_MODE = False
         mock_settings.deployment = baseline_profile(DeploymentKind.PRODUCTION)
         # Production resolves the key from env alone: a served key, then none.
-        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "or-key")  # pragma: allowlist secret
+        monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-openai")  # pragma: allowlist secret
         with patch(f"{_CLIENT}.custom_lane_forced", return_value=False):
             assert aux_lane_available() is True
 
-            monkeypatch.setattr(settings, "OPENROUTER_API_KEY", None)
+            monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
             assert aux_lane_available() is False
 
         with patch(f"{_CLIENT}.custom_lane_forced", return_value=True):
@@ -2225,8 +2226,8 @@ class TestAinvokeStructured:
         monkeypatch.setattr(settings, "DEV_DEFAULT_MODEL", None)
         monkeypatch.setattr(settings, "ENV", "production")
         monkeypatch.setattr(settings, "AUTH_MODE", "workos")
-        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-or")
-        for unset in ("GOOGLE_API_KEY", "OPENAI_API_KEY", "CLOUDFLARE_AI_ACCOUNT_ID"):
+        monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-openai")
+        for unset in ("OPENROUTER_API_KEY", "GOOGLE_API_KEY", "CLOUDFLARE_AI_ACCOUNT_ID"):
             monkeypatch.setattr(settings, unset, None)
 
         with patch(
@@ -2239,9 +2240,10 @@ class TestAinvokeStructured:
     async def test_reasoning_off_reaches_the_request_and_the_default_sends_none(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A call that turns reasoning off must say so on the wire; every other call keeps the model default."""
+        """A call that turns reasoning off must say so on the wire; judge defaults to unset while helper defaults off."""
         monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
         monkeypatch.setattr(settings, "DEV_DEFAULT_MODEL", None)
+        monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
         monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-test")
         sent: list[object] = []
 
@@ -2256,10 +2258,15 @@ class TestAinvokeStructured:
             await ainvoke_structured(
                 self._Schema,
                 "q",
-                label="judge",
+                label="helper",
                 options=StructuredCallOptions(reasoning=ReasoningLevel.OFF),
             )
-            await ainvoke_structured(self._Schema, "q", label="judge")
+            await ainvoke_structured(
+                self._Schema,
+                "q",
+                label="judge",
+                options=StructuredCallOptions(use=ModelUse.JUDGE),
+            )
 
         assert sent == [{"effort": "none"}, None]
 
@@ -2340,9 +2347,121 @@ class TestAinvokeStructured:
         config = RunnableConfig(configurable={"session_id": "conv-1"})
 
         with patch(f"{_CLIENT}.resolve_model", return_value=custom):
-            runnable = _structured_runnable(self._Schema, config, StructuredCallOptions())
+            runnable = _structured_runnable(
+                self._Schema, config, StructuredCallOptions(), label="follow_up_actions"
+            )
 
         assert isinstance(runnable, RunnableSequence)
+
+    async def test_openai_helper_routes_direct_with_shared_per_label_prompt_cache_key(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Stateless OpenAI helper calls share one prompt_cache_key per label across all users/conversations."""
+        monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
+        monkeypatch.setattr(settings, "DEV_DEFAULT_MODEL", None)
+        monkeypatch.setattr(settings, "ENV", "production")
+        monkeypatch.setattr(settings, "AUTH_MODE", "workos")
+        monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-openai")
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-or")
+
+        seen: list[RunnableBinding] = []
+
+        async def capture(runnable: RunnableBinding, *_: object, **__: object) -> BaseModel:
+            seen.append(runnable)
+            return self._Schema(answer="ok")
+
+        with patch(f"{_CLIENT}.ainvoke_llm", new=capture):
+            # Different conversations and a stateless call without any session_id all share one key.
+            await ainvoke_structured(
+                self._Schema,
+                "prompt",
+                label="follow_up_actions",
+                config=RunnableConfig(configurable={"session_id": "conv-1"}),
+            )
+            await ainvoke_structured(
+                self._Schema,
+                "prompt",
+                label="follow_up_actions",
+                config=RunnableConfig(configurable={"session_id": "conv-2"}),
+            )
+            await ainvoke_structured(
+                self._Schema,
+                "prompt",
+                label="brief_composition",
+                config=metered_config(USER_ID),
+            )
+
+        assert len(seen) == 3
+        for bound in seen:
+            assert isinstance(bound, RunnableBinding)
+            client = wire_module.wire_client(bound)
+            assert isinstance(client, ChatOpenAI)
+            assert client.model_name == OPENAI_AGENT_MODEL_NAME
+            assert client.openai_api_base is None
+        assert seen[0].kwargs == {"prompt_cache_key": "gaia:aux:follow_up_actions"}
+        assert seen[1].kwargs == {"prompt_cache_key": "gaia:aux:follow_up_actions"}
+        assert seen[2].kwargs == {"prompt_cache_key": "gaia:aux:brief_composition"}
+
+    async def test_memory_extraction_routes_to_openai_helper_with_gemini_fallback(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """ainvoke_structured_gemini runs primary on direct OpenAI gpt-6-luna with shared label cache key and Gemini fallback."""
+        monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
+        monkeypatch.setattr(settings, "DEV_DEFAULT_MODEL", None)
+        monkeypatch.setattr(settings, "ENV", "production")
+        monkeypatch.setattr(settings, "AUTH_MODE", "workos")
+        monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-openai")
+        monkeypatch.setattr(settings, "GOOGLE_API_KEY", "g-key")
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-or")
+
+        with patch(
+            f"{_CLIENT}.ainvoke_llm", new=AsyncMock(return_value=_Extracted(fact="ok"))
+        ) as mock_invoke:
+            await ainvoke_structured_gemini(
+                _Extracted,
+                "transcript",
+                label="memory:extraction",
+                config=RunnableConfig(configurable={"user_id": USER_ID, "session_id": "memory-u1"}),
+            )
+
+        primary = last_await(mock_invoke).args[0]
+        assert isinstance(primary, RunnableBinding)
+        assert primary.kwargs == {"prompt_cache_key": "gaia:aux:memory:extraction"}
+        primary_client = wire_module.wire_client(primary)
+        assert isinstance(primary_client, ChatOpenAI)
+        assert primary_client.model_name == OPENAI_AGENT_MODEL_NAME
+
+        fallback = last_await(mock_invoke).kwargs["fallback"]()
+        fallback_client = wire_module.wire_client(fallback)
+        assert isinstance(fallback_client, ChatGoogleGenerativeAI)
+        assert fallback_client.model == MEMORY_MODEL_NAME
+
+    async def test_plain_openai_aux_ainvoke_llm_binds_shared_label_cache_key(self) -> None:
+        """Direct ainvoke_llm(resolve_model(), ..., label=...) binds gaia:aux:<label> on OpenAI wire, leaving agent steps and ChatOpenAIDirect alone."""
+        plain = ChatOpenAI(model=OPENAI_AGENT_MODEL_NAME, api_key=SecretStr("sk-openai"))
+        direct = ChatOpenAIDirect(model=OPENAI_AGENT_MODEL_NAME, api_key=SecretStr("sk-openai"))
+        bound_seen: list[object] = []
+
+        def fake_retry(runnable: object, **_: object) -> MagicMock:
+            bound_seen.append(runnable)
+            mock = MagicMock()
+            mock.ainvoke = AsyncMock(return_value=AIMessage(content="ok"))
+            return mock
+
+        with patch(f"{_CLIENT}.with_llm_retry", side_effect=fake_retry):
+            await ainvoke_llm(plain, "hi", label="research_queries")
+            await ainvoke_llm(
+                plain,
+                "hi",
+                label="executor_agent",
+                options=LLMInvokeOptions(meter_auxiliary=False),
+            )
+            await ainvoke_llm(direct, "hi", label="history_fold")
+
+        assert isinstance(bound_seen[0], RunnableBinding)
+        assert bound_seen[0].kwargs == {"prompt_cache_key": "gaia:aux:research_queries"}
+        assert bound_seen[1] is plain
+        assert bound_seen[2] is direct
 
 
 class _Closing(BaseModel):

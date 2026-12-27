@@ -1,23 +1,38 @@
-"""The tracked todo run that finished work reports: the TodoWoke its WorkStarted answered."""
+"""The tracked todo or workflow run that finished work reports: the entry its WorkStarted answered."""
 
 from app.models.conversation_log_models import (
     Batch,
     ConversationState,
+    Entry,
     FinishedWork,
+    LoggedEntry,
     TodoRun,
     TodoWoke,
     WorkFinished,
+    WorkflowFired,
+    WorkOutcome,
 )
 from app.services.conversation.ports import ConversationLog
+from shared.py.analytics.catalog.attribution import Trigger
+
+
+async def _cause_of(
+    log: ConversationLog, conversation_id: str, user_id: str, finished: FinishedWork
+) -> Entry | None:
+    """Return the log entry at cause_through that finished answers, or None."""
+    if finished.cause_through <= 0:
+        return None
+    entries = await log.read_after(conversation_id, user_id, finished.cause_through - 1)
+    cause = entries[0].entry if entries else None
+    return cause if cause is not None and cause.id in finished.answers else None
 
 
 async def reported_todo_run(
     log: ConversationLog, conversation_id: str, user_id: str, finished: FinishedWork
 ) -> TodoRun | None:
     """Return the todo run the finished work answers; None for work no todo woke."""
-    entries = await log.read_after(conversation_id, user_id, finished.cause_through - 1)
-    cause = entries[0].entry if entries else None
-    return cause.run if isinstance(cause, TodoWoke) and cause.id in finished.answers else None
+    cause = await _cause_of(log, conversation_id, user_id, finished)
+    return cause.run if isinstance(cause, TodoWoke) else None
 
 
 async def todo_runs_reported(
@@ -39,22 +54,48 @@ async def todo_runs_reported(
     return reported
 
 
+def _is_silent_work(logged: LoggedEntry) -> bool:
+    """Return whether logged is a clean WorkFinished declaring nothing for the user."""
+    entry = logged.entry
+    return (
+        isinstance(entry, WorkFinished)
+        and entry.nothing_for_user
+        and entry.outcome is WorkOutcome.DONE
+        and not entry.awaits_decision
+    )
+
+
+def _silent_cause(cause: Entry | None) -> bool:
+    """Return whether work caused by cause may settle silently when it declares nothing_for_user.
+
+    Tracked todo runs and automated (non-interactive) workflow fires may settle silently;
+    user chat messages and manually triggered workflows always wake comms for a reply.
+    """
+    if isinstance(cause, TodoWoke):
+        return True
+    if isinstance(cause, WorkflowFired):
+        return cause.run.attribution.trigger is not Trigger.INTERACTIVE
+    return False
+
+
 async def nothing_to_report(
     log: ConversationLog, conversation_id: str, user_id: str, batch: Batch
 ) -> bool:
     """Return whether batch is only work with nothing for the user yet.
 
-    That is a todo run that declared it found nothing; any other input needs a reply.
+    That is a todo run or automated workflow run that finished cleanly and declared it found
+    nothing; any other input (user messages, manual runs, failures, questions) needs a reply.
     """
-    silent_todos = {
-        work.id
-        for work, _run in await todo_runs_reported(log, conversation_id, user_id, batch)
-        if work.nothing_for_user
-    }
-    return all(
-        isinstance(logged.entry, WorkFinished) and logged.entry.id in silent_todos
-        for logged in batch.waking
-    )
+    if not batch.waking or not all(_is_silent_work(logged) for logged in batch.waking):
+        return False
+    state = await log.state(conversation_id, user_id)
+    for logged in batch.waking:
+        finished = _finished(state, logged.seq)
+        if finished is None:
+            return False
+        if not _silent_cause(await _cause_of(log, conversation_id, user_id, finished)):
+            return False
+    return True
 
 
 def _finished(state: ConversationState, seq: int) -> FinishedWork | None:

@@ -12,7 +12,9 @@ import fakeredis.aioredis
 from langchain_core.messages import (
     AIMessage,
     AIMessageChunk,
+    AnyMessage,
     HumanMessage,
+    RemoveMessage,
     SystemMessage,
     ToolMessage,
 )
@@ -35,6 +37,7 @@ from app.agents.core.subagents.subagent_runner import (
     SubagentOutcome,
     ThreadSeed,
     _after_segment,
+    _append_already_active_note,
     _consume_stream_event,
     _emit_finish_span,
     _finalize_run,
@@ -3860,3 +3863,30 @@ class TestAnAnswerPastTheSlot:
         outcome = await _run_segments(graph, slot_ends_at=0.0)
 
         assert outcome.paused is False
+
+
+@pytest.mark.unit
+def test_append_already_active_note_appends_to_last_human_message_only() -> None:
+    first = HumanMessage(content="turn 1")
+    second = HumanMessage(content="turn 2 brief")
+    messages: list[AnyMessage | RemoveMessage] = [
+        SystemMessage(content="sys"),
+        first,
+        AIMessage(content="ok"),
+        second,
+    ]
+
+    _append_already_active_note(messages, ["gmail", "todos"])
+
+    assert messages[1].content == "turn 1"
+    assert isinstance(messages[3], HumanMessage)
+    assert "Already active in this conversation" in str(messages[3].content)
+    assert "gmail, todos" in str(messages[3].content)
+    assert "do NOT call activate_integration again" in str(messages[3].content)
+
+
+@pytest.mark.unit
+def test_append_already_active_note_noop_when_empty() -> None:
+    messages: list[AnyMessage | RemoveMessage] = [HumanMessage(content="turn 1")]
+    _append_already_active_note(messages, [])
+    assert messages[0].content == "turn 1"

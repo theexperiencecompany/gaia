@@ -130,7 +130,7 @@ class CatalogEmbedder:
 
 
 async def catalog_embedder() -> CatalogEmbedder:
-    """Return the catalog embedder: the stub under sim, Gemini with a Google key, else local fastembed."""
+    """Return the catalog embedder: hosted OpenAI when enabled and configured (or under sim), Gemini with a Google key, else local fastembed."""
     embeddings = cast(Embeddings, await providers.aget(CATALOG_EMBEDDINGS_PROVIDER))
     if isinstance(embeddings, HostedEmbeddings):
         model = HOSTED_EMBEDDING_MODEL.name

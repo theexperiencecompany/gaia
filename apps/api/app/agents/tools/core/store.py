@@ -21,6 +21,7 @@ from app.constants.llm_ledger import EMBEDDING_LABEL, LlmJob
 from app.constants.log_tags import LogTag
 from app.constants.memory import QUERY_EMBEDDING_TTL_SECONDS
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
+from app.embeddings import hosted
 from app.services.llm_attribution import CallSubject
 from app.services.llm_metering import CallOwner, TokenUsage, recorded_call
 from shared.py.retry import RetryPolicy, is_retryable_status, retrying
@@ -71,7 +72,11 @@ def _shared_catalog_query(
 
 
 def start_catalog_query_embedding(text: str) -> None:
-    """Begin the catalog's Gemini query embedding at message arrival so knowledge/tool search reuses it."""
+    """Begin the catalog's Gemini query embedding at message arrival so knowledge/tool search reuses it.
+
+    A no-op when HostedEmbeddings is active, because start_query_embedding already started
+    the shared hosted query task that HostedEmbeddings.aembed_query awaits.
+    """
     if not text.strip() or not providers.is_initialized(CATALOG_EMBEDDINGS_PROVIDER):
         return
     try:
@@ -196,8 +201,8 @@ class RetryingGeminiEmbeddings(GoogleGenerativeAIEmbeddings):
     auto_initialize=False,
 )
 def init_embeddings() -> HostedEmbeddings | RetryingGeminiEmbeddings | FastEmbedEmbeddings:
-    """The tool and trigger catalog's embeddings: the stub under sim, Gemini with a Google key, else local fastembed."""
-    if settings.GAIA_SIM_MODE:
+    """The catalog's embeddings: hosted OpenAI when enabled and configured (or under sim), Gemini with a Google key, else local fastembed."""
+    if settings.GAIA_SIM_MODE or (settings.deployment.hosted_embeddings and hosted.configured()):
         return HostedEmbeddings()
     if settings.GOOGLE_API_KEY:
         return RetryingGeminiEmbeddings(model=GEMINI_EMBEDDING_MODEL)

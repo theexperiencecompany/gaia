@@ -89,6 +89,10 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     # Bound, not retrieved: the browser tools tell the executor to look the user's details up
     # before guessing a field, and retrieving it first cost two retrieve_tools rounds a form.
     "search_memory",
+    # Bound, not retrieved: 67% of hard web-research runs burned Step 1 calling retrieve_tools
+    # for web_search_tool / fetch_webpages (~2.5s + 32k input tokens each) vs ~450 cached tokens.
+    "web_search_tool",
+    "fetch_webpages",
     # Bound, not loaded by name: asked for a page, a site or the user's own computer, the
     # executor began with the right tool in 6 of 6 runs when bound and 1 to 3 of 6 when not.
     "create_artifact",

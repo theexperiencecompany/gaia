@@ -133,7 +133,7 @@ PINNED_FALLBACKS: dict[LLMProviderName, LLMProviderName] = {
 # Production's one-shot routing, never walked past. Memory sits on a different
 # provider from the graph so concurrent calls don't wipe each other's prompt cache.
 HOSTED_ONE_SHOT_PROVIDERS: dict[ModelUse, LLMProviderName] = {
-    ModelUse.HELPER: LLMProviderName.OPENROUTER,
+    ModelUse.HELPER: LLMProviderName.OPENAI,
     ModelUse.JUDGE: LLMProviderName.OPENROUTER,
     ModelUse.MEMORY: LLMProviderName.GEMINI,
     ModelUse.VISION: LLMProviderName.GEMINI,

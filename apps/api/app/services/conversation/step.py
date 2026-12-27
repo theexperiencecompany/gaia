@@ -300,7 +300,7 @@ async def _answered_plainly(
 
 
 async def _nothing_to_report_yet(ports: RuntimePorts, attempt: Attempt) -> bool:
-    """Settle the batch silent with no run when it is a todo's work that said it has nothing to report yet.
+    """Settle the batch silent with no run when it is a todo or automated workflow's work that said it has nothing to report yet.
 
     The report stays on its WorkFinished.
     """

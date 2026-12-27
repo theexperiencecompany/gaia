@@ -1,4 +1,4 @@
-"""init_embeddings picks the stub under sim, Gemini when a Google key exists, and the keyless local model otherwise."""
+"""init_embeddings picks hosted OpenAI when enabled and configured (or under sim), Gemini with a Google key as fallback, and local fastembed otherwise."""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -11,6 +11,7 @@ from pydantic import SecretStr
 import pytest
 
 from app.agents.tools.core import store as store_module
+from app.agents.tools.core.hosted_embeddings import HostedEmbeddings
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.agents.tools.core.store import (
     RetryingGeminiEmbeddings,
@@ -36,9 +37,39 @@ def _clear_catalog_query_cache() -> None:
     store_module._catalog_queries.clear()
 
 
-def test_a_google_key_selects_gemini_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_hosted_embeddings_win_over_gemini_when_enabled_and_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
+    monkeypatch.setattr(settings, "GOOGLE_API_KEY", "google-test-key")  # pragma: allowlist secret
+    monkeypatch.setattr(hosted, "configured", lambda: True)
+
+    embeddings = init_embeddings().loader_func()
+
+    assert isinstance(embeddings, HostedEmbeddings)
+
+
+def test_selfhost_with_google_key_does_not_pick_hosted_embeddings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ENV", "selfhost")
+    monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
+    monkeypatch.setattr(settings, "GOOGLE_API_KEY", "google-test-key")  # pragma: allowlist secret
+    monkeypatch.setattr(hosted, "configured", lambda: True)
+
+    embeddings = init_embeddings().loader_func()
+
+    assert isinstance(embeddings, RetryingGeminiEmbeddings)
+    assert embeddings.model == GEMINI_EMBEDDING_MODEL
+
+
+def test_a_google_key_selects_gemini_embeddings_when_hosted_unconfigured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(settings, "GOOGLE_API_KEY", "google-test-key")  # pragma: allowlist secret
     monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
+    monkeypatch.setattr(hosted, "configured", lambda: False)
 
     embeddings = init_embeddings().loader_func()
 
@@ -46,9 +77,12 @@ def test_a_google_key_selects_gemini_embeddings(monkeypatch: pytest.MonkeyPatch)
     assert embeddings.model == GEMINI_EMBEDDING_MODEL
 
 
-def test_no_google_key_falls_back_to_the_local_model(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_no_hosted_or_google_key_falls_back_to_the_local_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(settings, "GOOGLE_API_KEY", None)
     monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
+    monkeypatch.setattr(hosted, "configured", lambda: False)
 
     embeddings = init_embeddings().loader_func()
 
@@ -85,6 +119,8 @@ def _gemini(
 ) -> tuple[GoogleGenerativeAIEmbeddings, AsyncMock]:
     """Build the configured Gemini embeddings, its SDK call answering each of answers in turn."""
     monkeypatch.setattr(store_module, "_EMBED_QUERY_RETRY", _NO_WAIT_RETRY, raising=False)
+    monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
+    monkeypatch.setattr(hosted, "configured", lambda: False)
     monkeypatch.setattr(settings, "GOOGLE_API_KEY", "google-test-key")  # pragma: allowlist secret
     embeddings = init_embeddings().loader_func()
     assert isinstance(embeddings, GoogleGenerativeAIEmbeddings)
@@ -246,3 +282,19 @@ def test_start_catalog_query_embedding_is_safe_without_running_event_loop(
     )
     start_catalog_query_embedding("no-loop")
     assert store_module._catalog_queries == {}
+
+
+async def test_start_catalog_query_embedding_is_noop_when_hosted_embeddings_active(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hosted_embed_query = AsyncMock(return_value=_VECTOR)
+    monkeypatch.setattr(hosted, "embed_query", hosted_embed_query)
+    monkeypatch.setattr(
+        providers, "is_initialized", lambda name: name == CATALOG_EMBEDDINGS_PROVIDER
+    )
+    monkeypatch.setattr(providers, "get", lambda _name: HostedEmbeddings())
+
+    start_catalog_query_embedding("warm-hosted")
+
+    assert store_module._catalog_queries == {}
+    hosted_embed_query.assert_not_called()

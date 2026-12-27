@@ -1,4 +1,4 @@
-"""todo_wake: the tracked todo run a finished work reports, read back from the log."""
+"""todo_wake: the tracked todo or workflow run a finished work reports, read back from the log."""
 
 import pytest
 
@@ -8,11 +8,20 @@ from app.models.conversation_log_models import (
     LoggedEntry,
     TodoWoke,
     WorkFinished,
+    WorkflowFired,
     WorkOutcome,
     WorkStarted,
 )
 from app.services.conversation.todo_wake import nothing_to_report, todo_runs_reported
-from tests.unit.services.conversation.log_helpers import at, logged, todo_run, user
+from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
+from tests.unit.services.conversation.log_helpers import (
+    at,
+    fired,
+    logged,
+    todo_run,
+    user,
+    workflow_run,
+)
 from tests.unit.services.conversation.runtime_doubles import FakeClock, InMemoryConversationLog
 
 pytestmark = pytest.mark.unit
@@ -21,14 +30,35 @@ CONVERSATION = "conv-todo"
 USER = "user-1"
 
 
-def _work_finished(entry_id: str, task_id: str, *, nothing_for_user: bool) -> WorkFinished:
+def _work_finished(
+    entry_id: str,
+    task_id: str,
+    *,
+    nothing_for_user: bool,
+    outcome: WorkOutcome = WorkOutcome.DONE,
+    awaits_decision: bool = False,
+) -> WorkFinished:
     return WorkFinished(
         id=entry_id,
         task_id=task_id,
-        outcome=WorkOutcome.DONE,
+        outcome=outcome,
         report="report",
         nothing_for_user=nothing_for_user,
+        awaits_decision=awaits_decision,
     )
+
+
+def _workflow_fired(entry_id: str, trigger: Trigger) -> WorkflowFired:
+    run = workflow_run().model_copy(
+        update={
+            "attribution": Attribution(
+                actor=Actor.USER if trigger is Trigger.INTERACTIVE else Actor.AGENT,
+                trigger=trigger,
+                surface=EntrySurface.WEB if trigger is Trigger.INTERACTIVE else EntrySurface.WORKER,
+            )
+        }
+    )
+    return WorkflowFired(id=entry_id, run=run)
 
 
 async def _log(*entries: Entry) -> tuple[InMemoryConversationLog, list[LoggedEntry]]:
@@ -103,3 +133,66 @@ async def test_a_todo_run_that_did_not_declare_it_needs_a_reply() -> None:
     )
 
     assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is False
+
+
+@pytest.mark.parametrize("trigger", [Trigger.SCHEDULE, Trigger.INTEGRATION_TRIGGER])
+async def test_an_automated_workflow_run_that_found_nothing_has_nothing_to_report(
+    trigger: Trigger,
+) -> None:
+    log, [_, _, done] = await _log(
+        _workflow_fired("wf1", trigger),
+        WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("wf1",)),
+        _work_finished("f1", "t1", nothing_for_user=True),
+    )
+
+    assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is True
+
+
+async def test_a_manual_workflow_run_always_needs_a_reply() -> None:
+    log, [_, _, done] = await _log(
+        _workflow_fired("wf1", Trigger.INTERACTIVE),
+        WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("wf1",)),
+        _work_finished("f1", "t1", nothing_for_user=True),
+    )
+
+    assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is False
+
+
+async def test_a_scheduled_workflow_with_something_for_user_needs_a_reply() -> None:
+    log, [_, _, done] = await _log(
+        fired("wf1"),
+        WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("wf1",)),
+        _work_finished("f1", "t1", nothing_for_user=False),
+    )
+
+    assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is False
+
+
+@pytest.mark.parametrize(
+    ("outcome", "awaits_decision"),
+    [(WorkOutcome.FAILED, False), (WorkOutcome.DONE, True)],
+    ids=["failed", "awaits-decision"],
+)
+async def test_unfinished_or_asking_workflow_work_still_needs_a_reply(
+    outcome: WorkOutcome, awaits_decision: bool
+) -> None:
+    log, [_, _, done] = await _log(
+        fired("wf1"),
+        WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("wf1",)),
+        _work_finished(
+            "f1", "t1", nothing_for_user=True, outcome=outcome, awaits_decision=awaits_decision
+        ),
+    )
+
+    assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is False
+
+
+async def test_a_mixed_batch_of_user_message_and_silent_workflow_needs_a_reply() -> None:
+    log, [_, _, done, asked] = await _log(
+        fired("wf1"),
+        WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("wf1",)),
+        _work_finished("f1", "t1", nothing_for_user=True),
+        user("u1"),
+    )
+
+    assert await nothing_to_report(log, CONVERSATION, USER, _batch(done, asked)) is False

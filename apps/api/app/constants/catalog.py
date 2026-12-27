@@ -25,11 +25,11 @@ KNOWLEDGE_NAMESPACE = "gaia_knowledge"
 GAIA_KNOWLEDGE_PATH = Path(__file__).resolve().parents[4] / "docs" / "GAIA.md"
 # A heading section shorter than this carries no answer by itself and is not indexed.
 KNOWLEDGE_MIN_SECTION_CHARS = 50
-# Below this a section is not about what was asked. Per embedder, each keeps 21 of 24 questions
-# about GAIA; of 140 everyday requests 8%, 31% and 47% still get a section (2026-12-24).
+# Minimum cosine similarity per embedder (Gemini/local 2026-12-24: 21/24 GAIA;
+# OpenAI hosted 2026-12-27: 0.36 gives 20/20 explicit, 19/20 implicit, 4% FPR).
 KNOWLEDGE_MIN_SIMILARITY = {
     GEMINI_EMBEDDING_MODEL: 0.655,
-    HOSTED_EMBEDDING_MODEL.name: 0.33,
+    HOSTED_EMBEDDING_MODEL.name: 0.36,
     LOCAL_EMBEDDING_MODEL.name: 0.555,
 }
 
