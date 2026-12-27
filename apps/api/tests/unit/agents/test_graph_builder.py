@@ -575,6 +575,7 @@ class TestBuildExecutorGraph:
         # Asking the user is the run's other ending: the turn ends once ask_user ran.
         assert kwargs["hooks_config"].turn_ending is asks_user
 
+    @pytest.mark.regression
     async def test_a_spawn_cannot_reach_the_executors_own_tools_through_the_proxy(self):
         """Taking ask_user off a spawn's list did nothing while its execute could still run ask_user by name."""
         spawner = SubagentMiddleware()
