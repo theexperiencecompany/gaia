@@ -16,11 +16,12 @@ from app.schemas.tasks import (
 )
 from app.services.tasks import allowing, reading, talking, writing
 from app.services.tasks.answered import drop_last_answer
-from app.services.tasks.asking_about import ask_about_result, is_answered
+from app.services.tasks.asking_about import answer_about, ask_about_result
 from app.services.tasks.asks import asks_of
 from app.services.tasks.errors import nothing_asked, rule_broken
 from app.services.tasks.instead import do_instead
 from app.services.tasks.jobs.mail_thread import sending
+from app.services.tasks.judging import only_asks
 from app.services.tasks.keeping_up import state_changed
 from app.services.tasks.putting_off import put_off
 from app.services.tasks.resending import leave_out
@@ -156,7 +157,8 @@ async def _hear(user_id: str, ask: TaskAsk, request: LinkAnswerRequest, timezone
         case TaskNeed.READ:
             return await ask_about_result(user_id, ask.task_id, words, timezone)
         case TaskNeed.APPROVAL | TaskNeed.UNDELIVERED:
-            if await is_answered(user_id, ask, words):
+            if await only_asks(user_id, ask.prompt, words):
+                await answer_about(user_id, ask, words)
                 return True
             await do_instead(user_id, ask.task_id, request.approval_ids, words)
         case _:

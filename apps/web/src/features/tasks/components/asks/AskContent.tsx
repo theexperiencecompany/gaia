@@ -18,7 +18,7 @@ import type {
   FileEdits,
   OwnWords,
   ShownTicks,
-} from "@/features/tasks/model/askEdits";
+} from "@/features/tasks/model/askEdits.types";
 import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
 import type {
   AskingTask,

@@ -17,7 +17,6 @@ from app.models.typed_answer import TypedAnswer
 from app.schemas.tasks import TaskUpdateRequest
 from app.services.tasks import writing
 from app.services.tasks.errors import nothing_asked
-from app.services.tasks.judging import only_asks
 from app.services.tasks.keeping_up import count, state_changed
 from app.services.tasks.knowing import from_what_it_has
 from app.services.tasks.reading import require_task
@@ -49,21 +48,17 @@ async def ask_about_result(user_id: str, task_id: str, words: str, timezone: str
     return True
 
 
-async def is_answered(user_id: str, ask: TaskAsk, words: str) -> bool:
-    """Answer words that ask something about what GAIA wants to do; False when they ask nothing.
+async def answer_about(user_id: str, ask: TaskAsk, words: str) -> None:
+    """Answer what the user asks about what GAIA has ready, which still waits for their yes.
 
-    What it wants to do still waits for their yes, also when it does not know: looking it up first
-    drops what is ready, so that is theirs to say.
+    Also when it does not know: looking it up first drops what is ready, so that is theirs to say.
     """
-    if not await only_asks(user_id, ask.prompt, words):
-        return False
     task = await require_task(user_id, ask.task_id)
     kept = await task_ask_repository.get(ask.task_id, user_id=user_id) or KeptAsk(
         user_id=user_id, task_id=ask.task_id, question=ask.prompt
     )
     reply = await from_what_it_has(task, _shown(ask), kept.answered, words)
     await _keep_said(kept, words, reply or _NOT_KNOWN, is_known=reply is not None)
-    return True
 
 
 def _shown(ask: TaskAsk) -> dict[str, str]:

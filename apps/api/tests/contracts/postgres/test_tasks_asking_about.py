@@ -148,7 +148,8 @@ async def test_a_task_that_left_nothing_to_read_takes_no_question(world: World) 
 def judged() -> Iterator[AsyncMock]:
     """Stand in for the judge: how likely what they wrote is a question."""
     with (
-        patch.object(asking_about, "only_asks", AsyncMock(return_value=True)) as asks,
+        patch.object(ask_cards, "only_asks", AsyncMock(return_value=True)) as asks,
+        patch.object(rewriting, "only_asks", asks),
         patch.object(instead, "how_likely", AsyncMock(return_value=0.0)),
     ):
         yield asks
@@ -198,15 +199,16 @@ async def test_words_that_ask_nothing_are_what_to_do_instead(
 async def test_a_question_typed_where_a_text_is_changed_leaves_the_text_and_the_ask(
     world: World, judged: AsyncMock
 ) -> None:
+    """Regression: "what does it come to?" was worked into the mail as "It comes to [amount]."."""
     task = await world.make()
     approval = await _card(task, "Email Dana")
     asked = TaskRewriteRequest(text="Hi Dana", change="Who gets this?", approval_ids=[approval])
 
-    async def no_change(_user: str, _prompt: str, checked: CheckedCall) -> object:
-        return checked.schema(is_change=False, text="")
+    async def takes_it_for_a_change(_user: str, _prompt: str, checked: CheckedCall) -> object:
+        return checked.schema(is_change=True, text="Hi Dana, who gets this?")
 
     with (
-        patch.object(rewriting, "checked_structured_call", no_change),
+        patch.object(rewriting, "checked_structured_call", takes_it_for_a_change),
         patch.object(asking_about, "from_what_it_has", AsyncMock(return_value="Only Dana.")),
     ):
         rewritten = await rewriting.rewrite(ME, task, asked)

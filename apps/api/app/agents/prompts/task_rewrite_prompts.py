@@ -15,3 +15,8 @@ REWRITE_REJECTED = "The text came back empty. Return the whole text with the cha
 REWRITE_UNREADABLE = """Your reply could not be read ({problems}). It was:
 {reply}
 Return the whole text in the text field and nothing else."""
+
+REWRITE_LEFT_OPEN = (
+    "{gaps} is a gap for the user to fill in, and this goes out as it stands. Say it without what "
+    "you do not know, or set is_change to false."
+)

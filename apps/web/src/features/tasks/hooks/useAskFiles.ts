@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { askLinkApi } from "@/features/tasks/api/askLinkApi";
 import { taskKeys } from "@/features/tasks/api/queryKeys";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
-import type { FileEdits } from "@/features/tasks/model/askEdits";
+import type { FileEdits } from "@/features/tasks/model/askEdits.types";
 import { saveBlob } from "@/lib/saveBlob";
 import { toast } from "@/lib/toast";
 

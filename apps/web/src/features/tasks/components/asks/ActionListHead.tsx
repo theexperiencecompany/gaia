@@ -4,7 +4,10 @@ import { Spinner } from "@heroui/react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import TaskCheckbox from "@/features/tasks/components/TaskCheckbox";
-import type { OwnWords, ShownTicks } from "@/features/tasks/model/askEdits";
+import type {
+  OwnWords,
+  ShownTicks,
+} from "@/features/tasks/model/askEdits.types";
 import type { SameChange } from "@/features/tasks/model/sameChange";
 
 /** From here on, ticking them one by one is work. */

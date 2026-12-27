@@ -1,7 +1,7 @@
 import type { AskStep, LastAnswer } from "@shared/api/generated";
 
 import { BOT_PLATFORM_LABELS, isBotPlatform } from "@/config/botPlatforms";
-import type { ShownTicks } from "@/features/tasks/model/askEdits";
+import type { ShownTicks } from "@/features/tasks/model/askEdits.types";
 import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { stepOf } from "@/features/tasks/model/chatAskSteps";

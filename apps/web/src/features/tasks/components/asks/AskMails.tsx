@@ -4,7 +4,7 @@ import { ActionDetails } from "@/features/tasks/components/asks/ActionDetails";
 import { MailList } from "@/features/tasks/components/asks/MailList";
 import { MessageField } from "@/features/tasks/components/MessageField";
 import { mailsBy } from "@/features/tasks/model/actionModel";
-import type { OwnWords } from "@/features/tasks/model/askEdits";
+import type { OwnWords } from "@/features/tasks/model/askEdits.types";
 import type {
   AskingTask,
   Rewrite,

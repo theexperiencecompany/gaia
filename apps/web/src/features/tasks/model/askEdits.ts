@@ -21,15 +21,6 @@ export function ticksOf(ids: string[], { edits: { leftOut }, change }: Kept) {
   };
 }
 
-export type Ticks = ReturnType<typeof ticksOf>;
-
-/** Ticks as a list shows them; without the ways to change them, they can only be read. */
-export type ShownTicks = Pick<Ticks, "ticked"> &
-  Partial<Pick<Ticks, "toggle" | "setAll">> & {
-    /** Unset where nobody chose, so there is no tick to show. */
-    isTicked: (id: string) => boolean | undefined;
-  };
-
 /** What you changed in each of several texts, by the id of what sends it; one you left alone is not there. */
 export function ownWordsOf({ edits: { own }, change }: Kept) {
   return {
@@ -43,8 +34,6 @@ export function ownWordsOf({ edits: { own }, change }: Kept) {
   };
 }
 
-export type OwnWords = ReturnType<typeof ownWordsOf>;
-
 /** Which files of an ask go along: all of them, until you leave some out. */
 export function filesOf({ edits: { filesOut = [] }, change }: Kept) {
   return {
@@ -57,8 +46,6 @@ export function filesOf({ edits: { filesOut = [] }, change }: Kept) {
       })),
   };
 }
-
-export type FileEdits = ReturnType<typeof filesOf>;
 
 /** Counts a change GAIA makes as under way until it is there or has failed, wherever you look meanwhile. */
 export async function during<T>({ change }: Kept, work: Promise<T>) {

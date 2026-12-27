@@ -14,7 +14,10 @@ import {
   headingOf,
   writtenOf,
 } from "@/features/tasks/model/actionModel";
-import type { OwnWords, ShownTicks } from "@/features/tasks/model/askEdits";
+import type {
+  OwnWords,
+  ShownTicks,
+} from "@/features/tasks/model/askEdits.types";
 import type { Rewrite } from "@/features/tasks/model/askModel.types";
 import { sharedRuns } from "@/features/tasks/model/ownParts";
 import type { SameChange } from "@/features/tasks/model/sameChange";

@@ -40,6 +40,7 @@ async def _rewrite(answer: Answer) -> tuple[str | None, str]:
         patch.object(rewriting, "checked_structured_call", call),
         patch.object(rewriting, "require_task", AsyncMock(return_value=TASK)),
         patch.object(rewriting, "user_profile", AsyncMock(return_value="Runs a design studio")),
+        patch.object(rewriting, "asks_of", AsyncMock(return_value={})),
         patch.object(rewriting, "capture") as captured,
     ):
         text = await rewriting.rewrite(
@@ -88,3 +89,14 @@ async def test_words_that_are_no_change_to_the_text_are_what_gaia_does_instead()
         assert (await rewriting.rewrite(USER, TASK.id, request)).text is None
     set_aside.assert_awaited_once_with(USER, TASK, request)
     captured.assert_not_called()
+
+
+async def test_a_gap_to_fill_in_is_sent_back_unless_it_was_there_before() -> None:
+    async def answer(_prompt: str, checked: CheckedCall) -> object:
+        gap = checked.schema(is_change=True, text="It comes to [amount].")
+        assert isinstance(await checked.check(gap), Rejected)
+        link = checked.schema(is_change=True, text="See [the invoice](https://x.co).")
+        return await checked.check(link)
+
+    text, _ = await _rewrite(answer)
+    assert text == "See [the invoice](https://x.co)."
