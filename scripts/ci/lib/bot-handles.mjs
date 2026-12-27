@@ -34,22 +34,22 @@ const GREP_NEEDLES = [
 ];
 
 const LINK_PATTERNS = [
-  { kind: "WhatsApp", pattern: /wa\.me\/(\d+)/g, key: "whatsappNumber" },
+  { kind: "WhatsApp", pattern: /\bwa\.me\/(\d+)/g, key: "whatsappNumber" },
   {
     kind: "Telegram",
-    pattern: /t\.me\/([A-Za-z0-9_]+)/g,
+    pattern: /\bt\.me\/([A-Za-z0-9_]+)/g,
     key: "telegramUsername",
   },
-  { kind: "Discord", pattern: /discord\.gg\/([A-Za-z0-9-]+)/g, key: "discordCode" },
+  { kind: "Discord", pattern: /\bdiscord\.gg\/([A-Za-z0-9-]+)/g, key: "discordCode" },
   {
     kind: "Discord",
-    pattern: /discord\.heygaia\.io/g,
+    pattern: /\bdiscord\.heygaia\.io/g,
     key: "discordCommunity",
     host: true,
   },
   {
     kind: "Discord",
-    pattern: /discord(?:app)?\.com\/invite\/([A-Za-z0-9-]+)/g,
+    pattern: /\bdiscord(?:app)?\.com\/invite\/([A-Za-z0-9-]+)/g,
     key: "discordCode",
   },
 ];
