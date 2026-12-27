@@ -68,7 +68,8 @@ export function ComposerShell({
       return;
     }
     height.set(typing.offsetHeight);
-    return height.on("animationComplete", finish);
+    const stop = height.on("animationComplete", finish);
+    return () => stop();
   }, [isInCall, height, isCalm]);
 
   return (

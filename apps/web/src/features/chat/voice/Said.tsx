@@ -23,8 +23,7 @@ const LEADING = 1.3;
 export type Letters = readonly (readonly [size: number, upTo: number])[];
 
 const sizeFor = (length: number, letters: Letters): number =>
-  (letters.find(([, upTo]) => length <= upTo) ??
-    letters[letters.length - 1])[0];
+  (letters.find(([, upTo]) => length <= upTo) ?? letters.at(-1) ?? [0])[0];
 
 interface Place {
   x: number;

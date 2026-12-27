@@ -24,7 +24,6 @@ export function CallLight() {
   return (
     <canvas
       ref={canvasRef}
-      aria-hidden
       // Its own height: it is not made anew while the message box grows.
       className="pointer-events-none absolute inset-x-0 bottom-0 h-56 w-full fill-accent"
     />

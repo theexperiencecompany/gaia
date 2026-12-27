@@ -33,14 +33,13 @@ function Call({ canHear }: Readonly<{ canHear: boolean }>) {
     setControls({
       say,
       toggleMute: () => {
-        setIsMuted(!isMuted);
-        localParticipant
-          .setMicrophoneEnabled(isMuted)
-          .catch((error: unknown) => {
-            setIsMuted(isMuted);
-            console.error("[voice] the microphone did not change", error);
-            toast.error("Your microphone did not respond. Try again.");
-          });
+        const mute = !isMuted;
+        setIsMuted(mute);
+        localParticipant.setMicrophoneEnabled(!mute).catch((error: unknown) => {
+          setIsMuted(!mute);
+          console.error("[voice] the microphone did not change", error);
+          toast.error("Your microphone did not respond. Try again.");
+        });
       },
     });
   }, [setControls, say, isMuted, localParticipant]);

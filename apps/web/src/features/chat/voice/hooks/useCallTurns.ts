@@ -88,10 +88,18 @@ export function useCallTurns(canHear: boolean, isMuted: boolean): void {
     const isYours = ({ participantInfo }: (typeof transcriptions)[number]) =>
       participantInfo.identity === localParticipant.identity;
     return {
-      yours: transcriptions.filter(isYours).map(({ text, streamInfo }) => ({
-        id: streamInfo.attributes?.[LK_SEGMENT_ID] ?? streamInfo.id,
-        text,
-      })),
+      yours: transcriptions.flatMap((one) =>
+        isYours(one)
+          ? [
+              {
+                id:
+                  one.streamInfo.attributes?.[LK_SEGMENT_ID] ??
+                  one.streamInfo.id,
+                text: one.text,
+              },
+            ]
+          : [],
+      ),
       saying: transcriptions.findLast((one) => !isYours(one))?.text ?? "",
     };
   }, [transcriptions, localParticipant.identity]);
