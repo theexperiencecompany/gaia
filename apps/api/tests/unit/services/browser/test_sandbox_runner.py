@@ -360,7 +360,7 @@ async def test_a_line_that_lands_in_the_same_turn_as_the_exit_is_read_not_lost()
 
 def test_a_navigation_cell_opens_the_url_as_a_python_string_whatever_it_holds() -> None:
     assert sandbox_runner.navigation_cell('https://a.test/?q="x"') == (
-        'goto_url("https://a.test/?q=\\"x\\"")\n_ = wait_for_load()'
+        '_ = goto_url("https://a.test/?q=\\"x\\"")'
     )
 
 

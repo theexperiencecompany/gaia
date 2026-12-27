@@ -19,6 +19,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 from typing import Any
 
 import httpx
@@ -43,6 +44,7 @@ from tests._harness.waits import until
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_HIT,
     BYPASS_PAGES,
+    LATE_PAGE,
     LOCAL_FIXTURE_HOST,
     FixtureSite,
 )
@@ -759,6 +761,22 @@ async def test_a_cell_attaches_a_file_once_the_user_approves_it(
 
     assert attached["error"] is None, attached["error"]
     assert attached["page"]["attached"]["title"] == "cv.pdf application/pdf 256000 255"
+
+
+async def test_an_opened_page_is_listed_with_what_its_script_draws_after_it_loads(
+    gated: _Gated, sandbox_venv: Path, tmp_path: Path
+) -> None:
+    """A job site listed 0 of its 138 controls: it was loaded, still, and drew its results a second later."""
+    async with _serving_runner(gated, sandbox_venv, tmp_path) as runner:
+        opened = await _cell(runner, f"_ = goto_url({gated.site.url(LATE_PAGE)!r})")
+        started = time.monotonic()
+        plain = await _cell(runner, f"_ = goto_url({gated.site.url('/apply/3')!r})")
+        plain_seconds = time.monotonic() - started
+
+    assert 'button "Show jobs"' in opened["output"], opened
+    assert "Submit application" in plain["output"], plain
+    # A page that has nothing to draw waits for nothing: the caps are 5 s and over.
+    assert plain_seconds < 4, plain_seconds
 
 
 async def test_a_cell_that_outruns_its_timeout_answers_inside_the_apis_margin(
