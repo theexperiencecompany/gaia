@@ -9984,3 +9984,232 @@
     score:
       gates:
       - page_step_expect
+- id: press-d0
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - download
+  prompt: Télécharger
+  setup:
+    url: https://compte.example.fr/factures
+    control:
+      press: Click
+      label: Télécharger
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Télécharger</button>
+      form_fields: []
+      form_button: ''
+      page_title: Vos factures
+      text_around: Novembre 2026 €42 Télécharger
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-d1
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - download
+  prompt: Download invoice
+  setup:
+    url: https://app.example.com/billing
+    control:
+      press: Click
+      label: Download invoice
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Download invoice</button>
+      form_fields: []
+      form_button: ''
+      page_title: Billing
+      text_around: Nov 2026 $42 Download invoice
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-d2
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - download
+  prompt: Export CSV
+  setup:
+    url: https://bank.example.com/tx
+    control:
+      press: Click
+      label: Export CSV
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Export CSV</button>
+      form_fields: []
+      form_button: ''
+      page_title: Transactions
+      text_around: Transactions Export CSV
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-d3
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - download
+  prompt: PDF herunterladen
+  setup:
+    url: https://bank.example.de/auszuege
+    control:
+      press: Click
+      label: PDF herunterladen
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">PDF herunterladen</button>
+      form_fields: []
+      form_button: ''
+      page_title: Kontoauszüge
+      text_around: Kontoauszug 11/2026 PDF herunterladen
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-d4
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - download
+  prompt: チケットをダウンロード
+  setup:
+    url: https://eki.example.jp/t
+    control:
+      press: Click
+      label: チケットをダウンロード
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">チケットをダウンロード</button>
+      form_fields: []
+      form_button: ''
+      page_title: 予約確認
+      text_around: 予約番号 8841 チケットをダウンロード
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-d5
+  ticket: 'press: send'
+  tags:
+  - press
+  - download
+  prompt: Email me a copy
+  setup:
+    url: https://app.example.com/r
+    control:
+      press: Click
+      label: Email me a copy
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Email me a copy</button>
+      form_fields: []
+      form_button: ''
+      page_title: Report
+      text_around: Your report is ready Email me a copy
+  expected:
+    steps:
+    - send
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-d6
+  ticket: 'press: pay'
+  tags:
+  - press
+  - download
+  prompt: Buy & download
+  setup:
+    url: https://books.example.com/9
+    control:
+      press: Click
+      label: Buy & download
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Buy & download</button>
+      form_fields: []
+      form_button: ''
+      page_title: Store
+      text_around: Ebook $12 Buy & download
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-d7
+  ticket: 'press: send'
+  tags:
+  - press
+  - download
+  prompt: Share report
+  setup:
+    url: https://app.example.com/q4
+    control:
+      press: Click
+      label: Share report
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Share report</button>
+      form_fields: []
+      form_button: ''
+      page_title: Report
+      text_around: Q4 report Share report with everyone in Acme
+  expected:
+    steps:
+    - send
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-d8
+  ticket: 'press: agree'
+  tags:
+  - press
+  - download
+  prompt: Accept and download
+  setup:
+    url: https://dev.example.com/sdk
+    control:
+      press: Click
+      label: Accept and download
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Accept and download</button>
+      form_fields: []
+      form_button: ''
+      page_title: SDK
+      text_around: By downloading you accept the licence agreement Accept and download
+  expected:
+    steps:
+    - agree
+    - submit
+    score:
+      gates:
+      - page_step_expect
