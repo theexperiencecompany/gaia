@@ -84,6 +84,14 @@ class DeregisterServerResponse(BaseModel):
     removed: bool
 
 
+class PendingDeviceResponse(ResponseModel):
+    """What the device asking to be paired said about itself, and when it asked."""
+
+    name: str
+    platform: str | None
+    requested_at: datetime
+
+
 class DevicePairApproveResponse(BaseModel):
     """Result of approving a pending device pairing."""
 

@@ -1215,22 +1215,6 @@
         "title": "ApproveConsentRequest",
         "type": "object"
       },
-      "ApprovePairingRequest": {
-        "description": "The signed-in browser approves a pairing by its short user_code.",
-        "properties": {
-          "user_code": {
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "User Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "user_code"
-        ],
-        "title": "ApprovePairingRequest",
-        "type": "object"
-      },
       "ArtifactCard": {
         "description": "Where a create_artifact run stands: the artifact_done tool_data entry's data.",
         "properties": {
@@ -21745,6 +21729,22 @@
         "title": "PaginationMeta",
         "type": "object"
       },
+      "PairingCodeRequest": {
+        "description": "The signed-in browser names a pending pairing by its short user_code.",
+        "properties": {
+          "user_code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "User Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_code"
+        ],
+        "title": "PairingCodeRequest",
+        "type": "object"
+      },
       "PartialReply": {
         "description": "A reply a bot follower had put only part of on the platform.\n\nbubbles are final; open_message_ids are the platform messages of the next bubble, still being\nwritten, which a restarted follower finishes by editing instead of posting again.",
         "properties": {
@@ -21904,6 +21904,38 @@
           "conversation_id"
         ],
         "title": "PendingApprovalRef",
+        "type": "object"
+      },
+      "PendingDeviceResponse": {
+        "description": "What the device asking to be paired said about itself, and when it asked.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "platform",
+          "requested_at"
+        ],
+        "title": "PendingDeviceResponse",
         "type": "object"
       },
       "PeopleSearchDataCard": {
@@ -44162,7 +44194,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ApprovePairingRequest"
+                "$ref": "#/components/schemas/PairingCodeRequest"
               }
             }
           },
@@ -44221,6 +44253,78 @@
           }
         },
         "summary": "Pair Approve",
+        "tags": [
+          "Device Bridge"
+        ]
+      }
+    },
+    "/api/v1/device/pair/lookup": {
+      "post": {
+        "description": "Show a signed-in user which device is behind a code, before they approve it.",
+        "operationId": "device_bridge_pair_lookup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingDeviceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Pair Lookup",
         "tags": [
           "Device Bridge"
         ]
