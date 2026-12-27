@@ -41,10 +41,50 @@ if ((${#all[@]} == 0)); then
   echo "run-scenarios.sh: no scenarios in scenarios/" >&2
   exit 1
 fi
+# Timing-weighted LPT bin-packing across shards: alphabetical round-robin put all
+# six slowest scheduler/sleep scenarios into shard 1/4 (~300s vs ~73s in shard 4/4).
 mine=()
-for ((index = shard_current - 1; index < ${#all[@]}; index += shard_total)); do
-  mine+=("${all[@]:index:1}")
-done
+while IFS= read -r path; do
+  [ -n "$path" ] && mine+=("$path")
+done < <(python3 - "$shard_current" "$shard_total" "${all[@]}" <<'PY'
+import os, sys
+
+part = int(sys.argv[1])
+parts = int(sys.argv[2])
+paths = sys.argv[3:]
+# Measured seconds on CI runners (default 15s for unlisted/new scenarios).
+WEIGHTS = {
+    "tracked-todo-approval": 80,
+    "burst-during-work": 58,
+    "bot-stop-during-work": 55,
+    "approval-yes-no": 50,
+    "bot-restart-during-work": 45,
+    "side-question-during-lookup": 45,
+    "approval-amend": 42,
+    "message-during-reply": 35,
+    "side-question-during-work": 35,
+    "reminder-delivery": 35,
+    "bubble-splitting": 35,
+    "approval-numbered": 30,
+    "stop-during-subagent": 25,
+    "platform-outage": 25,
+}
+loads = [0] * parts
+buckets = [[] for _ in range(parts)]
+ranked = sorted(
+    enumerate(paths),
+    key=lambda item: (-WEIGHTS.get(os.path.basename(item[1]).removesuffix(".yaml"), 15), item[0]),
+)
+for _, path in ranked:
+    name = os.path.basename(path).removesuffix(".yaml")
+    w = WEIGHTS.get(name, 15)
+    best = min(range(parts), key=lambda i: loads[i])
+    buckets[best].append(path)
+    loads[best] += w
+for path in buckets[part - 1]:
+    print(path)
+PY
+)
 echo "shard $shard_current/$shard_total: ${#mine[@]} of ${#all[@]} scenarios"
 ((${#mine[@]} > 0)) || exit 0
 

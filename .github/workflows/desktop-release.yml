@@ -42,6 +42,7 @@ jobs:
             target: linux
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
 
     steps:
       # Checkout source for package/build tooling.
@@ -164,6 +165,7 @@ jobs:
     # was given (empty tag = build-only verification run).
     if: github.event_name == 'release' || inputs.tag != ''
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: write
       actions: write # read the quality gate's runs, and re-run one a newer push cancelled
@@ -172,6 +174,7 @@ jobs:
         with:
           # The tags, so the release tag resolves to its commit.
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - name: Resolve release tag
         id: tag

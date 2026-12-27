@@ -171,9 +171,11 @@ jobs:
           ALL_CHECKS: ${{ inputs.all }}
         run: bash scripts/ci/changes.sh manual-scope
 
-      # Before the rest, so a superseded run stops before it spends anything: the branch's
-      # older runs, and the runs of gitea-mq batches that left the queue.
+      # Started in the background so Install nx begins right after checkout; waited
+      # before detect finishes so cancellation errors still surface loudly.
       - name: Cancel superseded runs
+        id: cancel-superseded
+        background: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/runner.py cancel-superseded
@@ -233,6 +235,7 @@ jobs:
         run: bash scripts/ci/changes.sh base
 
       - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
+        if: env.CI_EVENT == 'push'
         with:
           main-branch-name: master
 
@@ -341,6 +344,8 @@ jobs:
               retention-days: 14
               if-no-files-found: ignore
               overwrite: true
+      - name: Wait for superseded run cancellation
+        wait: cancel-superseded
       - name: Wait for the changed files' upload
         wait: task-files
       - name: Upload the verdict
@@ -385,15 +390,18 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
-      - uses: ./.github/actions/setup-node-pnpm
-
-      # `ci:guidance-lint` — typechecks CLAUDE.md / AGENTS.md / SKILL.md
-      # (frontmatter, rule blocks, broken links, stale paths) offline in ~1s.
-      # The version mise.toml [tools] pins, so CI and `mise install` run one binary.
-      - name: Install ratchet
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-node'], 'ci:guidance-lint')
-        run: bash scripts/ci/audit.sh ratchet
+      - parallel:
+          - name: Install uv (for tool-pins)
+            if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-node'], 'ci:tool-pins')
+            uses: ./.github/actions/setup-uv
+          - name: Install the Node packages
+            uses: ./.github/actions/setup-node-pnpm
+          # `ci:guidance-lint` — typechecks CLAUDE.md / AGENTS.md / SKILL.md
+          # (frontmatter, rule blocks, broken links, stale paths) offline in ~1s.
+          # The version mise.toml [tools] pins, so CI and `mise install` run one binary.
+          - name: Install ratchet
+            if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-node'], 'ci:guidance-lint')
+            run: bash scripts/ci/audit.sh ratchet
 
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
@@ -457,29 +465,31 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          only-nx: "true"
-      # ty needs the real dependencies; the composite is how this repo
-      # installs them. No services, no Node, no embedding models.
-      - uses: ./.github/actions/setup-python-test-env
-        with:
-          services: "false"
-
-      # Grafana's alert rules are managed objects, not Prometheus rule files; the
-      # extractor derives a rule file from the single source of truth, then pint
-      # checks the PromQL and promtool proves every rule fires under its trigger
-      # fixture and stays quiet under its quiet one.
-      - name: Install pint + promtool (pinned release binaries, same versions prod runs)
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'alert-rules:check')
-        run: bash scripts/ci/audit.sh alert-rule-tools
-      # The Postgres schema gates (api:db-*: Alembic drift and parity, squawk over the
-      # migration SQL, tbls and the schema rules, splinter, plpgsql_check) each
-      # take this runner's test-services lane (test-services.sh exec), so they run
-      # one at a time beside the static checks.
-      - name: Install squawk and tbls
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'api:db-lint') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'api:db-schema-lint')
-        run: bash scripts/ci/audit.sh db-tools
+      - parallel:
+          - name: Install nx
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              only-nx: "true"
+          # ty needs the real dependencies; the composite is how this repo
+          # installs them. No services, no Node, no embedding models.
+          - name: Install Python
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              services: "false"
+          # Grafana's alert rules are managed objects, not Prometheus rule files; the
+          # extractor derives a rule file from the single source of truth, then pint
+          # checks the PromQL and promtool proves every rule fires under its trigger
+          # fixture and stays quiet under its quiet one.
+          - name: Install pint + promtool (pinned release binaries, same versions prod runs)
+            if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'alert-rules:check')
+            run: bash scripts/ci/audit.sh alert-rule-tools
+          # The Postgres schema gates (api:db-*: Alembic drift and parity, squawk over the
+          # migration SQL, tbls and the schema rules, splinter, plpgsql_check) each
+          # take this runner's test-services lane (test-services.sh exec), so they run
+          # one at a time beside the static checks.
+          - name: Install squawk and tbls
+            if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'api:db-lint') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'api:db-schema-lint')
+            run: bash scripts/ci/audit.sh db-tools
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
       - name: Run this job's checks through nx
@@ -546,28 +556,31 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          only-nx: "true"
-      # The checks import the app. The replays start their own test-services lane.
-      - uses: ./.github/actions/setup-python-test-env
-        with:
-          services: "false"
-
-      # TLC, the TLA+ model checker the protocol models run on, is a Java program.
-      - name: Set up Java for TLC
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['verify-python'], 'verification-python-protocols:check')
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "21"
-      # The CI pipeline's models are Go programs.
-      - name: Set up Go for the CI pipeline models
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['verify-python'], 'verification-ci-pipeline:check')
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: verification/ci-pipeline/go.mod
-          cache-dependency-path: verification/ci-pipeline/go.sum
+      - parallel:
+          - name: Install nx
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              only-nx: "true"
+          # The checks import the app. The replays start their own test-services lane.
+          - name: Install Python
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              services: "false"
+          # TLC, the TLA+ model checker the protocol models run on, is a Java program.
+          - name: Set up Java for TLC
+            if: contains(fromJSON(needs.detect.outputs.job_tasks)['verify-python'], 'verification-python-protocols:check')
+            uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+            with:
+              distribution: temurin
+              java-version: "21"
+          # The CI pipeline's models are Go programs. Save cache on master only so batch refs do not churn the 10 GB pool.
+          - name: Set up Go for the CI pipeline models
+            if: contains(fromJSON(needs.detect.outputs.job_tasks)['verify-python'], 'verification-ci-pipeline:check')
+            uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+            with:
+              go-version-file: verification/ci-pipeline/go.mod
+              cache: ${{ github.ref == 'refs/heads/master' }}
+              cache-dependency-path: verification/ci-pipeline/go.sum
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
       - name: Run this job's checks through nx
@@ -635,12 +648,15 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          only-nx: "true"
-      - uses: ./.github/actions/setup-python-test-env
-        with:
-          services: "false"
+      - parallel:
+          - name: Install nx
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              only-nx: "true"
+          - name: Install Python
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              services: "false"
 
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
@@ -716,12 +732,13 @@ jobs:
           - name: Install the Node packages
             uses: ./.github/actions/setup-node-pnpm
             with:
-              api-codegen: "true"
+              api-codegen: ${{ contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:api-schema') }}
           - name: Install Go
             if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'gaia-connect:check')
             uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
             with:
               go-version-file: tools/gaia-connect/go.mod
+              cache: ${{ github.ref == 'refs/heads/master' }}
               cache-dependency-path: tools/gaia-connect/go.sum
       - name: Install vulture for dead-code
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:dead-code')
@@ -828,6 +845,9 @@ jobs:
               services: "false"
           - name: Install the Node packages
             uses: ./.github/actions/setup-node-pnpm
+            with:
+              # Harness tests invoke only root CLI tools (nx, biome, tsx), never app packages.
+              filter: "{.}"
       - name: Run this job's checks through nx
         continue-on-error: true
         env:
@@ -1041,14 +1061,17 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      # run-job and post-statuses read the job's checks from the nx graph.
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          only-nx: "true"
+      # run-job and post-statuses read the job's checks from the nx graph;
       # import-cost imports the real modules and pip-audit reads the synced venv.
-      - uses: ./.github/actions/setup-python-test-env
-        with:
-          services: "false"
+      - parallel:
+          - name: Install nx
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              only-nx: "true"
+          - name: Install Python
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              services: "false"
       # semgrep (dataflow SAST bandit cannot do) and trivy (CVEs and secrets in the
       # tracked tree) are `audit.sh semgrep` / `audit.sh trivy`: pinned images, the
       # one command ci:local runs too.
@@ -1158,9 +1181,8 @@ jobs:
       issues: write # `verdict.py flaky-issues` files the flaky tests
     strategy:
       fail-fast: false
-      # 10, not all 13: the short slices start as the first ones end, and coverage still ends before
-      # the longest job (8 ended it 30 s after, run 51524433587). 4 on a manual run.
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 4 || 10 }}
+      # All 12 non-engine slices start together (eliminates 145-165s queue waits on unit slices); 4 on a manual run.
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 4 || 12 }}
       matrix:
         # scripts/ci/lib/test-slices.json, cut to this run's tier by
         # `pytest.sh slices`.
@@ -1419,6 +1441,15 @@ jobs:
             env:
               OUT_DIR: ${{ env.SIM_STACK_LOGS }}
             run: python3 scripts/ci/verdict.py check --lane "$LANE/stack" -- bash scripts/ci/sim-stack.sh up
+          - name: Cache the run's timing history
+            if: env.SUITE == 'web:e2e-screen'
+            uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+            with:
+              path: .e2e/timings.json
+              key: e2e-screen-timings-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+              restore-keys: |
+                e2e-screen-timings-${{ github.ref_name }}-
+                e2e-screen-timings-master-
       # The dev bypass has no user until the lane mints one. No todos needed;
       # Pro avoids the paywall so the flows reach the product.
       - name: Mint and seed the dev user
@@ -1510,6 +1541,7 @@ jobs:
     # queue's other jobs do (about 7 min). Another one is one more matrix value and one more `*<count>` in the gate.
     strategy:
       fail-fast: false
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 2 || 4 }}
       matrix:
         shard: [1, 2, 3, 4]
     env:
@@ -1532,6 +1564,10 @@ jobs:
               filter: '{./apps/web}... {./tools/web-review}'
           - name: Install Python and start the services
             uses: ./.github/actions/setup-python-test-env
+      - name: Keep Next.js build output in memory
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/apps/web/.next"
+          sudo mount -t tmpfs -o "size=6g,mode=0755,uid=$(id -u),gid=$(id -g)" tmpfs "$GITHUB_WORKSPACE/apps/web/.next"
       - uses: ./.github/actions/restore-nextjs-cache
       - name: Boot the API
         env:
@@ -1622,8 +1658,8 @@ jobs:
         run: |
           set -euo pipefail
           ls -la .coverage.*
-          uv run --frozen --package gaia --group dev coverage combine
-          uv run --frozen --package gaia --group dev coverage report --fail-under="$FAIL_UNDER" | tail -n 5
+          uv run --frozen --no-project --isolated --only-group harness-in-api coverage combine
+          uv run --frozen --no-project --isolated --only-group harness-in-api coverage report --fail-under="$FAIL_UNDER" | tail -n 5
           echo "coverage gate: fail-under=$FAIL_UNDER (whole-suite runs only — PR lanes do not trace coverage)" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the verdict
         if: always()
@@ -1653,6 +1689,8 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
       - name: Playwright pin matches uv.lock
         id: playwright-pin
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:api-image')
@@ -1729,8 +1767,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-          filter: blob:none
+          # detect already computed the diff and ranges into mutation-plan.json; shard never invokes git.
+          fetch-depth: 1
           persist-credentials: false
       # A services shard installs through the composite that also brings up
       # Postgres and Redis and exports USE_REAL_SERVICES=1. Its tests are only
@@ -1830,7 +1868,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
-      - uses: ./.github/actions/setup-node-pnpm
+      # generate-changelog-pages.js uses only Node built-ins (fs, path) — no pnpm install needed.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.0.1
+        with:
+          node-version-file: ".node-version"
+          package-manager-cache: false
       - name: Regenerate changelog sub-pages
         run: node docs/scripts/generate-changelog-pages.js
       - name: Open fix PR if generated files are out of date
@@ -1929,17 +1971,23 @@ jobs:
       contents: read
       actions: read # read this head SHA's previous runs (mirror step below)
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Every gated job uploads `verdict-<job>`; merge-multiple lands them as
-      # the one tree `consolidate` reads. runner.temp, not the checkout: that is
-      # where every lane wrote and uploaded from, and it is per-job and wiped.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: verdict-*
-          path: ${{ runner.temp }}/verdicts
-          merge-multiple: true
+      - parallel:
+          - name: Checkout verdict script
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+              persist-credentials: false
+              sparse-checkout: |
+                scripts/ci
+                .github/actions/upload-verdict
+          # Every gated job uploads `verdict-<job>`; merge-multiple lands them as
+          # the one tree `consolidate` reads. runner.temp, not the checkout: that is
+          # where every lane wrote and uploaded from, and it is per-job and wiped.
+          - name: Download lane verdicts
+            uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+            with:
+              pattern: verdict-*
+              path: ${{ runner.temp }}/verdicts
+              merge-multiple: true
       - name: Say which tier this run checked
         shell: bash
         env:
@@ -2059,6 +2107,8 @@ jobs:
           FRESHNESS_WHAT: Link pages deploy
         run: bash scripts/ci/deploy.sh freshness
       - uses: ./.github/actions/setup-node-pnpm
+        with:
+          filter: "{./apps/usercontent-worker}..."
       - name: Deploy to Cloudflare Workers (gaia-usercontent)
         if: steps.freshness.outputs.stale != 'true'
         env:

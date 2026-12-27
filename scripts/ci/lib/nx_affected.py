@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from typing import TypedDict, cast
 
 # Started as a file (changes.sh), which leaves scripts/ci off sys.path.
@@ -280,7 +281,11 @@ def exact_runs(tasks: list[str]) -> list[tuple[list[str], list[str]]]:
     return sorted((sorted(projects), sorted(targets)) for projects, targets in by_projects.items())
 
 
-class TaskResult(TypedDict):
+class _TaskResultOptional(TypedDict, total=False):
+    seconds: float
+
+
+class TaskResult(_TaskResultOptional):
     """One task's result as the nx-ci-status plugin writes it."""
 
     status: str
@@ -361,6 +366,7 @@ def _launch(task: str) -> tuple[list[str], Path, dict[str, str]]:
 
 def _run_one(task: str, report: OnDone) -> bool:
     argv, cwd, env = _launch(task)
+    started = time.monotonic()
     proc = subprocess.run(
         argv,
         cwd=cwd,
@@ -371,8 +377,12 @@ def _run_one(task: str, report: OnDone) -> bool:
         errors="replace",
         check=False,
     )
+    elapsed = round(time.monotonic() - started, 2)
     status = "success" if proc.returncode == 0 else "failure"
-    report(task, {"status": status, "code": proc.returncode, "output": proc.stdout})
+    report(
+        task,
+        {"status": status, "code": proc.returncode, "output": proc.stdout, "seconds": elapsed},
+    )
     return proc.returncode == 0
 
 

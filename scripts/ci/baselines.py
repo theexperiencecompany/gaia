@@ -53,9 +53,20 @@ LINE_BASELINE_GLOBS = (
     "apps/api/tests/meta/*_baseline.txt",
 )
 ALLOWLIST_MODULE_GLOB = "tools/lints/*.py"
+WORKFLOW_GLOB = ".github/workflows/*.yml"
+# Speed/timeout ceiling dicts whose values may only tighten without founder approval.
+SPEED_BUDGET_TARGETS: tuple[tuple[str, str, bool], ...] = (
+    # (repo-relative path, variable name, new_key_is_growth)
+    # Adding a new key to BUDGET_SECONDS tightens monitoring; raising an existing one loosens it.
+    ("scripts/ci/lib/ci_speed.py", "BUDGET_SECONDS", False),
+    # Adding a new job to LONGER loosens the 20-minute ceiling, so both new keys and raised values are growth.
+    ("scripts/ci/tests/test_workflow_time_limits.py", "LONGER", True),
+)
 ALLOWLIST_NAME_MARKER = "ALLOWLIST"
 DEFERRAL_PREFIX = "deferred-until="
 SCORE_FLOOR = re.compile(r"^(?P<key>score:[^=]+)=(?P<score>\d+)$")
+WORKFLOW_JOB_LINE = re.compile(r"^  (?P<job>[A-Za-z0-9_-]+):\s*(?:#.*)?$")
+WORKFLOW_TIMEOUT_LINE = re.compile(r"^    timeout-minutes:\s*(?P<minutes>\d+)\s*(?:#.*)?$")
 APPROVAL = re.compile(
     r"^#:?\s*growth approved by (?P<approver>[A-Za-z0-9-]+) on (?P<date>\d{4}-\d{2}-\d{2}): (?P<reason>\S.*)$"
 )
@@ -196,13 +207,101 @@ def approved(
     return _approvals_above(lines, index, base_comments)
 
 
-def grown(base: list[Entry], head: list[Entry]) -> Iterator[tuple[Entry, Entry | None]]:
-    """Yield each head entry that is new, or looser than its base entry, with that base entry."""
+def _numeric_expr(node: ast.expr, path: str) -> int:
+    """Evaluate an integer or simple product (e.g. `10 * 60`) in a speed budget literal."""
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, int | float)
+        and not isinstance(node.value, bool)
+    ):
+        return round(float(node.value))
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
+        return _numeric_expr(node.left, path) * _numeric_expr(node.right, path)
+    raise SystemExit(
+        f"baselines.py: {path}:{node.lineno} budget value must be a number or `a * b` expression"
+    )
+
+
+def _budget_key(node: ast.expr, source: str) -> str:
+    """Stable key representation for a budget dict entry (handles f-strings and string literals)."""
+    try:
+        return repr(ast.literal_eval(node))
+    except ValueError:
+        return ast.get_source_segment(source, node) or ast.dump(node)
+
+
+def speed_budget_entries(source: str, path: str, var_name: str) -> dict[str, list[Entry]]:
+    """Read a module-level speed/timeout ceiling dict (e.g. BUDGET_SECONDS, LONGER)."""
+    tree = ast.parse(source, filename=path)
+    for statement in tree.body:
+        target: ast.expr | None = None
+        if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+            target = statement.targets[0]
+        elif isinstance(statement, ast.AnnAssign):
+            target = statement.target
+        value = statement.value if isinstance(statement, ast.Assign | ast.AnnAssign) else None
+        if (
+            not isinstance(target, ast.Name)
+            or target.id != var_name
+            or not isinstance(value, ast.Dict)
+        ):
+            continue
+        entries: list[Entry] = []
+        for key_node, val_node in zip(value.keys, value.values, strict=True):
+            if key_node is None:
+                continue
+            key = _budget_key(key_node, source)
+            bound = _numeric_expr(val_node, path)
+            entries.append(Entry(f"{var_name}[{key}]", key_node.lineno, bound, f"{key}: {bound}"))
+        return {var_name: entries}
+    return {}
+
+
+def workflow_timeout_entries(source: str, _path: str) -> dict[str, list[Entry]]:
+    """Read every job's integer `timeout-minutes` in a GitHub Actions workflow file."""
+    entries: list[Entry] = []
+    in_jobs = False
+    current_job: str | None = None
+    for line_no, raw in enumerate(source.splitlines(), start=1):
+        if raw.startswith("jobs:"):
+            in_jobs = True
+            current_job = None
+            continue
+        if in_jobs and raw and not raw.startswith((" ", "#")):
+            in_jobs = False
+            current_job = None
+            continue
+        if not in_jobs:
+            continue
+        job_match = WORKFLOW_JOB_LINE.match(raw)
+        if job_match:
+            current_job = str(job_match["job"])
+            continue
+        if current_job:
+            timeout_match = WORKFLOW_TIMEOUT_LINE.match(raw)
+            if timeout_match:
+                minutes = int(timeout_match["minutes"])
+                entries.append(
+                    Entry(
+                        f"{current_job}.timeout-minutes",
+                        line_no,
+                        minutes,
+                        f"{current_job}: timeout-minutes={minutes}",
+                    )
+                )
+    return {"timeouts": entries}
+
+
+def grown(
+    base: list[Entry], head: list[Entry], *, new_is_growth: bool = True
+) -> Iterator[tuple[Entry, Entry | None]]:
+    """Yield each head entry that is new (when new_is_growth), or looser than its base entry."""
     before = {entry.key: entry for entry in base}
     for entry in head:
         was = before.get(entry.key)
         if was is None:
-            yield entry, None
+            if new_is_growth:
+                yield entry, None
         elif entry.slack > was.slack:
             yield entry, was
 
@@ -238,6 +337,7 @@ def _growth_in(
     read: Callable[[str, str], dict[str, list[Entry]]],
     *,
     skip_entry_run: bool,
+    new_is_growth: bool = True,
 ) -> list[Growth]:
     head_lines = head_source.splitlines()
     base_comments = _comments(base_source)
@@ -246,7 +346,7 @@ def _growth_in(
     for name, head_entries in read(head_source, path).items():
         if name not in base_groups:
             continue
-        for entry, was in grown(base_groups[name], head_entries):
+        for entry, was in grown(base_groups[name], head_entries, new_is_growth=new_is_growth):
             if not approved(head_lines, entry, base_comments, skip_entry_run=skip_entry_run):
                 found.append(Growth(path, entry, was))
     return found
@@ -260,11 +360,15 @@ def find_growth(root: Path, base: str) -> list[Growth]:
     """Return every unapproved growth in the working tree's baselines against base."""
     at_base = set(_git(root, "ls-tree", "-r", "--name-only", base).splitlines())
     found: list[Growth] = []
-    kinds: list[tuple[tuple[str, ...], Callable[[str, str], dict[str, list[Entry]]], bool]] = [
-        (LINE_BASELINE_GLOBS, _read_lines, True),
-        ((ALLOWLIST_MODULE_GLOB,), allowlist_entries, False),
+    kinds: list[
+        tuple[tuple[str, ...], Callable[[str, str], dict[str, list[Entry]]], bool, bool]
+    ] = [
+        (LINE_BASELINE_GLOBS, _read_lines, True, True),
+        ((ALLOWLIST_MODULE_GLOB,), allowlist_entries, False, True),
+        # Adding a timeout-minutes to a previously uncapped or new job tightens it; only raising one is growth.
+        ((WORKFLOW_GLOB,), workflow_timeout_entries, False, False),
     ]
-    for globs, read, skip_entry_run in kinds:
+    for globs, read, skip_entry_run, new_is_growth in kinds:
         for pattern in globs:
             for file in sorted(root.glob(pattern)):
                 path = file.relative_to(root).as_posix()
@@ -277,7 +381,21 @@ def find_growth(root: Path, base: str) -> list[Growth]:
                     base_source,
                     read,
                     skip_entry_run=skip_entry_run,
+                    new_is_growth=new_is_growth,
                 )
+    for rel_path, var_name, new_is_growth in SPEED_BUDGET_TARGETS:
+        file = root / rel_path
+        if rel_path not in at_base or not file.is_file():
+            continue
+        base_source = _git(root, "show", f"{base}:{rel_path}")
+        found += _growth_in(
+            rel_path,
+            file.read_text(encoding="utf-8"),
+            base_source,
+            lambda src, p, vn=var_name: speed_budget_entries(src, p, vn),
+            skip_entry_run=False,
+            new_is_growth=new_is_growth,
+        )
     return found
 
 

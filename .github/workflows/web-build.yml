@@ -45,6 +45,14 @@ jobs:
 
       - uses: ./.github/actions/restore-nextjs-cache
 
+      # Download Chromium & WebKit in the background while cf:build compiles (~150s),
+      # removing ~44s of sequential post-build browser install from the merge-queue critical path.
+      - name: Install the e2e browsers
+        id: e2e-browsers
+        if: ${{ !inputs.queue_verified }}
+        background: true
+        run: pnpm exec e2e-web install chromium webkit --with-deps
+
       # No Nx cache here: `cf:build` is a plain `pnpm --filter ./apps/web
       # cf:build` script — no nx command runs, so the restore (~42s), the
       # explicit save (~86s) and the combined action's post-save re-upload
@@ -129,9 +137,9 @@ jobs:
       # The browser half runs e2e's pinned Chromium and WebKit, so it downloads those builds.
       # Not again on the push that ships it (85 s): the queue ran this on the same tree, and
       # deploy-web.yml reads the live site once it is out.
-      - name: Install the e2e browsers
+      - name: Wait for the e2e browsers
         if: ${{ !inputs.queue_verified }}
-        run: pnpm exec e2e-web install chromium webkit --with-deps
+        wait: e2e-browsers
 
       - name: Smoke the built worker (real routes must render and hydrate)
         if: ${{ !inputs.queue_verified }}
@@ -145,6 +153,8 @@ jobs:
           path: apps/web/.open-next/**/*
           if-no-files-found: error
           include-hidden-files: true
+          # Fast compression over ~1.7 GB / 12k files cuts single-threaded zip CPU time sharply.
+          compression-level: 1
           retention-days: 3
 
       - name: Report build duration
