@@ -6,10 +6,9 @@ name: Web screens
 # manual dispatch — keeping the merge queue fast while catching visual regressions
 # loudly.
 #
-# Builds the Next.js standalone bundle ONCE in `build` (with API_BASE_URL_INTERNAL=off
-# so it needs no Python or Docker services), packs it into one zstd-1 tar artifact,
-# and fans out to 4 lightweight capture shards that boot `node server.js` in ~2s via
-# REUSE_BUILD=1 instead of compiling Next.js separately on every shard.
+# Builds the Next.js standalone bundle ONCE in `build`, packs it into one zstd-1
+# tar artifact, and fans out to 4 lightweight capture shards that boot `node server.js`
+# in ~2s via REUSE_BUILD=1 instead of compiling Next.js separately on every shard.
 
 on:
   push:
@@ -46,30 +45,45 @@ jobs:
     name: Build web bundle once
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
+      SIM_STACK_WEB: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
-      - name: Install the web app
-        uses: ./.github/actions/setup-node-pnpm
-        with:
-          filter: "{./apps/web}... {./tools/web-review}"
+      - parallel:
+          - name: Install the web app
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: "{./apps/web}... {./tools/web-review}"
+          - name: Install Python and start the services
+            uses: ./.github/actions/setup-python-test-env
       - name: Keep Next.js build output in memory
         run: |
           mkdir -p "$GITHUB_WORKSPACE/apps/web/.next"
           sudo mount -t tmpfs -o "size=6g,mode=0755,uid=$(id -u),gid=$(id -g)" tmpfs "$GITHUB_WORKSPACE/apps/web/.next"
-      - uses: ./.github/actions/restore-nextjs-cache
-        with:
-          save: "false"
+      - parallel:
+          - uses: ./.github/actions/restore-nextjs-cache
+            with:
+              save: "false"
+          - name: Boot the API for build-time marketplace prerendering
+            env:
+              OUT_DIR: ${{ env.SIM_STACK_LOGS }}
+            run: bash scripts/ci/sim-stack.sh up
+      - name: Mint and seed the dev user
+        run: |
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/users" \
+            -H 'content-type: application/json' -d "{\"email\":\"$DEV_USER\"}" > /dev/null
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/seed" \
+            -H 'content-type: application/json' \
+            -d "{\"email\":\"$DEV_USER\",\"todos\":0,\"conversations\":0,\"postmarks\":0,\"editions\":0,\"pro\":true}" > /dev/null
       - name: Build the sampled standalone web app once
         env:
           NEXT_PUBLIC_API_BASE_URL: http://localhost:18400/api/v1/
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
           PRERENDER_SAMPLE: "true"
-          # Disable build-time SSR fetches so this job needs zero Python/Docker services;
-          # capture shards leave API_BASE_URL_INTERNAL unset so runtime SSR hits the sim API.
-          API_BASE_URL_INTERNAL: "off"
         run: |
           if [ -d apps/web/.next ]; then
             find apps/web/.next -mindepth 1 -maxdepth 1 ! -name cache -exec rm -rf {} +
@@ -89,6 +103,9 @@ jobs:
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
+      - name: Release the test services
+        if: always()
+        run: bash scripts/ci/test-services.sh down
 
   screens:
     name: web-screens (${{ matrix.shard }}/${{ strategy.job-total }})
