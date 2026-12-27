@@ -40,7 +40,14 @@ from app.models.outbox_models import ApprovalAnswer
 from app.models.short_link_models import RenderMode
 from app.models.task_models import RunResult
 from app.models.task_record_models import RunRecord
-from app.schemas.tasks import LinkAnswer, LinkAnswerRequest, TaskAskResponse, TaskDecideRequest
+from app.schemas.tasks import (
+    LinkAnswer,
+    LinkAnswerRequest,
+    TaskAskResponse,
+    TaskDecideRequest,
+    TaskRewriteRequest,
+)
+from app.services.checked_call import CheckedCall
 from app.services.composio import proxy_client
 from app.services.composio.proxy_client import ProxyRequest
 from app.services.conversation_service import get_or_create_task_conversation
@@ -51,7 +58,15 @@ from app.services.hil.utils import GatedCall
 from app.services.hil.when import UserClock
 from app.services.mail import draft_reader
 from app.services.mail.draft_reader import read_gmail_draft
-from app.services.tasks import allowing, ask_cards, made_files, reading, writing
+from app.services.tasks import (
+    allowing,
+    ask_cards,
+    knowing,
+    made_files,
+    reading,
+    rewriting,
+    writing,
+)
 from app.services.tasks.ask_link import ask_link
 from app.utils.errors import AppError
 from app.utils.timezone import Timezone
@@ -343,6 +358,36 @@ async def test_a_link_that_leads_nowhere_is_named_and_left_as_it_is(
     [file] = await desk.files()
     assert (file.name, file.can_open) == ("offer.pdf", False)
     assert (await desk.row(approval)).args["attachments"] == [reference]
+
+
+async def test_what_is_in_the_files_is_there_to_answer_from_and_to_write_in(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: "what does the invoice come to?" was "I don't have that here" with the invoice on the mail."""
+    prices = {"workspace_path": desk.file("prices.csv", PRICES)}
+    gone = {"workspace_path": f"/workspace/sessions/{desk.chat}/artifacts/gone.docx"}
+    approval = await desk.asks(prices, gone)
+    given: list[str] = []
+
+    async def model(_user: str, prompt: str, checked: CheckedCall) -> object:
+        given.append(prompt)
+        if checked.name == "rewrite":
+            return checked.schema(is_change=True, text="Hi Dana, it is 2,400.")
+        return checked.schema(is_known=True, reply="Riverside is 2,400.")
+
+    is_question = AsyncMock(return_value=True)
+    monkeypatch.setattr(knowing, "checked_structured_call", model)
+    monkeypatch.setattr(rewriting, "checked_structured_call", model)
+    monkeypatch.setattr(rewriting, "only_asks", is_question)
+    change = TaskRewriteRequest(text="Hi Dana", change="How much is it?", approval_ids=[approval])
+
+    assert (await rewriting.rewrite(ME, desk.task, change)).is_answered
+    is_question.return_value = False
+    assert (await rewriting.rewrite(ME, desk.task, change)).text == "Hi Dana, it is 2,400."
+    assert len(given) >= 2
+    for prompt in (given[0], given[-1]):
+        assert PRICES.decode().strip() in prompt
+        assert "gone.docx: (nothing in it could be read)" in prompt
 
 
 # ---- leaving one out ----

@@ -1,4 +1,4 @@
-"""What there is to see of a file before it is opened: what it is, its first words, and its pages as pictures."""
+"""What there is to see of a file before it is opened: what it is, its words, and its pages as pictures."""
 
 import asyncio
 import base64
@@ -10,6 +10,7 @@ import mimetypes
 from pathlib import PurePosixPath
 import re
 from typing import TypeVar
+import zipfile
 
 import pymupdf
 
@@ -28,7 +29,7 @@ from app.models.ask_file_models import FileLook
 from app.models.short_link_models import RenderMode
 from app.services.links.content import pictures_of, served_type
 from app.utils.email_body_normalizer import html_to_text
-from app.utils.local_document_parser import extract_office_document
+from app.utils.local_document_parser import extract_office_document, extract_pdf_pages
 from app.utils.plain_text import cut_at_word, plain_text
 from shared.py.wide_events import log
 
@@ -41,6 +42,7 @@ _ROW, _RULE = re.compile(r"\|(.*)\|"), frozenset("|:- ")
 #: Stands between two cells until the words around them are plain, which drops tabs.
 _CELL = "\u241f"
 _MARKDOWN, _HTML, _SVG = "text/markdown", "text/html", "image/svg+xml"
+_ZIP = "zip"
 
 
 def type_named(name: str) -> str:
@@ -63,19 +65,32 @@ async def look_at(name: str, declared: str, data: bytes) -> FileLook:
 
 
 async def _glance(name: str, render: RenderMode, declared: str, data: bytes) -> str | None:
+    if render is RenderMode.PDF:  # its pages show it
+        return None
+    is_table = render is RenderMode.TEXT and declared == CSV_MIME
+    said = _rows(data.decode()) if is_table else await words_in(name, declared, data)
+    return cut_at_word(said.strip(), GLANCE_MAX_CHARS) if said and said.strip() else None
+
+
+async def words_in(name: str, declared: str, data: bytes) -> str | None:
+    """Return all that is written in a file, or the names of what a zip holds; None when nothing can be read."""
+    render = served_type(declared, data).render
     suffix = PurePosixPath(name).suffix.removeprefix(".").lower()
-    said: str | None = None
     if render in (RenderMode.TEXT, RenderMode.FRAME_ACTIVE):
         said = data.decode()
         if declared == _HTML:
-            said = html_to_text(said)
-        elif declared == _MARKDOWN:
-            said = _words(said)
-        elif declared == CSV_MIME:
-            said = _rows(said)
-    elif suffix in _DOCUMENTS:
-        said = await _read(lambda data: _words(extract_office_document(data, suffix)), data)
-    return cut_at_word(said.strip(), GLANCE_MAX_CHARS) if said and said.strip() else None
+            return html_to_text(said)
+        return _words(said) if declared == _MARKDOWN else said
+    if render is RenderMode.PDF:
+        return await _read(lambda data: "\n\n".join(extract_pdf_pages(data)), data)
+    if suffix in _DOCUMENTS:
+        return await _read(lambda data: _words(extract_office_document(data, suffix)), data)
+    return await _read(_names_in, data) if suffix == _ZIP else None
+
+
+def _names_in(data: bytes) -> str:
+    with zipfile.ZipFile(io.BytesIO(data)) as packed:
+        return "\n".join(each.filename for each in packed.infolist() if not each.is_dir())
 
 
 def _words(markdown: str) -> str:

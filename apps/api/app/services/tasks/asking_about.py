@@ -16,15 +16,18 @@ from app.models.task_models import TaskAnswer, TaskAsk, TaskDocument
 from app.models.typed_answer import TypedAnswer
 from app.schemas.tasks import TaskUpdateRequest
 from app.services.tasks import writing
+from app.services.tasks.ask_files import shown_made
 from app.services.tasks.errors import nothing_asked
 from app.services.tasks.keeping_up import count, state_changed
 from app.services.tasks.knowing import from_what_it_has
+from app.services.tasks.opening_files import files_on, words_of
 from app.services.tasks.reading import require_task
 from app.utils.general_utils import clip_text
 from shared.py.analytics.catalog.tasks import TaskAskedAbout
 
 #: A question's own line in the story, which opens to all of it.
 _LINE_MAX_CHARS: Final = 110
+_IN_THE_FILES: Final = "WHAT IS IN THE FILES WITH IT"
 _NOT_KNOWN: Final = (
     "I don't have that here. Tell me to look it up and I'll check first, then ask you again."
 )
@@ -40,7 +43,11 @@ async def ask_about_result(user_id: str, task_id: str, words: str, timezone: str
     kept = await task_ask_repository.get(task_id, user_id=user_id)
     if kept is None or kept.result is None:
         raise nothing_asked()
-    reply = await from_what_it_has(task, {"THE RESULT": kept.result}, kept.answered, words)
+    shown = {
+        "THE RESULT": kept.result,
+        _IN_THE_FILES: await words_of(user_id, task_id, shown_made(kept.files)),
+    }
+    reply = await from_what_it_has(task, shown, kept.answered, words)
     if reply is None:
         await _find_out(task, kept, kept.result, words, timezone)
         return False
@@ -57,7 +64,9 @@ async def answer_about(user_id: str, ask: TaskAsk, words: str) -> None:
     kept = await task_ask_repository.get(ask.task_id, user_id=user_id) or KeptAsk(
         user_id=user_id, task_id=ask.task_id, question=ask.prompt
     )
-    reply = await from_what_it_has(task, _shown(ask), kept.answered, words)
+    in_files = await words_of(user_id, ask.task_id, files_on(ask))
+    shown = {**_shown(ask), _IN_THE_FILES: in_files}
+    reply = await from_what_it_has(task, shown, kept.answered, words)
     await _keep_said(kept, words, reply or _NOT_KNOWN, is_known=reply is not None)
 
 

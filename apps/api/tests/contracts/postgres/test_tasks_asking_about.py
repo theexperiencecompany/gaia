@@ -21,7 +21,7 @@ from app.db.repositories.tasks import task_repository
 from app.models.task_ask_models import KeptAsk, LinkAnswer, StepBy
 from app.models.task_models import TaskAnswer, TaskUpdate
 from app.schemas.tasks import LinkAnswerRequest, TaskAskResponse, TaskRewriteRequest
-from app.services.checked_call import CheckedCall, Rejected
+from app.services.checked_call import CheckedCall, CheckedCallExhausted, Rejected
 from app.services.tasks import ask_cards, asking_about, instead, knowing, reading, rewriting
 from app.services.tasks.ask_cards import answer_card
 from app.utils.errors import AppError
@@ -85,7 +85,8 @@ async def test_what_the_task_knows_is_answered_under_the_result_which_stays(worl
     assert not {step.text for step in ask.talk} & {step.text for step in ask.story}
 
     _, prompt = await _asks(task, "And me?", _says("$19."))
-    assert "Larkbase, at $15." in prompt
+    # Its own replies are never taken for what somebody else wrote back.
+    assert "The user: Who has 1 seat?\nYou: Larkbase, at $15." in prompt
     assert len((await _ask_of(task)).talk) == 4
 
 
@@ -204,14 +205,22 @@ async def test_a_question_typed_where_a_text_is_changed_leaves_the_text_and_the_
     approval = await _card(task, "Email Dana")
     asked = TaskRewriteRequest(text="Hi Dana", change="Who gets this?", approval_ids=[approval])
 
-    async def takes_it_for_a_change(_user: str, _prompt: str, checked: CheckedCall) -> object:
-        return checked.schema(is_change=True, text="Hi Dana, who gets this?")
+    async def finds_no_way(_user: str, _prompt: str, checked: CheckedCall) -> object:
+        raise CheckedCallExhausted("left to fill in: [name]", call=checked.name)
 
     with (
-        patch.object(rewriting, "checked_structured_call", takes_it_for_a_change),
+        patch.object(rewriting, "checked_structured_call", finds_no_way),
         patch.object(asking_about, "from_what_it_has", AsyncMock(return_value="Only Dana.")),
     ):
         rewritten = await rewriting.rewrite(ME, task, asked)
     assert (rewritten.text, rewritten.is_answered) == (None, True)
     ask = await _ask_of(task)
     assert (ask.kind, len(ask.talk)) == (TaskNeed.APPROVAL, 2)
+
+    judged.return_value = False
+    with (
+        patch.object(rewriting, "checked_structured_call", finds_no_way),
+        pytest.raises(AppError, match="couldn't make that change") as refused,
+    ):
+        await rewriting.rewrite(ME, task, asked)
+    assert refused.value.status_code == 422

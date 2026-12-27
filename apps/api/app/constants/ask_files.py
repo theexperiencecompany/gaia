@@ -11,6 +11,10 @@ GLANCE_ROWS: Final = 8
 GLANCE_READ_CHARS: Final = 20_000
 #: A document that takes longer to read is shown by its name alone.
 GLANCE_READ_SECONDS: Final = 10.0
+#: Of what is written in one file, as much as GAIA reads to answer what the user asks about it.
+FILE_WORDS_MAX_CHARS: Final = 12_000
+#: The files of one ask read for that; the others are known by name.
+FILES_READ_TO_ANSWER: Final = 6
 #: The box, in pixels, a page or an image is fitted into to be looked at.
 PICTURE_BOX: Final = (1100, 1600)
 PICTURE_QUALITY: Final = 80

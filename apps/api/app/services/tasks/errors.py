@@ -60,6 +60,15 @@ def still_replying() -> AppError:
     )
 
 
+def not_changed() -> AppError:
+    """Say the change did not come out right, so the text the user reads is still the old one."""
+    return create_error(
+        "GAIA couldn't make that change. Say it another way, or change the text yourself.",
+        status_code=422,
+        code=TASK_RULE_BROKEN,
+    )
+
+
 def changed_in_gmail() -> AppError:
     """Say the mail the user read here is no longer the draft Gmail has."""
     return create_error(

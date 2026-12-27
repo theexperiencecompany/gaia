@@ -1,6 +1,7 @@
 """Answering what the user asks about a task from what the task already has: at once, or not at all."""
 
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,7 +14,7 @@ from app.agents.prompts.task_result_prompts import (
 from app.constants.tasks import FROM_WHAT_IT_HAS_LABEL
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.tasks import task_repository
-from app.models.task_ask_models import AskStep
+from app.models.task_ask_models import AskStep, StepBy
 from app.models.task_models import TaskDocument
 from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.hil.utils import untrusted_fence
@@ -27,6 +28,10 @@ _RUNS_READ: Final = 4
 _MATERIAL_MAX_CHARS: Final = 12_000
 #: A bare count up to this may be the model's own: "all 3 are dearer".
 _COUNTED_MAX: Final = 20
+#: Who said what, as the model that answers for GAIA reads it.
+_SPEAKERS: Final[Mapping[StepBy, str]] = MappingProxyType(
+    {StepBy.YOU: "The user", StepBy.GAIA: "You", StepBy.THEM: "They"}
+)
 
 
 class _Answer(BaseModel):
@@ -59,8 +64,8 @@ async def from_what_it_has(
         "WHAT IT SAID AS IT WORKED, NEWEST FIRST": clip_text(told, _MATERIAL_MAX_CHARS),
         "GAIA'S NOTES": clip_text(notes, _MATERIAL_MAX_CHARS),
         "WHAT ITS CALLS BROUGHT BACK": clip_text(calls, _MATERIAL_MAX_CHARS),
-        "WHAT WAS SAID ABOUT IT SO FAR": "\n".join(
-            f"{step.by.value}: {step.text or step.did}" for step in said
+        "WHAT THE USER ASKED YOU HERE SO FAR, AND WHAT YOU SAID": "\n".join(
+            f"{_SPEAKERS[step.by]}: {step.text or step.did}" for step in said
         ),
     }
     material = [f"{name}\n{fence}\n{text}\n{fence}" for name, text in given.items() if text.strip()]

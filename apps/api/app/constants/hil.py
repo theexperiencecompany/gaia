@@ -117,7 +117,7 @@ HIL_INSTEAD_CRITERIA: Final[Mapping[str, str]] = MappingProxyType(
     }
 )
 #: Whether the words typed under something GAIA has ready only ask about it, so it goes on waiting.
-#: On 18 phrases each kind stood clear of the line: questions at 0.87 and up, the rest at 0.16 and below.
+#: On 27 phrases each kind stood clear of the line: questions at 0.75 and up, the rest at 0.23 and below.
 ONLY_ASKS_QUESTION_KEY = "only_asks"
 ONLY_ASKS_INSTRUCTIONS = (
     "GAIA has something ready and waits for the user's yes or no. They wrote this instead. Do they "
@@ -132,8 +132,9 @@ ONLY_ASKS_CRITERIA: Final[Mapping[str, str]] = MappingProxyType(
         ),
         "false": (
             "something to do or not to do, also when it is put as a question: 'can you make it "
-            "8?', 'why not send it to Bea too?', 'look that up first', 'shorter?', 'no, not this "
-            "week', 'yes but only the first two'"
+            "8?', 'why not send it to Bea too?', 'look that up first', 'add what it costs', "
+            "'mention when he is back', 'shorter?', 'no, not this week', 'yes but only the first "
+            "two'"
         ),
     }
 )

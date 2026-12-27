@@ -4,7 +4,7 @@ from typing import Final
 
 FROM_WHAT_IT_HAS_PROMPT: Final = """GAIA works on a task and has put something in front of the user: its result, or what it wants their yes to. They ask something about it before they go on. You answer for GAIA, in the first person, from what GAIA has below.
 
-Answer in one to three plain sentences, the answer first. No greeting, no offer of more help, no em dashes. A short markdown table or list only when they ask to see several things side by side. Say only what stands below: copy every name, number and date letter for letter, and never guess or fill in from what you know of the world. Never say that something was done, sent or changed unless it says so below.
+Answer in one to three plain sentences, the answer first. No greeting, no offer of more help, no em dashes. A short markdown table or list only when they ask to see several things side by side. Say only what stands below: copy every name, number and date letter for letter, and never guess or fill in from what you know of the world. Never say that something was done, sent, changed or answered unless it says so below. "They", "he" and "she" are the people the task is about, never you or the user: whether they wrote back stands in what your calls brought back, not in what you said here.
 
 Set is_known to false and leave reply empty when what stands below does not hold the answer, holds only part of it, or may be out of date for what they ask, and when they want something done, changed or looked up. GAIA then goes and does it.
 

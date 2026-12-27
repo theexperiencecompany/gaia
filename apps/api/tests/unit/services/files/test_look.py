@@ -5,11 +5,12 @@ import io
 import zipfile
 
 from PIL import Image
+import pymupdf
 import pytest
 
 from app.constants.ask_files import GLANCE_MAX_CHARS, PICTURE_BOX
 from app.models.short_link_models import RenderMode
-from app.services.files.look import look_at, pictures, type_named
+from app.services.files.look import look_at, pictures, type_named, words_in
 
 pytestmark = pytest.mark.unit
 
@@ -79,6 +80,42 @@ async def test_a_file_is_known_by_what_is_in_it(
     else:
         assert (look.glance or "").startswith(glance)
         assert "x()" not in (look.glance or "")
+
+
+def _zip(*names: str) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as packed:
+        for name in names:
+            packed.writestr(name, "")
+    return out.getvalue()
+
+
+def _pdf(words: str) -> bytes:
+    with pymupdf.open() as document:
+        document.new_page().insert_text((72, 72), words)
+        return bytes(document.tobytes())
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "words"),
+    [
+        ("invoice.pdf", _pdf("Total $3,600"), "Total $3,600"),
+        ("hours.csv", b"Day,Hours\n" + b"Monday,1\n" * 20 + b"Friday,8\n", "Friday,8"),
+        ("offer.docx", _docx("The offer stands."), "The offer stands."),
+        ("all.zip", _zip("logo/", "logo/dark.svg", "hours.csv"), "logo/dark.svg\nhours.csv"),
+        ("photo.png", b"\x89PNG\r\n\x1a\n", None),
+        ("broken.zip", b"PK", None),
+    ],
+)
+async def test_all_that_is_written_in_a_file_is_read(
+    name: str, data: bytes, words: str | None
+) -> None:
+    said = await words_in(name, type_named(name), data)
+    if words is None:
+        assert said is None
+    else:
+        assert words in (said or "")
+        assert "logo/\n" not in (said or "")
 
 
 async def test_a_long_text_is_only_begun() -> None:
