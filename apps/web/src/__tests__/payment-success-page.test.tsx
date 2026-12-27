@@ -8,12 +8,14 @@
  * resume at the payment stage, not dump the user into chat.
  */
 
+import { ApiError } from "@shared/api";
 import { render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const verifyPayment = vi.fn();
 const push = vi.fn();
+const replace = vi.fn();
 const createSubscriptionAndRedirect = vi.fn();
 
 let onboarding: { completed: boolean } | undefined;
@@ -22,11 +24,12 @@ let onboarding: { completed: boolean } | undefined;
 let unstableVerifyIdentity = false;
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
   useSearchParams: () => new URLSearchParams("subscription_id=sub_123"),
 }));
 
-vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
+vi.mock("@/features/auth/hooks/useCurrentUser", async (actual) => ({
+  ...(await actual<object>()),
   useCurrentUser: () => ({ onboarding }),
 }));
 
@@ -162,6 +165,19 @@ describe("PaymentSuccessPage", () => {
       source: "payment_success_page",
       reason: "verification_error",
     });
+  });
+
+  it("signs a payer back in and never tells them to pay again", async () => {
+    verifyPayment.mockRejectedValue(new ApiError("Not authenticated", 401));
+    render(<PaymentSuccessPage />);
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith(
+        `/login?return_url=${encodeURIComponent("/payment/success?subscription_id=sub_123")}`,
+      ),
+    );
+    expect(screen.queryByText("Payment not completed")).toBeNull();
+    expect(track).not.toHaveBeenCalled();
   });
 
   it("counts nothing when the payment confirmed", async () => {

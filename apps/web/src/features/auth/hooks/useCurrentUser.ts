@@ -92,7 +92,7 @@ export const useCurrentUser = (): UserInfo | undefined => {
   return hydrated ? data : undefined;
 };
 
-export const isUnauthorized = (error: Error | null): boolean =>
+export const isUnauthorized = (error: unknown): boolean =>
   error instanceof ApiError && error.status === HTTP_UNAUTHORIZED;
 
 /** True once /me answered 401: signed out, as opposed to a user not loaded yet. */

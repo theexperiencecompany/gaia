@@ -1,8 +1,8 @@
-import { ApiError } from "@shared/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { isUnauthorized } from "@/features/auth/hooks/useCurrentUser";
 import { integrationsApi } from "@/features/integrations/api/integrationsApi";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@/features/integrations/constants/connect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
-import { isExpectedState } from "@/lib/api/outcome";
+import { isPlanRequired } from "@/lib/api/outcome";
 import { toast } from "@/lib/toast";
 
 export function useAddIntegration(integration: PublicIntegrationResponse) {
@@ -113,7 +113,7 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
     } catch (error) {
       toast.dismiss(loadingToast);
       // Sign-in or the plans already answered those refusals.
-      if (!(error instanceof ApiError && isExpectedState(error)))
+      if (!isPlanRequired(error) && !isUnauthorized(error))
         toast.error("Failed to add integration.");
       setIsAdding(false);
     }

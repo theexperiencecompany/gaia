@@ -12,7 +12,11 @@ import * as m from "motion/react-m";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import {
+  isUnauthorized,
+  useCurrentUser,
+} from "@/features/auth/hooks/useCurrentUser";
+import { loginHref } from "@/features/auth/utils/loginHref";
 import { PaymentBackdrop } from "@/features/pricing/components/PaymentBackdrop";
 import { PostPaymentReceipt } from "@/features/pricing/components/PostPaymentReceipt";
 import { LAST_CHECKOUT_PRODUCT_KEY } from "@/features/pricing/constants";
@@ -102,6 +106,14 @@ export default function PaymentSuccessPage() {
         );
       })
       .catch((error: unknown) => {
+        // They paid, but their session ended on the way back: sign in, then verify.
+        if (isUnauthorized(error)) {
+          const query = subscriptionId
+            ? `?${new URLSearchParams({ [DODO_RETURN_PARAM.subscriptionId]: subscriptionId })}`
+            : "";
+          router.replace(loginHref(`/payment/success${query}`));
+          return;
+        }
         console.error("Payment verification failed:", error);
         // Every attempt failed — a network the server never heard from, or a
         // verify that kept erroring. Same reason it belongs here.
@@ -111,7 +123,7 @@ export default function PaymentSuccessPage() {
           "We couldn't verify your payment. Please try checking out again.",
         );
       });
-  }, [verifyPayment, subscriptionId]);
+  }, [verifyPayment, subscriptionId, router]);
 
   // Celebrate an active subscription — confetti fires as the receipt starts
   // printing.

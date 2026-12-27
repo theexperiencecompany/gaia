@@ -1,3 +1,4 @@
+import { ApiError } from "@shared/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHECKOUT_CONFIRM_TOTAL_BUDGET_MS } from "@/features/pricing/constants";
 import {
@@ -29,6 +30,16 @@ describe("verifyPaymentWithRetry", () => {
     const result = await verifyPaymentWithRetry(verify, immediate);
 
     expect(result.payment_completed).toBe(true);
+    expect(verify).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops at once for a payer whose session ended", async () => {
+    const verify = vi
+      .fn()
+      .mockRejectedValue(new ApiError("Not authenticated", 401));
+
+    await expect(verifyPaymentWithRetry(verify, immediate)).rejects.toThrow();
+
     expect(verify).toHaveBeenCalledTimes(1);
   });
 

@@ -20,3 +20,14 @@ export const checkCode = (email: string, code: string): Promise<CodeChecked> =>
   authApi
     .signInWithEmailCode(email, code)
     .then(({ is_new_user }) => ({ ok: true, isNewUser: is_new_user }), explain);
+
+/** Whether the API still knows this browser, so nobody is asked to sign in twice. */
+export async function isSignedIn(): Promise<boolean> {
+  try {
+    await authApi.fetchUserInfo();
+    return true;
+  } catch {
+    // Signed out, or the API cannot say: the card is the answer to both.
+    return false;
+  }
+}

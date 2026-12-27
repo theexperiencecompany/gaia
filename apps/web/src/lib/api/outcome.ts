@@ -87,17 +87,22 @@ export function toApiError(error: unknown): ApiError {
   return new ApiError(message, TRANSPORT_FAILURE_STATUS, { cause: error });
 }
 
+/** Whether the API refused this because the caller has no plan. */
+export const isPlanRequired = (error: unknown): boolean =>
+  error instanceof ApiError &&
+  error.status === HTTP_PAYMENT_REQUIRED &&
+  error.code === SUBSCRIPTION_REQUIRED_CODE;
+
 /**
  * The states the app expects rather than suffers: a logged-out visitor's 401
  * (the same check the interceptor uses to open the login modal), the
  * paywall's 402, which the server already records as paywall:blocked, and the
  * maintenance 503, which the maintenance screen answers.
  */
-export const isExpectedState = (error: ApiError): boolean =>
+const isExpectedState = (error: ApiError): boolean =>
   (error.status === HTTP_UNAUTHORIZED &&
     error.code === API_ERROR_CODES.NOT_AUTHENTICATED) ||
-  (error.status === HTTP_PAYMENT_REQUIRED &&
-    error.code === SUBSCRIPTION_REQUIRED_CODE) ||
+  isPlanRequired(error) ||
   isMaintenanceResponse(error.status, error.code);
 
 /** The envelope's machine code, or for a request that got no response, a fixed transport code. */
