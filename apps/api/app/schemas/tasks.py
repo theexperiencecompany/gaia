@@ -331,7 +331,12 @@ class TaskRewriteResponse(ResponseModel):
     """The text with the change made."""
 
     text: str | None = Field(
-        description="Null when they wrote something else for GAIA to do, which it now goes on with"
+        description="Null when what they wrote was no change: a question, or something else to do"
+    )
+    is_answered: bool = Field(
+        default=False,
+        description="It was a question about it: the answer stands under it, and it waits as it did. "
+        "Otherwise GAIA goes on with what they wrote instead",
     )
 
 
@@ -489,7 +494,7 @@ class TaskAskResponse(ResponseModel):
     )
     talk: list[AskStep] = Field(
         default_factory=list,
-        description="What they asked about the result and what GAIA answered, oldest first",
+        description="What they asked about it and what GAIA answered, oldest first",
     )
     found: str | None = Field(
         default=None, description="What GAIA has or did before it asked, as markdown"

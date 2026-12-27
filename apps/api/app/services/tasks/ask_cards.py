@@ -15,7 +15,7 @@ from app.schemas.tasks import (
     TaskUpdateRequest,
 )
 from app.services.tasks import allowing, reading, talking, writing
-from app.services.tasks.about_result import ask_about
+from app.services.tasks.asking_about import ask_about_result, is_answered
 from app.services.tasks.asks import asks_of
 from app.services.tasks.errors import nothing_asked, rule_broken
 from app.services.tasks.instead import do_instead
@@ -150,8 +150,10 @@ async def _hear(user_id: str, ask: TaskAsk, request: LinkAnswerRequest, timezone
         case TaskNeed.QUESTION:
             return await talking.answer(user_id, ask.task_id, words)
         case TaskNeed.READ:
-            return await ask_about(user_id, ask.task_id, words, timezone)
+            return await ask_about_result(user_id, ask.task_id, words, timezone)
         case TaskNeed.APPROVAL | TaskNeed.UNDELIVERED:
+            if await is_answered(user_id, ask, words):
+                return True
             await do_instead(user_id, ask.task_id, request.approval_ids, words)
         case _:
             raise rule_broken("Open the task in GAIA to talk about this")

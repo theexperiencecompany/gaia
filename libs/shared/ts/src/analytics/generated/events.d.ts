@@ -156,6 +156,7 @@ export type ServerEventName =
   | "task:ask_answered"
   | "task:ask_put_off"
   | "task:ask_rewritten"
+  | "task:asked_about"
   | "task:created"
   | "task:deleted"
   | "task:finished"
@@ -165,7 +166,6 @@ export type ServerEventName =
   | "task:ran"
   | "task:reminder_rang"
   | "task:reminder_snoozed"
-  | "task:result_asked_about"
   | "task:result_delivered"
   | "task:result_read"
   | "task:template_copied"
@@ -1678,6 +1678,12 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
   };
+  "task:asked_about": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "is_known": boolean;
+  };
   "task:created": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -1736,12 +1742,6 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
-  };
-  "task:result_asked_about": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
-    "is_known": boolean;
   };
   "task:result_delivered": {
     "actor": "user" | "staff" | "agent";

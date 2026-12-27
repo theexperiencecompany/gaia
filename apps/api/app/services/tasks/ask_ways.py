@@ -27,7 +27,7 @@ _ON_IT: Final = "GAIA is on it"
 _STOPPED: Final = "Stopped"
 _YES_NO: Final = frozenset({"yes", "no"})
 
-_INSTEAD: Final = AskField(label="Say what to do instead", send="Do that", said=_ON_IT)
+_INSTEAD: Final = AskField(label="Ask or change something", send="Send", said=_ON_IT)
 _ABOUT_IT: Final = AskField(label="Ask about this", send="Ask", said=_ON_IT)
 _ANOTHER_PLACE: Final = AskField(
     label="Paste a link or name a site", send="Look there", said="Watching it there now"

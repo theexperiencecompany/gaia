@@ -35,8 +35,8 @@ export function useAskAnswer(task: AskingTask, onAnswered?: () => void) {
         const told = await tasksApi.answerAsk(task.id, request);
         keep(told);
         // What you asked is answered on the card, so the card stays.
-        if (told.ask?.asked_back || (told.ask?.result && told.ask.talk.length))
-          return false;
+        const isAnswered = (told.ask?.talk.length ?? 0) > task.ask.talk.length;
+        if (told.ask?.asked_back || isAnswered) return false;
         // Words are for one thing at a time; what else it asks still waits.
         const isOver = request.answer !== "say" || !told.ask;
         const step = isOver ? stepOf(task, request) : undefined;
@@ -51,13 +51,14 @@ export function useAskAnswer(task: AskingTask, onAnswered?: () => void) {
       }),
     rewrite: (async (now, change, about) => {
       const approvalIds = about?.approvalIds ?? [];
-      const { text } = await tasksApi.rewrite(task.id, {
+      const { text, is_answered } = await tasksApi.rewrite(task.id, {
         text: now,
         change,
         to: about?.to ?? null,
         approval_ids: approvalIds,
       });
-      if (text === null) await wentElsewhere(approvalIds.length);
+      if (is_answered) await refresh();
+      else if (text === null) await wentElsewhere(approvalIds.length);
       return text;
     }) satisfies Rewrite,
   };

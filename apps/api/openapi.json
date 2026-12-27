@@ -30457,7 +30457,7 @@
             "type": "array"
           },
           "talk": {
-            "description": "What they asked about the result and what GAIA answered, oldest first",
+            "description": "What they asked about it and what GAIA answered, oldest first",
             "items": {
               "$ref": "#/components/schemas/AskStep"
             },
@@ -31847,6 +31847,12 @@
       "TaskRewriteResponse": {
         "description": "The text with the change made.",
         "properties": {
+          "is_answered": {
+            "default": false,
+            "description": "It was a question about it: the answer stands under it, and it waits as it did. Otherwise GAIA goes on with what they wrote instead",
+            "title": "Is Answered",
+            "type": "boolean"
+          },
           "text": {
             "anyOf": [
               {
@@ -31856,12 +31862,13 @@
                 "type": "null"
               }
             ],
-            "description": "Null when they wrote something else for GAIA to do, which it now goes on with",
+            "description": "Null when what they wrote was no change: a question, or something else to do",
             "title": "Text"
           }
         },
         "required": [
-          "text"
+          "text",
+          "is_answered"
         ],
         "title": "TaskRewriteResponse",
         "type": "object"

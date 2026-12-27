@@ -86,14 +86,15 @@ export function useDeck(token: string) {
       taskId: string,
       ...[now, change, about]: Parameters<Rewrite>
     ): ReturnType<Rewrite> => {
-      const { text } = await askLinkApi.rewrite(token, taskId, {
+      const { text, is_answered } = await askLinkApi.rewrite(token, taskId, {
         text: now,
         change,
         to: about?.to ?? null,
         approval_ids: about?.approvalIds ?? [],
       });
       // It does something else now, so there is nothing left on the card to say yes to.
-      if (text === null) setGone((ids) => [...ids, taskId]);
+      if (is_answered) await loaded.refetch();
+      else if (text === null) setGone((ids) => [...ids, taskId]);
       return text;
     },
 

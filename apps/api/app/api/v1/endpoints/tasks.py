@@ -182,7 +182,7 @@ async def rewrite_task_text(
 ) -> TaskRewriteResponse:
     """Change one text GAIA wrote the way the user says; nothing is sent, and nothing is kept until they say yes."""
     log.set(user={"id": user_id}, user_task={"operation": "rewrite", "id": task_id})
-    return TaskRewriteResponse(text=await rewriting.rewrite(user_id, task_id, request))
+    return await rewriting.rewrite(user_id, task_id, request)
 
 
 @router.post("/{task_id}/conversation")

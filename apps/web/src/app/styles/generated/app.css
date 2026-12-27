@@ -1532,6 +1532,7 @@
 @source "../../../features/tasks/components/asks/AskMails.tsx";
 @source "../../../features/tasks/components/asks/AskOver.tsx";
 @source "../../../features/tasks/components/asks/AskPage.tsx";
+@source "../../../features/tasks/components/asks/AskTalk.tsx";
 @source "../../../features/tasks/components/asks/ChatAskCard.tsx";
 @source "../../../features/tasks/components/asks/CheckedText.tsx";
 @source "../../../features/tasks/components/asks/ChoiceTable.tsx";
@@ -1557,7 +1558,6 @@
 @source "../../../features/tasks/components/asks/QuickReplyRow.tsx";
 @source "../../../features/tasks/components/asks/ReadText.tsx";
 @source "../../../features/tasks/components/asks/ReplyPeople.tsx";
-@source "../../../features/tasks/components/asks/ResultTalk.tsx";
 @source "../../../features/tasks/components/asks/ReviewedText.tsx";
 @source "../../../features/tasks/components/asks/StepButton.tsx";
 @source "../../../features/tasks/components/asks/Story.tsx";

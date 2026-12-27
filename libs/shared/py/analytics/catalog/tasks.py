@@ -181,10 +181,10 @@ class TaskAskRewritten(ServerEvent):
     budget_per_user_day: ClassVar[int] = 300
 
 
-class TaskResultAskedAbout(ServerEvent):
-    """A user asked GAIA something about a result it left them."""
+class TaskAskedAbout(ServerEvent):
+    """A user asked GAIA something about a result it left them, or about what it wants their yes to."""
 
-    event: ClassVar[str] = "task:result_asked_about"
+    event: ClassVar[str] = "task:asked_about"
     budget_per_user_day: ClassVar[int] = 300
     #: What the task had held the answer; otherwise GAIA went to find out.
     is_known: bool

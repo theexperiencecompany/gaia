@@ -66,4 +66,4 @@ async def rewrite_link_text(
     """Change one text on a card the way they say; nothing is sent, and nothing is kept until they say yes."""
     log.set(user_task={"operation": "rewrite_by_link", "id": task_id})
     await enforce_tiered_limit(user_id, _FEATURE)
-    return TaskRewriteResponse(text=await rewriting.rewrite(user_id, task_id, request))
+    return await rewriting.rewrite(user_id, task_id, request)

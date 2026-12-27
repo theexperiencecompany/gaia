@@ -368,8 +368,8 @@ SORT_INBOX: Final = "sort_inbox"
 EVERY_WEEKS_MAX: Final = 52
 #: Books what a change the user asks for in one text costs.
 REWRITE_LABEL: Final = "task_rewrite"
-#: Books what an answer to a question about a result costs.
-ABOUT_RESULT_LABEL: Final = "task_about_result"
+#: Books what an answer to a question about a result or an ask costs.
+FROM_WHAT_IT_HAS_LABEL: Final = "task_from_what_it_has"
 #: The largest request a task's own link accepts, and how many a minute.
 WEBHOOK_BODY_MAX_BYTES: Final = 256 * 1024
 WEBHOOK_RATE_LIMIT: Final = "120/minute"

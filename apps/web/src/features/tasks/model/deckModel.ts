@@ -1,6 +1,6 @@
 import type { AskButton } from "@shared/api/generated";
 
-import { CHANGE_OR_INSTEAD, taskPath } from "@/features/tasks/constants";
+import { ASK_OR_CHANGE, taskPath } from "@/features/tasks/constants";
 import { writtenOf } from "@/features/tasks/model/actionModel";
 import {
   groupsOf,
@@ -95,9 +95,7 @@ export function sayingOf(
   if (!texts) return ways.field ?? undefined;
   return {
     label:
-      texts.length === 1
-        ? CHANGE_OR_INSTEAD
-        : `Change all ${texts.length}, or say what to do instead`,
+      texts.length === 1 ? ASK_OR_CHANGE : `Ask or change all ${texts.length}`,
     texts,
   };
 }

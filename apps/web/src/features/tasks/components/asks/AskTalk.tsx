@@ -11,8 +11,8 @@ import { isOneParagraph, plainText } from "@/features/tasks/model/plainText";
 
 const DOT = <span className="size-2 rounded-full bg-ink-faint" />;
 
-/** What you asked about a result and what GAIA answered, under it, each whole. */
-export function ResultTalk({
+/** What you asked about a result or an ask and what GAIA answered, under it, each whole. */
+export function AskTalk({
   talk = [],
   asking,
   field,

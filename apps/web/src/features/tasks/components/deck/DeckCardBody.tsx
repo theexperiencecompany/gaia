@@ -3,8 +3,8 @@
 import { AskContent } from "@/features/tasks/components/asks/AskContent";
 import { AskDue } from "@/features/tasks/components/asks/AskDue";
 import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
+import { AskTalk } from "@/features/tasks/components/asks/AskTalk";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
-import { ResultTalk } from "@/features/tasks/components/asks/ResultTalk";
 import { Story } from "@/features/tasks/components/asks/Story";
 import type { DeckCardState } from "@/features/tasks/hooks/useDeckCard";
 import { dueWords, wordsOf } from "@/features/tasks/model/askModel";
@@ -51,7 +51,7 @@ export function DeckCardBody({
             onRewrite={ask.actions.length > 1 ? fields.onRewrite : undefined}
           />
         </GaiaSays>
-        {ask.result && <ResultTalk talk={ask.talk} asking={asking} isCompact />}
+        <AskTalk talk={ask.talk} asking={asking} isCompact />
       </Story>
     </div>
   );

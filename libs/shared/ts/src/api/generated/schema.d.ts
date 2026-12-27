@@ -20061,7 +20061,7 @@ export interface components {
             story: components["schemas"]["AskStep"][];
             /**
              * Talk
-             * @description What they asked about the result and what GAIA answered, oldest first
+             * @description What they asked about it and what GAIA answered, oldest first
              */
             talk: components["schemas"]["AskStep"][];
             /** @description How it can be answered */
@@ -20538,8 +20538,14 @@ export interface components {
          */
         TaskRewriteResponse: {
             /**
+             * Is Answered
+             * @description It was a question about it: the answer stands under it, and it waits as it did. Otherwise GAIA goes on with what they wrote instead
+             * @default false
+             */
+            is_answered: boolean;
+            /**
              * Text
-             * @description Null when they wrote something else for GAIA to do, which it now goes on with
+             * @description Null when what they wrote was no change: a question, or something else to do
              */
             text: string | null;
         };

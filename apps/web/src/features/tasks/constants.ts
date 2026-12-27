@@ -6,7 +6,7 @@ export const taskPath = (id: string) => `${TASKS_PATH}/${id}`;
 export const HOLD_MS = 8_000;
 
 /** What the line to GAIA is for where there is a text to change. */
-export const CHANGE_OR_INSTEAD = "Change it, or say what to do instead";
+export const ASK_OR_CHANGE = "Ask or change something";
 
 /** Said once GAIA does what you wrote in place of a change to a text. */
 export const ON_IT = "GAIA is on it";

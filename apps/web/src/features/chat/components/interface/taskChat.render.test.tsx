@@ -81,6 +81,7 @@ const ASK = {
   facts: [],
   options: [],
   story: [],
+  talk: [],
 } as unknown as TaskAskResponse;
 const ASKING = {
   ...STORED_TASK,

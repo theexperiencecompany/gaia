@@ -28,11 +28,13 @@ from app.constants.llm import (
 )
 from app.constants.llm_ledger import (
     ARTIFACT_LABEL,
+    ASKS_BACK_LABEL,
     DIGEST_LABEL,
     EMAIL_VERDICT_LABEL,
     EMBEDDING_LABEL,
     HIL_INSTEAD_LABEL,
     HIL_INTENT_LABEL,
+    ONLY_ASKS_LABEL,
     REACTION_ACK_LABEL,
     TRIGGER_GATE_LABEL,
     UNKNOWN_AGENT_NAME,
@@ -43,7 +45,7 @@ from app.constants.mail_groups import SAME_ANSWER_LABEL, SORT_LABEL
 from app.constants.mail_threads import MAIL_THREAD_LABEL
 from app.constants.meetings import MEETING_BRIEF_LABEL
 from app.constants.task_work import DESK_REPORT_LABEL, DESK_SORT_LABEL
-from app.constants.tasks import ABOUT_RESULT_LABEL, REWRITE_LABEL
+from app.constants.tasks import FROM_WHAT_IT_HAS_LABEL, REWRITE_LABEL
 from app.models.agent_config import AgentConfigurable, StepTurnRef, agent_configurable
 from app.services.analytics_service import AIFeature
 from shared.py.wide_events import current_task_run_id, log
@@ -75,7 +77,9 @@ _STEP_BY_LABEL: Final[dict[str, LlmStep]] = {
             BRIEF_HEADING_CHECK_LABEL,
             BROWSER_PAGE_CHECK_LABEL,
             EMAIL_VERDICT_LABEL,
+            ASKS_BACK_LABEL,
             HIL_INSTEAD_LABEL,
+            ONLY_ASKS_LABEL,
             HIL_INTENT_LABEL,
             REACTION_ACK_LABEL,
             TRIGGER_GATE_LABEL,
@@ -104,7 +108,7 @@ _JOB_OF_LABEL: Final[dict[str, LlmJob]] = {
     SORT_LABEL: LlmJob.INBOX_DESK,
     SAME_ANSWER_LABEL: LlmJob.INBOX_DESK,
     REWRITE_LABEL: LlmJob.TASK,
-    ABOUT_RESULT_LABEL: LlmJob.TASK,
+    FROM_WHAT_IT_HAS_LABEL: LlmJob.TASK,
     MEETING_BRIEF_LABEL: LlmJob.MEETING_PREP,
 }
 

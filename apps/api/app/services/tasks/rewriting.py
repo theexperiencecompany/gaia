@@ -1,5 +1,7 @@
 """Making the change a user asks for in one text GAIA wrote, while they look at it: nothing is sent or saved."""
 
+from datetime import UTC, datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.prompts.task_rewrite_prompts import (
@@ -8,11 +10,13 @@ from app.agents.prompts.task_rewrite_prompts import (
     REWRITE_UNREADABLE,
 )
 from app.constants.tasks import REWRITE_LABEL
-from app.schemas.tasks import TaskRewriteRequest
+from app.schemas.tasks import TaskRewriteRequest, TaskRewriteResponse
 from app.services.analytics_service import capture
 from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.hil.utils import untrusted_fence
 from app.services.mail.email_verdict import user_profile
+from app.services.tasks.asking_about import is_answered
+from app.services.tasks.asks import asks_of
 from app.services.tasks.instead import set_aside
 from app.services.tasks.reading import require_task
 from shared.py.analytics import UserId
@@ -28,8 +32,8 @@ class _Rewritten(BaseModel):
     text: str = Field(description="The whole text with the change made, and nothing else")
 
 
-async def rewrite(user_id: str, task_id: str, request: TaskRewriteRequest) -> str | None:
-    """Return the text with the change made; None when they want something else than this text, which GAIA then does."""
+async def rewrite(user_id: str, task_id: str, request: TaskRewriteRequest) -> TaskRewriteResponse:
+    """Return the text with the change made; none when they asked about it, or want something else, which GAIA then does."""
     task = await require_task(user_id, task_id)
     fence, about = untrusted_fence(), await user_profile(user_id)
     parts = [
@@ -62,7 +66,10 @@ async def rewrite(user_id: str, task_id: str, request: TaskRewriteRequest) -> st
         ),
     )
     if not written.is_change:
+        ask = (await asks_of(user_id, datetime.now(UTC))).get(task_id)
+        if ask is not None and await is_answered(user_id, ask, request.change):
+            return TaskRewriteResponse(text=None, is_answered=True)
         await set_aside(user_id, task, request)
-        return None
+        return TaskRewriteResponse(text=None)
     capture(UserId(user_id), TaskAskRewritten())
-    return written.text.strip()
+    return TaskRewriteResponse(text=written.text.strip())

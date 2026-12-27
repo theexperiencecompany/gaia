@@ -1,15 +1,16 @@
-"""What the user asks about a result: answered under it from what the task has, or found out by going on with the task."""
+"""What the user asks about a result or an ask: answered under it from what the task has, or found out by going on."""
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import ME, World
+from tests.contracts.postgres.test_tasks_approvals import _card
 from tests.helpers import present
 
 from app.constants.task_work import TaskCompleter
@@ -19,9 +20,9 @@ from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.tasks import task_repository
 from app.models.task_ask_models import KeptAsk, LinkAnswer, StepBy
 from app.models.task_models import TaskAnswer, TaskUpdate
-from app.schemas.tasks import LinkAnswerRequest, TaskAskResponse
+from app.schemas.tasks import LinkAnswerRequest, TaskAskResponse, TaskRewriteRequest
 from app.services.checked_call import CheckedCall, Rejected
-from app.services.tasks import about_result, reading
+from app.services.tasks import ask_cards, asking_about, instead, knowing, reading, rewriting
 from app.services.tasks.ask_cards import answer_card
 from app.utils.errors import AppError
 
@@ -54,7 +55,7 @@ async def _asks(task: str, words: str, model: Model) -> tuple[bool, str]:
         given.append(prompt)
         return await model(prompt, checked)
 
-    with patch.object(about_result, "checked_structured_call", call):
+    with patch.object(knowing, "checked_structured_call", call):
         say = LinkAnswerRequest(answer=LinkAnswer.SAY, words=words)
         return await answer_card(ME, task, say, "UTC"), given[0]
 
@@ -140,4 +141,75 @@ async def test_a_figure_that_stands_nowhere_is_sent_back(
 
 async def test_a_task_that_left_nothing_to_read_takes_no_question(world: World) -> None:
     with pytest.raises(AppError, match="isn't waiting"):
-        await about_result.ask_about(ME, await world.make(), "Why?", "UTC")
+        await asking_about.ask_about_result(ME, await world.make(), "Why?", "UTC")
+
+
+@pytest.fixture
+def judged() -> Iterator[AsyncMock]:
+    """Stand in for the judge: how likely what they wrote is a question."""
+    with (
+        patch.object(asking_about, "only_asks", AsyncMock(return_value=True)) as asks,
+        patch.object(instead, "how_likely", AsyncMock(return_value=0.0)),
+    ):
+        yield asks
+
+
+async def test_a_question_about_what_gaia_wants_to_do_is_answered_and_it_still_waits(
+    world: World, judged: AsyncMock
+) -> None:
+    """Regression: "Who else gets this?" on an email counted as a no to sending it."""
+    task = await world.make()
+    approval = await _card(task, "Email Dana")
+    stays, prompt = await _asks(task, "Who gets this?", _says("Only Dana."))
+    assert stays
+    assert "Email Dana" in prompt and "NOT DONE YET" in prompt
+    ask = await _ask_of(task)
+    assert [action.id for action in ask.actions] == [approval]
+    assert [step.text for step in ask.talk] == ["Who gets this?", "Only Dana."]
+    judged.assert_awaited_once_with(ME, "Email Dana?", "Who gets this?")
+
+
+async def test_what_it_does_not_know_it_says_and_nothing_it_had_ready_is_lost(
+    world: World, judged: AsyncMock
+) -> None:
+    """Regression: a question GAIA had no answer to dropped four things waiting for a yes."""
+    task = await world.make()
+    approval = await _card(task, "Email Dana")
+    stays, _ = await _asks(task, "Is he back from leave?", _says(""))
+    assert stays
+    ask = await _ask_of(task)
+    assert [action.id for action in ask.actions] == [approval]
+    assert (ask.talk[-1].text or "").startswith("I don't have that here.")
+
+
+async def test_words_that_ask_nothing_are_what_to_do_instead(
+    world: World, judged: AsyncMock
+) -> None:
+    judged.return_value = False
+    task = await world.make()
+    await _card(task, "Email Dana")
+    say = LinkAnswerRequest(answer=LinkAnswer.SAY, words="Look it up first")
+    with patch.object(ask_cards, "do_instead", AsyncMock()) as instead_of_it:
+        assert await answer_card(ME, task, say, "UTC") is False
+    instead_of_it.assert_awaited_once()
+    assert (await _ask_of(task)).talk == []
+
+
+async def test_a_question_typed_where_a_text_is_changed_leaves_the_text_and_the_ask(
+    world: World, judged: AsyncMock
+) -> None:
+    task = await world.make()
+    approval = await _card(task, "Email Dana")
+    asked = TaskRewriteRequest(text="Hi Dana", change="Who gets this?", approval_ids=[approval])
+
+    async def no_change(_user: str, _prompt: str, checked: CheckedCall) -> object:
+        return checked.schema(is_change=False, text="")
+
+    with (
+        patch.object(rewriting, "checked_structured_call", no_change),
+        patch.object(asking_about, "from_what_it_has", AsyncMock(return_value="Only Dana.")),
+    ):
+        rewritten = await rewriting.rewrite(ME, task, asked)
+    assert (rewritten.text, rewritten.is_answered) == (None, True)
+    ask = await _ask_of(task)
+    assert (ask.kind, len(ask.talk)) == (TaskNeed.APPROVAL, 2)

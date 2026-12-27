@@ -31,10 +31,13 @@ from app.constants.llm import (
     IMAGE_GENERATION_LABEL,
 )
 from app.constants.llm_ledger import (
+    ASKS_BACK_LABEL,
     DOCUMENT_CHUNK_LABEL,
     EMAIL_VERDICT_LABEL,
     EMBEDDING_LABEL,
+    HIL_INSTEAD_LABEL,
     HIL_INTENT_LABEL,
+    ONLY_ASKS_LABEL,
     PROVIDER_PROBE_LABEL,
     REACTION_ACK_LABEL,
     TRIGGER_GATE_LABEL,
@@ -46,7 +49,7 @@ from app.constants.notifications import TELL_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_LEARN_LABEL
 from app.constants.task_work import DESK_REPORT_LABEL, DESK_SORT_LABEL
-from app.constants.tasks import ABOUT_RESULT_LABEL, REWRITE_LABEL
+from app.constants.tasks import FROM_WHAT_IT_HAS_LABEL, REWRITE_LABEL
 from app.core.lazy_loader import providers
 from app.db.redis import redis_cache
 from app.utils.background_tasks import spawn_background_task
@@ -119,7 +122,10 @@ class AIFeature(StrEnum):
             SORT_LABEL,
             SAME_ANSWER_LABEL,
             REWRITE_LABEL,
-            ABOUT_RESULT_LABEL,
+            FROM_WHAT_IT_HAS_LABEL,
+            ASKS_BACK_LABEL,
+            HIL_INSTEAD_LABEL,
+            ONLY_ASKS_LABEL,
             MEETING_BRIEF_LABEL,
         ),
     )

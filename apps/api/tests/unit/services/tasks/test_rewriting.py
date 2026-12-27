@@ -48,7 +48,7 @@ async def _rewrite(answer: Answer) -> tuple[str | None, str]:
             TaskRewriteRequest(text="Hi Rohan, 20 minutes?", change="Mention Berlin", to="Rohan"),
         )
     captured.assert_called_once_with(UserId(USER), TaskAskRewritten())
-    return text, prompts[0]
+    return text.text, prompts[0]
 
 
 async def test_the_model_gets_the_text_as_it_stands_who_it_is_for_and_what_to_change() -> None:
@@ -81,9 +81,10 @@ async def test_words_that_are_no_change_to_the_text_are_what_gaia_does_instead()
         patch.object(rewriting, "checked_structured_call", call),
         patch.object(rewriting, "require_task", AsyncMock(return_value=TASK)),
         patch.object(rewriting, "user_profile", AsyncMock(return_value=None)),
+        patch.object(rewriting, "asks_of", AsyncMock(return_value={})),
         patch.object(rewriting, "set_aside", AsyncMock()) as set_aside,
         patch.object(rewriting, "capture") as captured,
     ):
-        assert await rewriting.rewrite(USER, TASK.id, request) is None
+        assert (await rewriting.rewrite(USER, TASK.id, request)).text is None
     set_aside.assert_awaited_once_with(USER, TASK, request)
     captured.assert_not_called()

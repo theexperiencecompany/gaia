@@ -10,7 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AskCard } from "@/features/tasks/components/asks/AskCard";
-import { CHANGE_OR_INSTEAD } from "@/features/tasks/constants";
+import { ASK_OR_CHANGE } from "@/features/tasks/constants";
 import { waysFor } from "@/features/tasks/dev/flows/ways";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { NO_WHEN } from "@/features/tasks/model/whenModel";
@@ -53,6 +53,7 @@ const asking = (count: number) =>
       facts: [],
       choices: [],
       mails: [],
+      talk: [],
       actions: emails(count),
     },
   }) as unknown as AskingTask;
@@ -123,7 +124,7 @@ describe("several actions under one ask", () => {
     open(task);
     press("Email person 1");
     expect(
-      screen.getByRole("textbox", { name: "Say what to do instead" }),
+      screen.getByRole("textbox", { name: "Ask or change something" }),
     ).toBeTruthy();
   });
 
@@ -145,7 +146,7 @@ describe("several actions under one ask", () => {
     );
     open(task);
     press(/^1@x\.example/);
-    fireEvent.change(screen.getByRole("textbox", { name: CHANGE_OR_INSTEAD }), {
+    fireEvent.change(screen.getByRole("textbox", { name: ASK_OR_CHANGE }), {
       target: { value: "say thanks" },
     });
     press("Send");

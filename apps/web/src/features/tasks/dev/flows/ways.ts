@@ -80,7 +80,7 @@ function toApproval({ actions, mails }: Made): AskWays {
         ? { ...refuse, label: "Leave them out", label_chosen: null }
         : refuse,
     ],
-    field: field("Say what to do instead", "Do that"),
+    field: field("Ask or change something", "Send"),
     later: [],
   };
 }

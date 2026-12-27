@@ -2,13 +2,6 @@
 
 from datetime import UTC, datetime
 
-from app.constants.hil import (
-    ASKS_BACK_CRITERIA,
-    ASKS_BACK_INSTRUCTIONS,
-    ASKS_BACK_LINE,
-    ASKS_BACK_QUESTION_KEY,
-)
-from app.constants.llm_ledger import ASKS_BACK_LABEL
 from app.constants.tasks import SEND_HOLD
 from app.constants.waits import WaiterKind
 from app.db.repositories.outbox import outbox_repository
@@ -19,7 +12,7 @@ from app.models.wait_models import WaitDocument
 from app.services import question_service
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.tasks.errors import nothing_asked, still_replying
-from app.services.tasks.judging import how_likely
+from app.services.tasks.judging import asks_back
 from app.services.tasks.keeping_up import state_changed
 from app.services.tasks.reading import require_task
 from shared.py.analytics.context import analytics_context, current_analytics_context
@@ -36,30 +29,12 @@ async def answer(user_id: str, task_id: str, text: str) -> bool:
         raise nothing_asked()
     if question.asked_back is not None:
         raise still_replying()
-    if await _asks_back(question, text):
+    is_a_choice = text in question.choices
+    if not is_a_choice and await asks_back(user_id, question.subject_name, question.choices, text):
         await _ask_back(question, text)
         return True
     await _hold(question, text)
     return False
-
-
-async def _asks_back(question: WaitDocument, text: str) -> bool:
-    """Whether they want to know something before they answer; words nobody could read are the answer."""
-    if text in question.choices:
-        return False
-    likely = await how_likely(
-        ASKS_BACK_QUESTION_KEY,
-        ASKS_BACK_INSTRUCTIONS,
-        ASKS_BACK_CRITERIA,
-        {
-            "gaia_asked": question.subject_name,
-            "choices": question.choices,
-            "user_wrote": text,
-        },
-        label=ASKS_BACK_LABEL,
-        user_id=question.user_id,
-    )
-    return likely is not None and likely >= ASKS_BACK_LINE
 
 
 @unit_of_work

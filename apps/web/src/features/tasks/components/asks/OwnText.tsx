@@ -8,7 +8,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { DraftField } from "@/features/tasks/components/asks/DraftField";
 import { ReviewedText } from "@/features/tasks/components/asks/ReviewedText";
 import { MessageField } from "@/features/tasks/components/MessageField";
-import { CHANGE_OR_INSTEAD } from "@/features/tasks/constants";
+import { ASK_OR_CHANGE } from "@/features/tasks/constants";
 import type { IsShared } from "@/features/tasks/model/ownParts";
 import { cn } from "@/lib/utils";
 
@@ -103,7 +103,7 @@ export function OwnText({
                   inert={isRewriting}
                   className={cn(isRewriting && "invisible")}
                 >
-                  <MessageField label={CHANGE_OR_INSTEAD} onSend={change} />
+                  <MessageField label={ASK_OR_CHANGE} onSend={change} />
                 </div>
                 {isRewriting && (
                   <p

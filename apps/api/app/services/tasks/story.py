@@ -69,8 +69,11 @@ def story_of(task: TaskDocument, ask: TaskAsk, past: TaskPast) -> list[AskStep]:
 
 
 def talk_of(ask: TaskAsk, past: TaskPast) -> list[AskStep]:
-    """Return what was asked and answered about a result since it is there to read, oldest first."""
-    if ask.kind is not TaskNeed.READ:
+    """Return what was asked and answered about a result or an ask since it is there, oldest first.
+
+    What was asked back on a question is part of how it came to be asked anew.
+    """
+    if ask.kind is TaskNeed.QUESTION:
         return []
     return [
         step

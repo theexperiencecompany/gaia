@@ -99,7 +99,7 @@ describe("a yes to several", () => {
 });
 
 describe("the line under a card", () => {
-  const INSTEAD = askField({ label: "Say what to do instead" });
+  const INSTEAD = askField({ label: "Ask or change something" });
 
   it("changes what the ticked ones say now", () => {
     const task = askingTask({
@@ -109,7 +109,7 @@ describe("the line under a card", () => {
     });
     const own = { ben: "Hey Ben" };
     expect(sayingOf(task, edits(["ana", "ben"], { own }))).toEqual({
-      label: "Change all 2, or say what to do instead",
+      label: "Ask or change all 2",
       texts: [
         { id: "ana", now: "Hi ana", to: "ana@x.co" },
         { id: "ben", now: "Hey Ben", to: "ben@x.co" },

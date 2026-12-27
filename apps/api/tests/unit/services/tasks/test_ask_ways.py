@@ -93,7 +93,7 @@ def test_a_yes_and_a_no_are_worded_by_what_they_do(
     needs = ButtonNeeds.TICKS if len(actions) > 1 else None
     assert {each.needs for each in ways.buttons} == {needs}
     assert all(each.is_undoable for each in ways.buttons)
-    assert ways.field is not None and ways.field.label == "Say what to do instead"
+    assert ways.field is not None and ways.field.label == "Ask or change something"
 
 
 def test_sending_a_mail_again_says_where_it_goes_and_who_is_left_out() -> None:

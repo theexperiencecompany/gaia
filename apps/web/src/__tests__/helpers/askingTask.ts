@@ -16,6 +16,7 @@ export const askingTask = ({
       kind: "question",
       actions: [],
       mails: [],
+      talk: [],
       choices: [],
       ways: { buttons: [], field: null, later: [], ...ways },
       ...ask,
