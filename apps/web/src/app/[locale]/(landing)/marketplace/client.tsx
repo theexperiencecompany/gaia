@@ -9,6 +9,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { CategoryPanels } from "@/features/integrations/components/CategoryPanels";
 import { PublicIntegrationCard } from "@/features/integrations/components/PublicIntegrationCard";
+import { useCategoryParam } from "@/features/integrations/hooks/useCategoryParam";
 import { categoryPanels } from "@/features/integrations/lib/categoryPanels";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import type { CommunityIntegration } from "@/features/integrations/types";
@@ -23,14 +24,13 @@ export function MarketplaceBrowser({
   integrations,
 }: Readonly<{ integrations: readonly CommunityIntegration[] }>) {
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState(ALL_CATEGORIES);
+  const [category, setCategory] = useCategoryParam();
   const filterRef = useRef<HTMLDivElement>(null);
 
-  // Links to /marketplace?search=…&category=…: read here, so the page itself stays prerendered.
+  // Links to /marketplace?search=…: read here, so the page itself stays prerendered.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setSearch(params.get("search") ?? "");
-    setCategory(params.get("category") ?? ALL_CATEGORIES);
   }, []);
 
   const categories = useMemo(
