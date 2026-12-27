@@ -19,11 +19,7 @@ from app.agents.llm.client import SILENT_LLM_CONFIG, StructuredCallOptions, ainv
 from app.agents.llm.lane import one_shot_lane
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.hil import (
-    COMPOSIO_TAGS_METADATA_KEY,
-    COMPOSIO_WRITE_TAGS,
     HIL_LLM_TIMEOUT_SECONDS,
-    MCP_DESTRUCTIVE_HINT,
-    MCP_READ_ONLY_HINT,
     WRITE_INTENT_TOKENS,
 )
 from app.constants.log_tags import LogTag
@@ -31,9 +27,9 @@ from app.db.repositories.hil import tool_read_only_verdict_repository
 from app.models.agent_models import AgentConfigurable
 from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, ToolEffect
 from app.models.hil_models import ToolReadOnlyVerdict
+from app.services.hil.declared_effect import declared_effect
 from app.services.hil.prompts import TOOL_READ_ONLY_PROMPT
 from app.services.hil.utils import tool_schema, untrusted_fence
-from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from shared.py.wide_events import log
 
 _CAMEL_BOUNDARY = re.compile(r"([a-z0-9])([A-Z])")
@@ -100,33 +96,6 @@ def run_effect(configurable: AgentConfigurable) -> AllowedEffect:
     return AllowedEffect.READ_ONLY if configurable.get("read_only") else AllowedEffect.READ_WRITE
 
 
-def declared_effect(tool: BaseTool) -> ToolEffect | None:
-    """Return what the tool's own metadata says it does; None when it says nothing.
-
-    MCP: a true destructiveHint is WRITE, else a present readOnlyHint decides (only true
-    reads). Composio: a tags list declares, READ when tagged readOnlyHint with no write tag.
-    """
-    metadata = tool.metadata
-    if metadata is None:
-        return None
-    annotations = metadata.get(MCP_ANNOTATIONS_METADATA_KEY)
-    if isinstance(annotations, dict):
-        if annotations.get(MCP_DESTRUCTIVE_HINT) is True:
-            return ToolEffect.WRITE
-        if MCP_READ_ONLY_HINT in annotations:
-            return _effect_when(annotations[MCP_READ_ONLY_HINT] is True)
-    tags = metadata.get(COMPOSIO_TAGS_METADATA_KEY)
-    if isinstance(tags, list | tuple | frozenset | set):
-        return _effect_when(
-            MCP_READ_ONLY_HINT in tags and not COMPOSIO_WRITE_TAGS.intersection(tags)
-        )
-    return None
-
-
-def _effect_when(reads: bool) -> ToolEffect:
-    return ToolEffect.READ if reads else ToolEffect.WRITE
-
-
 def _words(text: str) -> list[str]:
     """Split snake, kebab, dotted and camel case text into lowercase words."""
     return [
@@ -174,7 +143,7 @@ async def _judged(tool: BaseTool) -> ToolEffect:
     classifier = classifier_fingerprint()
     cached = await tool_read_only_verdict_repository.find_verdict(shape_hash, classifier)
     if cached is not None:
-        return _effect_when(cached.read_only)
+        return ToolEffect.READ if cached.read_only else ToolEffect.WRITE
     verdict = await _classify(tool, shape_hash, classifier)
     await tool_read_only_verdict_repository.upsert_verdict(verdict)
     log.info(
@@ -184,7 +153,7 @@ async def _judged(tool: BaseTool) -> ToolEffect:
         read_only=verdict.read_only,
         rationale=verdict.rationale,
     )
-    return _effect_when(verdict.read_only)
+    return ToolEffect.READ if verdict.read_only else ToolEffect.WRITE
 
 
 async def writes_to_an_app(resolved: ResolvedTool | None) -> bool:

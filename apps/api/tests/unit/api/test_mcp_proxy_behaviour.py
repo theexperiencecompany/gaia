@@ -12,6 +12,7 @@ from mcp.types import (
 )
 import pytest
 
+from app.services.mcp.server_routing import MCPAppToolRefusedError
 from tests.conftest import FAKE_USER
 
 pytestmark = pytest.mark.unit
@@ -51,16 +52,10 @@ class TestProxyUsesTheUsersClient:
 
         get.assert_awaited_once_with(user_id=FAKE_USER.user_id)
         fn.assert_awaited_once_with(
-            mcp_client,
-            server_url=SERVER_URL,
-            tool_name="t",
-            arguments={"a": 1},
-            require_read_only=True,
+            mcp_client, server_url=SERVER_URL, tool_name="t", arguments={"a": 1}
         )
 
     async def test_tool_call_refuses_a_non_read_only_tool(self, client: AsyncClient) -> None:
-        from app.services.mcp.server_routing import MCPAppToolRefusedError
-
         with (
             patch(f"{_MODULE}.get_mcp_client", new_callable=AsyncMock) as get,
             patch(
@@ -77,6 +72,7 @@ class TestProxyUsesTheUsersClient:
             )
 
         assert resp.status_code == 403
+        assert resp.json()["message"] == "write_it is not read-only"
 
     async def test_resources_list(self, client: AsyncClient) -> None:
         mcp_client, get, fn = await _post_with_client_sentinel(

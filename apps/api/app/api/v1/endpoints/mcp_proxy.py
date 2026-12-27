@@ -52,7 +52,13 @@ router = APIRouter()
 @router.post(
     "/proxy/tool-call",
     summary="Proxy a tool call from an MCP App iframe to the MCP server",
-    responses=error_responses({400: USER_ID_NOT_FOUND, 500: "Internal Server Error"}),
+    responses=error_responses(
+        {
+            400: USER_ID_NOT_FOUND,
+            403: "The server does not offer the tool or does not declare it read-only",
+            500: "Internal Server Error",
+        }
+    ),
 )
 async def proxy_mcp_tool_call(
     request: MCPProxyToolCallRequest,
@@ -73,7 +79,6 @@ async def proxy_mcp_tool_call(
             server_url=request.server_url,
             tool_name=request.tool_name,
             arguments=request.arguments,
-            require_read_only=True,
         )
         log.set(outcome="success")
         log.set_ns("mcp", success=not result.isError)

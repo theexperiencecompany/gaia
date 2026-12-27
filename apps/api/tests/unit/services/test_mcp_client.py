@@ -143,6 +143,7 @@ from app.utils.mcp_oauth_utils import MCP_PROTOCOL_VERSION
 from shared.py.wide_events import log
 from tests._harness.waits import quiet
 from tests.helpers import at, captured_wide_event, last_await, present
+from tests.mcp_tools import make_mcp_tool
 
 # ---------------------------------------------------------------------------
 # Helpers / Factories
@@ -1115,7 +1116,9 @@ class TestMCPClientCallToolOnServer:
             "_find_integration_id_by_server_url",
             AsyncMock(return_value=INTEGRATION_ID),
         )
-        monkeypatch.setattr(client, "ensure_connected", AsyncMock(return_value=[_mock_tool()]))
+        monkeypatch.setattr(
+            client, "ensure_connected", AsyncMock(return_value=[make_mcp_tool("test_tool")])
+        )
 
         result = await call_tool_on_server(client, SERVER_URL, "test_tool", {"arg": "val"})
         assert result.isError is False
@@ -1143,7 +1146,9 @@ class TestMCPClientCallToolOnServer:
             "_find_integration_id_by_server_url",
             AsyncMock(return_value=INTEGRATION_ID),
         )
-        monkeypatch.setattr(client, "ensure_connected", AsyncMock(return_value=[_mock_tool()]))
+        monkeypatch.setattr(
+            client, "ensure_connected", AsyncMock(return_value=[make_mcp_tool("test_tool")])
+        )
 
         # Pin the clock so the reported latency is exact: this is what makes the
         # arithmetic (subtract start, *1000, round to 2dp) load-bearing — a range
@@ -1179,7 +1184,9 @@ class TestMCPClientCallToolOnServer:
             "_find_integration_id_by_server_url",
             AsyncMock(return_value=INTEGRATION_ID),
         )
-        monkeypatch.setattr(client, "ensure_connected", AsyncMock(return_value=[_mock_tool()]))
+        monkeypatch.setattr(
+            client, "ensure_connected", AsyncMock(return_value=[make_mcp_tool("test_tool")])
+        )
 
         with (
             patch(
@@ -5048,7 +5055,9 @@ class TestMCPClientCallToolOnServerAdditional:
             "_find_integration_id_by_server_url",
             AsyncMock(return_value=INTEGRATION_ID),
         )
-        monkeypatch.setattr(client, "ensure_connected", AsyncMock(return_value=[_mock_tool()]))
+        monkeypatch.setattr(
+            client, "ensure_connected", AsyncMock(return_value=[make_mcp_tool("test_tool")])
+        )
 
         result = await call_tool_on_server(client, SERVER_URL, "test_tool", {"arg": "val"})
         assert result.isError is True
