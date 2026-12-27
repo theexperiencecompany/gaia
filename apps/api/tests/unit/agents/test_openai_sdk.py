@@ -1,6 +1,7 @@
 """The calls made on OpenAI's own SDK: what each sends, and the row its answer leaves."""
 
 from collections.abc import Iterator
+from typing import get_args
 
 from openai.types.responses import ResponseCompletedEvent
 import pytest
@@ -53,7 +54,7 @@ async def test_a_streamed_response_is_one_row_of_all_it_reported(
 ) -> None:
     seen = await _stream(wire)
 
-    assert seen[-1] == ResponseCompletedEvent.model_fields["type"].annotation.__args__[0]
+    assert seen[-1] == get_args(ResponseCompletedEvent.model_fields["type"].annotation)[0]
     [(_path, body)] = wire.requests
     assert (body["model"], body["max_output_tokens"], body["prompt_cache_key"]) == (
         "gpt-6-luna",

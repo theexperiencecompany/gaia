@@ -6,9 +6,11 @@ learn each tool's data. A timeline card of a grouped tool holds every call's dat
 """
 
 from copy import deepcopy
+from typing import cast
 
 from pydantic import JsonValue, TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema
+from typing_extensions import TypeForm
 
 from app.constants.chat import GROUPED_TOOL_CARDS
 from app.models.tool_card_registry import TOOL_CARDS
@@ -97,7 +99,7 @@ def _payload_schemas() -> tuple[dict[str, JsonValue], _Schema]:
     generator = GenerateJsonSchema(ref_template=_REF_PREFIX + "{model}")
     data, defs = generator.generate_definitions(
         [
-            (tool_name, "serialization", TypeAdapter(data).core_schema)
+            (tool_name, "serialization", TypeAdapter(cast("TypeForm[object]", data)).core_schema)
             for tool_name, data in TOOL_CARDS.items()
         ]
     )
