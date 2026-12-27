@@ -18,6 +18,7 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests._harness.waits import until
 from tests.contracts.postgres.index_plans import StatementRecorder, explain_unindexed
+from tests.contracts.postgres.volume_scan import VolumeScan
 from tests.helpers import (
     create_test_engine,
     ensure_migrated_database,
@@ -52,6 +53,8 @@ CATALOG_CHECK_EVERY = 25
 _TRUNCATE_COUNTS: dict[str, int] = {}
 _CATALOG_NEEDS_VACUUM: set[str] = set()
 _ALL_TABLES_SQL = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
+
+_VOLUME_SCAN = VolumeScan({table.name: table for table in metadata.sorted_tables})
 
 
 async def empty_every_table(engine: AsyncEngine, *, url_key: str = "") -> None:
@@ -101,10 +104,15 @@ async def pg_engine(
     event.listen(engine.sync_engine, "before_cursor_execute", recorder)
     yield engine
     event.remove(engine.sync_engine, "before_cursor_execute", recorder)
-    unindexed = await explain_unindexed(engine, list(recorder.statements.values()))
+    issued = list(recorder.statements.values())
+    unindexed = await explain_unindexed(engine, issued)
+    costly = await _VOLUME_SCAN.costly_reads(engine, issued)
     await engine.dispose()
     assert not unindexed, "finders whose filter no index serves:\n" + "\n".join(
         str(scan) for scan in unindexed
+    )
+    assert not costly, "finders whose cost grows with everyone's rows (volume_scan.py):\n" + (
+        "\n".join(str(read) for read in costly)
     )
 
 

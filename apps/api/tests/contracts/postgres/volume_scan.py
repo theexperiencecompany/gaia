@@ -1,0 +1,207 @@
+"""Replay every statement the contract suite sends on tables full of other people's rows.
+
+The rows a test leaves behind are copied thousands of times under new keys, so each copy is a
+valid row of someone else's. A statement that then reads most of a table to return almost
+nothing, or reads more pages than its tables have, costs more with every user GAIA gains.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+import json
+import re
+from typing import cast
+
+from sqlalchemy import Row, Table, func, insert, literal_column, select, text, true
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from tests.contracts.postgres.index_plans import IssuedStatement
+from tests.contracts.postgres.read_volume import PRODUCTION_PLANNER
+
+COPIES = 2000
+#: Rows of one table copied; more only repeats the same shapes.
+SEED_ROWS = 4
+#: Finders whose work is to read a whole table, each with why that is worth its cost.
+READS_BY_DESIGN: Mapping[str, str] = {}
+#: Its row is already there when it is replayed, and what it reads is only its own keys.
+_PLAIN_INSERT = re.compile(r"\s*INSERT INTO \w+ \([^)]*\) VALUES", re.IGNORECASE)
+_WORD = re.compile(r"[a-z_][a-z0-9_]*")
+
+_COLUMNS = """
+SELECT a.attname AS name, format_type(a.atttypid, NULL) AS type,
+       a.attidentity <> '' AS identity,
+       EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisunique
+               AND a.attnum = ANY(i.indkey)) AS is_unique,
+       EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = a.attrelid AND c.contype = 'f'
+               AND a.attnum = ANY(c.conkey)) AS is_reference,
+       EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = a.attrelid AND c.contype = 'c'
+               AND c.conkey = ARRAY[a.attnum]
+               AND pg_get_constraintdef(c.oid) LIKE '%ANY (ARRAY%') AS is_closed_set
+FROM pg_attribute a
+WHERE a.attrelid = CAST(:table AS regclass) AND a.attnum > 0 AND NOT a.attisdropped
+  AND a.attgenerated = ''
+"""
+
+
+@dataclass(frozen=True)
+class CostlyRead:
+    """A statement whose cost follows the size of the tables, not what it was asked for."""
+
+    finder: str
+    reason: str
+    sql: str
+
+    def __str__(self) -> str:
+        return f"{self.finder}: {self.reason}\n    {' '.join(self.sql.split())[:400]}"
+
+
+def _copied(name: str, kind: str, *, is_key: bool) -> str:
+    """Return the SQL value of a column in copy n: a key becomes one no other row has."""
+    column = f's."{name}"'
+    if not is_key:
+        return column
+    hashed = f"md5({column}::text || n)"
+    number = f"({COPIES} * 1000 + n)"
+    match kind:
+        case "text" | "character varying":
+            # An ObjectId-format id stays one; a uuid stays one; a word gets a suffix.
+            return (
+                f"CASE WHEN {column} ~ '^[0-9a-f]{{24}}$' THEN left({hashed}, 24)"
+                f" WHEN {column} ~ '^[0-9a-f-]{{36}}$' THEN {hashed}::uuid::text"
+                f" ELSE {column} || '-' || n END"
+            )
+        case "uuid":
+            return f"{hashed}::uuid"
+        case "date":
+            return f"{column} + {number}::int / 1000"
+        case "timestamp with time zone":
+            return f"{column} + n * interval '1 microsecond'"
+        case "bigint":
+            return number
+        case _:
+            return column
+
+
+def _names_someone(column: Row[tuple[object, ...]]) -> bool:
+    """Whether a column says which row or whose it is, rather than what state it is in."""
+    return bool(column.is_unique or column.is_reference or str(column.name).endswith("_id"))
+
+
+async def _fill(connection: AsyncConnection, table: Table) -> int:
+    """Copy the table's rows COPIES times; return how many rows it then holds."""
+    columns = (await connection.execute(text(_COLUMNS), {"table": table.name})).all()
+    copied = [c for c in columns if not c.identity]
+    # A row's copies are numbered past every other row's, so no two share a key.
+    seeds = (
+        select(literal_column("*"), func.row_number().over().label("seed"))
+        .select_from(table)
+        .limit(SEED_ROWS)
+        .subquery("s")
+    )
+    number = (
+        func.generate_series(
+            literal_column("s.seed") * COPIES, (literal_column("s.seed") + 1) * COPIES - 1
+        )
+        .table_valued("n", name="g")
+        .render_derived()
+    )
+    values = [
+        literal_column(
+            _copied(c.name, c.type, is_key=_names_someone(c) and not c.is_closed_set)
+        ).label(c.name)
+        for c in copied
+    ]
+    rows = select(*values).select_from(seeds.join(number.lateral(), true()))
+    await connection.execute(insert(table).from_select([c.name for c in copied], rows))
+    await connection.execute(text(f"ANALYZE {table.name}"))
+    return int(await connection.scalar(select(func.count()).select_from(table)) or 0)
+
+
+def _nodes(plan: Mapping[str, object]) -> Iterator[Mapping[str, object]]:
+    yield plan
+    for child in cast("list[Mapping[str, object]]", plan.get("Plans", [])):
+        yield from _nodes(child)
+
+
+def _number(node: Mapping[str, object], key: str) -> float:
+    return float(cast("float", node.get(key, 0)))
+
+
+def judge(
+    issued: IssuedStatement, plan: Mapping[str, object], sizes: Mapping[str, tuple[int, int]]
+) -> CostlyRead | None:
+    """Return what makes the replayed plan costly, given each filled table's (rows, pages)."""
+    returned = _number(plan, "Actual Rows")
+    if plan.get("Node Type") == "ModifyTable":
+        returned = max((_number(n, "Actual Rows") for n in _nodes(plan)), default=0)
+    read: dict[str, float] = {}
+    for node in _nodes(plan):
+        table = str(node.get("Relation Name"))
+        if table in sizes and "Scan" in str(node.get("Node Type")):
+            rows = _number(node, "Actual Rows") + _number(node, "Rows Removed by Filter")
+            read[table] = read.get(table, 0) + rows * _number(node, "Actual Loops")
+    pages = _number(plan, "Shared Hit Blocks") + _number(plan, "Shared Read Blocks")
+    held = sum(sizes[table][1] for table in read)
+    if pages > max(3 * held, COPIES / 2) and returned < sum(read.values()) / 10:
+        return CostlyRead(
+            issued.finder, f"reads {pages:.0f} pages of tables that hold {held}", issued.sql
+        )
+    for table, rows in read.items():
+        if rows > sizes[table][0] / 2 and returned < rows / 10:
+            return CostlyRead(
+                issued.finder,
+                f"reads {rows:.0f} rows of {table} to return {returned:.0f}",
+                issued.sql,
+            )
+    return None
+
+
+@dataclass
+class VolumeScan:
+    """Replays each statement once a run, in the first test whose rows can fill its tables."""
+
+    tables: Mapping[str, Table]
+    judged: set[str] = field(default_factory=set)
+
+    async def costly_reads(
+        self, engine: AsyncEngine, statements: Sequence[IssuedStatement]
+    ) -> list[CostlyRead]:
+        """Fill the tables the not yet judged statements name, replay each one, and undo it all."""
+        fresh = [
+            (issued, self.tables.keys() & set(_WORD.findall(issued.sql.lower())))
+            for issued in statements
+            if issued.sql not in self.judged and not _PLAIN_INSERT.match(issued.sql)
+        ]
+        if not fresh:
+            return []
+        found: list[CostlyRead] = []
+        async with engine.connect() as connection:
+            transaction = await connection.begin()
+            # The copies skip foreign keys and triggers: a copy's parent may not be among them.
+            await connection.execute(text("SET LOCAL session_replication_role = replica"))
+            for setting, value in PRODUCTION_PLANNER.items():
+                await connection.execute(text(f"SET LOCAL {setting} = '{value}'"))
+            sizes: dict[str, tuple[int, int]] = {}
+            for table in sorted(set().union(*(named for _, named in fresh))):
+                if rows := await _fill(connection, self.tables[table]):
+                    pages = await connection.scalar(
+                        text(f"SELECT pg_relation_size('{table}') / 8192")
+                    )
+                    sizes[table] = (rows, int(pages or 0))
+            for issued, named in fresh:
+                if not named or not named <= sizes.keys():
+                    continue
+                self.judged.add(issued.sql)
+                savepoint = await connection.begin_nested()
+                result = await connection.exec_driver_sql(
+                    f"EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) {issued.sql}",
+                    issued.parameters,
+                )
+                document = result.scalar_one()
+                [explained] = json.loads(document) if isinstance(document, str) else document
+                await savepoint.rollback()
+                costly = judge(issued, explained["Plan"], sizes)
+                if costly and issued.finder not in READS_BY_DESIGN:
+                    found.append(costly)
+            await transaction.rollback()
+        return found
