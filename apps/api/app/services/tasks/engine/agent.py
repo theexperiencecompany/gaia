@@ -51,7 +51,7 @@ from app.models.workflow_models import TriggerType
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil.their_words import words_for_task
 from app.services.quiet_hours import message_class
-from app.services.tasks.engine.approved import notes_of
+from app.services.tasks.engine.approved import in_short, notes_of
 from app.services.tasks.engine.delivering import as_read, deliver
 from app.services.tasks.engine.prompt import brief_run, how_to_end
 from app.services.tasks.engine.shortcuts import (
@@ -136,7 +136,7 @@ async def _go_on_with_answer(
                 run,
                 [],
                 triggers,
-                approved="; ".join(approved) or None,
+                approved=in_short(approved) or None,
                 answered=answer.answered.words if answer.answered is not None else None,
             ),
             chat_id=chat_id

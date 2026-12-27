@@ -204,6 +204,8 @@ async def _parts(user_id: str, tasks: Sequence[TaskDocument], now: datetime) -> 
     # A chat that is busy is free by then; an answer that waits longer waits for AI usage.
     out_of_usage = {each for each, at in goes_on.items() if at > now + TASK_CHAT_BUSY_WAIT}
     zone = (await resolve_user_timezone(user_id)).tzinfo
+    runs = await task_run_repository.latest(user_id, ids)
+    at_it = [run.id for run in runs.values() if run.status == RUNNING]
     return TaskParts(
         triggers=await task_trigger_repository.for_tasks(user_id, ids),
         apps=await task_repository.apps(user_id, ids, with_heard=True),
@@ -220,7 +222,8 @@ async def _parts(user_id: str, tasks: Sequence[TaskDocument], now: datetime) -> 
         put_off=await put_off_ask_repository.of_user(user_id, now),
         times=times_from(now.astimezone(zone)),
         progress=await task_repository.progress(ids),
-        runs=await task_run_repository.latest(user_id, ids),
+        runs=runs,
+        carrying_out=await approval_ledger_repository.carried_out(at_it) if at_it else {},
         parents=await task_repository.titles(
             user_id, {task.parent_id for task in tasks if task.parent_id is not None}
         ),
@@ -300,6 +303,7 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
         if state is TaskState.RUNNING
         else failure_of(task, triggers, run, parts.given_back.get(task.id)),
         run_count=0 if run is None else run.run_count,
+        carrying_out=None if run is None else parts.carrying_out.get(run.id),
         closes_at=closes_at(task),
         is_tidied=task.completed_by is TaskCompleter.SYSTEM and task.tidy_asked_at is not None,
     )

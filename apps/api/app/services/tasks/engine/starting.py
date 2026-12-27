@@ -10,6 +10,7 @@ from datetime import datetime
 
 from app.constants.tasks import (
     EVENT_KINDS,
+    TASK_APPROVALS_AT_ONCE,
     TASK_CHAT_BUSY_WAIT,
     TASK_RUN_EVENTS_MAX,
     TASK_RUN_PICKUP,
@@ -21,6 +22,7 @@ from app.constants.tasks import (
     TriggerSetter,
     TriggerStatus,
 )
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
@@ -118,6 +120,9 @@ async def _start_answer(answer: TaskEventDocument, now: datetime) -> bool:
         return False
     if await task_run_repository.live(task.id) is not None:
         return False
+    if task.id in await approval_ledger_repository.answered_tasks(task.user_id):
+        # One yes to many calls is kept call by call: the run waits for the last, and takes them all.
+        return False
     await _go_on_with(task, stored, now)
     return True
 
@@ -138,9 +143,11 @@ async def _go_on_with(
 
 
 async def _given_together(first: TaskEventDocument) -> tuple[TaskEventDocument, ...]:
-    """Return an answer with every other one its run can go on with, so ten approvals are one run."""
+    """Return an answer with every other one its run can go on with, so one yes to many calls is one run."""
     said = TaskAnswer.model_validate(first.payload)
-    waiting = await task_event_repository.waiting_answers(first.task_id, limit=TASK_RUN_EVENTS_MAX)
+    waiting = await task_event_repository.waiting_answers(
+        first.task_id, limit=TASK_APPROVALS_AT_ONCE
+    )
     return (
         first,
         *(

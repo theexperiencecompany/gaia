@@ -9,6 +9,7 @@ import type {
   NotificationChannel,
   Priority,
   TaskAskResponse,
+  TaskCarryingOut,
   TaskDelivery,
   TaskFailure,
   TaskFlag,
@@ -192,6 +193,8 @@ export interface Task {
   goingOut?: TaskGoingOut;
   /** When it asks again what you left for later (ISO). */
   asksAgainAt?: string;
+  /** How far GAIA is with several things you said yes to together. */
+  carryingOut?: TaskCarryingOut;
   /** When GAIA closes it because nobody touches it, unless you do (ISO). */
   closesAt?: string;
   /** GAIA closed it within the last week because nobody touched it any more. */

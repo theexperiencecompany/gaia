@@ -106,6 +106,7 @@ export const plain = (
   failure: null,
   flags: [],
   going_out: null,
+  carrying_out: null,
   closes_at: null,
   is_tidied: false,
   icon: null,

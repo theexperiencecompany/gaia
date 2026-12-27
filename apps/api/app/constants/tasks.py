@@ -142,8 +142,8 @@ IDEAS_SHOWN: Final[int] = 3
 MAIL_COMES_BACK_WITHIN: Final[timedelta] = timedelta(days=7)
 #: How long a link in a message opens what waits for the user, with no sign-in.
 ASK_LINK_LIFE: Final[timedelta] = timedelta(days=3)
-#: The most approvals one answer is for: every one a list read returns.
-TASK_APPROVALS_AT_ONCE: Final[int] = 200
+#: The most calls a task asks a yes to at once: made one after the other, they fit in one job of a worker.
+TASK_APPROVALS_AT_ONCE: Final[int] = 500
 
 
 #: Why a run did not work, where code knows it; {app} is an app by its name.

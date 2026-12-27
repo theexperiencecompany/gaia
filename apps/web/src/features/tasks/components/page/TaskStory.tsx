@@ -4,6 +4,7 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { type ReactNode, useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { Filled } from "@/features/tasks/components/asks/PlaceDots";
 import { GaiaMark } from "@/features/tasks/components/GaiaMark";
 import { LatestRun } from "@/features/tasks/components/page/LatestRun";
 import { LiveRun } from "@/features/tasks/components/page/LiveRun";
@@ -33,10 +34,13 @@ function Standing({ task }: { task: Task }) {
       <GaiaMark size={32} />
       <div className="min-w-0 flex-1">
         {task.state === "running" ? (
-          <LiveRun chatId={task.chatId}>{said}</LiveRun>
+          <LiveRun chatId={task.chatId} says={task.carryingOut && text}>
+            {said}
+          </LiveRun>
         ) : (
           said
         )}
+        {task.carryingOut && <Filled {...task.carryingOut} />}
       </div>
     </div>
   );

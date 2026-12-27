@@ -306,6 +306,12 @@ OPEN_ITEMS_REVOKE_LINE = 'If a step is no longer needed, withdraw it with execut
 TASK_APPROVED_DONE_NOTE = (
     "The user approved this and it is done, so do not do it again: {action}. Its result: {detail}"
 )
+#: The same for more of them than are worth reading one by one.
+TASK_APPROVED_MANY_DONE_NOTE = (
+    "The user approved {count} calls and you have just made them all: {some} and {others} more like "
+    "these. Every one went through, so there is nothing to check and nothing to make again. Tell the "
+    "user that all {count} are done."
+)
 #: Hands a task's run a call the user approved that did not go through.
 TASK_APPROVED_NOT_DONE_NOTE = (
     "The user approved this: {action}. It was tried and this came of it: {detail} Do not try it "

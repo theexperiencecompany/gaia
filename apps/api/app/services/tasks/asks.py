@@ -8,7 +8,7 @@ from app.constants.browser import SUBMIT_LIMIT_SET_IN_ARGUMENT
 from app.constants.hil import GMAIL_SENDING_TOOLS
 from app.constants.hil_descriptions import COST_LABELS
 from app.constants.integrations import GMAIL_INTEGRATION_ID
-from app.constants.tasks import READ_WITHIN, AskGroup, TaskFlag, TaskNeed
+from app.constants.tasks import READ_WITHIN, TASK_APPROVALS_AT_ONCE, AskGroup, TaskFlag, TaskNeed
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.put_off_asks import put_off_ask_repository
@@ -71,7 +71,8 @@ async def asks_of(user_id: str, now: datetime) -> dict[str, TaskAsk]:
         if wait.waiter is not WaiterKind.CHAT and not wait.is_answered(now):
             asks[wait.waiter_id] = _of_question(wait, kept.get(wait.waiter_id), now)
     for task_id, approvals in pending.items():
-        ask = await _of_approvals(task_id, approvals)
+        # What is past that many is asked once these are answered.
+        ask = await _of_approvals(task_id, approvals[:TASK_APPROVALS_AT_ONCE])
         mails = undelivered.get(task_id)
         asks[task_id] = ask if mails is None else sent_again(ask, mails)
     put_off = await put_off_ask_repository.of_user(user_id, now)

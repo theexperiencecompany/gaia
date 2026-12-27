@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { standingOf } from "@/features/tasks/model/statusModel";
+import { doingLabel, standingOf } from "@/features/tasks/model/statusModel";
 import type { Task } from "@/features/tasks/model/taskModel.types";
 
 const task = (fields: Partial<Task>): Task =>
@@ -52,6 +52,20 @@ describe("standingOf", () => {
       text: "Starts on new emails",
       detail: "Only if: from my landlord",
     });
+  });
+
+  it("says how far it is with what you said yes to, in the row too", () => {
+    const sending = task({
+      state: "running",
+      carryingOut: { done: 132, of: 240, are_mails: true },
+    });
+    expect(standingOf(sending).text).toBe("Sent 132 of 240");
+    expect(doingLabel(sending)).toBe("Sent 132 of 240");
+    const doing = {
+      ...sending,
+      carryingOut: { done: 1, of: 4, are_mails: false },
+    };
+    expect(standingOf(doing).text).toBe("Done 1 of 4");
   });
 
   it("says a task you switched off does nothing, whatever its schedule", () => {

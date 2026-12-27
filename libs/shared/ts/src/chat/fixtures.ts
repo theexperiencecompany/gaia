@@ -461,6 +461,7 @@ function fakeTask(
     ask: null,
     asks_again_at: null,
     going_out: null,
+    carrying_out: null,
     closes_at: null,
     is_tidied: false,
     completed_at: null,

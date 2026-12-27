@@ -17,16 +17,20 @@ from uuid import uuid4
 from sqlalchemy import ColumnElement, and_, func, inspect, or_, select, update as sql_update
 
 from app.constants.hil import GMAIL_SENDING_TOOLS, HELD_ANSWER_LOST_AFTER, LedgerOwner
-from app.constants.tasks import SEND_HOLD, MailTrouble
+from app.constants.tasks import SEND_HOLD, TASK_APPROVALS_AT_ONCE, MailTrouble
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import ASCENDING, DESCENDING, PostgresRepository
 from app.db.tables.conversations import APPROVAL_LIVE, ApprovalLedgerRow, ConversationRow
+from app.db.tables.tasks import TaskEventRow
 from app.db.unit_of_work import unit_of_work
 from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal, MailEnd
+from app.models.task_models import TaskCarryingOut
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
 #: The most rows one list read returns.
 _LIST_LIMIT = 200
+#: The most of what was decided before that is read, newest first: a whole round of mails and what came before it.
+_HISTORY_LIMIT = 2 * TASK_APPROVALS_AT_ONCE
 _OLDEST_FIRST = [("created_at", ASCENDING)]
 _NEWEST_FIRST = [("created_at", DESCENDING)]
 _BUMP_VERSION: dict[str, object] = {"v": ApprovalLedgerRow.v + 1}
@@ -44,6 +48,9 @@ def new_approval_id() -> str:
 
 #: The columns rows are read by.
 _CHAT = inspect(ConversationRow).columns
+_EVENT = inspect(TaskEventRow).columns
+#: Where a stored answer names the call it allows: TaskAnswer.approval_id.
+_ALLOWS = "approval_id"
 
 
 class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, ApprovalLedgerDocument]):
@@ -290,7 +297,7 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             .order_by(
                 ApprovalLedgerRow.executing_started_at.desc(), ApprovalLedgerRow.approval_id.desc()
             )
-            .limit(_LIST_LIMIT)
+            .limit(_HISTORY_LIMIT)
         )
         mails: dict[str, list[ApprovalLedgerDocument]] = {}
         for row in reversed(rows):
@@ -372,7 +379,10 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         )
 
     async def pending_by_task(self, user_id: str) -> dict[str, list[ApprovalLedgerDocument]]:
-        """Return the approvals each of the user's tasks waits on, oldest first, by the task their chat belongs to."""
+        """Return the approvals each of the user's tasks waits on, oldest first, by the task their chat belongs to.
+
+        All of them: a limit across tasks would have one with many hide what the others ask.
+        """
         rows = await self._rows(
             self._document_select()
             .add_columns(ConversationRow.task_id)
@@ -388,7 +398,6 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
                 ConversationRow.task_id.is_not(None),
             )
             .order_by(ApprovalLedgerRow.created_at)
-            .limit(_LIST_LIMIT)
         )
         pending: dict[str, list[ApprovalLedgerDocument]] = {}
         for row in rows:
@@ -411,12 +420,39 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
                 ConversationRow.task_id.in_(sorted(task_ids)),
             )
             .order_by(ApprovalLedgerRow.decided_at.desc())
-            .limit(_LIST_LIMIT)
+            .limit(_HISTORY_LIMIT)
         )
         decided: dict[str, list[ApprovalLedgerDocument]] = {}
         for row in rows:
             decided.setdefault(str(row[_CHAT.task_id]), []).append(self._to_model(row))
         return decided
+
+    async def carried_out(self, run_ids: Collection[str]) -> dict[str, TaskCarryingOut]:
+        """Return how far each of these runs is with the calls the user allowed it, those with several left alone."""
+        is_over = and_(
+            ApprovalLedgerRow.action.is_not(None),
+            ApprovalLedgerRow.action != ActionResult.EXECUTING.value,
+        )
+        of, done = func.count().label("of"), func.count().filter(is_over).label("done")
+        are_mails = func.bool_and(ApprovalLedgerRow.tool_name.in_(GMAIL_SENDING_TOOLS)).label(
+            "are_mails"
+        )
+        rows = await self._rows(
+            select(TaskEventRow.run_id, of, done, are_mails)
+            .join(
+                ApprovalLedgerRow,
+                ApprovalLedgerRow.approval_id == TaskEventRow.payload[_ALLOWS].astext,
+            )
+            .where(TaskEventRow.run_id.in_(sorted(run_ids)))
+            .group_by(TaskEventRow.run_id)
+            .having(func.count() > 1, func.count().filter(is_over) < func.count())
+        )
+        return {
+            str(row[_EVENT.run_id]): TaskCarryingOut(
+                done=row[done], of=row[of], are_mails=row[are_mails]
+            )
+            for row in rows
+        }
 
     async def hold_answer(self, approval_ids: Collection[str]) -> datetime | None:
         """Have the user's answer to these count once the hold is over; return when, None when none still wait."""

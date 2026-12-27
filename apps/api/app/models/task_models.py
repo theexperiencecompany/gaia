@@ -817,6 +817,14 @@ class TaskSearchText(BaseModel):
     revision: datetime
 
 
+class TaskCarryingOut(ResponseModel):
+    """How far GAIA is with several calls the user said yes to together."""
+
+    done: int
+    of: int
+    are_mails: bool = Field(description="Each of them sends a mail")
+
+
 class TaskParts(BaseModel):
     """What a list needs about each of its tasks, keyed by task id."""
 
@@ -842,4 +850,6 @@ class TaskParts(BaseModel):
     times: list[AskTime]
     progress: dict[str, TaskProgress]
     runs: dict[str, LatestRun]
+    #: How far a run is with the calls they said yes to, by the run.
+    carrying_out: dict[str, TaskCarryingOut]
     parents: dict[str, str]

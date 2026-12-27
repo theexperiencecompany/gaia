@@ -58,6 +58,7 @@ from app.models.task_models import (
     AskElsewhere,
     ChecklistItem,
     TaskApp,
+    TaskCarryingOut,
     TaskLink,
     TaskNote,
     TaskProgress,
@@ -621,6 +622,10 @@ class TaskResponse(ResponseModel):
     )
     going_out: TaskGoingOut | None = Field(
         default=None, description="The reply on its way out with no yes asked; null when none is"
+    )
+    carrying_out: TaskCarryingOut | None = Field(
+        default=None,
+        description="Set while GAIA makes the calls they said yes to, when there are several",
     )
     completed_at: datetime | None = None
     closes_at: datetime | None = Field(

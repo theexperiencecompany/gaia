@@ -16328,7 +16328,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 200,
+            "maxItems": 500,
             "title": "Approval Ids",
             "type": "array"
           },
@@ -16350,7 +16350,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 200,
+            "maxItems": 500,
             "title": "Without Files",
             "type": "array"
           },
@@ -30990,6 +30990,31 @@
         "title": "TaskCardData",
         "type": "object"
       },
+      "TaskCarryingOut": {
+        "description": "How far GAIA is with several calls the user said yes to together.",
+        "properties": {
+          "are_mails": {
+            "description": "Each of them sends a mail",
+            "title": "Are Mails",
+            "type": "boolean"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "of": {
+            "title": "Of",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "done",
+          "of",
+          "are_mails"
+        ],
+        "title": "TaskCarryingOut",
+        "type": "object"
+      },
       "TaskConversationResponse": {
         "description": "The chat about a task.",
         "properties": {
@@ -31289,6 +31314,17 @@
               }
             ],
             "title": "Body"
+          },
+          "carrying_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskCarryingOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while GAIA makes the calls they said yes to, when there are several"
           },
           "checklist": {
             "items": {
@@ -31663,6 +31699,7 @@
           "ask",
           "asks_again_at",
           "going_out",
+          "carrying_out",
           "completed_at",
           "closes_at",
           "is_tidied",
@@ -32027,6 +32064,17 @@
           "assignee": {
             "$ref": "#/components/schemas/TaskAssignee"
           },
+          "carrying_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskCarryingOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while GAIA makes the calls they said yes to, when there are several"
+          },
           "closes_at": {
             "anyOf": [
               {
@@ -32302,6 +32350,7 @@
           "ask",
           "asks_again_at",
           "going_out",
+          "carrying_out",
           "completed_at",
           "closes_at",
           "is_tidied",
@@ -32319,7 +32368,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 200,
+            "maxItems": 500,
             "title": "Approval Ids",
             "type": "array"
           },

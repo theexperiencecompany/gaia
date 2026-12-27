@@ -80,6 +80,7 @@ export const STORED_TASK: TaskDetailResponse = {
   last_answer: null,
   is_inbox: false,
   going_out: null,
+  carrying_out: null,
   closes_at: null,
   is_tidied: false,
 };

@@ -20459,6 +20459,21 @@ export interface components {
             tasks: components["schemas"]["TaskResponse"][];
         };
         /**
+         * TaskCarryingOut
+         * @description How far GAIA is with several calls the user said yes to together.
+         */
+        TaskCarryingOut: {
+            /**
+             * Are Mails
+             * @description Each of them sends a mail
+             */
+            are_mails: boolean;
+            /** Done */
+            done: number;
+            /** Of */
+            of: number;
+        };
+        /**
          * TaskConversationResponse
          * @description The chat about a task.
          */
@@ -20562,6 +20577,8 @@ export interface components {
             assignee: components["schemas"]["TaskAssignee"];
             /** Body */
             body: string | null;
+            /** @description Set while GAIA makes the calls they said yes to, when there are several */
+            carrying_out: components["schemas"]["TaskCarryingOut"] | null;
             /** Checklist */
             checklist: components["schemas"]["ChecklistItem"][];
             /**
@@ -20840,6 +20857,8 @@ export interface components {
              */
             asks_again_at: string | null;
             assignee: components["schemas"]["TaskAssignee"];
+            /** @description Set while GAIA makes the calls they said yes to, when there are several */
+            carrying_out: components["schemas"]["TaskCarryingOut"] | null;
             /**
              * Closes At
              * @description When GAIA closes it because nobody touches it, unless somebody does; null otherwise
@@ -24552,6 +24571,7 @@ export type TaskAskResponse = components['schemas']['TaskAskResponse'];
 export type TaskAssignee = components['schemas']['TaskAssignee'];
 export type TaskCardAction = components['schemas']['TaskCardAction'];
 export type TaskCardData = components['schemas']['TaskCardData'];
+export type TaskCarryingOut = components['schemas']['TaskCarryingOut'];
 export type TaskConversationResponse = components['schemas']['TaskConversationResponse'];
 export type TaskCreateRequest = components['schemas']['TaskCreateRequest'];
 export type TaskDataCard = components['schemas']['TaskDataCard'];

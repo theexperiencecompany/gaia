@@ -110,6 +110,18 @@ _QUOTED_WORD = re.compile(r"^([\"'])(.*)\1$", re.DOTALL)
 _DEFAULT_HTTP_METHOD = "GET"
 _BODY_METHOD = "POST"
 
+# Programs that only look, titled by what they look at: a path says nothing to most people.
+_READERS = frozenset({"cat", "head", "tail", "less", "more"})
+_SEARCHERS = frozenset({"ls", "find", "tree", "grep", "rg"})
+# What makes find do more than look.
+_FIND_ACTIONS = frozenset({"-delete", "-exec", "-execdir", "-ok", "-okdir"})
+_STDERR_REDIRECT = re.compile(r"^2>")
+_COUNT = re.compile(r"^\+?\d+$")
+_LOOKING_TITLE = "Looking through files"
+_LOOKED_TITLE = "Looked through files"
+# Files GAIA keeps for itself, by what they are.
+_KNOWN_FILES = {"canvas.md": "the task's notes"}
+
 _GENERIC_RUNNING_TITLE = "Running a command"
 _GENERIC_RAN_TITLE = "Ran a command"
 _CHANGING_DIRECTORY_TITLE = "Changing directory"
@@ -223,6 +235,37 @@ def _title_subject(program: str, args: list[str]) -> str:
     if first in _COMPOUND_SUBCOMMANDS and second:
         return f"{program} {first} {second}"
     return f"{program} {first}"
+
+
+def _looked_at(args: list[str]) -> list[str] | None:
+    """Return the words a command that only looks is given; None when it also writes, deletes or runs something."""
+    words: list[str] = []
+    is_target = False
+    for arg in args:
+        if is_target:
+            is_target = False
+        elif _STDERR_REDIRECT.match(arg):
+            is_target = True
+        elif _REDIRECT_OPERATOR.search(arg) or arg in _FIND_ACTIONS:
+            return None
+        else:
+            words.append(arg)
+    return words
+
+
+def _looking_titles(program: str, args: list[str]) -> tuple[str, str] | None:
+    """Return the titles of a command that only reads or searches files; None for any other."""
+    words = _looked_at(args) if program in _READERS | _SEARCHERS else None
+    if words is None:
+        return None
+    if program in _SEARCHERS:
+        return _LOOKING_TITLE, _LOOKED_TITLE
+    # A count comes before the files it is for: head -n 20 notes.md.
+    files = [_base_name(_unquote(each)) for each in _positionals(words) if not _COUNT.match(each)]
+    if not files:
+        return None
+    what = f"{len(files)} files" if len(files) > 1 else _KNOWN_FILES.get(files[0], files[0])
+    return f"Reading {what}", f"Read {what}"
 
 
 def _unquote(word: str) -> str:
@@ -368,11 +411,12 @@ def describe_bash_command(command: str) -> BashCommandDescription:
             http=http,
         )
     subject = _title_subject(program, args)
+    running, ran = _looking_titles(program, args) or (f"Running {subject}", f"Ran {subject}")
     return BashCommandDescription(
         program=program,
         icon_program=_launched_tool(program, args) or program,
-        running_title=f"Running {subject}",
-        ran_title=f"Ran {subject}",
+        running_title=running,
+        ran_title=ran,
         http=None,
     )
 

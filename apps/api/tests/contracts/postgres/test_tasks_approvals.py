@@ -39,7 +39,7 @@ from app.models.outbox_models import ApprovalAnswer, TaskAsksWithdrawal
 from app.models.task_ask_models import AskAction, LinkAnswer
 from app.models.task_models import RunResult, TaskAnswer, TaskRunUpdate
 from app.models.typed_answer import TypedAnswer
-from app.schemas.tasks import LinkAnswerRequest, TaskDecideRequest
+from app.schemas.tasks import LinkAnswerRequest, TaskCarryingOut, TaskDecideRequest
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil import ledger_decide
 from app.services.hil.describe import describe_call
@@ -241,6 +241,24 @@ async def test_what_was_approved_is_done_once_by_code_and_the_agent_is_told_what
     assert "it is done, so do not do it again: Email Dana." in briefs[1]
 
 
+async def test_a_run_waits_until_every_call_of_one_yes_is_kept(world: World) -> None:
+    """Regression: 240 yeses are kept one by one, and the run left with the first 81 of them."""
+    task = await _one_off(world)
+    first = await _asks(world, task, "Email Dana")
+    second = await _card(task, "Email Raj")
+    await approval_ledger_repository.hold_answer([first, second])
+    await _answer(first, ApprovalOutcome.APPROVED)
+    world.now = max(world.now, datetime.now(UTC)) + MINUTE
+    await world.tick()
+    assert await world.running() == []
+
+    await _answer(second, ApprovalOutcome.APPROVED)
+    world.now += MINUTE
+    await world.tick()
+    run = await world.live(task)
+    assert len(await task_event_repository.of_run(run.id)) == 2
+
+
 async def test_answers_given_together_go_on_in_one_run_and_typed_words_in_their_own(
     world: World,
 ) -> None:
@@ -262,6 +280,57 @@ async def test_answers_given_together_go_on_in_one_run_and_typed_words_in_their_
     ]
     await world.play(task, WAITING)
     assert 'wrote: "make it shorter".' in await _note_of_next_run(world, task)
+
+
+async def test_hundreds_of_calls_are_one_ask_and_hide_no_other_task(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: 200 rows were read for all tasks together, so 240 mails showed 200 and nothing else asked."""
+    monkeypatch.setattr(asks, "logged_requests", AsyncMock(return_value={}))
+    big, other = await _one_off(world), await _one_off(world)
+    for number in range(205):
+        await _card(big, f"Email number {number}")
+    await _card(other, "Email Ana")
+    asked = {task.id: task.ask for task in (await reading.list_tasks(ME, world.zone)).tasks}
+    assert len(present(asked[big]).actions) == 205
+    assert len(present(asked[other]).actions) == 1
+
+
+async def test_one_yes_to_many_calls_is_one_run_that_says_how_far_it_is(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: 240 yeses became five runs of 50, and each wrote to the user."""
+    seen: list[TaskCarryingOut | None] = []
+    briefs: list[str] = []
+
+    async def _dispatch(*, tool_name: str, **_: object) -> ToolExecutionResult:
+        seen.append((await reading.get_task(ME, task)).carrying_out)
+        return ToolExecutionResult(ok=True, resolved_name=tool_name, output="sent " * 200)
+
+    async def _executor(request: TodoRunRequest) -> None:
+        briefs.append(request.task)
+
+    monkeypatch.setattr(ledger_decide, "dispatch_tool", _dispatch)
+    monkeypatch.setattr(ledger_decide, "_settle_terminal", AsyncMock())
+    monkeypatch.setattr(agent, "run_on_executor", _executor)
+    task = await _one_off(world)
+    first = await _asks(world, task, "Email number 0")
+    calls = [first, *[await _card(task, f"Email number {number}") for number in range(1, 60)]]
+    for call in calls:
+        await _answer(call, ApprovalOutcome.APPROVED)
+
+    world.now = max(world.now, datetime.now(UTC)) + MINUTE
+    await world.tick()
+    run = await world.live(task)
+    events = await task_event_repository.of_run(run.id)
+    assert len(events) == 60
+    await agent.do_with_agent(await reading.require_task(ME, task), run, events)
+    assert seen[0] == TaskCarryingOut(done=0, of=60, are_mails=True)
+    assert seen[-1] == TaskCarryingOut(done=59, of=60, are_mails=True)
+    assert (await reading.get_task(ME, task)).carrying_out is None
+    # What the model reads does not grow with the list.
+    assert "60 calls" in briefs[0]
+    assert len(briefs[0]) < 6000
 
 
 @pytest.mark.parametrize(

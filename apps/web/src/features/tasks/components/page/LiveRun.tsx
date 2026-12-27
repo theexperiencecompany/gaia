@@ -12,17 +12,21 @@ import { useLiveRun } from "@/features/tasks/hooks/useLiveRun";
 /** What GAIA does for a task right now, as its chat shows it: one line that opens to the steps so far, and Stop. */
 export function LiveRun({
   chatId,
+  says,
   children,
 }: {
   chatId?: string;
+  /** Stands in place of the chat's own words, where the page knows better what goes on. */
+  says?: string;
   /** What is said while its chat has nothing to show. */
   children: ReactNode;
 }) {
   const { now, work, isStopping, stop } = useLiveRun(chatId);
-  if (!now) return children;
+  const text = isStopping ? now : (says ?? now);
+  if (!text) return children;
   const line = (
     <span aria-live="polite" className="block text-base leading-6 font-normal">
-      <WorkingLine text={now} />
+      <WorkingLine text={text} />
     </span>
   );
   return (

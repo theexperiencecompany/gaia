@@ -1,3 +1,4 @@
+import type { TaskCarryingOut } from "@shared/api/generated";
 import { format, isToday, parseISO } from "date-fns";
 import { atMoment, CLOCK } from "@/features/tasks/model/momentWords";
 import { isRepeating, missingApps } from "@/features/tasks/model/taskModel";
@@ -93,6 +94,10 @@ const STARTS: Record<WhenKind, string> = {
   follow: "Runs after another task",
 };
 
+/** "Sent 132 of 240": how far GAIA is with what you said yes to. */
+const carriedOut = ({ done, of, are_mails }: TaskCarryingOut) =>
+  `${are_mails ? "Sent" : "Done"} ${done} of ${of}`;
+
 /** Where GAIA's task stands, as a line of its own on the task's page: "Next time: Monday at 9:00 AM". */
 export function standingOf(task: Task): Now {
   const { when, state, nextRun } = task;
@@ -102,7 +107,12 @@ export function standingOf(task: Task): Now {
       text: nowOf(task)?.text ?? offLabel(task),
       detail: "Nothing happens until you resume it",
     };
-  if (state === "running") return { text: "GAIA is working on it" };
+  if (state === "running")
+    return {
+      text: task.carryingOut
+        ? carriedOut(task.carryingOut)
+        : "GAIA is working on it",
+    };
   if (task.asksAgainAt) return { text: asksAgain(task.asksAgainAt) };
   if (when.watch) {
     const { reading } = when.watch;
@@ -134,7 +144,8 @@ export function standingOf(task: Task): Now {
 export function doingLabel(task: Task): string | undefined {
   if (task.assignee !== "gaia" || task.state === "paused") return undefined;
   if (task.asksAgainAt) return asksAgain(task.asksAgainAt);
-  if (task.state === "running") return "Working on it";
+  if (task.state === "running")
+    return task.carryingOut ? carriedOut(task.carryingOut) : "Working on it";
   if (task.when.label) return undefined;
   return task.state === "waiting" ? nowOf(task)?.text : STARTS.anytime;
 }

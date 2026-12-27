@@ -28,6 +28,8 @@ import { toRun, toTask } from "@/features/tasks/model/toTask";
 const STALE_MS = 60_000;
 /** A run that is going shows its end within this, socket or not. */
 const RUNNING_REFETCH_MS = 15_000;
+/** How often it says how far it is while GAIA goes through what you said yes to. */
+const CARRYING_OUT_REFETCH_MS = 2_000;
 
 type TaskPages = InfiniteData<TaskListResponse, string | undefined>;
 
@@ -46,6 +48,12 @@ export function useTasks(query: TaskListQuery) {
     placeholderData: keepPreviousData,
     staleTime: STALE_MS,
     enabled: isSignedIn,
+    refetchInterval: ({ state }) =>
+      state.data?.pages.some((page) =>
+        page.tasks.some(({ carrying_out }) => carrying_out),
+      )
+        ? CARRYING_OUT_REFETCH_MS
+        : false,
   });
   const tasks = useMemo((): Task[] => {
     const rows = list.data?.pages.flatMap((page) => page.tasks) ?? [];
@@ -65,10 +73,12 @@ export function useTask(taskId: string | undefined, row?: Task) {
     queryKey: taskKeys.detail(taskId ?? ""),
     queryFn: taskId ? () => tasksApi.get(taskId) : skipToken,
     staleTime: STALE_MS,
-    refetchInterval: ({ state }) =>
-      state.data?.state === "running" || state.data?.ask?.asked_back
+    refetchInterval: ({ state }) => {
+      if (state.data?.carrying_out) return CARRYING_OUT_REFETCH_MS;
+      return state.data?.state === "running" || state.data?.ask?.asked_back
         ? RUNNING_REFETCH_MS
-        : false,
+        : false;
+    },
   });
   const task = useMemo(
     () => (detail.data ? toTask(detail.data) : row),
