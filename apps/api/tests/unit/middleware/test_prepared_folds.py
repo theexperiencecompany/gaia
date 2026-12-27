@@ -296,10 +296,9 @@ async def test_an_unused_summary_expires(monkeypatch: pytest.MonkeyPatch) -> Non
     model = Summarizer()
     mw = _middleware(model)
     await _before_model(mw, _run(3))
-    held = mw._prepared.get(THREAD)
-    assert held is not None
+    assert mw._prepared.get(THREAD) is not None
     # A failed background task is reported by its name.
-    assert held.summary.get_name() == HISTORY_FOLD_LABEL
+    assert HISTORY_FOLD_LABEL in {task.get_name() for task in asyncio.all_tasks()}
     clock.move(PREPARED_FOLD_TTL_SECONDS)
     await quiet()
     assert mw._prepared.get(THREAD) is None

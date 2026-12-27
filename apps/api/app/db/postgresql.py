@@ -137,12 +137,17 @@ def _bind_text_without_nul(
     return statement, without_nul(parameters)
 
 
+#: asyncpg drops a prepared statement by timer after 5 minutes, and the timer keeps the context of
+#: the run that first sent it alive until then. Its cache holds at most 100 without one.
+_NO_STATEMENT_TIMERS: Final = {"max_cached_statement_lifetime": 0}
+
+
 def create_postgres_engine(url: str, **options: object) -> AsyncEngine:
     """Build an engine on a libpq-style URL, with the SSL mapping, JSON codec and NUL handling every writer shares."""
     adapted, connect_args = _adapt_url_for_asyncpg(url)
     engine = create_async_engine(
         adapted,
-        connect_args=connect_args,
+        connect_args={**connect_args, **_NO_STATEMENT_TIMERS},
         json_serializer=postgres_json,
         # A DBAPIError's text otherwise carries the bound values: user queries, verbatim.
         hide_parameters=True,
