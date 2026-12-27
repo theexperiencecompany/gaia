@@ -145,7 +145,7 @@ export function UpgradeModalOffer({
         </GaiaButton>
       )}
 
-      <div className="mx-auto mt-1 flex items-center gap-4">
+      <div className="mt-1 flex items-center justify-center gap-4">
         <LinkButton
           href="/pricing"
           variant="text"
