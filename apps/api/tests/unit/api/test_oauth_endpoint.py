@@ -5,7 +5,7 @@ to verify routing, status codes, redirects, and cookie handling.
 """
 
 import hashlib
-import json
+from collections.abc import Iterator
 from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -23,7 +23,7 @@ from app.api.v1.endpoints.oauth import (
 )
 from app.config.settings import settings
 from app.constants.auth import (
-    LOGIN_NONCE_COOKIE,
+    LOGIN_BROWSER_COOKIE,
     MOBILE_CONNECT_RETURN_PATH,
     MOBILE_DEEP_LINK,
     WOS_SESSION_COOKIE,
@@ -33,7 +33,7 @@ from app.constants.cache import LOGIN_STATE_TTL
 from app.constants.integrations import AccountConnectOutcome
 from app.constants.log_tags import LogTag
 from app.models.integration_models import IntegrationAccount
-from app.models.oauth_models import OAuthStateData
+from app.models.oauth_models import OAuthStateData, WebLoginState
 from app.services.integrations.integration_account_lifecycle import AccountConnected
 from app.services.oauth.composio_callback import ConnectionCompleted, ConnectionRejected
 from app.services.oauth.metrics import (
@@ -54,20 +54,15 @@ WEB_LOGIN_NONCE = "browser-nonce"
 
 
 def _web_nonce_headers() -> dict[str, str]:
-    return {"cookie": f"{LOGIN_NONCE_COOKIE}={WEB_LOGIN_NONCE}"}
+    """Return the cookie the browser that started the sign-in under state xyz carries."""
+    return {"cookie": f"{LOGIN_BROWSER_COOKIE}_xyz={WEB_LOGIN_NONCE}"}
 
 
 def _web_login_state_json(return_url: str = "", nonce: str = WEB_LOGIN_NONCE) -> str:
-    """Return the bound state payload a web login stores and a browser with the matching cookie redeems."""
-    return json.dumps(
-        {"return_url": return_url, "nonce_proof": hashlib.sha256(nonce.encode()).hexdigest()}
-    )
-
-
-@pytest.fixture(autouse=True)
-def _legacy_connect_starter_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Connect-callback tests here predate the starter check; the check itself is covered elsewhere."""
-    monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", False)
+    """Return what a web sign-in keeps under its state."""
+    return WebLoginState(
+        return_url=return_url, browser_proof=hashlib.sha256(nonce.encode()).hexdigest()
+    ).model_dump_json()
 
 
 def _callbacks(flow: str, outcome: str) -> float:
@@ -595,10 +590,7 @@ class TestWorkOSCallback:
             headers=_web_nonce_headers(),
             follow_redirects=False,
         )
-        session_cookies = [
-            c for c in response.headers.get_list("set-cookie") if LOGIN_NONCE_COOKIE not in c
-        ]
-        assert session_cookies == session_set_cookies(
+        assert response.headers.get_list("set-cookie") == session_set_cookies(
             WOS_SESSION_COOKIE, "sealed_token_abc", WOS_SESSION_MAX_AGE_SECONDS, secure=False
         )
 
@@ -1302,98 +1294,103 @@ class TestOAuthLoginSecurity:
         mock_workos.return_value.user_management.authenticate_with_code.assert_not_called()
 
 
+class _LoginRedis:
+    """The two Redis commands a login state uses, holding what was stored."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+
+    async def setex(self, key: str, _ttl: int, value: str) -> None:
+        self.values[key] = value
+
+    async def getdel(self, key: str) -> str | None:
+        return self.values.pop(key, None)
+
+
 class TestWebLoginBrowserBinding:
-    """A web sign-in state only completes in the browser that started it."""
+    """A web sign-in completes only in the browser that started it."""
 
-    @patch("app.api.v1.endpoints.oauth.get_workos_client")
-    @patch("app.api.v1.endpoints.oauth.redis_cache")
-    async def test_web_login_sets_an_httponly_nonce_cookie_and_hashes_it_into_the_state(
-        self, mock_redis: MagicMock, mock_workos: MagicMock, client: AsyncClient
-    ):
-        mock_redis.client = AsyncMock()
-        authorize = mock_workos.return_value.user_management.get_authorization_url
-        authorize.return_value = "https://workos.example.com/auth"
+    @pytest.fixture(autouse=True)
+    def workos(self) -> Iterator[MagicMock]:
+        with (
+            patch("app.api.v1.endpoints.oauth.redis_cache") as redis,
+            patch("app.api.v1.endpoints.oauth.get_workos_client") as get_client,
+            patch(
+                "app.api.v1.endpoints.oauth.store_user_info",
+                AsyncMock(return_value=(USER_ID, False)),
+            ),
+        ):
+            redis.client = _LoginRedis()
+            management = get_client.return_value.user_management
+            management.get_authorization_url.return_value = "https://workos.example.com/auth"
+            management.authenticate_with_code.return_value = _mock_auth_response()
+            yield management
 
+    async def _start(self, client: AsyncClient, workos: MagicMock, return_url: str = "/c") -> str:
+        """Open a sign-in in this browser and return its state."""
+        await client.get(
+            f"{OAUTH_BASE}/login/workos", params={"return_url": return_url}, follow_redirects=False
+        )
+        return workos.get_authorization_url.call_args.kwargs["state"]
+
+    async def _come_back(self, client: AsyncClient, state: str) -> str:
         response = await client.get(
-            f"{OAUTH_BASE}/login/workos?return_url=/dashboard", follow_redirects=False
+            f"{OAUTH_BASE}/workos/callback?code=abc&state={state}", follow_redirects=False
         )
+        return response.headers["location"]
 
-        assert response.status_code == 307
-        nonce_cookie = next(
-            c for c in response.headers.get_list("set-cookie") if LOGIN_NONCE_COOKIE in c
-        )
-        assert "httponly" in nonce_cookie.lower()
-        assert "samesite=lax" in nonce_cookie.lower()
-        stored = mock_redis.client.setex.await_args.args[2]
-        assert stored != "/dashboard"
-        nonce_value = nonce_cookie.split(f"{LOGIN_NONCE_COOKIE}=", 1)[1].split(";", 1)[0]
-        assert nonce_value not in stored
+    async def test_the_browser_that_started_a_sign_in_finishes_it(
+        self, client: AsyncClient, workos: MagicMock
+    ) -> None:
+        state = await self._start(client, workos, "/dashboard")
 
-    @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
-    @patch("app.api.v1.endpoints.oauth.get_workos_client")
-    @patch("app.api.v1.endpoints.oauth.redis_cache")
-    async def test_web_callback_without_the_login_cookie_cannot_sign_in(
-        self,
-        mock_redis: MagicMock,
-        mock_workos: MagicMock,
-        mock_store: AsyncMock,
-        client: AsyncClient,
-    ):
-        mock_redis.client = AsyncMock()
-        authenticate = mock_workos.return_value.user_management.authenticate_with_code
-        authenticate.return_value = _mock_auth_response()
-        mock_store.return_value = (USER_ID, False)
-        authorize = mock_workos.return_value.user_management.get_authorization_url
-        authorize.return_value = "https://workos.example.com/auth"
+        assert await self._come_back(client, state) == f"{FRONTEND}/dashboard"
 
-        await client.get(f"{OAUTH_BASE}/login/workos", follow_redirects=False)
-        state = authorize.call_args.kwargs["state"]
-        stored = mock_redis.client.setex.await_args.args[2]
-        mock_redis.client.getdel = AsyncMock(return_value=stored)
+    @pytest.mark.regression
+    async def test_a_browser_that_did_not_start_the_sign_in_is_refused_before_the_code_is_spent(
+        self, client: AsyncClient, workos: MagicMock
+    ) -> None:
+        state = await self._start(client, workos)
         client.cookies.clear()
 
-        response = await client.get(
-            f"{OAUTH_BASE}/workos/callback?code=abc&state={state}", follow_redirects=False
-        )
+        assert await self._come_back(client, state) == f"{FRONTEND}/login?error=invalid_state"
+        workos.authenticate_with_code.assert_not_called()
 
-        assert "error=invalid_state" in response.headers["location"]
-        authenticate.assert_not_called()
+    async def test_a_guessed_cookie_is_refused(
+        self, client: AsyncClient, workos: MagicMock
+    ) -> None:
+        state = await self._start(client, workos)
+        client.cookies.clear()
+        client.cookies.set(f"{LOGIN_BROWSER_COOKIE}_{state}", "guessed")
 
-    @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
-    @patch("app.api.v1.endpoints.oauth.get_workos_client")
-    @patch("app.api.v1.endpoints.oauth.redis_cache")
-    async def test_web_callback_with_the_login_cookie_signs_in(
-        self,
-        mock_redis: MagicMock,
-        mock_workos: MagicMock,
-        mock_store: AsyncMock,
-        client: AsyncClient,
-    ):
-        mock_redis.client = AsyncMock()
-        authenticate = mock_workos.return_value.user_management.authenticate_with_code
-        authenticate.return_value = _mock_auth_response()
-        mock_store.return_value = (USER_ID, False)
-        authorize = mock_workos.return_value.user_management.get_authorization_url
-        authorize.return_value = "https://workos.example.com/auth"
+        assert await self._come_back(client, state) == f"{FRONTEND}/login?error=invalid_state"
+        workos.authenticate_with_code.assert_not_called()
 
-        login_response = await client.get(
-            f"{OAUTH_BASE}/login/workos?return_url=/dashboard", follow_redirects=False
-        )
-        assert login_response.status_code == 307
-        state = authorize.call_args.kwargs["state"]
-        stored = mock_redis.client.setex.await_args.args[2]
-        mock_redis.client.getdel = AsyncMock(return_value=stored)
+    async def test_sign_ins_open_in_two_tabs_both_finish(
+        self, client: AsyncClient, workos: MagicMock
+    ) -> None:
+        first = await self._start(client, workos, "/first")
+        second = await self._start(client, workos, "/second")
 
-        response = await client.get(
-            f"{OAUTH_BASE}/workos/callback?code=abc&state={state}", follow_redirects=False
-        )
+        assert await self._come_back(client, first) == f"{FRONTEND}/first"
+        assert await self._come_back(client, second) == f"{FRONTEND}/second"
 
-        assert response.status_code == 307
-        assert "/dashboard" in response.headers["location"]
-        assert "wos_session" in response.headers.get("set-cookie", "")
-        authenticate.assert_called_once()
-        cleared = [c for c in response.headers.get_list("set-cookie") if LOGIN_NONCE_COOKIE in c]
-        assert cleared and "max-age=0" in cleared[0].lower()
+    @pytest.mark.parametrize("scheme", ["http", "https"])
+    async def test_the_cookie_is_httponly_short_lived_and_kept_to_the_oauth_routes(
+        self, client: AsyncClient, workos: MagicMock, scheme: str
+    ) -> None:
+        with patch("app.api.v1.endpoints.oauth.secrets.token_urlsafe", return_value="fixed"):
+            response = await client.get(
+                f"{OAUTH_BASE}/login/workos",
+                headers={"x-forwarded-proto": scheme},
+                follow_redirects=False,
+            )
+
+        secure = "; Secure" if scheme == "https" else ""
+        assert response.headers.get_list("set-cookie") == [
+            f"{LOGIN_BROWSER_COOKIE}_fixed=fixed; HttpOnly; Max-Age={LOGIN_STATE_TTL}; "
+            f"Path=/api/v1/oauth; SameSite=lax{secure}"
+        ]
 
 
 class TestOAuthStateHelpers:

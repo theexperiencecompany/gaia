@@ -275,12 +275,6 @@ def test_an_explicit_web_internal_url_is_kept_without_its_trailing_slash():
     assert settings_obj.WEB_INTERNAL_URL == "http://gaia-web:3000/X"
 
 
-def test_production_requires_the_connect_starter_check():
-    assert _prod_settings().CONNECT_STARTER_CHECK is True
-    with pytest.raises(RuntimeError, match="CONNECT_STARTER_CHECK"):
-        _prod_settings(CONNECT_STARTER_CHECK=False)
-
-
 def test_production_rejects_http_dodo_base_url():
     """A plain-http DODO_PAYMENTS_BASE_URL would send the API key in cleartext; production must reject it."""
     with pytest.raises(ValidationError) as refused:

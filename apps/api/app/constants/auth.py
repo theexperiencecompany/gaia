@@ -36,8 +36,8 @@ WOS_SESSION_MAX_AGE_SECONDS = 7 * 24 * 3600
 # with every session cookie. Paired with SESSION_HINT_COOKIE in libs/shared/ts/src/utils/sessionCookies.ts.
 SESSION_HINT_COOKIE = "gaia_signed_in"
 # Binds a web sign-in's OAuth state to the browser that started it.
-LOGIN_NONCE_COOKIE = "gaia_login_nonce"
-LOGIN_NONCE_COOKIE_PATH = "/api/v1/oauth"
+LOGIN_BROWSER_COOKIE = "gaia_login"
+LOGIN_BROWSER_COOKIE_PATH = "/api/v1/oauth"
 
 # Dev auth bypass: per-request impersonation header (development only). When the
 # bypass is active, this header selects the user to authenticate as instead
