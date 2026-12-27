@@ -971,6 +971,34 @@ async def test_a_held_function_call_runs_side_effect_free_with_its_params_as_sen
     assert engine.exchanged == [{**call, "params": {**call["params"], "throwOnSideEffect": True}}]
 
 
+def _answer(**result: object) -> dict[str, Any]:
+    return {"id": 1, "result": {"result": result}}
+
+
+@pytest.mark.parametrize(
+    ("replies", "waited", "answered"),
+    [
+        ([_answer(type="string", value="complete")], [False], 0),
+        ([_answer(type="object", value={}), _answer(type="number", value=1)], [False, True], 1),
+        ([_answer(type="object", subtype="promise"), _answer(type="number")], [False, True], 1),
+        ([_answer(type="object", value={}), _SIDE_EFFECT], [False, True], 0),
+    ],
+    ids=["a value", "a promise by value", "a promise", "an empty object on Chrome 159"],
+)
+async def test_a_read_waits_only_for_an_answer_that_is_still_to_come(
+    replies: list[dict[str, Any]], waited: list[bool], answered: int
+) -> None:
+    engine = _Engine()
+    engine.exchange_replies = list(replies)
+    gate, _ = _gate(engine)
+    message = _eval()
+    message["params"]["awaitPromise"] = True
+
+    assert await gate.run(message) == replies[answered]
+    assert [m["params"].get("awaitPromise", False) for m in engine.exchanged] == waited
+    assert all(m["params"]["throwOnSideEffect"] is True for m in engine.exchanged)
+
+
 async def test_after_a_navigation_the_new_document_reads_freely() -> None:
     engine = _Engine(
         responses={

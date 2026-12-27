@@ -1,0 +1,52 @@
+"""Servers that only serve ads and tracking, refused to every page of the Chrome host.
+
+Nobody visits these: a site an agent may be sent to (facebook.com, bing.com) is never
+here, and neither is a consent banner's, whose absence can leave a page locked. Refusing
+them took ten agents' browsers from 181 to 152 MB a session. Subdomains are included.
+"""
+
+AD_HOSTS: tuple[str, ...] = (
+    "2mdn.net",
+    "3lift.com",
+    "adform.net",
+    "adnxs.com",
+    "adsafeprotected.com",
+    "ads-twitter.com",
+    "adsrvr.org",
+    "amazon-adsystem.com",
+    "analytics.tiktok.com",
+    "bat.bing.com",
+    "bidswitch.net",
+    "bluekai.com",
+    "casalemedia.com",
+    "chartbeat.com",
+    "chartbeat.net",
+    "clarity.ms",
+    "connect.facebook.net",
+    "criteo.com",
+    "criteo.net",
+    "demdex.net",
+    "doubleclick.net",
+    "doubleverify.com",
+    "everesttech.net",
+    "google-analytics.com",
+    "googleadservices.com",
+    "googlesyndication.com",
+    "hotjar.com",
+    "id5-sync.com",
+    "krxd.net",
+    "moatads.com",
+    "mookie1.com",
+    "omtrdc.net",
+    "openx.net",
+    "outbrain.com",
+    "pubmatic.com",
+    "quantserve.com",
+    "rlcdn.com",
+    "rubiconproject.com",
+    "sc-static.net",
+    "scorecardresearch.com",
+    "taboola.com",
+    "teads.tv",
+    "tr.snapchat.com",
+)

@@ -1,6 +1,6 @@
 """Tests for the browser-host session lifecycle: open_host_session and release_host_session."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -72,6 +72,12 @@ class _SessionFakes:
     load_storage_state: AsyncMock
     save_storage_state: AsyncMock
     refresh_storage_state: AsyncMock
+    with_clearance: AsyncMock
+    remember_clearance: AsyncMock
+
+
+async def _no_clearance(_user_id: str, saved_login: StorageState | None) -> StorageState | None:
+    return saved_login
 
 
 def _make_session_fakes(monkeypatch: pytest.MonkeyPatch) -> _SessionFakes:
@@ -79,9 +85,11 @@ def _make_session_fakes(monkeypatch: pytest.MonkeyPatch) -> _SessionFakes:
         load_storage_state=AsyncMock(return_value=None),
         save_storage_state=AsyncMock(),
         refresh_storage_state=AsyncMock(),
+        with_clearance=AsyncMock(side_effect=_no_clearance),
+        remember_clearance=AsyncMock(),
     )
-    for name in ("load_storage_state", "save_storage_state", "refresh_storage_state"):
-        monkeypatch.setattr(session_mod, name, getattr(fakes, name))
+    for fake in fields(fakes):
+        monkeypatch.setattr(session_mod, fake.name, getattr(fakes, fake.name))
     return fakes
 
 
@@ -142,6 +150,23 @@ async def test_create_session_receives_the_loaded_storage_state(
     await _round_trip()
 
     assert host_client.created == [(sentinel_state, _HOST)]
+    assert host_client.created_for == ["u1"]
+
+
+async def test_checks_the_user_passed_are_seeded_and_kept_for_every_site_not_only_logins(
+    monkeypatch: pytest.MonkeyPatch, host_client: FakeHostClient
+) -> None:
+    fakes = _make_session_fakes(monkeypatch)
+    seeded: StorageState = {"cookies": [], "origins": []}
+    fakes.with_clearance.side_effect = None
+    fakes.with_clearance.return_value = seeded
+
+    session = await _round_trip(user_id="u7", start_url="https://x")
+
+    fakes.with_clearance.assert_awaited_once_with("u7", None)
+    assert host_client.created == [(seeded, _HOST)]
+    fakes.remember_clearance.assert_awaited_once_with("u7", host_client._state(session.session_id))
+    fakes.save_storage_state.assert_not_awaited()
 
 
 async def test_session_fields_are_mapped_from_the_host_response(

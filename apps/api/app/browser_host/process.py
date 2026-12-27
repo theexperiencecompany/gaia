@@ -11,6 +11,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import contextlib
 from operator import methodcaller
+from pathlib import Path
 
 # spawns the engine via create_subprocess_exec with a fixed argv from settings,
 # never a shell; the import is an intended, confirmed use.
@@ -80,30 +81,38 @@ def _tree(root: psutil.Process) -> list[psutil.Process]:
     return [root, *root.children(recursive=True)]
 
 
-def _rss_bytes(proc: psutil.Process) -> int:
-    """Return a process's resident memory; 0 for a child that exited mid-walk (renderers come and go)."""
+def _memory_bytes(proc: psutil.Process) -> int:
+    """Return a process's fair share of memory, swapped-out pages included; 0 once it has exited.
+
+    Resident sizes count shared memory once per process: Chrome's 38 read 4.9 GB while
+    using 1.1 GB. Only Linux reports shares; elsewhere this is the resident size.
+    """
     try:
-        rss: int = proc.memory_info().rss
-    except psutil.NoSuchProcess:
+        if not psutil.LINUX:
+            resident: int = proc.memory_info().rss
+            return resident
+        rollup = Path(f"/proc/{proc.pid}/smaps_rollup").read_text()
+    except (psutil.NoSuchProcess, FileNotFoundError, ProcessLookupError):
         return 0
-    return rss
+    lines = (line.split() for line in rollup.splitlines())
+    return sum(int(line[1]) * 1024 for line in lines if line[0] in ("Pss:", "SwapPss:"))
 
 
-def process_tree_rss_mb(pid: int) -> float | None:
-    """Resident memory of a process and all its children, or None when it cannot be read."""
+def process_tree_memory_mb(pid: int) -> float | None:
+    """Memory of a process and all its children, None when it cannot be read; about 5 ms each, so off the event loop."""
     try:
-        return sum(_rss_bytes(proc) for proc in _tree(psutil.Process(pid))) / BYTES_PER_MB
-    except psutil.Error:
+        return sum(_memory_bytes(proc) for proc in _tree(psutil.Process(pid))) / BYTES_PER_MB
+    except (psutil.Error, OSError):
         return None
 
 
 class ProcessSampler:
-    """Samples an engine process tree's RSS and CPU%.
+    """Samples an engine process tree's memory and CPU%.
 
     cpu_percent() is used in its non-blocking form: the first call on a
     process seeds the counter and reports 0.0, every later call on the same
-    object reports the average since the previous one. A sample is a couple of
-    syscalls with no sleep, which is what lets the host sample on events.
+    object reports the average since the previous one. A sample reads
+    every process's memory map, so it is taken in a thread.
     """
 
     def __init__(self, pid: int) -> None:
@@ -130,7 +139,7 @@ class ProcessSampler:
             return None
 
     def sample(self) -> tuple[float, float] | None:
-        """(rss_mb, cpu_percent) for the tree, or None when it cannot be read: the metric goes missing, not the session."""
+        """(memory_mb, cpu_percent) for the tree, or None when it cannot be read: the metric goes missing, not the session."""
         try:
             # Equal Process objects are the same process (pid and start time), so a reused
             # pid is a new process; one that exited drops out with the tree it left.
@@ -140,7 +149,7 @@ class ProcessSampler:
             for proc in procs:
                 with contextlib.suppress(psutil.NoSuchProcess):
                     cpu += proc.cpu_percent()
-            return sum(_rss_bytes(proc) for proc in procs) / BYTES_PER_MB, cpu
+            return sum(_memory_bytes(proc) for proc in procs) / BYTES_PER_MB, cpu
         except (psutil.Error, OSError) as exc:
             log.warning(
                 f"{LogTag.BROWSER} browser host resource sample failed",

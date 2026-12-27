@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 from collections import Counter
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
 import secrets
@@ -39,13 +40,15 @@ from app.browser_host.cdp_shapes import (
     EventHead,
     TargetCreatedEvent,
     TargetInfo,
+    TargetInfoReply,
     TargetList,
 )
-from app.browser_host.egress_proxy import EgressProxy, EgressUpstream
+from app.browser_host.egress_proxy import EgressProxy, open_relays, relay_for
 from app.browser_host.engine import (
     ChromiumBinary,
     Engine,
     launch_engine,
+    proxy_bypass_list,
     resolve_chromium_binary,
 )
 from app.browser_host.gate_records import GateRecord, SecretDocument
@@ -53,7 +56,10 @@ from app.browser_host.live_page import LivePage
 from app.browser_host.memory import memory_usage_mb
 from app.browser_host.metrics import SessionMetrics
 from app.browser_host.page_fit import PageFit
+from app.browser_host.page_processes import session_page_processes
 from app.browser_host.page_questions import PageQuestions
+from app.browser_host.page_recovery import PageRecovery, crash_sink
+from app.browser_host.sleeping import PageSleeper
 from app.browser_host.storage import dump_storage_state, seed_storage_state
 from app.browser_host.wire import BrowserHolder, HealthResponse, SessionInfo
 from app.config.browser_host_settings import browser_host_settings
@@ -83,6 +89,17 @@ _OPENED_PAGE_POLL_SECONDS = 0.05
 # it when that connection drops, so no failure path can leave one behind.
 _TARGET_CREATED = "Target.targetCreated"
 _CTX_OPTS: dict[str, Any] = {"disposeOnDetach": True}
+# The host only counts requests in flight, so the page's process buffers no response for it.
+# Muted videos start themselves and took 23% of ten agents' CPU; one started by a click plays.
+# The script lives in a world of its own, which the page cannot see.
+_NO_SELF_STARTING_VIDEO: dict[str, Any] = {
+    "worldName": "media",
+    "source": (
+        "addEventListener('play', ({target}) => {"
+        " if (target.muted && !navigator.userActivation.isActive) target.pause(); }, true)"
+    ),
+}
+_KEEP_NO_BODIES: dict[str, Any] = {"maxTotalBufferSize": 0, "maxResourceBufferSize": 0}
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +109,14 @@ class AgentPointer:
     x: float
     y: float
     clicks: int
+
+
+@dataclass(frozen=True, slots=True)
+class StepPhoto:
+    """A step photo of the session's own page: it serves again until something happens there."""
+
+    happened: tuple[float, float]
+    jpeg: bytes
 
 
 @dataclass(eq=False, slots=True)
@@ -127,6 +152,12 @@ class HostSession:
     pointer_moved: asyncio.Event = field(default_factory=asyncio.Event)
     lease: asyncio.TimerHandle | None = None
     connection_watch: asyncio.Task[None] | None = None
+    # Stops the pages' processes while nobody uses them; None on Obscura, whose pages have none.
+    sleeper: PageSleeper | None = None
+    # The last step photo of the session's own page.
+    photo: StepPhoto | None = None
+    # Reopens the pages that crash; None on Obscura, which reports no crash.
+    recovery: PageRecovery | None = None
     metrics: SessionMetrics = field(default_factory=SessionMetrics)
     # What the CDP gate stopped and the exact actions since permitted (proxy_gate.py).
     gate: GateRecord = field(default_factory=GateRecord)
@@ -148,6 +179,22 @@ class HostSession:
         self.pointer = AgentPointer(x=x, y=y, clicks=clicks)
         moved, self.pointer_moved = self.pointer_moved, asyncio.Event()
         moved.set()
+
+    def watched(self) -> AbstractContextManager[None]:
+        """Keep the page running while a person watches it live."""
+        return nullcontext() if self.sleeper is None else self.sleeper.watched()
+
+    def end_timers(self) -> None:
+        """Cancel the lease and wake the pages for good, so they act on being closed."""
+        self.cancel_lease()
+        if self.sleeper is not None:
+            self.sleeper.close()
+
+    def cancel_lease(self) -> None:
+        """Stop the lease from running out."""
+        if self.lease is not None:
+            self.lease.cancel()
+            self.lease = None
 
 
 class AtCapacityError(RuntimeError):
@@ -210,8 +257,9 @@ class BrowserHost:
         self._memory = memory
         self.failed = False
         self._chromium: ChromiumBinary | None = None
-        # The relay every engine reaches sites through, when BROWSER_HOST_EGRESS_PROXY is set.
-        self._egress: EgressProxy | None = None
+        # The relays sites are reached through, one per BROWSER_HOST_EGRESS_PROXY address: each user
+        # keeps one, and the engines' own traffic takes the first.
+        self._egress: list[EgressProxy] = []
         # Chromium's own User-Agent without the headless marker, learned on its first launch.
         self._user_agent: str | None = None
         self._engine: Engine | None = None
@@ -240,25 +288,21 @@ class BrowserHost:
         self._engine = await self._launch()
         log.info(f"{LogTag.BROWSER} browser host started")
 
-    async def _start_egress(self, url: SecretStr) -> None:
-        """Start the egress relay and prove the proxy behind it opens a tunnel; raise otherwise."""
-        egress = await EgressProxy.open(EgressUpstream.parse(url))
-        try:
-            await egress.check()
-        except BaseException:
-            egress.close()
-            raise
-        self._egress = egress
+    async def _start_egress(self, urls: SecretStr) -> None:
+        self._egress = await open_relays(urls)
         log.info(
             f"{LogTag.BROWSER} browser host egress goes through a proxy",
-            browser={"operation": "egress_check", "upstream": egress.upstream.address},
+            browser={
+                "operation": "egress_check",
+                "upstreams": [relay.upstream.address for relay in self._egress],
+            },
         )
 
     async def stop(self) -> None:
         """Tear everything down: sessions' timers and watchers, then every engine."""
         self._stopping.set()
-        for session in tuple(self._sessions.values()):
-            self._cancel_lease(session)
+        for session in list(self._sessions.values()):
+            session.end_timers()
             if session.connection_watch is not None:
                 session.connection_watch.cancel()
         async with self._engine_lock:
@@ -267,8 +311,8 @@ class BrowserHost:
             self._retiring.clear()
             for engine in engines:
                 await self._stop_engine(engine)
-        if self._egress is not None:
-            self._egress.close()
+        for relay in self._egress:
+            relay.close()
         log.info(f"{LogTag.BROWSER} browser host stopped")
 
     @property
@@ -278,8 +322,12 @@ class BrowserHost:
 
     # --- session registry ---
 
-    async def create_context(self, storage_state: StorageState | None) -> HostSession:
+    async def create_context(
+        self, storage_state: StorageState | None, user_id: str | None = None
+    ) -> HostSession:
         """Create an isolated context with one blank page, seeded with storage_state when given.
+
+        user_id's sessions all reach sites from one address, when the host has several.
 
         Raises AtCapacityError once admission refuses, so the caller gets a clean
         429 instead of an engine that slowly runs out of memory.
@@ -294,7 +342,7 @@ class BrowserHost:
             try:
                 mux = self._connect(engine.root_ws_url)
                 await mux.start()
-                session = await self._open_session(mux, engine, storage_state)
+                session = await self._open_session(mux, engine, storage_state, user_id)
                 async with self._lock:
                     # The reservation becomes the session in one critical section, so a
                     # concurrent create never sees it counted twice.
@@ -311,17 +359,26 @@ class BrowserHost:
                 await mux.close()
             raise
         self._arm_lease(session, BROWSER_SESSION_LEASE_SECONDS)
+        await self.sample_resources(session.session_id)
         session.connection_watch = asyncio.create_task(self._watch_connection(session))
-        self.sample_resources(session.session_id)
+        if session.sleeper is not None:
+            session.sleeper.start()
         log.set(browser={"session_id": session.session_id, "operation": "create"})
         log.info(f"{LogTag.BROWSER} browser context created")
         return session
 
     async def _open_session(
-        self, mux: CdpMux, engine: Engine, storage_state: StorageState | None
+        self, mux: CdpMux, engine: Engine, storage_state: StorageState | None, user_id: str | None
     ) -> HostSession:
+        options = _CTX_OPTS
+        if user_id is not None and len(self._egress) > 1 and engine.kind is BrowserEngine.CHROMIUM:
+            options = {
+                **_CTX_OPTS,
+                "proxyServer": relay_for(user_id, self._egress).url,
+                "proxyBypassList": proxy_bypass_list(),
+            }
         context_id = CreatedContext.model_validate(
-            await cdp_call(mux, "Target.createBrowserContext", _CTX_OPTS)
+            await cdp_call(mux, "Target.createBrowserContext", options)
         ).browser_context_id
         # Downloads are refused before the context can navigate, scoped to it alone.
         await cdp_call(
@@ -334,10 +391,25 @@ class BrowserHost:
                 {"url": BROWSER_BLANK_URL, "browserContextId": context_id},
             )
         ).target_id
+        sleeper = (
+            PageSleeper(mux, partial(session_page_processes, engine, context_id))
+            if engine.kind is BrowserEngine.CHROMIUM
+            else None
+        )
         questions = PageQuestions(mux)
-        page_session = await questions.watch(target_id)
+        page_session = await questions.watch(
+            target_id, also=None if sleeper is None else sleeper.note_page_event
+        )
         if storage_state:
             await seed_storage_state(mux, context_id, page_session, storage_state)
+        if sleeper is not None:
+            await cdp_call(
+                mux,
+                "Page.addScriptToEvaluateOnNewDocument",
+                _NO_SELF_STARTING_VIDEO,
+                session_id=page_session,
+            )
+            await cdp_call(mux, "Network.enable", _KEEP_NO_BODIES, session_id=page_session)
         session = HostSession(
             session_id=uuid.uuid4().hex,
             context_id=context_id,
@@ -349,6 +421,8 @@ class BrowserHost:
             live_token=secrets.token_urlsafe(),
             focused_target_id=target_id,
             questions=questions,
+            sleeper=sleeper,
+            recovery=PageRecovery(mux) if engine.kind is BrowserEngine.CHROMIUM else None,
             metrics=SessionMetrics(page_count=1),
         )
         await session.fit.hold_plain(target_id)
@@ -360,8 +434,8 @@ class BrowserHost:
         """Dump the context's storage_state, then dispose it. Returns the dump."""
         session = self.session(session_id)
         # The caller is releasing it now; an expiry must not dispose it under the dump.
-        self._cancel_lease(session)
-        self.sample_resources(session_id)
+        session.cancel_lease()
+        await self.sample_resources(session_id)
         state: StorageState | None = None
         try:
             state = await self._dump(session)
@@ -385,16 +459,22 @@ class BrowserHost:
         """Hold the session for seconds from now: the lifetime of the record it backs."""
         self._arm_lease(self.session(session_id), seconds)
 
+    def note_cell(self, session_id: str, seconds: float) -> None:
+        """Keep the pages running while the agent's code does, at most seconds from now; 0 once it ended."""
+        sleeper = self.session(session_id).sleeper
+        if sleeper is not None:
+            sleeper.note_cell(seconds)
+
     def get(self, session_id: str) -> HostSession | None:
         """Return the live session, or None if unknown or gone."""
         return self._sessions.get(session_id)
 
-    def sample_resources(self, session_id: str) -> None:
-        """Take one RSS/CPU reading for a session (create, navigation, dispose)."""
+    async def sample_resources(self, session_id: str) -> None:
+        """Take one memory/CPU reading for a session (create, dispose)."""
         session = self._sessions.get(session_id)
         if session is None or session.engine.sampler is None:
             return
-        reading = session.engine.sampler.sample()
+        reading = await asyncio.to_thread(session.engine.sampler.sample)
         if reading is not None:
             session.metrics.add_resource_sample(*reading)
 
@@ -405,11 +485,10 @@ class BrowserHost:
             session.metrics.start_navigation()
 
     def note_navigation_finished(self, session_id: str) -> None:
-        """Record a load event coming back; closes the timing and samples resources."""
+        """Record a load event coming back; closes the navigation's timing."""
         session = self._sessions.get(session_id)
-        if session is None or session.metrics.finish_navigation() is None:
-            return
-        self.sample_resources(session_id)
+        if session is not None:
+            session.metrics.finish_navigation()
 
     def note_page_created(self, session_id: str) -> None:
         """Record that a Target.createTarget opened another page inside this session."""
@@ -522,13 +601,8 @@ class BrowserHost:
         )
 
     def _arm_lease(self, session: HostSession, seconds: float) -> None:
-        self._cancel_lease(session)
+        session.cancel_lease()
         session.lease = asyncio.get_running_loop().call_later(seconds, self._lease_expired, session)
-
-    def _cancel_lease(self, session: HostSession) -> None:
-        if session.lease is not None:
-            session.lease.cancel()
-            session.lease = None
 
     def _lease_expired(self, session: HostSession) -> None:
         session.lease = None
@@ -552,7 +626,7 @@ class BrowserHost:
                 return
             del self._sessions[session.session_id]
             self._slot_freed.notify_all()
-        self._cancel_lease(session)
+        session.end_timers()
         await self._close_session_connection(session)
         log.set(browser={"session_id": session.session_id, "operation": how.value})
         log.set_ns("browser", metrics=session.metrics.snapshot())
@@ -598,8 +672,8 @@ class BrowserHost:
                     await self._stop_engine(engine)
                 return
             limit = browser_host_settings.BROWSER_ENGINE_RECYCLE_MB
-            rss = engine.rss_mb()
-            if engine is not self._engine or limit is None or rss is None or rss <= limit:
+            memory = await engine.memory_mb()
+            if engine is not self._engine or limit is None or memory is None or memory <= limit:
                 return
             try:
                 replacement = await self._launch()
@@ -613,7 +687,7 @@ class BrowserHost:
                 return
             log.warning(
                 f"{LogTag.BROWSER} browser engine replaced over its memory limit; draining",
-                browser={"operation": "recycle", "rss_mb": round(rss), "limit_mb": limit},
+                browser={"operation": "recycle", "memory_mb": round(memory), "limit_mb": limit},
             )
             self._engine = replacement
             if self._engine_idle(engine):
@@ -626,10 +700,43 @@ class BrowserHost:
             browser_host_settings.BROWSER_ENGINE,
             self._chromium,
             self._user_agent,
-            None if self._egress is None else self._egress.url,
+            self._egress[0].url if self._egress else None,
         )
         self._supervisors[engine] = asyncio.create_task(self._supervise(engine))
+        if engine.kind is BrowserEngine.CHROMIUM:
+            engine.root_mux.subscribe(crash_sink(partial(self._target_crashed, engine)))
         return engine
+
+    def _target_crashed(self, engine: Engine, target_id: str) -> None:
+        spawn_logged_task("browser_page_crashed", self._recover_page(engine, target_id))
+
+    async def _recover_page(self, engine: Engine, target_id: str) -> None:
+        """Reopen a crashed page in its session; workers and frames come back with their page."""
+        target = TargetInfoReply.model_validate(
+            await cdp_call(engine.root_mux, "Target.getTargetInfo", {"targetId": target_id})
+        ).target_info
+        session = next(
+            (
+                session
+                for session in self._sessions.values()
+                if session.engine is engine and session.context_id == target.browser_context_id
+            ),
+            None,
+        )
+        if (
+            session is None
+            or session.recovery is None
+            or target.type != "page"
+            or target.url is None
+        ):
+            return
+        reopened = await session.recovery.reopen(target_id, target.url)
+        log.set(browser={"session_id": session.session_id, "operation": "page_crashed"})
+        log.warning(
+            f"{LogTag.BROWSER} browser page crashed and was "
+            + ("reopened" if reopened else "left blank: it had crashed moments before"),
+            error_type="PageCrash",
+        )
 
     async def _stop_engine(self, engine: Engine, *, graceful: bool = True) -> None:
         """Stop an engine: its supervisor goes first, so a deliberate stop never reads as a crash."""
@@ -656,7 +763,7 @@ class BrowserHost:
                 del self._sessions[session.session_id]
             self._slot_freed.notify_all()
         for session in dead:
-            self._cancel_lease(session)
+            session.end_timers()
         async with self._engine_lock:
             self._retiring.discard(engine)
             # Killed first, so its sessions' sockets drop at once instead of awaiting a frozen peer.
@@ -677,10 +784,10 @@ class BrowserHost:
                 return
         log.set(browser={"operation": "engine_relaunched", "dead_sessions": len(dead)})
 
-    def _estimate_session_cost_mb(self) -> float:
+    async def _estimate_session_cost_mb(self) -> float:
         """MB to reserve for the next session: the serving engine's measured average, floored.
 
-        (engine rss - its rss at launch) / its sessions learns the real cost as
+        (engine memory - its memory at launch) / its sessions learns the real cost as
         sessions run; only the engine tree is charged, never the host around it.
         """
         floor = float(_SESSION_COST_FLOOR_MB)
@@ -688,10 +795,10 @@ class BrowserHost:
         if engine is None:
             return floor
         sessions = sum(1 for s in self._sessions.values() if s.engine is engine)
-        rss = engine.rss_mb()
-        if sessions == 0 or rss is None:
+        memory = await engine.memory_mb()
+        if sessions == 0 or memory is None:
             return floor
-        return max(floor, (rss - engine.base_rss_mb) / sessions)
+        return max(floor, (memory - engine.base_memory_mb) / sessions)
 
     async def _reserve_slot(self) -> None:
         """Admit one session when memory allows, else wait for a session to end, then 429.
@@ -704,7 +811,7 @@ class BrowserHost:
         try:
             async with asyncio.timeout(_ADMISSION_WAIT_SECONDS), self._lock:
                 while True:
-                    refusal = self._admission_refusal()
+                    refusal = await self._admission_refusal()
                     if refusal is None:
                         self._pending_slots += 1
                         return
@@ -713,13 +820,13 @@ class BrowserHost:
         except TimeoutError as exc:
             raise refusals[-1] from exc
 
-    def _admission_refusal(self) -> AtCapacityError | None:
+    async def _admission_refusal(self) -> AtCapacityError | None:
         """Why one more session cannot be admitted right now, or None when it can."""
         used, limit = self._memory()
         ceiling = browser_host_settings.BROWSER_HOST_MAX_SESSIONS
         sessions, pending = len(self._sessions), self._pending_slots
         over_ceiling = ceiling > 0 and sessions + pending >= ceiling
-        projected = used + (pending + 1) * self._estimate_session_cost_mb()
+        projected = used + (pending + 1) * await self._estimate_session_cost_mb()
         if (
             not over_ceiling
             and projected <= limit * browser_host_settings.BROWSER_HOST_MEMORY_HIGH_WATERMARK

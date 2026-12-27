@@ -63,11 +63,11 @@ class TestNavigationTiming:
         session_metrics = SessionMetrics(created_at=50.0)
         with patch.object(metrics_module.time, "monotonic", return_value=62.5):
             session_metrics.page_count = 3
-            session_metrics.add_resource_sample(rss_mb=400.0, cpu_percent=12.0)
+            session_metrics.add_resource_sample(memory_mb=400.0, cpu_percent=12.0)
             snapshot = session_metrics.snapshot()
         assert snapshot["session_lifetime_seconds"] == pytest.approx(12.5)
         assert snapshot["page_count"] == 3
         assert snapshot["navigation_count"] == 0
         assert snapshot["navigation_ms"] is None
-        assert snapshot["rss_mb"] == {"count": 1, "min": 400.0, "max": 400.0, "avg": 400.0}
+        assert snapshot["memory_mb"] == {"count": 1, "min": 400.0, "max": 400.0, "avg": 400.0}
         assert snapshot["cpu_percent"] == {"count": 1, "min": 12.0, "max": 12.0, "avg": 12.0}

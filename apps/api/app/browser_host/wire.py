@@ -17,9 +17,10 @@ from app.constants.browser import (
 
 
 class CreateSessionRequest(BaseModel):
-    """Create-session payload: optional storage state to seed the new context."""
+    """Create-session payload: storage state to seed the new context, and the user, who keeps one address."""
 
     storage_state: StorageState | None = None
+    user_id: str | None = None
 
 
 class LeaseRequest(BaseModel):
@@ -46,6 +47,12 @@ class SeedLoginRequest(BaseModel):
 
     url: str
     storage_state: StorageState
+
+
+class CellRunningRequest(BaseModel):
+    """How long the agent's code may run from now, 0 once it has ended: the page stays awake meanwhile."""
+
+    seconds: float = Field(ge=0, le=BROWSER_SESSION_LEASE_MAX_SECONDS)
 
 
 class CreatedSession(BaseModel):

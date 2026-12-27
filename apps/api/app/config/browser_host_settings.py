@@ -78,6 +78,12 @@ class BrowserHostSettings(BaseSettings):
     # fingerprint in C++) with the one pinned persona of app/constants/fortress.py, every
     # context presenting it. CHROMIUM_BIN then names Fortress's launcher, else the image's.
     BROWSER_HOST_FORTRESS: bool = False
+    # Off by default: launch CHROMIUM_BIN, a full Chromium, as an ordinary Linux desktop
+    # (app/constants/desktop_chromium.py). Uses the timezone and languages below.
+    BROWSER_HOST_DESKTOP: bool = False
+    # Off by default: download the Google Chrome of app/constants/google_chrome.py at startup
+    # and launch it that same way. Needs the gaia-fortress image, whose Mesa and fonts it uses.
+    BROWSER_HOST_GOOGLE_CHROME: bool = False
     # The persona's timezone and languages. A pinned timezone turns off Fortress's
     # egress-geo matching, so production sets both to its egress country's.
     FORTRESS_TIMEZONE: str = FORTRESS_DEFAULT_TIMEZONE
@@ -85,9 +91,9 @@ class BrowserHostSettings(BaseSettings):
     # Fortress's license, which its binary verifies offline at launch. The pinned
     # release runs its strongest engine with or without it (measured 2026-12-03).
     TILION_LICENSE_KEY: SecretStr | None = None
-    # Every engine's traffic goes through this proxy, http://[user:password@]host:port,
-    # with a startup check that it answers; unset, the engines reach sites directly.
-    # The credential stays in the host (app/browser_host/egress_proxy.py), off argv and logs.
+    # The proxy sites are reached through, http://[user:password@]host:port, checked at startup.
+    # Several, apart by spaces, give each user one of their own; all should sit in FORTRESS_TIMEZONE.
+    # The credentials stay in the host (app/browser_host/egress_proxy.py), off argv and logs.
     BROWSER_HOST_EGRESS_PROXY: SecretStr | None = None
     # Test-only: exact origins (scheme://host:port, comma-separated) a navigation may
     # reach though they resolve private, for the hermetic browser stack's fixture site.
@@ -152,6 +158,20 @@ class BrowserHostSettings(BaseSettings):
                     f"{origin!r} is not an exact origin; write it as {http_origin(origin)!r}"
                 )
         return frozenset(origins)
+
+    @model_validator(mode="after")
+    def _one_identity(self) -> Self:
+        """Refuse two identities at once, or a desktop with no full Chromium to launch."""
+        if self.BROWSER_HOST_GOOGLE_CHROME and (self.BROWSER_HOST_FORTRESS or self.CHROMIUM_BIN):
+            raise ValueError(
+                "BROWSER_HOST_GOOGLE_CHROME installs its own browser: unset "
+                "BROWSER_HOST_FORTRESS and CHROMIUM_BIN"
+            )
+        if self.BROWSER_HOST_DESKTOP and self.BROWSER_HOST_FORTRESS:
+            raise ValueError("BROWSER_HOST_DESKTOP and BROWSER_HOST_FORTRESS are both set")
+        if self.BROWSER_HOST_DESKTOP and not self.CHROMIUM_BIN:
+            raise ValueError("BROWSER_HOST_DESKTOP needs CHROMIUM_BIN, a full Chromium")
+        return self
 
     @model_validator(mode="after")
     def _no_private_reach_in_production(self) -> Self:

@@ -23,6 +23,7 @@ from app.browser_host.host import BrowserHost
 from app.browser_host.obscura_launch import LaunchedEngine
 from app.browser_host.process import EngineLaunchError, ProcessSampler
 from app.config.browser_host_settings import BrowserHostSettings, browser_host_settings
+from app.constants.ad_hosts import AD_HOSTS
 from app.constants.browser import (
     BROWSER_VIEWPORT_HEIGHT,
     BROWSER_VIEWPORT_WIDTH,
@@ -151,6 +152,31 @@ def test_without_a_configured_binary_playwrights_own_is_used(
 # --- the Chromium command ---
 
 
+@pytest.fixture(autouse=True)
+def no_shared_memory(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Hide the machine's own /dev/shm, so an engine's profile stays in the test's directory."""
+    monkeypatch.setattr(engine_mod, "BROWSER_SHARED_MEMORY_DIR", str(tmp_path / "none"))
+
+
+@pytest.mark.parametrize(("size_mb", "in_memory"), [(2048, True), (2047, False), (64, False)])
+def test_chromium_works_in_memory_only_where_there_is_room_for_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, size_mb: int, in_memory: bool
+) -> None:
+    monkeypatch.setattr(engine_mod, "BROWSER_SHARED_MEMORY_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        engine_mod.shutil, "disk_usage", lambda _path: MagicMock(total=size_mb * 1024**2)
+    )
+
+    assert engine_mod.memory_dir() == (tmp_path if in_memory else None)
+    args = engine_mod.chromium_argv(_SHELL_BIN, "/p", None, None)
+    assert ("--disable-dev-shm-usage" not in args) is in_memory
+
+
+def test_without_shared_memory_chromium_shares_through_the_disk() -> None:
+    assert engine_mod.memory_dir() is None
+    assert "--disable-dev-shm-usage" in engine_mod.chromium_argv(_SHELL_BIN, "/p", None, None)
+
+
 def test_the_command_debugs_on_an_ephemeral_port_from_its_profile(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -176,7 +202,14 @@ def test_a_proxied_launch_sends_every_request_and_webrtc_through_the_relay(
 
     assert f"--proxy-server={_RELAY}" in args
     # Chromium's implicit loopback bypass removed: no page reaches the host's own ports direct.
-    assert "--proxy-bypass-list=<-loopback>" in args
+    (bypass,) = [arg for arg in args if arg.startswith("--proxy-bypass-list=")]
+    skipping = bypass.partition("=")[2].split(";")
+    assert skipping[0] == "<-loopback>"
+    # Whatever skips the proxy must be refused, or it would show a site the host's own address.
+    (rules,) = [arg for arg in args if arg.startswith("--host-rules=")]
+    assert [f"MAP {pattern} ~NOTFOUND" for pattern in skipping[1:]] == rules.partition("=")[
+        2
+    ].split(",")
     assert "--force-webrtc-ip-handling-policy=disable_non_proxied_udp" in args
 
 
@@ -191,7 +224,7 @@ def test_no_engine_inherits_the_proxy_url_with_its_credential(
 ) -> None:
     monkeypatch.setenv("BROWSER_HOST_EGRESS_PROXY", "http://user:pw@10.0.0.1:3128")
 
-    assert "BROWSER_HOST_EGRESS_PROXY" not in engine_mod.chromium_env()
+    assert "BROWSER_HOST_EGRESS_PROXY" not in engine_mod.chromium_env(_SHELL_BIN)
 
 
 def test_the_full_browser_runs_the_new_headless_mode_and_a_headed_host_none(
@@ -344,7 +377,7 @@ async def test_chromiums_endpoint_is_read_once_it_has_written_both_lines(tmp_pat
 def root(monkeypatch: pytest.MonkeyPatch) -> FakeMux:
     fake = FakeMux({"Browser.getVersion": {"userAgent": "Mozilla HeadlessChrome/153"}})
     monkeypatch.setattr(engine_mod, "CdpMux", fake.build)
-    monkeypatch.setattr(engine_mod, "process_tree_rss_mb", lambda pid: 321.0)
+    monkeypatch.setattr(engine_mod, "process_tree_memory_mb", lambda pid: 321.0)
     monkeypatch.setattr(ProcessSampler, "for_pid", MagicMock(return_value=None))
     return fake
 
@@ -365,7 +398,7 @@ async def test_an_obscura_launch_dials_the_endpoint_it_published(
     assert root.started == 1
     assert engine.profile_dir is None
     assert engine.fortress is False
-    assert engine.base_rss_mb == 321.0
+    assert engine.base_memory_mb == 321.0
     assert engine.alive
 
 
@@ -468,7 +501,7 @@ def test_fortress_gets_its_license_only_from_the_hosts_setting(
         SecretStr(configured) if configured is not None else None,
     )
 
-    assert engine_mod.chromium_env().get("TILION_LICENSE_KEY") == passed
+    assert engine_mod.chromium_env(_SHELL_BIN).get("TILION_LICENSE_KEY") == passed
 
 
 class _MuxThatNeverShakesHands:
@@ -534,7 +567,7 @@ def _engine(
         root_ws_url=_WS,
         profile_dir=profile,
         sampler=None,
-        base_rss_mb=0.0,
+        base_memory_mb=0.0,
         fortress=False,
     )
 
@@ -688,7 +721,52 @@ async def test_a_profile_that_cannot_be_removed_is_a_warning_not_a_failed_stop(
 
 async def test_an_engines_memory_is_its_process_trees(monkeypatch: pytest.MonkeyPatch) -> None:
     read = MagicMock(return_value=812.5)
-    monkeypatch.setattr(engine_mod, "process_tree_rss_mb", read)
+    monkeypatch.setattr(engine_mod, "process_tree_memory_mb", read)
 
-    assert _engine().rss_mb() == 812.5
+    assert await _engine().memory_mb() == 812.5
     read.assert_called_once_with(4242)
+
+
+_DESKTOP_BIN = ChromiumBinary(path="/usr/bin/chromium", fortress=False, desktop=True)
+
+
+def test_a_desktop_chromium_never_names_itself_headless_and_keeps_every_disabled_feature() -> None:
+    args = engine_mod.chromium_argv(_DESKTOP_BIN, "/p", None, None)
+
+    assert not [arg for arg in args if arg.startswith("--headless")]
+    assert "--ozone-platform=headless" in args
+    assert "--disable-speech-api" not in args
+    # Chromium honours only the last --disable-features, so it must hold both lists.
+    last = [arg for arg in args if arg.startswith("--disable-features=")][-1]
+    disabled = set(last.partition("=")[2].split(","))
+    assert disabled >= {"AutomationControlled", "HttpsUpgrades", "WebUIOmniboxPopup"}
+
+
+def test_only_a_desktop_chromium_gets_the_graphics_card_and_the_timezone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TZ", raising=False)
+    monkeypatch.setattr(browser_host_settings, "FORTRESS_TIMEZONE", "Europe/Berlin")
+
+    desktop, plain = (engine_mod.chromium_env(b) for b in (_DESKTOP_BIN, _SHELL_BIN))
+
+    assert (desktop["force_gl_vendor"], desktop["TZ"]) == ("Intel", "Europe/Berlin")
+    assert "force_gl_vendor" not in plain
+    assert "TZ" not in plain
+
+
+@pytest.mark.parametrize("site", ["facebook.com", "bing.com", "tiktok.com", "google.com"])
+def test_a_site_an_agent_may_visit_is_never_refused_as_an_ad(site: str) -> None:
+    assert not [host for host in AD_HOSTS if site == host or site.endswith(f".{host}")]
+
+
+@pytest.mark.parametrize("mode", [{}, {"fortress": True}, {"desktop": True}], ids=str)
+def test_screen_casting_stays_on_as_in_every_browser_a_person_uses(mode: dict[str, bool]) -> None:
+    """Turned off, as Playwright does, it alone made Fingerprint.com report a bot."""
+    chromium = ChromiumBinary(path="/chrome", **{"fortress": False, **mode})
+
+    args = engine_mod.chromium_argv(chromium, "/profile", None, None)
+
+    disabled = [a.split("=", 1)[1].split(",") for a in args if a.startswith("--disable-features=")]
+    assert disabled
+    assert all("MediaRouter" not in features for features in disabled)

@@ -14,7 +14,7 @@ from app.browser_host.cdp_mux import cdp_call
 from app.browser_host.cdp_policy import SCREENSHOT_METHOD
 from app.browser_host.cdp_shapes import Evaluation, LayoutMetrics, Screenshot
 from app.browser_host.focused_page import focused_page
-from app.browser_host.host import BrowserHost, HostSession
+from app.browser_host.host import BrowserHost, HostSession, StepPhoto
 from app.browser_host.wire import FieldValue, PageLoad
 from app.constants.browser import BROWSER_SHOT_QUALITY, BROWSER_SHOT_WIDTH
 
@@ -117,7 +117,23 @@ async def read_load(host: BrowserHost, session: HostSession) -> PageLoad:
 
 
 async def photograph(host: BrowserHost, session: HostSession) -> bytes:
-    """Capture the focused page's visible area at the step-photo width, as JPEG."""
+    """Return the focused page's visible area at the step-photo width, as JPEG.
+
+    The session's own page is not woken for another when nothing has happened to it since its last;
+    what another tab loads is not tracked, so that one is always photographed.
+    """
+    sleeper = session.sleeper
+    if sleeper is None or session.focused_target_id != session.target_id:
+        return await _capture(host, session)
+    last, happened = session.photo, sleeper.last_happened
+    if last is not None and sleeper.asleep and last.happened == happened:
+        return last.jpeg
+    jpeg = await _capture(host, session)
+    session.photo = StepPhoto(happened=happened, jpeg=jpeg)
+    return jpeg
+
+
+async def _capture(host: BrowserHost, session: HostSession) -> bytes:
     target = await host.focused_target_id(session) or session.target_id
     # The host's own session: over another, Chrome drops the size the host holds the page at.
     page_session = await session.questions.watch(target)

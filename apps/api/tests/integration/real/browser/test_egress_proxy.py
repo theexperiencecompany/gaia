@@ -24,8 +24,9 @@ from pydantic import SecretStr
 import pytest
 import pytest_asyncio
 
+from app.browser_host import engine as engine_mod
 from app.browser_host.cdp_mux import cdp_call
-from app.browser_host.egress_proxy import EgressProxyError
+from app.browser_host.egress_proxy import EgressProxyError, relay_for
 from app.browser_host.host import BrowserHost, HostSession
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import BrowserEngine
@@ -201,6 +202,44 @@ async def test_every_engine_reaches_sites_only_through_the_proxy_with_its_creden
     assert counting_proxy.refused == []
 
 
+async def test_each_user_reaches_sites_through_their_own_address_every_time(
+    https_site: tuple[int, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _configure(monkeypatch, "chrome")
+    monkeypatch.setattr(browser_host_settings, "BROWSER_HOST_TEST_CA_FILE", str(https_site[1]))
+    monkeypatch.setattr(engine_mod, "AD_HOSTS", ("ads.egress.test",))
+    proxies = [_CountingProxy(tunnel_port=https_site[0]) for _ in range(2)]
+    for proxy in proxies:
+        proxy.server = await asyncio.start_server(proxy.serve, "127.0.0.1", 0)
+    urls = [f"http://gaia:{_PASSWORD}@127.0.0.1:{proxy.port}" for proxy in proxies]
+    monkeypatch.setattr(
+        browser_host_settings, "BROWSER_HOST_EGRESS_PROXY", SecretStr(" ".join(urls))
+    )
+    host = BrowserHost(on_fatal=lambda: None)
+    await host.start()
+    try:
+        # One user for each address: the ports are new every run, so whose is whose is too.
+        users = {relay_for(f"user-{n}", host._egress).upstream.port: f"user-{n}" for n in range(64)}
+        for proxy in proxies:
+            for visit in range(2):
+                session = await host.create_context(None, users[proxy.port])
+                url = f"https://{_TUNNELED_HOST}/{proxy.port}-{visit}"
+                assert await _title_after_loading(session, url) == _TUNNELED_TITLE
+                ad = await _title_after_loading(session, "http://ads.egress.test/")
+                assert ad != _PLAIN_TITLE
+                await host.dispose_context(session.session_id)
+    finally:
+        await host.stop()
+        for proxy in proxies:
+            assert proxy.server is not None
+            proxy.server.close()
+
+    for proxy in proxies:
+        assert proxy.requests_to(f"CONNECT {_TUNNELED_HOST}:443")
+        assert proxy.requests_to("ads.egress.test") == []
+        assert proxy.refused == []
+
+
 async def test_a_host_whose_proxy_refuses_its_credential_never_starts(
     counting_proxy: _CountingProxy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -216,3 +255,30 @@ async def test_a_host_whose_proxy_refuses_its_credential_never_starts(
         await host.start()
 
     assert not host.engine_up
+
+
+async def test_an_ad_host_reaches_neither_the_proxy_nor_the_network(
+    counting_proxy: _CountingProxy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: a proxy is handed names unresolved, so refusing to resolve an ad host did not stop it."""
+    _configure(monkeypatch, "chrome")
+    monkeypatch.setattr(engine_mod, "AD_HOSTS", ("ads.test",))
+    monkeypatch.setattr(
+        browser_host_settings,
+        "BROWSER_HOST_EGRESS_PROXY",
+        SecretStr(f"http://gaia:{_PASSWORD}@127.0.0.1:{counting_proxy.port}"),
+    )
+    host = BrowserHost(on_fatal=lambda: None)
+    await host.start()
+    try:
+        session = await host.create_context(None)
+        for url in ("http://ads.test/", "http://cdn.ads.test/"):
+            reply = await cdp_call(
+                session.mux, "Page.navigate", {"url": url}, session_id=session.page_session
+            )
+            assert reply["errorText"] == "net::ERR_NAME_NOT_RESOLVED"
+        assert await _title_after_loading(session, f"http://{_PLAIN_HOST}/") == _PLAIN_TITLE
+    finally:
+        await host.stop()
+
+    assert counting_proxy.requests_to("ads.test") == []

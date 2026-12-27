@@ -85,7 +85,7 @@ async def test_a_session_is_created_with_its_seed_the_key_and_a_deadline(host: A
         }
     )
 
-    created = await host_client.create_session(_STATE, _HOST)
+    created = await host_client.create_session(_STATE, _HOST, "u1")
 
     assert created == CreatedSession(
         session_id="s1",
@@ -94,7 +94,7 @@ async def test_a_session_is_created_with_its_seed_the_key_and_a_deadline(host: A
         engine=BrowserEngine.OBSCURA,
     )
     sent = fake.requests[0]
-    assert json.loads(sent.content) == {"storage_state": _STATE}
+    assert json.loads(sent.content) == {"storage_state": _STATE, "user_id": "u1"}
     assert server._key_valid(sent.headers.get(BROWSER_HOST_KEY_HEADER)) is True
     assert sent.headers["X-Host-Deadline"] == "30.0"
     assert fake.timeouts == [30.0]
@@ -104,7 +104,7 @@ async def test_a_host_at_capacity_is_a_concurrency_limit(host: Any) -> None:
     host({"POST /sessions": httpx.Response(429, json={"detail": "at_capacity"})})
 
     with pytest.raises(BrowserConcurrencyLimit) as refused:
-        await host_client.create_session(None, _HOST)
+        await host_client.create_session(None, _HOST, "u1")
     assert refused.value.args == ("The browser host is at capacity; try again shortly.",)
 
 
@@ -130,6 +130,15 @@ async def test_giving_the_browser_names_who_holds_it(host: Any) -> None:
     await host_client.give_browser(_SESSION, BrowserHolder.USER)
 
     assert json.loads(fake.requests[0].content) == {"holder": "user"}
+
+
+async def test_a_running_cell_is_put_on_its_session(host: Any) -> None:
+    fake = host({"PUT /sessions/s1/cell": httpx.Response(204)})
+
+    await host_client.note_cell(_SESSION, 135)
+
+    assert [str(r.url) for r in fake.requests] == [f"{_HOST}/sessions/s1/cell"]
+    assert json.loads(fake.requests[0].content) == {"seconds": 135}
 
 
 async def test_session_info_is_read_inside_the_callers_own_deadline(host: Any) -> None:
@@ -210,7 +219,7 @@ async def test_an_unreachable_host_is_unavailable_naming_the_host(
     with pytest.raises(
         BrowserUnavailableError, match=f"Could not reach the browser host at {_HOST}"
     ):
-        await host_client.create_session(None, _HOST)
+        await host_client.create_session(None, _HOST, "u1")
 
 
 async def test_a_host_address_with_a_trailing_slash_reaches_the_same_route(host: Any) -> None:

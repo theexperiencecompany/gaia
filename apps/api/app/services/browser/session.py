@@ -18,6 +18,7 @@ from app.constants.browser import (
 from app.constants.log_tags import LogTag
 from app.db.unit_of_work import unit_of_work
 from app.services.browser import host_client
+from app.services.browser.clearance import remember_clearance, with_clearance
 from app.services.browser.exceptions import (
     BrowserAutomationError,
     BrowserSessionGone,
@@ -95,14 +96,16 @@ async def open_host_session(
     host_url: str,
     start_url: str | None = None,
 ) -> BrowserHostSession:
-    """Create a host session seeded with start_url's saved login.
+    """Create a host session seeded with start_url's saved login and the bot checks the user has passed.
 
     Raises BrowserUnavailableError, or BrowserConcurrencyLimit at capacity.
     """
     domain = host_of(start_url)
     saved_login = await load_storage_state(user_id, domain)
     seeded_domains = {domain} if saved_login is not None and domain is not None else set()
-    host = await host_client.create_session(saved_login, host_url)
+    host = await host_client.create_session(
+        await with_clearance(user_id, saved_login), host_url, user_id
+    )
     session = BrowserHostSession(
         session_id=host.session_id,
         cdp_url=host.cdp_ws,
@@ -152,6 +155,7 @@ async def release_host_session(session: BrowserHostSession, user_id: str) -> Non
     try:
         returned_state = await host_client.delete_session(session)
         await _save_logins(session, user_id, returned_state)
+        await remember_clearance(user_id, returned_state)
         log.info(f"{LogTag.BROWSER} Browser session released")
     except Exception as exc:
         log.warning(

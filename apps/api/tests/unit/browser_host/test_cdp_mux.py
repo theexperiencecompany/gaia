@@ -936,3 +936,95 @@ async def test_an_attach_or_detach_the_engine_never_answers_fails_like_a_call() 
 
     assert attaching.value.args == ("Target.attachToTarget",)
     assert detaching.value.args == ("Target.detachFromTarget",)
+
+
+@pytest.mark.unit
+async def test_what_runs_before_a_write_runs_before_every_command_leaves() -> None:
+    ws = _FakeWebSocket()
+    mux = await _started_mux(ws)
+    sent_by_then: list[tuple[str, int]] = []
+
+    async def note(command: dict[str, Any]) -> None:
+        sent_by_then.append((command["method"], len(ws.sent)))
+
+    mux.before_write = note
+
+    await mux.forward({"id": 1, "method": "Page.navigate"}, lambda _frame: None)
+    call = asyncio.create_task(mux.send_raw("Target.getTargets"))
+    await asyncio.sleep(0)
+
+    assert sent_by_then == [("Page.navigate", 0), ("Target.getTargets", 1)]
+    await mux.close()
+    with pytest.raises(CdpConnectionClosed):
+        await call
+
+
+@pytest.mark.unit
+async def test_a_waking_page_answers_before_its_command_leaves_and_later_ones_keep_their_order() -> (
+    None
+):
+    ws = _FakeWebSocket()
+    mux = await _started_mux(ws)
+
+    async def wake(command: dict[str, Any]) -> None:
+        if command["method"] == "first":
+            await mux.catch_up("page")
+
+    mux.before_write = wake
+    writes = [
+        asyncio.create_task(mux.forward({"id": n, "method": method}, lambda _frame: None))
+        for n, method in enumerate(("first", "second", "third"))
+    ]
+    await asyncio.sleep(0.01)
+
+    [question] = ws.sent
+    assert (question["method"], question["sessionId"]) == ("Runtime.evaluate", "page")
+    assert mux.owes_reply
+    ws.deliver({"id": question["id"], "result": {}})
+    await asyncio.gather(*writes)
+
+    assert [sent["method"] for sent in ws.sent[1:]] == ["first", "second", "third"]
+    await mux.close()
+
+
+@pytest.mark.unit
+async def test_a_page_that_cannot_answer_holds_its_command_up_only_briefly_and_answers_late_unremarked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ws = _FakeWebSocket()
+    mux = await _started_mux(ws)
+    warned = MagicMock()
+    monkeypatch.setattr(cdp_mux, "log", warned)
+    monkeypatch.setattr(cdp_mux, "_CATCH_UP_SECONDS", 0.01)
+
+    async with asyncio.timeout(2):
+        await mux.catch_up("behind-a-dialog")
+    assert not mux.owes_reply
+    ws.deliver({"id": ws.sent[0]["id"], "result": {}})
+    await asyncio.sleep(0.01)
+
+    warned.warning.assert_not_called()
+    await mux.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("forwarded", [True, False])
+async def test_a_connection_owes_a_reply_until_it_is_delivered(forwarded: bool) -> None:
+    ws = _FakeWebSocket()
+    mux = await _started_mux(ws)
+    assert not mux.owes_reply
+
+    if forwarded:
+        await mux.forward({"id": 1, "method": "Page.navigate"}, lambda _frame: None)
+    else:
+        call = asyncio.create_task(mux.send_raw("Target.getTargets"))
+    await _next_write(ws)
+    assert mux.owes_reply
+
+    ws.deliver({"id": ws.sent[-1]["id"], "result": {}})
+    if forwarded:
+        await asyncio.sleep(0)
+    else:
+        await call
+    assert not mux.owes_reply
+    await mux.close()

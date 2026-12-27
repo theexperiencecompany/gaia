@@ -20,6 +20,7 @@ from playwright.sync_api import StorageState
 
 from app.browser_host.wire import (
     BrowserHolder,
+    CellRunningRequest,
     CreatedSession,
     CreateSessionRequest,
     FieldValue,
@@ -75,6 +76,7 @@ async def _request(
     timeout: float = _DEFAULT_TIMEOUT_SECONDS,
     body: CreateSessionRequest
     | LeaseRequest
+    | CellRunningRequest
     | FieldValues
     | TypeSecretRequest
     | RefusalVerdict
@@ -114,8 +116,10 @@ async def _request(
     return response
 
 
-async def create_session(storage_state: StorageState | None, host_url: str) -> CreatedSession:
-    """Create an isolated browser session, seeding storage_state when given.
+async def create_session(
+    storage_state: StorageState | None, host_url: str, user_id: str
+) -> CreatedSession:
+    """Create user_id an isolated browser session, seeding storage_state when given.
 
     The session lives on a lease: each write of its record renews it for the record's lifetime.
     """
@@ -124,7 +128,7 @@ async def create_session(storage_state: StorageState | None, host_url: str) -> C
         "/sessions",
         host_url,
         timeout=_CREATE_TIMEOUT_SECONDS,
-        body=CreateSessionRequest(storage_state=storage_state),
+        body=CreateSessionRequest(storage_state=storage_state, user_id=user_id),
     )
     return CreatedSession.model_validate(response.json())
 
@@ -150,6 +154,16 @@ async def renew_session_lease(host: HostAddress, seconds: float) -> None:
         f"/sessions/{host.session_id}/lease",
         host.host_url,
         body=LeaseRequest(seconds=seconds),
+    )
+
+
+async def note_cell(host: HostAddress, seconds: float) -> None:
+    """Tell the host the agent's code runs for up to seconds from now, 0 once it has ended: its page stays awake meanwhile."""
+    await _request(
+        HTTPMethod.PUT,
+        f"/sessions/{host.session_id}/cell",
+        host.host_url,
+        body=CellRunningRequest(seconds=seconds),
     )
 
 

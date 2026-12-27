@@ -1,8 +1,9 @@
 """Chromium's launch flags for the browser host: what an automated, unattended browser needs.
 
-Taken verbatim from browser-use 0.11.13's CHROME_DEFAULT_ARGS (Playwright's defaults plus
+Taken from browser-use 0.11.13's CHROME_DEFAULT_ARGS (Playwright's defaults plus
 browser-use's own), which the host launched with before the API moved to browser-use 1.0;
 the host owns them now, so the engine's flags no longer move with a library upgrade.
+MediaRouter is left out: Fingerprint.com calls a browser without it chromium_automation.
 """
 
 CHROMIUM_DISABLED_FEATURES: tuple[str, ...] = (
@@ -18,7 +19,6 @@ CHROMIUM_DISABLED_FEATURES: tuple[str, ...] = (
     "ImprovedCookieControls",
     "LazyFrameLoading",
     "LensOverlay",
-    "MediaRouter",
     "PaintHolding",
     "ThirdPartyStoragePartitioning",
     "Translate",
@@ -49,7 +49,6 @@ CHROMIUM_DEFAULT_ARGS: tuple[str, ...] = (
     "--disable-component-extensions-with-background-pages",
     "--disable-component-update",
     "--no-default-browser-check",
-    "--disable-dev-shm-usage",
     "--disable-hang-monitor",
     "--disable-ipc-flooding-protection",
     "--disable-popup-blocking",

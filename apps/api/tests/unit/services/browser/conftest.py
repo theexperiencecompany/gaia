@@ -72,6 +72,8 @@ class FakeHostClient:
         self.reads: list[tuple[str, str]] = []
         #: Each lease asked of the host: the session, its host and how many seconds it holds.
         self.renewals: list[tuple[str, str, float]] = []
+        #: The user each session was created for, in order.
+        self.created_for: list[str] = []
         self.probes: list[tuple[str, str, float]] = []
         #: Who each session was given to, in turn.
         self.holders: list[tuple[str, BrowserHolder]] = []
@@ -88,12 +90,13 @@ class FakeHostClient:
             )
 
     async def create_session(
-        self, storage_state: StorageState | None, host_url: str
+        self, storage_state: StorageState | None, host_url: str, user_id: str
     ) -> CreatedSession:
         session_id = self.ids.pop(0) if self.ids else f"s{len(self.created) + 1}"
         if session_id in self.create_errors:
             raise self.create_errors[session_id]
         self.created.append((storage_state, host_url))
+        self.created_for.append(user_id)
         return CreatedSession(
             session_id=session_id,
             cdp_ws=f"ws://host/cdp/{session_id}",

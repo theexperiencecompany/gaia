@@ -15,7 +15,7 @@ from pathlib import Path
 
 import psutil
 
-from app.browser_host.process import BYTES_PER_MB, process_tree_rss_mb
+from app.browser_host.process import BYTES_PER_MB, process_tree_memory_mb
 from app.config.browser_host_settings import browser_host_settings
 
 # cgroup v2 (unified) then v1 (legacy): usage, limit, and the stat file whose
@@ -75,7 +75,7 @@ def memory_usage_mb() -> tuple[float, float]:
         used = cgroup[0] / BYTES_PER_MB
         limit = cgroup[1] / BYTES_PER_MB
         return used, (min(limit, float(override)) if override else limit)
-    used = process_tree_rss_mb(os.getpid())
+    used = process_tree_memory_mb(os.getpid())
     if used is None:
         raise RuntimeError("the browser host cannot read its own memory")
     room = psutil.virtual_memory().available / BYTES_PER_MB

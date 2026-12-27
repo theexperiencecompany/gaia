@@ -24,25 +24,35 @@ from playwright.sync_api import sync_playwright
 
 from app.browser_host.cdp_mux import CDP_HANDSHAKE_TIMEOUT_SECONDS, CdpMux, cdp_call
 from app.browser_host.egress_proxy import EGRESS_PROXY_VARIABLE
+from app.browser_host.google_chrome import install_google_chrome
 from app.browser_host.obscura_launch import launch_obscura
 from app.browser_host.process import (
     EngineLaunchError,
     ProcessSampler,
-    process_tree_rss_mb,
+    process_tree_memory_mb,
     spawn_engine,
     stop_process,
     until_published,
 )
 from app.config.browser_host_settings import browser_host_settings
+from app.constants.ad_hosts import AD_HOSTS
 from app.constants.browser import (
     BROWSER_FIT_MAX_SCALE,
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
+    BROWSER_SHARED_MEMORY_DIR,
+    BROWSER_SHARED_MEMORY_MIN_MB,
     BROWSER_VIEWPORT_HEIGHT,
     BROWSER_VIEWPORT_WIDTH,
     BrowserEngine,
     EngineExit,
 )
-from app.constants.chromium_args import CHROMIUM_DEFAULT_ARGS
+from app.constants.chromium_args import CHROMIUM_DEFAULT_ARGS, CHROMIUM_DISABLED_FEATURES
+from app.constants.desktop_chromium import (
+    DESKTOP_ARGS,
+    DESKTOP_DISABLED_FEATURES,
+    DESKTOP_ENV,
+    DESKTOP_UNSUPPRESSED_DEFAULT_ARGS,
+)
 from app.constants.fortress import (
     FORTRESS_IMAGE,
     FORTRESS_IMAGE_BIN,
@@ -56,6 +66,8 @@ from shared.py.wide_events import log
 # the renderer sandbox needs unprivileged user namespaces the container lacks.
 # Compensating controls: browser-only network island, per-context download deny, http(s)-only proxy.
 _HOST_EXTRA_ARGS: tuple[str, ...] = ("--no-sandbox",)
+# Puts what Chromium's processes share in the temp directory, a disk, instead of BROWSER_SHARED_MEMORY_DIR.
+_SHARE_ON_DISK = "--disable-dev-shm-usage"
 # Playwright names the shell binary per platform: headless_shell on Linux,
 # chrome-headless-shell on macOS, .exe on Windows.
 _HEADLESS_SHELL_BINARIES = ("headless_shell", "chrome-headless-shell", "headless_shell.exe")
@@ -102,20 +114,28 @@ class ChromiumBinary:
     path: str
     #: Fortress spoofs in C++ with one pinned persona: GAIA adds no fingerprint of its own.
     fortress: bool
+    #: An unmodified Chromium launched to look like a Linux desktop (constants/desktop_chromium.py).
+    desktop: bool = False
 
 
 def resolve_chromium_binary() -> ChromiumBinary:
-    """Resolve the browser binary: CHROMIUM_BIN, else gaia-fortress's Fortress when on, else Playwright's shell.
+    """Resolve the browser binary: Google Chrome when asked for, CHROMIUM_BIN, else gaia-fortress's Fortress when on, else Playwright's shell.
 
     The shell build drops the browser-UI layer (three contexts: 702 MB versus
     1419 MB). Playwright's resolver is sync-only, so call this in a worker thread.
     """
+    if browser_host_settings.BROWSER_HOST_GOOGLE_CHROME:
+        return ChromiumBinary(path=str(install_google_chrome()), fortress=False, desktop=True)
     fortress = browser_host_settings.BROWSER_HOST_FORTRESS
     if browser_host_settings.CHROMIUM_BIN:
         configured = Path(browser_host_settings.CHROMIUM_BIN)
         if not configured.is_file():
             raise RuntimeError(f"the Chromium binary is not a file: {configured}")
-        return ChromiumBinary(path=str(configured), fortress=fortress)
+        return ChromiumBinary(
+            path=str(configured),
+            fortress=fortress,
+            desktop=browser_host_settings.BROWSER_HOST_DESKTOP,
+        )
     if fortress:
         if not Path(FORTRESS_IMAGE_BIN).is_file():
             raise RuntimeError(
@@ -136,6 +156,34 @@ def spki_pin(pem_path: str) -> str:
     return base64.b64encode(hashlib.sha256(key).digest()).decode()
 
 
+def _ad_host_patterns() -> list[str]:
+    return [pattern for host in AD_HOSTS for pattern in (host, f"*.{host}")]
+
+
+def proxy_bypass_list() -> str:
+    """Return what Chromium reaches without its proxy: ad hosts alone, which then meet the host rules' refusal.
+
+    A proxy is handed names unresolved, so through it an ad host would load.
+    """
+    return ";".join([_PROXY_EVERYTHING, *_ad_host_patterns()])
+
+
+def memory_dir() -> Path | None:
+    """Return the in-memory directory Chromium works in; None when it is missing or too small to hold it."""
+    directory = Path(BROWSER_SHARED_MEMORY_DIR)
+    if not directory.is_dir():
+        return None
+    total_mb = shutil.disk_usage(directory).total // 1024**2
+    if total_mb < BROWSER_SHARED_MEMORY_MIN_MB:
+        log.warning(
+            f"{LogTag.BROWSER} shared memory too small, Chromium works on disk and can freeze",
+            total_mb=total_mb,
+            needed_mb=BROWSER_SHARED_MEMORY_MIN_MB,
+        )
+        return None
+    return directory
+
+
 def chromium_argv(
     chromium: ChromiumBinary, profile_dir: str, user_agent: str | None, egress_proxy: str | None
 ) -> list[str]:
@@ -145,8 +193,11 @@ def chromium_argv(
         a
         for a in CHROMIUM_DEFAULT_ARGS
         if not (chromium.fortress and a in FORTRESS_UNSUPPRESSED_DEFAULT_ARGS)
+        and not (chromium.desktop and a in DESKTOP_UNSUPPRESSED_DEFAULT_ARGS)
     )
     args.extend(_HOST_EXTRA_ARGS)
+    if memory_dir() is None:
+        args.append(_SHARE_ON_DISK)
     # Bounds the JS heap only (DOM, images and raster live outside V8): a ceiling, not a saving.
     args.append(f"--js-flags=--max-old-space-size={_JS_HEAP_MB}")
     # The window is the viewport, so pages paint edge to edge instead of into 800x600.
@@ -158,12 +209,21 @@ def chromium_argv(
         args.append(
             f"--ignore-certificate-errors-spki-list={spki_pin(browser_host_settings.BROWSER_HOST_TEST_CA_FILE)}"
         )
+    # No ad host resolves, so no page reaches one.
+    refusals = ",".join(f"MAP {pattern} ~NOTFOUND" for pattern in _ad_host_patterns())
+    args.append(f"--host-rules={refusals}")
     if user_agent is not None:
         args.append(f"--user-agent={user_agent}")
     if egress_proxy is not None:
-        args.extend((f"--proxy-server={egress_proxy}", f"--proxy-bypass-list={_PROXY_EVERYTHING}"))
+        args.append(f"--proxy-server={egress_proxy}")
+        args.append(f"--proxy-bypass-list={proxy_bypass_list()}")
         args.append(f"--force-webrtc-ip-handling-policy={_WEBRTC_PROXIED_ONLY}")
-    if not browser_host_settings.BROWSER_HOST_HEADED:
+    if chromium.desktop:
+        # Chromium reads the last of a repeated switch, so these replace the defaults above.
+        features = ",".join((*CHROMIUM_DISABLED_FEATURES, *DESKTOP_DISABLED_FEATURES))
+        languages = ",".join(browser_host_settings.FORTRESS_LANGUAGES)
+        args.extend([*DESKTOP_ARGS, f"--disable-features={features}", f"--accept-lang={languages}"])
+    elif not browser_host_settings.BROWSER_HOST_HEADED:
         # The shell build is headless by construction and only knows the bare flag.
         is_shell = Path(chromium.path).name in _HEADLESS_SHELL_BINARIES
         args.append("--headless" if is_shell else "--headless=new")
@@ -183,7 +243,7 @@ def _fortress_persona_argv() -> list[str]:
     ]
 
 
-def chromium_env() -> dict[str, str]:
+def chromium_env(chromium: ChromiumBinary) -> dict[str, str]:
     """Return the engine's environment: the host's, minus the session bus and proxy URL, plus Fortress's license when set.
 
     Chromium dials that bus on its UI thread at startup, after publishing its
@@ -196,6 +256,8 @@ def chromium_env() -> dict[str, str]:
         env[_FORTRESS_LICENSE_VARIABLE] = (
             browser_host_settings.TILION_LICENSE_KEY.get_secret_value()
         )
+    if chromium.desktop:
+        env.update(DESKTOP_ENV, TZ=browser_host_settings.FORTRESS_TIMEZONE)
     return env
 
 
@@ -226,8 +288,8 @@ class Engine:
     root_ws_url: str
     profile_dir: str | None
     sampler: ProcessSampler | None
-    # Engine-tree RSS with no session open: what the per-session estimate subtracts.
-    base_rss_mb: float
+    # Engine-tree memory with no session open: what the per-session estimate subtracts.
+    base_memory_mb: float
     #: Whether the engine is Fortress, which fingerprints itself.
     fortress: bool
 
@@ -252,9 +314,10 @@ class Engine:
             else:
                 if chromium is None:
                     raise RuntimeError("chromium binary not resolved")
-                profile_dir = tempfile.mkdtemp(prefix="gaia-browser-host-")
+                profile_dir = tempfile.mkdtemp(prefix="gaia-browser-host-", dir=memory_dir())
                 proc = await spawn_engine(
-                    chromium_argv(chromium, profile_dir, user_agent, egress_proxy), chromium_env()
+                    chromium_argv(chromium, profile_dir, user_agent, egress_proxy),
+                    chromium_env(chromium),
                 )
                 root_ws_url = await until_published(proc, _devtools_file_reader(profile_dir))
             root_mux = CdpMux(root_ws_url)
@@ -265,6 +328,9 @@ class Engine:
                     f"engine published {root_ws_url} but did not finish the CDP handshake "
                     f"within {CDP_HANDSHAKE_TIMEOUT_SECONDS:.0f}s"
                 ) from exc
+            if kind is BrowserEngine.CHROMIUM:
+                # Reports every page's crash on the root connection (page_recovery.py).
+                await cdp_call(root_mux, "Target.setDiscoverTargets", {"discover": True})
         except BaseException:
             if proc is not None:
                 await stop_process(proc)
@@ -277,10 +343,10 @@ class Engine:
             root_ws_url=root_ws_url,
             profile_dir=profile_dir,
             sampler=ProcessSampler.for_pid(proc.pid),
-            base_rss_mb=0.0,
+            base_memory_mb=0.0,
             fortress=chromium is not None and chromium.fortress,
         )
-        engine.base_rss_mb = engine.rss_mb() or 0.0
+        engine.base_memory_mb = await engine.memory_mb() or 0.0
         return engine
 
     @property
@@ -306,9 +372,9 @@ class Engine:
             return False
         return True
 
-    def rss_mb(self) -> float | None:
-        """Resident memory of the engine's process tree, or None when it cannot be read."""
-        return process_tree_rss_mb(self.proc.pid)
+    async def memory_mb(self) -> float | None:
+        """Memory of the engine's process tree, or None when it cannot be read."""
+        return await asyncio.to_thread(process_tree_memory_mb, self.proc.pid)
 
     async def wait_failed(self) -> EngineExit:
         """Return once the engine has stopped serving, saying how."""

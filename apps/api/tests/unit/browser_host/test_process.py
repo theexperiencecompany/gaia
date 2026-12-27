@@ -19,7 +19,7 @@ from app.browser_host import process
 from app.browser_host.process import (
     EngineLaunchError,
     ProcessSampler,
-    process_tree_rss_mb,
+    process_tree_memory_mb,
     stop_process,
     until_published,
 )
@@ -225,6 +225,36 @@ def test_children_that_exit_while_being_stopped_are_skipped(
     stubborn.kill.assert_called_once_with()
 
 
+@pytest.fixture
+def resident_sizes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read each fake process's resident size, as off Linux: it has no /proc entry to share out."""
+    monkeypatch.setattr(process.psutil, "LINUX", False)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="only Linux reports fair shares")
+def test_memory_a_tree_shares_is_counted_once_not_once_per_process() -> None:
+    """Regression: a 38-process Chrome using 1.1 GB read as 4.9 GB, so the host recycled it far too early."""
+    forks_sharing_64_mb = (
+        "import os, time\n"
+        "held = b'x' * (64 << 20)\n"
+        "for _ in range(4):\n"
+        "    if os.fork() == 0: break\n"
+        "else: print('ready', flush=True)\n"
+        "time.sleep(60)"
+    )
+    root = subprocess.Popen([sys.executable, "-c", forks_sharing_64_mb], stdout=subprocess.PIPE)
+    try:
+        assert root.stdout is not None
+        root.stdout.readline()
+        memory = process_tree_memory_mb(root.pid)
+        assert memory is not None
+        assert 64 < memory < 2 * 64
+    finally:
+        process._stop_all([*psutil.Process(root.pid).children(), psutil.Process(root.pid)])
+        root.wait()
+
+
+@pytest.mark.usefixtures("resident_sizes")
 def test_a_process_trees_memory_is_the_sum_of_its_members(monkeypatch: pytest.MonkeyPatch) -> None:
     gone, child, grandchild = MagicMock(), MagicMock(), MagicMock()
     gone.memory_info.side_effect = psutil.NoSuchProcess(1)
@@ -235,7 +265,7 @@ def test_a_process_trees_memory_is_the_sum_of_its_members(monkeypatch: pytest.Mo
     root.children.return_value = [gone, child, grandchild]
     monkeypatch.setattr(process.psutil, "Process", MagicMock(return_value=root))
 
-    assert process_tree_rss_mb(1) == 6.0
+    assert process_tree_memory_mb(1) == 6.0
     root.children.assert_called_once_with(recursive=True)
 
 
@@ -253,12 +283,12 @@ async def test_an_engine_that_dies_just_as_it_is_killed_is_stopped_without_compl
 
 
 def test_a_vanished_process_has_no_memory_reading() -> None:
-    assert process_tree_rss_mb(999_999_999) is None
+    assert process_tree_memory_mb(999_999_999) is None
 
 
-def _fake_proc(rss_mb: float, cpu: float) -> MagicMock:
+def _fake_proc(memory_mb: float, cpu: float) -> MagicMock:
     proc = MagicMock()
-    proc.memory_info.return_value = MagicMock(rss=int(rss_mb * _MB))
+    proc.memory_info.return_value = MagicMock(rss=int(memory_mb * _MB))
     proc.cpu_percent.return_value = cpu
     return proc
 
@@ -276,6 +306,7 @@ def _sampler_over(
     return sampler
 
 
+@pytest.mark.usefixtures("resident_sizes")
 def test_a_sample_sums_the_whole_tree_and_skips_a_child_that_exits_mid_walk(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -317,6 +348,7 @@ class _PsProcess:
         return [_PsProcess(pid, cpu) for pid, cpu in self._tree.items()]
 
 
+@pytest.mark.usefixtures("resident_sizes")
 def test_a_busy_child_reads_busy_from_its_second_sample_and_an_exited_one_drops_out(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

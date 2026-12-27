@@ -130,6 +130,22 @@ class BrowserLoginSource(StrEnum):
 # context for the record's own lifetime, whichever process writes it. This is the lease a new
 # session starts on, until its record's first write.
 BROWSER_SESSION_LEASE_SECONDS = 90.0
+# Where Linux keeps files in memory. Chrome's drawing thread writes every session's pictures to shared
+# files, so on a disk one slow write froze every live view at once (681 ms measured).
+BROWSER_SHARED_MEMORY_DIR = "/dev/shm"
+# Six live views used 0.7 GB of it. Docker's default is 64 MB, which Chrome would fill and crash.
+BROWSER_SHARED_MEMORY_MIN_MB = 2048
+# How long a page gets to react to an action or a load before its processes are stopped.
+BROWSER_SLEEP_QUIET_SECONDS = 0.5
+# How often a session in use is asked whether it still is: a page only read sleeps this soon after.
+BROWSER_SLEEP_IN_USE_CHECK_SECONDS = 0.1
+# How long a request still in flight holds a page awake after its last action: some always hold one open.
+BROWSER_SLEEP_LOADING_SECONDS = 10.0
+# How long a session's known page processes are trusted when no frame is seen changing: a frame
+# nested inside another site's frame changes unseen, and only stays awake until the next lookup.
+BROWSER_SLEEP_PROCESSES_SECONDS = 60.0
+# A page that crashes again this soon after being reopened is left blank instead.
+BROWSER_CRASH_LOOP_SECONDS = 60.0
 # How often the process holding a browser checks its deadline and whether its context lives.
 BROWSER_DEADLINE_CHECK_SECONDS = 30.0
 
@@ -183,6 +199,12 @@ BROWSER_SHOT_FRAME_KEY_PREFIX = "browser:shot:"
 BROWSER_IMPORT_TOKEN_KEY_PREFIX = "browser:import:"  # nosec B105 -- Redis key prefix, not a credential
 BROWSER_IMPORT_TOKEN_TTL_SECONDS = 600
 BROWSER_IMPORT_TOKEN_ENTROPY_BYTES = 32
+
+# What Cloudflare and AWS WAF give a browser that passed their check. Only these two: the
+# cookies of other checks (datadome, _abck) mark a refused visitor just as they do a passed one.
+BROWSER_CLEARANCE_COOKIES = frozenset({"cf_clearance", "aws-waf-token"})
+BROWSER_CLEARANCE_KEY_PREFIX = "browser:clearance:"
+BROWSER_CLEARANCE_TTL_SECONDS = 30 * 24 * 3600
 
 # Saved-site session data (browser_profiles) auto-expires this long after last use.
 # The retention sweep (app/db/retention.py) reclaims it; every use refreshes the clock.

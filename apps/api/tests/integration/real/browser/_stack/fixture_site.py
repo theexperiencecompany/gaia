@@ -63,6 +63,8 @@ APPLY_SUBMIT = "/apply/submit"
 CAPTCHA_HEADING = "Verify you are human"
 #: What the CAPTCHA page leads to once a person ticks its box.
 CAPTCHA_PASSED = "You are through the check"
+#: Set beside a preference once the box is ticked, as Cloudflare does; with it the check is not asked again.
+CLEARANCE_COOKIE = "cf_clearance"
 #: A sign-in that answers a wrong password where it stands, as most sites do: same URL, an
 #: error beside the form, the field marked invalid and emptied. Any password is wrong.
 INPLACE_LOGIN = "/login-inplace"
@@ -500,6 +502,8 @@ function go() {{
         return _page("The Internet", f"{flash}<h2>{SECURE_HEADING}</h2><p>Welcome back.</p>")
 
     async def _captcha(self, request: Request) -> Response:
+        if request.cookies.get(CLEARANCE_COOKIE) == "passed":
+            return RedirectResponse("/captcha/passed")
         return _page(
             "Just a moment...",
             f"""<h1>{CAPTCHA_HEADING}</h1><p>Complete the CAPTCHA to continue.</p>
@@ -511,7 +515,10 @@ function go() {{
         return _page("Sign in", INPLACE_LOGIN_BODY)
 
     async def _captcha_passed(self, request: Request) -> Response:
-        return _page("Welcome", f"<h1>{CAPTCHA_PASSED}</h1>")
+        passed = _page("Welcome", f"<h1>{CAPTCHA_PASSED}</h1>")
+        passed.set_cookie(CLEARANCE_COOKIE, "passed", max_age=3600, secure=True, httponly=True)
+        passed.set_cookie("lang", "de", max_age=3600)
+        return passed
 
     async def _hang(self, request: Request) -> Response:
         # Never answers while the site is up: a page whose server black-holes the request.

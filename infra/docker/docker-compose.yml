@@ -680,6 +680,13 @@ services:
       # BROWSER_HOST_CHROME_IMAGE=gaia-fortress); a deployment sets
       # the timezone and languages to its egress country's (blank: the persona's own).
       BROWSER_HOST_FORTRESS: ${BROWSER_HOST_FORTRESS:-false}
+      # Off by default, and never with Fortress. On, the host runs that same image's unmodified
+      # Chromium as a Linux desktop: set BROWSER_HOST_CHROMIUM_BIN=/usr/lib/chromium/chromium too.
+      BROWSER_HOST_DESKTOP: ${BROWSER_HOST_DESKTOP:-false}
+      # Off by default. On, with that same image, the host downloads Google Chrome from Google
+      # and runs it as that desktop; leave BROWSER_HOST_FORTRESS and BROWSER_HOST_CHROMIUM_BIN unset.
+      BROWSER_HOST_GOOGLE_CHROME: ${BROWSER_HOST_GOOGLE_CHROME:-false}
+      CHROMIUM_BIN: ${BROWSER_HOST_CHROMIUM_BIN:-}
       FORTRESS_TIMEZONE: ${FORTRESS_TIMEZONE:-}
       FORTRESS_LANGUAGES: ${FORTRESS_LANGUAGES:-}
       # Fortress's license, passed through; the pinned release runs its strongest engine without it too.
@@ -688,10 +695,10 @@ services:
       BROWSER_HOST_EGRESS_PROXY: ${BROWSER_HOST_EGRESS_PROXY:-}
     networks:
       - gaia_browser_net
-    # Chromium writes its shared memory to /tmp (--disable-dev-shm-usage), so /dev/shm
-    # only covers rare force-shared buffers. Keep it well below mem_limit: the shm
-    # tmpfs is charged to the container's memory cgroup, so shm == mem_limit invites an OOM kill.
-    shm_size: "1gb"
+    # Every session's pictures and the profile live here; under 2 GB the host uses the disk instead,
+    # whose slow writes freeze every live view (BROWSER_SHARED_MEMORY_MIN_MB). It counts towards
+    # mem_limit: shm == mem_limit invites an OOM kill.
+    shm_size: "2gb"
     restart: on-failure
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -H \"X-Host-Key: $$BROWSER_HOST_KEY\" http://localhost:8931/healthz || exit 1"]

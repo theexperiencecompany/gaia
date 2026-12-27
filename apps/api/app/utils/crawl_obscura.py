@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from app.browser_host.obscura_launch import LaunchedEngine, launch_obscura
-from app.browser_host.process import process_tree_rss_mb, stop_process
+from app.browser_host.process import process_tree_memory_mb, stop_process
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.utils.crawl_proxy import crawl_egress_proxy_url
@@ -65,11 +65,11 @@ async def _release(engine: _CrawlEngine) -> None:
         engine.crawls -= 1
         limit = settings.BROWSER_ENGINE_RECYCLE_MB
         if engine is _current and limit is not None:
-            rss = process_tree_rss_mb(engine.launched.proc.pid)
-            if rss is not None and rss > limit:
+            memory = await asyncio.to_thread(process_tree_memory_mb, engine.launched.proc.pid)
+            if memory is not None and memory > limit:
                 log.warning(
                     f"{LogTag.TOOL} crawl4ai Obscura engine replaced over its memory limit",
-                    rss_mb=round(rss),
+                    memory_mb=round(memory),
                     limit_mb=limit,
                 )
                 _current = None

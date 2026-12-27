@@ -5,7 +5,8 @@ from __future__ import annotations
 import base64
 from collections.abc import Awaitable, Callable
 import json
-from typing import Any
+from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -18,6 +19,7 @@ from app.browser_host.page_reads import (
     read_load,
     restore_fields,
 )
+from app.browser_host.sleeping import PageSleeper
 from app.browser_host.wire import FieldValue, PageLoad
 from app.constants.browser import BROWSER_SHOT_QUALITY, BROWSER_SHOT_WIDTH
 from tests.unit.browser_host.conftest import FakeMux, make_host, make_session
@@ -85,6 +87,15 @@ async def test_a_script_that_throws_on_the_page_is_a_page_script_error() -> None
         await read_load(make_host(mux=engine), make_session(mux=engine))
 
 
+def _photographed() -> FakeMux:
+    engine = _engine()
+    engine.responses["Page.getLayoutMetrics"] = {
+        "cssVisualViewport": {"pageX": 0, "pageY": 0, "clientWidth": 512, "clientHeight": 300}
+    }
+    engine.responses["Page.captureScreenshot"] = {"data": base64.b64encode(b"jpeg").decode()}
+    return engine
+
+
 async def test_the_photo_is_the_visible_area_at_the_step_photo_width() -> None:
     engine = _engine()
     engine.responses["Page.getLayoutMetrics"] = {
@@ -128,6 +139,47 @@ async def test_a_zero_width_viewport_is_photographed_without_dividing_by_zero() 
     shot = engine.params_for("Page.captureScreenshot")[0]
     assert shot is not None
     assert shot["clip"]["scale"] == BROWSER_SHOT_WIDTH
+
+
+@pytest.mark.parametrize(
+    ("since", "photos"),
+    [
+        ({}, 1),
+        ({"last_happened": (2.0, 1.0)}, 2),
+        ({"last_happened": (1.0, 2.0)}, 2),
+        ({"asleep": False}, 2),
+    ],
+    ids=["nothing happened", "acted on", "something loaded", "still running"],
+)
+async def test_a_sleeping_page_is_photographed_again_only_once_something_happened(
+    since: dict[str, object], photos: int
+) -> None:
+    engine = _photographed()
+    session = make_session(mux=engine)
+    sleeper = MagicMock(asleep=True, last_happened=(1.0, 1.0))
+    session.sleeper = cast(PageSleeper, sleeper)
+    host = make_host(mux=engine)
+
+    first = await photograph(host, session)
+    sleeper.configure_mock(**since)
+    again = await photograph(host, session)
+
+    assert first == again == b"jpeg"
+    assert len(engine.params_for("Page.captureScreenshot")) == photos
+
+
+async def test_another_tab_is_always_photographed() -> None:
+    engine = _photographed()
+    session = make_session(mux=engine)
+    session.sleeper = cast(PageSleeper, MagicMock(asleep=True, last_happened=(1.0, 1.0)))
+    host = make_host(mux=engine)
+    await photograph(host, session)
+    session.focused_target_id = "another-tab"
+
+    for _ in range(2):
+        await photograph(host, session)
+
+    assert len(engine.params_for("Page.captureScreenshot")) == 3
 
 
 _READS: dict[str, Callable[..., Awaitable[object]]] = {

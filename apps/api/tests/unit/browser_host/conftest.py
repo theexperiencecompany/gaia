@@ -13,7 +13,7 @@ launched engine process, so the host never spawns one.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, ClassVar, cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -139,6 +139,11 @@ class FakeMux:
         self.exchange_started = asyncio.Event()
         self._forwarded: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._reply_sinks: list[Sink] = []
+        # What the host's page sleeper reads and sets on a connection (sleeping.py).
+        self.before_write: Callable[[dict[str, Any]], Awaitable[None]] = AsyncMock()
+        #: The sessions whose page was given a turn to catch up, in order.
+        self.caught_up: list[str] = []
+        self.owes_reply = False
 
     async def _hang(self) -> None:
         """Never answer, counting the calls left hanging."""
@@ -157,6 +162,9 @@ class FakeMux:
         """Stand in for the CdpMux constructor: one fake, however many times it is built."""
         self.urls.append(url)
         return self
+
+    async def catch_up(self, session_id: str) -> None:
+        self.caught_up.append(session_id)
 
     @property
     def closed(self) -> bool:
@@ -410,6 +418,11 @@ class FakeEngine(FakeMux):
         )
         return {"targetId": target_id}
 
+    def _Page_navigate(self, params: dict[str, Any], session_id: str | None) -> dict[str, Any]:
+        self._required(params, "url")
+        self._page_for(session_id)["url"] = params["url"]
+        return {}
+
     def _Target_getTargets(self, params: dict[str, Any], _: str | None) -> dict[str, Any]:
         infos = [
             {
@@ -439,6 +452,10 @@ class FakeEngine(FakeMux):
                 "browserContextId": page["context"],
             }
         }
+
+    def _Network_enable(self, params: dict[str, Any], session_id: str | None) -> dict[str, Any]:
+        self._page_for(session_id)["network"] = params
+        return {}
 
     def _Page_enable(self, params: dict[str, Any], session_id: str | None) -> dict[str, Any]:
         self._page_for(session_id)
@@ -499,16 +516,17 @@ class StubEngine:
     def __init__(
         self,
         *,
-        rss_mb: float = 100.0,
+        memory_mb: float = 100.0,
         kind: BrowserEngine = BrowserEngine.OBSCURA,
         fortress: bool = False,
     ):
         self.kind = kind
         self.fortress = fortress
         self.root_ws_url = FAKE_ROOT_WS_URL
-        self.base_rss_mb = 0.0
+        self.root_mux = FakeMux()
+        self.base_memory_mb = 0.0
         self.sampler = MagicMock(sample=MagicMock(return_value=(512.0, 10.0)))
-        self.current_rss_mb: float | None = rss_mb
+        self.current_memory_mb: float | None = memory_mb
         self.answers = True
         self.asked_within: list[float] = []
         self.is_alive = True
@@ -523,8 +541,8 @@ class StubEngine:
         self.asked_within.append(timeout)
         return self.is_alive and self.answers
 
-    def rss_mb(self) -> float | None:
-        return self.current_rss_mb
+    async def memory_mb(self) -> float | None:
+        return self.current_memory_mb
 
     async def wait_failed(self) -> EngineExit:
         reason: EngineExit = await self.failure

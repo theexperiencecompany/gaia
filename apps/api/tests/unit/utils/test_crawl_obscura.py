@@ -59,7 +59,9 @@ def engines(monkeypatch: pytest.MonkeyPatch) -> _Engines:
     fake = _Engines()
     monkeypatch.setattr(crawl_obscura, "launch_obscura", fake.launch)
     monkeypatch.setattr(crawl_obscura, "stop_process", fake.stop)
-    monkeypatch.setattr(crawl_obscura, "process_tree_rss_mb", lambda pid: fake.rss.get(pid, 100.0))
+    monkeypatch.setattr(
+        crawl_obscura, "process_tree_memory_mb", lambda pid: fake.rss.get(pid, 100.0)
+    )
     monkeypatch.setattr(settings, "BROWSER_ENGINE_RECYCLE_MB", 1000)
     monkeypatch.setattr(crawl_obscura, "_current", None)
     monkeypatch.setattr(crawl_obscura, "_draining", set())
@@ -112,7 +114,7 @@ async def test_a_bloated_engine_drains_its_crawls_while_a_fresh_one_takes_new_on
 
     assert engines.stopped == [9000]
     assert "replaced over its memory limit" in warning.call_args.args[0]
-    assert warning.call_args.kwargs == {"rss_mb": 1500, "limit_mb": 1000}
+    assert warning.call_args.kwargs == {"memory_mb": 1500, "limit_mb": 1000}
     await crawl_obscura.shutdown_crawl_obscura()
     assert engines.stopped == [9000, 9001]
 
@@ -122,7 +124,7 @@ async def test_an_engine_within_its_limit_or_unmeasured_keeps_serving(
     engines: _Engines, monkeypatch: pytest.MonkeyPatch, limit: int | None, rss: float | None
 ) -> None:
     monkeypatch.setattr(settings, "BROWSER_ENGINE_RECYCLE_MB", limit)
-    monkeypatch.setattr(crawl_obscura, "process_tree_rss_mb", lambda pid: rss)
+    monkeypatch.setattr(crawl_obscura, "process_tree_memory_mb", lambda pid: rss)
 
     async with crawl_obscura.crawl_obscura():
         pass

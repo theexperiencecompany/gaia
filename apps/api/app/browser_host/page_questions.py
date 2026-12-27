@@ -46,15 +46,15 @@ class PageQuestions:
         #: Set (and replaced) whenever a question opens or closes.
         self.changed = asyncio.Event()
 
-    async def watch(self, target_id: str) -> str:
-        """Return the host's own session on a page, attaching it the first time."""
+    async def watch(self, target_id: str, also: Callable[[CdpFrame], None] | None = None) -> str:
+        """Return the host's own session on a page, attaching it the first time; also hears its events too."""
         watching = self._watching.get(target_id)
         if watching is not None:
             return watching
         page_session = await cdp_attach(
             self._mux,
             target_id,
-            self._listener(target_id),
+            self._listener(target_id, also),
             timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
         )
         self._watching[target_id] = page_session
@@ -98,8 +98,12 @@ class PageQuestions:
             await self.answer(target_id, question.number, accept=False, text="")
             await self.until_answered(target_id)
 
-    def _listener(self, target_id: str) -> Callable[[CdpFrame], None]:
+    def _listener(
+        self, target_id: str, also: Callable[[CdpFrame], None] | None
+    ) -> Callable[[CdpFrame], None]:
         def hear(frame: CdpFrame) -> None:
+            if also is not None:
+                also(frame)
             method = EventHead.model_validate(frame).method
             if method == DIALOG_OPENING:
                 dialog = DialogOpeningEvent.model_validate(frame).params

@@ -21,6 +21,7 @@ class CdpModel(BaseModel):
 class RemoteObject(CdpModel):
     """A JavaScript value the engine hands back: itself, or a handle to it."""
 
+    subtype: str | None = None
     value: JsonValue = None
     object_id: str | None = None
     description: str | None = None
@@ -179,20 +180,32 @@ class TargetInfo(CdpModel):
     opener_id: str | None = None
 
 
-class _CreatedTargetInfo(CdpModel):
+class TargetInfoReply(CdpModel):
+    """Target.getTargetInfo's reply, and what Target.targetCreated carries."""
+
     target_info: TargetInfo
 
 
 class TargetCreatedEvent(CdpModel):
     """Target.targetCreated, as the engine sends it."""
 
-    params: _CreatedTargetInfo
+    params: TargetInfoReply
 
 
 class TargetList(CdpModel):
     """Target.getTargets' reply."""
 
     target_infos: list[TargetInfo]
+
+
+class _Crashed(CdpModel):
+    target_id: str
+
+
+class CrashedEvent(CdpModel):
+    """Target.targetCrashed: a target whose process died."""
+
+    params: _Crashed
 
 
 class CreatedTarget(CdpModel):
@@ -233,6 +246,54 @@ class DialogOpeningEvent(CdpModel):
     params: OpenDialog
 
 
+class _Request(CdpModel):
+    request_id: str
+
+
+class RequestEvent(CdpModel):
+    """Any Network event about one request."""
+
+    params: _Request
+
+
+class _NavigatedFrame(CdpModel):
+    loader_id: str
+    #: None for the page itself, set for a frame inside it.
+    parent_id: str | None = None
+
+
+class _Navigated(CdpModel):
+    frame: _NavigatedFrame
+
+
+class FrameNavigatedEvent(CdpModel):
+    params: _Navigated
+
+
+class _Metric(CdpModel):
+    name: str
+    value: float
+
+
+class PerformanceMetrics(CdpModel):
+    """Performance.getMetrics' reply, of which only the page's CPU clocks are read."""
+
+    metrics: list[_Metric]
+
+    def _seconds(self, name: str) -> float:
+        return {metric.name: metric.value for metric in self.metrics}[name]
+
+    @property
+    def process_seconds(self) -> float:
+        """CPU the page's process has used since it started."""
+        return self._seconds("ProcessTime")
+
+    @property
+    def main_thread_seconds(self) -> float:
+        """CPU the process's main thread has used since Performance was enabled."""
+        return self._seconds("ThreadTime")
+
+
 class CommandParams(CdpModel):
     """The params of every command the gate decides on; the ones it does not read are kept to send on."""
 
@@ -252,6 +313,19 @@ class CommandParams(CdpModel):
     function_declaration: str = ""
     object_id: str | None = None
     arguments: list[JsonValue] | None = None
+    await_promise: bool = False
+
+
+class _ScriptParams(CdpModel):
+    throw_on_side_effect: bool = False
+
+
+class SentCommand(CdpModel):
+    """A command about to reach the engine: its method, and whether V8 stops its script at a side effect."""
+
+    method: str = ""
+    session_id: str = ""
+    params: _ScriptParams = Field(default_factory=_ScriptParams)
 
 
 class GatedCommand(CdpModel):
