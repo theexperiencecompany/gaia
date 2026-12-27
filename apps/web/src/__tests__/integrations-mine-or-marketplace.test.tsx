@@ -16,8 +16,8 @@ vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
     connectIntegration: vi.fn(),
   }),
 }));
-vi.mock("@/features/integrations/hooks/useComposioApps", () => ({
-  useComposioApps: () => ({
+vi.mock("@/features/integrations/hooks/useAddableApps", () => ({
+  useAddableApps: () => ({
     apps: [],
     total: 0,
     categories: [],

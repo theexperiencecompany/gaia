@@ -1,4 +1,4 @@
-"""The Composio apps a user can still add, searched and paged."""
+"""The apps a user can still add, searched, paged and counted by category."""
 
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
@@ -11,8 +11,7 @@ from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.integration_models import UserIntegration
 from app.schemas.integrations.composio_setup import ComposioToolkit
 from app.services.composio.instance_toolkits import build_toolkit_integration
-from app.services.integrations import composio_apps
-from app.services.integrations.composio_apps import addable_composio_apps
+from app.services.integrations import addable_apps as service
 from app.services.providers.provider_credentials_service import ProviderConfig
 
 USER = "1" * 24
@@ -37,7 +36,7 @@ def _toolkit(
 
 CATALOG = [
     _toolkit("github", "GitHub", "developer tools"),
-    _toolkit("attio", "Attio", "crm"),
+    _toolkit("copper", "Copper", "crm"),
     _toolkit("pipedrive", "Pipedrive", "crm"),
     _toolkit("figjam", "FigJam", "images & design"),
     _toolkit("affinity", "Affinity", "crm", managed=False),
@@ -49,9 +48,9 @@ CATALOG = [
 @pytest.fixture
 def cached(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     catalog = AsyncMock(return_value=CATALOG)
-    monkeypatch.setattr(composio_apps, "cached_toolkits", catalog)
+    monkeypatch.setattr(service, "cached_toolkits", catalog)
     monkeypatch.setattr(
-        composio_apps,
+        service,
         "resolve_provider_config",
         AsyncMock(return_value=ProviderConfig(api_key="ck_test")),
     )
@@ -62,7 +61,7 @@ def cached(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 def rows(monkeypatch: pytest.MonkeyPatch) -> list[UserIntegration]:
     added: list[UserIntegration] = []
     monkeypatch.setattr(
-        composio_apps.user_integration_repository,
+        service.user_integration_repository,
         "list_for_user",
         AsyncMock(return_value=added),
     )
@@ -82,7 +81,7 @@ def _row(integration_id: str) -> UserIntegration:
 async def _page(
     query: str = "", category: IntegrationCategory | None = None, offset: int = 0, limit: int = 50
 ) -> tuple[list[str], int]:
-    page = await addable_composio_apps(USER, query, category, offset, limit)
+    page = await service.addable_apps(USER, query, category, offset, limit)
     return [item.id for item in page.items], page.total
 
 
@@ -99,7 +98,7 @@ async def test_only_apps_the_user_could_still_add_are_listed(
         ]
     )
     try:
-        assert await _page() == (["attio", "figjam"], 2)
+        assert await _page() == (["copper", "figjam"], 2)
     finally:
         set_instance_integrations([])
 
@@ -107,15 +106,15 @@ async def test_only_apps_the_user_could_still_add_are_listed(
 async def test_an_app_is_listed_as_a_not_connected_integration(
     cached: AsyncMock, rows: list[UserIntegration]
 ) -> None:
-    page = await addable_composio_apps(USER, "attio", None, 0, 50)
+    page = await service.addable_apps(USER, "copper", None, 0, 50)
 
     [item] = page.items
     assert (item.id, item.name, item.category, item.connection_state, item.icon_url) == (
-        "attio",
-        "Attio",
+        "copper",
+        "Copper",
         IntegrationCategory.SALES,
         "disconnected",
-        "https://logos.composio.dev/api/attio",
+        "https://logos.composio.dev/api/copper",
     )
     assert (item.managed_by, item.available, item.tool_count) == ("composio", True, 7)
 
@@ -124,24 +123,54 @@ async def test_search_and_category_filter_on_the_server_and_total_counts_every_m
     cached: AsyncMock, rows: list[UserIntegration]
 ) -> None:
     assert await _page(query="figj") == (["figjam"], 1)
-    assert await _page(category=IntegrationCategory.SALES) == (["attio", "pipedrive", "enabled"], 3)
+    assert await _page(category=IntegrationCategory.SALES) == (
+        ["copper", "pipedrive", "enabled"],
+        3,
+    )
     assert await _page(category=IntegrationCategory.SALES, offset=1, limit=1) == (["pipedrive"], 3)
 
 
-async def test_the_categories_cover_every_addable_app_whatever_is_searched(
+async def test_each_category_counts_its_apps_and_holds_only_the_first_few(
     cached: AsyncMock, rows: list[UserIntegration]
 ) -> None:
-    page = await addable_composio_apps(USER, "figj", IntegrationCategory.DESIGN, 0, 50)
+    cached.return_value = [
+        *CATALOG,
+        *(_toolkit(f"crm{n}", f"Crm {n}", "crm") for n in range(service.APPS_SHOWN_PER_CATEGORY)),
+    ]
 
-    assert page.categories == [IntegrationCategory.DESIGN, IntegrationCategory.SALES]
+    design, sales = (await service.addable_app_categories(USER)).categories
+
+    assert (design.category, design.total, [i.id for i in design.first]) == (
+        IntegrationCategory.DESIGN,
+        1,
+        ["figjam"],
+    )
+    assert (sales.category, sales.total) == (IntegrationCategory.SALES, 9)
+    assert [i.id for i in sales.first] == ["copper", "pipedrive", "enabled", "crm0", "crm1", "crm2"]
+
+
+async def test_one_name_is_listed_once_without_a_key_and_never_beside_the_built_in_app(
+    cached: AsyncMock, rows: list[UserIntegration]
+) -> None:
+    cached.return_value = [
+        _toolkit("copper", "Copper", "crm", managed=False).model_copy(
+            update={"auth_schemes": ["API_KEY"]}
+        ),
+        _toolkit("copper_mcp", "Copper MCP", "crm"),
+        _toolkit("copper_again", "copper", "crm"),
+        _toolkit("google_calendar_two", "Google Calendar", "calendar"),
+    ]
+
+    assert await _page() == (["copper_mcp"], 1)
 
 
 async def test_without_a_composio_key_the_page_is_empty_and_composio_is_not_asked(
     cached: AsyncMock, rows: list[UserIntegration], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(composio_apps, "resolve_provider_config", AsyncMock(return_value=None))
+    monkeypatch.setattr(service, "resolve_provider_config", AsyncMock(return_value=None))
 
-    page = await addable_composio_apps(USER, "", None, 0, 50)
+    page = await service.addable_apps(USER, "", None, 0, 50)
 
-    assert (page.items, page.total, page.categories) == ([], 0, [])
+    assert (page.items, page.total) == ([], 0)
+    assert (await service.addable_app_categories(USER)).categories == []
     cached.assert_not_awaited()

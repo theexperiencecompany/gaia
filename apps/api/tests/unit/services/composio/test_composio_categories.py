@@ -44,7 +44,9 @@ def _toolkit(*categories: str) -> ComposioToolkit:
         ("online courses", IntegrationCategory.EDUCATION),
         ("news & lifestyle", IntegrationCategory.NEWS),
         ("places & weather", IntegrationCategory.PLACES),
-        ("fitness", IntegrationCategory.PERSONAL),
+        ("fitness", IntegrationCategory.HEALTH),
+        ("human resources", IntegrationCategory.HR),
+        ("legal & public records", IntegrationCategory.LEGAL),
         ("Developer Tools", IntegrationCategory.DEVELOPER),
     ],
 )

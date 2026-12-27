@@ -33,8 +33,6 @@ _BY_CATEGORY: Final[dict[IntegrationCategory, tuple[str, ...]]] = {
         "spreadsheets",
     ),
     IntegrationCategory.PRODUCTIVITY: (
-        "hr talent & recruitment",
-        "human resources",
         "productivity",
         "signatures",
         "transcription",
@@ -109,8 +107,10 @@ _BY_CATEGORY: Final[dict[IntegrationCategory, tuple[str, ...]]] = {
     IntegrationCategory.EDUCATION: ("education", "online courses"),
     IntegrationCategory.NEWS: ("news & lifestyle",),
     IntegrationCategory.PLACES: ("places & weather",),
-    IntegrationCategory.PERSONAL: ("fitness", "gaming", "lifestyle & entertainment"),
-    IntegrationCategory.OTHER: ("legal & public records",),
+    IntegrationCategory.HEALTH: ("fitness",),
+    IntegrationCategory.HR: ("hr talent & recruitment", "human resources"),
+    IntegrationCategory.LEGAL: ("legal & public records",),
+    IntegrationCategory.PERSONAL: ("gaming", "lifestyle & entertainment"),
 }
 
 # Keyed by Composio's name in lowercase.

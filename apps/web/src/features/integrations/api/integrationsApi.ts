@@ -133,23 +133,25 @@ export const integrationsApi = {
     return settleConnect(response);
   },
 
-  /** One page of the Composio apps the user can still add. */
-  getComposioApps: (
+  /** Each category's apps the user can still add: how many, and the first few. */
+  getAddableAppCategories: () =>
+    api.get("/api/v1/integrations/apps/categories", { silent: true }),
+
+  /** One page of the apps the user can still add. */
+  getAddableApps: (
     query: string,
     category: IntegrationCategory | null,
     offset: number,
   ) =>
-    api.get("/api/v1/integrations/composio/apps", {
+    api.get("/api/v1/integrations/apps", {
       query: { q: query, category, offset },
       silent: true,
     }),
 
-  /** Add a Composio app and start its sign-in; the caller shows a failure. */
-  connectComposioApp: async (
-    slug: string,
-  ): Promise<ConnectIntegrationOutcome> =>
+  /** Add an app and start its sign-in; the caller shows a failure. */
+  connectAddableApp: async (slug: string): Promise<ConnectIntegrationOutcome> =>
     settleConnect(
-      await api.post("/api/v1/integrations/composio/apps/{slug}/connect", {
+      await api.post("/api/v1/integrations/apps/{slug}/connect", {
         path: { slug },
         body: { redirect_path: returnPath(), return_to: signInPlace() },
         silent: true,

@@ -5,17 +5,18 @@ import {
   sortCategories,
 } from "@shared/integrations";
 import type React from "react";
+import { useRef } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useIntegrationModalActions } from "@/stores/uiStore";
 import { APP_MARKETPLACE_PATH } from "../constants/connect";
-import { useComposioApps } from "../hooks/useComposioApps";
+import { useAddableApps } from "../hooks/useAddableApps";
 import { useIntegrationsList } from "../hooks/useIntegrationsList";
 import { CategoryFilter } from "./CategoryFilter";
 import { IntegrationSection } from "./IntegrationSection";
 import { IntegrationsBanner } from "./IntegrationsBanner";
-import { MoreAppsSection } from "./MoreAppsSection";
+import { MarketplaceSections } from "./MarketplaceSections";
 
 // Distinct keys for the initial catalog placeholders (also serve as React keys).
 const INTEGRATION_SKELETON_KEYS = [
@@ -94,14 +95,23 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
     searchQuery,
     selectedCategory,
   });
-  const composio = useComposioApps({
+  const addable = useAddableApps({
     enabled: !isMine,
     searchQuery,
     selectedCategory,
   });
   const categories = sortCategories([
-    ...new Set([...availableCategories, ...composio.categories]),
+    ...new Set([
+      ...availableCategories,
+      ...addable.categories.map((summary) => summary.category),
+    ]),
   ]);
+  const filterRef = useRef<HTMLDivElement>(null);
+  // A category is picked from far down the page: its list starts at the top.
+  const showCategory = (category: string) => {
+    setSelectedCategory(category);
+    filterRef.current?.scrollIntoView({ block: "start" });
+  };
 
   return (
     <div>
@@ -114,7 +124,7 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
             />
           </div>
           {!isMine && (
-            <div className="mb-6">
+            <div className="mb-6 scroll-mt-4" ref={filterRef}>
               <CategoryFilter
                 categories={categories}
                 selectedCategory={selectedCategory}
@@ -136,8 +146,8 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
 
       {/* No Results State */}
       {showFilteredEmptyState &&
-        !composio.isSearching &&
-        composio.apps.length === 0 && (
+        !addable.isSearching &&
+        addable.apps.length === 0 && (
           <NoIntegrationsFound
             searchQuery={searchQuery}
             selectedCategory={selectedCategory}
@@ -187,7 +197,7 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
         />
       )}
 
-      {!isMine && showCreatedByYou && (
+      {!isMine && showCreatedByYou && !searchQuery.trim() && (
         <IntegrationSection
           title="Created by You"
           integrations={createdByYouIntegrations}
@@ -196,30 +206,27 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
         />
       )}
 
-      {!isMine &&
-        (isAllCategories ? (
-          // Excludes "created_by_you" (shown above) and "custom" (shown there when
-          // createdBy is set). Assumes every user-created integration has createdBy —
-          // if missing, it would appear in both sections.
-          searchOrderedCategories.map((category) => (
-            <IntegrationSection
-              key={category}
-              title={getCategoryLabel(category)}
-              integrations={integrationsByCategory[category] ?? []}
-              onConnect={handleConnect}
-              onIntegrationClick={onIntegrationClick}
-            />
-          ))
-        ) : (
-          <IntegrationSection
-            title={getCategoryLabel(selectedCategory)}
-            integrations={integrationsInSelectedCategory}
-            onConnect={handleConnect}
-            onIntegrationClick={onIntegrationClick}
-          />
-        ))}
-
-      {!isMine && <MoreAppsSection composio={composio} />}
+      {!isMine && !isPending && (
+        <MarketplaceSections
+          addable={addable}
+          builtInByCategory={Object.fromEntries(
+            searchOrderedCategories.map((category) => [
+              category,
+              integrationsByCategory[category] ?? [],
+            ]),
+          )}
+          builtInListed={
+            isAllCategories
+              ? filteredIntegrations
+              : integrationsInSelectedCategory
+          }
+          isSearch={searchQuery.trim() !== ""}
+          category={isAllCategories ? null : selectedCategory}
+          onCategoryChange={showCategory}
+          onConnect={handleConnect}
+          onIntegrationClick={onIntegrationClick}
+        />
+      )}
     </div>
   );
 };

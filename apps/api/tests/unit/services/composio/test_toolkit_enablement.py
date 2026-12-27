@@ -205,6 +205,8 @@ async def composio(
     monkeypatch.setattr(user_toolkits, "integration_repository", fake.registry)
     monkeypatch.setattr(auth_config_resolver, "instance_settings_repository", fake.store)
     monkeypatch.setattr(toolkit_catalog, "get_composio_service", lambda: fake)
+    # The catalog here is Composio's own words; GAIA's are test_app_details.py's.
+    monkeypatch.setattr(toolkit_catalog, "app_details", dict)
     monkeypatch.setattr(
         toolkit_catalog,
         "resolve_provider_config",

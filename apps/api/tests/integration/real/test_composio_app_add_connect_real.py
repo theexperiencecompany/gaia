@@ -17,7 +17,7 @@ from app.models.user_models import AuthenticatedUser
 from app.services.composio import toolkit_catalog, toolkit_enablement
 from app.services.composio.composio_service import ComposioService
 from app.services.integrations import (
-    composio_apps,
+    addable_apps,
     integration_connection_service,
     my_integrations,
 )
@@ -27,20 +27,20 @@ pytestmark = pytest.mark.usefixtures("real_redis")
 
 API = "/api/v1/integrations"
 
-ATTIO = ToolkitListItem.model_validate(
+COPPER = ToolkitListItem.model_validate(
     {
-        "deprecated": {"toolkitId": "attio"},
+        "deprecated": {"toolkitId": "copper"},
         "is_local_toolkit": False,
-        "name": "Attio",
-        "slug": "attio",
+        "name": "Copper",
+        "slug": "copper",
         "auth_schemes": ["OAUTH2"],
         "composio_managed_auth_schemes": ["OAUTH2"],
         "no_auth": False,
         "meta": {
             "categories": [{"id": "crm", "name": "crm"}],
             "created_at": "",
-            "description": "Attio description",
-            "logo": "https://logos.composio.dev/api/attio",
+            "description": "Copper description",
+            "logo": "https://logos.composio.dev/api/copper",
             "tools_count": 10,
             "triggers_count": 0,
             "updated_at": "",
@@ -57,21 +57,21 @@ async def composio(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[list[str]]:
 
     def link(*, auth_config_id: str, **_: object) -> SimpleNamespace:
         linked.append(auth_config_id)
-        return SimpleNamespace(id="ca_attio", redirect_url="https://composio.test/link")
+        return SimpleNamespace(id="ca_copper", redirect_url="https://composio.test/link")
 
     service = ComposioService.__new__(ComposioService)
     sdk = SimpleNamespace(connected_accounts=SimpleNamespace(link=link))
     monkeypatch.setattr(service, "composio", sdk, raising=False)
-    service.list_toolkits = AsyncMock(return_value=[ATTIO])
+    service.list_toolkits = AsyncMock(return_value=[COPPER])
     service.get_toolkit = AsyncMock(
         return_value=SimpleNamespace(
             composio_managed_auth_schemes=["OAUTH2"], auth_config_details=[]
         )
     )
-    service.create_auth_config = AsyncMock(return_value="ac_attio")
+    service.create_auth_config = AsyncMock(return_value="ac_copper")
     for module in (toolkit_catalog, toolkit_enablement, integration_connection_service):
         monkeypatch.setattr(module, "get_composio_service", lambda: service)
-    for module in (toolkit_catalog, composio_apps):
+    for module in (toolkit_catalog, addable_apps):
         monkeypatch.setattr(
             module,
             "resolve_provider_config",
@@ -97,17 +97,17 @@ async def test_an_added_app_leaves_the_catalog_and_joins_the_users_list(
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://testserver"
     ) as client:
-        before = (await client.get(f"{API}/composio/apps")).json()
+        before = (await client.get(f"{API}/apps")).json()
         connect = await client.post(
-            f"{API}/composio/apps/attio/connect", json={"redirect_path": "/integrations"}
+            f"{API}/apps/copper/connect", json={"redirect_path": "/integrations"}
         )
-        after = (await client.get(f"{API}/composio/apps")).json()
+        after = (await client.get(f"{API}/apps")).json()
         mine = (await client.get(f"{API}/me")).json()["integrations"]
 
-    assert [item["id"] for item in before["items"]] == ["attio"]
+    assert [item["id"] for item in before["items"]] == ["copper"]
     assert connect.json()["status"] == "redirect", connect.json()
     assert connect.json()["redirectUrl"] == "https://composio.test/link"
-    assert composio == ["ac_attio"]
+    assert composio == ["ac_copper"]
     assert after["items"] == []
-    [added] = [item for item in mine if item["id"] == "attio"]
+    [added] = [item for item in mine if item["id"] == "copper"]
     assert (added["category"], added["connectionState"]) == ("sales", "pending")

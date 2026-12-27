@@ -22,6 +22,7 @@ from app.schemas.integrations.composio_setup import (
     ComposioToolkit,
     ComposioToolkitStatus,
 )
+from app.services.composio.app_details import app_details
 from app.services.composio.auth_config_resolver import resolve_auth_configs
 from app.services.composio.auth_config_setup import composio_key_rejected
 from app.services.composio.composio_service import get_composio_service
@@ -33,10 +34,12 @@ from shared.py.wide_events import log
 
 
 def _summary(item: ToolkitListItem) -> ComposioToolkit:
+    slug = item.slug.lower()
+    details = app_details().get(slug)
     return ComposioToolkit(
-        slug=item.slug.lower(),
-        name=item.name,
-        description=item.meta.description,
+        slug=slug,
+        name=details.name if details else item.name,
+        description=details.description if details else item.meta.description,
         logo=item.meta.logo or None,
         categories=[c.name for c in item.meta.categories],
         auth_schemes=list(item.auth_schemes or []),
@@ -124,7 +127,9 @@ async def find_toolkit(name: str) -> ComposioToolkit | None:
 
 
 def primary_category(toolkit: ComposioToolkit) -> IntegrationCategory:
-    """Return GAIA's category for the first of the toolkit's categories it knows, else OTHER."""
+    """Return the category GAIA files the toolkit under, else that of Composio's first category it knows, else OTHER."""
+    if details := app_details().get(toolkit.slug):
+        return details.category
     mapped = (COMPOSIO_CATEGORIES.get(name.lower()) for name in toolkit.categories)
     return next((category for category in mapped if category), IntegrationCategory.OTHER)
 

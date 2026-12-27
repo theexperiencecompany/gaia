@@ -27,8 +27,8 @@ from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED
 from app.constants.cache import OAUTH_STATE_TTL
 from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import (
-    COMPOSIO_APPS_DEFAULT_PAGE_SIZE,
-    COMPOSIO_APPS_MAX_PAGE_SIZE,
+    ADDABLE_APPS_DEFAULT_PAGE_SIZE,
+    ADDABLE_APPS_MAX_PAGE_SIZE,
     COMPOSIO_CALLBACK_PATH,
     MANAGED_BY_MCP,
     ConnectEntry,
@@ -47,7 +47,8 @@ from app.schemas.integrations.requests import (
     ConnectLinkPreviewRequest,
 )
 from app.schemas.integrations.responses import (
-    ComposioAppsResponse,
+    AddableAppCategoriesResponse,
+    AddableAppsResponse,
     ConnectHandbackResponse,
     ConnectIntegrationResponse,
     ConnectLinkPreviewResponse,
@@ -63,7 +64,7 @@ from app.services.connect_link_service import (
     preview_connect_code,
     resolve_and_consume_connect_code,
 )
-from app.services.integrations.composio_apps import addable_composio_apps
+from app.services.integrations.addable_apps import addable_app_categories, addable_apps
 from app.services.integrations.integration_connection_service import (
     build_integrations_config,
     disconnect_integration,
@@ -199,42 +200,55 @@ async def connect_integration_endpoint(
     return await _connect_resolved(user_id, resolved, request, http_request)
 
 
-@router.get("/composio/apps")
+@router.get("/apps")
 @limiter.route("60/minute")
-async def list_composio_apps(
+async def list_addable_apps(
     request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     user_id: Annotated[str, Depends(get_user_id)],
     q: Annotated[str, Query(max_length=100, description="Search text")] = "",
     category: Annotated[IntegrationCategory | None, Query()] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[
-        int, Query(ge=1, le=COMPOSIO_APPS_MAX_PAGE_SIZE)
-    ] = COMPOSIO_APPS_DEFAULT_PAGE_SIZE,
-) -> ComposioAppsResponse:
-    """Search the Composio apps the user can still add; empty without a Composio key."""
+        int, Query(ge=1, le=ADDABLE_APPS_MAX_PAGE_SIZE)
+    ] = ADDABLE_APPS_DEFAULT_PAGE_SIZE,
+) -> AddableAppsResponse:
+    """Search the apps beyond the built-in ones that the user can still add."""
     log.set(
-        operation="list_composio_apps",
+        operation="list_addable_apps",
         user={"id": user_id},
-        composio_apps={"query_length": len(q), "category": category, "offset": offset},
+        addable_apps={"query_length": len(q), "category": category, "offset": offset},
     )
-    page = await addable_composio_apps(user_id, q, category, offset, limit)
+    page = await addable_apps(user_id, q, category, offset, limit)
     log.set(result_count=page.total, outcome="success")
     return page
 
 
+@router.get("/apps/categories")
+@limiter.route("60/minute")
+async def list_addable_app_categories(
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
+    user_id: Annotated[str, Depends(get_user_id)],
+) -> AddableAppCategoriesResponse:
+    """Count the apps the user can still add in each category, with the first few of each."""
+    log.set(operation="list_addable_app_categories", user={"id": user_id})
+    summary = await addable_app_categories(user_id)
+    log.set(result_count=len(summary.categories), outcome="success")
+    return summary
+
+
 @router.post(
-    "/composio/apps/{slug}/connect",
+    "/apps/{slug}/connect",
     responses=error_responses({404: "Not Found", 422: "The app cannot be added"}),
 )
 @limiter.route("20/minute")
-async def connect_composio_app(
+async def connect_addable_app(
     request: Request,
     slug: str,
     body: ConnectIntegrationRequest,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ConnectIntegrationResponse:
-    """Add a Composio app to the user's account and start its sign-in."""
-    log.set(operation="connect_composio_app", user={"id": user.user_id}, toolkit=slug)
+    """Add an app to the user's account and start its sign-in."""
+    log.set(operation="connect_addable_app", user={"id": user.user_id}, toolkit=slug)
     added = await add_toolkit_for_user(user.user_id, slug.lower())
     resolved = await IntegrationResolver.resolve_for_user(added.integration_id, user.user_id)
     if resolved is None:

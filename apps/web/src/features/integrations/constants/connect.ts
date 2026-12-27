@@ -37,8 +37,8 @@ export const CLI_LOGIN_POLL_MS = 1500;
 /** The API's refusal of one more app of the user's own; its fix says how to make room. */
 export const APP_LIMIT_ERROR_CODE = "composio_toolkit_limit_reached";
 
-/** How long the search rests before Composio's apps are searched for it. */
-export const COMPOSIO_SEARCH_DEBOUNCE_MS = 300;
+/** How long the search rests before the server is asked for it. */
+export const APP_SEARCH_DEBOUNCE_MS = 300;
 
 /** Said when the desktop app has opened an app's sign-in in the browser. */
 export const finishInBrowserMessage = (name: string) =>
