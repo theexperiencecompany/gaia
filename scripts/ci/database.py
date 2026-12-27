@@ -8,7 +8,7 @@ Subcommands:
 
 Env:
   PLANETSCALE_SERVICE_TOKEN_ID, PLANETSCALE_SERVICE_TOKEN
-                            A service token that may read the gaia database's branch (required).
+                            A service token with read_database on gaia (required).
   SLACK_WEBHOOK             Where the alert goes (required unless --dry-run).
 
 Exit codes: 0 = nothing got costly; 1 = something did, or a secret is missing.
