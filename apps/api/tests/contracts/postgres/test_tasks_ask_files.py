@@ -57,7 +57,7 @@ from app.services.hil.draft_send import SentDraft, read_sent_draft
 from app.services.hil.ledger_decide import RedeemResult
 from app.services.hil.utils import GatedCall
 from app.services.hil.when import UserClock
-from app.services.mail import draft_reader
+from app.services.mail import draft_reader, outlook_mail
 from app.services.tasks import (
     allowing,
     ask_cards,
@@ -763,6 +763,17 @@ async def test_what_outlook_only_links_to_is_named_and_cannot_be_opened(desk: De
     await desk.asks_for("OUTLOOK_FORWARD_MESSAGE", message_id=MESSAGE, to_recipients=["r@n.io"])
     [file] = await desk.files()
     assert (file.name, file.can_open, file.can_leave_out) == ("Plan.docx", False, False)
+
+
+async def test_a_file_too_large_to_open_is_named_and_never_fetched(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(outlook_mail, "ASK_FILE_MAX_BYTES", len(PRICES) - 1)
+    desk.outlook.html = "<p>The prices.</p>"
+    desk.outlook.attach("prices.csv", "text/csv", PRICES)
+    await desk.asks_for("OUTLOOK_FORWARD_MESSAGE", message_id=MESSAGE)
+    [file] = await desk.files()
+    assert (file.name, file.size_bytes, file.can_open) == ("prices.csv", len(PRICES), False)
 
 
 @pytest.mark.parametrize("change", ["a file more", "a file less", "another figure"])
