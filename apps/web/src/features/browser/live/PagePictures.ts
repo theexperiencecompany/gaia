@@ -1,4 +1,4 @@
-import type { Box, PagePicture } from "./wire";
+import type { Box, PagePicture } from "./wire.types";
 
 /** Screens this far from the user's are let go of. */
 const SCREENS_KEPT = 14;

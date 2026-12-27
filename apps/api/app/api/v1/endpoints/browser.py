@@ -87,7 +87,9 @@ async def finish_handoff_sign_in(
 ) -> HandoffDecisionResponse:
     """Sign the waiting browser in with a login the user made on their phone, and carry on."""
     log.set(user={"id": user_id}, browser={"handoff_id": handoff_id, "operation": "phone_sign_in"})
-    return await settle_phone_sign_in(handoff_id, user_id, payload)
+    settled = await settle_phone_sign_in(handoff_id, user_id, payload)
+    log.audit("signed GAIA's browser in from the phone", actor=user_id, handoff_id=handoff_id)
+    return settled
 
 
 @router.get("/sessions/{session_id}/live-view-token")

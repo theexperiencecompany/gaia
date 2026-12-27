@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { BrowserLiveInputMessage } from "@/types/features/browserTaskTypes";
 import { PageFields } from "./PageFields";
 import { PagePictures } from "./PagePictures";
-import type { PageField } from "./wire";
+import type { PageField } from "./wire.types";
 
 const NAME: PageField = {
   id: 7,

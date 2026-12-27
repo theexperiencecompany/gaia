@@ -6,7 +6,7 @@ import { asksToPaste, toModifiers, toPageKey } from "../hooks/pageKeys";
 import { PageFields } from "./PageFields";
 import { PagePictures } from "./PagePictures";
 import { PagePointer } from "./PagePointer";
-import type { Box, PageLook, PageMessage, PagePicture } from "./wire";
+import type { Box, PageLook, PageMessage, PagePicture } from "./wire.types";
 
 const BUTTONS = ["left", "middle", "right"] as const;
 /** The least time between two moves or wheels told to the page. */

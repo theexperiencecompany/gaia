@@ -1,6 +1,6 @@
 import type { BrowserLiveInputMessage } from "@/types/features/browserTaskTypes";
 import { asksToPaste, toPageKey } from "../hooks/pageKeys";
-import type { PageField } from "./wire";
+import type { PageField } from "./wire.types";
 
 type TextBox = HTMLInputElement | HTMLTextAreaElement;
 type Send = (message: BrowserLiveInputMessage) => void;

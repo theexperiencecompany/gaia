@@ -14,7 +14,8 @@ import {
   LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
   TOUCH_SCREEN_QUERY,
 } from "../constants";
-import { openPicture, type PageMessage, type PageTab } from "../live/wire";
+import { openPicture } from "../live/wire";
+import type { PageMessage } from "../live/wire.types";
 import type { LiveCursor, LivePress } from "../types";
 import { useLivePage } from "./useLivePage";
 
@@ -31,6 +32,8 @@ export type LiveStatus = "connecting" | "live" | "lost" | "lapsed" | "closed";
 export type LiveBrowser = ReturnType<typeof useLiveBrowser>;
 
 const NO_CONTROLS: BrowserControlsMessage["controls"] = [];
+type PageTab = Omit<Extract<PageMessage, { type: "tab" }>, "type">;
+
 const NO_TAB: PageTab = { url: null, title: null, favicon: null };
 
 const RECONNECT_ATTEMPTS = 3;

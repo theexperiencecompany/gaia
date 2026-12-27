@@ -1,5 +1,5 @@
 import type { PagePictures } from "./PagePictures";
-import type { Box, Hit, HoverLook } from "./wire";
+import type { Box, Hit, HoverLook } from "./wire.types";
 
 /** The page's own picture follows this soon after it says it took a move. */
 const PICTURE_FOLLOWS_MS = 120;

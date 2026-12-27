@@ -84,7 +84,7 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
-    "@bacons/apple-targets": "5.0.0",
+    "@bacons/apple-targets": "^5.0.0",
     "@types/mdast": "^4.0.4",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.17",

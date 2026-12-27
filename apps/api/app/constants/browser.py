@@ -132,7 +132,7 @@ class BrowserLoginSource(StrEnum):
 BROWSER_SESSION_LEASE_SECONDS = 90.0
 # Where Linux keeps files in memory. Chrome's drawing thread writes every session's pictures to shared
 # files, so on a disk one slow write froze every live view at once (681 ms measured).
-BROWSER_SHARED_MEMORY_DIR = "/dev/shm"
+BROWSER_SHARED_MEMORY_DIR = "/dev/shm"  # nosec B108 -- only mkdtemp makes names in it
 # Six live views used 0.7 GB of it. Docker's default is 64 MB, which Chrome would fill and crash.
 BROWSER_SHARED_MEMORY_MIN_MB = 2048
 # How long a page gets to react to an action or a load before its processes are stopped.

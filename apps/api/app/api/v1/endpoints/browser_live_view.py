@@ -229,8 +229,18 @@ async def finish_link_sign_in(
     log.set(user={"id": record.user_id}, browser={"handoff_id": record.handoff_id})
     if not await is_known_phone(record.user_id, phone):
         number = await hold_login(record.handoff_id, record.user_id, phone, payload)
+        log.audit(
+            "held a sign-in until its phone is proved the user's",
+            actor=record.user_id,
+            handoff_id=record.handoff_id,
+        )
         return LinkSignInResponse(confirm_number=number)
     settled = await settle_phone_sign_in(record.handoff_id, record.user_id, payload)
+    log.audit(
+        "signed GAIA's browser in from the phone",
+        actor=record.user_id,
+        handoff_id=record.handoff_id,
+    )
     return LinkSignInResponse(status=settled.status)
 
 
