@@ -68,7 +68,6 @@ from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import OPEN_ITEMS_SHOWN
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
-from app.constants.memory import SAID_BEFORE_MAX_CHARS
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.db.repositories import cache
 from app.db.repositories.todos import todo_repository
@@ -190,7 +189,13 @@ def _said(content: str, *, hour: int = 9, closest: str = "") -> ChatPassage:
 @pytest.mark.unit
 class TestSaidBeforeBlock:
     async def test_renders_the_users_past_words_oldest_first_and_cut_short(self) -> None:
-        long = "a" * (SAID_BEFORE_MAX_CHARS + 1)
+        from app.constants.memory import (
+            COMMS_SAID_BEFORE,
+            COMMS_SAID_BEFORE_MAX_CHARS,
+            COMMS_SAID_BEFORE_MIN_SIMILARITY,
+        )
+
+        long = "a" * (COMMS_SAID_BEFORE_MAX_CHARS + 1)
         lookup = AsyncMock(return_value=[_said(long, hour=18), _said("I make my own oat milk")])
         turn = replace(ctx(user_id="user-7", query="coffee?"), conversation_id="conv-1")
         with patch(_SAID_BEFORE, lookup):
@@ -200,20 +205,30 @@ class TestSaidBeforeBlock:
         assert block == (
             f"{SAID_BEFORE_HEADER}\n"
             "- (2026-03-04 09:05) I make my own oat milk\n"
-            f"- (2026-03-04 18:05) {'a' * SAID_BEFORE_MAX_CHARS}"
+            f"- (2026-03-04 18:05) {'a' * COMMS_SAID_BEFORE_MAX_CHARS}"
         )
-        lookup.assert_awaited_once_with("user-7", "coffee?", conversation_id="conv-1")
+        lookup.assert_awaited_once_with(
+            "user-7",
+            "coffee?",
+            conversation_id="conv-1",
+            limit=COMMS_SAID_BEFORE,
+            min_similarity=COMMS_SAID_BEFORE_MIN_SIMILARITY,
+        )
         assert event["said_before"] == {"count": 2}
 
     @pytest.mark.regression
     async def test_an_aside_past_the_cut_is_still_shown(self) -> None:
         """What made the message worth showing was the part cut off."""
-        long = "a" * (SAID_BEFORE_MAX_CHARS + 1)
+        from app.constants.memory import COMMS_SAID_BEFORE_MAX_CHARS
+
+        long = "a" * (COMMS_SAID_BEFORE_MAX_CHARS + 1)
         said = _said(long, closest="By the way, I moved to Goa.")
         with patch(_SAID_BEFORE, AsyncMock(return_value=[said])):
             block = await build_said_before_block(ctx())
 
-        assert block.endswith(f"{'a' * SAID_BEFORE_MAX_CHARS} ... By the way, I moved to Goa.")
+        assert block.endswith(
+            f"{'a' * COMMS_SAID_BEFORE_MAX_CHARS} ... By the way, I moved to Goa."
+        )
 
     async def test_a_worker_looks_up_the_users_request_and_not_its_brief(self) -> None:
         lookup = AsyncMock(return_value=[])

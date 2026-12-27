@@ -232,16 +232,25 @@ FAST_RECALL_SEMANTIC_BUDGET_SECONDS = FAST_RECALL_BUDGET_SECONDS - FAST_RECALL_R
 # The worker tiers' deep recall, off the reply path: its rerank alone was 2.3s p50
 # in prod, so this only cuts off a hung store, never a slow-but-working recall.
 MEMORY_RECALL_BUDGET_SECONDS = 10.0
-FAST_RECALL_SEMANTIC_K = 5
+FAST_RECALL_SEMANTIC_K = 3
 # Hosted model whose vectors live in memory_vectors; changing it means a backfill.
-# Noise floor only: gold scored p50 0.47 but abstention probes reached 0.36
-# (text-embedding-3-small, 2026-11-15); 0.20 keeps 98%+ of gold on both sets.
-FAST_RECALL_MIN_SIMILARITY = 0.20
-# What the user said in past chats that comes closest to their message, ~500 tokens. Eight hold what
-# a request leaves unsaid ("suggest a hotel in Miami") for 17 of 17 LongMemEval preference cases.
+# Noise floor: gold scored p50 0.47; 0.30 drops off-topic tail noise on every Comms turn.
+FAST_RECALL_MIN_SIMILARITY = 0.30
+# Comms fast-recall cap (Executor deep recall keeps MEMORY_RECALL_BLOCK_LIMIT = 5).
+COMMS_MEMORY_RECALL_LIMIT = 3
+# Per-note display cap inside prompt sections (full text stays in Postgres & search_memory).
+PROMPT_MEMORY_NOTE_MAX_CHARS = 240
+# What the user said in past chats that comes closest to their message.
 SAID_BEFORE = 8
 # The message that answers scored 0.42 at p25 and 0.31 at p5.
 SAID_BEFORE_MIN_SIMILARITY = 0.30
+# Tier-specific prompt budgets for past-chat recall (keeps LongMemEval/direct callers untouched).
+COMMS_SAID_BEFORE = 4
+COMMS_SAID_BEFORE_MIN_SIMILARITY = 0.35
+COMMS_SAID_BEFORE_MAX_CHARS = 180
+EXECUTOR_SAID_BEFORE = 6
+EXECUTOR_SAID_BEFORE_MIN_SIMILARITY = 0.33
+EXECUTOR_SAID_BEFORE_MAX_CHARS = 200
 # A miss is a reply that has forgotten them, and prod turns wait 0.8 s (p50) to 3.4 s (p95) on
 # their context anyway: a lookup like it runs past 1 s on 1.7% of turns.
 SAID_BEFORE_BUDGET_SECONDS = 2.0
@@ -295,7 +304,7 @@ AGENDA_CATEGORY_PATH = "agenda"
 # How many agenda items the always-injected block renders (the rest stay
 # searchable). Sized so a real backlog arrives whole rather than cut to a
 # handful — a commitment the agent cannot see is one it silently drops.
-AGENDA_INJECTED_ITEM_CAP = 15
+AGENDA_INJECTED_ITEM_CAP = 8
 
 # Reconciliation looks at this many nearest existing memories per new fact —
 # with 5, older duplicates fell outside the window and stayed live forever,
@@ -387,7 +396,8 @@ EPISODE_ENTRY_TIME_FORMAT = "%H:%M"
 # Always-injected "recent activity": today is shown as its most recent few raw
 # entries (continuity), never the whole day. Past days collapse to their
 # one-line rollover summary. The full journal stays available via search.
-RECENT_ACTIVITY_ENTRY_CAP = 6
+RECENT_ACTIVITY_ENTRY_CAP = 2
+RECENT_ACTIVITY_ENTRY_MAX_CHARS = 160
 
 # Category folders form a real directory tree; deep enough to segregate
 # ("preferences/restaurants"), shallow enough to browse. Paths deeper than
@@ -502,9 +512,9 @@ CORE_CONTEXT_TRUNC_MARKER = "\n…[document clipped to bound prompt size]…\n"
 # journal, so each section has its own budget. A runaway backstop, NOT a diet —
 # bounds sit above a healthy document (measured: agenda.md reached 4,886).
 CORE_CONTEXT_SECTION_MAX_CHARS: dict[MemoryDocType, int] = {
-    MemoryDocType.USER_MD: 2_200,
-    MemoryDocType.MEMORY_MD: 1_800,
-    MemoryDocType.AGENDA_MD: 1_500,
+    MemoryDocType.USER_MD: 1_400,
+    MemoryDocType.MEMORY_MD: 1_000,
+    MemoryDocType.AGENDA_MD: 900,
 }
 
 

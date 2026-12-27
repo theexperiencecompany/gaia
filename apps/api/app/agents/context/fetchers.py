@@ -46,7 +46,16 @@ from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import OPEN_ITEMS_SHOWN
 from app.constants.log_tags import LogTag
 from app.constants.mascot import MASCOT_DEFAULT_NAME, MascotSkin
-from app.constants.memory import MEMORY_RECALL_BLOCK_LIMIT, SAID_BEFORE_MAX_CHARS
+from app.constants.memory import (
+    COMMS_SAID_BEFORE,
+    COMMS_SAID_BEFORE_MAX_CHARS,
+    COMMS_SAID_BEFORE_MIN_SIMILARITY,
+    EXECUTOR_SAID_BEFORE,
+    EXECUTOR_SAID_BEFORE_MAX_CHARS,
+    EXECUTOR_SAID_BEFORE_MIN_SIMILARITY,
+    MEMORY_RECALL_BLOCK_LIMIT,
+    PROMPT_MEMORY_NOTE_MAX_CHARS,
+)
 from app.constants.tool_labels import humanize_tool_name
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.todos import todo_repository
@@ -160,19 +169,27 @@ async def build_core_memory_block(ctx: SectionContext) -> str:
     return f"{CORE_MEMORY_HEADER}\n{documents}" if documents else ""
 
 
-async def build_agenda_and_activity_block(ctx: SectionContext) -> str:
-    """Build the CHURNING half of the memory core: the current agenda and recent activity journal.
+async def build_agenda_block(ctx: SectionContext) -> str:
+    """Build the user's open agenda block, deduped independently from daily activity churn."""
+    _documents, agenda, _activity = _split_core_context(await _core_context(ctx.user_id))
+    return f"{AGENDA_HEADING}{agenda}" if agenda else ""
 
-    They sit in the volatile slot together, each under its own heading, so
-    the agenda is never read as part of the journal.
-    """
-    _documents, agenda, activity = _split_core_context(await _core_context(ctx.user_id))
-    parts: list[str] = []
-    if agenda:
-        parts.append(f"{AGENDA_HEADING}{agenda}")
-    if activity:
-        # The journal is where a finished task shows up, so it says what it is.
-        parts.append(f"{RECENT_ACTIVITY_HEADING}\n{MEMORY_IS_PAST_NOTE}{activity}")
+
+async def build_recent_activity_block(ctx: SectionContext) -> str:
+    """Build the recent activity journal block, separated from agenda so daily entries don't re-emit agenda."""
+    _documents, _agenda, activity = _split_core_context(await _core_context(ctx.user_id))
+    if not activity:
+        return ""
+    # The journal is where a finished task shows up, so it says what it is.
+    return f"{RECENT_ACTIVITY_HEADING}\n{MEMORY_IS_PAST_NOTE}{activity}"
+
+
+async def build_agenda_and_activity_block(ctx: SectionContext) -> str:
+    """Build the combined agenda and recent activity journal blocks."""
+    agenda, activity = await asyncio.gather(
+        build_agenda_block(ctx), build_recent_activity_block(ctx)
+    )
+    parts = [p for p in (agenda, activity) if p]
     return "\n\n".join(parts)
 
 
@@ -296,7 +313,13 @@ async def build_fast_recall_block(ctx: SectionContext) -> str:
     log.set_ns("memory_fast_recall", count=len(entries))
     if not entries:
         return ""
-    notes = "\n".join(f"- {entry_to_note(entry)}" for entry in entries)
+    lines: list[str] = []
+    for entry in entries:
+        note = entry_to_note(entry)
+        if len(note) > PROMPT_MEMORY_NOTE_MAX_CHARS:
+            note = note[: PROMPT_MEMORY_NOTE_MAX_CHARS - 1].rstrip() + "…"
+        lines.append(f"- {note}")
+    notes = "\n".join(lines)
     return f"{MEMORY_RECALL_HEADER}\n{notes}"
 
 
@@ -308,9 +331,17 @@ async def build_said_before_block(ctx: SectionContext) -> str:
     request = ctx.request_query or ctx.query
     if not (ctx.user_id and request) or _is_trivial_ack(request):
         return ""
+    is_comms = ctx.tier is AgentTier.COMMS
+    limit = COMMS_SAID_BEFORE if is_comms else EXECUTOR_SAID_BEFORE
+    min_sim = COMMS_SAID_BEFORE_MIN_SIMILARITY if is_comms else EXECUTOR_SAID_BEFORE_MIN_SIMILARITY
+    excerpt_chars = COMMS_SAID_BEFORE_MAX_CHARS if is_comms else EXECUTOR_SAID_BEFORE_MAX_CHARS
     try:
         said = await retrieval.said_before(
-            ctx.user_id, request, conversation_id=ctx.conversation_id
+            ctx.user_id,
+            request,
+            conversation_id=ctx.conversation_id,
+            limit=limit,
+            min_similarity=min_sim,
         )
     except Exception:
         # The section contract: one failing source costs only its own section.
@@ -320,7 +351,7 @@ async def build_said_before_block(ctx: SectionContext) -> str:
     if not said:
         return ""
     words = "\n".join(
-        f"- ({passage.chat[1]:%Y-%m-%d} {passage.time:%H:%M}) {passage.excerpt(SAID_BEFORE_MAX_CHARS)}"
+        f"- ({passage.chat[1]:%Y-%m-%d} {passage.time:%H:%M}) {passage.excerpt(excerpt_chars)}"
         for passage in sorted(
             said, key=lambda passage: (passage.chat[1], passage.time, passage.seq)
         )

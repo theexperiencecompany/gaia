@@ -15,11 +15,11 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from pydantic import TypeAdapter
 
 from app.constants.memory import (
+    COMMS_MEMORY_RECALL_LIMIT,
     FAST_RECALL_MAX_TOKENS,
     FAST_RECALL_MIN_SIMILARITY,
     FAST_RECALL_SEMANTIC_BUDGET_SECONDS,
     FAST_RECALL_SEMANTIC_K,
-    MEMORY_RECALL_BLOCK_LIMIT,
     MEMORY_VECTOR_MODEL,
     PRECOMPUTED_RECALL_KEY,
     PRECOMPUTED_RECALL_LIMIT,
@@ -106,7 +106,7 @@ async def _pinned_and_word_rows(
     tokens = fts_tokens(query)
     if not (pinned or tokens):
         return []
-    return await pg_store.fast_candidates(user_id, tokens, pinned, MEMORY_RECALL_BLOCK_LIMIT)
+    return await pg_store.fast_candidates(user_id, tokens, pinned, COMMS_MEMORY_RECALL_LIMIT)
 
 
 async def fast_recall(
@@ -120,7 +120,7 @@ async def fast_recall(
         _semantic_in_time(user_id, query), _pinned_and_word_rows(user_id, query, conversation_id)
     )
     seen = {row.id for row, _ in semantic}
-    rows = [*semantic, *(hit for hit in rest if hit[0].id not in seen)][:MEMORY_RECALL_BLOCK_LIMIT]
+    rows = [*semantic, *(hit for hit in rest if hit[0].id not in seen)][:COMMS_MEMORY_RECALL_LIMIT]
     return await build_entries(rows) if rows else []
 
 

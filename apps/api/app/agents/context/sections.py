@@ -18,7 +18,7 @@ from enum import StrEnum
 
 from app.agents.context.fetchers import (
     build_active_todo_banner,
-    build_agenda_and_activity_block,
+    build_agenda_block,
     build_background_banner,
     build_connected_devices_manifest,
     build_connected_integrations_manifest,
@@ -29,6 +29,7 @@ from app.agents.context.fetchers import (
     build_memory_recall_block,
     build_new_user_guidance_block,
     build_open_items_block,
+    build_recent_activity_block,
     build_said_before_block,
     build_tracked_todos_block,
     build_workspace_session_banner,
@@ -90,7 +91,8 @@ class SectionId(StrEnum):
     SKILLS = "skills"
     OPEN_ITEMS = "open_items"
     CORE_MEMORY = "core_memory"
-    AGENDA_ACTIVITY = "agenda_activity"
+    AGENDA = "agenda"
+    RECENT_ACTIVITY = "recent_activity"
     MEMORY_RECALL = "memory_recall"
     FAST_MEMORY_RECALL = "fast_memory_recall"
     SAID_BEFORE = "said_before"
@@ -403,15 +405,23 @@ SECTIONS: tuple[Section, ...] = (
         _PERSONAL_TIERS,
         5,
         build_core_memory_block,
-        max_chars=4_200,
+        max_chars=2_600,
     ),
     Section(
-        SectionId.AGENDA_ACTIVITY,
+        SectionId.AGENDA,
         PromptSlot.MEMORY_RECALL,
         _PERSONAL_TIERS,
         10,
-        build_agenda_and_activity_block,
-        max_chars=2_200,
+        build_agenda_block,
+        max_chars=1_000,
+    ),
+    Section(
+        SectionId.RECENT_ACTIVITY,
+        PromptSlot.MEMORY_RECALL,
+        _PERSONAL_TIERS,
+        12,
+        build_recent_activity_block,
+        max_chars=600,
     ),
     # Comms answers the user, so its memories come from the fast lane and never
     # hold up the reply; the worker tiers run off that path and keep deep recall.
@@ -421,6 +431,7 @@ SECTIONS: tuple[Section, ...] = (
         frozenset({AgentTier.COMMS}),
         20,
         build_fast_recall_block,
+        max_chars=1_000,
         budget_seconds=FAST_RECALL_BUDGET_SECONDS,
     ),
     Section(
@@ -437,6 +448,7 @@ SECTIONS: tuple[Section, ...] = (
         _PERSONAL_TIERS,
         25,
         build_said_before_block,
+        max_chars=1_500,
         budget_seconds=SAID_BEFORE_BUDGET_SECONDS,
         tier_budgets=((AgentTier.COMMS, FAST_RECALL_BUDGET_SECONDS),),
     ),

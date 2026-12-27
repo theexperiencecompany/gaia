@@ -39,7 +39,8 @@ from shared.py.wide_events import log
 _DEDUPE_SECTIONS: frozenset[SectionId] = frozenset(
     {
         SectionId.CORE_MEMORY,
-        SectionId.AGENDA_ACTIVITY,
+        SectionId.AGENDA,
+        SectionId.RECENT_ACTIVITY,
         SectionId.OPEN_ITEMS,
         SectionId.TRACKED_TODOS,
         SectionId.EXECUTOR_STATUS,

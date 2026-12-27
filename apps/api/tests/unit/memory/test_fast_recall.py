@@ -16,10 +16,10 @@ from app.agents.context.section_context import SectionContext
 from app.agents.context.tiers import AgentTier
 from app.config.settings import settings
 from app.constants.memory import (
+    COMMS_MEMORY_RECALL_LIMIT,
     FAST_RECALL_MAX_TOKENS,
     FAST_RECALL_MIN_SIMILARITY,
     FAST_RECALL_SEMANTIC_K,
-    MEMORY_RECALL_BLOCK_LIMIT,
     MEMORY_VECTOR_MODEL,
     PRECOMPUTED_RECALL_LIMIT,
 )
@@ -159,7 +159,7 @@ async def test_an_embedding_in_time_ranks_its_hits_first() -> None:
                 "u1",
                 fast_recall.fts_tokens(QUERY),
                 ["p1"],
-                MEMORY_RECALL_BLOCK_LIMIT,
+                COMMS_MEMORY_RECALL_LIMIT,
             ),
         ],
         any_order=True,
@@ -186,12 +186,12 @@ async def test_the_word_search_runs_while_the_embedding_is_still_pending() -> No
         await lane_answer
 
     assert searched_before_the_embedding == [
-        call("u1", fast_recall.fts_tokens(QUERY), ["p1"], MEMORY_RECALL_BLOCK_LIMIT)
+        call("u1", fast_recall.fts_tokens(QUERY), ["p1"], COMMS_MEMORY_RECALL_LIMIT)
     ]
 
 
 async def test_the_block_is_capped_after_the_semantic_hits_are_merged() -> None:
-    many = [_row(f"s{i}") for i in range(MEMORY_RECALL_BLOCK_LIMIT)]
+    many = [_row(f"s{i}") for i in range(COMMS_MEMORY_RECALL_LIMIT)]
     async with _lane(AsyncMock(return_value=many), budget=_IN_TIME) as lane:
         await _answer()
 
@@ -204,7 +204,7 @@ async def test_a_late_embedding_still_returns_pinned_and_word_matches() -> None:
 
     assert entries == [MemoryEntry(content="Lives in Berlin.")]
     lane.candidates.assert_awaited_once_with(
-        "u1", fast_recall.fts_tokens(QUERY), ["p1"], MEMORY_RECALL_BLOCK_LIMIT
+        "u1", fast_recall.fts_tokens(QUERY), ["p1"], COMMS_MEMORY_RECALL_LIMIT
     )
     lane.build.assert_awaited_once_with(_WORD_ROWS)
 
@@ -215,7 +215,7 @@ async def test_words_alone_still_search_when_nothing_is_pinned() -> None:
         await _answer()
 
     lane.candidates.assert_awaited_once_with(
-        "u1", fast_recall.fts_tokens(QUERY), [], MEMORY_RECALL_BLOCK_LIMIT
+        "u1", fast_recall.fts_tokens(QUERY), [], COMMS_MEMORY_RECALL_LIMIT
     )
 
 

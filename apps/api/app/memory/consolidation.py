@@ -27,6 +27,7 @@ from app.constants.memory import (
     CONSOLIDATION_FACTS_LIMIT,
     CONSOLIDATION_PENDING_KEY,
     CONSOLIDATION_PENDING_TTL,
+    CORE_CONTEXT_SECTION_MAX_CHARS,
     CORE_EXPERIENCE_MIN_IMPORTANCE,
     DOCUMENT_TARGET_MAX_CHARS,
     MemoryDocType,
@@ -280,6 +281,7 @@ async def _rewrite_within_cap(
     """
     system_prompt = _system_prompt(doc_type)
     human = _format_inputs(previous_content, inputs, user_name=user_name)
+    cap = _doc_cap(doc_type)
 
     for attempt in range(2):
         content = await rewrite_core_document(system_prompt, human, user_id=user_id)
@@ -292,7 +294,7 @@ async def _rewrite_within_cap(
             )
             return None
         content = content.strip()
-        if len(content) <= DOCUMENT_TARGET_MAX_CHARS:
+        if len(content) <= cap:
             return content
         log.warning(
             "memory_consolidation_doc_over_cap",
@@ -300,13 +302,13 @@ async def _rewrite_within_cap(
             doc_type=doc_type.value,
             error_type="document_over_cap",
             chars=len(content),
-            cap=DOCUMENT_TARGET_MAX_CHARS,
+            cap=cap,
             attempt=attempt + 1,
         )
         human = (
             f"{human}\n\n## Your previous attempt was too long\n"
             f"It was {len(content)} characters against a hard cap of "
-            f"{DOCUMENT_TARGET_MAX_CHARS}. Rewrite it under the cap by dropping "
+            f"{cap}. Rewrite it under the cap by dropping "
             "the least important bullets. Do not truncate mid-sentence, and do "
             "not drop a section heading."
         )
@@ -391,9 +393,14 @@ def _apply_strikes(content: str, struck: list[str]) -> str:
     return "\n".join(kept).strip()
 
 
+def _doc_cap(doc_type: MemoryDocType) -> int:
+    """Return the character cap for one consolidated core document."""
+    return CORE_CONTEXT_SECTION_MAX_CHARS.get(doc_type, DOCUMENT_TARGET_MAX_CHARS)
+
+
 def _system_prompt(doc_type: MemoryDocType) -> str:
     """Return the cross-user cacheable consolidation system prompt for one doc."""
-    return _DOC_PROMPTS[doc_type].format(max_chars=DOCUMENT_TARGET_MAX_CHARS)
+    return _DOC_PROMPTS[doc_type].format(max_chars=_doc_cap(doc_type))
 
 
 async def _get_user_name(user_id: str) -> str:

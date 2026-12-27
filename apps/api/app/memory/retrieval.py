@@ -494,7 +494,12 @@ class RecalledChat:
 
 
 async def said_before(
-    user_id: str, request: str, *, conversation_id: str | None
+    user_id: str,
+    request: str,
+    *,
+    conversation_id: str | None,
+    limit: int = SAID_BEFORE,
+    min_similarity: float = SAID_BEFORE_MIN_SIMILARITY,
 ) -> list[ChatPassage]:
     """Return what the user said in past chats that bears on a request, closest first."""
     embedding = await _embed_query_interactive(request)
@@ -504,9 +509,7 @@ async def said_before(
         user_id,
         active_model().name,
         embedding,
-        PassageSearch(
-            SAID_BEFORE, min_similarity=SAID_BEFORE_MIN_SIMILARITY, in_view=conversation_id
-        ),
+        PassageSearch(limit, min_similarity=min_similarity, in_view=conversation_id),
     )
 
 

@@ -15,6 +15,8 @@ from app.constants.memory import (
     CORE_CONTEXT_CACHE_TTL,
     CORE_CONTEXT_SECTION_MAX_CHARS,
     CORE_CONTEXT_TRUNC_MARKER,
+    RECENT_ACTIVITY_ENTRY_CAP,
+    RECENT_ACTIVITY_ENTRY_MAX_CHARS,
     MemoryDocType,
 )
 from app.db.redis import delete_cache, get_cache, set_cache
@@ -147,11 +149,17 @@ def _format_recent_activity(episodes: list[MemoryEpisode], today: date_type) -> 
             continue
         if not episode.entries:
             continue
-        # Emit the NEWEST entries (last-2), not an anchored-at-start window, and
-        # no numbered counter — the omitted-note is byte-identical across turns.
-        recent = episode.entries[-2:] if len(episode.entries) > 2 else episode.entries
-        lines = [f"- {line.time} {line.text}".rstrip() for line in recent]
-        if len(episode.entries) > 2:
+        # Emit the NEWEST entries (last RECENT_ACTIVITY_ENTRY_CAP), not an anchored-at-start
+        # window, and no numbered counter — the omitted-note is byte-identical across turns.
+        cap = RECENT_ACTIVITY_ENTRY_CAP
+        recent = episode.entries[-cap:] if len(episode.entries) > cap else episode.entries
+        lines = []
+        for line in recent:
+            text = line.text.strip()
+            if len(text) > RECENT_ACTIVITY_ENTRY_MAX_CHARS:
+                text = text[: RECENT_ACTIVITY_ENTRY_MAX_CHARS - 1].rstrip() + "…"
+            lines.append(f"- {line.time} {text}".rstrip())
+        if len(episode.entries) > cap:
             lines.append("- (earlier entries omitted)")
         blocks.append(f"### {label} ({episode.date.isoformat()})\n" + "\n".join(lines))
     return "\n".join(blocks)

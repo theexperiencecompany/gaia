@@ -22,7 +22,6 @@ from app.constants.memory import (
     CONSOLIDATION_PENDING_KEY,
     CONSOLIDATION_PENDING_TTL,
     CORE_EXPERIENCE_MIN_IMPORTANCE,
-    DOCUMENT_TARGET_MAX_CHARS,
     MemoryDocType,
     MemoryEntityType,
     MemoryKind,
@@ -95,19 +94,25 @@ class TestDocumentSizeCap:
     async def test_an_oversized_document_is_retried_with_a_trim_instruction(
         self, boundaries: MagicMock
     ) -> None:
-        boundaries.rewrite.side_effect = ["x" * (DOCUMENT_TARGET_MAX_CHARS + 1), "# Short"]
+        from app.constants.memory import CORE_CONTEXT_SECTION_MAX_CHARS
+
+        cap = CORE_CONTEXT_SECTION_MAX_CHARS[MemoryDocType.USER_MD]
+        boundaries.rewrite.side_effect = ["x" * (cap + 1), "# Short"]
 
         await consolidate(USER, [MemoryDocType.USER_MD])
 
         assert boundaries.rewrite.await_count == 2
         retry_prompt = boundaries.rewrite.await_args.args[1]
-        assert str(DOCUMENT_TARGET_MAX_CHARS) in retry_prompt
+        assert str(cap) in retry_prompt
         assert boundaries.update_document.await_args.args[2] == "# Short"
 
     async def test_a_document_that_stays_oversized_is_rejected(self, boundaries: MagicMock) -> None:
         # The prompt asking nicely was the only enforcement, and production
         # agenda.md reached 4,886 characters against a 2,500 cap.
-        boundaries.rewrite.return_value = "x" * (DOCUMENT_TARGET_MAX_CHARS + 1)
+        from app.constants.memory import CORE_CONTEXT_SECTION_MAX_CHARS
+
+        cap = CORE_CONTEXT_SECTION_MAX_CHARS[MemoryDocType.USER_MD]
+        boundaries.rewrite.return_value = "x" * (cap + 1)
 
         rewritten = await consolidate(USER, [MemoryDocType.USER_MD])
 
@@ -118,17 +123,23 @@ class TestDocumentSizeCap:
         boundaries.update_document.assert_not_awaited()
 
     async def test_a_document_of_exactly_the_cap_is_accepted(self, boundaries: MagicMock) -> None:
-        boundaries.rewrite.return_value = "x" * DOCUMENT_TARGET_MAX_CHARS
+        from app.constants.memory import CORE_CONTEXT_SECTION_MAX_CHARS
+
+        cap = CORE_CONTEXT_SECTION_MAX_CHARS[MemoryDocType.USER_MD]
+        boundaries.rewrite.return_value = "x" * cap
 
         await consolidate(USER, [MemoryDocType.USER_MD])
 
         assert boundaries.rewrite.await_count == 1
-        assert boundaries.update_document.await_args.args[2] == "x" * DOCUMENT_TARGET_MAX_CHARS
+        assert boundaries.update_document.await_args.args[2] == "x" * cap
 
     async def test_the_retry_names_the_cap_and_forbids_truncation(
         self, boundaries: MagicMock
     ) -> None:
-        oversized = "x" * (DOCUMENT_TARGET_MAX_CHARS + 1)
+        from app.constants.memory import CORE_CONTEXT_SECTION_MAX_CHARS
+
+        cap = CORE_CONTEXT_SECTION_MAX_CHARS[MemoryDocType.USER_MD]
+        oversized = "x" * (cap + 1)
         boundaries.rewrite.side_effect = [oversized, "# Short"]
 
         await consolidate(USER, [MemoryDocType.USER_MD])
@@ -137,7 +148,7 @@ class TestDocumentSizeCap:
         assert retry_human == (
             f"{first_human}\n\n## Your previous attempt was too long\n"
             f"It was {len(oversized)} characters against a hard cap of "
-            f"{DOCUMENT_TARGET_MAX_CHARS}. Rewrite it under the cap by dropping "
+            f"{cap}. Rewrite it under the cap by dropping "
             "the least important bullets. Do not truncate mid-sentence, and do "
             "not drop a section heading."
         )
@@ -145,7 +156,10 @@ class TestDocumentSizeCap:
     async def test_every_over_cap_attempt_is_reported_with_its_number(
         self, boundaries: MagicMock
     ) -> None:
-        oversized = "x" * (DOCUMENT_TARGET_MAX_CHARS + 1)
+        from app.constants.memory import CORE_CONTEXT_SECTION_MAX_CHARS
+
+        cap = CORE_CONTEXT_SECTION_MAX_CHARS[MemoryDocType.USER_MD]
+        oversized = "x" * (cap + 1)
         boundaries.rewrite.return_value = oversized
 
         async with captured_wide_event() as event:
@@ -160,7 +174,7 @@ class TestDocumentSizeCap:
                 "doc_type": "user_md",
                 "error_type": "document_over_cap",
                 "chars": len(oversized),
-                "cap": DOCUMENT_TARGET_MAX_CHARS,
+                "cap": cap,
                 "attempt": attempt,
             }
             for attempt in (1, 2)

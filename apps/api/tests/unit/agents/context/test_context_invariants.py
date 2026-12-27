@@ -454,8 +454,8 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
     ) -> None:
         """One cut through the joined block dropped its middle, the recalled memories, in 861 of 866 prod runs."""
         long_known = (
-            f"## About the user\n{'u' * 2_200}\n\n## Assistant conventions\n{'c' * 1_800}\n\n"
-            f"## Current agenda\n{'a' * 1_500}\n\n## Recent activity\n{'r' * 400}"
+            f"## About the user\n{'u' * 1_400}\n\n## Assistant conventions\n{'c' * 1_000}\n\n"
+            f"## Current agenda\n{'a' * 900}\n\n## Recent activity\n{'r' * 400}"
         )
         sources = replace(
             RICH_SOURCES,
@@ -469,7 +469,7 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
         volatile = "\n\n".join(text_of(m) for m in (*assembled.deduped, assembled.volatile) if m)
         assert "Ships on Fridays" in volatile
         assert "I ship from Lisbon" in volatile
-        for whole in ("u" * 2_200, "c" * 1_800, "a" * 1_500, "r" * 400):
+        for whole in ("u" * 1_400, "c" * 1_000, "a" * 900, "r" * 400):
             assert whole in volatile
 
     @staticmethod
@@ -695,9 +695,9 @@ class TestCrossTurnMemoryCoreDeduplication:
             assembled = await assemble_context(COMMS_CONTEXT)
 
         by_key = {m.additional_kwargs.get(SECTION_DEDUPE_MARKER): m for m in assembled.deduped}
-        assert list(by_key) == ["core_memory", "agenda_activity", "tracked_todos", "open_items"]
+        assert list(by_key) == ["core_memory", "agenda", "tracked_todos", "open_items"]
         assert by_key["open_items"].additional_kwargs.get(SECTION_DIGEST_MARKER) == ""
-        for populated in ("core_memory", "agenda_activity", "tracked_todos"):
+        for populated in ("core_memory", "agenda", "tracked_todos"):
             assert by_key[populated].additional_kwargs.get(SECTION_DIGEST_MARKER)
         assert all(slot_of(m) is PromptSlot.MEMORY_CORE for m in assembled.deduped)
 

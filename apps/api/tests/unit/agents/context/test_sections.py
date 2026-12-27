@@ -130,7 +130,8 @@ class TestTheTableIsWellFormed:
         # behind measured comms 46.0% -> 59.3%, executor 64.8% -> 75.8%.
         assert [s.id for s in sections_for(AgentTier.COMMS, PromptSlot.MEMORY_RECALL)] == [
             "core_memory",
-            "agenda_activity",
+            "agenda",
+            "recent_activity",
             # Comms reads memories from the fast lane; deep recall is worker-tier only.
             "fast_memory_recall",
             "said_before",
@@ -189,7 +190,8 @@ class TestTheTableIsWellFormed:
         assert [s.id for s in sections_for(AgentTier.EXECUTOR, PromptSlot.MEMORY_RECALL)] == [
             "workspace_session",
             "core_memory",
-            "agenda_activity",
+            "agenda",
+            "recent_activity",
             "memory_recall",
             "said_before",
             "gaia_knowledge",
