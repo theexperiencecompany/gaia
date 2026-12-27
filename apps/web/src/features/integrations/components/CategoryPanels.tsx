@@ -1,3 +1,4 @@
+import type { MyIntegrationItem } from "@shared/api/generated";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Press } from "@/components/card-kit/press";
@@ -8,11 +9,8 @@ import type {
 } from "@/features/integrations/lib/categoryPanels";
 import { IntegrationIcon } from "./IntegrationIcon";
 
-interface ListedApp extends PanelApp {
-  readonly name: string;
-  readonly description: string;
-  readonly iconUrl?: string | null;
-}
+type ListedApp = PanelApp &
+  Pick<MyIntegrationItem, "name" | "description" | "iconUrl">;
 
 interface CategoryPanelsProps<App extends ListedApp> {
   readonly panels: readonly CategoryPanel<App>[];
