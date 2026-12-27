@@ -417,6 +417,10 @@ jobs:
             uses: ./.github/actions/setup-uv
           - name: Install the Node packages
             uses: ./.github/actions/setup-node-pnpm
+            with:
+              # Python-only PRs run zero TS type-check or dep-graph checks in lint-node;
+              # root `{.}` supplies biome/jscpd/gitleaks/checks.mjs ~15-20s faster.
+              filter: ${{ !contains(toJSON(fromJSON(needs.detect.outputs.job_tasks)['lint-node']), ':type-check') && !contains(fromJSON(needs.detect.outputs.job_tasks)['lint-node'], 'ci:deps') && '{.}' || '' }}
           # `ci:guidance-lint` — typechecks CLAUDE.md / AGENTS.md / SKILL.md
           # (frontmatter, rule blocks, broken links, stale paths) offline in ~1s.
           # The version mise.toml [tools] pins, so CI and `mise install` run one binary.
@@ -765,9 +769,9 @@ jobs:
               go-version-file: tools/gaia-connect/go.mod
               cache: ${{ github.ref == 'refs/heads/master' }}
               cache-dependency-path: tools/gaia-connect/go.sum
-      - name: Install vulture for dead-code
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:dead-code')
-        run: uv tool install vulture
+          - name: Install vulture for dead-code
+            if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:dead-code')
+            run: uv tool install vulture
 
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
