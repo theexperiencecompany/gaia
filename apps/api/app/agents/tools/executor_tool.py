@@ -168,7 +168,7 @@ async def call_executor(
     configurable: AgentConfigurable = {**base_configurable}
     if active_todo_id:
         configurable["active_todo_id"] = active_todo_id
-    cleaned_integration_ids = [item.strip() for item in integration_ids if item.strip()]
+    cleaned_integration_ids = [item.strip() for item in (integration_ids or ()) if item.strip()]
     if cleaned_integration_ids:
         configurable["integration_ids"] = cleaned_integration_ids
     conversation_id = configurable.get("thread_id", "")
