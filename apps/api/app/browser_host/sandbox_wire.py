@@ -160,6 +160,9 @@ class Page(TypedDict):
 REFUSAL_KEY = "gaia_refusal"
 #: GAIA's own CDP method: input commands run in order on the host, one round trip.
 BATCH_METHOD = "Gaia.batch"
+#: GAIA's own CDP methods for a file: its bytes as base64 parts kept on the host, then the field they go in.
+FILE_PART_METHOD = "Gaia.filePart"
+ATTACH_FILE_METHOD = "Gaia.attachFile"
 #: The commands the sandbox's helpers send, which the gate inspects before they reach the page.
 MOUSE_METHOD = "Input.dispatchMouseEvent"
 #: The mouse event type that begins a click: the one the gate checks and the live view counts.
@@ -198,5 +201,9 @@ PICK_VALUE_FUNCTION = """function(wanted) {
   for (const event of ['input', 'change']) this.dispatchEvent(new Event(event, {bubbles: true}));
   return true;
 }"""
+#: The largest file a cell attaches: the host holds it in memory until it is in its field.
+ATTACH_MAX_BYTES = 10_000_000
+#: The bytes one part carries: a multiple of 3, and as base64 inside browser-harness's 64 KiB request.
+FILE_PART_BYTES = 45_000
 #: How a cell names the stopped step the executor asks the user about.
 SUBMIT_CALL = "browser_submit(refusal_id={refusal_id!r})"

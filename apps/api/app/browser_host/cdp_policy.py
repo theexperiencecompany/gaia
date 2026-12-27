@@ -11,10 +11,12 @@ from __future__ import annotations
 from enum import StrEnum
 
 from app.browser_host.sandbox_wire import (
+    ATTACH_FILE_METHOD,
     BATCH_METHOD,
     CALL_FUNCTION_METHOD,
     DIALOG_METHOD,
     EVALUATE_METHOD,
+    FILE_PART_METHOD,
     FOCUS_METHOD,
     INSERT_TEXT_METHOD,
     KEY_METHOD,
@@ -43,6 +45,8 @@ class CdpRule(StrEnum):
     DIALOG = "dialog"
     #: GAIA's own batch: its commands run here, in order, each under this table.
     BATCH = "batch"
+    #: A file GAIA attaches: its parts are kept on the host, and which field it goes in is the user's to allow.
+    FILE = "file"
     #: Never reaches the engine.
     REFUSE = "refuse"
 
@@ -136,6 +140,8 @@ _RULES: dict[str, CdpRule] = {
     INSERT_TEXT_METHOD: CdpRule.TYPE,
     DIALOG_METHOD: CdpRule.DIALOG,
     BATCH_METHOD: CdpRule.BATCH,
+    FILE_PART_METHOD: CdpRule.FILE,
+    ATTACH_FILE_METHOD: CdpRule.FILE,
 }
 
 #: Engine events the sandbox never sees: their raw headers carry the context's cookies,
