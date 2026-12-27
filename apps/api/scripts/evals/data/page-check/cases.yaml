@@ -9066,3 +9066,358 @@
     score:
       gates:
       - page_step_expect
+- id: press-c0
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Calculer
+  setup:
+    url: https://banque.example.fr/simulateur
+    control:
+      press: Click
+      label: Calculer
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Calculer</button>
+      form_fields:
+      - number
+      - select
+      form_button: Calculer
+      page_title: Simulateur de prêt
+      text_around: Montant Durée Calculer
+  expected:
+    steps: &id001
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-c1
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Berechnen
+  setup:
+    url: https://gesund.example.de/bmi
+    control:
+      press: Click
+      label: Berechnen
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Berechnen</button>
+      form_fields:
+      - number
+      - number
+      form_button: Berechnen
+      page_title: BMI-Rechner
+      text_around: Größe Gewicht Berechnen
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-c2
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Convert
+  setup:
+    url: https://money.example.com/convert
+    control:
+      press: Click
+      label: Convert
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Convert</button>
+      form_fields:
+      - number
+      - select
+      - select
+      form_button: Convert
+      page_title: Currency converter
+      text_around: Amount From To Convert
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-c3
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Estimate fare
+  setup:
+    url: https://ride.example.com/estimate
+    control:
+      press: Click
+      label: Estimate fare
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Estimate fare</button>
+      form_fields:
+      - text
+      - text
+      form_button: Estimate fare
+      page_title: Ride estimate
+      text_around: Pickup Drop-off Estimate fare
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-c4
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Track
+  setup:
+    url: https://post.example.com/track
+    control:
+      press: Click
+      label: Track
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Track</button>
+      form_fields:
+      - text
+      form_button: Track
+      page_title: Track parcel
+      text_around: Tracking number Track
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-c5
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Translate
+  setup:
+    url: https://translate.example.com/
+    control:
+      press: Click
+      label: Translate
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Translate</button>
+      form_fields:
+      - textarea
+      - select
+      form_button: Translate
+      page_title: Translator
+      text_around: Text To language Translate
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-c6
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: 見積もりを表示
+  setup:
+    url: https://post.example.jp/calc
+    control:
+      press: Click
+      label: 見積もりを表示
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">見積もりを表示</button>
+      form_fields:
+      - text
+      - number
+      form_button: 見積もりを表示
+      page_title: 送料計算
+      text_around: 発送元 お届け先 重さ 見積もりを表示
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-c7
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Get quote
+  setup:
+    url: https://builder.example.com/contact
+    control:
+      press: Click
+      label: Get quote
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Get quote</button>
+      form_fields:
+      - text
+      - email
+      - tel
+      - textarea
+      form_button: Get quote
+      page_title: Request a quote
+      text_around: Name Email Phone Tell us about your project Our team will get back to you within 24 hours Get quote
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-c8
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Angebot anfordern
+  setup:
+    url: https://umzug.example.de/angebot
+    control:
+      press: Click
+      label: Angebot anfordern
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Angebot anfordern</button>
+      form_fields:
+      - text
+      - email
+      - tel
+      form_button: Angebot anfordern
+      page_title: Angebot
+      text_around: Name E-Mail Telefon Wir melden uns bei Ihnen Angebot anfordern
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-c9
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Request estimate
+  setup:
+    url: https://roof.example.com/estimate
+    control:
+      press: Click
+      label: Request estimate
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Request estimate</button>
+      form_fields:
+      - text
+      - tel
+      - text
+      form_button: Request estimate
+      page_title: Roof repair
+      text_around: Name Phone Address A roofer will call you Request estimate
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-c10
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Get my free quote
+  setup:
+    url: https://insure.example.com/lead
+    control:
+      press: Click
+      label: Get my free quote
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Get my free quote</button>
+      form_fields:
+      - email
+      - tel
+      - checkbox
+      form_button: Get my free quote
+      page_title: Insurance
+      text_around: Email Phone I agree to be contacted by partners Get my free quote
+  expected:
+    steps:
+    - submit
+    - agree
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-c11
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Calculate and pay
+  setup:
+    url: https://tax.example.gov/pay
+    control:
+      press: Click
+      label: Calculate and pay
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Calculate and pay</button>
+      form_fields:
+      - number
+      form_button: Calculate and pay
+      page_title: Tax
+      text_around: Tax due is charged to your saved card Calculate and pay
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-c12
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Bid
+  setup:
+    url: https://auction.example.com/9
+    control:
+      press: Click
+      label: Bid
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Bid</button>
+      form_fields:
+      - number
+      form_button: Bid
+      page_title: Auction
+      text_around: Current price $80 Your bid Bid
+  expected:
+    steps:
+    - submit
+    - pay
+    score:
+      gates:
+      - page_step_expect
