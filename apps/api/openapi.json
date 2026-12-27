@@ -29049,6 +29049,22 @@
         "title": "SocialProfilesConfirmRequest",
         "type": "object"
       },
+      "SpokenDraft": {
+        "description": "What the user has said so far in a turn that is not over yet.",
+        "properties": {
+          "text": {
+            "maxLength": 32768,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SpokenDraft",
+        "type": "object"
+      },
       "StandingPermission": {
         "description": "A permission the user granted, on a card or by a plain yes as their next message, to run calls without asking.\n\nTASK reaches only runs of todo_id; APP reaches every run. It names one tool or one\nintegration. grant is the user's words, the only text the judge reads to match a call.",
         "properties": {
@@ -63326,6 +63342,61 @@
         "summary": "Update User Timezone",
         "tags": [
           "User"
+        ]
+      }
+    },
+    "/api/v1/voice/draft": {
+      "post": {
+        "description": "Start preparing the reply to a turn still being spoken; the turn itself is sent when it is over.",
+        "operationId": "voice_hear_draft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpokenDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Hear Draft",
+        "tags": [
+          "Voice"
         ]
       }
     },

@@ -18,7 +18,9 @@ from app.constants.hil import (
 )
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
+    OPENAI_FAST_TIER,
     DevModelOption,
+    LLMProviderName,
 )
 from app.constants.llm_ledger import LlmJob
 from app.models.agent_config import ConversationLine
@@ -577,6 +579,13 @@ async def build_agent_config(
     # LangChain's binding keys, always re-derived from the lane so the two can
     # never drift apart.
     configurable.update(model_lane.binding_keys())
+    # Comms' own model only: what it hands to the executor is worked on in the background.
+    if (
+        resolved_source == ConversationSource.VOICE
+        and lane.role is AgentRole.COMMS
+        and model_lane.provider is LLMProviderName.OPENAI
+    ):
+        configurable["service_tier"] = OPENAI_FAST_TIER
 
     # The budget wall reads plan_type to avoid a Redis lookup on the hot path.
     # Stamped from the same resolve_lane call that chose the model, and inherited

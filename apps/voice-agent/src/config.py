@@ -26,10 +26,12 @@ class VoiceAgentSettings(BaseAppSettings):
 
     ELEVENLABS_API_KEY: str | None = None
     ELEVENLABS_VOICE_ID: str | None = None
-    ELEVENLABS_TTS_MODEL: str = "eleven_turbo_v2_5"
+    ELEVENLABS_TTS_MODEL: str = "eleven_flash_v2_5"
 
     # Consumed by livekit-plugins-deepgram via env var — not passed explicitly in code
     DEEPGRAM_API_KEY: str | None = None
+    # The EU address: 5 ms from GAIA Cloud, where the default one in the US is 90 ms away.
+    DEEPGRAM_STT_URL: str = "https://api.eu.deepgram.com/v1/listen"
 
 
 @lru_cache(maxsize=1)

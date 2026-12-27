@@ -428,3 +428,16 @@ class TestStarVoice:
             f"{VOICE_BASE}/voice/voices/voice-1/star", json={"starred": True}
         )
         assert resp.status_code == 401
+
+
+class TestSpokenDraft:
+    async def test_a_draft_starts_the_turns_preparation_and_sends_nothing(
+        self, client: AsyncClient
+    ) -> None:
+        with patch("app.api.v1.endpoints.voice.start_turn_prep") as prep:
+            response = await client.post(
+                f"{VOICE_BASE}/voice/draft", json={"text": "Find me a dentist."}
+            )
+
+        assert (response.status_code, response.content) == (204, b"")
+        prep.assert_called_once_with("Find me a dentist.")

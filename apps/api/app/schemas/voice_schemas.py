@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, Field
 
+from app.constants.chat import CHAT_MESSAGE_MAX_CHARS
 from app.schemas.common import ResponseModel
 from shared.py.analytics.catalog.properties import Identifier
 
@@ -68,6 +69,12 @@ class VoiceSelectionResponse(BaseModel):
     """Confirmation of the persisted voice selection."""
 
     selected_voice_id: str
+
+
+class SpokenDraft(BaseModel):
+    """What the user has said so far in a turn that is not over yet."""
+
+    text: str = Field(min_length=1, max_length=CHAT_MESSAGE_MAX_CHARS)
 
 
 class StarVoiceRequest(BaseModel):

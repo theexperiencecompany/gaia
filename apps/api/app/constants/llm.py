@@ -157,6 +157,7 @@ MODEL_FIELD_ID = "model"
 PROVIDER_FIELD_ID = "provider"
 REASONING_FIELD_ID = "reasoning"
 MODEL_KWARGS_FIELD_ID = "model_kwargs"
+SERVICE_TIER_FIELD_ID = "service_tier"
 
 # The configurable key the whole resolved ModelLane rides under.
 LANE_FIELD_ID = "lane"
@@ -456,6 +457,10 @@ SIM_STUB_MODEL_NAME = "gaia-sim-stub"
 # Comms' own lane, direct to OpenAI on every plan; beat gpt-5.4-mini/nano on voice and
 # OpenUI at $0.0006 a turn, and gpt-6-luna re-dispatched the executor on every ack.
 COMMS_MODEL_NAME = "gpt-5.6-luna"
+# OpenAI's Fast mode, for a reply someone is waiting to hear: over 20 calls the slow ones (p90)
+# gave their first word in 0.81 s, not 1.18 s. Twice the price, about $0.0006 more a reply.
+OPENAI_FAST_TIER: Final = "priority"
+OPENAI_FAST_PRICE_FACTOR: Final = 2.0
 # Comms texts without thinking; a lane's reasoning key raises it per run.
 COMMS_REASONING_EFFORT = "none"
 OPENAI_MAX_OUTPUT_TOKENS = 16_000
