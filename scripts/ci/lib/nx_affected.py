@@ -10,7 +10,7 @@ its inputs name changed. Reached through `changes.sh affected`.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import functools
@@ -492,9 +492,10 @@ def outputs(
     passed_jobs are the ones a manual run does not start again (verdict.py passed-jobs);
     only names the checks to run when the run is limited to some (lib/only_checks.py).
     """
+    known = checks()
     jobs = job_tasks(selection, event, branch)
     tasks = sorted(selection.tasks)
-    owner = {task: check.job for task, check in checks().items()}
+    owner = {task: check.job for task, check in known.items()}
     if passed_jobs:
         jobs = {job: listed for job, listed in jobs.items() if job not in passed_jobs}
         tasks = [task for task in tasks if owner.get(task) not in passed_jobs]
@@ -505,19 +506,39 @@ def outputs(
     if tier == RELEASE_TIER:
         jobs, tasks = {}, []
     if tier == VERIFIED_TIER:
-        known = checks()
         tasks = [task for task in tasks if _shipping(known.get(task), task)]
         jobs = {
             job: kept
             for job, listed in jobs.items()
             if (kept := [t for t in listed if job in SHIPPING_JOBS or _publishes(known[t])])
         }
+    image_tasks = [t for t in sorted(selection.tasks) if _target(t) == IMAGE_TARGET]
     return {
         "tasks": json.dumps(tasks),
         "jobs": json.dumps(sorted(jobs)),
         "job_tasks": json.dumps(jobs),
         "release_groups": json.dumps(release_groups(selection)),
+        "image_tasks": json.dumps(image_tasks),
     }
+
+
+def omit_reused_jobs(published: dict[str, str], reused: Mapping[str, str]) -> dict[str, str]:
+    """Drop grouped jobs whose every check is already in reused so they never boot a runner.
+
+    detect uploads ci-checks-reused.json so reuse anchors still survive across subsequent pushes.
+    """
+    if not reused:
+        return published
+    known = checks()
+    jobs = cast("dict[str, list[str]]", json.loads(published["job_tasks"]))
+    kept = {
+        job: listed
+        for job, listed in jobs.items()
+        if not all(
+            known[t].runner == "nx" and known[t].check in reused for t in listed if t in known
+        )
+    }
+    return {**published, "jobs": json.dumps(sorted(kept)), "job_tasks": json.dumps(kept)}
 
 
 def _first_reason(reasons: list[dict[str, str]]) -> str:
@@ -564,14 +585,17 @@ def main() -> int:
     target = os.environ.get(TASK_FILES_ENV)
     if target:
         Path(target).write_text(json.dumps(task_files(selection)))
-    published = outputs(
-        selection,
-        # CI_EVENT: ci.yml names a gitea-mq branch push merge_group (lib/github.py ci_event).
-        os.environ.get("CI_EVENT") or os.environ.get("GITHUB_EVENT_NAME", LOCAL_EVENT),
-        os.environ.get("GITHUB_REF_NAME"),
-        os.environ.get("CI_TIER", ""),
-        frozenset(json.loads(os.environ.get("PASSED_JOBS") or "[]")),
-        only_checks.requested(),
+    published = omit_reused_jobs(
+        outputs(
+            selection,
+            # CI_EVENT: ci.yml names a gitea-mq branch push merge_group (lib/github.py ci_event).
+            os.environ.get("CI_EVENT") or os.environ.get("GITHUB_EVENT_NAME", LOCAL_EVENT),
+            os.environ.get("GITHUB_REF_NAME"),
+            os.environ.get("CI_TIER", ""),
+            frozenset(json.loads(os.environ.get("PASSED_JOBS") or "[]")),
+            only_checks.requested(),
+        ),
+        cast("dict[str, str]", json.loads(os.environ.get("REUSED") or "{}")),
     )
     lines = "".join(f"{key}={value}\n" for key, value in published.items())
     sink = os.environ.get("GITHUB_OUTPUT")
