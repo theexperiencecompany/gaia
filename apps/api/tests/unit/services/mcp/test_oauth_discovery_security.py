@@ -91,9 +91,13 @@ class TestOAuthDiscoveryBinding:
     ) -> None:
         discovery = _Discovery()
 
-        with pytest.raises(OAuthDiscoveryError, match="resource does not match"):
+        with pytest.raises(OAuthDiscoveryError) as refused:
             await discovery.run(SERVER_URL, resource=resource, metadata=_metadata())
 
+        assert str(refused.value) == (
+            "OAuth discovery failed for some-int. "
+            "Protected Resource Metadata resource does not match the MCP server URL."
+        )
         discovery.fetch_auth.assert_not_awaited()
         discovery.store.store_oauth_discovery.assert_not_awaited()
 
@@ -116,28 +120,45 @@ class TestOAuthDiscoveryBinding:
         discovery.store.store_oauth_discovery.assert_awaited_once_with(INTEGRATION_ID, found)
 
     @pytest.mark.parametrize(
-        "resource", [pytest.param(SERVER_URL, id="prm"), pytest.param(None, id="direct")]
+        ("resource", "expected"),
+        [
+            pytest.param(SERVER_URL, "authorization server", id="prm"),
+            pytest.param(None, "MCP server", id="direct"),
+        ],
     )
     async def test_metadata_naming_someone_elses_issuer_is_refused(
-        self, resource: str | None
+        self, resource: str | None, expected: str
     ) -> None:
         discovery = _Discovery()
 
-        with pytest.raises(OAuthDiscoveryError, match="issuer does not match"):
+        with pytest.raises(OAuthDiscoveryError) as refused:
             await discovery.run(
                 SERVER_URL, resource=resource, metadata=_metadata("https://victim.example")
             )
 
+        assert str(refused.value) == (
+            "OAuth discovery failed for some-int. "
+            f"Authorization server metadata issuer does not match the {expected} URL."
+        )
         discovery.store.store_oauth_discovery.assert_not_awaited()
 
-    async def test_an_http_token_endpoint_is_refused(self) -> None:
+    @pytest.mark.parametrize(
+        ("resource", "issuer"),
+        [
+            pytest.param(SERVER_URL, ISSUER, id="prm"),
+            pytest.param(None, "https://mcp.example.com", id="direct"),
+        ],
+    )
+    async def test_an_http_token_endpoint_is_refused(
+        self, resource: str | None, issuer: str
+    ) -> None:
         discovery = _Discovery()
 
         with pytest.raises(OAuthSecurityError, match="token_endpoint"):
             await discovery.run(
                 SERVER_URL,
-                resource=SERVER_URL,
-                metadata=_metadata(token_endpoint="http://auth.example.com/token"),
+                resource=resource,
+                metadata=_metadata(issuer, token_endpoint="http://auth.example.com/token"),
             )
 
         discovery.store.store_oauth_discovery.assert_not_awaited()

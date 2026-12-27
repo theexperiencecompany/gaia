@@ -506,7 +506,9 @@ async def handle_oauth_callback(
     oauth_config = await discover_oauth_config(token_store, integration_id, mcp_config)
     issuer = str(oauth_config.as_metadata.issuer)
     # A server that borrowed another's sign-in page would be sent that one's code.
-    if response_issuer is not None and response_issuer.rstrip("/") != issuer.rstrip("/"):
+    if response_issuer is not None and response_issuer.removesuffix("/") != issuer.removesuffix(
+        "/"
+    ):
         raise OAuthSecurityError(
             f"Authorization response for {integration_id} came from an issuer the server did not name"
         )
