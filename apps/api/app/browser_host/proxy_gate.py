@@ -124,11 +124,10 @@ def _picks_a_value(command: GatedCommand) -> bool:
     params = command.params
     if command.method != CALL_FUNCTION_METHOD or params.function_declaration != PICK_VALUE_FUNCTION:
         return False
-    match params.arguments:
-        case [{"value": str()}]:
-            return True
-        case _:
-            return False
+    if params.arguments is None or len(params.arguments) != 1:
+        return False
+    picked = params.arguments[0]
+    return isinstance(picked, dict) and isinstance(picked.get("value"), str)
 
 
 def _key_gestures(params: CommandParams) -> tuple[Gesture, ...]:

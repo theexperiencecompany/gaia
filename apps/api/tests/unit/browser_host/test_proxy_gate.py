@@ -11,7 +11,7 @@ import pytest
 from app.browser_host import page_inspector, proxy_gate
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux
 from app.browser_host.cdp_shapes import OpenDialog
-from app.browser_host.elements import PAGE_ELEMENT
+from app.browser_host.elements import PAGE_ELEMENT, FormField, PageForm
 from app.browser_host.gate_records import (
     GateRecord,
     PermitAction,
@@ -238,9 +238,9 @@ _AROUND: dict[str, Any] = {
 }
 
 
-def _unsettled(engine: _Engine, label: str = "Acheter", presses: int = 1) -> None:
+def _unsettled(engine: _Engine, presses: int = 1, **overrides: Any) -> None:
     """Have each press reach a script button only its words could settle, node 42."""
-    facts = _facts(label, tag="button", input_type="button")
+    facts = _facts("Acheter", tag="button", input_type="button", **overrides)
     _at_point(engine, *((42, facts) for _ in range(presses)))
     engine.queues["DOM.resolveNode"].insert(1, {"object": {"objectId": "o42"}})
     engine.queues[CALL_FUNCTION_METHOD].insert(1, _value(_AROUND))
@@ -254,10 +254,41 @@ async def test_a_button_no_rule_settles_is_held_with_what_the_page_shows_around_
     refusal = await _refused(gate, _press())
 
     assert (refusal.kind, refusal.final) == (RefusalKind.NEEDS_CHECK, None)
-    assert (refusal.summary, refusal.code) == ('Click "Acheter"', "")
-    control = json.loads(refusal.control)
-    assert (control["label"], control["text_around"]) == ("Acheter", "Total 49,99 €")
-    assert (control["page_title"], control["form_fields"]) == ("Panier", ["text"])
+    assert (refusal.summary, refusal.code, refusal.url) == ('Click "Acheter"', "", _URL)
+    # The judge reads the page's own letters, not their escapes.
+    assert "49,99 €" in refusal.control
+    assert json.loads(refusal.control) == {
+        "press": "Click",
+        "label": "Acheter",
+        "tag": "button",
+        "type": "button",
+        "role": "",
+        "markup": "<button>Acheter</button>",
+        "form_fields": ["text"],
+        "form_button": "",
+        "page_title": "Panier",
+        "text_around": "Total 49,99 €",
+    }
+
+
+async def test_a_held_button_s_form_is_described_by_its_fields_and_its_own_button() -> None:
+    engine = _Engine()
+    button = PAGE_ELEMENT.validate_python(_facts("Suivant", tag="button", input_type="button"))
+    owner = PageForm(
+        fields=(FormField(type="password", autocomplete="current-password"),),
+        frames=0,
+        default_button=button,
+        toggle_texts=(),
+    )
+    _unsettled(engine, form=owner)
+    gate, _ = _gate(engine)
+
+    control = json.loads((await _refused(gate, _press())).control)
+
+    assert (control["form_fields"], control["form_button"]) == (
+        ["password current-password"],
+        "Suivant",
+    )
 
 
 async def test_a_press_judged_harmless_goes_through_once_and_answers_no_confirm() -> None:
@@ -299,6 +330,7 @@ async def test_a_press_on_a_scrolled_page_is_decided_at_the_spot_it_is_shown() -
 
     assert await _decided(gate, _press(150, 770)) is not None
 
+    assert engine.params_for("Page.getLayoutMetrics") == [{}]
     (hit,) = engine.params_for("DOM.getNodeForLocation")
     assert (present(hit)["x"], present(hit)["y"]) == (155, 2430)
 

@@ -504,3 +504,18 @@ def test_a_form_s_button_is_cleared_only_when_all_it_takes_is_a_search(
 def test_enter_is_cleared_in_a_search_field_alone() -> None:
     assert plainly_harmless(element("Chercher", input_type="search"), Gesture.ENTER)
     assert not plainly_harmless(element("Montant"), Gesture.ENTER)
+
+
+def test_a_search_form_holding_an_unreadable_frame_is_not_only_a_search() -> None:
+    search = (FormField(type="search", autocomplete=""),)
+    owner = PageForm(fields=search, frames=1, default_button=None, toggle_texts=())
+    button = element("Rechercher", tag="button", input_type="submit", form=owner)
+
+    assert not plainly_harmless(button, _CLICK)
+    assert not plainly_harmless(button.model_copy(update={"form": None}), _CLICK)
+
+
+def test_enter_on_a_focused_link_is_as_harmless_as_clicking_it() -> None:
+    link = _link("Acheter").model_copy(update={"href": "https://a.test/b"})
+
+    assert plainly_harmless(link, Gesture.ENTER)

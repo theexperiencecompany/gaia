@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 import json
 from typing import Any
+from unittest.mock import MagicMock
 
 import httpx
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -30,10 +32,16 @@ from app.constants.browser import (
     IrreversibleKind,
     PageMove,
 )
+from app.constants.hil import JevFailure
 from app.constants.llm import ModelUse, ReasoningLevel
 from app.models.jev_models import JevDecisionsResponse
 from app.services.browser import page_check
-from app.services.browser.page_check import StepCheck, check_held_step
+from app.services.browser.page_check import (
+    PageStep,
+    StepCheck,
+    check_held_step,
+    read_page_step,
+)
 from app.services.hil.jev_client import JevUnconfiguredError
 from tests.browser_factories import refusal_info
 
@@ -104,9 +112,7 @@ def models(monkeypatch: pytest.MonkeyPatch) -> _Models:
 
 
 async def test_a_script_jev_is_sure_is_harmless_runs_with_no_second_model(models: _Models) -> None:
-    verdict = await check_held_step("u1", _held())
-
-    assert verdict.final is None
+    assert await check_held_step("u1", _held()) == StepCheck(final=None, summary="")
     assert models.asked_to_tell == []
 
 
@@ -209,6 +215,7 @@ async def test_both_models_read_exactly_what_the_host_recorded(models: _Models) 
     }
     assert (decided["label"], decided["user_id"]) == (BROWSER_PAGE_CHECK_LABEL, "u1")
     (told,) = models.asked_to_tell
+    assert told["schema"] is StepCheck
     system, human = told["messages"]
     assert isinstance(system, SystemMessage)
     assert system.content == PAGE_CHANGE_CHECK
@@ -303,5 +310,85 @@ async def test_a_press_jev_cannot_judge_goes_to_the_second_model_but_keeps_its_l
     assert await check_held_step("u1", _held_press()) == StepCheck(
         final=_TOLD.final, summary='Click "Acheter"'
     )
+    assert models.asked_to_tell[0]["config"] == silent_metered_config("u1")
     system, human = models.asked_to_tell[0]["messages"]
     assert (system.content, _CONTROL in human.content) == (PRESS_CHECK, True)
+
+
+async def test_a_jev_slower_than_its_limit_leaves_the_step_to_the_second_model(
+    models: _Models, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def _late(*_request: object, **_kw: object) -> JevDecisionsResponse:
+        await asyncio.sleep(0.5)
+        return _answers(PAGE_STEP_HARMLESS, harmless=0.99, commits=0.01)
+
+    monkeypatch.setattr(page_check, "BROWSER_PAGE_STEP_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(page_check, "post_decisions", _late)
+
+    assert await check_held_step("u1", _held()) is _TOLD
+
+
+@pytest.mark.parametrize(
+    ("error", "failure", "warned"),
+    [
+        pytest.param(TimeoutError("slow"), JevFailure.TIMEOUT, True, id="slow"),
+        pytest.param(
+            JevUnconfiguredError("no key"), JevFailure.UNCONFIGURED, False, id="self-host, no key"
+        ),
+    ],
+)
+async def test_a_jev_that_failed_is_logged_and_one_never_set_up_warns_nobody(
+    models: _Models,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    failure: JevFailure,
+    warned: bool,
+) -> None:
+    log = MagicMock()
+    monkeypatch.setattr(page_check, "log", log)
+    models.jev = error
+
+    await check_held_step("u1", _held())
+
+    log.set_ns.assert_called_once_with("browser", page_step_failure=failure.value)
+    assert log.warning.called is warned
+
+
+_SEND = PageStep(harmless=False, final=IrreversibleKind.SEND)
+_CLEARED = PageStep(harmless=True, final=None)
+
+
+@pytest.mark.parametrize(
+    ("choice", "secret", "read"),
+    [
+        pytest.param(PAGE_STEP_HARMLESS, 0.0, _CLEARED, id="reads no secret"),
+        pytest.param(PAGE_STEP_HARMLESS, 0.5, _CLEARED, id="at the line"),
+        pytest.param(PAGE_STEP_HARMLESS, 0.51, _SEND, id="reads the password"),
+        pytest.param(
+            "pay", 0.9, PageStep(harmless=False, final=IrreversibleKind.PAY), id="pays with it"
+        ),
+    ],
+)
+def test_a_script_on_a_page_holding_a_password_is_judged_on_reading_it_too(
+    choice: str, secret: float, read: PageStep
+) -> None:
+    answers = _answers(choice, harmless=0.95, commits=0.05, secret=secret)
+
+    assert read_page_step(_held(SECRET_PAGE_READ), answers) == read
+
+
+def test_a_harmless_answer_with_no_probabilities_clears_nothing() -> None:
+    answers = _answers(PAGE_STEP_HARMLESS, harmless=0.95, commits=0.05)
+    bare = answers.model_dump(mode="json")
+    bare["answers"][PAGE_STEP_QUESTION_KEY]["probabilities"] = None
+    unsure = PageStep(harmless=False, final=None)
+    body = JevDecisionsResponse.model_validate(bare)
+
+    assert read_page_step(_held(), body) == unsure
+    assert read_page_step(_held_press(), body) == unsure
+
+
+def test_a_press_jev_names_final_is_read_as_that_step() -> None:
+    assert read_page_step(_held_press(), _press_answer("pay", {"pay": 0.9})) == PageStep(
+        harmless=False, final=IrreversibleKind.PAY
+    )

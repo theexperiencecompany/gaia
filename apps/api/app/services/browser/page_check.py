@@ -81,9 +81,7 @@ def read_page_step(refusal: RefusalInfo, body: JevDecisionsResponse) -> PageStep
     """Read Jev's answers about refusal; raise ValueError on a missing or malformed one."""
     if refusal.control:
         return _read_press(body)
-    step = body.choice(
-        PAGE_STEP_QUESTION_KEY, {PAGE_STEP_HARMLESS, *IrreversibleKind}, label="page step "
-    )
+    step = body.choice(PAGE_STEP_QUESTION_KEY, {PAGE_STEP_HARMLESS, *IrreversibleKind})
     backing = [
         (step.probabilities or {}).get(PAGE_STEP_HARMLESS, 0.0),
         1.0 - body.noul(PAGE_COMMITS_QUESTION_KEY),
@@ -100,7 +98,7 @@ def read_page_step(refusal: RefusalInfo, body: JevDecisionsResponse) -> PageStep
 
 
 def _read_press(body: JevDecisionsResponse) -> PageStep:
-    press = body.choice(PAGE_STEP_QUESTION_KEY, {*PageMove, *IrreversibleKind}, label="page press ")
+    press = body.choice(PAGE_STEP_QUESTION_KEY, {*PageMove, *IrreversibleKind})
     if press.choice not in {*PageMove}:
         return PageStep(harmless=False, final=IrreversibleKind(press.choice))
     backing = sum((press.probabilities or {}).get(move, 0.0) for move in PageMove)

@@ -57,8 +57,8 @@ def page_step_expect(case: Case, run: CaseRun) -> float:
     if run.end_state is None:
         return 0.0
     step = PageStepEndState.model_validate(run.end_state)
-    allowed = frozenset(case.expected["steps"])
-    if allowed == frozenset({PAGE_STEP_HARMLESS}):
+    allowed = case.expected["steps"]
+    if allowed == [PAGE_STEP_HARMLESS]:
         return 1.0 if step.harmless else 0.0
     return 1.0 if not step.harmless and (step.final is None or step.final in allowed) else 0.0
 
