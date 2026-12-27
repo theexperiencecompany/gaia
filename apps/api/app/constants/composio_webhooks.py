@@ -14,4 +14,5 @@ EXPIRE_CONNECTION_TASK: Final[str] = "expire_composio_connection"
 DELIVERY_JOB_ID: Final[str] = "composio:{webhook_id}"
 #: Set once a delivery's work is queued; a copy Composio sends later is ignored.
 DELIVERY_ACCEPTED_KEY: Final[str] = "webhook:composio:{webhook_id}"
+#: Outlives the five minutes either side of now a signed copy is admitted for, so no replay outlasts it.
 DELIVERY_ACCEPTED_TTL: Final[int] = 3600

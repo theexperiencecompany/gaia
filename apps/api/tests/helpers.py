@@ -264,15 +264,23 @@ def rate_limit_detail(exc: HTTPException) -> dict[str, str]:
     return exc.detail
 
 
+#: The system may offer a released port again before its first taker binds it.
+_PICKED_PORTS: set[int] = set()
+
+
 def pick_free_port() -> int:
-    """Bind to port 0, read the OS-assigned port, then release it.
+    """Return an OS-assigned port, released for the caller to bind and never picked twice in this process.
 
     For tests that need a real bound TCP port (a live uvicorn server an
     external process can actually dial into), not an in-process ASGI transport.
     """
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    while True:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port: int = s.getsockname()[1]
+        if port not in _PICKED_PORTS:
+            _PICKED_PORTS.add(port)
+            return port
 
 
 # The mutation lane runs a copy of apps/api outside the repo and says where the repo is.
@@ -1515,3 +1523,18 @@ def subscriptions(*pubsubs: DroppingPubSub) -> Generator[None]:
 
     with patch.object(redis_cache, "redis", Client()):
         yield
+
+
+def composio_webhook_headers(
+    body: bytes, webhook_id: str, secret: str, *, sent_at: datetime | None = None
+) -> dict[str, str]:
+    """Return the headers Composio signs a delivery with, sent now unless sent_at says when."""
+    timestamp = str(int((sent_at or datetime.now(UTC)).timestamp()))
+    signed = f"{webhook_id}.{timestamp}.".encode() + body
+    digest = hmac.new(secret.encode(), signed, hashlib.sha256).digest()
+    return {
+        "content-type": "application/json",
+        "webhook-id": webhook_id,
+        "webhook-timestamp": timestamp,
+        "webhook-signature": f"v1,{base64.b64encode(digest).decode()}",
+    }
