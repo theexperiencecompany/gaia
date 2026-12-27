@@ -16,8 +16,8 @@ from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.constants.auth import AUDIT_ACTOR_DEVICE_DAEMON
 from app.constants.log_tags import LogTag
 from app.schemas.device.requests import (
-    ApprovePairingRequest,
     DeviceTokenRequest,
+    PairingCodeRequest,
     PollPairingRequest,
     RegisterServerRequest,
     SelfPairRequest,
@@ -32,6 +32,7 @@ from app.schemas.device.responses import (
     DeviceServerResponse,
     DeviceTokenClaims,
     DeviceTokenResponse,
+    PendingDeviceResponse,
     PollPairingResponse,
     RegisterServerResponse,
     SelfPairResponse,
@@ -45,6 +46,7 @@ from app.services.device.device_service import (
     PairingError,
     approve_pairing,
     deregister_device_server,
+    describe_pending_pairing,
     enqueue_device_server_warmup,
     get_active_device,
     list_device_servers,
@@ -125,9 +127,28 @@ async def pair_poll(payload: PollPairingRequest) -> PollPairingResponse:
     return result
 
 
+@router.post("/pair/lookup", responses=error_responses({400: "Bad Request"}))
+async def pair_lookup(
+    payload: PairingCodeRequest, user_id: Annotated[str, Depends(get_user_id)]
+) -> PendingDeviceResponse:
+    """Show a signed-in user which device is behind a code, before they approve it."""
+    log.set(device={"operation": "pair_lookup"}, user={"id": user_id})
+    try:
+        return await describe_pending_pairing(payload.user_code)
+    except PairingError as e:
+        # The code is the credential, so the record never carries it.
+        log.audit(
+            "device pairing lookup failed",
+            actor=user_id,
+            error_type=type(e).__name__,
+            reason=str(e),
+        )
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
 @router.post("/pair/approve", status_code=200, responses=error_responses({400: "Bad Request"}))
 async def pair_approve(
-    payload: ApprovePairingRequest, user_id: Annotated[str, Depends(get_user_id)]
+    payload: PairingCodeRequest, user_id: Annotated[str, Depends(get_user_id)]
 ) -> DevicePairApproveResponse:
     """Approve a pending pairing from the signed-in browser by its short user code."""
     log.set(device={"operation": "pair_approve"}, user={"id": user_id})

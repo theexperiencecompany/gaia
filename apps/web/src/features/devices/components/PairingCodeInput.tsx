@@ -17,7 +17,6 @@ interface PairingCodeInputProps {
   /** The code without its separator, e.g. "ABCD2345". */
   value: string;
   onChange: (value: string) => void;
-  onComplete: (value: string) => void;
   isDisabled: boolean;
 }
 
@@ -31,7 +30,6 @@ const SECOND_GROUP = SLOT_INDEXES.slice(PAIRING_CODE_GROUP_LENGTH);
 export function PairingCodeInput({
   value,
   onChange,
-  onComplete,
   isDisabled,
 }: Readonly<PairingCodeInputProps>) {
   return (
@@ -41,7 +39,6 @@ export function PairingCodeInput({
       pattern={PAIRING_CODE_PATTERN}
       value={value}
       onChange={(next) => onChange(next.toUpperCase())}
-      onComplete={onComplete}
       // A code copied from chat carries the "-" separator (and can be
       // lowercase); without this transformer the paste is rejected wholesale by
       // the pattern regexp and nothing lands in the slots.

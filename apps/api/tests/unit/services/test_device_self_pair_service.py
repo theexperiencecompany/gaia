@@ -260,3 +260,41 @@ class TestPairingCodesAreSingleUse:
 
         assert sorted(poll.status for poll in polls) == ["approved", "expired"]
         assert sum(poll.refresh_token is not None for poll in polls) == 1
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestDescribePendingPairing:
+    @pytest.mark.regression
+    async def test_says_which_device_asked_and_when(self) -> None:
+        asked_at = datetime(2026, 12, 22, 9, tzinfo=UTC)
+        with time_machine.travel(asked_at, tick=False):
+            started = await device_service.start_pairing("CLI box", "linux", "0.1")
+            described = await device_service.describe_pending_pairing(
+                f" {started.user_code.lower()} "
+            )
+
+        assert described.model_dump() == {
+            "name": "CLI box",
+            "platform": "linux",
+            "requested_at": asked_at,
+        }
+
+    async def test_describing_a_device_leaves_its_code_usable(self) -> None:
+        started = await device_service.start_pairing("CLI box", None, None)
+        described = await device_service.describe_pending_pairing(started.user_code)
+        assert described.platform is None
+
+        with patch(_DB_SESSION, _fake_session_factory(_FakeSession(active_count=0))):
+            _, name = await device_service.approve_pairing(_USER, started.user_code)
+
+        assert name == "CLI box"
+
+    async def test_an_approved_code_describes_nothing(self) -> None:
+        started = await device_service.start_pairing("CLI box", "linux", "0.1")
+        with patch(_DB_SESSION, _fake_session_factory(_FakeSession(active_count=0))):
+            await device_service.approve_pairing(_USER, started.user_code)
+
+        with pytest.raises(
+            device_service.PairingError, match=r"^Pairing code is invalid or expired$"
+        ):
+            await device_service.describe_pending_pairing(started.user_code)
