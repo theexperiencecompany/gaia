@@ -70,3 +70,15 @@ it("opens a whole category from its panel, and All brings the panels back", () =
   expect(screen.getByText("Mail and meetings.")).toBeTruthy();
   expect(screen.getByText("Finance.")).toBeTruthy();
 });
+
+it("comes back to the category in the address", () => {
+  const { unmount } = show();
+  fireEvent.click(screen.getByRole("button", { name: "Finance" }));
+  expect(window.location.search).toBe("?category=finance");
+  unmount();
+
+  show();
+
+  expect(screen.getByText("Ramp")).toBeTruthy();
+  expect(screen.queryByText("Gmail")).toBeNull();
+});
