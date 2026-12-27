@@ -17,7 +17,7 @@ from app.models.oauth_models import IntegrationContent
 from app.services.composio.app_details import app_details
 from shared.py.wide_events import log
 
-# One app a line, as [integration id, page]; split by the id's first character to keep diffs readable.
+# One app a line, as [integration id, page]; split by the id's first two characters to keep files small.
 _PAGES_DIR = Path(__file__).parents[2] / "config" / "app_pages"
 
 

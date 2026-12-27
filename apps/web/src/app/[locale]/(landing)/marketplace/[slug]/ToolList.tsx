@@ -89,7 +89,7 @@ export function ToolList({
                 tone: "card",
                 size: "sm",
                 className:
-                  "rounded-4xl [content-visibility:auto] [contain-intrinsic-size:auto_88px]",
+                  "[content-visibility:auto] [contain-intrinsic-size:auto_88px]",
               })}
             >
               <p className="font-medium text-ink">{label}</p>
