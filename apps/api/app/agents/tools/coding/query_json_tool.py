@@ -20,7 +20,12 @@ from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel
 
-from app.agents.tools.coding._context import canonical_rel, get_session_id, get_user_id
+from app.agents.tools.coding._context import (
+    canonical_rel,
+    get_session_id,
+    get_user_id,
+    require_open_path,
+)
 from app.constants.log_tags import LogTag
 from app.constants.offload import (
     MAX_FILTER_OUTPUT_CHARS,
@@ -104,6 +109,7 @@ async def query_json(
     try:
         user_id = get_user_id(config)
         abs_path, rel = canonical_rel(path, session_id=get_session_id(config))
+        await require_open_path(config, abs_path)
     except ValueError as e:
         return f"Error: {e}"
 

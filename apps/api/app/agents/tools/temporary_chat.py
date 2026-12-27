@@ -1,4 +1,4 @@
-"""What the memory tools may do in a temporary chat, answered by the run they are called in."""
+"""What a run in a temporary chat may do with the user's memories, in the memory tools and as files."""
 
 from enum import StrEnum
 
@@ -25,6 +25,17 @@ _NOT_READ = (
 )
 
 
+REMEMBERED_FILES_REFUSAL = (
+    "This is a temporary chat with memories off, so the memory/ and gaia-tasks/ folders are closed "
+    "to it. Answer from this chat alone."
+)
+
+
+def memories_off(config: RunnableConfig) -> bool:
+    """Return whether the run's chat may not see anything GAIA remembers of the user."""
+    return read_agent_configurable(config).temporary is TemporaryChat.WITHOUT_MEMORY
+
+
 def temporary_chat_refusal(config: RunnableConfig, use: MemoryUse) -> str | None:
     """Return why the run's chat does not allow this use of memory; None when it does."""
     temporary = read_agent_configurable(config).temporary
@@ -32,4 +43,4 @@ def temporary_chat_refusal(config: RunnableConfig, use: MemoryUse) -> str | None
         return None
     if use is MemoryUse.SAVE:
         return _NOT_SAVED
-    return _NOT_READ if temporary is TemporaryChat.WITHOUT_MEMORY else None
+    return _NOT_READ if memories_off(config) else None

@@ -22,6 +22,7 @@ from app.agents.tools.coding._context import (
     canonical_path,
     get_session_id,
     get_user_id,
+    require_open_path,
     safe_emit,
 )
 from app.agents.workspace.paths import WORKSPACE_ROOT
@@ -128,6 +129,7 @@ async def read(
         user_id = get_user_id(config)
         session_id = get_session_id(config)
         abs_path, _, _ = canonical_path(path, session_id=session_id)
+        await require_open_path(config, abs_path)
     except ValueError as e:
         return f"Error: {e}"
 

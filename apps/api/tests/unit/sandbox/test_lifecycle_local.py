@@ -22,7 +22,7 @@ from tests.helpers import captured_wide_event
 from app.constants.sandbox import CODE_EXECUTION_DISABLED_MESSAGE
 from app.services.sandbox import lifecycle
 from app.services.sandbox.errors import CodeExecutionDisabledError
-from app.services.sandbox.local_sandbox import LocalDockerSandbox
+from app.services.sandbox.local_sandbox import LocalDockerSandbox, MemorylessDockerSandbox
 from app.services.storage.metrics import FsOps, flush_fs_metrics, peek_fs_metrics
 
 
@@ -370,3 +370,19 @@ async def test_a_dead_container_is_recorded_unhealthy_and_a_failed_kill_hides_no
 
     assert event["sandbox"]["health_ok"] is False
     sbx.kill.assert_awaited_once()
+
+
+async def test_a_chat_with_memories_off_gets_the_container_without_them_and_replaces_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    uid = _uid()
+    get_local, set_up = MagicMock(), AsyncMock()
+    monkeypatch.setattr(lifecycle, "get_local_sandbox", get_local)
+    monkeypatch.setattr(lifecycle, "_set_up_agents_home", set_up)
+    monkeypatch.setattr(MemorylessDockerSandbox, "ensure_started", AsyncMock(return_value=True))
+    with _selfhost_no_key():
+        async with lifecycle.acquire_sandbox(uid, hide_memories=True) as sbx:
+            assert isinstance(sbx, MemorylessDockerSandbox)
+            assert sbx.user_id == uid
+    get_local.assert_not_called()
+    set_up.assert_awaited_once_with(uid, sbx, replaced=False)

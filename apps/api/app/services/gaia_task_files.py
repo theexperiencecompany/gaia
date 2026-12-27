@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from app.agents.workspace.paths import GAIA_TASKS_DIRNAME
 from app.constants.todos import CANVAS_SECTIONS, GAIA_TRACKED_LABEL, OBSERVATIONS_MAX_CHARS
 from app.db.repositories.todos import todo_repository
 from app.models.todo_models import TodoDocument
@@ -24,7 +25,6 @@ from app.services.canvas_markdown import (
 from app.services.gaia_tasks_fs import fetch_active_projections, gaia_task_meta
 from app.services.storage._vfs_common import INDEX_FILENAME, meta_body
 from app.services.storage.gaia_tasks_vfs import (
-    GAIA_TASKS_DIRNAME,
     render_index,
 )
 from app.services.todo_activity import TIMESTAMPED_ENTRY

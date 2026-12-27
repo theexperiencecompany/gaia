@@ -216,7 +216,8 @@ SECTION_CLIPPED_MARKER = "\n…[cut to bound prompt size]"
 
 _TEMPORARY_CHAT = (
     "This is a temporary chat: it is deleted when it ends, and nothing said here is remembered. "
-    "Never save anything from it to memory, and never promise to remember it. What you do in their "
+    "Never save anything from it to memory, and never promise to remember it. Keep every file you "
+    "make in this chat's folder, so it is deleted too. What you do in their "
     "apps is real and stays. "
 )
 #: How GAIA behaves in a temporary chat, by whether the user let it read their memories.
@@ -225,7 +226,7 @@ TEMPORARY_CHAT_NOTES: Mapping[TemporaryChat, str] = MappingProxyType(
         TemporaryChat.WITH_MEMORY: _TEMPORARY_CHAT + "You may use what you know about them.",
         TemporaryChat.WITHOUT_MEMORY: _TEMPORARY_CHAT
         + "They turned memories off for it: you know nothing about them beyond their name, their "
-        "instructions and this chat. Do not read `/workspace/memory/` or `/workspace/gaia-tasks/`, "
-        "and do not search memories or past chats. Look in their apps only for what they ask.",
+        "instructions and this chat. The memory and gaia-tasks folders are closed to you, so do not "
+        "look for them, for memories or for past chats. Look in their apps only for what they ask.",
     }
 )

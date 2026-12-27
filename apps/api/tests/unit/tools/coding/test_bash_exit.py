@@ -16,6 +16,7 @@ import pytest
 
 from app.agents.tools.coding import bash_tool
 from app.agents.tools.coding.bash_tool import _BashInvocation, _run_foreground
+from app.agents.workspace.paths import runs_log_dir
 from app.services.sandbox import script_run
 from app.services.sandbox.script_run import ScriptTimeoutError, _record_exit_code
 from shared.py.wide_events import log
@@ -32,6 +33,8 @@ def _invocation(command: str, timeout: int = 60) -> _BashInvocation:
         session_id=None,
         config={},
         scoped_tools=None,
+        hide_memories=False,
+        logs_dir=runs_log_dir(),
     )
 
 
