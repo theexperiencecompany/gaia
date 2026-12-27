@@ -32,5 +32,11 @@ export const PUBLIC_PAGES = [...AUTH_PAGES, "/terms", "/privacy", "/contact"];
  */
 export const UNPAID_APP_ROUTES = ["/onboarding", "/redirect", "/setup"];
 
+/**
+ * Where an account is deleted. Open to everyone signed in: neither onboarding nor the
+ * plans may stand between a person and leaving.
+ */
+export const ACCOUNT_PATH = "/settings/account";
+
 /** The shortest password a local (self-host) account accepts; the API enforces the same. */
 export const MIN_PASSWORD_LENGTH = 8;

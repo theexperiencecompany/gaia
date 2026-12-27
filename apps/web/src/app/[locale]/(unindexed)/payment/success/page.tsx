@@ -16,6 +16,7 @@ import {
   isUnauthorized,
   useCurrentUser,
 } from "@/features/auth/hooks/useCurrentUser";
+import { readInterruptedLink } from "@/features/auth/utils/interruptedLink";
 import { loginHref } from "@/features/auth/utils/loginHref";
 import { PaymentBackdrop } from "@/features/pricing/components/PaymentBackdrop";
 import { PostPaymentReceipt } from "@/features/pricing/components/PostPaymentReceipt";
@@ -65,7 +66,9 @@ export default function PaymentSuccessPage() {
   // so they don't land on /c and get bounced by the onboarding guard a couple
   // seconds later (once the user-info fetch resolves). Default to chat.
   const isMidOnboarding = !!user?.onboarding && !user.onboarding.completed;
-  const continueDestination = isMidOnboarding ? "/onboarding" : "/c";
+  // Onboarding also hands them on to a link it interrupted.
+  const continueDestination =
+    isMidOnboarding || readInterruptedLink() ? "/onboarding" : "/c";
 
   const [status, setStatus] = useState<PaymentStatus>("verifying");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);

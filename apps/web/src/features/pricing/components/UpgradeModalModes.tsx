@@ -11,6 +11,7 @@ import {
   type CheckoutPhase,
   isCheckoutSettled,
 } from "../stores/checkoutOverlayStore";
+import { AccountSettingsLink } from "./AccountSettingsLink";
 import { CheckoutConfirming } from "./CheckoutConfirming";
 import { LogOutLink } from "./LogOutLink";
 import { PlanFeature } from "./PlanFeature";
@@ -156,6 +157,7 @@ export function UpgradeModalOffer({
         >
           See all plans
         </LinkButton>
+        <AccountSettingsLink />
         <LogOutLink onLogout={onLogout} />
       </div>
     </ModalBody>

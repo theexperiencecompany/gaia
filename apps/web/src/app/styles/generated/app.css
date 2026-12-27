@@ -681,6 +681,7 @@
 @source "../../../features/auth/hooks/useLoginModal.ts";
 @source "../../../features/auth/hooks/useLogout.ts";
 @source "../../../features/auth/hooks/useOnboardingGuard.ts";
+@source "../../../features/auth/utils/interruptedLink.ts";
 @source "../../../features/auth/utils/loginHref.ts";
 @source "../../../features/auth/utils/sessionHint.ts";
 @source "../../../features/bots/hooks/useBotLinks.ts";
@@ -1039,6 +1040,7 @@
 @source "../../../features/pins/hooks/usePins.ts";
 @source "../../../features/pricing/api/pricingApi.ts";
 @source "../../../features/pricing/api/queries.ts";
+@source "../../../features/pricing/components/AccountSettingsLink.tsx";
 @source "../../../features/pricing/components/BillingPeriodTabs.tsx";
 @source "../../../features/pricing/components/CheckoutConfirming.tsx";
 @source "../../../features/pricing/components/CheckoutFailed.tsx";

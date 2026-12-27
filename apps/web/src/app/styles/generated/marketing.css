@@ -235,6 +235,7 @@
 @source "../../../features/briefing/paperMaterial.ts";
 @source "../../../features/browser/constants.ts";
 @source "../../../features/chat/constants.tsx";
+@source "../../../features/connected-apps/constants.ts";
 @source "../../../features/contact/constants.ts";
 @source "../../../features/download/constants.ts";
 @source "../../../features/notification/constants.ts";
@@ -511,6 +512,7 @@
 @source "../../../features/auth/hooks/useCurrentUser.ts";
 @source "../../../features/auth/hooks/useFetchUser.ts";
 @source "../../../features/auth/hooks/useLoginModal.ts";
+@source "../../../features/auth/utils/interruptedLink.ts";
 @source "../../../features/auth/utils/loginHref.ts";
 @source "../../../features/auth/utils/sessionHint.ts";
 @source "../../../features/auth/utils/signupMode.ts";

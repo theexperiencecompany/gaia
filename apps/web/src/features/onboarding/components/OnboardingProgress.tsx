@@ -2,15 +2,17 @@
  * Top progress bar plus the floating account menu. Steps are filled based
  * on `currentStep` (from `getProgress`). The menu names the signed-in account
  * and offers Log out — the way out for someone who signed in with the wrong
- * one — and Restart, which confirms via a modal before invoking `onRestart`.
+ * one — the page where an account is deleted, and Restart, which confirms via a modal before invoking `onRestart`.
  */
 
 import { Dropdown, Header, Modal } from "@heroui/react";
-import { Logout02Icon, RedoIcon, UserCircleIcon } from "@icons";
+import { Logout02Icon, RedoIcon, Settings01Icon, UserCircleIcon } from "@icons";
 import * as m from "motion/react-m";
 import { memo, type ReactNode, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ACCOUNT_PATH } from "@/features/auth/constants";
 import { useIsMobile } from "@/hooks/ui/useMobile";
+import { useRouter } from "@/i18n/navigation";
 
 interface OnboardingProgressProps {
   currentStep: number;
@@ -22,6 +24,7 @@ interface OnboardingProgressProps {
 }
 
 const RESTART_KEY = "restart";
+const ACCOUNT_KEY = "account";
 const LOGOUT_KEY = "logout";
 
 const stepKey = (i: number) => `onboarding-progress-step-${i}`;
@@ -35,6 +38,7 @@ function OnboardingProgressImpl({
   onLogout,
 }: Readonly<OnboardingProgressProps>) {
   const isMobile = useIsMobile();
+  const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
   let accountLabel: ReactNode;
   if (isMobile) {
@@ -111,6 +115,16 @@ function OnboardingProgressImpl({
                 <div className="flex flex-row items-center justify-start gap-2">
                   <RedoIcon size={16} />
                   Restart onboarding
+                </div>
+              </Dropdown.Item>
+              <Dropdown.Item
+                id={ACCOUNT_KEY}
+                textValue="Account settings"
+                onAction={() => router.push(ACCOUNT_PATH)}
+              >
+                <div className="flex flex-row items-center justify-start gap-2">
+                  <Settings01Icon size={16} />
+                  Account settings
                 </div>
               </Dropdown.Item>
               <Dropdown.Item
