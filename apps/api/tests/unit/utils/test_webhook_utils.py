@@ -83,7 +83,7 @@ async def test_without_a_secret_no_signature_is_accepted(
         {"webhook-id": "wh-2"},
     ],
 )
-async def test_a_delivery_whose_headers_do_not_match_its_signature_is_refused(
+async def test_a_wrong_signature_is_refused(
     tampered: dict[str, str],
 ) -> None:
     await _assert_refused(_delivery(composio_webhook_headers(_BODY, _ID, _SECRET) | tampered))
