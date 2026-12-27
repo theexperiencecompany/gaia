@@ -315,6 +315,7 @@
 @source "../../../features/integrations/api/queries.ts";
 @source "../../../features/integrations/api/queryKeys.ts";
 @source "../../../features/integrations/components/BearerTokenModal.tsx";
+@source "../../../features/integrations/components/CategoryPanels.tsx";
 @source "../../../features/integrations/components/CliLoginApproval.tsx";
 @source "../../../features/integrations/components/CliLoginFlow.tsx";
 @source "../../../features/integrations/components/ConnectorConnect.tsx";
@@ -326,15 +327,14 @@
 @source "../../../features/integrations/components/IntegrationRelatedIntegrations.tsx";
 @source "../../../features/integrations/components/IntegrationRelatedWorkflows.tsx";
 @source "../../../features/integrations/components/MarketplaceDirectory.tsx";
-@source "../../../features/integrations/components/MarketplaceGroups.tsx";
 @source "../../../features/integrations/components/PublicIntegrationCard.tsx";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/data/combosData.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
 @source "../../../features/integrations/hooks/useIntegrationLookup.ts";
 @source "../../../features/integrations/hooks/useIntegrations.ts";
+@source "../../../features/integrations/lib/categoryPanels.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
-@source "../../../features/integrations/lib/marketplaceGroups.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
 @source "../../../features/integrations/lib/relatedIntegrations.ts";
 @source "../../../features/integrations/lib/serverMarketplaceApi.ts";
