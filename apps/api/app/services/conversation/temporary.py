@@ -28,17 +28,14 @@ from app.models.conversation_models import (
     DeleteAllConversationsResponse,
 )
 from app.models.user_models import AuthenticatedUser
-from app.services.blob_store import delete_blobs_at
 from app.services.conversation_service import (
-    conversation_blob_urls,
     delete_all_conversations,
-    delete_checkpoint_threads,
     delete_conversation,
+    delete_conversation_storage,
 )
 from app.services.conversation_stop_service import stop_conversation
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.links.service import revoke_conversation_links
-from app.services.storage import delete_session_dir
 from app.utils.auth_utils import require_owner
 from app.utils.errors import NotATemporaryChatError, TemporaryChatEndedError
 from shared.py.wide_events import log, spawn_logged_task
@@ -53,26 +50,22 @@ async def refuse_unless_open(
 
     A missing chat is fine for a message that opens one: it is about to be created.
     """
-    meta: dict[str, object] = {"conversation_id": conversation_id}
     kind = await conversation_repository.temporary_kind(conversation_id, user_id=user_id)
-    if kind is None:
-        if await conversation_repository.exists(conversation_id, user_id=user_id):
-            raise NotATemporaryChatError(message="This chat is not a temporary one", meta=meta)
-        if opens is None:
-            raise TemporaryChatEndedError(message="This temporary chat has ended", meta=meta)
-    elif await temporary_chat_repository.has_ended(conversation_id, user_id=user_id):
-        raise TemporaryChatEndedError(message="This temporary chat has ended", meta=meta)
+    if kind is None and await conversation_repository.exists(conversation_id, user_id=user_id):
+        raise NotATemporaryChatError
+    is_missing = kind is None
+    if (is_missing and opens is None) or await temporary_chat_repository.has_ended(
+        conversation_id, user_id=user_id
+    ):
+        raise TemporaryChatEndedError
 
 
 async def end_temporary_chat(conversation_id: str, user_id: str) -> bool:
     """End the user's temporary chat and start deleting it; False when it is not one."""
-    if not await temporary_chat_repository.end(conversation_id, user_id=user_id):
+    over = await temporary_chat_repository.end(conversation_id, user_id=user_id)
+    if over is None:
         return False
-    spawn_logged_task(
-        "temporary_chat_delete",
-        _finish_ended(conversation_id, user_id),
-        conversation_id=conversation_id,
-    )
+    spawn_logged_task("temporary_chat_delete", _finish(over), conversation_id=conversation_id)
     return True
 
 
@@ -113,12 +106,6 @@ async def delete_over_temporary_chats(now: datetime) -> int:
     return deleted
 
 
-async def _finish_ended(conversation_id: str, user_id: str) -> None:
-    chat = await temporary_chat_repository.over(conversation_id, user_id=user_id)
-    if chat is not None:
-        await _finish(chat)
-
-
 async def _finish(chat: OverChat) -> bool:
     """Delete the chat unless it is still working; work waiting on its user, who left, is stopped."""
     if chat.awaits_approval:
@@ -132,9 +119,7 @@ async def _finish(chat: OverChat) -> bool:
 async def _erase(conversation_id: str, user_id: str) -> None:
     """Delete everything the chat left, its row last."""
     await revoke_conversation_links(user_id, conversation_id)
-    await delete_blobs_at(user_id, await conversation_blob_urls(user_id, [conversation_id]))
-    await delete_session_dir(user_id, conversation_id)
-    await delete_checkpoint_threads([conversation_id])
+    await delete_conversation_storage(user_id, conversation_id)
     await _delete_live_copies(conversation_id)
     # Still bound to a chat app's thread: its user never left it, so they are told it is over.
     session = await bot_session_repository.get_by_conversation_id(conversation_id)
@@ -170,8 +155,9 @@ async def _say_it_is_over(user_id: str, conversation_id: str, session: BotSessio
 async def _delete_live_copies(conversation_id: str) -> None:
     """Delete every Redis key naming the chat: its event stream, live cards and cached state."""
     client = redis_cache.client
-    keys = [
-        key async for key in client.scan_iter(match=f"*{conversation_id}*", count=_KEYS_PER_SCAN)
-    ]
+    # pragma: no mutate start — how many keys a scan step looks at changes only its speed
+    scan = client.scan_iter(match=f"*{conversation_id}*", count=_KEYS_PER_SCAN)
+    # pragma: no mutate end
+    keys = [key async for key in scan]
     if keys:
         await client.delete(*keys)

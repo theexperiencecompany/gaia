@@ -700,9 +700,8 @@ async def delete_blobs_at(owner_id: str, urls: Collection[str]) -> None:
         return
     for url in urls:
         # A URL of any other host is not ours and is left alone.
-        _, ours, key = url.partition(_blob_route_url(owner_id, ""))
-        if ours:
-            await served.delete(owner_id, key)
+        if _blob_route_url(owner_id, "") in url:
+            await served.delete(owner_id, url.rsplit("/", 1)[-1])
 
 
 async def ensure_blob_store_ready() -> None:

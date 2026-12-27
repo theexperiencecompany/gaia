@@ -27,12 +27,9 @@ _NOT_READ = (
 
 def temporary_chat_refusal(config: RunnableConfig, use: MemoryUse) -> str | None:
     """Return why the run's chat does not allow this use of memory; None when it does."""
-    match read_agent_configurable(config).temporary, use:
-        case None, _:
-            return None
-        case _, MemoryUse.SAVE:
-            return _NOT_SAVED
-        case TemporaryChat.WITHOUT_MEMORY, MemoryUse.READ:
-            return _NOT_READ
-        case _:
-            return None
+    temporary = read_agent_configurable(config).temporary
+    if temporary is None:
+        return None
+    if use is MemoryUse.SAVE:
+        return _NOT_SAVED
+    return _NOT_READ if temporary is TemporaryChat.WITHOUT_MEMORY else None

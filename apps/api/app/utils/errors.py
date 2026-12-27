@@ -167,6 +167,7 @@ class ConversationAlreadyExistsError(AppError):
 class TemporaryChatEndedError(AppError):
     """A message named a temporary chat that has ended; it is never opened again as an ordinary one."""
 
+    message: str = "This temporary chat has ended"
     status_code: int = 410
     code: str = TEMPORARY_CHAT_ENDED
 
@@ -175,6 +176,7 @@ class TemporaryChatEndedError(AppError):
 class NotATemporaryChatError(AppError):
     """A message meant for a temporary chat named one that is kept."""
 
+    message: str = "This chat is not a temporary one"
     status_code: int = 409
     code: str = NOT_A_TEMPORARY_CHAT
 

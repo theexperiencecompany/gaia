@@ -33,7 +33,7 @@ const FADE = { duration: 180 };
 /** What a temporary chat opens on, whatever the day is like. */
 const TEMPORARY = {
   greeting: "Temporary chat",
-  line: "I won't remember this one. I delete it when you end it, open another chat, or leave it for an hour. Anything I do in your apps is still real.",
+  line: "I won't remember it, and it's gone when you end it.",
 };
 /** From the screen's edge to the words in the message box. */
 const BOX_INSET = 30;

@@ -129,7 +129,12 @@ class TestResetSession:
         assert data["conversation_id"] == "new-convo-id"
         assert data["deleted_temporary"] is True
         assert mock_reset.await_args is not None
-        assert mock_reset.await_args.kwargs["temporary"] is TemporaryChat.WITH_MEMORY
+        *session, user = mock_reset.await_args.args
+        assert (session, user.user_id) == (["discord", "u1", "ch1"], USER_ID)
+        assert mock_reset.await_args.kwargs == {
+            "is_dm": False,
+            "temporary": TemporaryChat.WITH_MEMORY,
+        }
         mock_get_user.assert_awaited_once_with("discord", "u1")
         # Bot routes are auth-excluded — the id must be explicit or the event
         # lands on an anonymous profile.

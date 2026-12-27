@@ -139,7 +139,7 @@ class TestConversationEndpoints:
     # ------------------------------------------------------------------
 
     @patch(
-        "app.api.v1.endpoints.conversations.delete_conversation",
+        "app.api.v1.endpoints.conversations.end_or_delete_conversation",
         new_callable=AsyncMock,
     )
     async def test_delete_conversation_returns_200(self, mock_delete, test_client):
@@ -155,7 +155,7 @@ class TestConversationEndpoints:
         assert data["conversation_id"] == "conv-789"
 
     @patch(
-        "app.api.v1.endpoints.conversations.delete_conversation",
+        "app.api.v1.endpoints.conversations.end_or_delete_conversation",
         new_callable=AsyncMock,
     )
     async def test_delete_conversation_500_on_service_error(self, mock_delete, test_client):
@@ -332,7 +332,7 @@ class TestConversationEndpoints:
     # ------------------------------------------------------------------
 
     @patch(
-        "app.api.v1.endpoints.conversations.delete_all_conversations",
+        "app.api.v1.endpoints.conversations.end_or_delete_all_conversations",
         new_callable=AsyncMock,
     )
     async def test_delete_all_conversations_returns_200(self, mock_delete_all, test_client):
@@ -344,7 +344,7 @@ class TestConversationEndpoints:
         assert data["message"] == "All conversations deleted successfully"
 
     @patch(
-        "app.api.v1.endpoints.conversations.delete_all_conversations",
+        "app.api.v1.endpoints.conversations.end_or_delete_all_conversations",
         new_callable=AsyncMock,
     )
     async def test_delete_all_conversations_requires_auth(
@@ -355,7 +355,7 @@ class TestConversationEndpoints:
         assert response.status_code == 401
 
     @patch(
-        "app.api.v1.endpoints.conversations.delete_all_conversations",
+        "app.api.v1.endpoints.conversations.end_or_delete_all_conversations",
         new_callable=AsyncMock,
     )
     async def test_delete_all_conversations_500_on_service_error(

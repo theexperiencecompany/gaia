@@ -29,8 +29,7 @@ export function TemporaryChatPage({
         Temporary chat
       </h1>
       <p className="max-w-md pt-2 text-center text-base text-pretty text-ink-muted">
-        I won't remember this one. I delete it when you end it, open another
-        chat, or leave it for an hour. Anything I do in your apps is still real.
+        I won't remember it, and it's gone when you end it.
       </p>
       {/* Clear of the tab that stands up behind the message box. */}
       <div className="w-full pt-16">{composer}</div>

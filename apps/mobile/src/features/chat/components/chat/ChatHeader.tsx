@@ -7,7 +7,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import {
-  HourglassIcon,
+  Clock04Icon,
   PencilEdit02Icon,
   SidebarLeft01Icon,
 } from "@/components/icons";
@@ -139,7 +139,7 @@ export function ChatHeader({
           <View style={styles.buttons}>
             {temporary && !hasGaia ? (
               <GlassIconButton
-                icon={HourglassIcon}
+                icon={Clock04Icon}
                 accessibilityLabel={
                   temporary.next ? "Make it an ordinary chat" : "Temporary chat"
                 }

@@ -123,7 +123,7 @@ async def test_what_a_hit_reads_beside_it_is_the_same_users_settles_and_quotes()
         newest_first: bool = False,
         limit: int = 0,
     ) -> list[StoredRow]:
-        if not sent and counted is None:
+        if not sent:
             sent.append("pinned")
             return [_row(2, reply)]
         return await find_entries(

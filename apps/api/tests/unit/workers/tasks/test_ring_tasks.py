@@ -95,6 +95,7 @@ async def test_a_temporary_chats_words_never_reach_a_lock_screen(world: World) -
     assert world.push.await_args is not None
     assert world.push.await_args.args[0].body == REPLY_WITHOUT_WORDS
     world.read_log.assert_not_awaited()
+    world.temporary.assert_awaited_once_with(RING.conversation_id, user_id=RING.user_id)
 
 
 async def test_an_unread_reply_rings_with_its_first_words_under_its_chats_title(

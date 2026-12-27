@@ -13,11 +13,6 @@ export function MemorySwitch({ isOn, onChange }: MemorySwitchProps) {
       <SettingsSwitchRow
         testID="temporary-memory-switch"
         label="Use my memories"
-        detail={
-          isOn
-            ? "I'll use what I know about you, but learn nothing new."
-            : "I'll only know your name and your instructions."
-        }
         value={isOn}
         onChange={onChange}
       />

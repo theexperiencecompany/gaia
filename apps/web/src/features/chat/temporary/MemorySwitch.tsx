@@ -14,14 +14,7 @@ export function MemorySwitch({ isOn }: Readonly<{ isOn: boolean }>) {
         className: "flex w-full items-center justify-between gap-6 text-left",
       })}
     >
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-ink-strong">{LABEL}</p>
-        <p className="text-sm text-ink-muted">
-          {isOn
-            ? "I'll use what I know about you, but learn nothing new."
-            : "I'll only know your name and your instructions."}
-        </p>
-      </div>
+      <p className="text-sm font-medium text-ink-strong">{LABEL}</p>
       <Switch
         size="sm"
         aria-label={LABEL}

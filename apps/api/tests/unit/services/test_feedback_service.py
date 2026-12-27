@@ -44,6 +44,7 @@ class TestCreateMessageFeedback:
                 user_id=USER_ID, message_id=MESSAGE_ID, is_positive=True
             )
         assert (response.scored, response.reason) == (False, "temporary_chat")
+        kind.assert_awaited_once_with(CONVERSATION_ID, user_id=USER_ID)
         m_get_client.return_value.create_score.assert_not_called()
 
     async def test_positive_feedback_scores_plus_one(self, mock_deps):
