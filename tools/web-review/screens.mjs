@@ -145,6 +145,8 @@ const setTheme = (page, theme) => timed("theme", async () => {
   if (!(await follows())) { await page.reload({ waitUntil: "domcontentloaded" }); await arrive(page); }
   if (!(await follows())) throw new Error(`does not follow the ${theme} theme`);
   await redraw(page);
+  // A picture only this theme shows is fetched on the switch (the footer's valley by day and by dusk).
+  if (network.get(page).open > 0) await settle(page, 6000);
 });
 
 async function look(page, theme, scope, how) {
@@ -419,5 +421,5 @@ for (const m of missed) console.log(`NOT CAUGHT  ${m}`);
 for (const f of failures) console.log(`NOT SEEN    ${f}`);
 for (const f of findings) console.log(`BROKEN      ${f.theme.padEnd(5)} ${f.rule} [${f.detail}] "${f.text}" ${f.cls.slice(0, 160)}\n              ${[...f.where].slice(0, 3).join(", ")}${f.where.size > 3 ? ` +${f.where.size - 3}` : ""}`);
 for (const [k, v] of Object.entries(spent).sort(([, a], [, b]) => b.seconds - a.seconds)) console.log(`TIME ${v.seconds.toFixed(1).padStart(7)}s ${String(v.calls).padStart(5)}x ${k}`);
-console.log(`\n${targets.length} pages, ${shots.length} pictures, ${findings.length} broken, ${failures.length} not seen, ${PLANTED.length - new Set(missed.map((m) => m.split(" (")[0])).size}/${PLANTED.length} planted bugs caught, ${((Date.now() - started) / 1000).toFixed(0)}s -> ${join(DIR, "index.html")}`);
+console.log(`\n${targets.length} pages, ${shots.length} pictures, ${findings.length} broken, ${failures.length} not seen, ${plants.length ? `${PLANTED.length - new Set(missed.map((m) => m.split(" (")[0])).size}/${PLANTED.length} planted bugs caught, ` : ""}${((Date.now() - started) / 1000).toFixed(0)}s -> ${join(DIR, "index.html")}`);
 process.exit(findings.length || failures.length || missed.length ? 1 : 0);
