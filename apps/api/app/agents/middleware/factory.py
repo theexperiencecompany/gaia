@@ -31,6 +31,7 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
+from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import COMMS_AGENT_NAME, SPAWN_AGENT_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
@@ -56,6 +57,11 @@ from app.models.agent_models import AgentMiddlewareStack
 from shared.py.wide_events import log
 
 SPAWN_SUBAGENT_TOOL = {"spawn_subagent"}
+# Tool-discovery results are already self-bounded by ARGS_SCHEMA_MAX_CHARS and
+# ACTIVATION_TOOL_INDEX_MAX; compacting them forces extra grep/read round trips.
+TOOL_DISCOVERY_TOOL_NAMES = frozenset(
+    {ACTIVATE_INTEGRATION_TOOL_NAME, "retrieve_tools", "get_tool_schema"}
+)
 
 # Gmail fetches spill to a mineable JSONL file once they carry more messages than
 # this, however few chars they are, so a metadata-only scan stays out of context.
@@ -252,7 +258,11 @@ def create_executor_middleware(
         accounting=AccountingOptions(recursion_limit=EXECUTOR_SEGMENT_STEPS),
         # The executor is the tier that spawns, so enablement is not the caller's to choose.
         subagent=replace(subagent or SubagentStackOptions(), enabled=True),
-        context=ContextOptions(compaction_excluded_tools=SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES),
+        context=ContextOptions(
+            compaction_excluded_tools=SPAWN_SUBAGENT_TOOL
+            | CODING_TOOL_NAMES
+            | TOOL_DISCOVERY_TOOL_NAMES
+        ),
     )
     # Outermost tool-call wrappers: they rewrite the thread only after every other
     # middleware (HIL, compaction, the loop guard) has handled the raw result.
@@ -330,6 +340,8 @@ def create_subagent_middleware(
         chat_llm=chat_llm,
         subagent=child_subagent,
         context=ContextOptions(
-            compaction_excluded_tools=SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES,
+            compaction_excluded_tools=SPAWN_SUBAGENT_TOOL
+            | CODING_TOOL_NAMES
+            | TOOL_DISCOVERY_TOOL_NAMES,
         ),
     )

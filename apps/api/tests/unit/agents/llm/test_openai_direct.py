@@ -69,7 +69,7 @@ def test_a_reasoning_request_goes_to_responses_without_the_chat_settings() -> No
 
     assert "input" in payload
     assert payload["reasoning"] == {"effort": "medium"}
-    assert payload["max_output_tokens"] == 64_000
+    assert payload["max_output_tokens"] == 24_000
     assert "temperature" not in payload
     assert "reasoning_effort" not in payload
 
@@ -99,7 +99,7 @@ def test_a_reasoning_client_with_no_chat_settings_still_builds_its_request() -> 
     payload = _payload(client)
 
     assert payload["reasoning"] == {"effort": "medium"}
-    assert payload["max_output_tokens"] == 64_000
+    assert payload["max_output_tokens"] == 24_000
 
 
 _BREAKPOINT = {"mode": "explicit", "ttl": "12h"}

@@ -33,11 +33,12 @@ COMPACTION_THRESHOLD = 0.40
 # (~4 chars/token, the same estimate this middleware uses for context usage.)
 # Also the most of an output a tool card keeps (conversation/tool_cards.py).
 MAX_OUTPUT_CHARS = 120000
-# Agent context compaction triggers earlier (~4k tokens) to avoid carrying huge tails.
-COMPACTION_MAX_OUTPUT_CHARS = 16_000
+# Agent context compaction triggers earlier (~8k tokens) to avoid carrying huge tails
+# without thrashing web/search pages that fit comfortably inline.
+COMPACTION_MAX_OUTPUT_CHARS = 32_000
 # Spilled outputs up to COMPACTION_LLM_DIGEST_MIN_CHARS return a deterministic inline
 # preview capped at COMPACTION_INLINE_HEAD_CHARS with zero extra LLM calls.
-COMPACTION_INLINE_HEAD_CHARS = 10_000
+COMPACTION_INLINE_HEAD_CHARS = 16_000
 COMPACTION_LLM_DIGEST_MIN_CHARS = 60_000
 # What one stored tool card, and one log entry's cards together, keep of outputs and thinking.
 MAX_CARD_TEXT_CHARS = 4 * MAX_OUTPUT_CHARS

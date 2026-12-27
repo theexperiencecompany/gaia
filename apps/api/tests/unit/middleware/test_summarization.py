@@ -1795,3 +1795,28 @@ def test_extract_tool_signatures_matches_real_render_tool_doc() -> None:
         "getPage(pageId)",
         "mcp.linear.create_issue(title, team?)",
     ]
+
+
+def test_render_folded_clips_large_tool_outputs_without_mutating() -> None:
+    huge = "HEAD_" + ("x" * 19_990) + "_TAIL"
+    human = HumanMessage(content="H" * 5_000)
+    ai = AIMessage(content="A" * 5_000)
+    older_tool = ToolMessage(content=huge, tool_call_id="c1", name="fetch_webpages")
+    progress_tool = ToolMessage(content=huge, tool_call_id="c2", name="read")
+
+    rendered = summarization_module._render_folded(
+        summarization_module._FoldedMessages(
+            older=[human, ai, older_tool],
+            request="check",
+            progress=[progress_tool],
+        )
+    )
+
+    assert older_tool.content == huge
+    assert progress_tool.content == huge
+    assert rendered.count("[clipped 16000 chars for fold]") == 2
+    assert "HEAD_" in rendered
+    assert "_TAIL" in rendered
+    assert "H" * 5_000 in rendered
+    assert "A" * 5_000 in rendered
+    assert "x" * 5_000 not in rendered

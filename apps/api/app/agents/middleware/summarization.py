@@ -760,19 +760,47 @@ def _without_summary(messages: list[AnyMessage]) -> list[AnyMessage]:
     return [m for m in messages if not is_conversation_summary(m)]
 
 
+_FOLD_TOOL_OUTPUT_MAX_CHARS = 4_000
+_FOLD_TOOL_OUTPUT_HEAD_CHARS = 3_000
+_FOLD_TOOL_OUTPUT_TAIL_CHARS = 1_000
+
+
+def _clip_for_fold(messages: Sequence[AnyMessage]) -> list[AnyMessage]:
+    """Clip large plain-text ToolMessage bodies before handing them to the fold summarizer."""
+    clipped: list[AnyMessage] = []
+    for msg in messages:
+        if (
+            isinstance(msg, ToolMessage)
+            and isinstance(msg.content, str)
+            and len(msg.content) > _FOLD_TOOL_OUTPUT_MAX_CHARS
+        ):
+            dropped = len(msg.content) - _FOLD_TOOL_OUTPUT_HEAD_CHARS - _FOLD_TOOL_OUTPUT_TAIL_CHARS
+            body = (
+                f"{msg.content[:_FOLD_TOOL_OUTPUT_HEAD_CHARS]}"
+                f"\n... [clipped {dropped} chars for fold] ...\n"
+                f"{msg.content[-_FOLD_TOOL_OUTPUT_TAIL_CHARS:]}"
+            )
+            clipped.append(msg.model_copy(update={"content": body}))
+        else:
+            clipped.append(msg)
+    return clipped
+
+
 def _render_folded(folded: _FoldedMessages, recorded: str | None = None) -> str:
     """Render the summarizer's input: older conversation, then the running request's steps apart.
 
     The steps are labelled so the summary records them as done toward the request
     still in context, rather than as an old request left unfinished.
     """
-    rendered = f"<messages>\n{get_buffer_string(folded.older, format='xml')}\n</messages>"
+    rendered = (
+        f"<messages>\n{get_buffer_string(_clip_for_fold(folded.older), format='xml')}\n</messages>"
+    )
     if recorded is not None:
         rendered = f"<recorded>\n{recorded}\n</recorded>\n\n{rendered}"
     if folded.request:
         rendered = f"<request>\n{folded.request}\n</request>\n\n{rendered}"
     if folded.progress:
-        steps = get_buffer_string(folded.progress, format="xml")
+        steps = get_buffer_string(_clip_for_fold(folded.progress), format="xml")
         rendered += f"\n\n<progress>\n{steps}\n</progress>"
     return rendered
 

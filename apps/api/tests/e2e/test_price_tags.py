@@ -90,7 +90,7 @@ JOBS = {
     "a request handed off and reported": Job(AgentTier.COMMS, _handed_off, 1_390),
     "a lookup with two tools loaded": Job(AgentTier.EXECUTOR, _lookup, 890),
     "two runs for one person": Job(AgentTier.EXECUTOR, _two_runs, 1_126),
-    "a long run that is summarized": Job(AgentTier.EXECUTOR, _twelve_pages, 8_546),
+    "a long run that is summarized": Job(AgentTier.EXECUTOR, _twelve_pages, 4_161),
 }
 #: How far a price may move before its tag has to.
 SLACK = 0.03

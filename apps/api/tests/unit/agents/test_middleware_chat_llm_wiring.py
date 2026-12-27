@@ -28,6 +28,7 @@ from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddlewar
 from app.agents.middleware.factory import (
     RECORD_LIMITED_TOOLS,
     SPAWN_SUBAGENT_TOOL,
+    TOOL_DISCOVERY_TOOL_NAMES,
     AccountingOptions,
     ContextOptions,
     LoopGuardOptions,
@@ -59,7 +60,7 @@ from app.constants.summarization import (
 from app.services.storage import JuiceFSUnavailable
 from tests.helpers import BindableToolsFakeModel, present, tool_call_request
 
-COMPACTION_EXCLUSIONS = SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES
+COMPACTION_EXCLUSIONS = SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES | TOOL_DISCOVERY_TOOL_NAMES
 
 
 def _fake_llm() -> BaseChatModel:
@@ -634,10 +635,12 @@ class TestCommsAndSubagentDelegation:
 def test_compaction_excluded_tools_are_explicit_and_self_bounded() -> None:
     """Every tool bypassing compaction must stay explicitly listed and bounded in its own module."""
     from app.agents.core.subagents.delegation import MAX_SUBAGENT_RESULT_CHARS
+    from app.constants.execute import ARGS_SCHEMA_MAX_CHARS
     from app.constants.llm import CODING_TOOL_NAMES
+    from app.constants.mcp import ACTIVATION_TOOL_INDEX_MAX
     from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
 
-    expected = {"spawn_subagent"} | CODING_TOOL_NAMES
+    expected = {"spawn_subagent"} | CODING_TOOL_NAMES | TOOL_DISCOVERY_TOOL_NAMES
     executor_stack = create_executor_middleware(chat_llm=_fake_llm())
     subagent_stack = create_subagent_middleware(
         chat_llm=_fake_llm(), subagent=SubagentStackOptions(enabled=False)
@@ -653,3 +656,5 @@ def test_compaction_excluded_tools_are_explicit_and_self_bounded() -> None:
     assert sub_compactor.excluded_tools == expected
     assert MAX_SUBAGENT_RESULT_CHARS <= 16_000
     assert DEFAULT_HEAD_BYTES + DEFAULT_TAIL_BYTES <= 12 * 1024
+    assert ARGS_SCHEMA_MAX_CHARS <= 2_500
+    assert ACTIVATION_TOOL_INDEX_MAX <= 60

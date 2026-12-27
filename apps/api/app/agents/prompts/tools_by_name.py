@@ -35,6 +35,14 @@ TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
         ("get_user_instructions", "update_user_instructions"),
     ),
     ToolGroup("save or revise a learned skill", ("save_learned_skill", "update_skill")),
+    ToolGroup(
+        "read or update notification preferences",
+        ("get_notification_preferences", "update_notification_settings"),
+    ),
+    ToolGroup(
+        "read subscription details or update account preferences",
+        ("get_subscription_details", "update_preferences"),
+    ),
     ToolGroup("a researched report across many sources", ("deep_research",)),
     ToolGroup(
         "pair one of the user's own computers",
