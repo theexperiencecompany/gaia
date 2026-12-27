@@ -206,6 +206,7 @@
 @source "../../../components/shared/LoadError.tsx";
 @source "../../../components/shared/LogoWithContextMenu.tsx";
 @source "../../../components/shared/PageGaia.tsx";
+@source "../../../components/shared/PairingQr.tsx";
 @source "../../../components/shared/PanelRow.tsx";
 @source "../../../components/shared/panelRowButtonProps.ts";
 @source "../../../components/shared/PanelRowGroup.tsx";
@@ -213,6 +214,7 @@
 @source "../../../components/shared/PromoBanner.tsx";
 @source "../../../components/shared/RateLimitToast.tsx";
 @source "../../../components/shared/RouteError.tsx";
+@source "../../../components/shared/ScanWithPhone.tsx";
 @source "../../../components/shared/SecretInput.tsx";
 @source "../../../components/shared/shape.ts";
 @source "../../../components/shared/SuspenseLoader.tsx";
@@ -947,7 +949,6 @@
 @source "../../../features/memory/hooks/useMemoryActions.ts";
 @source "../../../features/memory/utils/graphAdapter.ts";
 @source "../../../features/mobile-connect/api/mobileConnectApi.ts";
-@source "../../../features/mobile-connect/components/PairingQr.tsx";
 @source "../../../features/mobile-connect/components/PairPhone.tsx";
 @source "../../../features/mobile-connect/hooks/useLinkedPhones.ts";
 @source "../../../features/mobile-connect/hooks/usePairingCode.ts";
@@ -1084,6 +1085,7 @@
 @source "../../../features/settings/components/ChatChannelSelect.tsx";
 @source "../../../features/settings/components/ComposioAuthConfigRow.tsx";
 @source "../../../features/settings/components/ComposioSetupSettings.tsx";
+@source "../../../features/settings/components/ConnectChatAppModal.tsx";
 @source "../../../features/settings/components/ConnectedAppsSettings.tsx";
 @source "../../../features/settings/components/CustomResponseStyleInput.tsx";
 @source "../../../features/settings/components/DeleteAccountRow.tsx";
@@ -1143,7 +1145,7 @@
 @source "../../../features/settings/hooks/useNestedMenu.ts";
 @source "../../../features/settings/hooks/useOpenPlatformChat.ts";
 @source "../../../features/settings/hooks/usePaymentHistory.ts";
-@source "../../../features/settings/hooks/usePlatformLinks.tsx";
+@source "../../../features/settings/hooks/usePlatformLinks.ts";
 @source "../../../features/settings/hooks/useProviderCatalog.ts";
 @source "../../../features/settings/hooks/useProviderConfigs.ts";
 @source "../../../features/settings/hooks/useProviderConnect.ts";

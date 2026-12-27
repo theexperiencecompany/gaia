@@ -211,6 +211,10 @@ describe("redeemLinkCode", () => {
       buildLinkCodeFailureMessage("expired", FRONTEND_URL),
     ]);
     expect(target.sent[0]).toContain("expired");
+    // Settings, the one page that leads back for an existing user and a new one.
+    expect(target.sent[0]).toContain(
+      `${FRONTEND_URL}/settings/linked-accounts`,
+    );
   });
 
   it("explains an account already linked elsewhere", async () => {

@@ -487,7 +487,7 @@ export interface paths {
         put?: never;
         /**
          * Redeem Platform Link Code
-         * @description Link a platform account using a one-tap code minted by the web at onboarding.
+         * @description Link a platform account using a one-tap code minted by the web.
          */
         post: operations["bot_redeem_link_code"];
         delete?: never;
@@ -4637,9 +4637,9 @@ export interface paths {
          * Mint Link Code
          * @description Mint a single-use code that links the user on their first bot message.
          *
-         *     The code carries the opening message composed from their onboarding answers,
+         *     An onboarding code carries the opening message composed from their answers,
          *     so the platform they pick starts a real conversation instead of asking them
-         *     to type /auth.
+         *     to type /auth. A settings code only links: GAIA does not introduce itself again.
          */
         post: operations["platform_links_mint_link_code"];
         delete?: never;
@@ -14061,6 +14061,12 @@ export interface components {
          */
         LinkAccess: "public" | "unlisted" | "owner";
         /**
+         * LinkCodeOrigin
+         * @description Where a one-tap link code was minted, which decides what linking with it says.
+         * @enum {string}
+         */
+        LinkCodeOrigin: "onboarding" | "settings";
+        /**
          * LinkContent
          * @description The bytes a link frames from the content origin; the page asks for a content token to load them.
          */
@@ -15540,8 +15546,13 @@ export interface components {
              */
             code: string;
             /**
+             * Expires In
+             * @description Seconds until the code stops working
+             */
+            expires_in: number;
+            /**
              * First Message
-             * @description Opening message composed from the user's onboarding answers
+             * @description What the user sends to link: an opener composed from their onboarding answers, or a plain request when the code was minted in settings
              */
             first_message: string;
             /**
@@ -18571,7 +18582,7 @@ export interface components {
         RedeemLinkCodeRequest: {
             /**
              * Code
-             * @description Single-use code minted by the web at onboarding
+             * @description Single-use code minted by the web
              */
             code: string;
             /**
@@ -24359,6 +24370,7 @@ export type LinearCommentAddedConfig = components['schemas']['LinearCommentAdded
 export type LinearIssueCreatedConfig = components['schemas']['LinearIssueCreatedConfig'];
 export type LinearIssueUpdatedConfig = components['schemas']['LinearIssueUpdatedConfig'];
 export type LinkAccess = components['schemas']['LinkAccess'];
+export type LinkCodeOrigin = components['schemas']['LinkCodeOrigin'];
 export type LinkContent = components['schemas']['LinkContent'];
 export type LinkDenial = components['schemas']['LinkDenial'];
 export type LinkDenialEnvelope = components['schemas']['LinkDenialEnvelope'];
@@ -38885,7 +38897,10 @@ export interface operations {
     };
     platform_links_mint_link_code: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The screen that asks for the code */
+                origin?: components["schemas"]["LinkCodeOrigin"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
