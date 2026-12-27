@@ -90,11 +90,13 @@ cmd_build() {
   curl -sf -o /dev/null "http://127.0.0.1:$API_PORT/health" || die "the API must be up and seeded before a build: marketplace and use-case pages prerender from it"
   # Cloudflare's public always-passes test key where this machine has none of ours.
   local key; key=$(cat "$HOME/.turnstile_site_key" 2>/dev/null || echo 1x00000000000000000000AA)
+  # before and after must build the same pages, whatever one side adds; "here" is only compared with the rules.
+  local sample=false; [ "$label" != here ] || sample=true
   cd "$tree"
   rm -rf apps/web/.next
   echo "build $label ($(git rev-parse --short HEAD)) $(date +%T)"
   NEXT_PUBLIC_API_BASE_URL="http://localhost:$API_PORT/api/v1/" NEXT_PUBLIC_TURNSTILE_SITE_KEY="$key" \
-    NX_PARALLEL=2 nice pnpm exec nx build web --skip-nx-cache > "$RUN/build-$label.log" 2>&1 \
+    PRERENDER_SAMPLE="$sample" nice pnpm --filter ./apps/web build:bundle > "$RUN/build-$label.log" 2>&1 \
     || { tail -40 "$RUN/build-$label.log"; die "build $label failed (log: $RUN/build-$label.log)"; }
   git rev-parse HEAD > "$RUN/$label.built-sha"
   echo "built $label $(date +%T)"
