@@ -92,7 +92,7 @@ export function CategoryPanels<App extends ListedApp>({
 }: CategoryPanelsProps<App>) {
   return (
     <div className="@container">
-      <ul className="grid gap-4 @3xl:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
         {panels.map(({ category, title, text, apps, total }) => (
           <li
             key={category}
