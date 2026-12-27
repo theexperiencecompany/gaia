@@ -562,9 +562,6 @@ class TaskAskRow(Base):
     reply_kind: Mapped[str | None] = mapped_column(
         Text, comment="What the reply does, so yeses to the same kind can be counted"
     )
-    remind_at: Mapped[datetime | None] = mapped_column(
-        AwareDateTime(), comment="The user put it off until then; news on the task ends that"
-    )
     send_at: Mapped[datetime | None] = mapped_column(
         AwareDateTime(), comment="The user said yes: the draft goes out then unless taken back"
     )
@@ -582,6 +579,29 @@ class TaskAskRow(Base):
         CheckConstraint("send_at IS NULL OR draft IS NOT NULL", name="sends_a_draft"),
         CheckConstraint("result IS NULL OR draft IS NULL", name="reads_or_sends"),
         Index("ix_task_asks_user_id_task_id", "user_id", "task_id"),
+    )
+
+
+class PutOffAskRow(Base):
+    """An ask the user wants to hear again later. It is left out until then, and gone once it was told again."""
+
+    __tablename__ = "put_off_asks"
+
+    task_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    asked: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        comment="A digest of what was put off: anything else the task asks shows at once",
+    )
+    until: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
+
+    __table_args__ = (
+        owned_reference("task_id", "tasks", OnDelete.CASCADE),
+        not_blank("asked"),
+        Index("ix_put_off_asks_user_id_task_id", "user_id", "task_id"),
+        Index("ix_put_off_asks_until", "until"),
     )
 
 

@@ -9,11 +9,12 @@ from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.tasks import READ_WITHIN, AskGroup, TaskFlag, TaskNeed
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.put_off_asks import put_off_ask_repository
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import ApprovalRequested
 from app.models.hil_models import ApprovalLedgerDocument
-from app.models.task_ask_models import AskAction, AskDraft, KeptAsk
+from app.models.task_ask_models import AskAction, AskDraft, KeptAsk, PutOffAsk
 from app.models.task_models import (
     AskElsewhere,
     TaskApp,
@@ -25,6 +26,7 @@ from app.models.task_models import (
 from app.models.wait_models import WaitDocument
 from app.schemas.tasks import TaskAskResponse
 from app.services.conversation.work_log import logged_requests
+from app.services.hil.fingerprint import canonical_digest
 from app.services.hil.second_try import name_on
 from app.services.tasks.ask_files import shown_files, shown_made
 from app.services.tasks.jobs.mail_thread.timing import nudge_at
@@ -52,11 +54,10 @@ _AFTER_A_MAIL = "If {name} hasn't answered by {day}, I'll remind you."
 async def asks_of(user_id: str, now: datetime) -> dict[str, TaskAsk]:
     """Return what each task is asking: an approval first, since it is one press away, then a question, then the rest."""
     kept = await task_ask_repository.of_open_tasks(user_id)
-    put_off = {id_ for id_, ask in kept.items() if ask.remind_at and ask.remind_at > now}
     asks = {
         id_: _of_draft(ask)
         for id_, ask in kept.items()
-        if ask.draft is not None and ask.send_at is None and id_ not in put_off
+        if ask.draft is not None and ask.send_at is None
     }
     for id_, ask in (await task_ask_repository.to_read(user_id, now - READ_WITHIN)).items():
         asks[id_] = _of_result(ask)
@@ -64,14 +65,31 @@ async def asks_of(user_id: str, now: datetime) -> dict[str, TaskAsk]:
     undelivered = await asks_about_mails(user_id, pending)
     asks |= undelivered
     for wait in await wait_repository.find_open(user_id, WaitCondition.QUESTION_ANSWERED):
-        is_shown = wait.waiter_id not in put_off and not wait.is_answered(now)
-        if wait.waiter is not WaiterKind.CHAT and is_shown:
+        if wait.waiter is not WaiterKind.CHAT and not wait.is_answered(now):
             asks[wait.waiter_id] = _of_question(wait, kept.get(wait.waiter_id), now)
     for task_id, approvals in pending.items():
         ask = await _of_approvals(task_id, approvals)
         mails = undelivered.get(task_id)
         asks[task_id] = ask if mails is None else sent_again(ask, mails)
-    return asks
+    put_off = await put_off_ask_repository.of_user(user_id, now)
+    return {id_: ask for id_, ask in asks.items() if not is_put_off(ask, put_off.get(id_))}
+
+
+def digest_of(ask: TaskAsk | TaskAskResponse) -> str:
+    """Return a digest of what exactly is asked: it changes when a task asks anything else, not when it words it anew."""
+    return canonical_digest(
+        {
+            "kind": ask.kind.value,
+            "id": ask.id,
+            "actions": sorted(action.id for action in ask.actions),
+            "result": ask.result,
+        }
+    )
+
+
+def is_put_off(ask: TaskAsk | TaskAskResponse, put_off: PutOffAsk | None) -> bool:
+    """Whether this very ask is the one the user left for later."""
+    return put_off is not None and put_off.asked == digest_of(ask)
 
 
 async def _of_approvals(task_id: str, approvals: Sequence[ApprovalLedgerDocument]) -> TaskAsk:

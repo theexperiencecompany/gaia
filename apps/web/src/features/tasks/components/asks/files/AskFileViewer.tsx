@@ -23,6 +23,7 @@ function PagesViewer({ file }: { file: AskFile }) {
         url,
         hasFailed: hasFailed || isError,
         pages: data?.pictures,
+        pageCount: file.pages ?? undefined,
       }}
       filename={file.name}
       contentType={file.type}

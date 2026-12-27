@@ -459,6 +459,7 @@ function fakeTask(
   return {
     apps: [],
     ask: null,
+    asks_again_at: null,
     going_out: null,
     completed_at: null,
     created_at: "2026-12-20T09:00:00Z",

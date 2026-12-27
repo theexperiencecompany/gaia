@@ -7701,6 +7701,29 @@ export interface components {
             text: string | null;
         };
         /**
+         * AskTime
+         * @description A time an ask can be put off to.
+         */
+        AskTime: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Label */
+            label: string;
+            /**
+             * Said
+             * @description What confirms it once it is chosen
+             */
+            said: string;
+            /**
+             * When
+             * @description The hour of it, as it is said beside the label
+             */
+            when: string;
+        };
+        /**
          * AskWays
          * @description Every way to answer an ask, in the order they are offered; none while GAIA looks into what was asked back.
          *
@@ -7709,13 +7732,12 @@ export interface components {
         AskWays: {
             /** Buttons */
             buttons: components["schemas"]["AskButton"][];
-            /**
-             * Can Wait
-             * @description It can be left for tomorrow
-             * @default false
-             */
-            can_wait: boolean;
             field: components["schemas"]["AskField"] | null;
+            /**
+             * Later
+             * @description When it can be asked again, soonest first, or at any time they pick; empty when it can't wait
+             */
+            later: components["schemas"]["AskTime"][];
         };
         /**
          * AttachmentDisplay
@@ -13671,6 +13693,11 @@ export interface components {
              * @description The approvals it is for; empty for all the task waits on
              */
             approval_ids?: string[];
+            /**
+             * At
+             * @description With later, when to ask again; null is tomorrow morning
+             */
+            at?: string | null;
             /**
              * Without Files
              * @description With a yes, the files it goes without, by their ids on the ask
@@ -20167,6 +20194,11 @@ export interface components {
              * @description What led to it, oldest first, each step a line
              */
             story: components["schemas"]["AskStep"][];
+            /**
+             * Talk
+             * @description What they asked about the result and what GAIA answered, oldest first
+             */
+            talk: components["schemas"]["AskStep"][];
             /** @description How it can be answered */
             ways: components["schemas"]["AskWays"];
         };
@@ -20287,6 +20319,11 @@ export interface components {
             apps: components["schemas"]["TaskApp"][];
             /** @description What waits for the user on it; null when nothing does */
             ask: components["schemas"]["TaskAskResponse"] | null;
+            /**
+             * Asks Again At
+             * @description When it asks again what they put off; null when nothing is
+             */
+            asks_again_at: string | null;
             assignee: components["schemas"]["TaskAssignee"];
             /** Body */
             body: string | null;
@@ -20544,6 +20581,11 @@ export interface components {
             apps: components["schemas"]["TaskApp"][];
             /** @description What waits for the user on it; null when nothing does */
             ask: components["schemas"]["TaskAskResponse"] | null;
+            /**
+             * Asks Again At
+             * @description When it asks again what they put off; null when nothing is
+             */
+            asks_again_at: string | null;
             assignee: components["schemas"]["TaskAssignee"];
             /** Completed At */
             completed_at: string | null;
@@ -23475,6 +23517,7 @@ export type AskReply = components['schemas']['AskReply'];
 export type AskSentMail = components['schemas']['AskSentMail'];
 export type AsksNotification = components['schemas']['AsksNotification'];
 export type AskStep = components['schemas']['AskStep'];
+export type AskTime = components['schemas']['AskTime'];
 export type AskWays = components['schemas']['AskWays'];
 export type AttachmentDisplay = components['schemas']['AttachmentDisplay'];
 export type AtTriggerInput = components['schemas']['AtTriggerInput'];

@@ -16,6 +16,8 @@ export interface Throw {
   undoable?: string;
   /** Put right in GAIA itself, on this page of it. */
   opens?: string;
+  /** It asks when first, and until then the card stays. */
+  asksWhen?: boolean;
 }
 
 /** The line to GAIA under a card. */

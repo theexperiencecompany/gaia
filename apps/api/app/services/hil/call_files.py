@@ -22,7 +22,7 @@ from app.models.hil_models import ApprovalLedgerDocument
 from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.mail_models import AttachmentReference, DraftEmail, DraftFile
 from app.services.files.look import look_at, type_named
-from app.services.hil.fingerprint import canonical_digest
+from app.services.hil.fingerprint import file_ids
 from app.services.hil.utils import GatedCall
 from app.services.mail.draft_reader import read_draft_file
 from app.services.storage import JuiceFSUnavailable, write_session_file
@@ -59,13 +59,18 @@ def call_of(row: ApprovalLedgerDocument) -> GatedCall:
 
 
 def named_in(tool_name: str, args: Mapping[str, object]) -> list[NamedFile]:
-    """Return the files a call's arguments name, in their order."""
+    """Return the files a call's arguments name, in their order; leaving one out changes no other's id."""
     arguments = (_REFERENCES, _OUTLOOK) if tool_name in OUTLOOK_TOOLS_WITH_FILES else (_REFERENCES,)
-    return [
-        NamedFile(canonical_digest([argument, at, value])[:FILE_ID_CHARS], reference, argument, at)
+    named = [
+        (argument, at, value, reference)
         for argument in arguments
         for at, value in enumerate(_values(args, argument))
         if (reference := _reference(value)) is not None
+    ]
+    ids = file_ids([argument, value] for argument, _, value, _ in named)
+    return [
+        NamedFile(id_, reference, argument, at)
+        for id_, (argument, at, _, reference) in zip(ids, named, strict=True)
     ]
 
 

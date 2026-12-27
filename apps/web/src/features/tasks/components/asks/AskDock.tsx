@@ -1,16 +1,16 @@
 "use client";
 
 import { Kbd } from "@heroui/react";
-import { Clock01Icon } from "@icons";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LaterMenu } from "@/features/tasks/components/asks/LaterMenu";
 import { Dock } from "@/features/tasks/components/page/Dock";
 import type { AskFoot } from "@/features/tasks/model/askWays.types";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 
 /** The answers to an ask, at the foot of its page, between the way to the one before and the one after. */
 export function AskDock({
-  ask: { main, other, onLater, isBusy },
+  ask: { main, other, later, isBusy },
   onBack,
   onNext,
 }: {
@@ -19,7 +19,7 @@ export function AskDock({
   onNext?: () => void;
 }) {
   const { modifierKeyName } = usePlatform();
-  const hasAnswers = main || other || onLater;
+  const hasAnswers = main || other || later;
   return (
     <Dock onBack={onBack} onNext={onNext}>
       {hasAnswers && (
@@ -51,17 +51,8 @@ export function AskDock({
               {other.label}
             </GaiaButton>
           )}
-          {onLater && (
-            <GaiaButton
-              variant="raised-ghost"
-              isDisabled={isBusy}
-              onPress={onLater}
-              className="h-10"
-            >
-              <Clock01Icon className="size-4.5 @max-md:hidden" />
-              <span className="@max-md:hidden">Remind me tomorrow</span>
-              <span className="@md:hidden">Tomorrow</span>
-            </GaiaButton>
+          {later && (
+            <LaterMenu later={later} isDisabled={isBusy} className="h-10" />
           )}
         </>
       )}

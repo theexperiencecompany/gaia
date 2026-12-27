@@ -209,6 +209,7 @@ export function toTask(
     need: task.needs ?? undefined,
     ask: task.ask ?? undefined,
     goingOut: task.going_out ?? undefined,
+    asksAgainAt: task.asks_again_at ?? undefined,
     waitingFor: task.waiting_for ?? undefined,
     nextCheck: checks[0],
     nextRun: task.triggers

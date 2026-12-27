@@ -409,6 +409,30 @@ async def test_another_file_put_in_its_place_after_the_yes_is_not_sent(desk: Des
     assert desk.sent == []
 
 
+async def test_a_file_that_goes_along_is_held_to_the_yes_when_another_was_left_out(
+    desk: Desk,
+) -> None:
+    offer = {"workspace_path": desk.file("offer.pdf", OFFER)}
+    prices = {"workspace_path": desk.file("prices.csv", PRICES)}
+    approval = await desk.asks(offer, prices)
+    first, _ = await desk.files()
+    await desk.says_yes(first.id)
+    desk.file("prices.csv", b"Room,Price\nRiverside,9900\n")
+
+    result = await desk.runs(approval)
+    assert (result.ok, desk.sent) == (False, [])
+
+
+async def test_the_same_file_twice_on_a_mail_is_two_files(desk: Desk) -> None:
+    offer = {"workspace_path": desk.file("offer.pdf", OFFER)}
+    approval = await desk.asks(offer, offer)
+    first, second = await desk.files()
+    assert first.id != second.id
+    await desk.says_yes(second.id)
+    assert (await desk.runs(approval)).ok
+    assert desk.sent[0]["attachments"] == [offer]
+
+
 async def test_the_same_mail_with_another_file_is_asked_again(desk: Desk) -> None:
     path = desk.file("offer.pdf", OFFER)
     first = await desk.asks({"workspace_path": path})

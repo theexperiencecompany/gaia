@@ -7,7 +7,6 @@ holds for what the message showed: once the draft or the question changed, the b
 from typing import Final
 
 from app.constants.tasks import TaskNeed
-from app.db.repositories.tasks import task_repository
 from app.models.notice_models import NoticeAnswer
 from app.models.task_ask_models import AskButton, ButtonNeeds, LinkAnswer
 from app.schemas.tasks import LinkAnswerRequest, TaskAskResponse
@@ -17,7 +16,7 @@ from app.services.bot.card_action_store import (
     mint_card_action,
 )
 from app.services.hil.fingerprint import canonical_digest
-from app.services.tasks.reading import rows_of
+from app.services.tasks.reading import ask_of
 from app.utils.message_breaks import split_message_bubbles
 
 #: A row of buttons past this is a list to read, which the page a link opens shows better.
@@ -27,7 +26,7 @@ _TOMORROW: Final = "Tomorrow"
 
 async def answer_buttons(user_id: str, task_id: str, message: str) -> list[NoticeAnswer]:
     """Return the buttons for the one thing a task asks in message; none when it takes words or a look."""
-    ask = await what_waits(user_id, task_id)
+    ask = await ask_of(user_id, task_id)
     if ask is None:
         return []
     shown, seen = split_message_bubbles(message)[-1], what_is_asked(ask)
@@ -47,15 +46,6 @@ async def answer_buttons(user_id: str, task_id: str, message: str) -> list[Notic
         if action_id is not None:
             buttons.append(NoticeAnswer(label=label, action_id=action_id))
     return buttons
-
-
-async def what_waits(user_id: str, task_id: str) -> TaskAskResponse | None:
-    """Return what a task asks now, as its page shows it; None when it asks nothing or is gone."""
-    task = await task_repository.get(task_id, user_id=user_id)
-    if task is None:
-        return None
-    [row] = await rows_of(user_id, [task])
-    return row.ask
 
 
 def what_is_asked(ask: TaskAskResponse) -> str:
@@ -82,7 +72,7 @@ def _answers(ask: TaskAskResponse) -> list[tuple[str, LinkAnswerRequest]]:
     if ticks or (picks and len(ask.choices) > _CHOICES_MAX):
         return []
     said = [each for button in ask.ways.buttons for each in _presses(button, ask.choices)]
-    if said and ask.ways.can_wait:
+    if said and ask.ways.later:
         said.append((_TOMORROW, LinkAnswerRequest(answer=LinkAnswer.LATER)))
     return said
 

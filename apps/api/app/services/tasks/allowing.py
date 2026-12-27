@@ -17,6 +17,7 @@ from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.outbox_models import ApprovalAnswer, Owed
 from app.schemas.hil_schemas import BatchDecisionItem, DecisionRefusal
 from app.schemas.tasks import TaskDecideRequest
+from app.services.analytics_service import capture
 from app.services.hil.call_files import without_files
 from app.services.hil.describe import words_key
 from app.services.hil.draft_send import draft_digest
@@ -26,6 +27,8 @@ from app.services.mail.draft_writer import rewrite_draft
 from app.services.tasks.ask_files import can_leave_out, files_asked, left_out_of
 from app.services.tasks.errors import nothing_asked
 from app.services.tasks.keeping_up import state_changed
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.tasks import TaskFilesLeftOut
 from shared.py.analytics.context import analytics_context, current_analytics_context
 
 
@@ -131,6 +134,7 @@ async def _made_theirs(row: ApprovalLedgerDocument, owed: ApprovalAnswer) -> str
             summary=await _said_without(row, gone),
             draft_digest=row.approved_draft_digest,
         )
+        _count_left_out(row, gone)
     return OWN_WORDS_CHANGE.format(words=words) if words is not None and key is None else None
 
 
@@ -158,6 +162,12 @@ async def _change_draft(
     await approval_ledger_repository.change_call(
         row.approval_id, args=row.args, summary=summary, draft_digest=draft_digest(now)
     )
+    _count_left_out(row, gone)
+
+
+def _count_left_out(row: ApprovalLedgerDocument, gone: Sequence[str]) -> None:
+    if gone:
+        capture(UserId(row.user_id), TaskFilesLeftOut(count=len(gone)))
 
 
 async def _said_without(row: ApprovalLedgerDocument, gone: Sequence[str]) -> str:

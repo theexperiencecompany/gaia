@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from app.constants.tasks import TaskNeed
+from app.db.repositories.put_off_asks import put_off_ask_repository
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.task_ask_models import LinkAnswer
@@ -14,10 +15,13 @@ from app.schemas.tasks import (
     TaskUpdateRequest,
 )
 from app.services.tasks import allowing, reading, talking, writing
+from app.services.tasks.about_result import ask_about
 from app.services.tasks.asks import asks_of
 from app.services.tasks.errors import nothing_asked, rule_broken
 from app.services.tasks.instead import do_instead
 from app.services.tasks.jobs.mail_thread import sending
+from app.services.tasks.keeping_up import state_changed
+from app.services.tasks.putting_off import put_off
 from app.services.tasks.resending import leave_out
 from app.services.tasks.watching import rehoming
 
@@ -54,9 +58,9 @@ async def answer_card(
         case LinkAnswer.NO:
             await _decide(user_id, ask, request)
         case LinkAnswer.LATER:
-            await sending.put_off(user_id, task_id, timezone, now)
+            await put_off(user_id, task_id, request.at, timezone, now)
         case LinkAnswer.SAY:
-            return await _hear(user_id, ask, request)
+            return await _hear(user_id, ask, request, timezone)
         case LinkAnswer.AGAIN:
             await talking.ask_again(user_id, task_id)
         case LinkAnswer.DROP:
@@ -97,8 +101,10 @@ async def _about_a_watch(
 
 @unit_of_work
 async def _undo(user_id: str, task_id: str, timezone: str) -> None:
-    """Take back the answer that is held, or go on with the task it switched off."""
-    if (await reading.require_task(user_id, task_id)).paused_at is not None:
+    """Take back the answer that is held, ask at once what was put off, or go on with the task it switched off."""
+    if await put_off_ask_repository.delete(task_id, user_id=user_id):
+        state_changed(user_id)
+    elif (await reading.require_task(user_id, task_id)).paused_at is not None:
         await _switch_on(user_id, task_id, timezone)
     elif await task_ask_repository.is_going_out(user_id, task_id):
         await sending.take_back(user_id, task_id)
@@ -138,12 +144,14 @@ async def _decide(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> Non
     )
 
 
-async def _hear(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> bool:
-    """Take the user's words as the answer to what the card asks, or as what to do instead; True when they were a question."""
+async def _hear(user_id: str, ask: TaskAsk, request: LinkAnswerRequest, timezone: str) -> bool:
+    """Take the user's words as the answer to what the card asks, or as what to do instead; True when it still asks."""
     words = request.words or ""
     match ask.kind:
         case TaskNeed.QUESTION:
             return await talking.answer(user_id, ask.task_id, words)
+        case TaskNeed.READ:
+            return await ask_about(user_id, ask.task_id, words, timezone)
         case TaskNeed.APPROVAL | TaskNeed.UNDELIVERED:
             await do_instead(user_id, ask.task_id, request.approval_ids, words)
         case _:

@@ -34,8 +34,9 @@ export function useAskAnswer(task: AskingTask, onAnswered?: () => void) {
       give(async () => {
         const told = await tasksApi.answerAsk(task.id, request);
         keep(told);
-        // GAIA replies to what you asked on the card, so the card stays and says so.
-        if (told.ask?.asked_back) return false;
+        // What you asked is answered on the card, so the card stays.
+        if (told.ask?.asked_back || (told.ask?.result && told.ask.talk.length))
+          return false;
         // Words are for one thing at a time; what else it asks still waits.
         const isOver = request.answer !== "say" || !told.ask;
         const step = isOver ? stepOf(task, request) : undefined;

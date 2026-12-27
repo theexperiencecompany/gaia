@@ -374,9 +374,15 @@ class LinkAnswerRequest(BaseModel):
         description="With a yes to several, the words of each approval they changed, by its id",
     )
     without_files: _LeftOutFiles = Field(default_factory=list)
+    at: AwareDatetime | None = Field(
+        default=None,
+        description="With later, when to ask again; null is tomorrow morning",
+    )
 
     @model_validator(mode="after")
     def _words_fit_the_answer(self) -> Self:
+        if self.at is not None and self.answer is not LinkAnswer.LATER:
+            raise ValueError("a time goes with later")
         if self.answer is LinkAnswer.SAY and self.words is None:
             raise ValueError("say needs words")
         if self.answer is not LinkAnswer.YES and (self.words_for or self.without_files):
@@ -493,6 +499,10 @@ class TaskAskResponse(ResponseModel):
     story: list[AskStep] = Field(
         default_factory=list, description="What led to it, oldest first, each step a line"
     )
+    talk: list[AskStep] = Field(
+        default_factory=list,
+        description="What they asked about the result and what GAIA answered, oldest first",
+    )
     found: str | None = Field(
         default=None, description="What GAIA has or did before it asked, as markdown"
     )
@@ -588,6 +598,9 @@ class TaskResponse(ResponseModel):
     run_count: int = 0
     ask: TaskAskResponse | None = Field(
         default=None, description="What waits for the user on it; null when nothing does"
+    )
+    asks_again_at: datetime | None = Field(
+        default=None, description="When it asks again what they put off; null when nothing is"
     )
     going_out: TaskGoingOut | None = Field(
         default=None, description="The reply on its way out with no yes asked; null when none is"

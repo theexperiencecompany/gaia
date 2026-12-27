@@ -20,7 +20,7 @@ from app.models.task_ask_models import AskDraft, KeptAsk, KeptAskUpdate
 from app.services.tasks.jobs.mail_thread import sending
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding
 from app.utils.errors import AppError
-from shared.py.analytics.catalog.tasks import TaskAskAnswered, TaskAskPutOff
+from shared.py.analytics.catalog.tasks import TaskAskAnswered
 from tests.helpers import last_await
 from tests.unit.services.tasks.jobs.test_mail_thread_rules import _look
 
@@ -145,16 +145,9 @@ async def test_a_task_nobody_has_is_named_in_the_error(tasks: MagicMock) -> None
     tasks.get.assert_awaited_once_with(ID, user_id=ME)
 
 
-async def test_taking_back_and_putting_off_show_on_that_users_pages(
-    asks: MagicMock, shown: MagicMock, counted: MagicMock
-) -> None:
+async def test_taking_back_shows_on_that_users_pages(shown: MagicMock, asks: MagicMock) -> None:
     await sending.take_back(ME, ID)
-    await sending.put_off(ME, ID, "Asia/Kolkata", NOW)
-    assert [call.args for call in shown.call_args_list] == [(ME,), (ME,)]
-    counted.assert_called_once_with(ME, TaskAskPutOff())
-    put_off = last_await(asks.update)
-    assert (put_off.args, put_off.kwargs["user_id"]) == ((ID,), ME)
-    assert put_off.kwargs["update"].remind_at == datetime(2027, 1, 7, 2, 30, tzinfo=UTC)
+    assert [call.args for call in shown.call_args_list] == [(ME,)]
 
 
 @pytest.mark.parametrize(

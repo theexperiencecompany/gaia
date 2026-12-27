@@ -18,6 +18,8 @@ export type FileViewerSource =
       hasFailed: boolean;
       /** A document's pages as pictures, in place of the browser's own viewer. */
       pages?: string[];
+      /** How many pages it has, when that is more than are shown. */
+      pageCount?: number;
     };
 
 /** The URL the browser loads the file's bytes from (images, PDFs, downloads). */

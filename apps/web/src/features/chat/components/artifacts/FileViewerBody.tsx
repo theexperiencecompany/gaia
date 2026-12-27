@@ -111,8 +111,9 @@ export function FileContentRenderer({
 /** A document read page by page, each as wide as there is room for. */
 function FilePages({
   pages,
+  pageCount = pages.length,
   filename,
-}: Readonly<{ pages: string[]; filename: string }>) {
+}: Readonly<{ pages: string[]; pageCount?: number; filename: string }>) {
   const numbered = pages.map((picture, at) => ({ picture, number: at + 1 }));
   return (
     <ol className="space-y-3 bg-sunken p-3">
@@ -128,6 +129,12 @@ function FilePages({
           />
         </li>
       ))}
+      {pageCount > pages.length && (
+        <li className="py-4 text-center text-sm text-ink-body">
+          These are the first {pages.length} of {pageCount} pages. Download it
+          to read the rest.
+        </li>
+      )}
     </ol>
   );
 }
@@ -144,6 +151,7 @@ interface FileViewerBodyProps {
   fileUrl: string;
   /** A document's pages as pictures, where the browser's own viewer is no use. */
   pages?: string[];
+  pageCount?: number;
   viewMode: ViewMode;
 }
 
@@ -157,6 +165,7 @@ export function FileViewerBody({
   filename,
   fileUrl,
   pages,
+  pageCount,
   viewMode,
 }: Readonly<FileViewerBodyProps>) {
   if (error) {
@@ -166,7 +175,10 @@ export function FileViewerBody({
       </div>
     );
   }
-  if (pages) return <FilePages pages={pages} filename={filename} />;
+  if (pages)
+    return (
+      <FilePages pages={pages} pageCount={pageCount} filename={filename} />
+    );
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center">

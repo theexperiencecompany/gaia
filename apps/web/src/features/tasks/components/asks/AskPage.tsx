@@ -12,6 +12,7 @@ import {
 import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
 import { MailCounts } from "@/features/tasks/components/asks/MailCounts";
+import { ResultTalk } from "@/features/tasks/components/asks/ResultTalk";
 import { Story } from "@/features/tasks/components/asks/Story";
 import { TaskSettings } from "@/features/tasks/components/page/TaskSettings";
 import { useAsk } from "@/features/tasks/hooks/useAsk";
@@ -84,14 +85,22 @@ export function AskPage({
       }
     >
       <Story steps={before}>
-        <GaiaSays part={now} facts={ask.facts} after={ask.after}>
-          <AskContent
-            task={task}
-            found={now.found}
-            onAskGaia={answering.talk}
-            {...answering.fields}
-          />
+        <GaiaSays
+          part={now}
+          facts={ask.facts}
+          after={ask.after}
+          isFollowed={ask.talk?.length > 0 || answering.asking !== undefined}
+        >
+          <AskContent task={task} found={now.found} {...answering.fields} />
         </GaiaSays>
+        {ask.result && (
+          <ResultTalk
+            talk={ask.talk}
+            asking={answering.asking}
+            field={ask.ways.field}
+            onAsk={answering.fields.onSay}
+          />
+        )}
       </Story>
     </AskFrame>
   );

@@ -1,4 +1,4 @@
-import type { AskButton } from "@shared/api/generated";
+import type { AskButton, AskTime } from "@shared/api/generated";
 
 import type { KeptEdits } from "@/features/tasks/stores/askEditsStore";
 
@@ -29,6 +29,15 @@ export interface Pressable {
   isDisabled?: boolean;
 }
 
+/** A moment to be asked again at, and what confirms it. */
+export type LaterTime = Pick<AskTime, "at" | "said">;
+
+/** When an ask can be put off to, and what putting it off does. */
+export interface Later {
+  times: AskTime[];
+  onPick: (time: LaterTime) => void;
+}
+
 /** What stands at the foot of an ask: the ways to answer it. */
 export interface AskFoot {
   isBusy: boolean;
@@ -36,5 +45,5 @@ export interface AskFoot {
   main?: Pressable;
   other?: Pressable;
   /** Unset when it cannot wait. */
-  onLater?: () => void;
+  later?: Later;
 }

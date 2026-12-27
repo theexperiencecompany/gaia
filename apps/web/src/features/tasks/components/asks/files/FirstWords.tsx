@@ -19,7 +19,7 @@ function FirstRows({ text }: { text: string }) {
   }));
   return (
     <Sheet>
-      <table className="w-full table-fixed">
+      <table>
         <tbody>
           {rows.map(({ at, cells }) => (
             <tr
@@ -27,7 +27,10 @@ function FirstRows({ text }: { text: string }) {
               className={at === 0 ? "font-medium text-ink" : "text-ink-body"}
             >
               {cells.map(({ cell, column }) => (
-                <td key={column} className="truncate pr-2 pb-1 first:w-2/5">
+                <td
+                  key={column}
+                  className="max-w-12 truncate pr-2 pb-1 first:max-w-20 last:pr-0"
+                >
                   {cell}
                 </td>
               ))}

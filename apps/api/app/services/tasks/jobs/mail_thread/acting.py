@@ -9,6 +9,7 @@ from app.constants.task_work import TaskCompleter, WaitingOn
 from app.constants.tasks import TaskDelivery
 from app.constants.waits import WaiterKind
 from app.db.repositories.outbox import outbox_repository
+from app.db.repositories.put_off_asks import put_off_ask_repository
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_triggers import task_trigger_repository
@@ -182,6 +183,9 @@ async def _keep_ask(task: TaskDocument, look: _Look, asked: str) -> None:
     before = await task_ask_repository.get(task.id, user_id=task.user_id)
     # The yes was to a draft this look changed in the meantime, so it no longer counts.
     is_overtaken = before is not None and before.send_at is not None
+    if look.facts.is_news:
+        # What the user put off comes back sooner when the thread moved.
+        await put_off_ask_repository.delete(task.id, user_id=task.user_id)
     mail = _mail_that_waits(look, before)
     is_still_asked = look.facts.open_question is not None and decision.state not in _NOTHING_OWED
     is_over = mail is None and before is not None and before.draft is not None
@@ -205,8 +209,6 @@ async def _keep_ask(task: TaskDocument, look: _Look, asked: str) -> None:
             commits=mail is not None and decision.commits,
             reply_kind=decision.reply_kind if mail is not None else None,
             problem=_REWRITTEN if mail and is_overtaken else None,
-            # Put off until tomorrow, it comes back sooner when the thread moved.
-            remind_at=before.remind_at if before and not look.facts.is_news else None,
         )
     )
 

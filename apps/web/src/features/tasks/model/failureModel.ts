@@ -1,26 +1,8 @@
 import type { TaskFailure } from "@shared/api/generated";
-import { differenceInCalendarDays, format, parseISO } from "date-fns";
+import { format, parseISO } from "date-fns";
 
+import { atMoment, CLOCK, onDay } from "@/features/tasks/model/momentWords";
 import type { Task, TaskRun } from "@/features/tasks/model/taskModel.types";
-
-const CLOCK = "h:mm a";
-
-/** A day as it reads in a sentence: "today", "yesterday", "tomorrow", "on Monday", "on Dec 2". */
-function onDay(at: Date): string {
-  const away = differenceInCalendarDays(at, new Date());
-  if (away === 0) return "today";
-  if (away === -1) return "yesterday";
-  if (away === 1) return "tomorrow";
-  return `on ${format(at, Math.abs(away) < 7 ? "EEEE" : "MMM d")}`;
-}
-
-/** "at 10:02 AM" today, else with its day: "tomorrow at 9:00 AM". */
-function atMoment(iso: string): string {
-  const at = parseISO(iso);
-  const clock = `at ${format(at, CLOCK)}`;
-  const day = onDay(at);
-  return day === "today" ? clock : `${day} ${clock}`;
-}
 
 /** "Didn't work today": the chip on a failed task's page. */
 export const failedDay = ({ at }: TaskFailure) =>
@@ -44,9 +26,9 @@ export const standsOut = ({ failure }: Pick<Task, "failure">) =>
 /** What GAIA does next by itself, as the engine has planned it. */
 function nextOf({ after, after_at }: TaskFailure): string | undefined {
   if (after === "tries_again" && after_at)
-    return `I try again by myself ${atMoment(after_at)}.`;
+    return `I try again by myself ${atMoment(parseISO(after_at))}.`;
   if (after === "comes_round" && after_at)
-    return `I do this again ${atMoment(after_at)}.`;
+    return `I do this again ${atMoment(parseISO(after_at))}.`;
   if (after === "when_it_happens")
     return "I start again the next time it happens.";
   return undefined;

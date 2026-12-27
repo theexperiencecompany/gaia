@@ -510,9 +510,9 @@ async def test_a_mail_is_said_yes_to_taken_back_and_left_for_tomorrow(page: Page
     back = await page.ask("POST", f"{path}/ask", json=UNDO)
     assert back["ask"]["draft"]["body"] == "Yes, on Friday."
     assert (await page.ask("POST", f"{path}/ask", json={"answer": "later"}))["ask"] is None
-    kept = await task_ask_repository.get(path.rsplit("/", 1)[1], user_id=ME)
-    assert kept is not None and kept.remind_at is not None
-    assert kept.remind_at.astimezone(ZoneInfo("Asia/Kolkata")).hour == 8
+    again_at = datetime.fromisoformat((await page.ask("GET", path))["asks_again_at"])
+    assert again_at.astimezone(ZoneInfo("Asia/Kolkata")).hour == 9
+    assert (await page.ask("POST", f"{path}/ask", json=UNDO))["ask"] is not None
 
 
 async def test_what_a_finished_task_made_is_put_away_once_read(page: Page) -> None:

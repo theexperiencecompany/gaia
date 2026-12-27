@@ -10,6 +10,7 @@ import { ChoiceTable } from "@/features/tasks/components/asks/ChoiceTable";
 import { DraftMail } from "@/features/tasks/components/asks/DraftMail";
 import { Folded } from "@/features/tasks/components/asks/Folded";
 import { AskFiles } from "@/features/tasks/components/asks/files/AskFiles";
+import { ReadText } from "@/features/tasks/components/asks/ReadText";
 import { WatchFacts } from "@/features/tasks/components/asks/WatchFacts";
 import { MessageField } from "@/features/tasks/components/MessageField";
 import { AskFilesContext } from "@/features/tasks/hooks/useAskFiles";
@@ -45,7 +46,6 @@ export function AskContent({
   onPick,
   onRewrite,
   onSay,
-  onAskGaia,
 }: {
   task: AskingTask;
   ticks: Ticks;
@@ -66,8 +66,6 @@ export function AskContent({
   onRewrite?: Rewrite;
   /** Tells GAIA in your own words, about one of several actions when its id is given; unset where that has a place of its own. */
   onSay?: (words: string, approvalIds?: string[]) => Promise<boolean>;
-  /** Takes what you say of a result to the chat about it. */
-  onAskGaia?: (text: string) => Promise<boolean>;
 }) {
   const { ask, when } = task;
   const { draft, result, actions, mails } = ask;
@@ -135,11 +133,8 @@ export function AskContent({
       )}
       {result && (
         <div className={surfaceVariants({ className: "space-y-4" })}>
-          <RichContentRenderer content={result} />
+          <ReadText content={result} />
           <AskFiles files={ask.files} />
-          {onAskGaia && (
-            <MessageField label="Ask GAIA about this" onSend={onAskGaia} />
-          )}
         </div>
       )}
       {mails.length > 0 && (

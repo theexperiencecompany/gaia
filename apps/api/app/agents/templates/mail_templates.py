@@ -8,7 +8,6 @@ import email.policy
 from email.utils import getaddresses, parseaddr
 from typing import cast
 
-from app.constants.ask_files import FILE_ID_CHARS
 from app.constants.email import MessageFieldLiteral
 from app.models.composio_schemas.gmail import (
     BodyProcessingLiteral,
@@ -28,7 +27,7 @@ from app.models.integrations.gmail import (
 )
 from app.models.integrations.gmail_messages import RelayedGmailMessage
 from app.models.mail_models import DraftEmail, DraftFile
-from app.services.hil.fingerprint import canonical_digest
+from app.services.hil.fingerprint import file_ids
 from app.utils.email_body_normalizer import html_to_text, normalize_email_body
 from shared.py.wide_events import log
 
@@ -460,15 +459,20 @@ def draft_email(message: RelayedGmailMessage, thread_participants: list[str]) ->
 
 def draft_files(message: RelayedGmailMessage) -> list[tuple[DraftFile, GmailMessagePart]]:
     """Return each file on a draft with the part of its message that holds it, in the order they stand there."""
-    files: list[tuple[DraftFile, GmailMessagePart]] = []
-    for at, part in enumerate(_attachment_parts(message.payload or GmailMessagePart())):
-        name, size = part.filename or "", part.body.size if part.body else None
-        type_ = part.mime_type or _UNKNOWN_FILE_TYPE
-        # Gmail numbers attachments anew on every read, so one is known by its place and what it is.
-        id_ = canonical_digest([at, name, type_, size])[:FILE_ID_CHARS]
-        file = DraftFile(id=id_, name=name, type=type_, size_bytes=size)
-        files.append((file, part))
-    return files
+    parts = list(_attachment_parts(message.payload or GmailMessagePart()))
+    facts = [
+        (
+            part.filename or "",
+            part.mime_type or _UNKNOWN_FILE_TYPE,
+            part.body.size if part.body else None,
+        )
+        for part in parts
+    ]
+    # Gmail numbers attachments anew on every read, so one is known by what it is.
+    return [
+        (DraftFile(id=id_, name=name, type=type_, size_bytes=size), part)
+        for id_, (name, type_, size), part in zip(file_ids(facts), facts, parts, strict=True)
+    ]
 
 
 def _draft_view(draft: GmailDraftDetailData) -> GmailDraftView:

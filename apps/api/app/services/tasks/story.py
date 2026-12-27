@@ -13,7 +13,7 @@ from typing import Final
 from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import GMAIL_SENDING_TOOLS
 from app.constants.integrations import GMAIL_INTEGRATION_ID
-from app.constants.tasks import TaskOrigin
+from app.constants.tasks import TaskNeed, TaskOrigin
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_runs import task_run_repository
@@ -58,13 +58,25 @@ async def pasts_of(user_id: str, task_ids: Sequence[str]) -> dict[str, TaskPast]
 
 def story_of(task: TaskDocument, ask: TaskAsk, past: TaskPast) -> list[AskStep]:
     """Return the steps before an ask, oldest first: how it began, then the last few things that happened."""
+    talk = talk_of(ask, past)
     since = [
         *(_run_step(run) for run in past.runs if _is_before(run.completed_at, ask.asked_at)),
         *_answer_steps(past.decided),
-        *past.answered,
+        *(step for step in past.answered if step not in talk),
     ]
     since.sort(key=lambda step: step.at or task.created_at)
     return [*_beginning(task, ask, past), *since[-STEPS_BEFORE:]]
+
+
+def talk_of(ask: TaskAsk, past: TaskPast) -> list[AskStep]:
+    """Return what was asked and answered about a result since it is there to read, oldest first."""
+    if ask.kind is not TaskNeed.READ:
+        return []
+    return [
+        step
+        for step in past.answered
+        if step.is_talk and step.at is not None and step.at >= ask.asked_at
+    ]
 
 
 def _beginning(task: TaskDocument, ask: TaskAsk, past: TaskPast) -> list[AskStep]:

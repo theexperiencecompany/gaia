@@ -20,6 +20,7 @@ from app.services.tasks.engine.starting import start_due
 from app.services.tasks.engine.unanswered import pick_for_the_silent
 from app.services.tasks.jobs.mail_thread.asking import ask_the_days_questions
 from app.services.tasks.jobs.mail_thread.sweep import read_missed_mail
+from app.services.tasks.putting_off import bring_back
 from app.services.tasks.watching.checking import check_due
 from app.services.tasks.watching.telling import tell_the_blind
 from app.workers.task_envelope import ArqJobContext, arq_task
@@ -30,13 +31,19 @@ ClockJob = Callable[[ArqJobContext], Awaitable[str]]
 
 
 async def start_due_tasks(_ctx: ArqJobContext) -> str:
-    """Ring the reminders, pick where nobody answered in time, and start the tasks whose time has come."""
+    """Ring the reminders, ask again what was put off, pick where nobody answered in time, and start what is due."""
     now = datetime.now(UTC)
     rung = await ring_due(now)
+    asked_again = await bring_back(now)
     picked = await pick_for_the_silent(now)
     started = await start_due(now)
-    log.set(tasks_rung=rung, tasks_picked=picked, tasks_started=started)
-    return f"rung={rung} picked={picked} started={started}"
+    log.set(
+        tasks_rung=rung,
+        tasks_asked_again=asked_again,
+        tasks_picked=picked,
+        tasks_started=started,
+    )
+    return f"rung={rung} asked_again={asked_again} picked={picked} started={started}"
 
 
 async def check_watches(_ctx: ArqJobContext) -> str:

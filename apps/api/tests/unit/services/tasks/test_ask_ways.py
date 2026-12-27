@@ -1,6 +1,7 @@
 """The buttons an ask comes with, and what words are for on it, the same wherever it is shown."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -12,22 +13,29 @@ from app.models.task_ask_models import (
     AskDraft,
     AskOption,
     AskSentMail,
+    AskWays,
     ButtonNeeds,
     ButtonOpens,
     LinkAnswer,
 )
 from app.models.task_models import AskElsewhere
 from app.schemas.tasks import TaskAskResponse
-from app.services.tasks.ask_ways import ways_of
+from app.services.tasks.ask_ways import times_from, ways_of as all_ways_of
 
 pytestmark = pytest.mark.unit
 
+#: A Wednesday.
+NOON = datetime(2027, 1, 6, 12, tzinfo=ZoneInfo("Asia/Kolkata"))
 DRAFT = AskDraft(to_name="Dana Whitlock", call_name="Dana", to=["d@x.co"], subject="Hi", body="Yes")
 
 
 def _ask(kind: TaskNeed, **said: object) -> TaskAskResponse:
     asked = {"kind": kind, "group": AskGroup.DECIDE, "id": "a", "prompt": "Well?", "choices": []}
     return TaskAskResponse.model_validate({**asked, **said})
+
+
+def ways_of(ask: TaskAskResponse, *, is_repeating: bool) -> AskWays:
+    return all_ways_of(ask, is_repeating=is_repeating, times=times_from(NOON))
 
 
 def _mail(id_: str) -> AskAction:
@@ -103,11 +111,11 @@ def test_sending_a_mail_again_says_where_it_goes_and_who_is_left_out() -> None:
     ]
 
 
-def test_a_mail_is_sent_or_left_for_tomorrow() -> None:
+def test_a_mail_is_sent_or_left_for_later() -> None:
     ways = ways_of(_ask(TaskNeed.DRAFT, draft=DRAFT), is_repeating=False)
     [send] = ways.buttons
     assert (send.label, send.said, send.is_undoable) == ("Send to Dana", "Sending to Dana", True)
-    assert ways.can_wait
+    assert [each.label for each in ways.later] == ["Tonight", "Tomorrow", "Monday"]
 
 
 @pytest.mark.parametrize("choices", [["Yes", "No"], ["no", "yes"]])
@@ -130,10 +138,9 @@ def test_a_question_takes_a_pick_when_there_is_one_and_always_words() -> None:
         "Answer: {chosen}",
         LinkAnswer.SAY,
     )
-    assert picks.can_wait
     assert picks.field is not None and picks.field.label == "Or answer in your own words"
     open_ended = ways_of(_ask(TaskNeed.QUESTION), is_repeating=False)
-    assert open_ended.buttons == [] and not open_ended.can_wait
+    assert open_ended.buttons == []
     assert open_ended.field is not None and open_ended.field.label == "Answer in your own words"
 
 
@@ -152,14 +159,14 @@ def test_a_missed_question_is_still_answered_asked_again_or_dropped(
     missed = _ask(TaskNeed.QUESTION, choices=choices, is_missed=True, happened="x")
     ways = ways_of(missed, is_repeating=is_repeating)
     assert [each.label for each in ways.buttons] == labels
-    assert not ways.can_wait
+    assert ways.later == []
 
 
 def test_nothing_can_be_pressed_while_gaia_looks_into_what_was_asked_back() -> None:
     ways = ways_of(
         _ask(TaskNeed.QUESTION, choices=["Yes", "No"], asked_back="Why?"), is_repeating=False
     )
-    assert ways.buttons == [] and ways.field is None and not ways.can_wait
+    assert ways.buttons == [] and ways.field is None and ways.later == []
 
 
 def test_mails_nobody_got_wait_for_an_address_or_are_left_out() -> None:
@@ -207,3 +214,41 @@ def test_every_kind_of_ask_has_a_way_to_answer_it() -> None:
         ask = _ask(kind, draft=DRAFT, actions=[_mail("ana")])
         ways = ways_of(ask, is_repeating=False)
         assert ways.buttons or ways.field, kind
+
+
+@pytest.mark.parametrize(
+    ("now", "times"),
+    [
+        (
+            "2027-01-06T12:00",
+            {"Tonight": "01-06T20", "Tomorrow": "01-07T09", "Monday": "01-11T09"},
+        ),
+        # Too near to be put off to.
+        ("2027-01-06T19:01", {"Tomorrow": "01-07T09", "Monday": "01-11T09"}),
+        ("2027-01-06T19:00", {"Tonight": "01-06T20", "Tomorrow": "01-07T09", "Monday": "01-11T09"}),
+        # Tomorrow is Monday.
+        ("2027-01-10T12:00", {"Tonight": "01-10T20", "Tomorrow": "01-11T09"}),
+        (
+            "2027-01-11T12:00",
+            {"Tonight": "01-11T20", "Tomorrow": "01-12T09", "Next Monday": "01-18T09"},
+        ),
+    ],
+)
+def test_an_ask_is_put_off_to_times_on_the_users_clock(now: str, times: dict[str, str]) -> None:
+    here = datetime.fromisoformat(now).replace(tzinfo=ZoneInfo("Asia/Kolkata"))
+    offered = times_from(here)
+    assert {each.label: f"{each.at:%m-%dT%H}" for each in offered} == times
+    assert all(each.at.utcoffset() == timedelta(hours=5, minutes=30) for each in offered)
+    assert {each.when for each in offered} <= {"8 PM", "9 AM"}
+    assert offered[-1].said.startswith("Back ")
+
+
+def test_nothing_is_put_off_past_the_time_its_answer_is_of_use() -> None:
+    tonight = NOON.replace(hour=20)
+    for by, labels in (
+        (tonight + timedelta(minutes=1), ["Tonight"]),
+        (tonight, []),
+        (None, ["Tonight", "Tomorrow", "Monday"]),
+    ):
+        ways = ways_of(_ask(TaskNeed.QUESTION, answer_by=by), is_repeating=False)
+        assert [each.label for each in ways.later] == labels

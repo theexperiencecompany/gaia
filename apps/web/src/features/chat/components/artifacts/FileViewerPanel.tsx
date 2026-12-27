@@ -225,6 +225,7 @@ export default function FileViewerPanel({
           isImage={isImage}
           isPdf={isPdf}
           pages={held?.pages}
+          pageCount={held?.pageCount}
           loading={loading || isAwaited}
           error={error || (held?.hasFailed ?? false)}
           content={content}

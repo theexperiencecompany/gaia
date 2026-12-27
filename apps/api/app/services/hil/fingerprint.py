@@ -1,9 +1,11 @@
 """Canonical fingerprints for approval dedup (exact bytes, never fuzzy)."""
 
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Iterable, Sequence
 import hashlib
 import json
 
+from app.constants.ask_files import FILE_ID_CHARS
 from app.constants.hil import APPROVAL_WORDING_ARGUMENTS
 
 
@@ -11,6 +13,17 @@ def canonical_digest(payload: object) -> str:
     """Return a 32-char SHA-256 hex digest of a canonically key-sorted JSON payload."""
     canonical = json.dumps(payload, sort_keys=True, default=str)
     return hashlib.sha256(canonical.encode()).hexdigest()[:32]
+
+
+def file_ids(files: Iterable[object]) -> list[str]:
+    """Return a short id for each of several files by what is known of it, two that are alike told apart."""
+    seen: Counter[str] = Counter()
+    ids: list[str] = []
+    for file in files:
+        alike = canonical_digest(file)
+        ids.append(canonical_digest([alike, seen[alike]])[:FILE_ID_CHARS])
+        seen[alike] += 1
+    return ids
 
 
 def approval_fingerprint(

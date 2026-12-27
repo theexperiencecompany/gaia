@@ -1,13 +1,21 @@
 """How an ask can be answered: its buttons and what words are for, decided here once for every place that shows it."""
 
 from collections.abc import Callable, Sequence
+from datetime import datetime, time, timedelta
 from typing import Final
 
-from app.constants.tasks import MailFate, TaskNeed
+from app.constants.tasks import (
+    LATER_AT_LEAST,
+    LATER_IN_THE_EVENING,
+    LATER_IN_THE_MORNING,
+    MailFate,
+    TaskNeed,
+)
 from app.models.task_ask_models import (
     AskAction,
     AskButton,
     AskField,
+    AskTime,
     AskWays,
     ButtonNeeds,
     ButtonOpens,
@@ -20,6 +28,7 @@ _STOPPED: Final = "Stopped"
 _YES_NO: Final = frozenset({"yes", "no"})
 
 _INSTEAD: Final = AskField(label="Say what to do instead", send="Do that", said=_ON_IT)
+_ABOUT_IT: Final = AskField(label="Ask about this", send="Ask", said=_ON_IT)
 _ANOTHER_PLACE: Final = AskField(
     label="Paste a link or name a site", send="Look there", said="Watching it there now"
 )
@@ -35,13 +44,45 @@ _DROP: Final = AskButton(
 _STOP_WATCHING: Final = _DROP.model_copy(update={"label": "Stop watching"})
 
 
-def ways_of(ask: TaskAskResponse, *, is_repeating: bool) -> AskWays:
-    """Return how the user can answer an ask; is_repeating says its task goes on without an answer."""
+def ways_of(ask: TaskAskResponse, *, is_repeating: bool, times: Sequence[AskTime]) -> AskWays:
+    """Return how the user can answer an ask; is_repeating says its task goes on without an answer.
+
+    times are those it can be put off to: only the ones an answer is still of use at are offered.
+    """
     if ask.asked_back is not None:
         return AskWays()
     if ask.is_missed:
         return _to_missed(ask, is_repeating=is_repeating)
-    return _WAYS[ask.kind](ask)
+    in_time = [each for each in times if ask.answer_by is None or each.at < ask.answer_by]
+    return _WAYS[ask.kind](ask).model_copy(update={"later": in_time})
+
+
+def morning_after(now: datetime) -> datetime:
+    """Return tomorrow morning on the clock now is on."""
+    tomorrow = now.date() + timedelta(days=1)
+    return datetime.combine(tomorrow, time(LATER_IN_THE_MORNING), tzinfo=now.tzinfo)
+
+
+def times_from(now: datetime) -> list[AskTime]:
+    """Return when an ask can be put off to, soonest first; now is on the user's clock."""
+    today = now.date()
+    tonight = datetime.combine(today, time(LATER_IN_THE_EVENING), tzinfo=now.tzinfo)
+    tomorrow = morning_after(now)
+    until_monday = 7 - today.weekday()
+    times: list[AskTime] = []
+    if tonight - now >= LATER_AT_LEAST:
+        times.append(_time("Tonight", tonight, "tonight"))
+    times.append(_time("Tomorrow", tomorrow, "tomorrow"))
+    if until_monday > 1:
+        label = "Next Monday" if until_monday == 7 else "Monday"
+        monday = morning_after(now + timedelta(days=until_monday - 1))
+        times.append(_time(label, monday, "on Monday"))
+    return times
+
+
+def _time(label: str, at: datetime, day: str) -> AskTime:
+    when = f"{at:%-I %p}"
+    return AskTime(label=label, at=at, when=when, said=f"Back {day} at {when}")
 
 
 def _to_draft(ask: TaskAskResponse) -> AskWays:
@@ -52,7 +93,7 @@ def _to_draft(ask: TaskAskResponse) -> AskWays:
         said=f"Sending to {them}",
         is_undoable=True,
     )
-    return AskWays(buttons=[send], can_wait=True)
+    return AskWays(buttons=[send])
 
 
 def _to_approval(ask: TaskAskResponse) -> AskWays:
@@ -127,7 +168,7 @@ def _to_question(ask: TaskAskResponse) -> AskWays:
         ]
     else:
         buttons = [_pick()] if names else []
-    return AskWays(buttons=buttons, field=_in_words(ask), can_wait=ask.happened is not None)
+    return AskWays(buttons=buttons, field=_in_words(ask))
 
 
 def _to_missed(ask: TaskAskResponse, *, is_repeating: bool) -> AskWays:
@@ -206,7 +247,7 @@ def _to_blind(ask: TaskAskResponse) -> AskWays:
 
 
 def _to_result(_: TaskAskResponse) -> AskWays:
-    return AskWays(buttons=[_READ])
+    return AskWays(buttons=[_READ], field=_ABOUT_IT)
 
 
 def _to_connect(ask: TaskAskResponse) -> AskWays:

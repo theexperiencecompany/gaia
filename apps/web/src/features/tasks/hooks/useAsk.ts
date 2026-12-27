@@ -5,16 +5,14 @@ import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import { useAskEdits } from "@/features/tasks/hooks/useAskEdits";
 import { useKeptEdits } from "@/features/tasks/hooks/useKeptEdits";
-import { useTaskChat } from "@/features/tasks/hooks/useTaskChat";
-import { keyOf } from "@/features/tasks/model/askEdits";
+import { asking, keyOf } from "@/features/tasks/model/askEdits";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { buttonsOf, requestOf } from "@/features/tasks/model/askWays";
 import type {
+  LaterTime,
   Pressable,
   ShownButton,
 } from "@/features/tasks/model/askWays.types";
-
-const LATER = { said: null, is_undoable: false };
 
 /** One ask as it stands: what you did on it, and every way to answer it, ready to be drawn. */
 export function useAsk(
@@ -28,15 +26,11 @@ export function useAsk(
     onSettings?: (part: "settings" | "start") => void;
   } = {},
 ) {
-  const { field, can_wait } = task.ask.ways;
+  const { field, later } = task.ask.ways;
   const { isBusy, answer, rewrite } = useAskAnswer(task, onAnswered);
-  const { fields, made } = useAskEdits(
-    task,
-    useKeptEdits(keyOf(task)),
-    rewrite,
-  );
+  const kept = useKeptEdits(keyOf(task));
+  const { fields, made } = useAskEdits(task, kept, rewrite);
   const { connectIntegration } = useIntegrations();
-  const openChat = useTaskChat();
 
   const press = (button: AskButton) => {
     if (button.opens === "sign_in") {
@@ -57,34 +51,34 @@ export function useAsk(
       isDisabled: !shown.isReady,
     };
   const { main, other } = buttonsOf(task, made);
-
   return {
     isBusy,
     main: pressable(main),
     other: pressable(other),
-    onLater: can_wait
-      ? () => void answer({ answer: "later" }, LATER)
-      : undefined,
+    later:
+      later.length > 0
+        ? {
+            times: later,
+            onPick: ({ at, said }: LaterTime) =>
+              void answer({ answer: "later", at }, { said, is_undoable: true }),
+          }
+        : undefined,
     /** What the ask's content takes. */
     fields: {
       ...fields,
       /** Tells GAIA in your own words, about some of several things when you say which. */
       onSay: field
         ? (words: string, approvalIds: string[] = []) =>
-            answer({ answer: "say", words, approval_ids: approvalIds }, field)
+            asking(
+              kept,
+              words,
+              answer(
+                { answer: "say", words, approval_ids: approvalIds },
+                field,
+              ),
+            )
         : undefined,
     },
-    /** Says it in the chat about it, and opens that. */
-    talk: async (text: string): Promise<boolean> => {
-      try {
-        await openChat(task, text);
-        return true;
-      } catch {
-        // The API client has said why; the words stay where they were typed.
-        return false;
-      }
-    },
+    asking: kept.edits.asking,
   };
 }
-
-export type Ask = ReturnType<typeof useAsk>;
