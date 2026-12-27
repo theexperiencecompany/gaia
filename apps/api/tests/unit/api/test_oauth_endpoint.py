@@ -656,6 +656,30 @@ class TestWorkOSCallback:
     @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
     @patch("app.api.v1.endpoints.oauth.get_workos_client")
     @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_web_callback_never_follows_an_unsafe_stored_return_url(
+        self,
+        mock_redis: MagicMock,
+        mock_workos: MagicMock,
+        mock_store: AsyncMock,
+        client: AsyncClient,
+    ):
+        mock_redis.client.getdel = AsyncMock(return_value=_web_login_state_json("//evil.example"))
+        mock_workos.return_value.user_management.authenticate_with_code.return_value = (
+            _mock_auth_response()
+        )
+        mock_store.return_value = (MagicMock(), False)
+
+        response = await client.get(
+            f"{OAUTH_BASE}/workos/callback?code=abc&state=xyz",
+            headers=_web_nonce_headers(),
+            follow_redirects=False,
+        )
+
+        assert response.headers["location"] == f"{FRONTEND}/redirect"
+
+    @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
     async def test_web_callback_exception(
         self,
         mock_redis: MagicMock,
