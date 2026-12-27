@@ -4,8 +4,11 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+import composio_client
+
 from app.config.oauth_config import MCP_DIRECTORY, all_integrations
 from app.constants.integrations import MANAGED_BY_COMPOSIO, IntegrationCategory
+from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName
 from app.db.repositories.user_integrations import user_integration_repository
 from app.models.oauth_models import OAuthIntegration
@@ -26,6 +29,7 @@ from app.services.composio.toolkit_catalog import (
 from app.services.providers.provider_credentials_service import (
     resolve as resolve_provider_config,
 )
+from app.utils.errors import AppError
 from shared.py.wide_events import log
 
 APPS_SHOWN_PER_CATEGORY = 6
@@ -111,11 +115,24 @@ def _composio_app(toolkit: ComposioToolkit) -> AddableApp:
 
 
 async def _composio_apps() -> list[AddableApp]:
-    """Return Composio's apps that need no credential of GAIA's; none without a Composio key."""
+    """Return Composio's apps that need no credential of GAIA's.
+
+    None without a Composio key, and none while Composio refuses it or cannot be reached:
+    the companies' own servers are still there to add.
+    """
     if await resolve_provider_config(CredentialProviderName.COMPOSIO) is None:
         log.set_ns("addable_apps", composio=False)
         return []
-    return [_composio_app(t) for t in await cached_toolkits() if addable_without_credentials(t)]
+    try:
+        toolkits = await cached_toolkits()
+    except (AppError, composio_client.APIError) as e:
+        log.error(
+            f"{LogTag.COMPOSIO} Listing the marketplace without Composio's apps",
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        return []
+    return [_composio_app(t) for t in toolkits if addable_without_credentials(t)]
 
 
 async def _addable(user_id: str) -> list[AddableApp]:

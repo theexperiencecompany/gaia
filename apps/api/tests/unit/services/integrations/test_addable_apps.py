@@ -3,6 +3,8 @@
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
+import composio_client
+import httpx
 import pytest
 
 from app.config.oauth_config import MCP_DIRECTORY, set_instance_integrations
@@ -13,6 +15,7 @@ from app.schemas.integrations.composio_setup import ComposioToolkit
 from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.integrations import addable_apps as service
 from app.services.providers.provider_credentials_service import ProviderConfig
+from app.utils.errors import AppError
 
 USER = "1" * 24
 
@@ -206,3 +209,24 @@ async def test_the_directory_is_listed_without_a_composio_key_until_the_user_add
     rows.append(_row(first.id))
 
     assert await _page() == ([second.id], 1)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        AppError(message="Composio rejected the saved API key", status_code=422),
+        composio_client.APIConnectionError(request=httpx.Request("GET", "https://composio.test")),
+    ],
+    ids=["key refused", "unreachable"],
+)
+async def test_companies_own_servers_stay_listed_while_composio_fails(
+    cached: AsyncMock,
+    rows: list[UserIntegration],
+    monkeypatch: pytest.MonkeyPatch,
+    failure: Exception,
+) -> None:
+    server = MCP_DIRECTORY[0]
+    monkeypatch.setattr(service, "MCP_DIRECTORY", (server,))
+    cached.side_effect = failure
+
+    assert await _page() == ([server.id], 1)
