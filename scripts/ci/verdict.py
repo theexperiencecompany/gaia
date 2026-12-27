@@ -2290,8 +2290,10 @@ def cmd_reuse_plan(args: list[str]) -> int:
                 reused[check] = note
 
     if opts.record_reused and reused:
-        Path(opts.record_reused).write_text(
-            json.dumps(dict.fromkeys(sorted(reused), "reused"), indent=2) + "\n"
+        target = Path(opts.record_reused)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps({"checks": dict.fromkeys(sorted(reused), "reused")}, indent=2) + "\n"
         )
     outputs = os.environ.get("GITHUB_OUTPUT")
     if outputs:

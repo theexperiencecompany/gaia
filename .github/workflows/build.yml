@@ -156,11 +156,11 @@ jobs:
       # The immutable tag every backend image of this commit carries.
       image_tag: ${{ steps.image-tag.outputs.tag }}
     steps:
-      # Full history only when computing nx affected locally; ci.yml hands precomputed results.
+      # When ci.yml hands precomputed results, only HEAD and HEAD^ are needed (HEAD^ for CLI release diff).
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ inputs.precomputed_image_tasks != '' && 1 || 0 }}
+          fetch-depth: ${{ inputs.precomputed_image_tasks != '' && 2 || 0 }}
           filter: ${{ inputs.precomputed_image_tasks != '' && '' || 'blob:none' }}
           persist-credentials: false
 

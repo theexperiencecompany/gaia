@@ -9,8 +9,8 @@ emulate: telegram
 user: bot-tracked-approval-scenario@gaia.local
 askBefore: [create_todo]
 turns:
-  - send: 'watch it for me [[tool:create_tracked_todo {"title":"bot-tracked-ap","description":"[[tool:create_todo {\"title\":\"from-tracked\"}]] [[say:Added from-tracked.]]","scheduled_at":"{{now+8s}}","waiting_on":"time"}]] [[say:Tracking it.]]'
-    # The run fires ~8 s after it is set; the outbound consumer waits for its question.
+  - send: 'watch it for me [[tool:create_tracked_todo {"title":"bot-tracked-ap","description":"[[tool:create_todo {\"title\":\"from-tracked\"}]] [[say:Added from-tracked.]]","scheduled_at":"{{now+20s}}","waiting_on":"time"}]] [[say:Tracking it.]]'
+    # The run fires ~20 s after it is set; enough headroom for slow CI turns while still 40 s faster than 1m.
     settleMs: 90000
     settleUntilPassed: true
     expect:

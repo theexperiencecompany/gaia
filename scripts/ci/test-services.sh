@@ -275,9 +275,11 @@ build_postgres_image() {
   if [ "${GAIA_POSTGRES_NO_PULL:-0}" != "1" ]; then
     if docker pull --quiet "$POSTGRES_CI_REMOTE" >/dev/null 2>&1 \
       && [ "$(_pg_image_hash "$POSTGRES_CI_REMOTE")" = "$expected" ]; then
-      docker tag "$POSTGRES_CI_REMOTE" "$POSTGRES_IMAGE"
-      echo "PostgreSQL image pulled from ${POSTGRES_CI_REMOTE} (${expected})"
-      return 0
+      if docker tag "$POSTGRES_CI_REMOTE" "$POSTGRES_IMAGE"; then
+        echo "PostgreSQL image pulled from ${POSTGRES_CI_REMOTE} (${expected})"
+        return 0
+      fi
+      ci_warn "Failed to tag ${POSTGRES_CI_REMOTE} as ${POSTGRES_IMAGE}; falling back to local build"
     fi
   fi
   local attempt=1
@@ -667,7 +669,10 @@ cmd_down() {
   else
     containers=""
   fi
-  [ -n "${containers// /}" ] || containers="$PG_NAME $REDIS_NAME $RABBITMQ_NAME"
+  # Always include every standard container for this lane so a later selective
+  # GAIA_TEST_SERVICES_ONLY run cannot orphan services started earlier on the same lane.
+  local all_containers="$containers $PG_NAME $REDIS_NAME $RABBITMQ_NAME"
+  containers="$(printf '%s\n' $all_containers | awk 'NF && !seen[$0]++' | tr '\n' ' ')"
   # The container list is intentionally word-split into separate arguments.
   # shellcheck disable=SC2086
   docker rm -f $containers >/dev/null 2>&1 || true

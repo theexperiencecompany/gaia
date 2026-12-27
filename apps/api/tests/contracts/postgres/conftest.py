@@ -51,26 +51,17 @@ CATALOG_MAX_BYTES = 8 * 1024 * 1024
 CATALOG_CHECK_EVERY = 25
 _TRUNCATE_COUNTS: dict[str, int] = {}
 _CATALOG_NEEDS_VACUUM: set[str] = set()
-_INTEGRATIONS_SEEDED: set[str] = set()
-_INTEGRATIONS_DIRTY: set[str] = set()
 _ALL_TABLES_SQL = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
-_NON_INTEGRATIONS_TABLES_SQL = ", ".join(
-    f'"{table.name}"' for table in metadata.sorted_tables if table.name != "integrations"
-)
-_WRITE_VERBS = ("INSERT", "UPDATE", "DELETE", "TRUNCATE")
 
 
-async def empty_every_table(
-    engine: AsyncEngine, *, keep_integrations: bool = False, url_key: str = ""
-) -> None:
+async def empty_every_table(engine: AsyncEngine, *, url_key: str = "") -> None:
     """Empty every table, and rebuild the catalog's own table once that has left it too large."""
-    tables = _NON_INTEGRATIONS_TABLES_SQL if keep_integrations else _ALL_TABLES_SQL
     count = _TRUNCATE_COUNTS.get(url_key, 0) + 1
     _TRUNCATE_COUNTS[url_key] = count
     check_size = count % CATALOG_CHECK_EVERY == 0 or url_key in _CATALOG_NEEDS_VACUUM
     size = 0
     async with engine.begin() as connection:
-        await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+        await connection.execute(text(f"TRUNCATE {_ALL_TABLES_SQL} CASCADE"))
         if check_size:
             size = int(await connection.scalar(text("SELECT pg_relation_size('pg_class')")) or 0)
     if size > CATALOG_MAX_BYTES:
@@ -97,40 +88,18 @@ async def pg_engine(
     await ensure_migrated_database(url)
     # A database_setting is read at login, so only its tests log in for every operation.
     engine = create_test_engine(url, pooled="database_setting" not in request.fixturenames)
-    keep_integrations = url in _INTEGRATIONS_SEEDED and url not in _INTEGRATIONS_DIRTY
-    await empty_every_table(engine, keep_integrations=keep_integrations, url_key=url)
+    await empty_every_table(engine, url_key=url)
 
     async def engine_accessor() -> AsyncEngine:
         return engine
 
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
     monkeypatch.setattr(settings, "POSTGRES_URL", url)
-    # Seed platform catalogue rows once per worker unless a test mutates `integrations`.
-    if not keep_integrations:
-        await integration_repository.register_platform(OAUTH_INTEGRATIONS)
-        _INTEGRATIONS_SEEDED.add(url)
-        _INTEGRATIONS_DIRTY.discard(url)
+    # Platform catalogue rows are always seeded after truncate (users CASCADE empties integrations too).
+    await integration_repository.register_platform(OAUTH_INTEGRATIONS)
     recorder = StatementRecorder()
-
-    def track_integrations_writes(
-        _conn: object,
-        _cursor: object,
-        statement: str,
-        _parameters: object,
-        _context: object,
-        _executemany: bool,
-    ) -> None:
-        head = statement.lstrip()[:16].upper()
-        if (
-            any(head.startswith(verb) for verb in _WRITE_VERBS)
-            and "integrations" in statement.lower()
-        ):
-            _INTEGRATIONS_DIRTY.add(url)
-
     event.listen(engine.sync_engine, "before_cursor_execute", recorder)
-    event.listen(engine.sync_engine, "before_cursor_execute", track_integrations_writes)
     yield engine
-    event.remove(engine.sync_engine, "before_cursor_execute", track_integrations_writes)
     event.remove(engine.sync_engine, "before_cursor_execute", recorder)
     unindexed = await explain_unindexed(engine, list(recorder.statements.values()))
     await engine.dispose()

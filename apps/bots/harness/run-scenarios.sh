@@ -58,7 +58,7 @@ WEIGHTS = {
     "side-question-during-lookup": 30,
     "side-question-during-work": 30,
     "approval-amend": 28,
-    "tracked-todo-approval": 26,
+    "tracked-todo-approval": 36,
     "approval-numbered": 26,
     "stop-during-subagent": 25,
     "platform-outage": 25,

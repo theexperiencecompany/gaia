@@ -192,7 +192,9 @@ services:
     expose:
       - "3000"
     restart: on-failure
-    # Boots in parallel with gaia-backend; `proxy` waits for both to be healthy.
+    depends_on:
+      gaia-backend:
+        condition: service_healthy
     networks:
       - gaia_network
     healthcheck:

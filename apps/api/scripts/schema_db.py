@@ -341,15 +341,18 @@ SCHEMA_FP_PREFIX = "gaia_schema_fp="
 
 
 def _schema_fingerprint() -> str:
-    """Hash every migration file and role/constraint helper that shapes the scratch database."""
+    """Hash every migration file and table/role helper that shapes the scratch database."""
     digest = hashlib.sha256()
     migrations_dir = API_DIR / "app" / "db" / "migrations"
-    tracked = sorted(
-        p for p in migrations_dir.rglob("*") if p.is_file() and "__pycache__" not in p.parts
-    ) + [
-        API_DIR / "app" / "db" / "role_timeouts.py",
-        API_DIR / "app" / "db" / "schema_migrations.py",
-    ]
+    tables_dir = API_DIR / "app" / "db" / "tables"
+    tracked = (
+        sorted(p for p in migrations_dir.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+        + sorted(p for p in tables_dir.rglob("*.py") if "__pycache__" not in p.parts)
+        + [
+            API_DIR / "app" / "db" / "role_timeouts.py",
+            API_DIR / "app" / "db" / "schema_migrations.py",
+        ]
+    )
     for path in tracked:
         digest.update(path.relative_to(API_DIR).as_posix().encode())
         digest.update(b"\0")

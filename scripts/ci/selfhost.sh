@@ -93,12 +93,16 @@ cmd_prebuild() {
   # so bake tags the exact image names `gaia up` expects, and record the pid so `up` joins
   # instead of racing a second parallel build.
   cd "$REPO_ROOT/packages/cli/selfhost" # bake reads the file's paths from the working directory
+  local pid_file="$GAIA_CONFIG_DIR/logs/prebuild.pid"
   nohup docker buildx bake -f docker-compose.selfhost.yml -f docker-compose.build.yml \
     --allow "fs.read=$REPO_ROOT" \
     --set '*.output=type=docker,compression=uncompressed' --progress plain \
     > "$GAIA_CONFIG_DIR/logs/prebuild.log" 2>&1 &
-  echo "$!" > "$GAIA_CONFIG_DIR/logs/prebuild.pid"
-  ci_ok "selfhost prebuild: building the images in the background (pid $(cat "$GAIA_CONFIG_DIR/logs/prebuild.pid"))"
+  local bake_pid=$!
+  echo "$bake_pid" > "$pid_file"
+  # Remove the PID file once bake finishes so a stale PID can never match a later unrelated process.
+  ( while kill -0 "$bake_pid" 2>/dev/null; do sleep 2; done; rm -f "$pid_file" ) >/dev/null 2>&1 &
+  ci_ok "selfhost prebuild: building the images in the background (pid $bake_pid)"
 }
 
 cmd_stub() {
@@ -154,11 +158,15 @@ cmd_up() {
     # local layers instead of racing a duplicate build for CPU and memory.
     local prebuild_pid_file="$GAIA_CONFIG_DIR/logs/prebuild.pid"
     if [[ -f "$prebuild_pid_file" ]]; then
-      local prebuild_pid
+      local prebuild_pid prebuild_deadline=$((SECONDS + ready_timeout))
       prebuild_pid="$(cat "$prebuild_pid_file")"
-      if kill -0 "$prebuild_pid" 2>/dev/null; then
+      if [[ "$prebuild_pid" =~ ^[0-9]+$ ]] \
+        && ps -p "$prebuild_pid" -o args= 2>/dev/null | grep -q "buildx bake"; then
         echo "Waiting for background image prebuild (pid $prebuild_pid)..."
-        while kill -0 "$prebuild_pid" 2>/dev/null; do sleep 2; done
+        while ((SECONDS < prebuild_deadline)) \
+          && ps -p "$prebuild_pid" -o args= 2>/dev/null | grep -q "buildx bake"; do
+          sleep 2
+        done
       fi
       rm -f "$prebuild_pid_file"
     fi
