@@ -153,7 +153,7 @@ _HARMLESS_PRESSES = {
         "booking."
     ),
     PageMove.LOOK_UP: (
-        "It searches, filters, calculates, converts, estimates or checks a price, a code or what is "
+        "It searches, filters, downloads a file, calculates, converts, estimates or checks a price, a code or what is "
         "available, and shows the result right there; never a request someone answers later."
     ),
     PageMove.SIGN_IN: (
