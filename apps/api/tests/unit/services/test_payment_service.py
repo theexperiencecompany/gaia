@@ -1301,9 +1301,11 @@ class TestVerifyPaymentCompletion:
             patch(f"{ACTIVATION_MODULE}.subscription_repository", mock_subscription_repository),
             patch(f"{ACTIVATION_MODULE}.user_repository", mock_user_repository),
             patch(f"{ACTIVATION_MODULE}.invalidate_plan_cache", new_callable=AsyncMock),
+            patch(f"{ACTIVATION_MODULE}.plan_repository") as plans,
             patch(f"{ACTIVATION_MODULE}.outbox_repository") as outbox,
             patch(f"{ACTIVATION_MODULE}.track_subscription_event") as track_activation,
         ):
+            plans.get_pro_by_product_id = AsyncMock(return_value=MagicMock())
             outbox.add = AsyncMock(return_value=1)
             yield SimpleNamespace(owed=outbox.add, track_activation=track_activation)
 

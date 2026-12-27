@@ -164,10 +164,20 @@ async def reconcile_plan(plan: PlanDocument, dry_run: bool) -> Outcome:
         print("   ➖ Existing plan already up to date")
         return "unchanged"
 
+    # Webhooks grant Pro by catalogue product, so a product already sold keeps its row.
+    replaces_product = bool(existing_plan.dodo_product_id) and "dodo_product_id" in changes
     if dry_run:
-        print("   📝 Would update existing plan:")
+        print(
+            "   📝 Would retire this product and create a new plan:"
+            if replaces_product
+            else "   📝 Would update existing plan:"
+        )
         for field, (before, after) in changes.items():
             print(f"      - {field}: {before!r} → {after!r}")
+    elif replaces_product:
+        await plan_repository.update(existing_plan.id, PlanUpdate(is_active=False))
+        await plan_repository.create(plan)
+        print("   ✅ Retired the replaced product and created the new plan")
     else:
         await plan_repository.update(
             existing_plan.id,

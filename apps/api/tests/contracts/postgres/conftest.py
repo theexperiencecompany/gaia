@@ -11,6 +11,7 @@ the test ends, and a filtered read no index serves fails it (index_plans.py).
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 import uuid
 
 import pytest
@@ -33,8 +34,10 @@ from app.config.settings import settings
 import app.db.postgresql as postgresql_module
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.integrations import integration_repository
+from app.db.repositories.plans import plan_repository
 from app.db.tables import metadata
 from app.models.oauth_models import OAuthIntegration
+from app.models.payment_models import PlanDocument, PlanDuration, PlanTier
 from app.services.conversation.log_store import ConversationLogStore
 
 #: Inserts the users row a user-owned row's foreign key needs, returning its id.
@@ -189,6 +192,24 @@ def make_user(pg_engine: AsyncEngine) -> MakeUser:
         return user_id
 
     return insert
+
+
+@pytest.fixture
+async def pro_plan(pg_engine: AsyncEngine) -> PlanDocument:
+    """Put the Pro plan the billing deliveries sell in the catalogue; without it they grant nothing."""
+    now = datetime.now(UTC)
+    return await plan_repository.create(
+        PlanDocument(
+            name="Pro",
+            plan_type=PlanTier.PRO,
+            amount=3000,
+            currency="USD",
+            duration=PlanDuration.MONTHLY,
+            dodo_product_id="pdt_pro",
+            created_at=now,
+            updated_at=now,
+        )
+    )
 
 
 @pytest.fixture

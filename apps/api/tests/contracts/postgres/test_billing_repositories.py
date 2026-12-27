@@ -446,9 +446,7 @@ class TestPlans:
 
     async def test_get_pro_by_product_id_finds_plans_on_sale_and_retired(self) -> None:
         on_sale = await plans.create(_plan("Pro", 3000, dodo_product_id="pdt_new"))
-        retired = await plans.create(
-            _plan("Pro", 2000, dodo_product_id="pdt_old", is_active=False)
-        )
+        retired = await plans.create(_plan("Pro", 2000, dodo_product_id="pdt_old", is_active=False))
         await plans.create(
             _plan("Team", 9000, dodo_product_id="pdt_team", plan_type=PlanTier.ENTERPRISE)
         )
