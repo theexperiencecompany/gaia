@@ -4,8 +4,8 @@ Tests the OAuth endpoints with mocked WorkOS client and service layer
 to verify routing, status codes, redirects, and cookie handling.
 """
 
-import hashlib
 from collections.abc import Iterator
+import hashlib
 from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
