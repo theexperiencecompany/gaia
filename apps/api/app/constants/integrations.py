@@ -68,6 +68,8 @@ COMPOSIO_TOOLKIT_PAGE_SIZE: Final = 1000
 COMPOSIO_CATALOG_MAX_PAGE_SIZE: Final = 200
 # Page the admin's catalog browser gets when it names no limit.
 COMPOSIO_CATALOG_DEFAULT_PAGE_SIZE: Final = 50
+#: How many of the 3,300 app tools stay built between calls, at 0.1 to 1 MB each.
+BUILT_COMPOSIO_TOOLS_MAX: Final = 64
 # Label for an account whose provider exposes no identity (no metadata_config).
 FALLBACK_ACCOUNT_LABEL: Final = "{integration} account {number}"
 # What the agent is told when the account a call ran as has lost its connection.

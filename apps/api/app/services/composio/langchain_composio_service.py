@@ -2,7 +2,9 @@
 
 import asyncio
 from dataclasses import dataclass
+from functools import lru_cache
 from inspect import Parameter, Signature
+import json
 import keyword
 import re
 import types
@@ -25,12 +27,13 @@ from langchain_core.tools import StructuredTool as BaseStructuredTool
 import pydantic
 
 from app.config.oauth_config import get_integration_by_toolkit
+from app.constants.execute import OUTPUT_SCHEMA_JSON_METADATA_KEY
 from app.constants.hil import (
     COMPOSIO_CUSTOM_READ_TOOLS,
     COMPOSIO_TAGS_METADATA_KEY,
     MCP_READ_ONLY_HINT,
 )
-from app.constants.integrations import ConnectMode, IntegrationStatus
+from app.constants.integrations import BUILT_COMPOSIO_TOOLS_MAX, ConnectMode, IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.models.agent_config import RunMetadata
 from app.services.composio.account_scope import account_scope
@@ -257,8 +260,73 @@ def _argument_failure(tool: object, tool_input: object) -> ValidationFailure | N
     return None
 
 
+@dataclass(frozen=True, eq=False)
+class _ToolParts:
+    """What a tool needs only once it is called or shown to the model."""
+
+    args_schema: type[pydantic.BaseModel]
+    func: t.Callable[..., dict[str, object]]
+
+
+@dataclass(frozen=True, eq=False)
+class _ToolDefinition:
+    """A tool as Composio describes it, as text: Notion's 50 are 0.3 MB so, and 56 MB once built."""
+
+    input_schema: str
+    build: t.Callable[[_JsonSchema], _ToolParts]
+
+
+@lru_cache(maxsize=BUILT_COMPOSIO_TOOLS_MAX)
+def _built(definition: _ToolDefinition) -> _ToolParts:
+    """Return the definition's parts; the least recently used are dropped, and built again when next needed."""
+    return definition.build(t.cast(_JsonSchema, json.loads(definition.input_schema)))
+
+
+class _SuppliesAttributes(t.Protocol):
+    """Pydantic's own __getattr__, which it hides from type checkers."""
+
+    def __getattr__(self, item: str) -> object: ...
+
+
+#: The fields LangChain reads off a tool that are built on first use.
+_BUILT_ON_USE = frozenset({"args_schema", "func"})
+
+
 class StructuredTool(BaseStructuredTool):
-    """StructuredTool that returns a structured failure instead of raising on invalid args."""
+    """StructuredTool that returns a structured failure instead of raising on invalid args.
+
+    One made by described holds its definition and builds its argument model and callable when
+    something first reads them: activating an app registers all its tools, and a run calls a few.
+    """
+
+    _definition: _ToolDefinition | None = pydantic.PrivateAttr(default=None)
+
+    @classmethod
+    def described(
+        cls,
+        definition: _ToolDefinition,
+        *,
+        name: str,
+        description: str,
+        metadata: dict[str, object],
+    ) -> t.Self:
+        """Return the tool without its built parts, which __getattr__ finds missing and supplies."""
+        # model_construct: validation would demand the argument model now.
+        tool = cls.model_construct(
+            name=name, description=description, metadata=metadata, handle_tool_error=True
+        )
+        # Its default of None would be found before __getattr__ is asked.
+        del tool.func
+        tool._definition = definition
+        return tool
+
+    def __getattr__(self, item: str) -> object:
+        """Supply a part that was left out until now; anything else is missing as usual."""
+        if item in _BUILT_ON_USE:
+            definition = self._definition
+            if definition is not None:
+                return getattr(_built(definition), item)
+        return t.cast(_SuppliesAttributes, super()).__getattr__(item)
 
     @override
     def run(self, tool_input: str | dict[str, object], *args: object, **kwargs: object) -> object:
@@ -443,7 +511,7 @@ class LangchainProvider(
 
     @override
     def wrap_tool(self, tool: Tool, execute_tool: AgenticProviderExecuteFn) -> StructuredTool:
-        """Wrap a single Composio tool as a LangChain StructuredTool."""
+        """Describe a single Composio tool as a LangChain StructuredTool, built when first used."""
         # Second chance at the loop capture: the provider singleton may have been
         # built off-loop by whichever caller hit the lazy provider first, but tools
         # are fetched per request from the running loop.
@@ -461,29 +529,30 @@ class LangchainProvider(
         # documents nothing, so it must not render a Returns section at all.
         output_parameters: _JsonSchema = t.cast(_JsonSchema, tool.output_parameters)
         if output_parameters.get("properties"):
-            metadata["output_parameters"] = output_parameters
+            metadata[OUTPUT_SCHEMA_JSON_METADATA_KEY] = json.dumps(output_parameters)
 
-        return t.cast(
-            StructuredTool,
-            StructuredTool.from_function(
-                name=tool.slug,
-                description=tool.description,
+        slug, description, toolkit = tool.slug, tool.description, tool.toolkit.slug
+
+        def build(schema: _JsonSchema) -> _ToolParts:
+            return _ToolParts(
                 args_schema=json_schema_to_model(
-                    json_schema=t.cast(dict[str, object], schema_params),
-                    skip_default=self.skip_default,
+                    json_schema=t.cast(dict[str, object], schema), skip_default=self.skip_default
                 ),
-                return_schema=True,
                 func=self._wrap_action(
-                    tool=tool.slug,
-                    description=tool.description,
-                    schema_params=schema_params,
+                    tool=slug,
+                    description=description,
+                    schema_params=schema,
                     execute_tool=execute_tool,
                     renames=renames,
-                    toolkit=getattr(getattr(tool, "toolkit", None), "slug", None),
+                    toolkit=toolkit,
                 ),
-                handle_tool_error=True,
-                metadata=metadata,
-            ),
+            )
+
+        return StructuredTool.described(
+            _ToolDefinition(json.dumps(schema_params), build),
+            name=slug,
+            description=description.strip(),
+            metadata=metadata,
         )
 
     @override

@@ -10,11 +10,14 @@ can run to hundreds of thousands of characters (GOOGLEDOCS_GET_DOCUMENT_BY_ID: 3
 from typing import cast
 
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, JsonValue, TypeAdapter
 
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.execute.schema_notation import render_compact_type
-from app.constants.execute import RESPONSE_SCHEMA_METADATA_KEYS
+from app.constants.execute import (
+    OUTPUT_SCHEMA_JSON_METADATA_KEY,
+    RESPONSE_SCHEMA_METADATA_KEYS,
+)
 from app.constants.log_tags import LogTag
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.tool_shapes import tool_shapes_repository
@@ -26,6 +29,7 @@ from shared.py.wide_events import log
 # Composio's wrapper injects a config-passthrough parameter into the synthesized
 # signature; it is plumbing, never something the model supplies.
 _INTERNAL_ARG_NAMES = {"__runnable_config__"}
+_SCHEMA: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 _TITLE = "title"
 _REQUIRED = "required"
 # Keywords whose value maps names to schemas: a key there is a field, never an annotation.
@@ -105,6 +109,9 @@ def args_schema_of(tool: BaseTool) -> dict[str, JsonValue]:
 
 def _response_schema_of(tool: BaseTool) -> dict[str, JsonValue] | None:
     metadata = tool.metadata or {}
+    as_text = metadata.get(OUTPUT_SCHEMA_JSON_METADATA_KEY)
+    if isinstance(as_text, str):
+        return _compact_schema(_SCHEMA.validate_json(as_text))
     for key in RESPONSE_SCHEMA_METADATA_KEYS:
         value = metadata.get(key)
         if isinstance(value, dict) and value:

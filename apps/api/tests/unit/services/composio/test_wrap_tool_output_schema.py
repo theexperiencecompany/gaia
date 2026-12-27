@@ -1,5 +1,6 @@
 """wrap_tool carries the tool's Composio tags and the provider's output schema into tool.metadata."""
 
+import json
 from typing import Any
 
 import pytest
@@ -7,7 +8,7 @@ import pytest
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.execute.schema_docs import render_tool_doc
 from app.agents.tools.execute.tool_info import tool_contract
-from app.constants.execute import RETURNS_INLINE_MAX_CHARS
+from app.constants.execute import OUTPUT_SCHEMA_JSON_METADATA_KEY, RETURNS_INLINE_MAX_CHARS
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
 from app.services.composio.langchain_composio_service import LangchainProvider
 from tests.factories import make_composio_tool
@@ -36,7 +37,7 @@ class TestWrapToolMetadata:
         )
         assert wrapped.metadata == {
             COMPOSIO_TAGS_METADATA_KEY: ["readOnlyHint"],
-            "output_parameters": OUTPUT_SCHEMA,
+            OUTPUT_SCHEMA_JSON_METADATA_KEY: json.dumps(OUTPUT_SCHEMA),
         }
 
     def test_a_shapeless_output_schema_sets_no_output_parameters(self) -> None:

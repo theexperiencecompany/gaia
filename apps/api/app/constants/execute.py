@@ -39,6 +39,8 @@ TOOL_SCHEMA_RETURNS_MAX_CHARS = 4000
 # Keys under which a tool's metadata may carry a provider-supplied response
 # schema. Rendered only when present — most tools do not document their output.
 RESPONSE_SCHEMA_METADATA_KEYS = ("output_parameters", "response_schema", "outputSchema")
+#: A Composio tool's output schema, as JSON text: held for every tool, read for one at a time.
+OUTPUT_SCHEMA_JSON_METADATA_KEY = "output_schema_json"
 
 # Code mode (bash-driven): where the stdlib gaia client is seeded and the
 # layered limits that stand in for an approval gate.
