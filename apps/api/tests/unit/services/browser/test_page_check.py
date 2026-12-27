@@ -43,6 +43,7 @@ from app.services.browser.page_check import (
     read_page_step,
 )
 from app.services.hil.jev_client import JevUnconfiguredError
+from tests._harness.waits import never
 from tests.browser_factories import refusal_info
 
 pytestmark = pytest.mark.unit
@@ -318,14 +319,11 @@ async def test_a_press_jev_cannot_judge_goes_to_the_second_model_but_keeps_its_l
 async def test_a_jev_slower_than_its_limit_leaves_the_step_to_the_second_model(
     models: _Models, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def _late(*_request: object, **_kw: object) -> JevDecisionsResponse:
-        await asyncio.sleep(0.5)
-        return _answers(PAGE_STEP_HARMLESS, harmless=0.99, commits=0.01)
-
     monkeypatch.setattr(page_check, "BROWSER_PAGE_STEP_TIMEOUT_SECONDS", 0.01)
-    monkeypatch.setattr(page_check, "post_decisions", _late)
+    monkeypatch.setattr(page_check, "post_decisions", never)
 
-    assert await check_held_step("u1", _held()) is _TOLD
+    async with asyncio.timeout(5):
+        assert await check_held_step("u1", _held()) is _TOLD
 
 
 @pytest.mark.parametrize(
