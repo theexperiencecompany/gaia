@@ -20,7 +20,7 @@ import pytest
 
 from app.browser_host import server as server_mod
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
-from app.browser_host.gate_records import GateRecord, PermitAction, PermitKey, Refusal
+from app.browser_host.gate_records import GateRecord, Held, PermitAction, PermitKey, Refusal
 from app.browser_host.host import AtCapacityError, EngineUnresponsiveError, SessionNotFoundError
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import (
@@ -295,6 +295,7 @@ def test_a_held_refusal_reads_back_as_the_gate_recorded_it(
         final=IrreversibleKind.PAY,
         user_only=None,
         code="pay()",
+        control='{"label": "Pay"}',
         permit=permit,
     )
     host.get.side_effect = lambda session_id: (
@@ -311,6 +312,7 @@ def test_a_held_refusal_reads_back_as_the_gate_recorded_it(
         final=IrreversibleKind.PAY,
         user_only=None,
         code="pay()",
+        control='{"label": "Pay"}',
         permittable=permit is not None,
     )
 
@@ -324,7 +326,7 @@ def test_a_verdict_turns_only_held_javascript_into_a_step_awaiting_approval(
     client: TestClient, host: _HostStub, kind: RefusalKind, status_code: int
 ) -> None:
     gate = GateRecord()
-    held = gate.refuse(kind, "Runs page JavaScript", code="pay()")
+    held = gate.refuse(kind, "Runs page JavaScript", held=Held(code="pay()"))
     host.get.side_effect = lambda session_id: (
         MagicMock(session_id="s1", gate=gate) if session_id == "s1" else None
     )

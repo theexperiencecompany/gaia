@@ -28,7 +28,6 @@ from app.constants.llm import (
     COMMS_MODEL_NAME,
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL_NAME,
-    HIL_JUDGE_MODEL_NAME,
     HOSTED_IMAGE_MODEL_NAME,
     OLLAMA_DEFAULT_MODEL_NAME,
     OPENAI_AGENT_MODEL_NAME,
@@ -78,7 +77,7 @@ TABLE_PRICED_MODEL_IDS = sorted(
         for provider, profile in LLM_MODEL_PROFILES.items()
         if provider
         not in {LLMProviderName.OPENROUTER, LLMProviderName.CUSTOM, LLMProviderName.OLLAMA}
-        for model in (profile.chat, profile.helper, profile.judge, profile.memory, profile.vision)
+        for model in (profile.chat, profile.helper, profile.memory, profile.vision)
         if model is not None
     }
 )
@@ -122,7 +121,6 @@ class TestEveryRuntimeModelIsPriced:
             DEFAULT_MODEL_NAME,
             COMMS_MODEL_NAME,
             OPENAI_AGENT_MODEL_NAME,
-            HIL_JUDGE_MODEL_NAME,
             WHISPER_MODEL_NAME,
             "typesafe/jev-1.13",
             "text-embedding-3-small",
@@ -150,8 +148,8 @@ class TestEveryRuntimeModelIsPriced:
         assert pricing.output_cost_per_1k == 0.0005
         assert pricing.cached_input_cost_per_1k == 0.00001
 
-    def test_the_judge_model_carries_its_real_rate(self) -> None:
-        pricing = _card(HIL_JUDGE_MODEL_NAME)
+    def test_the_retired_judge_model_keeps_the_rate_its_old_calls_were_billed_at(self) -> None:
+        pricing = _card("google/gemini-3.5-flash-lite")
 
         assert pricing.input_cost_per_1k == 0.0003
         assert pricing.output_cost_per_1k == 0.0025
@@ -357,7 +355,9 @@ class TestInputTokenBudget:
         assert model_pricing.input_token_budget(OPENAI_AGENT_MODEL_NAME) == 272_000
 
     def test_an_untiered_model_budgets_the_whole_window(self) -> None:
-        assert model_pricing.input_token_budget(HIL_JUDGE_MODEL_NAME) == DEFAULT_MAX_TOKENS
+        assert (
+            model_pricing.input_token_budget("google/gemini-3.5-flash-lite") == DEFAULT_MAX_TOKENS
+        )
 
     def test_a_routing_variant_budgets_as_its_base_model(self) -> None:
         assert model_pricing.input_token_budget(f"{DEFAULT_MODEL_NAME}:nitro") == 272_000

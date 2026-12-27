@@ -10,7 +10,7 @@ STEP_CAPTION = (
 )
 
 BROWSER_OPEN = """
-Open a page in this conversation's browser and return where it landed. You drive the
+Open a page in this conversation's browser and return it as a numbered list. You drive the
 browser yourself with browser_python: there is no separate browser agent, so you keep
 everything you know (the conversation, the user's memory, earlier pages) and use it.
 
@@ -37,36 +37,35 @@ Args:
 
 BROWSER_PYTHON = f"""
 Run Python in a persistent REPL attached to this conversation's browser and return its
-output, the page it left (title, URL, other tabs) and any screenshot it took. Variables,
-imports and functions survive calls; the last expression is printed. All helpers are
-synchronous: call them directly, never await them. Every call is a full model turn, so
-do a whole step per call: read what you need and act on it in the same cell.
+output, what it did to the page, the tab it left (title, URL, other tabs) and any
+screenshot it took. Variables, imports and functions survive calls; the last expression is
+printed. All helpers are synchronous: call them directly, never await them. Every call is a
+full model turn: do every step you already know in one cell.
 
-Browser helpers (one attached tab at a time):
-- goto_url(url); wait_for_load(); page_info() -> {{url, title, w, h, sx, sy, pw, ph}}.
-- new_tab(url), list_tabs(), switch_tab(target_id), close_tab(target_id).
-- js(expression) runs in the page and returns JSON; `return` works. Reading is free.
-  JavaScript that changes the page is checked first: a harmless change (a field, a
-  menu, a <select> value) runs; one that sends, submits, pays, agrees or deletes stops.
-- cdp('Domain.method', **params) sends a CDP command to the attached tab.
-  cdp('Accessibility.getFullAXTree')['nodes'] lists role, name and backendDOMNodeId:
-  filter it in Python before printing. For a node id n:
-    cdp('DOM.scrollIntoViewIfNeeded', backendNodeId=n)
-    q = cdp('DOM.getBoxModel', backendNodeId=n)['model']['content']
-    click_at_xy(sum(q[0::2]) / 4, sum(q[1::2]) / 4)
-- fill_input(selector, text) focuses, clears and types a field in one round trip;
-  type_text(text) types into the focused field; press_key('Enter'); scroll(x, y, dy=600).
-- click_at_xy(x, y) clicks what is visible there: only a point you measured in the same
-  cell (a box model or getBoundingClientRect), never a guess. Press every button this
-  way, never with .click() in js: the browser reads the label of a real click, so Next
-  goes through and only the final step stops. Inspect overlays and disabled controls
-  first. IDs expire after navigation. Verify the outcome after each change.
-- screenshot() shows you the viewport as an image; use it for visual questions.
-- wait_for_element(selector), wait_for_network_idle().
-- type_secret(name, selector=None) types a secret the user gave into the field (or the
-  focused one); GAIA types it, only on its site. Never print, read back or guess one.
-- Native <select>: set it in page code (s.value = option.value, then dispatch bubbling
-  'input' and 'change' events), never by clicking its popup.
+The page as a list, which you work from: one line per control, `[12] textbox "Email" = "..."`,
+with headings and text between them. After a cell that acts, the new page is listed on its
+own, or only the lines that changed on the same page. Numbers hold until the page navigates.
+- click(12) presses it. It scrolls there first, and says what covers it when something does.
+- fill(12, "text") replaces what a field holds; a select takes an option's name, a date YYYY-MM-DD.
+  fill(12, "text", enter=True) then presses Enter.
+- look() lists the whole page now; look(20000) when the list was cut.
+To find or read something, go straight there: js to read or collect it, or goto_url to an
+address you know or a link's own; the list is for pressing and filling.
+A form: fill every field you can in one cell, read the list back, then press its button.
+Autocomplete: fill, read the suggestions that appear, then click one.
+
+Other helpers (one attached tab at a time):
+- goto_url(url), new_tab(url), list_tabs(), switch_tab(target_id), close_tab(target_id).
+- js(expression) runs in the page and returns JSON; `return` works. Use it to read data in
+  bulk (tables, prices, links). JavaScript that changes the page is checked first, and stops
+  when it sends, submits, pays, agrees or deletes: press buttons with click, never in js.
+- press_key('Enter'), type_text(text) into the focused field, scroll(x, y, dy=600),
+  wait_for_element(selector), wait_for_network_idle(), page_info().
+- screenshot() shows you the viewport: for a map, a canvas, a picture, or a page whose list
+  misses what you need. click_at_xy(x, y) presses a point you read off it or measured.
+- cdp('Domain.method', **params) sends a CDP command; a list number is its backendNodeId.
+- type_secret(name, 12) types a secret the user gave into field 12 (or the focused one);
+  GAIA types it, only on its site. Never print, read back or guess one.
 
 Stops (the cell ends there; nothing after it ran):
 - A final step (a click or Enter that submits, sends, pays, agrees to terms or deletes,
@@ -75,7 +74,7 @@ Stops (the cell ends there; nothing after it ran):
   asks the user, and once approved repeat exactly that step in a new cell.
   That approval is a form's one question. A form they asked you to send always gets to
   it: never end on one that is only filled in. Tick its required terms box yourself, with
-  click_at_xy (the approval names the terms); never ask whether to agree, to go on or to
+  click (the approval names the terms); never ask whether to agree, to go on or to
   submit.
 - A password field takes only type_secret; a one-time-code field only a code the
   user gave. A CAPTCHA or the browser's security warning is never touched: call

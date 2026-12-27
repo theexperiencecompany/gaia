@@ -16,6 +16,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
 from typing import Any
@@ -27,8 +28,12 @@ import websockets
 
 from app.browser_host.irreversible import Gesture
 from app.browser_host.page_reads import PASSWORD_SET
-from app.browser_host.proxy_gate import SECRET_PAGE_READ
-from app.constants.browser import BROWSER_HOST_KEY_HEADER, SECRET_MASK, BrowserEngine
+from app.constants.browser import (
+    BROWSER_HOST_KEY_HEADER,
+    SECRET_MASK,
+    SECRET_PAGE_READ,
+    BrowserEngine,
+)
 from app.constants.browser_sandbox import (
     BROWSER_CELL_COMMAND_MARGIN_SECONDS,
     SANDBOX_BROWSER_QUIET_ENV,
@@ -279,6 +284,57 @@ async def test_a_final_click_waits_for_its_permit_and_then_goes_through_once(
     assert "error" not in await sandbox.click(submit)
     await sandbox.until("document.title === 'Application sent'")
     assert len(gated.site.posts_to("/apply/submit")) == 1
+
+
+@pytest.mark.parametrize("scrolled", [False, pytest.param(True, marks=pytest.mark.regression)])
+async def test_a_final_button_below_the_fold_is_stopped_where_it_is_shown(
+    gated: _Gated, sandbox: _Sandbox, scrolled: bool
+) -> None:
+    """Chrome hit-tests document coordinates, so a scrolled page had the gate decide on another spot and let Pay through."""
+    await sandbox.open(gated.site.url("/apply/3"))
+    build = (
+        'document.body.innerHTML = \'<div style="height:3000px">Top</div>'
+        "<button id=pay type=button>Pay now</button>'"
+        f"; if ({json.dumps(scrolled)}) scrollTo(0, 9999); else document.body.firstChild.remove()"
+    )
+    held = await sandbox.send("Runtime.evaluate", expression=build)
+    assert await sandbox.permit(held) == 204
+    assert "error" not in await sandbox.send("Runtime.evaluate", expression=build)
+    assert (await sandbox.read("scrollY") > 0) is scrolled
+
+    stopped = await sandbox.click("#pay")
+
+    assert (await sandbox.refusal(stopped))["summary"] == 'Click "Pay now"'
+
+
+@pytest.mark.parametrize(
+    ("markup", "summary"),
+    [
+        pytest.param("<button id=t type=button>Acheter</button>", 'Click "Acheter"', id="french"),
+        pytest.param("<button id=t type=button>Next</button>", 'Click "Next"', id="english-next"),
+        pytest.param(
+            "<button id=t type=button><svg width=20 height=20></svg></button>",
+            "Click the button",
+            id="icon",
+        ),
+        pytest.param("<a id=t href='#'>Buy</a>", 'Click "Buy"', id="a-link-its-script-acts-on"),
+    ],
+)
+async def test_a_button_nothing_plain_settles_waits_for_its_check(
+    gated: _Gated, sandbox: _Sandbox, markup: str, summary: str
+) -> None:
+    await sandbox.open(gated.site.url("/apply/3"))
+    build = f"document.body.innerHTML = {json.dumps('<p>Total 49,99 €</p>' + markup)}"
+    held = await sandbox.send("Runtime.evaluate", expression=build)
+    await sandbox.permit(held)
+    await sandbox.send("Runtime.evaluate", expression=build)
+
+    record = await sandbox.refusal(await sandbox.click("#t"))
+
+    assert record["summary"] == summary
+    if summary != 'Click "Buy"':
+        assert record["kind"] == "needs_check"
+        assert "Total 49,99 €" in json.loads(record["control"])["text_around"]
 
 
 async def test_enter_in_a_message_box_is_its_send(gated: _Gated, sandbox: _Sandbox) -> None:
@@ -599,6 +655,68 @@ async def test_the_sandbox_runner_lives_as_long_as_its_host_session(
 
         async with asyncio.timeout(_RUNNER_EXIT_SECONDS):
             await runner.process.wait()
+
+
+async def _cell(runner: _ServingRunner, code: str) -> dict[str, Any]:
+    """Run one cell as the API does, letting every step it asks about through."""
+    cell = await asyncio.create_subprocess_exec(
+        *runner.command,
+        "cell",
+        runner.session_id,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        env=runner.env,
+    )
+    assert cell.stdin is not None and cell.stdout is not None
+    cell.stdin.write(json.dumps({"code": code, "timeout": _CELL_SECONDS * 3}).encode() + b"\n")
+    while True:
+        said = json.loads(await cell.stdout.readline())
+        if "result" in said:
+            await cell.wait()
+            return dict(said["result"])
+        held = said["ask"]["refusal_id"]
+        await runner.http.post(f"/sessions/{runner.session_id}/refusals/{held}/permit")
+        cell.stdin.write(b'{"permitted": true}\n')
+
+
+async def test_a_cell_works_a_page_by_the_numbers_of_its_list(
+    gated: _Gated, sandbox_venv: Path, tmp_path: Path
+) -> None:
+    """The list shows what a cell did; a judged press goes on, and a final one stops below the fold."""
+    page = (
+        "<title>Commande</title><label>Nom <input></label><label>Pays <select><option>France"
+        "<option>Inde</select></label><label>Date <input type=date></label><input type=password>"
+        "<button type=button onclick=\"document.title='Suite'\">Suivant</button>"
+        "<div style='height:2000px'></div><button type=button>Pay now</button>"
+    )
+    async with _serving_runner(gated, sandbox_venv, tmp_path) as runner:
+        opened = await _cell(
+            runner, f"goto_url({gated.site.url('/apply/3')!r})\n_ = wait_for_load()"
+        )
+        assert opened["output"].startswith("[state] ")
+        write = f"document.write({json.dumps(page)}); document.close()"
+        listed = (await _cell(runner, f"js({write!r})\nlook()"))["output"]
+        assert 'textbox "Nom"' in listed, listed
+        number = {
+            name: int(found) for found, name in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', listed)
+        }
+
+        filled = await _cell(
+            runner,
+            f"fill({number['Nom']}, 'Asha'); fill({number['Pays']}, 'Inde'); "
+            f"fill({number['Date']}, '2027-03-14'); click({number['Suivant']})",
+        )
+        assert filled["error"] is None, filled["error"]
+        assert f'[{number["Nom"]}] textbox "Nom" = "Asha"' in filled["output"]
+        assert f'[{number["Pays"]}] select "Pays" = "Inde"' in filled["output"]
+        assert "Pay now" not in filled["output"]
+        assert '"Date" = "2027-03-14"' in filled["output"]
+        assert filled["page"]["attached"]["title"] == "Suite"
+
+        paid = await _cell(runner, f"click({number['Pay now']})")
+
+    assert paid["refusal"]["summary"] == 'Click "Pay now"'
+    assert paid["refusal"]["kind"] == "needs_approval"
 
 
 async def test_a_cell_that_outruns_its_timeout_answers_inside_the_apis_margin(
