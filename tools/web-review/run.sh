@@ -60,8 +60,8 @@ cmd_screens() {
   [ -f "$OUT/seed-state.json" ] || node "$HERE/seed.mjs" --out "$OUT" --api-tree "$GIT_SOURCE"
   [ "${REUSE_BUILD:-}" = 1 ] || bash "$STACK" build here
   node "$HERE/inventory.mjs" --tree "$GIT_SOURCE" --out "$OUT"
-  bash "$STACK" stop here; bash "$STACK" serve here
   wait "$browser" || die "the browser did not install"
+  bash "$STACK" stop here; bash "$STACK" serve here
   local code=0
   node "$HERE/screens.mjs" --base http://localhost:3212 --out "$OUT" "$@" || code=$?
   bash "$STACK" stop here

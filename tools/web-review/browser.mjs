@@ -51,7 +51,13 @@ function initScript({ css }) {
   let id = 0;
   let isHeld = false;
   // Ten frames a second: motion here goes by the clock, so it ends when it would have.
-  const request = (n, draw) => (isHeld ? waiting.set(n, draw) : asked.set(n, setTimeout(() => ask((time) => { if (asked.delete(n)) draw(time); }), 100)));
+  const draws = (n, draw) => (time) => {
+    if (!asked.delete(n)) return;
+    // Held after it was asked for: it waits with the rest.
+    if (isHeld) waiting.set(n, draw);
+    else draw(time);
+  };
+  const request = (n, draw) => (isHeld ? waiting.set(n, draw) : asked.set(n, setTimeout(() => ask(draws(n, draw)), 100)));
   window.requestAnimationFrame = (draw) => { id += 1; request(id, draw); return id; };
   window.cancelAnimationFrame = (n) => { waiting.delete(n); clearTimeout(asked.get(n)); asked.delete(n); };
   window.reviewFrames = {

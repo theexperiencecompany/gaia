@@ -30,6 +30,7 @@ const ONLY = arg("only")?.split(",");
 const SEEN_AS = arg("sizes", "desktop,phone").split(",");
 /** This machine's share of the pages, "1/3" being the first of three. */
 const [PART, PARTS] = arg("shard", "1/1").split("/").map(Number);
+if (!(Number.isInteger(PART) && Number.isInteger(PARTS) && PART >= 1 && PART <= PARTS)) throw new Error(`--shard takes a part of a whole, such as 1/3, not ${arg("shard")}`);
 const WORKERS = Number(arg("workers", Math.min(8, availableParallelism())));
 const DIR = join(OUT, "screens");
 const THEMES = ["light", "dark"];
