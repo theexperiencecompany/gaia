@@ -41,6 +41,8 @@ const { server, socket, toast } = vi.hoisted(() => ({
       isOver: () => boolean;
     }[],
     stop: vi.fn(async () => undefined),
+    usageBackAt: null as string | null,
+    ideas: [] as { id: string; slug: string; title: string }[],
   },
   socket: { handlers: new Map<string, () => void>() },
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
@@ -58,7 +60,12 @@ vi.mock("@/lib/websocket/WebSocketManager", () => ({
 }));
 vi.mock("@/features/tasks/api/tasksApi", () => ({
   tasksApi: {
-    list: async () => ({ tasks: server.tasks, has_more: false }),
+    list: async () => ({
+      tasks: server.tasks,
+      has_more: false,
+      usage_back_at: server.usageBackAt,
+    }),
+    ideas: async () => server.ideas,
     get: async (id: string) => {
       const task = server.tasks.find((each) => each.id === id);
       if (!task) throw new Error("no such task");
@@ -188,7 +195,10 @@ beforeEach(() => {
   server.tasks = [];
   server.runs = [];
   server.streams = [];
+  server.usageBackAt = null;
+  server.ideas = [];
   server.stop.mockClear();
+  localStorage.clear();
   useLiveConversationStore.setState({ conversations: {} });
   useAskEditsStore.setState({ byAsk: {} });
   useUndoStore.setState({ offered: undefined, bars: 0 });
@@ -744,5 +754,49 @@ describe("an ask that is answered somewhere else while its page is open", () => 
     );
     expect(screen.queryByText(/^Answered/)).toBeNull();
     expect(button("Undo")).toBeTruthy();
+  });
+});
+
+describe("the list", () => {
+  const IDEA = { id: "i1", slug: "chase", title: "Chase replies", apps: [] };
+  const openList = () => renderWithQueryClient(<TasksBoard />);
+
+  it("offers something to start with to whoever has nothing, and no empty lists", async () => {
+    server.ideas = [IDEA];
+    openList();
+    expect(await screen.findByText("Hand me anything")).toBeTruthy();
+    expect(button(/Chase replies/)).toBeTruthy();
+    expect(screen.queryByText("Your to-dos")).toBeNull();
+    expect(screen.queryByText("Nothing needs you")).toBeNull();
+  });
+
+  it("does not ask for ideas once there is more than GAIA sets up by itself", async () => {
+    server.ideas = [IDEA];
+    server.tasks = ["a", "b", "c", "d"].map((id) => task(id));
+    openList();
+    expect(await screen.findByText("Task d")).toBeTruthy();
+    expect(screen.queryByText("Hand me anything")).toBeNull();
+  });
+
+  it("says why nothing moves while AI usage is used up", async () => {
+    server.tasks = [task("a")];
+    server.usageBackAt = new Date(Date.now() + 86_400_000).toISOString();
+    openList();
+    expect(
+      await screen.findByText(/GAIA goes on with your tasks tomorrow at/),
+    ).toBeTruthy();
+  });
+
+  it("plays the guide once, by itself, only for whoever had Todos and Workflows", async () => {
+    server.tasks = [task("a", { created_at: "2026-11-01T09:00:00Z" })];
+    const { unmount } = openList();
+    expect(
+      await screen.findByText("Todos and Workflows are one page now"),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    unmount();
+    openList();
+    expect(await screen.findByText("Task a")).toBeTruthy();
+    expect(screen.queryByText("How Tasks works")).toBeNull();
   });
 });

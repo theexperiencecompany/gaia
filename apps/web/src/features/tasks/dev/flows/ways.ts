@@ -128,7 +128,12 @@ function toApproval(ask: Made): Ways {
   );
 }
 
-function toQuestion({ choices, options, is_missed }: Made): Ways {
+function toQuestion({
+  choices,
+  options,
+  is_missed,
+  takes_minutes,
+}: Made): Ways {
   const names = options.length > 0 ? options.map(({ name }) => name) : choices;
   const hasNames = names.length > 0;
   const words = field(
@@ -136,11 +141,12 @@ function toQuestion({ choices, options, is_missed }: Made): Ways {
     "Answer",
     { is_undoable: true },
   );
+  const canPick = hasNames || takes_minutes;
   if (is_missed)
-    return ways(hasNames ? [PICK, AGAIN, DROP] : [AGAIN, DROP], words);
+    return ways(canPick ? [PICK, AGAIN, DROP] : [AGAIN, DROP], words);
   const isYesNo =
     names.length === 2 && names.every((name) => /^(yes|no)$/i.test(name));
-  if (!isYesNo) return ways(hasNames ? [PICK] : [], words);
+  if (!isYesNo) return ways(canPick ? [PICK] : [], words);
   return ways(
     names
       .toSorted((a, b) => b.localeCompare(a))

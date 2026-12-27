@@ -2041,6 +2041,34 @@
         "title": "AskCost",
         "type": "object"
       },
+      "AskDay": {
+        "description": "A day with the times the user is free at on it.",
+        "properties": {
+          "day": {
+            "description": "Dec 17",
+            "title": "Day",
+            "type": "string"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/AskSlot"
+            },
+            "title": "Slots",
+            "type": "array"
+          },
+          "weekday": {
+            "title": "Weekday",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weekday",
+          "day",
+          "slots"
+        ],
+        "title": "AskDay",
+        "type": "object"
+      },
       "AskDraft": {
         "description": "A mail GAIA wrote that goes out when the user says so.",
         "properties": {
@@ -2318,6 +2346,29 @@
         "title": "AskFilePages",
         "type": "object"
       },
+      "AskFreeTimes": {
+        "description": "When the user is free for what a question is about, in the days ahead.",
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/AskDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "is_calendar_read": {
+            "description": "False when their calendar could not say, so no days means nothing",
+            "title": "Is Calendar Read",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "days",
+          "is_calendar_read"
+        ],
+        "title": "AskFreeTimes",
+        "type": "object"
+      },
       "AskGroup": {
         "description": "What the user has to do about something that waits for them, as the page sorts it.",
         "enum": [
@@ -2513,6 +2564,27 @@
           "again_id"
         ],
         "title": "AskSentMail",
+        "type": "object"
+      },
+      "AskSlot": {
+        "description": "A time the user is free at, to be picked as the answer.",
+        "properties": {
+          "label": {
+            "description": "The time by itself: 2:30 PM",
+            "title": "Label",
+            "type": "string"
+          },
+          "words": {
+            "description": "The answer it stands for: Thu, Dec 17 at 2:30 PM",
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "words"
+        ],
+        "title": "AskSlot",
         "type": "object"
       },
       "AskStep": {
@@ -30732,6 +30804,18 @@
             "title": "Story",
             "type": "array"
           },
+          "takes_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How long the thing takes when the answer is a time for it, so any time they are free can be picked",
+            "title": "Takes Minutes"
+          },
           "talk": {
             "description": "What they asked about it and what GAIA answered, oldest first",
             "items": {
@@ -30769,6 +30853,7 @@
           "problem",
           "actions",
           "choices",
+          "takes_minutes",
           "answer_by",
           "is_missed",
           "asked_back",
@@ -31675,11 +31760,25 @@
             },
             "title": "Tasks",
             "type": "array"
+          },
+          "usage_back_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When GAIA goes on, while its tasks wait because the user's AI usage is used up",
+            "title": "Usage Back At"
           }
         },
         "required": [
           "tasks",
-          "has_more"
+          "has_more",
+          "usage_back_at"
         ],
         "title": "TaskListResponse",
         "type": "object"
@@ -39984,6 +40083,90 @@
           }
         },
         "summary": "Rewrite Link Text",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/asks/link/{task_id}/times": {
+      "get": {
+        "description": "List those times on a card opened from a message.",
+        "operationId": "tasks_get_link_times",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The token after the # of the link",
+            "in": "header",
+            "name": "x-gaia-ask-link",
+            "required": true,
+            "schema": {
+              "description": "The token after the # of the link",
+              "title": "X-Gaia-Ask-Link",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskFreeTimes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The task asks for no time right now"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Link Times",
         "tags": [
           "Tasks"
         ]
@@ -60703,6 +60886,62 @@
         ]
       }
     },
+    "/api/v1/tasks/ideas": {
+      "get": {
+        "description": "List a few templates that work with the apps the user connected, for a page with nothing on it yet.",
+        "operationId": "tasks_list_task_ideas",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TaskTemplateResponse"
+                  },
+                  "title": "Response Tasks List Task Ideas",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "List Task Ideas",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
     "/api/v1/tasks/watch": {
       "post": {
         "description": "Read \"tell me when ...\" as a watch to confirm, checking GAIA can really see it.",
@@ -61303,6 +61542,79 @@
           }
         },
         "summary": "Rewrite Task Text",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/times": {
+      "get": {
+        "description": "List the times the user is free at that would answer what a task asks.",
+        "operationId": "tasks_get_ask_times",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskFreeTimes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The task asks for no time right now"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Ask Times",
         "tags": [
           "Tasks"
         ]

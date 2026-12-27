@@ -285,6 +285,7 @@ _EVERY_WAY: dict[str, TaskAskResponse] = {
     ),
     "a choice": _ask(TaskNeed.QUESTION, choices=["Matte", "Glossy"]),
     "a comparison": _ask(TaskNeed.QUESTION, options=[AskOption(name="TP 0439", facts=[])]),
+    "a time": _ask(TaskNeed.QUESTION, takes_minutes=30),
     "a yes or no": _ask(TaskNeed.QUESTION, choices=["No", "Yes"]),
     "a question in words": _ask(TaskNeed.QUESTION),
     "a question asked back": _ask(TaskNeed.QUESTION, asked_back="Why?"),

@@ -168,13 +168,14 @@ def _to_question(ask: TaskAskResponse) -> AskWays:
             for name, is_yes in zip(ordered, (True, False), strict=True)
         ]
     else:
-        buttons = [_pick()] if names else []
+        buttons = [_pick()] if names or ask.takes_minutes else []
     return AskWays(buttons=buttons, field=_in_words(ask))
 
 
 def _to_missed(ask: TaskAskResponse, *, is_repeating: bool) -> AskWays:
     """Take an answer all the same, or ask again; a task that comes round by itself is not let go for one question."""
-    buttons = [_pick(), _ASK_AGAIN] if _choices(ask) else [_ASK_AGAIN]
+    can_pick = _choices(ask) or ask.takes_minutes
+    buttons = [_pick(), _ASK_AGAIN] if can_pick else [_ASK_AGAIN]
     return AskWays(
         buttons=buttons if is_repeating else [*buttons, _DROP],
         field=_in_words(ask),

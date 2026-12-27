@@ -52,7 +52,11 @@ export function useTasks(query: TaskListQuery) {
     const titles = new Map(rows.map((row) => [row.id, row.title]));
     return rows.map((row) => toTask(row, (id) => titles.get(id)));
   }, [list.data]);
-  return { ...list, tasks };
+  return {
+    ...list,
+    tasks,
+    usageBackAt: list.data?.pages[0]?.usage_back_at ?? undefined,
+  };
 }
 
 /** One task with everything its page shows; the row it was opened from stands in until it arrives. */

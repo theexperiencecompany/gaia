@@ -20,9 +20,14 @@ from app.utils.errors import IntegrationNotConnectedError
 from shared.py.wide_events import log
 
 
+async def has_calendar(user_id: str) -> bool:
+    """Whether there is a calendar to work out the user's free times from."""
+    return GOOGLE_CALENDAR_INTEGRATION_ID in await get_connected_integration_ids(user_id)
+
+
 async def free_times(user_id: str, zone: tzinfo, now: datetime) -> list[Span] | None:
     """Return the user's free spans in the days ahead, on their clock; None when their calendar cannot say."""
-    if GOOGLE_CALENDAR_INTEGRATION_ID not in await get_connected_integration_ids(user_id):
+    if not await has_calendar(user_id):
         return None
     until = now + timedelta(days=FREE_TIME_DAYS + 1)
     try:

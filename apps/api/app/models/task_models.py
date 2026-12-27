@@ -743,6 +743,8 @@ class TaskAsk(BaseModel):
     #: What GAIA has or did so far, when it stopped to ask.
     found: str | None = None
     options: list[AskOption] = Field(default_factory=list)
+    #: How long the thing takes, when the answer is a time for it in the user's calendar.
+    takes_minutes: int | None = None
     #: What GAIA made that is to be looked at with it; what an action sends is on that action.
     files: list[AskFile] = Field(default_factory=list)
     #: A yes binds the user to something.

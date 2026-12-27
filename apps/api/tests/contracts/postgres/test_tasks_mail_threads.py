@@ -56,6 +56,7 @@ from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_triggers import task_trigger_repository
@@ -481,6 +482,28 @@ async def test_a_message_is_asked_about_once_until_the_user_answers(
     await _run_by_hand(task)
     assert len(gmail.prompts) == 3
     assert await _question(task) is None
+
+
+@pytest.mark.parametrize(
+    ("free", "offers", "takes"), [([], True, 30), ([], False, None), (None, True, None)]
+)
+async def test_a_question_about_when_can_be_answered_from_a_calendar_that_can_be_read(
+    db: AsyncEngine,
+    gmail: Mailbox,
+    monkeypatch: pytest.MonkeyPatch,
+    free: list[object] | None,
+    offers: bool,
+    takes: int | None,
+) -> None:
+    monkeypatch.setattr(mail_facts, "free_times", AsyncMock(return_value=free))
+    offered = [{"day": "2027-01-07", "clock": "16:00", "fit": "not_free"}] if offers else []
+    gmail.says = [decision(question="When suits you?", times_offered=offered)]
+    task = await _follow()
+    await _hear(db, task, gmail.receive(THREAD, NOW, body="Can we talk on Thursday at 4?"))
+    await _run(task)
+    kept = await task_ask_repository.get(task, user_id=ME)
+    assert kept is not None
+    assert (kept.question, kept.takes_minutes) == ("When suits you?", takes)
 
 
 async def test_a_look_reads_the_thread_as_its_user_and_knows_all_that_is_known(

@@ -71,6 +71,7 @@ export function asks(
     problem: null,
     result: null,
     story: [],
+    takes_minutes: null,
     talk: [],
     ...ask,
   };

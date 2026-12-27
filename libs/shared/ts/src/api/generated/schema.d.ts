@@ -258,6 +258,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/asks/link/{task_id}/times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Link Times
+         * @description List those times on a card opened from a message.
+         */
+        get: operations["tasks_get_link_times"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -5725,6 +5745,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/ask/times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ask Times
+         * @description List the times the user is free at that would answer what a task asks.
+         */
+        get: operations["tasks_get_ask_times"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/checklist": {
         parameters: {
             query?: never;
@@ -5916,6 +5956,26 @@ export interface paths {
          * @description Take a trigger off a task.
          */
         delete: operations["tasks_remove_task_trigger"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/ideas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Task Ideas
+         * @description List a few templates that work with the apps the user connected, for a page with nothing on it yet.
+         */
+        get: operations["tasks_list_task_ideas"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7473,6 +7533,21 @@ export interface components {
             total: string;
         };
         /**
+         * AskDay
+         * @description A day with the times the user is free at on it.
+         */
+        AskDay: {
+            /**
+             * Day
+             * @description Dec 17
+             */
+            day: string;
+            /** Slots */
+            slots: components["schemas"]["AskSlot"][];
+            /** Weekday */
+            weekday: string;
+        };
+        /**
          * AskDraft
          * @description A mail GAIA wrote that goes out when the user says so.
          */
@@ -7611,6 +7686,19 @@ export interface components {
             pictures: string[];
         };
         /**
+         * AskFreeTimes
+         * @description When the user is free for what a question is about, in the days ahead.
+         */
+        AskFreeTimes: {
+            /** Days */
+            days: components["schemas"]["AskDay"][];
+            /**
+             * Is Calendar Read
+             * @description False when their calendar could not say, so no days means nothing
+             */
+            is_calendar_read: boolean;
+        };
+        /**
          * AskGroup
          * @description What the user has to do about something that waits for them, as the page sorts it.
          * @enum {string}
@@ -7681,6 +7769,22 @@ export interface components {
             to: string;
             /** Trouble */
             trouble: string | null;
+        };
+        /**
+         * AskSlot
+         * @description A time the user is free at, to be picked as the answer.
+         */
+        AskSlot: {
+            /**
+             * Label
+             * @description The time by itself: 2:30 PM
+             */
+            label: string;
+            /**
+             * Words
+             * @description The answer it stands for: Thu, Dec 17 at 2:30 PM
+             */
+            words: string;
         };
         /**
          * AsksNotification
@@ -20234,6 +20338,11 @@ export interface components {
              */
             story: components["schemas"]["AskStep"][];
             /**
+             * Takes Minutes
+             * @description How long the thing takes when the answer is a time for it, so any time they are free can be picked
+             */
+            takes_minutes: number | null;
+            /**
              * Talk
              * @description What they asked about it and what GAIA answered, oldest first
              */
@@ -20557,6 +20666,11 @@ export interface components {
             has_more: boolean;
             /** Tasks */
             tasks: components["schemas"]["TaskResponse"][];
+            /**
+             * Usage Back At
+             * @description When GAIA goes on, while its tasks wait because the user's AI usage is used up
+             */
+            usage_back_at: string | null;
         };
         /**
          * TaskNeed
@@ -23551,6 +23665,7 @@ export type ArtifactStatus = components['schemas']['ArtifactStatus'];
 export type AskAction = components['schemas']['AskAction'];
 export type AskButton = components['schemas']['AskButton'];
 export type AskCost = components['schemas']['AskCost'];
+export type AskDay = components['schemas']['AskDay'];
 export type AskDraft = components['schemas']['AskDraft'];
 export type AskedFile = components['schemas']['AskedFile'];
 export type AskElsewhere = components['schemas']['AskElsewhere'];
@@ -23558,11 +23673,13 @@ export type AskFact = components['schemas']['AskFact'];
 export type AskField = components['schemas']['AskField'];
 export type AskFile = components['schemas']['AskFile'];
 export type AskFilePages = components['schemas']['AskFilePages'];
+export type AskFreeTimes = components['schemas']['AskFreeTimes'];
 export type AskGroup = components['schemas']['AskGroup'];
 export type AskMail = components['schemas']['AskMail'];
 export type AskOption = components['schemas']['AskOption'];
 export type AskReply = components['schemas']['AskReply'];
 export type AskSentMail = components['schemas']['AskSentMail'];
+export type AskSlot = components['schemas']['AskSlot'];
 export type AsksNotification = components['schemas']['AsksNotification'];
 export type AskStep = components['schemas']['AskStep'];
 export type AskTime = components['schemas']['AskTime'];
@@ -25189,6 +25306,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskRewriteResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_get_link_times: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The token after the # of the link */
+                "x-gaia-ask-link": string;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskFreeTimes"];
+                };
+            };
+            /** @description The task asks for no time right now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -41572,6 +41750,64 @@ export interface operations {
             };
         };
     };
+    tasks_get_ask_times: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskFreeTimes"];
+                };
+            };
+            /** @description The task asks for no time right now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     tasks_add_task_checklist_item: {
         parameters: {
             query?: never;
@@ -42229,6 +42465,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_list_task_ideas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskTemplateResponse"][];
                 };
             };
             /** @description Unprocessable Entity */

@@ -9,6 +9,7 @@ import { AskMails } from "@/features/tasks/components/asks/AskMails";
 import { ChoiceTable } from "@/features/tasks/components/asks/ChoiceTable";
 import { DraftMail } from "@/features/tasks/components/asks/DraftMail";
 import { Folded } from "@/features/tasks/components/asks/Folded";
+import { FreeTimes } from "@/features/tasks/components/asks/FreeTimes";
 import { AskFiles } from "@/features/tasks/components/asks/files/AskFiles";
 import { ReadText } from "@/features/tasks/components/asks/ReadText";
 import { WatchFacts } from "@/features/tasks/components/asks/WatchFacts";
@@ -78,6 +79,9 @@ export function AskContent({
       ? buttons.some(({ needs }) => needs === "pick")
       : !isYesNo(task);
   const options = isPicked ? optionsOf(task) : [];
+  // Only while it waits: once answered, what was picked is one of them or your own words.
+  const hasTimes =
+    onPick !== undefined && isWaiting && Boolean(ask.takes_minutes);
   const say = field && onSay && (
     <MessageField
       label={field.label}
@@ -109,19 +113,29 @@ export function AskContent({
           <AskFiles files={ask.files} />
         </div>
       )}
-      {options.length > 0 && (
+      {(options.length > 0 || hasTimes) && (
         <div className={surfaceVariants({ className: "space-y-3" })}>
-          <ChoiceTable
-            options={options}
-            picked={picked}
-            onPick={onPick}
-            isSmall={size === "card"}
-            isDisabled={!isWaiting}
-          />
+          {options.length > 0 && (
+            <ChoiceTable
+              options={options}
+              picked={picked}
+              onPick={onPick}
+              isSmall={size === "card"}
+              isDisabled={!isWaiting}
+            />
+          )}
+          {hasTimes && (
+            <FreeTimes
+              taskId={task.id}
+              picked={picked}
+              onPick={onPick}
+              isOffered={options.length > 0}
+            />
+          )}
           {say}
         </div>
       )}
-      {ask.kind === "question" && options.length === 0 && say}
+      {ask.kind === "question" && options.length === 0 && !hasTimes && say}
       {draft && (
         <div className={CARD}>
           <DraftMail

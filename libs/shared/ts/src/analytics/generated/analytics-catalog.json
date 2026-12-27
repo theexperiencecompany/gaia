@@ -9358,6 +9358,42 @@
       }
     },
     {
+      "event": "task:guide_closed",
+      "class": "TaskGuideClosed",
+      "owner": "web",
+      "domain": "task",
+      "description": "The short film on how Tasks works was closed, on its own at the first visit or after it was asked for.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "The short film on how Tasks works was closed, on its own at the first visit or after it was asked for.",
+        "properties": {
+          "parts_seen": {
+            "title": "Parts Seen",
+            "type": "integer"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          },
+          "had_them_before": {
+            "title": "Had Them Before",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "parts_seen",
+          "parts",
+          "had_them_before"
+        ],
+        "title": "TaskGuideClosed",
+        "type": "object"
+      }
+    },
+    {
       "event": "task:inbox_desk_provisioned",
       "class": "TaskInboxDeskProvisioned",
       "owner": "server",

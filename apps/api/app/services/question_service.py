@@ -7,6 +7,7 @@ on the thread that asked.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Final, Literal
 
@@ -114,15 +115,22 @@ async def give_until(asked: WaitDocument, answer_by: datetime) -> None:
     )
 
 
-async def list_in_short(
-    asked: WaitDocument,
-    *,
-    happened: str | None,
-    question: str,
-    found: str | None = None,
-    heard: AskMail | None = None,
-    options: Sequence[AskOption] = (),
-) -> None:
+@dataclass(frozen=True, slots=True)
+class InShort:
+    """A question as a task's page lists it."""
+
+    question: str
+    #: What came up; None when the question says it all.
+    happened: str | None = None
+    #: What GAIA has so far, as markdown.
+    found: str | None = None
+    heard: AskMail | None = None
+    options: Sequence[AskOption] = ()
+    #: How long the thing takes, when the answer is a time for it.
+    takes_minutes: int | None = None
+
+
+async def list_in_short(asked: WaitDocument, shown: InShort) -> None:
     """Have a task's page show an open question with what came up and what GAIA has; a chat has no such page."""
     if asked.waiter is not WaiterKind.TASK:
         return
@@ -130,11 +138,12 @@ async def list_in_short(
         KeptAsk(
             user_id=asked.user_id,
             task_id=asked.waiter_id,
-            happened=happened,
-            question=question,
-            found=found,
-            mail=heard,
-            options=list(options),
+            happened=shown.happened,
+            question=shown.question,
+            found=shown.found,
+            mail=shown.heard,
+            options=list(shown.options),
+            takes_minutes=shown.takes_minutes,
         )
     )
 

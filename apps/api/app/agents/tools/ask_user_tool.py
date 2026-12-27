@@ -12,12 +12,13 @@ from typing import Annotated
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import ToolException, tool
-from pydantic import BaseModel, StringConstraints, ValidationError
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from app.agents.core.agent_utils import ToolCallView
 from app.config.oauth_config import get_integration_by_id
 from app.constants.general import ASK_USER_TOOL_NAME
 from app.constants.task_work import FUTURE_TIME_FORMAT_HINT
+from app.constants.tasks import ASK_LONGEST_MINUTES, ASK_SHORTEST_MINUTES
 from app.constants.waits import WaitCondition
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.waits import wait_repository
@@ -27,8 +28,10 @@ from app.models.agent_config import get_user_id, read_agent_configurable
 from app.models.task_ask_models import AskMail, AskOption
 from app.models.task_record_models import moment_of
 from app.models.wait_models import WaitDocument
+from app.services.calendar_free_times import has_calendar
 from app.services.hil.notify import notify_question_pending
 from app.services.question_service import (
+    InShort,
     ask_question,
     give_until,
     keep_reply,
@@ -121,6 +124,12 @@ async def ask_user(
         "the offer ends, the shop closes. ISO date and time in the user's own time. Leave it out "
         "when the answer can wait.",
     ] = None,
+    takes_minutes: Annotated[
+        int | None,
+        Field(ge=ASK_SHORTEST_MINUTES, le=ASK_LONGEST_MINUTES),
+        "When the answer is a time for something that goes in their calendar, like a call: how many "
+        "minutes it takes. They then see every time they are free, beside your choices.",
+    ] = None,
     reply: Annotated[
         str | None,
         "Only when they asked you something back in place of answering: your reply to it, in one or "
@@ -146,6 +155,8 @@ async def ask_user(
     user_id = get_user_id(config)
     answer_by = await _read_needed_by(user_id, needed_by) if needed_by else None
     said_back = reply.strip() if reply else None
+    if takes_minutes is not None and not await has_calendar(user_id):
+        takes_minutes = None
     if run.conversation_id and run.stream_id:
         waiting = await approval_ledger_repository.find_waiting_from_run(
             run.conversation_id, run.stream_id
@@ -174,14 +185,18 @@ async def ask_user(
             )
         if answer_by is not None:
             await give_until(asked, answer_by)
-        if args.happened or so_far.strip() or heard is not None or compare or said_back:
+        has_more = heard is not None or compare or said_back or takes_minutes
+        if args.happened or so_far.strip() or has_more:
             await list_in_short(
                 asked,
-                happened=args.happened,
-                question=args.question,
-                found=so_far.strip() or None,
-                heard=heard,
-                options=compare or (),
+                InShort(
+                    question=args.question,
+                    happened=args.happened,
+                    found=so_far.strip() or None,
+                    heard=heard,
+                    options=compare or (),
+                    takes_minutes=takes_minutes,
+                ),
             )
         if said_back:
             await keep_reply(asked, said_back)

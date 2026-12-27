@@ -231,6 +231,7 @@ export type WebEventName =
   | "subscription:failed"
   | "subscription:page_viewed"
   | "subscription:plan_viewed"
+  | "task:guide_closed"
   | "thanks:page_viewed"
   | "ui:sidebar_collapsed"
   | "ui:sidebar_expanded"
@@ -1713,6 +1714,11 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "assignee": "user" | "gaia";
     "by": "user" | "gaia" | "trigger" | "system";
+  };
+  "task:guide_closed": {
+    "parts_seen": number;
+    "parts": number;
+    "had_them_before": boolean;
   };
   "task:inbox_desk_provisioned": {
     "actor": "user" | "staff" | "agent";
