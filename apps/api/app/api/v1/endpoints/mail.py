@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, HTTPException
 
 from app.api.v1.dependencies.google_scope_dependencies import require_integration_user_id
+from app.constants.email import GMAIL_MULTIPLE_ATTACHMENTS_ERROR
 from app.decorators import tiered_rate_limit
 from app.models.composio_schemas.gmail import GmailResourceId
 from app.models.mail_models import (
@@ -87,7 +88,7 @@ async def search_emails(
         )
         return response
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to search emails") from e
 
 
 @router.post(
@@ -134,7 +135,11 @@ async def send_email_route(
         if not sent_message.successful:
             raise HTTPException(
                 status_code=500,
-                detail=sent_message.error or "Failed to send email",
+                detail=(
+                    GMAIL_MULTIPLE_ATTACHMENTS_ERROR
+                    if sent_message.error == GMAIL_MULTIPLE_ATTACHMENTS_ERROR
+                    else "Failed to send email"
+                ),
             )
 
         log.set(
@@ -153,7 +158,7 @@ async def send_email_route(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to send email: {e!s}") from e
+        raise HTTPException(status_code=500, detail="Failed to send email") from e
 
 
 @router.post(
@@ -192,9 +197,8 @@ async def send_draft_route(
                 successful=True,
             )
         log.set(outcome="failed")
-        raise HTTPException(
-            status_code=500,
-            detail=sent_message.error or "Failed to send draft",
-        )
+        raise HTTPException(status_code=500, detail="Failed to send draft")
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to send draft") from e

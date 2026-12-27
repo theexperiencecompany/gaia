@@ -14,6 +14,7 @@ from httpx import AsyncClient
 import pytest
 
 from app.api.v1.endpoints.mail import _build_gmail_query
+from app.constants.email import GMAIL_MULTIPLE_ATTACHMENTS_ERROR
 from app.models.mail_models import (
     GmailMessagesResponse,
     GmailMessageSummary,
@@ -82,6 +83,19 @@ class TestSearchEmails:
         call_kwargs = mock_search.call_args.kwargs
         assert call_kwargs["max_results"] == 20
 
+    @pytest.mark.regression
+    @patch(
+        "app.api.v1.endpoints.mail.search_messages",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("composio 502"),
+    )
+    async def test_a_failed_search_keeps_its_cause_to_the_logs(
+        self, _mock_search: AsyncMock, client: AsyncClient
+    ) -> None:
+        response = await client.get(f"{MAIL_BASE}/gmail/search", params={"query": "test"})
+        assert response.status_code == 500
+        assert response.json()["message"] == "Failed to search emails"
+
 
 # ---------------------------------------------------------------------------
 # POST /api/v1/gmail/drafts/{draft_id}/send
@@ -103,6 +117,7 @@ class TestSendDraft:
         assert data["successful"] is True
         assert data["status"] == "Draft sent successfully"
 
+    @pytest.mark.regression
     @patch(
         "app.api.v1.endpoints.mail.send_draft",
         new_callable=AsyncMock,
@@ -113,6 +128,20 @@ class TestSendDraft:
         )
         response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
         assert response.status_code == 500
+        assert response.json()["message"] == "Failed to send draft"
+
+    @pytest.mark.regression
+    @patch(
+        "app.api.v1.endpoints.mail.send_draft",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("composio 502"),
+    )
+    async def test_a_raising_draft_send_keeps_its_cause_to_the_logs(
+        self, _mock_send: AsyncMock, client: AsyncClient
+    ) -> None:
+        response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
+        assert response.status_code == 500
+        assert response.json()["message"] == "Failed to send draft"
 
 
 # ---------------------------------------------------------------------------
@@ -318,19 +347,47 @@ class TestSendEmailRouteContract:
             "outcome": "success",
         }
 
+    @pytest.mark.parametrize(
+        ("error", "message"),
+        [
+            pytest.param(
+                "quota exceeded for project 1234",
+                "Failed to send email",
+                marks=pytest.mark.regression,
+            ),
+            (None, "Failed to send email"),
+            (GMAIL_MULTIPLE_ATTACHMENTS_ERROR, GMAIL_MULTIPLE_ATTACHMENTS_ERROR),
+        ],
+    )
     @patch(
         "app.api.v1.endpoints.mail.send_email",
         new_callable=AsyncMock,
     )
-    async def test_send_unsuccessful_result_returns_error_detail(
-        self, mock_send: AsyncMock, client: AsyncClient
-    ):
+    async def test_a_refused_send_names_only_a_cause_the_user_can_fix(
+        self, mock_send: AsyncMock, client: AsyncClient, error: str | None, message: str
+    ) -> None:
         mock_send.return_value = GmailToolResult.model_validate(
-            {"data": None, "error": "quota exceeded", "successful": False}
+            {"data": None, "error": error, "successful": False}
         )
         response = await client.post(
             f"{MAIL_BASE}/gmail/send",
             data={"to": "a@x.com", "subject": "Hi", "body": "Body"},
         )
         assert response.status_code == 500
-        assert response.json()["message"] == "quota exceeded"
+        assert response.json()["message"] == message
+
+    @pytest.mark.regression
+    @patch(
+        "app.api.v1.endpoints.mail.send_email",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("composio 502"),
+    )
+    async def test_a_raising_send_keeps_its_cause_to_the_logs(
+        self, _mock_send: AsyncMock, client: AsyncClient
+    ) -> None:
+        response = await client.post(
+            f"{MAIL_BASE}/gmail/send",
+            data={"to": "a@x.com", "subject": "Hi", "body": "Body"},
+        )
+        assert response.status_code == 500
+        assert response.json()["message"] == "Failed to send email"
