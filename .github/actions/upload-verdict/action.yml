@@ -96,10 +96,12 @@ runs:
       shell: bash
       env:
         VERDICT_DIR: ${{ inputs.path || format('{0}/verdicts', runner.temp) }}
+        VERDICT_LANE: ${{ inputs.lane || inputs.name }}
+        JOB_STATUS: ${{ inputs.status }}
       run: >
         python3 "$GITHUB_WORKSPACE/scripts/ci/verdict.py" emit --only-if-missing
-        --lane "${{ inputs.lane || inputs.name }}" --out "$VERDICT_DIR"
-        --job-status "${{ inputs.status }}"
+        --lane "$VERDICT_LANE" --out "$VERDICT_DIR"
+        --job-status "$JOB_STATUS"
     # Before the upload, never after: a stray file has to be a red line that
     # names itself, not a phantom lane in the gate's table.
     - name: Reject verdicts this job does not own
@@ -107,9 +109,10 @@ runs:
       shell: bash
       env:
         VERDICT_DIR: ${{ inputs.path || format('{0}/verdicts', runner.temp) }}
+        VERDICT_FAMILY: ${{ inputs.family || inputs.lane || inputs.name }}
       run: >
         python3 "$GITHUB_WORKSPACE/scripts/ci/verdict.py" check-ownership
-        --family "${{ inputs.family || inputs.lane || inputs.name }}" --out "$VERDICT_DIR"
+        --family "$VERDICT_FAMILY" --out "$VERDICT_DIR"
     - name: Upload the verdict
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
