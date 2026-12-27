@@ -456,6 +456,7 @@ def test_an_exec_on_other_flags_waits_instead_of_replacing_a_database_in_use(
             if "waiting for it to finish" in (tmp_path / "second.err").read_text():
                 break
             time.sleep(0.1)
+        assert "waiting for it to finish" in (tmp_path / "second.err").read_text()
         assert "rm -f gaia-test-postgres-3" not in docker_log(tmp_path)
         release.touch()
         second.wait(timeout=60)
