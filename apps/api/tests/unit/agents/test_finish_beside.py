@@ -150,6 +150,26 @@ def test_actions_with_nothing_to_add_leave_the_result_as_it_was() -> None:
     assert returned_beside(_step("update_tasks"), _answers("1 of 1")) == ""
 
 
+async def test_bounded_clean_read_can_finish_beside_but_oversized_or_offloaded_bounces() -> None:
+    assert await beside_problem(_step("get_today_todos"), _answers('["milk"]'), _USER) is None
+    assert (
+        await beside_problem(
+            _step("get_today_todos"),
+            _answers("a" * (FINISH_ACTION_RESULT_MAX_CHARS + 10)),
+            _USER,
+        )
+        == FINISH_BESIDE_OTHER_CALLS
+    )
+    assert (
+        await beside_problem(
+            _step("get_today_todos"),
+            _answers("Saved to /workspace/tool-outputs/out.json"),
+            _USER,
+        )
+        == FINISH_BESIDE_OTHER_CALLS
+    )
+
+
 def test_a_long_answer_is_cut_to_its_ids_and_links() -> None:
     added = returned_beside(_step("create_todo"), _answers("a" * 5_000))
     line = added.removeprefix("\n\nWhat the last actions returned:\n- create_todo: ")

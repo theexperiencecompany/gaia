@@ -134,6 +134,14 @@ def answer_sole(run_id: str) -> bool:
     return True
 
 
+def sole_open_seqs(config: RunnableConfig) -> list[int]:
+    """Return the sole open message seq when at most one message is open; empty otherwise."""
+    ledger = _ledger_of(config)
+    if ledger is None or len(ledger.open) != 1:
+        return []
+    return list(ledger.open)
+
+
 def named(config: RunnableConfig, seqs: Sequence[int]) -> tuple[str, ...] | None:
     """Return the message ids of seqs, all still open on the run's ledger; None for a run given no message."""
     ledger = _ledger_of(config)

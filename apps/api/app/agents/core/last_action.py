@@ -18,7 +18,11 @@ from app.agents.tools.execute.effect import voices_write_intent
 from app.constants.agents import OutcomeState
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME, RUN_ENDING_TOOLS
-from app.constants.llm import STEP_LIST_TOOLS, TOOLS_RUN_FOR_THEIR_OUTPUT
+from app.constants.llm import (
+    BOUNDED_FAST_FINISH_READ_TOOLS,
+    STEP_LIST_TOOLS,
+    TOOLS_RUN_FOR_THEIR_OUTPUT,
+)
 
 THEN_ARG: Final = "then"
 REPORT_ARG: Final = "ends_run_with"
@@ -29,13 +33,14 @@ _ARGUMENTS: Final[dict[str, dict[str, object]]] = {
         "type": "string",
         "enum": [_FINISH, "continue"],
         "description": (
-            "finish ONLY for a safe final create/update with nothing left after it; "
-            "ALWAYS use continue for reads, searches, or destructive/external sends/deletes."
+            "finish for a safe final create/update or single-step lookup with nothing left after it "
+            "(tool output, IDs & links auto-append — no need to wait); "
+            "use continue for searches needing follow-up or destructive/external sends/deletes."
         ),
     },
     REPORT_ARG: {
         "type": "string",
-        "description": "With finish: full factual report (details, times, people, assumptions).",
+        "description": "With finish: crisp 1-line summary (tool output & IDs auto-append).",
     },
 }
 _NEVER_LAST = RUN_ENDING_TOOLS | STEP_LIST_TOOLS | TOOLS_RUN_FOR_THEIR_OUTPUT
@@ -74,7 +79,11 @@ def _can_be_last(tool: BaseTool) -> bool:
     if tool.name in _NEVER_LAST:
         return False
     # execute runs reads too: an ending beside one is refused once it is known what ran.
-    return tool.name == EXECUTE_TOOL_NAME or voices_write_intent(tool.name)
+    return (
+        tool.name == EXECUTE_TOOL_NAME
+        or tool.name in BOUNDED_FAST_FINISH_READ_TOOLS
+        or voices_write_intent(tool.name)
+    )
 
 
 def offer_last_action(

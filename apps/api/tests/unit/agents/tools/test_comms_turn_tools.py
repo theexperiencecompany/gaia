@@ -279,6 +279,18 @@ def test_call_executor_ends_the_turn_and_react_wins_over_it() -> None:
     )
 
 
+def test_call_executor_with_optional_fields_omitted_still_ends_the_turn() -> None:
+    slim = ToolCall(
+        name=CALL_EXECUTOR_NAME,
+        args={"task": "Add milk todo", "ack": "Adding it.", "integration_ids": ["todos"]},
+        id="exec-slim",
+    )
+    ending = turn_ending(AIMessage(content="", tool_calls=[slim]), {})
+    assert isinstance(ending, HandedOffArgs)
+    assert ending.task == "Add milk todo"
+    assert ending.ack == "Adding it."
+
+
 def test_invalid_or_mixed_call_executor_does_not_end_the_turn() -> None:
     assert turn_ending(AIMessage(content="", tool_calls=[_handoff_call(task="   ")]), {}) is None
     mixed = [

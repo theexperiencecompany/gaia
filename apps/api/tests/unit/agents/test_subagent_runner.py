@@ -1324,13 +1324,34 @@ class TestPrepareExecutorExecution:
     ):
         build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
         graph, config, system, context = self._prepare_patches(build_config)
-        with graph, config, system, context:
+        connected = patch(
+            "app.agents.core.subagents.subagent_runner.get_connected_integration_ids",
+            new_callable=AsyncMock,
+            return_value=set(),
+        )
+        with graph, config, system, context, connected:
             ctx, error = await prepare_executor_execution(
                 task=task, configurable={"user_id": "u1", "thread_id": "t1", "email": "t@t.com"}
             )
 
         assert error is None and ctx is not None and ctx.initial_state is not None
         assert ctx.initial_state["selected_tool_ids"] == loaded
+
+    @pytest.mark.asyncio
+    async def test_extend_opens_with_named_matches_implicit_connected_domain_apps(self):
+        from app.agents.core.subagents.subagent_runner import _extend_opens_with_named
+
+        with patch(
+            "app.agents.core.subagents.subagent_runner.get_connected_integration_ids",
+            new_callable=AsyncMock,
+            return_value={"gmail", "linear"},
+        ):
+            assert await _extend_opens_with_named([], "check my tickets", "u1") == ["linear"]
+            assert await _extend_opens_with_named([], "any unread emails in my inbox?", "u1") == [
+                "gmail"
+            ]
+            assert await _extend_opens_with_named([], "what is on my calendar?", "u1") == []
+            assert await _extend_opens_with_named([], "create a pdf report", "u1") == ["docgen"]
 
     @pytest.mark.asyncio
     async def test_the_dev_executor_model_comms_stashed_becomes_this_runs_dev_option(self):

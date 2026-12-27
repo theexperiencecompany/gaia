@@ -55,6 +55,7 @@ from app.agents.core.run_progress import StallSignal, stuck_cycle, turn_signatur
 from app.agents.core.run_watcher import RunWatcher, WatchAction, WatchState, watcher_for
 from app.agents.core.stream_utils import extract_tool_entries_from_update
 from app.agents.core.subagents.integration_activation import (
+    OpeningPreloadResult,
     opens_the_thread,
     preload_connected_opening,
     still_active,
@@ -1184,6 +1185,32 @@ _NOTIFICATION_SIGNAL = re.compile(
     r"\b(notification|notifications|notify me|in-app notification|push notification)\b",
     re.IGNORECASE,
 )
+_CONNECT_SIGNAL = re.compile(
+    r"\b(connect|reconnect|disconnect|link my|unlink my|find integrations?|available integrations?)\b",
+    re.IGNORECASE,
+)
+_BILLING_SIGNAL = re.compile(
+    r"\b(subscription|billing|pricing|upgrade plan|pro plan|my plan|account preferences?)\b",
+    re.IGNORECASE,
+)
+_INSTRUCTIONS_SIGNAL = re.compile(
+    r"\b(standing instruction|standing instructions|user instructions|my instructions|"
+    r"my preferences|how should you behave)\b",
+    re.IGNORECASE,
+)
+_DEEP_RESEARCH_SIGNAL = re.compile(
+    r"\b(deep research|comprehensive report|in-depth report|multi-source report)\b",
+    re.IGNORECASE,
+)
+_DOCGEN_ACTION_SIGNAL = re.compile(
+    r"\b(create|generate|make|build|export|draft|write|save|download)\b",
+    re.IGNORECASE,
+)
+_GAIA_KNOWLEDGE_SIGNAL = re.compile(
+    r"\b(how do i (?:set up|configure|use|build|create|connect)|how does gaia|what is gaia|"
+    r"gaia pricing|gaia features?|troubleshoot)\b",
+    re.IGNORECASE,
+)
 _INTERNAL_OPEN_SIGNALS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("reminders", re.compile(r"\b(remind|reminder|reminders|ping me|alarm)\b", re.IGNORECASE)),
     (
@@ -1194,10 +1221,72 @@ _INTERNAL_OPEN_SIGNALS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.IGNORECASE,
         ),
     ),
+    ("gaia_knowledge_guide", _GAIA_KNOWLEDGE_SIGNAL),
+)
+# Implicit domain cues intersected with ONLY the user's connected integrations (cap 2, sorted for 30m cache).
+_CONNECTED_DOMAIN_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
+    (
+        re.compile(
+            r"\b(email|emails|e-mail|inbox|unread|gmail|mail|draft a reply|reply to|send an? email|"
+            r"parcel|invoice|flight confirmation)\b",
+            re.IGNORECASE,
+        ),
+        ("gmail", "outlook", "agentmail"),
+    ),
+    (
+        re.compile(
+            r"\b(calendar|meeting|meetings|standup|1:1|schedule|event|events|invite|free time|"
+            r"am i free|busy tomorrow|busy today|offsite)\b",
+            re.IGNORECASE,
+        ),
+        ("googlecalendar", "outlook", "calcom", "calendly"),
+    ),
+    (
+        re.compile(
+            r"\b(ticket|tickets|issue|issues|sprint|backlog|bug|bugs|linear)\b",
+            re.IGNORECASE,
+        ),
+        ("linear", "jira", "github"),
+    ),
+    (
+        re.compile(
+            r"\b(pull request|pull requests|prs?|repo|repository|commit|commits|github)\b",
+            re.IGNORECASE,
+        ),
+        ("github",),
+    ),
+    (
+        re.compile(r"\b(spreadsheet|spreadsheets|google sheets?)\b", re.IGNORECASE),
+        ("googlesheets",),
+    ),
+    (
+        re.compile(r"\b(google docs?|notion|wiki page)\b", re.IGNORECASE),
+        ("googledocs", "notion"),
+    ),
+    (
+        re.compile(r"\b(google drive|shared folder|dropbox)\b", re.IGNORECASE),
+        ("googledrive", "dropbox"),
+    ),
+    (
+        re.compile(r"\b(slack|slack channel|dm on|microsoft teams)\b", re.IGNORECASE),
+        ("slack", "microsoft_teams"),
+    ),
 )
 _TODO_GUIDE_ALREADY_LOADED_HEADER = (
     "[Tracked-todo rules, canvas.md/activity.md schema & scheduling are ALREADY loaded below — "
     "do NOT call read_manual('tracked-todos') or read('/workspace/skills/gaia-task-tracking/skill.md').]\n\n"
+)
+
+
+_STEP0_TOOL_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
+    (_WORKFLOW_SIGNAL, WORKFLOW_TOOL_NAMES),
+    (_NOTIFICATION_SIGNAL, NOTIFICATION_TOOL_NAMES[:5]),
+    (_BROWSER_SIGNAL, BROWSER_ENTRY_TOOL_NAMES),
+    (_DEVICE_SIGNAL, DEVICE_TOOL_NAMES),
+    (_CONNECT_SIGNAL, ("find_integrations", "connect_integration", "disconnect_integration")),
+    (_BILLING_SIGNAL, ("get_subscription_details", "update_preferences")),
+    (_INSTRUCTIONS_SIGNAL, ("get_user_instructions", "update_user_instructions")),
+    (_DEEP_RESEARCH_SIGNAL, ("deep_research",)),
 )
 
 
@@ -1214,19 +1303,12 @@ def _step0_prebound_tools(
             _EXPLICIT_WORKFLOW_ONLY.search(combined) and not _EXPLICIT_TRACKED_TODO.search(combined)
         )
     )
-    selected: list[str] = []
-    if needs_tracked_todos:
-        selected.extend(TRACKED_TODO_TOOL_NAMES)
-    if _WORKFLOW_SIGNAL.search(combined):
-        selected.extend(WORKFLOW_TOOL_NAMES)
-    if _NOTIFICATION_SIGNAL.search(combined):
-        selected.extend(NOTIFICATION_TOOL_NAMES[:5])
-    if _BROWSER_SIGNAL.search(combined):
-        selected.extend(BROWSER_ENTRY_TOOL_NAMES)
+    selected: list[str] = list(TRACKED_TODO_TOOL_NAMES) if needs_tracked_todos else []
+    for pattern, tool_names in _STEP0_TOOL_SIGNALS:
+        if pattern.search(combined):
+            selected.extend(tool_names)
     if _ARTIFACT_SIGNAL.search(combined) and not _DOWNLOAD_FILE_EXT.search(combined):
         selected.extend(ARTIFACT_TOOL_NAMES)
-    if _DEVICE_SIGNAL.search(combined):
-        selected.extend(DEVICE_TOOL_NAMES)
     if asks_for_playbook(task):
         selected.extend(PLAYBOOK_TOOL_NAMES)
     return list(dict.fromkeys(selected)), needs_tracked_todos
@@ -1329,18 +1411,44 @@ def _append_already_active_note(
 _AUTO_OPENS_WITH_CAP = 2
 
 
+def _candidate_external_providers(text: str, existing: Sequence[str]) -> list[str]:
+    """Return ordered explicit + implicit domain provider IDs not already in existing."""
+    explicit = [sa.id for sa in providers_named_in(text) if sa.id not in existing]
+    domain = [
+        provider_id
+        for pattern, providers in _CONNECTED_DOMAIN_SIGNALS
+        if pattern.search(text)
+        for provider_id in providers
+        if provider_id not in existing and provider_id not in explicit
+    ]
+    return [*explicit, *dict.fromkeys(domain)]
+
+
+def _extend_internal_opens_with(opens_with: list[str], text: str) -> None:
+    """Append matching built-in internal areas up to _AUTO_OPENS_WITH_CAP."""
+    if (
+        "docgen" not in opens_with
+        and _DOWNLOAD_FILE_EXT.search(text)
+        and _DOCGEN_ACTION_SIGNAL.search(text)
+    ):
+        opens_with.append("docgen")
+    for area_id, pattern in _INTERNAL_OPEN_SIGNALS:
+        if len(opens_with) >= _AUTO_OPENS_WITH_CAP:
+            return
+        if area_id not in opens_with and pattern.search(text):
+            opens_with.append(area_id)
+
+
 async def _extend_opens_with_named(
     opens_with: list[str], text: str, user_id: str | None
 ) -> list[str]:
-    """Auto-add up to two internal or connected integrations named in the request when opens_with is short."""
+    """Auto-add up to two internal or connected integrations matched in the request when opens_with is short."""
     if not user_id or len(opens_with) >= _AUTO_OPENS_WITH_CAP:
         return opens_with
-    for area_id, pattern in _INTERNAL_OPEN_SIGNALS:
-        if area_id not in opens_with and pattern.search(text):
-            opens_with.append(area_id)
-            if len(opens_with) >= _AUTO_OPENS_WITH_CAP:
-                return opens_with
-    candidates = [sa.id for sa in providers_named_in(text) if sa.id not in opens_with]
+    _extend_internal_opens_with(opens_with, text)
+    if len(opens_with) >= _AUTO_OPENS_WITH_CAP:
+        return opens_with
+    candidates = _candidate_external_providers(text, opens_with)
     if not candidates:
         return opens_with
     connected = await get_connected_integration_ids(user_id)
@@ -1359,6 +1467,23 @@ def _executor_effort(configurable: AgentConfigurable) -> OpenRouterEffort:
     return "low"
 
 
+def _merge_opening_preload(
+    preloaded: OpeningPreloadResult,
+    messages: list[AnyMessage | RemoveMessage],
+    selected_tool_ids: list[str],
+) -> list[str]:
+    """Splice preloaded guides/messages into the turn and return merged selected_tool_ids."""
+    if preloaded.guides:
+        insert_at = 1 if messages and isinstance(messages[0], SystemMessage) else 0
+        for offset, guide in enumerate(preloaded.guides):
+            messages.insert(insert_at + offset, guide)
+    if preloaded.messages:
+        messages.extend(preloaded.messages)
+    if not preloaded.bind:
+        return selected_tool_ids
+    return list(dict.fromkeys([*selected_tool_ids, *preloaded.bind]))
+
+
 async def _apply_opening_preload(
     opens_with: Sequence[str],
     configurable: AgentConfigurable,
@@ -1370,15 +1495,7 @@ async def _apply_opening_preload(
     if not opens_with:
         return selected_tool_ids
     preloaded = await preload_connected_opening(opens_with, configurable, prep.history)
-    if preloaded.guides:
-        insert_at = 1 if messages and isinstance(messages[0], SystemMessage) else 0
-        for offset, guide in enumerate(preloaded.guides):
-            messages.insert(insert_at + offset, guide)
-    if preloaded.messages:
-        messages.extend(preloaded.messages)
-    if not preloaded.bind:
-        return selected_tool_ids
-    return list(dict.fromkeys([*selected_tool_ids, *preloaded.bind]))
+    return _merge_opening_preload(preloaded, messages, selected_tool_ids)
 
 
 async def prepare_executor_execution(
@@ -1456,7 +1573,7 @@ async def prepare_executor_execution(
                     recursion_limit=EXECUTOR_SEGMENT_STEPS,
                 ),
             ),
-            _extend_opens_with_named(opens_with, verbatim_request or task, user_id),
+            _extend_opens_with_named(opens_with, f"{verbatim_request or ''}\n{task}", user_id),
             _list_files(),
         )
     except GraphUnavailableError as e:
@@ -1492,10 +1609,13 @@ async def prepare_executor_execution(
     ):
         enhanced_task = f"{enhanced_task}\n\n{files_block}"
 
-    # The unenhanced task keeps the picked tool and the notification rules out of semantic search;
-    # request_query lets the executor reuse the recall comms made on the same message.
-    # Cold-wake cleanup and active-integration detection run alongside context assembly so they add no wait.
-    built_messages, prep = await asyncio.gather(
+    # Run context assembly, thread prep, and Turn-1 opening preload concurrently so preloading adds no wait.
+    async def _speculative_preload() -> OpeningPreloadResult:
+        if not opens_with:
+            return OpeningPreloadResult()
+        return await preload_connected_opening(opens_with, new_configurable, ())
+
+    built_messages, prep, speculative_preload = await asyncio.gather(
         build_initial_messages(
             system_message=system_message,
             agent_name="executor_agent",
@@ -1509,6 +1629,7 @@ async def prepare_executor_execution(
             ),
         ),
         _executor_thread_prep(executor_graph, config, opens_with),
+        _speculative_preload(),
     )
     selected_tool_ids, needs_tracked_todos = _step0_prebound_tools(
         task, verbatim_request, configurable
@@ -1520,9 +1641,12 @@ async def prepare_executor_execution(
         needs_tracked_todos=needs_tracked_todos and not configurable.get("active_todo_id"),
         prep=prep,
     )
-    selected_tool_ids = await _apply_opening_preload(
-        opens_with, new_configurable, prep, messages, selected_tool_ids
-    )
+    if opens_with and not prep.history:
+        selected_tool_ids = _merge_opening_preload(speculative_preload, messages, selected_tool_ids)
+    else:
+        selected_tool_ids = await _apply_opening_preload(
+            opens_with, new_configurable, prep, messages, selected_tool_ids
+        )
     if prep.cold_updates:
         log.set(executor={"cold_wake_updates": len(prep.cold_updates)})
         messages = [*prep.cold_updates, *messages]

@@ -34,7 +34,7 @@ from app.agents.core.background.session import (
     mark_executor_spawned,
 )
 from app.agents.core.background.work_cancel import cancel_named_work
-from app.agents.core.comms_ledger import Closing, close, named
+from app.agents.core.comms_ledger import Closing, close, named, sole_open_seqs
 from app.agents.core.subagents.subagent_runner import compose_executor_brief
 from app.agents.prompts.wait_prompts import question_answered_brief
 from app.constants.agents import TimeHorizon
@@ -109,15 +109,7 @@ async def call_executor(
     tool_call_id: Annotated[str, InjectedToolCallId],
     task: Annotated[
         str,
-        "1-2 crisp sentences: resolved IDs/emails/URLs/pinned tool (verbatim msg rides auto; no unstated time limits).",
-    ],
-    for_messages: Annotated[
-        list[int],
-        "[#n] user msg handles covered ([] if none).",
-    ],
-    acceptance_criteria: Annotated[
-        list[str],
-        "1-2 user-visible done checks (<=8w each).",
+        "Short 1-clause delta: resolved IDs/emails/URLs/pinned tool (verbatim msg rides auto; don't restate it).",
     ],
     ack: Annotated[
         str,
@@ -125,11 +117,19 @@ async def call_executor(
     ],
     integration_ids: Annotated[
         list[str] | None,
-        "App ids to preload (e.g. ['gmail','todos','reminders']); omit if none.",
+        "1-2 connected/built-in app ids to preload (e.g. ['gmail'], ['todos'], ['googlecalendar']); omit if none.",
+    ] = None,
+    for_messages: Annotated[
+        list[int] | None,
+        "[#n] handles covered (omit when 1 msg open; required when 2+ open).",
+    ] = None,
+    acceptance_criteria: Annotated[
+        list[str] | None,
+        "Optional 1-2 done checks (<=8w each; omit for simple asks).",
     ] = None,
     desired_outcome: Annotated[
         str | None,
-        "End goal beyond literal ask (<=10w; omit when obvious from task).",
+        "End goal beyond literal ask (<=10w; omit when obvious).",
     ] = None,
     time_horizon: Annotated[
         TimeHorizon,
@@ -175,8 +175,9 @@ async def call_executor(
         return "Error: conversation context unavailable. Please try again."
     user_id = get_user_id(config)
     step: StepTurnRef = configurable["conversation_step"]
+    resolved_messages = for_messages if for_messages is not None else sole_open_seqs(config)
     # Checked before dispatch, closed only once handed: a failed hand-off still owes them.
-    handled = named(config, for_messages)
+    handled = named(config, resolved_messages)
     if handled is not None:
         configurable["conversation_step"] = {**step, "answers": list(handled)}
     if not step["asked"]:
@@ -210,7 +211,7 @@ async def call_executor(
     # is a new request and the question stays open.
     question = (
         await _question_answered_by(
-            user_id, conversation_id, for_messages, answer_words, choice, requests or []
+            user_id, conversation_id, resolved_messages, answer_words, choice, requests or []
         )
         if answer_words
         else None
@@ -222,7 +223,7 @@ async def call_executor(
         asked_task
         if question is None
         else question_answered_brief(question.subject_name, asked_task),
-        acceptance_criteria,
+        acceptance_criteria or [],
         verbatim_request=base_configurable.get("user_request"),
         last_run=last_run,
         playbook_check=playbook_check,
@@ -250,7 +251,7 @@ async def call_executor(
         await release_lock_if_owned(conversation_id, configurable.get("stream_id"), task_id)
         return f"Error: starting task failed: {e!s}"
     if dispatched != _NOT_STARTED_STOPPED:
-        close(config, Closing.HANDED, for_messages)
+        close(config, Closing.HANDED, resolved_messages)
         # Answered only once the answer reached a run; a dispatch that failed leaves it open.
         if question is not None:
             await close_question(question, "reply")

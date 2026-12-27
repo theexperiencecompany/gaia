@@ -68,10 +68,10 @@ class HandedOffArgs(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     task: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    for_messages: list[int]
-    acceptance_criteria: list[str]
-    desired_outcome: str
-    time_horizon: str
+    for_messages: list[int] | None = None
+    acceptance_criteria: list[str] | None = None
+    desired_outcome: str | None = None
+    time_horizon: str = "one_shot"
     ack: str = ""
 
 
