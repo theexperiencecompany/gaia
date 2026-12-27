@@ -157,14 +157,11 @@ class TestMintLinkCode:
         assert resp.json() == {
             "code": "CODE123",
             "expires_in": 1800,
-            "first_message": "Hey GAIA, connect this chat to my account.",
-            "handoff_text": "Hey GAIA, connect this chat to my account. #CODE123",
+            "first_message": "Connect GAIA",
+            "handoff_text": "Connect GAIA #CODE123",
             "links": {
                 "telegram": "https://t.me/heygaia_bot?start=CODE123",
-                "whatsapp": (
-                    "https://wa.me/15551234567?text=Hey%20GAIA%2C%20connect%20this%20chat"
-                    "%20to%20my%20account.%20%23CODE123"
-                ),
+                "whatsapp": "https://wa.me/15551234567?text=Connect%20GAIA%20%23CODE123",
             },
         }
         mock_mint.assert_awaited_once_with(FAKE_USER_ID, None)

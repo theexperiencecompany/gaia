@@ -50,8 +50,9 @@ class LinkCodeOrigin(StrEnum):
     SETTINGS = "settings"
 
 
-#: What someone already using GAIA sends to link a chat app: it only has to carry the code.
-SETTINGS_HANDOFF_MESSAGE = "Hey GAIA, connect this chat to my account."
+#: What someone already using GAIA sends to link a chat app. Kept short: every character makes
+#: the QR code that carries it finer and harder for a camera to read.
+SETTINGS_HANDOFF_MESSAGE = "Connect GAIA"
 
 #: Linked platform ids read per query when a bot asks for all of them.
 LINKED_USERS_PAGE_SIZE = 500

@@ -25,6 +25,7 @@ export function PairingQr({ value, label }: Readonly<PairingQrProps>) {
           size={QR_SIZE}
           logo="/images/logos/logo.webp"
           logoSize={LOGO_SIZE}
+          isDense
         />
       ) : (
         <Spinner />
