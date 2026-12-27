@@ -363,6 +363,20 @@ class FakeEngine(FakeMux):
         self.pages[self.sessions[session or ""]]["metrics"] = params
         return {}
 
+    def _Browser_getWindowForTarget(
+        self, params: dict[str, Any], _session: str | None
+    ) -> dict[str, Any]:
+        self._required(params, "targetId")
+        return {"windowId": list(self.pages).index(params["targetId"])}
+
+    def _Browser_setWindowBounds(
+        self, params: dict[str, Any], _session: str | None
+    ) -> dict[str, Any]:
+        self._required(params, "windowId", "bounds")
+        page = list(self.pages.values())[params["windowId"]]
+        page.setdefault("bounds", {}).update(params["bounds"])
+        return {}
+
     def _Target_setDiscoverTargets(
         self, params: dict[str, Any], _session: str | None
     ) -> dict[str, Any]:

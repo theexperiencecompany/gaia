@@ -34,7 +34,7 @@ export function LiveDecision({
       </GaiaButton>
       <GaiaButton
         variant="ghost"
-        tone="faint"
+        tone="muted"
         className="shrink-0"
         onPress={() => decide("cancel")}
       >

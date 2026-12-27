@@ -19,7 +19,11 @@ import pytest_asyncio
 import websockets
 
 from app.browser_host.engine import ChromiumBinary
-from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
+from app.constants.browser import (
+    BROWSER_HOST_KEY_HEADER,
+    BROWSER_VIEWPORT_WIDTH,
+    BrowserEngine,
+)
 from tests._harness.waits import until
 from tests.integration.real.browser._stack.fixture_site import (
     DEVICE,
@@ -115,14 +119,35 @@ async def test_a_phone_sees_the_page_at_its_own_size_drawn_sharp_and_again_once_
                 await _picture(live, (width, height), (width * drawn, height * drawn))
 
 
+async def test_a_browser_opened_while_another_user_is_on_their_phone_is_an_ordinary_desktop(
+    host: BrowserHost,
+) -> None:
+    """Chrome opens a window on the screen used last: this one was 854 px wide, at a phone's sharpness."""
+    async with httpx.AsyncClient(
+        base_url=host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=60
+    ) as http:
+        theirs = await _open_for_user(http)
+        async with websockets.connect(theirs["live_ws"], max_size=None) as live:
+            await live.send(json.dumps({"type": "drawn", "seq": 0}))
+            size = {"type": "viewport", "width": 390, "height": 700, "scale": 2, "touch": True}
+            await live.send(json.dumps(size))
+            await _picture(live, (390, 700), (780, 1400))
+
+            gaias = (await http.post("/sessions", json={})).raise_for_status().json()
+
+        shape = {"expression": "[devicePixelRatio, innerWidth]", "returnByValue": True}
+        seen = await _ask_page(gaias, "Runtime.evaluate", shape)
+        assert seen["result"]["value"] == [1, BROWSER_VIEWPORT_WIDTH]
+
+
 async def _open_for_user(http: httpx.AsyncClient) -> Any:
     session = (await http.post("/sessions", json={})).raise_for_status().json()
     await http.post(f"/sessions/{session['session_id']}/holder", json={"holder": "user"})
     return session
 
 
-async def _show(session: Any, url: str) -> None:
-    """Open url in the session's tab, as GAIA's own client would."""
+async def _ask_page(session: Any, method: str, params: dict[str, Any]) -> Any:
+    """Send one command to the session's tab, as GAIA's own client would."""
     async with websockets.connect(session["cdp_ws"], max_size=None) as cdp:
 
         async def call(method: str, params: dict[str, Any], page: str | None = None) -> Any:
@@ -136,7 +161,11 @@ async def _show(session: Any, url: str) -> None:
         tabs = (await call("Target.getTargets", {}))["targetInfos"]
         tab = next(t["targetId"] for t in tabs if t["type"] == "page")
         attached = await call("Target.attachToTarget", {"targetId": tab, "flatten": True})
-        await call("Page.navigate", {"url": url}, attached["sessionId"])
+        return await call(method, params, attached["sessionId"])
+
+
+async def _show(session: Any, url: str) -> None:
+    await _ask_page(session, "Page.navigate", {"url": url})
 
 
 @pytest.mark.regression

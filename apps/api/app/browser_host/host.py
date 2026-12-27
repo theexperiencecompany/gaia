@@ -164,6 +164,8 @@ class HostSession:
     gate: GateRecord = field(default_factory=GateRecord)
     # Who holds the browser, and the size its page is shown at while the user does.
     fit: PageFit = field(init=False)
+    # The screens its windows stand on; None on a build that has just the one.
+    windows: SharpWindows | None = field(init=False)
     # The pages under a live view, each shared by the viewers streaming it.
     live_pages: WeakValueDictionary[str, LivePage] = field(default_factory=WeakValueDictionary)
     # The secrets GAIA typed here: masked out of every frame the sandbox reads (proxy.py).
@@ -172,10 +174,10 @@ class HostSession:
     secret_documents: set[SecretDocument] = field(default_factory=set)
 
     def __post_init__(self) -> None:
-        windows = (
+        self.windows = (
             SharpWindows(self.mux, self.engine.window_height) if self.engine.has_screens else None
         )
-        self.fit = PageFit(self.mux, self.questions.watch, windows)
+        self.fit = PageFit(self.mux, self.questions.watch, self.windows)
 
     def move_pointer(self, x: float, y: float, *, pressed: bool) -> None:
         """Record the agent's pointer at (x, y), counting a press, and wake every live view."""
@@ -429,6 +431,8 @@ class BrowserHost:
             recovery=PageRecovery(mux) if engine.kind is BrowserEngine.CHROMIUM else None,
             metrics=SessionMetrics(page_count=1),
         )
+        if session.windows is not None:
+            await session.windows.settle(target_id)
         await session.fit.hold_plain(target_id)
         mux.subscribe(partial(_hold_new_page, session))
         await cdp_call(mux, "Target.setDiscoverTargets", {"discover": True})

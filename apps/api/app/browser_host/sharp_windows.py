@@ -50,14 +50,19 @@ class SharpWindows:
         self._height = window_height
         self._moved: dict[int, float] = {}
 
+    async def settle(self, target_id: str) -> None:
+        """Stand a new page's window on GAIA's own screen.
+
+        Chrome opens it on the screen used last, by whoever drives another session.
+        """
+        await self._stand(await self._window(target_id), _PLAIN)
+
     async def to_move(self, target_id: str, scale: float) -> WindowMove | None:
         """Return the move that stands a page's window on the first screen as fine as scale, else the finest.
 
         None when it stands there already.
         """
-        window = TargetWindow.model_validate(
-            await cdp_call(self._mux, "Browser.getWindowForTarget", {"targetId": target_id})
-        ).window_id
+        window = await self._window(target_id)
         finer = next((at for at in _SCALES if at >= scale), _SCALES[-1])
         return WindowMove(window, finer) if self._moved.get(window, _PLAIN) != finer else None
 
@@ -74,6 +79,10 @@ class SharpWindows:
             with suppress(CdpCommandError):
                 await self._stand(window, _PLAIN)
             del self._moved[window]
+
+    async def _window(self, target_id: str) -> int:
+        reply = await cdp_call(self._mux, "Browser.getWindowForTarget", {"targetId": target_id})
+        return TargetWindow.model_validate(reply).window_id
 
     async def _stand(self, window: int, scale: float) -> None:
         # Two steps: a size sent along with the move is read in the pixels of the screen it leaves.

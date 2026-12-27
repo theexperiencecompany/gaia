@@ -1367,6 +1367,23 @@ async def test_a_page_list_that_never_comes_leaves_the_session_without_a_page_na
     assert await asyncio.wait_for(host._focused_page_meta(session), 1) == (None, None)
 
 
+@pytest.mark.unit
+async def test_a_new_session_opens_on_gaias_own_screen_whoever_drives_another(
+    engine: FakeEngine,
+) -> None:
+    """Chrome opens a window on the screen used last: another user's phone made this one 854 px wide."""
+    stub = StubEngine(kind=BrowserEngine.CHROMIUM)
+    stub.has_screens = True
+    host = make_host(stub, mux=engine)
+
+    session = await host.create_context(None)
+
+    page = engine.pages[session.target_id]
+    assert page["bounds"] == {"left": 0, "top": 0, "width": 1280, "height": 800}
+    assert page["metrics"]["deviceScaleFactor"] == 1
+    await host.stop()
+
+
 # --- a session nobody uses sleeps ---
 
 
