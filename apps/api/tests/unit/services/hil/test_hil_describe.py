@@ -5,6 +5,7 @@ from typing import Final
 
 import pytest
 
+from app.constants.browser import SECRET_MASK
 from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
 )
@@ -580,3 +581,40 @@ class TestSkillWrites:
                 ApprovalDetail(label="Used by", value="executor"),
             ],
         )
+
+
+class TestCredentials:
+    """A credential a call carries never reaches what a person reads or a log stores."""
+
+    ARGS: Final[dict[str, object]] = {
+        "task": "Sign in with hunter2-Horse",
+        "secrets": {"pw": {"value": "hunter2-Horse", "site": "github.com"}},
+    }
+
+    def test_a_card_masks_a_password_the_task_repeats(self) -> None:
+        described = describe("browser_open", self.ARGS)
+
+        assert described.details == [
+            ApprovalDetail(label="Task", value="Sign in with <secret>pw</secret>")
+        ]
+
+    def test_a_change_to_the_call_is_read_off_masked_arguments(self) -> None:
+        before = {**self.ARGS, "task": "Open the page"}
+
+        assert (
+            "hunter2" not in describe("browser_open", self.ARGS, amended=before).model_dump_json()
+        )
+        assert (
+            "hunter2" not in describe("browser_open", before, amended=self.ARGS).model_dump_json()
+        )
+
+    def test_the_readable_arguments_mask_the_secret_and_keep_its_site(self) -> None:
+        assert readable_args("browser_open", self.ARGS) == {
+            "task": "Sign in with <secret>pw</secret>",
+            "secrets": {"pw": {"value": SECRET_MASK, "site": "github.com"}},
+        }
+
+    def test_a_field_map_that_holds_no_credential_is_shown_for_approval(self) -> None:
+        args: dict[str, object] = {"fields": {"priority": {"value": "High"}}}
+
+        assert readable_args("JIRA_EDIT_ISSUE", args) == args
