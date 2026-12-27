@@ -11,7 +11,7 @@ from typing import Any, cast
 import pytest
 
 from app.browser_host import page_inspector, proxy_gate
-from app.browser_host.attaching import ATTACH_TOO_LARGE, NAME_UNUSABLE, SessionFiles
+from app.browser_host.attaching import ATTACH_TOO_LARGE, NAME_UNUSABLE, HeldFile, SessionFiles
 from app.browser_host.cdp_mux import CdpCommandError, CdpFrame, CdpMux
 from app.browser_host.cdp_shapes import GatedCommand, OpenDialog
 from app.browser_host.elements import PAGE_ELEMENT, FormField, PageForm
@@ -422,6 +422,9 @@ async def test_a_file_waits_for_the_user_and_then_goes_in_once() -> None:
     assert isinstance(held, Refusal)
     assert (held.kind, held.final) == (RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SEND)
     assert (held.summary, held.url) == ('Attach "cv.pdf" (1 KB)', _URL)
+    assert held.permit == PermitKey(
+        _PAGE, PermitAction.ATTACH, f"7:{HeldFile('cv.pdf', _CV).digest}"
+    )
     assert engine.exchanged == []
     record.permit(held.refusal_id)
     assert not isinstance(await _attach(gate, _CV), Refusal)
@@ -472,6 +475,18 @@ async def test_a_field_that_takes_several_files_keeps_the_ones_it_has() -> None:
 
     names = [[Path(p).name for p in sent["params"]["files"]] for sent in engine.exchanged]
     assert names == [["a.pdf"], ["a.pdf", "b.pdf"]]
+
+
+async def test_an_attach_that_names_no_field_asks_the_engine_for_none() -> None:
+    engine = _Engine()
+    engine.errors["DOM.describeNode"] = CdpCommandError({"message": "no such object"})
+    gate, _ = _gate(engine)
+
+    refusal = await gate.run({"id": 6, "method": ATTACH_FILE_METHOD, "params": {"name": "cv.pdf"}})
+
+    assert isinstance(refusal, Refusal)
+    assert refusal.kind is RefusalKind.FORBIDDEN
+    assert engine.params_for("DOM.describeNode") == [{"objectId": ""}]
 
 
 async def test_a_file_whose_name_the_disk_cannot_take_is_refused() -> None:
