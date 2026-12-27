@@ -7,8 +7,9 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.test_notifications_repository import _record
 from tests.factories import make_authenticated_user
 from tests.helpers import ensure_postgres_conversation
 from tests.unit.services.conversation.log_helpers import user
@@ -19,7 +20,9 @@ from app.db.redis import redis_cache
 from app.db.repositories.conversation_entries import EMPTY_LOG_STATE
 from app.db.repositories.conversation_sweep import ConversationSweepRepository
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.notifications import notification_repository
 from app.db.tables.conversations import ConversationRow
+from app.db.tables.notifications import NotificationRow
 from app.db.vector import memory_chats
 from app.models.conversation_log_models import LiveWork
 from app.services.conversation import temporary
@@ -126,6 +129,32 @@ async def test_an_ended_one_goes_with_its_live_copies_and_the_rest_stays(
     assert await redis_cache.client.exists(f"conv:events:{KEPT}") == 1
     outside["delete_session_dir"].assert_awaited_once_with(UID, TEMP)
     outside["delete_checkpoint_threads"].assert_awaited_once_with([TEMP])
+
+
+async def test_its_notifications_go_with_it_and_no_others(chats: AsyncEngine) -> None:
+    created = datetime.now(UTC)
+    about = {
+        "n-temporary": {"request_conversation_id": TEMP},
+        "n-details": {"request_details_conversation_id": TEMP},
+        "n-kept": {"request_conversation_id": KEPT},
+    }
+    for notification_id in about:
+        await notification_repository.insert_if_absent(
+            _record(notification_id, UID, created_at=created)
+        )
+    async with chats.begin() as connection:
+        for notification_id, columns in about.items():
+            await connection.execute(
+                update(NotificationRow)
+                .where(NotificationRow.notification_id == notification_id)
+                .values(**columns)
+            )
+
+    assert await notification_repository.delete_for_conversation(TEMP, user_id="someone") == 0
+    assert await notification_repository.delete_for_conversation(TEMP, user_id=UID) == 2
+    async with chats.begin() as connection:
+        left = (await connection.execute(select(NotificationRow.notification_id))).scalars().all()
+    assert left == ["n-kept"]
 
 
 async def test_one_left_for_an_hour_ends_and_one_just_used_does_not(

@@ -102,6 +102,16 @@ class TestGetVoiceToken:
         monkeypatch.setattr(settings, "LIVEKIT_API_SECRET", FAKE_API_SECRET)
         monkeypatch.setattr(settings, "LIVEKIT_URL", "wss://test.livekit.cloud")
 
+    @pytest.mark.parametrize("asked", ["without_memory", "continue", None])
+    @patch("app.api.v1.endpoints.voice.get_user_voice", AsyncMock(return_value=None))
+    async def test_the_call_is_told_what_its_temporary_chat_is(
+        self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch, asked: str | None
+    ):
+        self._enable_livekit(monkeypatch)
+        response = await client.get("/api/v1/token", params={"temporary": asked} if asked else {})
+        metadata = json.loads(_decode_token(response.json()["participantToken"])["metadata"])
+        assert metadata.get("temporary") == asked
+
     @patch("app.api.v1.endpoints.voice.get_user_voice", new_callable=AsyncMock)
     async def test_token_success(
         self, mock_get_voice: AsyncMock, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
