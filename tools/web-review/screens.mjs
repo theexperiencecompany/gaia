@@ -75,13 +75,14 @@ async function timed(part, work) {
   }
 }
 
-/** Per page: requests on their way, and when that last changed. */
+/** Per page: requests on their way, how many were ever asked for, and when that last changed. */
 const network = new WeakMap();
 function watchNetwork(page) {
-  const seen = { open: 0, at: Date.now() };
+  const seen = { open: 0, asked: 0, at: Date.now() };
   network.set(page, seen);
   const change = (by) => () => { seen.open += by; seen.at = Date.now(); };
   page.on("request", change(1));
+  page.on("request", () => { seen.asked += 1; });
   page.on("requestfinished", change(-1));
   page.on("requestfailed", change(-1));
 }
@@ -137,6 +138,7 @@ const finish = (page) =>
   });
 
 const setTheme = (page, theme) => timed("theme", async () => {
+  const { asked: before } = network.get(page);
   await page.evaluate(() => window.reviewFrames.run());
   await page.emulateMedia({ colorScheme: theme });
   const follows = () => page.evaluate((t) => document.documentElement.classList.contains(t) || !/\b(dark|light)\b/.test(document.documentElement.className), theme);
@@ -146,7 +148,7 @@ const setTheme = (page, theme) => timed("theme", async () => {
   if (!(await follows())) throw new Error(`does not follow the ${theme} theme`);
   await redraw(page);
   // A picture only this theme shows is fetched on the switch (the footer's valley by day and by dusk).
-  if (network.get(page).open > 0) await settle(page, 6000);
+  if (network.get(page).asked > before) await settle(page, 6000);
 });
 
 async function look(page, theme, scope, how) {
