@@ -1640,6 +1640,19 @@ async def test_a_spawn_graph_is_compiled_with_the_durable_checkpointer() -> None
     assert compiled_with["checkpointer"] is not None
 
 
+def test_a_spawn_gets_bash_and_execute_scoped_to_its_own_registry() -> None:
+    bash_sentinel = MagicMock(name="global-bash")
+    execute_sentinel = MagicMock(name="global-execute")
+    registry = {"bash": bash_sentinel, "execute": execute_sentinel, "read": MagicMock()}
+
+    tools = _SpawnTools(registry, set())
+
+    assert tools["bash"] is not bash_sentinel
+    assert tools["bash"].name == "bash"
+    assert tools["execute"] is not execute_sentinel
+    assert tools["execute"].name == "execute"
+
+
 def test_a_spawn_reads_the_registry_once_for_all_its_tools() -> None:
     """Regression: each tool call of a spawn rebuilt the registry once per tool, 46 ms at 1,500 tools."""
 

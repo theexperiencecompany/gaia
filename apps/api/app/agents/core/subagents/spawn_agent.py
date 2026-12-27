@@ -26,10 +26,12 @@ from langgraph.checkpoint.memory import InMemorySaver
 from app.agents.core.graph_builder.checkpointer_manager import get_checkpointer_manager
 from app.agents.core.graph_manager import CompiledAgentGraph
 from app.agents.core.nodes.pre_model_hooks import worker_pre_model_hooks
+from app.agents.tools.coding.bash_tool import build_bash_tool
 from app.agents.tools.core.tool_runtime_config import (
     ToolRuntimeConfig,
     build_create_agent_tool_kwargs,
 )
+from app.agents.tools.execute.execute_tool import build_execute_tool
 from app.agents.tools.finish_task_tool import finish_task
 from app.constants.general import FINISH_TASK_NAME, SPAWN_AGENT_NAME
 from app.constants.log_tags import LogTag
@@ -57,6 +59,11 @@ class _SpawnTools(Mapping[str, BaseTool]):
     def __init__(self, registry: Mapping[str, BaseTool], excluded: set[str]) -> None:
         self._registry = registry
         self._excluded = frozenset(excluded)
+        self._scoped_tools: dict[str, BaseTool] = {}
+        if "bash" in registry and "bash" not in self._excluded:
+            self._scoped_tools["bash"] = build_bash_tool(self)
+        if "execute" in registry and "execute" not in self._excluded:
+            self._scoped_tools["execute"] = build_execute_tool(self)
 
     @override
     def __getitem__(self, name: str) -> BaseTool:
@@ -64,6 +71,8 @@ class _SpawnTools(Mapping[str, BaseTool]):
             return finish_task
         if name in self._excluded:
             raise KeyError(name)
+        if name in self._scoped_tools:
+            return self._scoped_tools[name]
         return self._registry[name]
 
     @override
@@ -80,7 +89,11 @@ class _SpawnTools(Mapping[str, BaseTool]):
     @override
     def items(self) -> ItemsView[str, BaseTool]:
         """Return every pair from one read of the registry: it rebuilds itself on each lookup by name."""
-        tools = {name: tool for name, tool in self._registry.items() if name not in self._excluded}
+        tools = {
+            name: self._scoped_tools.get(name, tool)
+            for name, tool in self._registry.items()
+            if name not in self._excluded
+        }
         tools[FINISH_TASK_NAME] = finish_task
         return tools.items()
 
