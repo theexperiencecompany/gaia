@@ -374,6 +374,20 @@ PAGE_STEP_HARMLESS = "harmless"
 # page-check cases the riskiest final step scored 0.15. Retune with the page-check suite.
 PAGE_STEP_HARMLESS_LINE = 0.5
 
+
+class PageMove(StrEnum):
+    """What a press that commits nothing does, as Jev answers it."""
+
+    HARMLESS = PAGE_STEP_HARMLESS
+    NEXT_STEP = "next_step"
+    LOOK_UP = "look_up"
+    SIGN_IN = "sign_in"
+
+
+# How sure Jev must be, over every PageMove together, for a press to go through unasked. Over the
+# page-check presses, 3 passes each, the riskiest final one scored 0.87. Retune with that suite.
+PAGE_PRESS_HARMLESS_LINE = 0.9
+
 #: The plan quota a newly opened browser is charged to; reusing the open one costs nothing.
 BROWSER_RATE_LIMIT_FEATURE = "browser_automation"
 #: The label of the browser's own model calls: the check of page JavaScript the gate held.

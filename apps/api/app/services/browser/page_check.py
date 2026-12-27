@@ -31,11 +31,13 @@ from app.constants.browser import (
     BROWSER_PAGE_STEP_TIMEOUT_SECONDS,
     CHANGING_PAGE_JS,
     PAGE_COMMITS_QUESTION_KEY,
+    PAGE_PRESS_HARMLESS_LINE,
     PAGE_SECRET_QUESTION_KEY,
     PAGE_STEP_HARMLESS,
     PAGE_STEP_HARMLESS_LINE,
     PAGE_STEP_QUESTION_KEY,
     IrreversibleKind,
+    PageMove,
 )
 from app.constants.hil import JevFailure
 from app.constants.llm import ReasoningLevel
@@ -77,6 +79,8 @@ def page_step_request(
 
 def read_page_step(refusal: RefusalInfo, body: JevDecisionsResponse) -> PageStep:
     """Read Jev's answers about refusal; raise ValueError on a missing or malformed one."""
+    if refusal.control:
+        return _read_press(body)
     step = body.choice(
         PAGE_STEP_QUESTION_KEY, {PAGE_STEP_HARMLESS, *IrreversibleKind}, label="page step "
     )
@@ -93,6 +97,14 @@ def read_page_step(refusal: RefusalInfo, body: JevDecisionsResponse) -> PageStep
     if step.choice != PAGE_STEP_HARMLESS:
         return PageStep(harmless=False, final=IrreversibleKind(step.choice))
     return PageStep(harmless=min(backing) >= PAGE_STEP_HARMLESS_LINE, final=None)
+
+
+def _read_press(body: JevDecisionsResponse) -> PageStep:
+    press = body.choice(PAGE_STEP_QUESTION_KEY, {*PageMove, *IrreversibleKind}, label="page press ")
+    if press.choice not in {*PageMove}:
+        return PageStep(harmless=False, final=IrreversibleKind(press.choice))
+    backing = sum((press.probabilities or {}).get(move, 0.0) for move in PageMove)
+    return PageStep(harmless=backing >= PAGE_PRESS_HARMLESS_LINE, final=None)
 
 
 async def _jev_step(user_id: str, refusal: RefusalInfo) -> PageStep | None:

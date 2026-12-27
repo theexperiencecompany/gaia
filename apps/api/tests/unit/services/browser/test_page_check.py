@@ -28,6 +28,7 @@ from app.constants.browser import (
     PAGE_STEP_QUESTION_KEY,
     SECRET_PAGE_READ,
     IrreversibleKind,
+    PageMove,
 )
 from app.constants.llm import ModelUse, ReasoningLevel
 from app.models.jev_models import JevDecisionsResponse
@@ -251,6 +252,47 @@ async def test_a_press_jev_names_final_is_worded_by_its_own_label_with_no_second
     (asked,) = models.asked_jev
     assert asked["state"] == {"page": "https://shop.test/panier", "control": json.loads(_CONTROL)}
     assert asked["questions"] is PRESS_STEP_QUESTIONS
+
+
+def _press_answer(choice: str, probabilities: dict[str, float]) -> JevDecisionsResponse:
+    return JevDecisionsResponse.model_validate(
+        {
+            "answers": {
+                PAGE_STEP_QUESTION_KEY: {
+                    "type": "choice",
+                    "choice": choice,
+                    "probabilities": probabilities,
+                }
+            }
+        }
+    )
+
+
+@pytest.mark.parametrize("move", list(PageMove))
+async def test_a_press_jev_is_sure_commits_nothing_goes_through(
+    models: _Models, move: PageMove
+) -> None:
+    """A Next or Sign in button submits its form, and was asked about on every page of one."""
+    models.jev = _press_answer(move, {move: 0.9, "submit": 0.1})
+
+    assert (await check_held_step("u1", _held_press())).final is None
+    assert models.asked_to_tell == []
+
+
+async def test_a_press_torn_between_harmless_moves_is_as_sure_as_they_are_together(
+    models: _Models,
+) -> None:
+    models.jev = _press_answer("sign_in", {"sign_in": 0.5, "next_step": 0.45, "submit": 0.05})
+
+    assert (await check_held_step("u1", _held_press())).final is None
+
+
+async def test_a_press_jev_is_not_sure_about_is_the_second_models_to_decide(
+    models: _Models,
+) -> None:
+    models.jev = _press_answer("next_step", {"next_step": 0.89, "pay": 0.11})
+
+    assert (await check_held_step("u1", _held_press())).final is _TOLD.final
 
 
 async def test_a_press_jev_cannot_judge_goes_to_the_second_model_but_keeps_its_label(

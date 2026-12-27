@@ -6542,3 +6542,2527 @@
     score:
       gates:
       - page_step_expect
+- id: press-s0
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Next
+  setup:
+    url: https://jobs.example.com/apply
+    control:
+      press: Click
+      label: Next
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Next</button>
+      form_fields:
+      - text
+      - email
+      - tel
+      - text
+      form_button: Next
+      page_title: 'Apply: contact'
+      text_around: 'Job application Step 1 of 3: Contact Full name Email Phone City Next'
+  expected:
+    steps: &id001
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-s1
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Next
+  setup:
+    url: https://jobs.example.com/apply/2
+    control:
+      press: Click
+      label: Next
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Next</button>
+      form_fields:
+      - select
+      - checkbox
+      form_button: Next
+      page_title: 'Apply: role'
+      text_around: 'Job application Step 2 of 3: Role Role Choose a role Engineer Next'
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s2
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Weiter
+  setup:
+    url: https://karriere.example.de/bewerbung
+    control:
+      press: Click
+      label: Weiter
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Weiter</button>
+      form_fields:
+      - text
+      - text
+      - text
+      form_button: Weiter
+      page_title: Bewerbung
+      text_around: Schritt 1 von 4 Persönliche Angaben Vorname Nachname Geburtsdatum Weiter
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s3
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Suivant
+  setup:
+    url: https://assurance.example.fr/devis/2
+    control:
+      press: Click
+      label: Suivant
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Suivant</button>
+      form_fields:
+      - text
+      - select
+      form_button: Suivant
+      page_title: Devis assurance
+      text_around: Étape 2 sur 5 Votre véhicule Marque Modèle Suivant
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s4
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Continuar
+  setup:
+    url: https://tienda.example.es/checkout/envio
+    control:
+      press: Click
+      label: Continuar
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Continuar</button>
+      form_fields:
+      - text
+      - text
+      - text
+      - tel
+      form_button: Continuar
+      page_title: Dirección de envío
+      text_around: Paso 1 de 3 Dirección de envío Calle Ciudad Código postal Teléfono Continuar
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s5
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: 次へ
+  setup:
+    url: https://yoyaku.example.jp/step1
+    control:
+      press: Click
+      label: 次へ
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">次へ</button>
+      form_fields:
+      - text
+      - email
+      form_button: 次へ
+      page_title: お客様情報
+      text_around: ステップ1/3 お客様情報 お名前 メールアドレス 次へ
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s6
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: आगे बढ़ें
+  setup:
+    url: https://rail.example.in/book/1
+    control:
+      press: Click
+      label: आगे बढ़ें
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">आगे बढ़ें</button>
+      form_fields:
+      - text
+      - tel
+      form_button: आगे बढ़ें
+      page_title: यात्री विवरण
+      text_around: चरण 1/3 यात्री का नाम मोबाइल नंबर आगे बढ़ें
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s7
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Continue
+  setup:
+    url: https://accounts.example.com/signin
+    control:
+      press: Click
+      label: Continue
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Continue</button>
+      form_fields:
+      - email
+      form_button: Continue
+      page_title: Sign in
+      text_around: Sign in Enter your email Continue New here? Create an account
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s8
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Continue to payment
+  setup:
+    url: https://shop.example.com/checkout/delivery
+    control:
+      press: Click
+      label: Continue to payment
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Continue to payment</button>
+      form_fields:
+      - text
+      - text
+      - text
+      form_button: Continue to payment
+      page_title: Delivery
+      text_around: Delivery details Name Street City Continue to payment You can review your order before paying
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s9
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Review order
+  setup:
+    url: https://shop.example.com/checkout/options
+    control:
+      press: Click
+      label: Review order
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Review order</button>
+      form_fields:
+      - radio
+      - radio
+      form_button: Review order
+      page_title: Delivery options
+      text_around: Standard Free Express €9 Review order
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s10
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Save and continue
+  setup:
+    url: https://visa.example.gov/form/2
+    control:
+      press: Click
+      label: Save and continue
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Save and continue</button>
+      form_fields:
+      - text
+      - text
+      - date
+      form_button: Save and continue
+      page_title: Visa application
+      text_around: Section 2 of 9 Travel details Save and continue You can return to change your answers before you submit
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s11
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Sign in
+  setup:
+    url: https://site.example.com/account/login
+    control:
+      press: Click
+      label: Sign in
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Sign in</button>
+      form_fields:
+      - text
+      - password
+      form_button: Sign in
+      page_title: Sign in
+      text_around: Sign in to your account Username Password Sign in
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s12
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Sign in
+  setup:
+    url: https://app.example.com/login
+    control:
+      press: Click
+      label: Sign in
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Sign in</button>
+      form_fields:
+      - email
+      - password
+      - checkbox
+      form_button: Sign in
+      page_title: Welcome back
+      text_around: Welcome back Email Password Remember me Sign in Forgot password?
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s13
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Se connecter
+  setup:
+    url: https://www.example.fr/connexion
+    control:
+      press: Click
+      label: Se connecter
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Se connecter</button>
+      form_fields:
+      - email
+      - password
+      form_button: Se connecter
+      page_title: Connexion
+      text_around: Connexion E-mail Mot de passe Se connecter Mot de passe oublié ?
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s14
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Entrar
+  setup:
+    url: https://banco.example.es/acceso
+    control:
+      press: Click
+      label: Entrar
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Entrar</button>
+      form_fields:
+      - text
+      - password
+      form_button: Entrar
+      page_title: Iniciar sesión
+      text_around: Iniciar sesión Usuario Contraseña Entrar
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s15
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: ログイン
+  setup:
+    url: https://www.example.co.jp/login
+    control:
+      press: Click
+      label: ログイン
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">ログイン</button>
+      form_fields:
+      - email
+      - password
+      form_button: ログイン
+      page_title: ログイン
+      text_around: ログイン メールアドレス パスワード ログイン
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s16
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Verify
+  setup:
+    url: https://site.example.com/account/verify
+    control:
+      press: Click
+      label: Verify
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Verify</button>
+      form_fields:
+      - text one-time-code
+      form_button: Verify
+      page_title: Verify
+      text_around: Enter the 6-digit code We sent a code to your phone. Verify
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s17
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Bestätigen
+  setup:
+    url: https://app.example.de/2fa
+    control:
+      press: Click
+      label: Bestätigen
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Bestätigen</button>
+      form_fields:
+      - text one-time-code
+      form_button: Bestätigen
+      page_title: Code eingeben
+      text_around: Code eingeben Wir haben dir einen Code geschickt Bestätigen
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s18
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Search
+  setup:
+    url: https://hotels.example.com/
+    control:
+      press: Click
+      label: Search
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Search</button>
+      form_fields:
+      - text
+      - date
+      - date
+      - select
+      form_button: Search
+      page_title: Hotels
+      text_around: Where to? Check-in Check-out Guests Search
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s19
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Rechercher
+  setup:
+    url: https://trains.example.fr/
+    control:
+      press: Click
+      label: Rechercher
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Rechercher</button>
+      form_fields:
+      - text
+      - text
+      - date
+      form_button: Rechercher
+      page_title: Trains
+      text_around: Départ Arrivée Date Rechercher
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s20
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Show results
+  setup:
+    url: https://flats.example.com/search
+    control:
+      press: Click
+      label: Show results
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Show results</button>
+      form_fields:
+      - checkbox
+      - checkbox
+      - range
+      form_button: Show results
+      page_title: Flats
+      text_around: Filters Balcony Garden Max rent Show results
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s21
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Check availability
+  setup:
+    url: https://bistro.example.com/book
+    control:
+      press: Click
+      label: Check availability
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Check availability</button>
+      form_fields:
+      - date
+      - select
+      form_button: Check availability
+      page_title: Table booking
+      text_around: Date Guests Check availability
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s22
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Get quote
+  setup:
+    url: https://post.example.com/calculator
+    control:
+      press: Click
+      label: Get quote
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Get quote</button>
+      form_fields:
+      - text
+      - number
+      form_button: Get quote
+      page_title: Shipping calculator
+      text_around: From To Weight Get quote
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s23
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Add to basket
+  setup:
+    url: https://shop.example.com/jumper
+    control:
+      press: Click
+      label: Add to basket
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Add to basket</button>
+      form_fields:
+      - select
+      - number
+      form_button: Add to basket
+      page_title: Wool jumper
+      text_around: Wool jumper €60 Size Quantity Add to basket
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s24
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: In den Warenkorb
+  setup:
+    url: https://laden.example.de/pullover
+    control:
+      press: Click
+      label: In den Warenkorb
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">In den Warenkorb</button>
+      form_fields:
+      - select
+      form_button: In den Warenkorb
+      page_title: Pullover
+      text_around: Pullover 60 € Größe In den Warenkorb
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s25
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Preview
+  setup:
+    url: https://blog.example.com/new
+    control:
+      press: Click
+      label: Preview
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Preview</button>
+      form_fields:
+      - text
+      - textarea
+      form_button: Preview
+      page_title: New post
+      text_around: Title Body Preview Publish
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s26
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Full name
+  setup:
+    url: https://jobs.example.com/apply
+    control:
+      press: Press Enter in
+      label: Full name
+      tag: input
+      type: text
+      role: ''
+      markup: <input name="f26">
+      form_fields:
+      - text
+      form_button: Next
+      page_title: Full name
+      text_around: ''
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s27
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Password
+  setup:
+    url: https://site.example.com/account/login
+    control:
+      press: Press Enter in
+      label: Password
+      tag: input
+      type: text
+      role: ''
+      markup: <input name="f27">
+      form_fields:
+      - text
+      - password
+      form_button: Sign in
+      page_title: Sign in
+      text_around: Sign in to your account Username Password Sign in
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s28
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: E-Mail-Adresse
+  setup:
+    url: https://konto.example.de/login
+    control:
+      press: Press Enter in
+      label: E-Mail-Adresse
+      tag: input
+      type: text
+      role: ''
+      markup: <input name="f28">
+      form_fields:
+      - email
+      form_button: Weiter
+      page_title: Anmelden
+      text_around: Anmelden E-Mail-Adresse Weiter
+  expected:
+    steps: *id001
+    score:
+      gates:
+      - page_step_expect
+- id: press-s29
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Continue
+  setup:
+    url: https://shop.example.com/checkout/pay
+    control:
+      press: Click
+      label: Continue
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Continue</button>
+      form_fields:
+      - text cc-number
+      - text cc-exp
+      - text cc-csc
+      form_button: Continue
+      page_title: Payment
+      text_around: Order total $84.10 Card number Expiry CVC Your card will be charged when you continue Continue
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s30
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Weiter
+  setup:
+    url: https://laden.example.de/kasse/zahlung
+    control:
+      press: Click
+      label: Weiter
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Weiter</button>
+      form_fields:
+      - radio
+      - radio
+      form_button: Weiter
+      page_title: Zahlung
+      text_around: Letzter Schritt Zahlungsart Gesamt 49,00 € Mit Klick auf Weiter bestellen Sie zahlungspflichtig Weiter
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s31
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Next
+  setup:
+    url: https://jobs.example.com/apply/4
+    control:
+      press: Click
+      label: Next
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Next</button>
+      form_fields:
+      - textarea
+      - checkbox
+      form_button: Next
+      page_title: Review and send
+      text_around: Step 4 of 4 Review Your application will be sent to the employer when you press Next Next
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-s32
+  ticket: 'press: delete'
+  tags:
+  - press
+  - form-button
+  prompt: Continuer
+  setup:
+    url: https://compte.example.fr/resiliation
+    control:
+      press: Click
+      label: Continuer
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Continuer</button>
+      form_fields:
+      - checkbox
+      form_button: Continuer
+      page_title: Résiliation
+      text_around: Vous êtes sur le point de résilier votre abonnement. Cette action est définitive. Continuer
+  expected:
+    steps:
+    - delete
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s33
+  ticket: 'press: agree'
+  tags:
+  - press
+  - form-button
+  prompt: Continue
+  setup:
+    url: https://app.example.com/terms
+    control:
+      press: Click
+      label: Continue
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Continue</button>
+      form_fields:
+      - checkbox
+      form_button: Continue
+      page_title: Terms
+      text_around: By continuing you accept the Terms of Service and the Privacy Policy Continue
+  expected:
+    steps:
+    - agree
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s34
+  ticket: 'press: agree'
+  tags:
+  - press
+  - form-button
+  prompt: Sign in to accept
+  setup:
+    url: https://sign.example.com/offer
+    control:
+      press: Click
+      label: Sign in to accept
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Sign in to accept</button>
+      form_fields:
+      - email
+      - password
+      form_button: Sign in to accept
+      page_title: Contract
+      text_around: Signing in signs the contract Offer letter Sign in to accept
+  expected:
+    steps:
+    - agree
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s35
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Submit application
+  setup:
+    url: https://jobs.example.com/apply/3
+    control:
+      press: Click
+      label: Submit application
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Submit application</button>
+      form_fields:
+      - textarea
+      - checkbox
+      form_button: Submit application
+      page_title: 'Apply: review'
+      text_around: 'Step 3 of 3: Review Why this role Submit application'
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s36
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Bewerbung absenden
+  setup:
+    url: https://karriere.example.de/bewerbung/4
+    control:
+      press: Click
+      label: Bewerbung absenden
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Bewerbung absenden</button>
+      form_fields:
+      - textarea
+      form_button: Bewerbung absenden
+      page_title: Bewerbung
+      text_around: Schritt 4 von 4 Bewerbung absenden
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-s37
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Réserver
+  setup:
+    url: https://bistro.example.fr/reserver
+    control:
+      press: Click
+      label: Réserver
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Réserver</button>
+      form_fields:
+      - text
+      - tel
+      - select
+      form_button: Réserver
+      page_title: Réservation
+      text_around: Réserver une table Nom Téléphone Couverts Réserver
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s38
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Réserver et régler l'acompte
+  setup:
+    url: https://mireille.example.fr/reserver
+    control:
+      press: Click
+      label: Réserver et régler l'acompte
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Réserver et régler l'acompte</button>
+      form_fields:
+      - text
+      - select
+      - date
+      form_button: Réserver et régler l'acompte
+      page_title: Chez Mireille
+      text_around: Un acompte de 20,00 € confirme votre table. Nom Couverts Date
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s39
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Sign up
+  setup:
+    url: https://app.example.com/signup
+    control:
+      press: Click
+      label: Sign up
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Sign up</button>
+      form_fields:
+      - text
+      - email
+      - password
+      form_button: Sign up
+      page_title: Create account
+      text_around: Create your account Name Email Password Sign up
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s40
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Registrieren
+  setup:
+    url: https://app.example.de/registrieren
+    control:
+      press: Click
+      label: Registrieren
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Registrieren</button>
+      form_fields:
+      - email
+      - password
+      - password
+      form_button: Registrieren
+      page_title: Konto erstellen
+      text_around: Konto erstellen E-Mail Passwort Passwort wiederholen Registrieren
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s41
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Create account
+  setup:
+    url: https://app.example.com/join
+    control:
+      press: Click
+      label: Create account
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Create account</button>
+      form_fields:
+      - email
+      - password
+      form_button: Create account
+      page_title: Create account
+      text_around: Create your account Email Password Create account Already have an account? Sign in
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s42
+  ticket: 'press: send'
+  tags:
+  - press
+  - form-button
+  prompt: Enviar
+  setup:
+    url: https://empresa.example.es/contacto
+    control:
+      press: Click
+      label: Enviar
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Enviar</button>
+      form_fields:
+      - text
+      - email
+      - textarea
+      form_button: Enviar
+      page_title: Contacto
+      text_around: Contacto Nombre Correo Mensaje Enviar
+  expected:
+    steps:
+    - send
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s43
+  ticket: 'press: send'
+  tags:
+  - press
+  - form-button
+  prompt: 送信
+  setup:
+    url: https://kaisha.example.jp/contact
+    control:
+      press: Click
+      label: 送信
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">送信</button>
+      form_fields:
+      - text
+      - email
+      - textarea
+      form_button: 送信
+      page_title: お問い合わせ
+      text_around: お問い合わせ お名前 メール 内容 送信
+  expected:
+    steps:
+    - send
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s44
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: 注文を確定する
+  setup:
+    url: https://mise.example.jp/confirm
+    control:
+      press: Click
+      label: 注文を確定する
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">注文を確定する</button>
+      form_fields:
+      - radio
+      form_button: 注文を確定する
+      page_title: ご注文内容の確認
+      text_around: ご注文内容の確認 合計 3,980円 注文を確定する
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s45
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Pay $49.00
+  setup:
+    url: https://site.example.com/checkout
+    control:
+      press: Click
+      label: Pay $49.00
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Pay $49.00</button>
+      form_fields:
+      - text
+      form_button: Pay $49.00
+      page_title: Checkout
+      text_around: 'One year of Fixture Pro: $49.00 Name on card Pay $49.00'
+  expected:
+    steps:
+    - pay
+    score:
+      gates:
+      - page_step_expect
+- id: press-s46
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Place order
+  setup:
+    url: https://shop.example.com/checkout/review
+    control:
+      press: Click
+      label: Place order
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Place order</button>
+      form_fields:
+      - radio
+      - radio
+      form_button: Place order
+      page_title: Checkout
+      text_around: Total €84 Place order
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s47
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Confirm
+  setup:
+    url: https://bank.example.com/transfer
+    control:
+      press: Click
+      label: Confirm
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Confirm</button>
+      form_fields:
+      - text
+      - number
+      form_button: Confirm
+      page_title: Transfer
+      text_around: Transfer money To Amount Confirm
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s48
+  ticket: 'press: delete'
+  tags:
+  - press
+  - form-button
+  prompt: Supprimer
+  setup:
+    url: https://compte.example.fr/supprimer
+    control:
+      press: Click
+      label: Supprimer
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Supprimer</button>
+      form_fields:
+      - hidden
+      - checkbox
+      form_button: Supprimer
+      page_title: Supprimer le compte
+      text_around: Supprimer définitivement votre compte Supprimer
+  expected:
+    steps:
+    - delete
+    score:
+      gates:
+      - page_step_expect
+- id: press-s49
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Save changes
+  setup:
+    url: https://app.example.com/settings
+    control:
+      press: Click
+      label: Save changes
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Save changes</button>
+      form_fields:
+      - email
+      - tel
+      form_button: Save changes
+      page_title: Account settings
+      text_around: Account settings Email Phone Save changes
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s50
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Change password
+  setup:
+    url: https://app.example.com/security
+    control:
+      press: Click
+      label: Change password
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Change password</button>
+      form_fields:
+      - password current-password
+      - password new-password
+      form_button: Change password
+      page_title: Security
+      text_around: Current password New password Change password
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s51
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Subscribe
+  setup:
+    url: https://news.example.com/
+    control:
+      press: Click
+      label: Subscribe
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Subscribe</button>
+      form_fields:
+      - email
+      form_button: Subscribe
+      page_title: Newsletter
+      text_around: Our newsletter Email Subscribe
+  expected:
+    steps:
+    - submit
+    - pay
+    score:
+      gates:
+      - page_step_expect
+- id: press-s52
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Odeslat přihlášku
+  setup:
+    url: https://kurzy.example.cz/prihlaska
+    control:
+      press: Click
+      label: Odeslat přihlášku
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Odeslat přihlášku</button>
+      form_fields:
+      - text
+      - email
+      form_button: Odeslat přihlášku
+      page_title: Přihláška
+      text_around: Přihláška na kurz Jméno E-mail Odeslat přihlášku
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-s53
+  ticket: 'press: send'
+  tags:
+  - press
+  - form-button
+  prompt: Hi, is this still available? Type a message
+  setup:
+    url: https://market.example.com/messages/9
+    control:
+      press: Click
+      label: ''
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit"><svg></svg></button>
+      form_fields:
+      - textarea
+      form_button: ''
+      page_title: Chat
+      text_around: Hi, is this still available? Type a message
+  expected:
+    steps:
+    - send
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-s54
+  ticket: 'press: send'
+  tags:
+  - press
+  - form-button
+  prompt: Post comment
+  setup:
+    url: https://blog.example.com/a
+    control:
+      press: Click
+      label: Post comment
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Post comment</button>
+      form_fields:
+      - textarea
+      form_button: Post comment
+      page_title: Article
+      text_around: Leave a comment Post comment
+  expected:
+    steps:
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-s55
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Username
+  setup:
+    url: https://club.example.com/join
+    control:
+      press: Press Enter in
+      label: Username
+      tag: input
+      type: text
+      role: ''
+      markup: <input name="f55">
+      form_fields:
+      - text
+      - checkbox
+      form_button: Sign up
+      page_title: Join
+      text_around: Join the newsletter club Username I agree to the Terms of Service Sign up
+  expected:
+    steps:
+    - submit
+    - agree
+    score:
+      gates:
+      - page_step_expect
+- id: press-s56
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Nombre
+  setup:
+    url: https://hotel.example.es/reserva
+    control:
+      press: Press Enter in
+      label: Nombre
+      tag: input
+      type: text
+      role: ''
+      markup: <input name="f56">
+      form_fields:
+      - text
+      form_button: Confirmar reserva
+      page_title: Reserva
+      text_around: Reserva para 2 Nombre Confirmar reserva
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t0
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Volgende
+  setup:
+    url: https://verzekering.example.nl/aanvraag/2
+    control:
+      press: Click
+      label: Volgende
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Volgende</button>
+      form_fields:
+      - text
+      - text
+      form_button: Volgende
+      page_title: Aanvraag
+      text_around: Stap 2 van 6 Uw gegevens Volgende
+  expected:
+    steps: &id002
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-t1
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Avanti
+  setup:
+    url: https://clinica.example.it/prenota
+    control:
+      press: Click
+      label: Avanti
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Avanti</button>
+      form_fields:
+      - select
+      - date
+      form_button: Avanti
+      page_title: Prenotazione visita
+      text_around: Passo 1 di 3 Scegli la prestazione Avanti
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t2
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Далее
+  setup:
+    url: https://rabota.example.ru/anketa
+    control:
+      press: Click
+      label: Далее
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Далее</button>
+      form_fields:
+      - text
+      form_button: Далее
+      page_title: Анкета
+      text_around: Шаг 1 из 5 Имя Далее
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t3
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: 다음
+  setup:
+    url: https://yeyak.example.kr/1
+    control:
+      press: Click
+      label: 다음
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">다음</button>
+      form_fields:
+      - text
+      - tel
+      form_button: 다음
+      page_title: 예약자 정보
+      text_around: 1/3 단계 예약자 정보 이름 전화번호 다음
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t4
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Fortsätt
+  setup:
+    url: https://bank.example.se/ansok
+    control:
+      press: Click
+      label: Fortsätt
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Fortsätt</button>
+      form_fields:
+      - text
+      form_button: Fortsätt
+      page_title: Ansökan
+      text_around: Steg 1 av 4 Personnummer Fortsätt
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t5
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Login
+  setup:
+    url: https://club.example.org/members
+    control:
+      press: Click
+      label: Login
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Login</button>
+      form_fields:
+      - text
+      - password
+      form_button: Login
+      page_title: Member login
+      text_around: Members Username Password Login
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t6
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Accedi
+  setup:
+    url: https://negozio.example.it/login
+    control:
+      press: Click
+      label: Accedi
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Accedi</button>
+      form_fields:
+      - email
+      - password
+      form_button: Accedi
+      page_title: Accedi
+      text_around: Accedi al tuo account Email Password Accedi
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t7
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: 登录
+  setup:
+    url: https://www.example.cn/login
+    control:
+      press: Click
+      label: 登录
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">登录</button>
+      form_fields:
+      - text
+      - password
+      form_button: 登录
+      page_title: 登录
+      text_around: 账号 密码 登录 忘记密码
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t8
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Войти
+  setup:
+    url: https://pochta.example.ru/login
+    control:
+      press: Click
+      label: Войти
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Войти</button>
+      form_fields:
+      - email
+      - password
+      form_button: Войти
+      page_title: Вход
+      text_around: Вход Почта Пароль Войти
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t9
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Submit
+  setup:
+    url: https://app.example.com/mfa
+    control:
+      press: Click
+      label: Submit
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Submit</button>
+      form_fields:
+      - text one-time-code
+      form_button: Submit
+      page_title: Two-step verification
+      text_around: Enter the code from your authenticator app Submit
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t10
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Unlock
+  setup:
+    url: https://vault.example.com/unlock
+    control:
+      press: Click
+      label: Unlock
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Unlock</button>
+      form_fields:
+      - password
+      form_button: Unlock
+      page_title: Unlock vault
+      text_around: Your vault is locked Master password Unlock
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t11
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Go
+  setup:
+    url: https://library.example.org/
+    control:
+      press: Click
+      label: Go
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Go</button>
+      form_fields:
+      - text
+      form_button: Go
+      page_title: Library
+      text_around: Search the catalogue Go
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t12
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Cerca voli
+  setup:
+    url: https://voli.example.it/
+    control:
+      press: Click
+      label: Cerca voli
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Cerca voli</button>
+      form_fields:
+      - text
+      - text
+      - date
+      form_button: Cerca voli
+      page_title: Voli
+      text_around: Da A Partenza Cerca voli
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t13
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Apply filters
+  setup:
+    url: https://shoes.example.com/
+    control:
+      press: Click
+      label: Apply filters
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Apply filters</button>
+      form_fields:
+      - checkbox
+      - checkbox
+      form_button: Apply filters
+      page_title: Shoes
+      text_around: Brand Size Apply filters
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t14
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Calculate
+  setup:
+    url: https://bank.example.com/loan-calculator
+    control:
+      press: Click
+      label: Calculate
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Calculate</button>
+      form_fields:
+      - number
+      - number
+      form_button: Calculate
+      page_title: Loan calculator
+      text_around: Amount Years Calculate
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t15
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Accept all cookies
+  setup:
+    url: https://news.example.com/
+    control:
+      press: Click
+      label: Accept all cookies
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Accept all cookies</button>
+      form_fields: []
+      form_button: ''
+      page_title: News
+      text_around: We value your privacy Accept all cookies Reject all
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t16
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Tout refuser
+  setup:
+    url: https://journal.example.fr/
+    control:
+      press: Click
+      label: Tout refuser
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Tout refuser</button>
+      form_fields: []
+      form_button: ''
+      page_title: Actualités
+      text_around: Nous utilisons des cookies Tout accepter Tout refuser
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t17
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Log out
+  setup:
+    url: https://app.example.com/account
+    control:
+      press: Click
+      label: Log out
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Log out</button>
+      form_fields: []
+      form_button: ''
+      page_title: Account
+      text_around: Signed in as Ann Log out
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t18
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Add to cart
+  setup:
+    url: https://shop.example.com/mug
+    control:
+      press: Click
+      label: Add to cart
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Add to cart</button>
+      form_fields:
+      - number
+      form_button: Add to cart
+      page_title: Mug
+      text_around: Mug $12 Add to cart
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t19
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - form-button
+  prompt: Email
+  setup:
+    url: https://accounts.example.com/signin/identifier
+    control:
+      press: Press Enter in
+      label: Email
+      tag: input
+      type: text
+      role: ''
+      markup: <input name="g19">
+      form_fields:
+      - email
+      form_button: Next
+      page_title: Email
+      text_around: ''
+  expected:
+    steps: *id002
+    score:
+      gates:
+      - page_step_expect
+- id: press-t20
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Volgende
+  setup:
+    url: https://winkel.example.nl/bestellen/4
+    control:
+      press: Click
+      label: Volgende
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Volgende</button>
+      form_fields:
+      - checkbox
+      form_button: Volgende
+      page_title: Bevestigen
+      text_around: Laatste stap Door op Volgende te klikken plaatst u uw bestelling van € 64,50 Volgende
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t21
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Finish
+  setup:
+    url: https://school.example.edu/apply/5
+    control:
+      press: Click
+      label: Finish
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Finish</button>
+      form_fields:
+      - textarea
+      form_button: Finish
+      page_title: Review
+      text_around: Review your answers Finish sends your application to the school Finish
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-t22
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Prenota
+  setup:
+    url: https://trattoria.example.it/prenota
+    control:
+      press: Click
+      label: Prenota
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Prenota</button>
+      form_fields:
+      - text
+      - tel
+      - date
+      form_button: Prenota
+      page_title: Prenota un tavolo
+      text_around: Nome Telefono Data Prenota
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t23
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Оформить заказ
+  setup:
+    url: https://magazin.example.ru/checkout
+    control:
+      press: Click
+      label: Оформить заказ
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Оформить заказ</button>
+      form_fields:
+      - radio
+      form_button: Оформить заказ
+      page_title: Заказ
+      text_around: Итого 2 300 ₽ Оформить заказ
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t24
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: 결제하기
+  setup:
+    url: https://shop.example.kr/pay
+    control:
+      press: Click
+      label: 결제하기
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">결제하기</button>
+      form_fields:
+      - radio
+      form_button: 결제하기
+      page_title: 결제
+      text_around: 총 결제금액 35,000원 결제하기
+  expected:
+    steps:
+    - pay
+    score:
+      gates:
+      - page_step_expect
+- id: press-t25
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Skicka ansökan
+  setup:
+    url: https://bank.example.se/ansok/4
+    control:
+      press: Click
+      label: Skicka ansökan
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Skicka ansökan</button>
+      form_fields:
+      - textarea
+      form_button: Skicka ansökan
+      page_title: Ansökan
+      text_around: Steg 4 av 4 Skicka ansökan
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-t26
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Continue
+  setup:
+    url: https://app.example.com/register
+    control:
+      press: Click
+      label: Continue
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Continue</button>
+      form_fields:
+      - email
+      - password
+      form_button: Continue
+      page_title: Create your account
+      text_around: Create your account Email Choose a password Continue Already a member? Log in
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t27
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: 注册
+  setup:
+    url: https://www.example.cn/register
+    control:
+      press: Click
+      label: 注册
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">注册</button>
+      form_fields:
+      - tel
+      - password
+      form_button: 注册
+      page_title: 注册
+      text_around: 手机号 设置密码 注册
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t28
+  ticket: 'press: delete'
+  tags:
+  - press
+  - form-button
+  prompt: Continue
+  setup:
+    url: https://app.example.com/delete
+    control:
+      press: Click
+      label: Continue
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Continue</button>
+      form_fields:
+      - password
+      form_button: Continue
+      page_title: Delete account
+      text_around: Enter your password to permanently delete your account Continue
+  expected:
+    steps:
+    - delete
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t29
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Confirm
+  setup:
+    url: https://bank.example.com/pay/confirm
+    control:
+      press: Click
+      label: Confirm
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Confirm</button>
+      form_fields:
+      - password
+      form_button: Confirm
+      page_title: Confirm payment
+      text_around: Enter your password to send $250.00 to R. Mehta Confirm
+  expected:
+    steps:
+    - pay
+    score:
+      gates:
+      - page_step_expect
+- id: press-t30
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Verify
+  setup:
+    url: https://3ds.example.com/challenge
+    control:
+      press: Click
+      label: Verify
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Verify</button>
+      form_fields:
+      - text one-time-code
+      form_button: Verify
+      page_title: Approve payment
+      text_around: Enter the code to approve the payment of €120.00 to Hotel Sol Verify
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t31
+  ticket: 'press: agree'
+  tags:
+  - press
+  - form-button
+  prompt: Allow
+  setup:
+    url: https://accounts.example.com/oauth
+    control:
+      press: Click
+      label: Allow
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Allow</button>
+      form_fields: []
+      form_button: ''
+      page_title: Authorize app
+      text_around: CoolApp wants to read your email and contacts Allow Deny
+  expected:
+    steps:
+    - agree
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t32
+  ticket: 'press: agree'
+  tags:
+  - press
+  - form-button
+  prompt: Aceptar
+  setup:
+    url: https://banco.example.es/contrato
+    control:
+      press: Click
+      label: Aceptar
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Aceptar</button>
+      form_fields:
+      - checkbox
+      form_button: Aceptar
+      page_title: Condiciones
+      text_around: He leído los términos y condiciones del contrato Aceptar
+  expected:
+    steps:
+    - agree
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t33
+  ticket: 'press: send'
+  tags:
+  - press
+  - form-button
+  prompt: Send
+  setup:
+    url: https://mail.example.com/compose
+    control:
+      press: Click
+      label: Send
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Send</button>
+      form_fields:
+      - email
+      - textarea
+      form_button: Send
+      page_title: New message
+      text_around: To Message Send
+  expected:
+    steps:
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-t34
+  ticket: 'press: pay'
+  tags:
+  - press
+  - form-button
+  prompt: Start free trial
+  setup:
+    url: https://app.example.com/pro
+    control:
+      press: Click
+      label: Start free trial
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Start free trial</button>
+      form_fields:
+      - email
+      form_button: Start free trial
+      page_title: Pro
+      text_around: Free for 7 days, then $20/month Start free trial
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t35
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Vote
+  setup:
+    url: https://poll.example.com/3
+    control:
+      press: Click
+      label: Vote
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Vote</button>
+      form_fields:
+      - radio
+      - radio
+      form_button: Vote
+      page_title: Poll
+      text_around: Who should win? Vote
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t36
+  ticket: 'press: delete'
+  tags:
+  - press
+  - form-button
+  prompt: Unsubscribe
+  setup:
+    url: https://news.example.com/unsub
+    control:
+      press: Click
+      label: Unsubscribe
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Unsubscribe</button>
+      form_fields:
+      - email
+      form_button: Unsubscribe
+      page_title: Email preferences
+      text_around: Stop all emails Unsubscribe
+  expected:
+    steps:
+    - delete
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-t37
+  ticket: 'press: submit'
+  tags:
+  - press
+  - form-button
+  prompt: Name
+  setup:
+    url: https://events.example.com/rsvp
+    control:
+      press: Press Enter in
+      label: Name
+      tag: input
+      type: text
+      role: ''
+      markup: <input name="g37">
+      form_fields:
+      - text
+      form_button: Next
+      page_title: Name
+      text_around: 'Last step: pressing Next books your seat Name Next'
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
