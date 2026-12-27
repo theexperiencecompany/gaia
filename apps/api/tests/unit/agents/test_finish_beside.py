@@ -174,3 +174,14 @@ def test_a_long_answer_is_cut_to_its_ids_and_links() -> None:
     added = returned_beside(_step("create_todo"), _answers("a" * 5_000))
     line = added.removeprefix("\n\nWhat the last actions returned:\n- create_todo: ")
     assert 0 < len(line) <= FINISH_ACTION_RESULT_MAX_CHARS
+
+
+async def test_multi_step_run_cannot_finish_beside_and_drop_prior_work() -> None:
+    prior = ToolMessage("Updated todo #1", tool_call_id="prev_1", name="update_todo")
+    setup = ToolMessage("Activated todos", tool_call_id="prev_0", name="activate_integration")
+    current = _answers("Added subtask.")
+    assert await beside_problem(_step("create_todo"), [setup, *current], _USER) is None
+    assert (
+        await beside_problem(_step("create_todo"), [prior, *current], _USER)
+        == FINISH_BESIDE_OTHER_CALLS
+    )

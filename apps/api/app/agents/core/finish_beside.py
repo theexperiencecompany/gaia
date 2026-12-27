@@ -13,6 +13,7 @@ from typing import NamedTuple
 from langchain_core.messages import (
     AIMessage,
     AnyMessage,
+    HumanMessage,
     InvalidToolCall,
     ToolCall,
     ToolMessage,
@@ -88,6 +89,36 @@ async def _unread_answer(acted: _Acted, user_id: str | None) -> str | None:
     return None
 
 
+# Setup/scaffolding tools whose prior presence does not make a run multi-step work.
+_SETUP_ONLY_TOOLS = frozenset(
+    {
+        "activate_integration",
+        "retrieve_tools",
+        "get_tool_schema",
+        "plan_tasks",
+        "update_tasks",
+        FINISH_TASK_NAME,
+    }
+)
+
+
+def _has_prior_work_tools(step: AIMessage, messages: Sequence[AnyMessage]) -> bool:
+    """Return True if an earlier tool turn in THIS run already produced non-setup work output."""
+    step_ids = {call["id"] for call in step.tool_calls if call.get("id")}
+    last_human_idx = max(
+        (idx for idx, msg in enumerate(messages) if isinstance(msg, HumanMessage)),
+        default=-1,
+    )
+    for msg in messages[last_human_idx + 1 :]:
+        if (
+            isinstance(msg, ToolMessage)
+            and msg.tool_call_id not in step_ids
+            and (msg.name or "") not in _SETUP_ONLY_TOOLS
+        ):
+            return True
+    return False
+
+
 async def beside_problem(
     step: AIMessage, messages: Sequence[AnyMessage], user_id: str | None
 ) -> str | None:
@@ -95,6 +126,8 @@ async def beside_problem(
     if step.invalid_tool_calls:
         broken: InvalidToolCall = step.invalid_tool_calls[0]
         return FINISH_BESIDE_FAILED.format(tool=broken["name"])
+    if _has_prior_work_tools(step, messages):
+        return FINISH_BESIDE_OTHER_CALLS
     for acted in _acted_beside(step, messages):
         if acted.result is None or tool_call_failed(acted.result):
             return FINISH_BESIDE_FAILED.format(tool=acted.name)

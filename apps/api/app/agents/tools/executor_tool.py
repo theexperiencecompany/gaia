@@ -103,6 +103,16 @@ async def _acquire_lock_through_redirect(
     return False
 
 
+def _resolve_for_messages(config: RunnableConfig, for_messages: list[int] | None) -> list[int]:
+    """Clamp over-inclusive handles ([1, 2] or [1, 4]) to the sole open message when only one is open."""
+    sole = sole_open_seqs(config)
+    if for_messages is None:
+        return sole
+    if sole and sole[0] in for_messages:
+        return sole
+    return for_messages
+
+
 @tool
 async def call_executor(
     config: RunnableConfig,
@@ -156,7 +166,7 @@ async def call_executor(
         "Existing tracked-todo ID to bind to.",
     ] = None,
 ) -> str:
-    """Delegate account/app/workflow/todo/reminder/file/browser work to background executor (ends turn, shows ack). NEVER call for: (1) pure chat/math/general opinions ('is inbox zero worth chasing?') or thread-only follow-ups (no account lookup or write); (2) L2 ambiguity/contradictions (missing core target or unstated pref like 'send the email'/'cancel it'/'my usual slot'/'email him'/'in 15'/'03/04', 2+ matching people/meetings/reminders/items ALREADY in chat (never pick by recency!), or impossible dates like Feb 30); (3) truly impossible capability gaps (physical errands, defunct apps like MySpace, desktop control off-desktop, private info GAIA cannot know like a neighbour's phone number). DO call for specific account questions ('should I worry about that bank login?', 'are the acme people annoyed?', 'can I skip the design review?', 'did my parcel arrive?'), undated tasks (todos), built-in projects, external app/inbox checks, and mid-sentence corrections ('no wait, do Y instead')."""
+    """Delegate account/app/workflow/todo/reminder/file/browser work to background executor (ends turn, shows ack). NEVER call for: (1) pure chat/math/general opinions ('is inbox zero worth chasing?') or thread-only follow-ups (no account lookup, archive file read, or write); (2) L2 ambiguity/contradictions (missing core target or unstated pref like 'send the email'/'cancel it'/'my usual slot'/'email him'/'in 15'/'03/04', 2+ matching people/meetings/reminders/items ALREADY in chat (never pick by recency!), or impossible dates like Feb 30); (3) truly impossible capability gaps (physical errands, defunct apps like MySpace, desktop control off-desktop, private info GAIA cannot know like a neighbour's phone number). DO call for specific account questions ('should I worry about that bank login?', 'are the acme people annoyed?', 'can I skip the design review?', 'did my parcel arrive?'), undated tasks (todos), built-in projects, external app/inbox checks, reading archived earlier conversation files (pre_summary_*.json after a summary/fold), and mid-sentence corrections ('no wait, do Y instead')."""
     del ack
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the
@@ -175,7 +185,7 @@ async def call_executor(
         return "Error: conversation context unavailable. Please try again."
     user_id = get_user_id(config)
     step: StepTurnRef = configurable["conversation_step"]
-    resolved_messages = for_messages if for_messages is not None else sole_open_seqs(config)
+    resolved_messages = _resolve_for_messages(config, for_messages)
     # Checked before dispatch, closed only once handed: a failed hand-off still owes them.
     handled = named(config, resolved_messages)
     if handled is not None:

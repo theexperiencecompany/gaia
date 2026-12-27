@@ -95,12 +95,18 @@ _STATELESS_CMD_RE = re.compile(
     r"(?:"
     r"(?:add|create|make|set|delete|remove|clear|complete|check off|mark|list|show|"
     r"get|find|update|rename|pause|resume|run|cancel|stop|count|check|look through|"
-    r"summarize|draft|label|archive|move|reschedule|put|book|schedule)\s+"
-    r"(?:a\s+|an\s+|the\s+|all\s+|my\s+)?(?:todo|to-?do|todos|to-?dos|task|tasks|"
+    r"summarize|draft|label|archive|move|reschedule|put|book|schedule|block)\s+"
+    r"(?:(?:a|an|the|all|my|two|three|four|five|\d+)\s+|automated\s+)*"
+    r"(?:todo|to-?do|todos|to-?dos|task|tasks|minutes?|hours?|"
     r"reminder|reminders|workflow|workflows|label|labels|overdue|completed|open|upcoming|"
     r"notification|notifications|calendar|event|events|meeting|meetings|1:1|standup|"
     r"email|emails|inbox|unread|message|messages|reply|draft)\b"
+    r"|add\s*:"
+    r"|put\s+.+\s+on\s+my\s+calendar\b"
     r"|remind\s+me\s+(?:to|about|at|in|on|every)\b"
+    r"|do\s+i\s+have\s+(?:any\s+)?(?:clashes|conflicts|meetings|events|todos|reminders|emails|unread)\b"
+    r"|am\s+i\s+(?:free|busy|open)\b"
+    r"|anything\s+on\s+(?:today|tomorrow|this\s+week|in\s+\d+\s+days?)\b"
     r"|what(?:'s| is)\s+(?:the\s+)?(?:weather|forecast|temperature|time|date|capital|population|"
     r"largest|biggest|tallest|longest|highest|first|currency|"
     r"on my (?:calendar|schedule|plate|todo list)|due|overdue)\b"
@@ -112,6 +118,14 @@ _STATELESS_CMD_RE = re.compile(
     r"))",
     re.IGNORECASE,
 )
+
+# Cap fallback ingestion window when Redis high-water mark is missing/stale on long threads.
+_MAX_FALLBACK_INGEST_MESSAGES = 12
+_SYSTEM_EVENT_NOTE_MARKER = "is_gaia_system_note"
+
+
+def _is_system_event_note(msg: AnyMessage) -> bool:
+    return bool(msg.additional_kwargs.get(_SYSTEM_EVENT_NOTE_MARKER))
 
 
 _MSG_HANDLE_PREFIX_RE = re.compile(r"^(?:\[#\d+\]\s*)+")
@@ -160,6 +174,7 @@ def _check_worth_learning(messages: Sequence[AnyMessage]) -> tuple[bool, str]:
             and slot_of(msg) is PromptSlot.CONVERSATION
             and not is_conversation_summary(msg)
             and not is_gaia_authored_note(msg)
+            and not _is_system_event_note(msg)
         ):
             if len(extract_text_content(msg.content).strip()) >= MIN_USER_CONTENT_CHARS:
                 return True, "OK"
@@ -186,6 +201,7 @@ def _delta_worth_learning(delta: Sequence[AnyMessage]) -> bool:
         and slot_of(msg) is PromptSlot.CONVERSATION
         and not is_conversation_summary(msg)
         and not is_gaia_authored_note(msg)
+        and not _is_system_event_note(msg)
     ]
     non_empty_user = [text for text in user_texts if text]
     has_memory_tool = any(
@@ -225,19 +241,24 @@ def _format_tool_call(call: ToolCall) -> str:
     return f"[CALLED TOOL: {call['name']}({args_str})]"
 
 
+def _human_memory_entries(msg: HumanMessage) -> list[tuple[str, str]]:
+    """Extract (role, content) from one HumanMessage, demoting summaries/system notes to gaia."""
+    if slot_of(msg) is not PromptSlot.CONVERSATION or is_gaia_authored_note(msg):
+        return []
+    content = extract_text_content(msg.content)
+    if not content:
+        return []
+    if is_conversation_summary(msg) or _is_system_event_note(msg):
+        if len(content) > MAX_GAIA_REPLY_SIZE:
+            content = content[:MAX_GAIA_REPLY_SIZE] + "... [truncated]"
+        return [(_ROLE_GAIA, content)]
+    return [(_ROLE_USER, content)]
+
+
 def _memory_entries(msg: AnyMessage) -> list[tuple[str, str]]:
     """Return the (role, content) rows one message contributes to the extraction transcript."""
     if isinstance(msg, HumanMessage):
-        # Non-conversation slots (the re-stamped current-time message)
-        # are graph plumbing, and GAIA's own notes are not evidence about the user.
-        if slot_of(msg) is not PromptSlot.CONVERSATION or is_gaia_authored_note(msg):
-            return []
-        content = extract_text_content(msg.content)
-        if not content:
-            return []
-        # A summary is GAIA's restatement, never evidence from the user.
-        role = _ROLE_GAIA if is_conversation_summary(msg) else _ROLE_USER
-        return [(role, content)]
+        return _human_memory_entries(msg)
 
     if isinstance(msg, AIMessage):
         if msg.tool_calls:
@@ -251,7 +272,6 @@ def _memory_entries(msg: AnyMessage) -> list[tuple[str, str]]:
         return []
 
     if isinstance(msg, ToolMessage):
-        # Text-extract first so inline media blocks never leak base64 here.
         content = extract_text_content(msg.content)
         if len(content) > MAX_TOOL_OUTPUT_SIZE:
             content = content[:MAX_TOOL_OUTPUT_SIZE] + "... [truncated]"
@@ -329,15 +349,20 @@ async def _messages_to_ingest(
     already ingested. Falls back to the whole thread when the high-water
     mark is missing or stale — a re-ingest is wasteful, losing a disclosure is not.
     """
+    fallback = (
+        messages[-_MAX_FALLBACK_INGEST_MESSAGES:]
+        if len(messages) > _MAX_FALLBACK_INGEST_MESSAGES
+        else messages
+    )
     if not thread_id:
-        return messages, 0
+        return fallback, 0
     if not redis_cache.client:
-        return messages, 0
+        return fallback, 0
     raw_mark = await redis_cache.client.get(
         MEMORY_INGEST_MARK_KEY.format(user_id=user_id, thread_id=thread_id)
     )
     if raw_mark is None:
-        return messages, 0
+        return fallback, 0
     mark = str(raw_mark)
     for index in range(len(messages) - 1, -1, -1):
         if messages[index].id == mark:
@@ -346,7 +371,7 @@ async def _messages_to_ingest(
                 return list[AnyMessage](), 0
             context_start = max(0, cut - MEMORY_DELTA_CONTEXT_MESSAGES)
             return messages[context_start:], cut - context_start
-    return messages, 0
+    return fallback, 0
 
 
 @dataclass(frozen=True)

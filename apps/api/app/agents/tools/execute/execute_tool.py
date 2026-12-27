@@ -13,7 +13,7 @@ from app.agents.tools.execute.effect import run_effect
 from app.agents.tools.execute.exposure import ASK_GRANT_ENDED
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
 from app.models.agent_models import AgentConfigurable, agent_configurable
-from app.models.execute_models import DispatchError, Exposure
+from app.models.execute_models import AllowedEffect, DispatchError, Exposure
 from app.services.connected_apps.access import live_ask_grant
 from app.services.connected_apps.clients import connected_app
 from app.utils.json_args import decode_json_container
@@ -82,7 +82,7 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
         # task_description labels the card and amends links the approval; the gate reads both.
         del task_description, amends
         configurable: AgentConfigurable = agent_configurable(config)
-        space = await _tool_space(configurable, scoped_tools)
+        space = await build_tool_space(configurable, scoped_tools)
         if space is None:
             return _error_for_model(ASK_GRANT_ENDED)
         result = await dispatch_tool(
@@ -103,15 +103,24 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
     return execute
 
 
-async def _tool_space(
-    configurable: AgentConfigurable, scoped_tools: Mapping[str, BaseTool] | None
+async def build_tool_space(
+    configurable: AgentConfigurable,
+    scoped_tools: Mapping[str, BaseTool] | None,
+    *,
+    force_read_only: bool = False,
+    enforce_hil_policy: bool = False,
 ) -> ToolSpace | None:
     """Return the run's space: GAIA's own, or in an app's ask the app's; None once that app's grant ended."""
-    effect = run_effect(configurable)
+    effect = AllowedEffect.READ_ONLY if force_read_only else run_effect(configurable)
     tool_names = None if scoped_tools is None else set(scoped_tools)
     grant_id = configurable.get("connected_app_grant_id")
     if not grant_id:
-        return ToolSpace(effect=effect, exposure=Exposure.INTERNAL, tool_names=tool_names)
+        return ToolSpace(
+            effect=effect,
+            exposure=Exposure.INTERNAL,
+            tool_names=tool_names,
+            enforce_hil_policy=enforce_hil_policy,
+        )
     grant = await live_ask_grant(grant_id, configurable.get("user_id"))
     if grant is None:
         return None
@@ -120,7 +129,11 @@ async def _tool_space(
         exposure=Exposure.EXTERNAL,
         tool_names=tool_names,
         app=await connected_app(grant.id, grant.client_id),
+        enforce_hil_policy=enforce_hil_policy,
     )
+
+
+_tool_space = build_tool_space
 
 
 def _error_for_model(error: DispatchError) -> str:

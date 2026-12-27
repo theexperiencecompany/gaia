@@ -71,6 +71,7 @@ from app.agents.prompts.tools_by_name import (
     BROWSER_ENTRY_TOOL_NAMES,
     DEVICE_TOOL_NAMES,
     NOTIFICATION_TOOL_NAMES,
+    READ_BATCH_TOOL_NAMES,
     TRACKED_TODO_TOOL_NAMES,
     WORKFLOW_TOOL_NAMES,
 )
@@ -1157,7 +1158,7 @@ _TRACKED_TODO_SIGNAL = re.compile(
     re.IGNORECASE,
 )
 _EXPLICIT_WORKFLOW_ONLY = re.compile(
-    r"\b(create_workflow|edit_workflow|execute_workflow|automated workflow)\b",
+    r"\b(workflow|workflows|create_workflow|edit_workflow|execute_workflow|automated workflow)\b",
     re.IGNORECASE,
 )
 _EXPLICIT_TRACKED_TODO = re.compile(r"\btracked todo\b", re.IGNORECASE)
@@ -1278,6 +1279,10 @@ _TODO_GUIDE_ALREADY_LOADED_HEADER = (
 )
 
 
+_READ_BATCH_SIGNAL = re.compile(
+    r"\b(cross-?reference|compare across|all my apps|across my|batch read|bulk read|cross-app)\b",
+    re.IGNORECASE,
+)
 _STEP0_TOOL_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (_WORKFLOW_SIGNAL, WORKFLOW_TOOL_NAMES),
     (_NOTIFICATION_SIGNAL, NOTIFICATION_TOOL_NAMES[:5]),
@@ -1287,6 +1292,7 @@ _STEP0_TOOL_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (_BILLING_SIGNAL, ("get_subscription_details", "update_preferences")),
     (_INSTRUCTIONS_SIGNAL, ("get_user_instructions", "update_user_instructions")),
     (_DEEP_RESEARCH_SIGNAL, ("deep_research",)),
+    (_READ_BATCH_SIGNAL, READ_BATCH_TOOL_NAMES),
 )
 
 
@@ -1294,6 +1300,7 @@ def _step0_prebound_tools(
     task: str,
     verbatim_request: str | None,
     configurable: AgentConfigurable,
+    opens_with: Sequence[str] = (),
 ) -> tuple[list[str], bool]:
     """Return (selected_tool_ids, needs_tracked_todos) to pre-bind at step 0 without a retrieve step."""
     combined = f"{verbatim_request or ''}\n{task}"
@@ -1307,6 +1314,8 @@ def _step0_prebound_tools(
     for pattern, tool_names in _STEP0_TOOL_SIGNALS:
         if pattern.search(combined):
             selected.extend(tool_names)
+    if len(opens_with) >= 2:
+        selected.extend(READ_BATCH_TOOL_NAMES)
     if _ARTIFACT_SIGNAL.search(combined) and not _DOWNLOAD_FILE_EXT.search(combined):
         selected.extend(ARTIFACT_TOOL_NAMES)
     if asks_for_playbook(task):
@@ -1632,7 +1641,7 @@ async def prepare_executor_execution(
         _speculative_preload(),
     )
     selected_tool_ids, needs_tracked_todos = _step0_prebound_tools(
-        task, verbatim_request, configurable
+        task, verbatim_request, configurable, opens_with
     )
     messages: list[AnyMessage | RemoveMessage] = list(built_messages)
     _append_already_active_note(messages, prep.already_active)

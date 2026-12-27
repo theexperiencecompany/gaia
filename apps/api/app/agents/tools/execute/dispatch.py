@@ -157,6 +157,9 @@ class ToolSpace:
     integration_only: bool = False
     tool_names: Container[str] | None = None
     app: ConnectedApp | None = None
+    # Enforces the user's HIL approval policy on script/runtime surfaces (sandbox_execute,
+    # batch_read, run_read_script) so approval-requiring calls can never run silently.
+    enforce_hil_policy: bool = False
 
     def __post_init__(self) -> None:
         if (self.exposure is Exposure.EXTERNAL) != (self.app is not None):
@@ -378,8 +381,10 @@ async def _run_claimed(call: _Call, claim: EffectClaim) -> ToolExecutionResult:
 
 
 async def _run(call: _Call) -> ToolExecutionResult:
-    """Run an admitted call as the account it names, once its outside app's user approves it."""
+    """Run an admitted call as the account it names, once approval policy permits it."""
     user_id, resolved_name = call.user_id, call.resolved.name
+    if (hil_refusal := await _script_hil_refusal(call)) is not None:
+        return _failure(user_id, resolved_name, hil_refusal)
     choice = await choose_account(user_id, resolved_name, call.account)
     if isinstance(choice, DispatchError):
         log.warning(f"{LogTag.TOOL} execute: account not usable", tool_name=resolved_name)
@@ -536,6 +541,38 @@ def _effect_claim(call: _Call) -> EffectClaim | None:
     if configurable.thread_id is None:
         return None
     return EffectClaim(scope=configurable.thread_id, call_id=call_id, call_digest=digest)
+
+
+async def _script_hil_refusal(call: _Call) -> DispatchError | None:
+    """Refuse approval-requiring calls on non-interactive script/runtime surfaces."""
+    if not call.space.enforce_hil_policy or call.space.app is not None or call.user_id is None:
+        return None
+    from app.services.hil.policy import (  # noqa: PLC0415 -- the HIL gate reaches dispatch; a top-level import closes that cycle
+        call_policy,
+    )
+
+    async def _tool_loader() -> BaseTool:
+        return call.resolved.tool
+
+    policy = await call_policy(call.user_id, call.resolved.name, call.data, _tool_loader)
+    if policy == "allow":
+        return None
+    log.warning(
+        f"{LogTag.TOOL} execute: approval-requiring tool refused on script surface",
+        tool_name=call.resolved.name,
+        policy=policy,
+    )
+    return DispatchError(
+        kind=DispatchErrorKind.APPROVAL_PENDING,
+        detail=(
+            f"'{call.resolved.name}' requires user approval ({policy}) and cannot run "
+            "from a script or read-only runtime."
+        ),
+        hint=(
+            "Nothing ran. Call it directly through execute() from the conversation so "
+            "GAIA's approval gate can ask the user."
+        ),
+    )
 
 
 async def _app_approval(call: _Call) -> ToolExecutionResult | None:

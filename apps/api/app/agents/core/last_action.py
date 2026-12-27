@@ -33,9 +33,9 @@ _ARGUMENTS: Final[dict[str, dict[str, object]]] = {
         "type": "string",
         "enum": [_FINISH, "continue"],
         "description": (
-            "finish for a safe final create/update or single-step lookup with nothing left after it "
-            "(tool output, IDs & links auto-append — no need to wait); "
-            "use continue for searches needing follow-up or destructive/external sends/deletes."
+            "finish ONLY on a 1-step safe create/update or bounded lookup with no prior work turns "
+            "(tool output, IDs & links auto-append); use continue on multi-step runs, searches needing "
+            "follow-up, or destructive/external sends/deletes."
         ),
     },
     REPORT_ARG: {

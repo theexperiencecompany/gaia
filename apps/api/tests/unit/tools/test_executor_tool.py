@@ -2003,3 +2003,43 @@ class TestSparedRunHearsNoInterruption:
         await run_cancel_executor(config=config_for(), task_ids=["running-task"])
 
         assert [entry.tag for entry in await inbox().read()] == [AgentTag.EXECUTOR_INTERRUPTED]
+
+
+class TestSoleOpenForMessagesClamp:
+    """When only one user message is open, over-inclusive handles ([1, 2] or [1, 4]) clamp cleanly."""
+
+    async def test_over_inclusive_for_messages_clamps_to_sole_open_message(
+        self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
+    ) -> None:
+        from app.agents.core.comms_ledger import close_ledger, open_ledger, still_open
+
+        run_id = "clamp-run-1"
+        open_ledger(run_id, {4: "m4"})
+        try:
+            cfg = await turn_config()
+            cfg["configurable"]["comms_run"] = run_id
+            response = await call_executor_with(
+                config=cfg, task="check calendar", for_messages=[1, 4]
+            )
+            await drain_background_tasks()
+            assert response.startswith("Handed to the executor")
+            assert still_open(run_id) == {}
+            assert len(spawned_runs) == 1
+        finally:
+            close_ledger(run_id)
+
+    async def test_completely_wrong_for_messages_still_fails_loud(
+        self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
+    ) -> None:
+        from app.agents.core.comms_ledger import NotOpenError, close_ledger, open_ledger
+
+        run_id = "clamp-run-2"
+        open_ledger(run_id, {1: "m1"})
+        try:
+            cfg = await turn_config()
+            cfg["configurable"]["comms_run"] = run_id
+            with pytest.raises(NotOpenError):
+                await call_executor_with(config=cfg, task="check calendar", for_messages=[99])
+            assert spawned_runs == []
+        finally:
+            close_ledger(run_id)

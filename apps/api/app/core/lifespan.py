@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from posthog import Posthog
 
 from app.agents.llm.metrics import create_llm_series
+from app.agents.tools.execute.read_script_tool import close_read_script_pool
 from app.api.mcp_server import running_mcp_sessions
 from app.api.v1.middleware.internal_caller_metrics import create_internal_caller_series
 from app.config.settings import settings
@@ -193,6 +194,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await stop_browser_reaper()
         await shutdown_crawl_obscura()
         await close_chromium()
+        await close_read_script_pool()
         if posthog_client is not None:
             # shutdown(), not flush(): flush() only flushes the queue, leaving the
             # consumer threads and feature-flag poller running; an atexit hook

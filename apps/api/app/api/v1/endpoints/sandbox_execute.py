@@ -5,14 +5,15 @@ the path is excluded from WorkOS auth. Credentials never leave the host: the
 route resolves the user's tools and runs them server-side via the same
 dispatch core the LLM-facing execute tool uses.
 
-An agent run's scripting has no approval gate, so the blast radius is bounded
-HERE: a hard per-token call budget, a per-minute rate limit, and an audit
-entry per call. A runaway or injected script hits a wall, and every call is
-attributable to the exact bash run (and sandbox) whose token made it. A
-connected app's run_code token names only the app's grant, read live on every
-call, so its script calls in the app's space as the grant stands then: a revoke
-or a narrowing lands on the next call, and exposure, approval in GAIA and
-idempotency keys apply as on /mcp execute.
+An agent run's scripting enforces the user's HIL approval policy (refusing
+approval-requiring calls so they route through conversation execute() and
+approval cards), plus layered blast-radius bounds HERE: a hard per-token call
+budget, a per-minute rate limit, and an audit entry per call. A runaway or
+injected script hits a wall, and every call is attributable to the exact bash
+run (and sandbox) whose token made it. A connected app's run_code token names
+only the app's grant, read live on every call, so its script calls in the app's
+space as the grant stands then: a revoke or a narrowing lands on the next call,
+and exposure, approval in GAIA and idempotency keys apply as on /mcp execute.
 """
 
 from contextlib import nullcontext
@@ -114,12 +115,14 @@ async def _tool_space(claims: SandboxExecuteClaims) -> ToolSpace | DispatchError
             "a sandbox token with neither an app nor an effect passed validation"  # pragma: no mutate
         )
     # Integration tools only (internal ones need graph runtime), within the minting
-    # agent's tool space so a script cannot escape a subagent's scope.
+    # agent's tool space, and gated by the user's HIL policy so approval-requiring
+    # writes can never bypass GAIA's approval gate via a sandbox script.
     return ToolSpace(
         effect=claims.effect,
         exposure=Exposure.INTERNAL,
         integration_only=True,
         tool_names=tool_names,
+        enforce_hil_policy=True,
     )
 
 

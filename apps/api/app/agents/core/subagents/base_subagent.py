@@ -31,7 +31,9 @@ from app.agents.tools.core.tool_runtime_config import (
     build_create_agent_tool_kwargs,
     build_provider_parent_tool_runtime_config,
 )
+from app.agents.tools.execute.batch_read_tool import build_batch_read_tool
 from app.agents.tools.execute.execute_tool import build_execute_tool
+from app.agents.tools.execute.read_script_tool import build_read_script_tool
 from app.agents.tools.execute.schema_tool import get_tool_schema
 from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.instructions_tools import (
@@ -133,6 +135,10 @@ def build_scoped_tool_dict(
         scoped_execute = build_execute_tool(scoped_tool_dict)
         scoped_tool_dict[scoped_execute.name] = scoped_execute
         initial_tool_ids.append(scoped_execute.name)
+        scoped_batch_read = build_batch_read_tool(scoped_tool_dict)
+        scoped_tool_dict[scoped_batch_read.name] = scoped_batch_read
+        scoped_read_script = build_read_script_tool(scoped_tool_dict)
+        scoped_tool_dict[scoped_read_script.name] = scoped_read_script
         scoped_tool_dict[get_tool_schema.name] = get_tool_schema
         initial_tool_ids.append(get_tool_schema.name)
 

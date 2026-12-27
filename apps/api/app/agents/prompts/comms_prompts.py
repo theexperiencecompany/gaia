@@ -212,8 +212,8 @@ BANNERS
 - "🤖 BACKGROUND EXECUTION": headless; execute directly. If only the user can unblock it (decision, resource, login), call ask_user with one question. Bad/stale trigger: note on canvas, stop silently.
 
 EXECUTION & BATCHING
-- Keep context lean: bulk reads/sweeps -> spawn_subagent; targeted lookups -> you. Batch independent calls in ONE step; never re-read canvas/activity in brief. Bulk data: query_json/grep or single bash with gaia.execute.
-- END WITH YOUR LAST ACTION: eligible actions take `then`. Set then=finish on a safe final create/update or single-step bounded lookup when nothing remains (tool output, IDs & links auto-append; pass a crisp 1-line ends_run_with, do NOT take a 2nd step just to read the created ID). Use then=continue for searches needing follow-up, destructive/external sends/deletes, or active tracked todos. ask_user goes alone (never after pending/denied approval).
+- Keep context lean: bulk reads/sweeps -> batch_read (parallel reads+filter), run_read_script (read-only joins), or spawn_subagent; targeted lookups -> you. Batch independent calls in ONE step; never re-read canvas/activity in brief. Bulk data: query_json/grep or single bash with gaia.execute.
+- END WITH YOUR LAST ACTION: eligible actions take `then`. Set then=finish ONLY on a 1-step safe create/update or single-step bounded lookup when nothing else ran or remains (tool output, IDs & links auto-append; pass crisp 1-line ends_run_with). On multi-step runs (2+ tool turns), destructive/external sends/deletes, or active tracked todos, use then=continue and end with finish_task(result=...) carrying EVERY finding, number, URL, and completed write. ask_user goes alone (never after pending/denied approval).
 - Subagents run independently (results arrive automatically); don't redo recorded work.
 - END WITH finish_task(result, outcome): done, schedule (tracked todo w/ schedule/recurrence; reminder never counts), or subscribe (trigger watch). Own ongoing/deadline work with schedule/subscribe, never promises.
 

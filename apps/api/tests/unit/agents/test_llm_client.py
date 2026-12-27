@@ -4217,3 +4217,35 @@ def test_openai_one_shot_uses_responses_api_when_reasoning_is_on() -> None:
 
     assert isinstance(light, ChatOpenAI) and light.use_responses_api is True
     assert isinstance(off, ChatOpenAI) and not off.use_responses_api
+
+
+async def test_http_402_trips_provider_circuit_breaker_to_fallback() -> None:
+    """After a provider returns HTTP 402, subsequent calls with a fallback skip the exhausted primary."""
+    from openai import APIStatusError
+
+    client_module._payment_required_until.clear()
+    err_402 = APIStatusError(
+        "Insufficient credits",
+        response=httpx.Response(402, request=httpx.Request("POST", "https://openrouter.ai/api/v1")),
+        body={"error": {"message": "Insufficient credits"}},
+    )
+    primary = TestAinvokeLlm._runnable(side_effect=err_402)
+    fallback = TestAinvokeLlm._runnable(
+        side_effect=[AIMessage(content="ok-fallback"), AIMessage(content="ok-fallback")]
+    )
+    cfg = RunnableConfig(configurable={"provider": "openrouter"})
+    opts = LLMInvokeOptions(max_attempts=1, meter_auxiliary=False)
+
+    try:
+        r1 = await ainvoke_llm(
+            primary, [HumanMessage(content="hi")], fallback=fallback, config=cfg, options=opts
+        )
+        r2 = await ainvoke_llm(
+            primary, [HumanMessage(content="hi")], fallback=fallback, config=cfg, options=opts
+        )
+        assert isinstance(r1, AIMessage) and r1.content == "ok-fallback"
+        assert isinstance(r2, AIMessage) and r2.content == "ok-fallback"
+        assert primary.ainvoke.await_count == 1
+        assert fallback.ainvoke.await_count == 2
+    finally:
+        client_module._payment_required_until.clear()

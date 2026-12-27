@@ -599,7 +599,10 @@ class TestSandboxExecuteRecord:
         kwargs = last_await(dispatch).kwargs
         assert kwargs["data"] == {"max_results": 3}
         assert kwargs["space"] == ToolSpace(
-            effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL, integration_only=True
+            effect=AllowedEffect.READ_WRITE,
+            exposure=Exposure.INTERNAL,
+            integration_only=True,
+            enforce_hil_policy=True,
         )
 
     @pytest.mark.usefixtures("live_claude")

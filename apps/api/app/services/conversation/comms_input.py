@@ -168,11 +168,11 @@ def entry_messages(logged: LoggedEntry, said: Mapping[str, str] = AS_TYPED) -> l
         request = WORKFLOW_RUN_REQUEST.format(title=entry.run.workflow.title)
         return [_message(logged, said.get(entry.id, request))]
     if isinstance(entry, StopRequested):
-        marker = _message(logged, INTERRUPTION_MARKER)
+        marker = _message(logged, INTERRUPTION_MARKER, system_note=True)
         marker.additional_kwargs[_SOURCE_KEY] = INTERRUPTION_SOURCE
         return [marker]
     note = _note_text(logged)
-    return [] if note is None else [_message(logged, note)]
+    return [] if note is None else [_message(logged, note, system_note=True)]
 
 
 def _note_text(logged: LoggedEntry) -> str | None:
@@ -303,11 +303,21 @@ def _made_note(made: Sequence[MadeInApp]) -> str:
     return WORK_MADE_NOTE.format(made="\n".join(lines))
 
 
-def _message(logged: LoggedEntry, text: str, suffix: str = "") -> HumanMessage:
+# Stamped on system-generated conversation notes (WorkFinished, Notice, WaitMet, etc.) so
+# memory extraction never treats them as user utterances while summarization still keeps them.
+SYSTEM_EVENT_NOTE_MARKER = "is_gaia_system_note"
+
+
+def _message(
+    logged: LoggedEntry, text: str, suffix: str = "", *, system_note: bool = False
+) -> HumanMessage:
+    kwargs: dict[str, object] = {LOG_SEQ: logged.seq}
+    if system_note:
+        kwargs[SYSTEM_EVENT_NOTE_MARKER] = True
     return HumanMessage(
         content=text,
         id=f"{entry_message_id(logged.entry.id)}{suffix}",
-        additional_kwargs={LOG_SEQ: logged.seq},
+        additional_kwargs=kwargs,
     )
 
 

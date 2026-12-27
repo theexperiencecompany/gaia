@@ -3,6 +3,7 @@ from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache, partial
+import time
 from typing import Any, Literal, TypedDict, TypeVar, cast, override
 
 from langchain_core.callbacks import (
@@ -1340,6 +1341,18 @@ class StructuredCallOptions:
 
 _DEFAULT_STRUCTURED_OPTIONS = StructuredCallOptions()
 
+# Brief per-provider circuit breaker on HTTP 402 (credits exhausted) when a fallback exists,
+# preventing repeated failing primary round trips across multi-step browser/agent runs.
+_PAYMENT_REQUIRED_BREAKER_SECONDS = 300.0
+_payment_required_until: dict[LLMProviderName, float] = {}
+
+
+def _is_payment_required_error(error: BaseException) -> bool:
+    if getattr(error, "status_code", None) == 402:
+        return True
+    response = getattr(error, "response", None)
+    return bool(getattr(response, "status_code", None) == 402)
+
 
 async def ainvoke_llm(
     primary: ModelRunnable,
@@ -1376,6 +1389,32 @@ async def ainvoke_llm(
     primary_counted = False
     try:
         async with asyncio.timeout(opts.timeout):
+            if (
+                fallback is not None
+                and provider is not None
+                and time.monotonic() < _payment_required_until.get(provider, 0.0)
+            ):
+                breaker_error = RuntimeError(f"{provider} circuit-broken after HTTP 402")
+                leg = _primary_leg(label, provider, primary)
+                fallback_runnable, fallback_requested, fallback_asked = _resolve_fallback(
+                    fallback,
+                    leg,
+                    breaker_error,
+                    opts=opts,
+                    config=config,
+                )
+                fallback_model = opts.fallback_model or fallback_requested
+                with _fallback_attempt(
+                    leg,
+                    breaker_error,
+                    fallback=fallback_asked,
+                    config=fallback_config,
+                    model=fallback_model,
+                ):
+                    fallback_reply = await fallback_runnable.ainvoke(
+                        messages, config=fallback_config or config
+                    )
+                return _stamp_fallback(fallback_reply, fallback_model)
             try:
                 reply = await with_llm_retry(
                     primary,
@@ -1387,6 +1426,10 @@ async def ainvoke_llm(
                 observe_llm_call_ok(provider)
                 return reply
             except LLM_FALLBACK_EXCEPTIONS as primary_error:
+                if provider is not None and _is_payment_required_error(primary_error):
+                    _payment_required_until[provider] = (
+                        time.monotonic() + _PAYMENT_REQUIRED_BREAKER_SECONDS
+                    )
                 observe_llm_call_failed(provider, primary_error)
                 primary_counted = True
                 # Runs under ``fallback_config``: reusing ``config`` made failover

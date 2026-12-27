@@ -41,6 +41,7 @@ NOTIFICATION_TOOL_NAMES: Final[tuple[str, ...]] = (
     "get_notification_preferences",
     "update_notification_settings",
 )
+READ_BATCH_TOOL_NAMES: Final[tuple[str, ...]] = ("batch_read", "run_read_script")
 
 
 class ToolGroup(NamedTuple):
@@ -102,6 +103,10 @@ TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
     ToolGroup(
         "a spawned subagent that is still running (loaded for you when one starts)",
         SUBAGENT_STEERING_TOOL_NAMES,
+    ),
+    ToolGroup(
+        "parallel read-only batch or cross-app read script (no writes)",
+        READ_BATCH_TOOL_NAMES,
     ),
     ToolGroup(
         "a workflow's playbook (loaded for you when a run is asked to decide on one)",

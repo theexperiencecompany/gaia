@@ -688,15 +688,28 @@ class ToolRegistry:
                 read_tools=frozenset({"read", "grep", "query_json"}), destructive_tools=set()
             ),
         )
-        from app.agents.tools.execute import execute_tool, schema_tool
+        from app.agents.tools.execute import (
+            batch_read_tool,
+            execute_tool,
+            read_script_tool,
+            schema_tool,
+        )
 
         # The execute proxy is never classified by its own name: the HIL gate
         # unwraps args["tool_name"] and classifies the REAL tool (hil/utils).
         self._add_category(
             "execute",
-            tools=[execute_tool.execute, schema_tool.get_tool_schema],
+            tools=[
+                execute_tool.execute,
+                schema_tool.get_tool_schema,
+                batch_read_tool.batch_read,
+                read_script_tool.run_read_script,
+            ],
             options=CategoryOptions(internal=True, turn_machinery=True),
-            risk=CategoryRisk(read_tools=frozenset({"get_tool_schema"}), destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset({"get_tool_schema", "batch_read", "run_read_script"}),
+                destructive_tools=set(),
+            ),
         )
         self._add_category(
             "creative",

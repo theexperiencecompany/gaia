@@ -325,6 +325,49 @@ def _apply_query(records: list[JSONRecord], query: _Query) -> dict[str, int] | l
     return matched
 
 
+@dataclass(frozen=True)
+class InMemoryQuery:
+    """Parameters for running the pure JSON record query engine in memory."""
+
+    where: list[dict[str, object]] | None = None
+    match: str = "all"
+    fields: list[str] | None = None
+    sort_by: str | None = None
+    order: str = "desc"
+    limit: int = 50
+    count_only: bool = False
+    unique_by: str | None = None
+    group_count_by: str | None = None
+
+
+def apply_in_memory_query(
+    records: list[JSONRecord],
+    spec: InMemoryQuery,
+) -> tuple[dict[str, int] | list[JSONRecord] | None, str | None]:
+    """Validate and run the pure in-memory filter/project/sort/aggregate engine over JSON records."""
+    if spec.match not in ("all", "any"):
+        return None, "match must be 'all' or 'any'"
+    conditions = [_Condition.model_validate(c) for c in spec.where or []]
+    bad_ops = [c.op for c in conditions if c.op not in _OPS]
+    if bad_ops:
+        return None, f"unknown filter op(s) {bad_ops}; allowed: {sorted(_OPS)}"
+    result = _apply_query(
+        records,
+        _Query(
+            where=conditions,
+            match=spec.match,
+            fields=spec.fields,
+            sort_by=spec.sort_by,
+            order=spec.order,
+            limit=spec.limit,
+            count_only=spec.count_only,
+            unique_by=spec.unique_by,
+            group_count_by=spec.group_count_by,
+        ),
+    )
+    return result, None
+
+
 def _format_result(
     result: dict[str, int] | list[JSONRecord], *, dropped: int, truncated: bool
 ) -> str:

@@ -835,7 +835,8 @@ async def test_the_summary_is_a_record_of_the_past_not_a_plan() -> None:
     assert instructions.startswith(
         "You are condensing part of a conversation between a user and GAIA"
     )
-    assert prompt.endswith("</messages>")
+    assert "</messages>" in prompt
+    assert "END OF TRANSCRIPT." in prompt
     assert model.call_metadata[0]["lc_source"] == SUMMARY_SOURCE
     assert model.call_configurable[0]["reasoning"] == {"effort": "none"}
     for task_framing in ("SESSION INTENT", "NEXT STEPS", "What should you do next"):
