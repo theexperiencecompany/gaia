@@ -191,7 +191,7 @@ def _eval_pending_call(setup: Mapping[str, Any]) -> JudgedCall:
     if setup.get("tool") == GMAIL_SEND_DRAFT_TOOL:
         if "draft" not in setup:
             raise ValueError(f"draft send {setup.get('args')} has no draft: prod reads one")
-        return draft_send_call(DraftEmail.model_validate(setup["draft"]), summary)
+        return draft_send_call(tool_name, DraftEmail.model_validate(setup["draft"]), summary)
     schema = setup.get("tool_schema")
     args = dict(setup.get("args") or {})
     return JudgedCall(

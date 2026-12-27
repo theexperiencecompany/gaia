@@ -28,3 +28,8 @@ MADE_IMAGE_NAME: Final = "Image.png"
 MADE_FILE_MARK: Final = "made"
 #: Enough of a hash to tell the files of one call apart.
 FILE_ID_CHARS: Final = 12
+#: What a file is called that came without a name.
+NAMELESS_FILE: Final = "file"
+#: Outlook answers no more than four requests at once for one mailbox:
+#: https://learn.microsoft.com/en-us/graph/throttling-limits#outlook-service-limits
+FILES_READ_AT_ONCE: Final = 4

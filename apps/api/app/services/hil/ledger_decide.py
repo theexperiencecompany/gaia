@@ -49,7 +49,6 @@ from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import AllowedEffect, DispatchErrorKind, Exposure
 from app.models.hil_models import ApprovalLedgerDocument, MailEnd
-from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.outbox_models import TaskAsksWithdrawal
 from app.models.task_ask_models import LinkAnswer
 from app.models.user_models import AuthenticatedUser
@@ -75,8 +74,8 @@ from app.services.conversation.work_log import (
     record_approved_action_ended,
     stopped_since_decided,
 )
-from app.services.hil.call_files import are_as_asked, call_of, named_in
-from app.services.hil.draft_send import draft_digest
+from app.services.hil.call_files import are_as_asked, call_of, may_send_files
+from app.services.hil.draft_send import draft_digest, read_draft
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -92,7 +91,6 @@ from app.services.hil.resume import (
 )
 from app.services.hil.stamps import stamped
 from app.services.hil.ticket import amend_instruction, approval_ticket
-from app.services.mail.draft_reader import read_gmail_draft
 from app.services.mail.trouble import refused, went_out
 from app.services.tasks.answered import keep_last_answer
 from shared.py.analytics import UserId
@@ -116,6 +114,9 @@ from shared.py.wide_events import log
 # Reconciled lazily to unknown on the decide path — the conversation sweeper expires
 # undecided approvals, not running actions, so this cutoff is the only crash detector.
 STALLED_EXECUTING_MINUTES = 10
+
+_DRAFT_CHANGED = "The draft changed after it was approved; ask for approval again before sending."
+_FILE_CHANGED = "A file changed after it was approved; ask for approval again before sending it."
 
 
 @dataclass(frozen=True)
@@ -565,12 +566,9 @@ async def redeem_approved(
             action=now.action,
             detail=_spent_detail(now.action, now.standing),
         )
-    if isinstance(row.approved_draft_digest, str):
-        mismatch = await _verify_approved_draft(approval_id, row)
-    else:
-        mismatch = await _verify_approved_files(row)
-    if mismatch is not None:
-        return mismatch
+    changed = await _changed_since_the_yes(row)
+    if changed is not None:
+        return changed
     return await _dispatch_and_finish(approval_id, row, config)
 
 
@@ -684,54 +682,46 @@ async def _finish_and_settle(
     )
 
 
-async def _verify_approved_draft(
-    approval_id: str, row: ApprovalLedgerDocument
-) -> RedeemResult | None:
-    """Refuse to send a draft whose content changed or became unreadable after approval."""
-    draft_id = ""
-    why = None
-    try:
-        draft_id = GmailSendDraftArguments.model_validate(row.args).draft_id
-        current = await read_gmail_draft(row.user_id, draft_id, account=row.account)
-    except Exception as e:
-        reason = f"Could not verify the approved draft before sending ({type(e).__name__}: {e})."
-    else:
-        if draft_digest(current) == row.approved_draft_digest:
-            return None
-        reason = "The draft changed after it was approved; ask for approval again before sending."
-        why = MailTrouble.CHANGED
-    log.warning(
-        f"{LogTag.HIL} Refused draft send after post-approval change",
-        approval_id=approval_id,
-        draft_id=draft_id,
-    )
-    return await _finish_and_settle(
-        row,
-        ActionResult.FAILED,
-        ok=False,
-        detail=reason,
-        mail=MailEnd(is_undelivered=True, why=why),
-    )
-
-
-async def _verify_approved_files(row: ApprovalLedgerDocument) -> RedeemResult | None:
-    """Refuse a call that would send another file than the user said yes to, under the same name."""
+async def _changed_since_the_yes(row: ApprovalLedgerDocument) -> RedeemResult | None:
+    """Refuse a call that would send another mail or other files than the user said yes to; None when it is the same."""
     call = call_of(row)
-    if not named_in(call.name, call.args):
+    if isinstance(row.approved_draft_digest, str):
+        try:
+            current = await read_draft(row.user_id, call)
+        except Exception as e:
+            reason = (
+                f"Could not verify the approved draft before sending ({type(e).__name__}: {e})."
+            )
+            return await _refuse_changed(row, reason, None)
+        if draft_digest(current) != row.approved_draft_digest:
+            return await _refuse_changed(row, _DRAFT_CHANGED, MailTrouble.CHANGED)
+        if not current.files:
+            return None
+    elif not may_send_files(call):
         return None
     asked = await logged_request(row.conversation_id, row.user_id, row.approval_id)
     if asked is None or await are_as_asked(row.user_id, call, asked.description.files):
         return None
+    return await _refuse_changed(row, _FILE_CHANGED, MailTrouble.CHANGED)
+
+
+async def _refuse_changed(
+    row: ApprovalLedgerDocument, reason: str, why: MailTrouble | None
+) -> RedeemResult:
+    """End a call that is no longer what the user said yes to, without making it."""
     log.warning(
-        f"{LogTag.HIL} Refused a file changed after its approval", approval_id=row.approval_id
+        f"{LogTag.HIL} Refused a call changed after its approval",
+        approval_id=row.approval_id,
+        tool_name=row.tool_name,
+        reason=reason,
     )
     is_mail = row.tool_name in GMAIL_SENDING_TOOLS
     return await _finish_and_settle(
         row,
         ActionResult.FAILED,
         ok=False,
-        detail="A file changed after it was approved; ask for approval again before sending it.",
-        mail=MailEnd(is_undelivered=True, why=MailTrouble.CHANGED) if is_mail else None,
+        detail=reason,
+        mail=MailEnd(is_undelivered=True, why=why) if is_mail else None,
     )
 
 

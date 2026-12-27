@@ -66,7 +66,12 @@ from app.services.conversation.work_log import (
 from app.services.hil.bridge import (
     announce_approval,
 )
-from app.services.hil.call_files import asked_files, with_files_kept, without_files
+from app.services.hil.call_files import (
+    MailNotReadError,
+    asked_files,
+    with_files_kept,
+    without_files,
+)
 from app.services.hil.containment import can_be_contained, only_tells_them
 from app.services.hil.describe import describe_call
 from app.services.hil.draft_send import (
@@ -101,6 +106,8 @@ from app.services.hil.prompts import (
     APPROVED_WITH_CHANGE_REPLY,
     APPS_READ_ONLY_REFUSAL_TEMPLATE,
     GATE_ERROR_TEMPLATE,
+    MAIL_NOT_READ,
+    MAIL_NOT_READ_HINT,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
     RULE_NOT_ASKED_REFUSAL,
 )
@@ -124,6 +131,7 @@ from app.services.hil.utils import (
 from app.services.hil.when import UserClock
 from app.services.integrations.integration_accounts import get_account_record
 from app.services.integrations.integration_resolver import IntegrationResolver
+from app.services.tasks.limits import with_limit_read
 from app.services.user_instructions_service import get_all_instructions
 from app.utils.general_utils import clip_text
 from app.utils.narrowing import is_json_array
@@ -146,7 +154,7 @@ _STANDING_SCOPE_EVENT: dict[PermissionScope, HilStandingScope] = {
 _PREVIEW_CHARS = 500
 _CONVERSATION: TypeAdapter[list[ConversationLine]] = TypeAdapter(list[ConversationLine])
 _DRAFT_UNREADABLE_REASON = (
-    "GAIA could not read this draft from Gmail to check who it goes to, so this waits for you."
+    "GAIA could not read this draft to check who it goes to, so this waits for you."
 )
 _TOOL_UNRESOLVED_REASON = (
     "GAIA could not tell which integration this call belongs to, so your saved "
@@ -354,6 +362,10 @@ async def _decide_ledger(
             f"{prior_denial_note(answer.prior)}{auto.note}",
             "pending",
         )
+    except MailNotReadError as unread:
+        log.warning(f"{LogTag.HIL} Mail unreadable; not asked", tool_name=call.name)
+        said = MAIL_NOT_READ.format(tool=call.name, reason=unread)
+        return _tool_message(call, f"{said} {MAIL_NOT_READ_HINT}", "error")
     except Exception as e:  # an approval gate must fail closed
         log.error(
             f"{LogTag.HIL} Ledger gate failed; denying",
@@ -605,7 +617,7 @@ def _judged_call(
             can_be_contained=can_be_contained(call.name, call.args, mcp_tool_identity(tool)),
             only_tells_them=only_tells_them(call.name, mcp_tool_identity(tool)),
         )
-    return draft_send_call(sent.draft, summary)
+    return draft_send_call(call.name, sent.draft, summary)
 
 
 async def _changes_an_app(user_id: str, call: GatedCall) -> bool:
@@ -1018,14 +1030,14 @@ async def ask_once(
     call = await with_files_kept(user_id, conversation_id, ledger_call.call)
     sent = ledger_call.sent
     draft = sent.draft if sent is not None else None
-    files = await asked_files(user_id, call, draft)
+    files = await asked_files(user_id, call, sent)
     approved_draft_digest = draft_digest(draft) if draft is not None else None
     fingerprint = approval_fingerprint(
         call.name,
         call.args,
         call.account,
         draft_hash=approved_draft_digest,
-        file_hashes=[] if draft is not None else [file.digest for file in files if file.digest],
+        file_hashes=[file.digest for file in files if file.digest],
         grant=ledger_call.grant,
     )
     live = await approval_ledger_repository.find_live(fingerprint, conversation_id)
@@ -1036,6 +1048,8 @@ async def ask_once(
     )
     if ended is not None and refuses(ended):
         return Refused(ended)
+    if ledger_call.owner_run_type == "task" and ledger_call.owner_id is not None:
+        call = await with_limit_read(user_id, ledger_call.owner_id, call)
     integration_name = await integration_name_of(call.name, ledger_call.tool)
     amended = (
         await approval_ledger_repository.find_amended(call.amends, conversation_id)

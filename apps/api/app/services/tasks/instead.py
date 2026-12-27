@@ -7,6 +7,7 @@ wrote, and what it then does asks again unless those words allow it.
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Final
 
 from app.constants.hil import (
     HIL_INSTEAD_CRITERIA,
@@ -28,9 +29,13 @@ from app.schemas.tasks import TaskRewriteRequest
 from app.services.hil.ledger_decide import decide_ledger_batch
 from app.services.hil.prompts import TASK_INSTEAD_NOTE, TASK_NOT_APPROVED_ASK
 from app.services.tasks.errors import nothing_asked
-from app.services.tasks.judging import how_likely
+from app.services.tasks.judging import WordsQuestion, how_likely
 from app.services.tasks.keeping_up import state_changed
 from app.services.tasks.resending import go_on_as_they_say
+
+_STILL_WANTED: Final = WordsQuestion(
+    HIL_INSTEAD_QUESTION_KEY, HIL_INSTEAD_INSTRUCTIONS, HIL_INSTEAD_CRITERIA, HIL_INSTEAD_LABEL
+)
 
 
 async def do_instead(user_id: str, task_id: str, chosen: Sequence[str], words: str) -> None:
@@ -98,11 +103,8 @@ async def _read(
 ) -> ApprovalDecision:
     """Say whether they still want it done, changed; unread words are a no, which carries them all the same."""
     still_wanted = await how_likely(
-        HIL_INSTEAD_QUESTION_KEY,
-        HIL_INSTEAD_INSTRUCTIONS,
-        HIL_INSTEAD_CRITERIA,
+        _STILL_WANTED,
         {"gaia_asked_to_do": [row.summary for row in asked], "user_wrote": words},
-        label=HIL_INSTEAD_LABEL,
         user_id=user_id,
     )
     return "approve" if still_wanted is not None and still_wanted >= HIL_INSTEAD_LINE else "deny"

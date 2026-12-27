@@ -180,11 +180,11 @@ def attachment_references_param_schema(description: str) -> dict[str, object]:
 
 
 class DraftFile(BaseModel):
-    """A file on a Gmail draft, by what Gmail says of it."""
+    """A file on a mail, by what the mail app says of it."""
 
     model_config = ConfigDict(frozen=True)
 
-    #: Which of the draft's files it is, for as long as they stay as they are.
+    #: Which of the mail's files it is, for as long as they stay as they are.
     id: str
     name: str
     type: str
@@ -192,7 +192,7 @@ class DraftFile(BaseModel):
 
 
 class DraftEmail(BaseModel):
-    """A Gmail draft as the email it would send: who it reaches and what it says.
+    """A saved draft as the email it would send: who it reaches and what it says.
 
     Recipients are bare addresses, so each one is checked against where it came from.
     thread_participants are everyone on the thread's other messages: who a reply may reach.
@@ -204,6 +204,8 @@ class DraftEmail(BaseModel):
     bcc: list[str] = Field(default_factory=list)
     subject: str = ""
     files: list[DraftFile] = Field(default_factory=list)
+    #: What each picture drawn in its text is known by: no file to show, but with another one it is another mail.
+    pictures: list[str] = Field(default_factory=list)
     body: str = ""
     thread_participants: list[str] = Field(default_factory=list)
     thread_id: str | None = None

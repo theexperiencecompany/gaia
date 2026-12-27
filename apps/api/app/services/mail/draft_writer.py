@@ -4,13 +4,13 @@ Gmail replaces a draft whole, so the message is taken as it stands, changed, and
 """
 
 import base64
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 import email
 from email.message import EmailMessage, MIMEPart
 import email.policy
 from typing import cast
 
-from app.agents.templates.mail_templates import draft_files
+from app.agents.templates.mail_templates import HeldFile, held_files
 from app.services.composio.custom_tools.gmail_constants import (
     GMAIL_API_BASE,
     GMAIL_FORMAT_RAW,
@@ -18,6 +18,7 @@ from app.services.composio.custom_tools.gmail_constants import (
 )
 from app.services.composio.proxy_client import ProxyRequest, proxy_request
 from app.services.mail.draft_reader import draft_message, segment, sending_account
+from app.utils.mail_parts import goes_with
 
 #: Headers that say how the content is packed; packing it anew writes them anew.
 _OF_THE_CONTENT = ("content-", "mime-version")
@@ -36,15 +37,15 @@ async def rewrite_draft(
     Raises LookupError when a file to leave out is not on it any more, so it is never sent by mistake.
     """
     async with sending_account(user_id, account):
-        files = [file for file, _ in draft_files(await draft_message(user_id, draft_id))]
-        if not set(without) <= {file.id for file in files}:
+        files = held_files(await draft_message(user_id, draft_id))
+        if not set(without) <= {each.file.id for each in files}:
             raise LookupError(f"draft {draft_id} has other files now")
         held = await draft_message(user_id, draft_id, GMAIL_FORMAT_RAW)
         mail = _changed(
             base64.urlsafe_b64decode(f"{held.raw or ''}=="),
             words=words,
-            count=len(files),
-            left_out={at for at, file in enumerate(files) if file.id in without},
+            files=files,
+            without=without,
         )
         message = {"raw": base64.urlsafe_b64encode(mail).decode()}
         if held.thread_id:
@@ -60,18 +61,26 @@ async def rewrite_draft(
         )
 
 
-def _changed(raw: bytes, *, words: str | None, count: int, left_out: Collection[int]) -> bytes:
-    """Return a mail that has count files with these words, without the files at these places among them."""
+def _changed(
+    raw: bytes, *, words: str | None, files: Sequence[HeldFile], without: Collection[str]
+) -> bytes:
+    """Return a mail that has these files with these words, without the files of these ids."""
     mail = email.message_from_bytes(raw, policy=email.policy.SMTP)
-    files = [part for part in mail.walk() if part.get_filename()]
-    if len(files) != count:
+    parts = [part for part in mail.walk() if _is_held(part)]
+    if len(parts) != len(files):
         # Read this way it has other files, so nobody can say which one is meant.
         raise LookupError("the draft's files cannot be told apart")
-    gone = [files[at] for at in left_out]
+    held = list(zip(files, parts, strict=True))
     if words is None:
-        _take_out(mail, gone)
+        _take_out(mail, [part for each, part in held if each.file.id in without])
         return mail.as_bytes()
-    return _with_words(mail, words, [part for part in files if part not in gone]).as_bytes()
+    # New words draw no picture, so one left behind would arrive as a file nobody was shown.
+    kept = [part for each, part in held if not each.is_drawn and each.file.id not in without]
+    return _with_words(mail, words, kept).as_bytes()
+
+
+def _is_held(part: MIMEPart) -> bool:
+    return goes_with(part.get_filename(), part.get_content_type(), is_leaf=not part.is_multipart())
 
 
 def _take_out(mail: EmailMessage, gone: Collection[MIMEPart]) -> None:

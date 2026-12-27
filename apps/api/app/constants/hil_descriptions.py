@@ -72,6 +72,7 @@ class ToolDescription:
 
 _EMAIL_TO = DetailField("To", ("recipient_email", "extra_recipients"), DetailRole.RECIPIENTS)
 _EMAIL_CC = DetailField("Cc", ("cc",))
+_EMAIL_BCC = DetailField("Bcc", ("bcc",))
 _EMAIL_SUBJECT = DetailField("Subject", ("subject",), DetailRole.TITLE)
 _EMAIL_BODY = DetailField("Message", ("body",), DetailRole.CONTENT)
 _INSTRUCTIONS = DetailField("New instructions", ("content",), DetailRole.CONTENT)
@@ -79,6 +80,19 @@ _TASK_DUE = DetailField("Due", ("due",), DetailRole.WHEN)
 _TASK_PRIORITY = DetailField("Priority", ("priority",))
 _TASK_DETAILS = DetailField("Details", ("details",), DetailRole.CONTENT)
 _EVENTS = "events[]."
+
+# The gate reads the draft, so these fields are the email it holds (hil/draft_send.py).
+_SEND_A_DRAFT = ToolDescription(
+    "Send a saved email draft",
+    ("send your saved draft", _TO_RECIPIENTS, " about {title}"),
+    (
+        DetailField("To", ("to",), DetailRole.RECIPIENTS),
+        _EMAIL_CC,
+        _EMAIL_BCC,
+        _EMAIL_SUBJECT,
+        _EMAIL_BODY,
+    ),
+)
 
 HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     "GMAIL_SEND_EMAIL": ToolDescription(
@@ -95,22 +109,14 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         "Forward an email",
         ("forward the email", _TO_RECIPIENTS),
         (
-            DetailField("To", ("recipient_email",), DetailRole.RECIPIENTS),
+            DetailField("To", ("recipients",), DetailRole.RECIPIENTS),
+            _EMAIL_CC,
+            _EMAIL_BCC,
             DetailField("Note", ("additional_text",), DetailRole.CONTENT),
         ),
     ),
-    # The gate reads the draft, so these fields are the email it holds (hil/draft_send.py).
-    "GMAIL_SEND_DRAFT": ToolDescription(
-        "Send a saved email draft",
-        ("send your saved draft", _TO_RECIPIENTS, " about {title}"),
-        (
-            DetailField("To", ("to",), DetailRole.RECIPIENTS),
-            _EMAIL_CC,
-            DetailField("Bcc", ("bcc",)),
-            _EMAIL_SUBJECT,
-            _EMAIL_BODY,
-        ),
-    ),
+    "GMAIL_SEND_DRAFT": _SEND_A_DRAFT,
+    "OUTLOOK_SEND_DRAFT": _SEND_A_DRAFT,
     "OUTLOOK_SEND_EMAIL": ToolDescription(
         "Send an email",
         ("email", " {recipients}", " about {title}"),

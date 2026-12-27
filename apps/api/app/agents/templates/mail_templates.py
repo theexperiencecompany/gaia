@@ -2,12 +2,14 @@
 
 import base64
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 import email.message
 import email.parser
 import email.policy
 from email.utils import getaddresses, parseaddr
 from typing import cast
 
+from app.constants.ask_files import NAMELESS_FILE
 from app.constants.email import MessageFieldLiteral
 from app.models.composio_schemas.gmail import (
     BodyProcessingLiteral,
@@ -29,6 +31,7 @@ from app.models.integrations.gmail_messages import RelayedGmailMessage
 from app.models.mail_models import DraftEmail, DraftFile
 from app.services.hil.fingerprint import file_ids
 from app.utils.email_body_normalizer import html_to_text, normalize_email_body
+from app.utils.mail_parts import goes_with, is_drawn, pictures_drawn
 from shared.py.wide_events import log
 
 # ============================================================================
@@ -103,6 +106,16 @@ def _decode_part_payload(part: email.message.Message) -> bytes | str | None:
             error_type=type(e).__name__,
         )
         return None
+
+
+@dataclass(frozen=True, slots=True)
+class HeldFile:
+    """Something that goes with a mail beside its text, and the part of the mail that holds it."""
+
+    file: DraftFile
+    part: GmailMessagePart
+    #: A picture the text draws, which is no file to anybody who reads it.
+    is_drawn: bool
 
 
 class GmailMessageParser:
@@ -445,34 +458,57 @@ def draft_email(message: RelayedGmailMessage, thread_participants: list[str]) ->
     """Read a draft's message as the email it would send, recipients as bare addresses."""
     parser = GmailMessageParser(message)
     parser.parse()
+    held = held_files(message)
     return DraftEmail(
         sender=parser.sender,
         to=_addresses(parser.to),
         cc=_addresses(parser.cc),
         bcc=_addresses(parser.bcc),
         subject=parser.subject,
-        files=[file for file, _ in draft_files(message)],
+        files=[each.file for each in held if not each.is_drawn],
+        pictures=[each.file.id for each in held if each.is_drawn],
         body=parser.text_content.strip(),
         thread_participants=thread_participants,
     )
 
 
-def draft_files(message: RelayedGmailMessage) -> list[tuple[DraftFile, GmailMessagePart]]:
-    """Return each file on a draft with the part of its message that holds it, in the order they stand there."""
-    parts = list(_attachment_parts(message.payload or GmailMessagePart()))
+def held_files(message: RelayedGmailMessage) -> list[HeldFile]:
+    """Return everything that goes with a mail beside its text, in the order it stands there."""
+    parts = [part for part in _all_parts(message.payload or GmailMessagePart()) if _is_held(part)]
     facts = [
         (
-            part.filename or "",
+            part.filename or NAMELESS_FILE,
             part.mime_type or _UNKNOWN_FILE_TYPE,
             part.body.size if part.body else None,
         )
         for part in parts
     ]
+    parser = GmailMessageParser(message)
+    parser.parse()
+    drawn = pictures_drawn(parser.html_content)
     # Gmail numbers attachments anew on every read, so one is known by what it is.
     return [
-        (DraftFile(id=id_, name=name, type=type_, size_bytes=size), part)
+        HeldFile(
+            file=DraftFile(id=id_, name=name, type=type_, size_bytes=size),
+            part=part,
+            is_drawn=is_drawn(type_, _content_id(part), drawn),
+        )
         for id_, (name, type_, size), part in zip(file_ids(facts), facts, parts, strict=True)
     ]
+
+
+def _all_parts(part: GmailMessagePart) -> Iterator[GmailMessagePart]:
+    yield part
+    for sub in part.parts:
+        yield from _all_parts(sub)
+
+
+def _is_held(part: GmailMessagePart) -> bool:
+    return goes_with(part.filename, part.mime_type or _DEFAULT_MIME_TYPE, is_leaf=not part.parts)
+
+
+def _content_id(part: GmailMessagePart) -> str | None:
+    return next((each.value for each in part.headers if each.name.lower() == "content-id"), None)
 
 
 def _draft_view(draft: GmailDraftDetailData) -> GmailDraftView:

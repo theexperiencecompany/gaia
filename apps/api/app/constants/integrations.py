@@ -165,6 +165,12 @@ MANAGED_BY_COMPOSIO = "composio"
 GMAIL_INTEGRATION_ID = "gmail"
 GOOGLE_CALENDAR_INTEGRATION_ID = "googlecalendar"
 
+#: Microsoft Graph, which Outlook and Teams are both spoken to through.
+GRAPH_API_BASE = "https://graph.microsoft.com/v1.0"
+OUTLOOK_TOOLKIT = "OUTLOOK"
+#: How Graph and Outlook's tools name the mailbox of the account itself.
+OUTLOOK_OWN_MAILBOX = "me"
+
 # --- LLM inference (category + marketplace content) -------------------------
 # Every tool name goes into the prompt; descriptions share what the budget leaves,
 # so 30 tools get full sentences and 300 get names only (~4k tokens either way).

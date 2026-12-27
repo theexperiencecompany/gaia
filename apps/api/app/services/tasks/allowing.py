@@ -7,24 +7,22 @@ they said yes to.
 
 from collections.abc import Sequence
 
-from app.constants.hil import GMAIL_SEND_DRAFT_TOOL, OWN_WORDS_CHANGE, WITHOUT_FILES
+from app.constants.hil import OWN_WORDS_CHANGE, WITHOUT_FILES
 from app.constants.tasks import SEND_HOLD
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.outbox import outbox_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.hil_models import ApprovalLedgerDocument
-from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.outbox_models import ApprovalAnswer, Owed
 from app.models.task_ask_models import LinkAnswer
 from app.schemas.hil_schemas import BatchDecisionItem, DecisionRefusal
 from app.schemas.tasks import TaskDecideRequest
 from app.services.analytics_service import capture
-from app.services.hil.call_files import without_files
+from app.services.hil.call_files import are_as_asked, call_of, without_files
 from app.services.hil.describe import words_key
-from app.services.hil.draft_send import draft_digest
+from app.services.hil.draft_send import draft_digest, read_draft
+from app.services.hil.held_mail import HELD_DRAFTS, HeldDraft
 from app.services.hil.ledger_decide import decide_ledger, decide_ledger_batch
-from app.services.mail.draft_reader import read_gmail_draft
-from app.services.mail.draft_writer import rewrite_draft
 from app.services.tasks.answered import drop_last_answer, keep_last_answer
 from app.services.tasks.ask_files import can_leave_out, files_asked, left_out_of
 from app.services.tasks.errors import nothing_asked
@@ -128,8 +126,9 @@ async def _made_theirs(row: ApprovalLedgerDocument, owed: ApprovalAnswer) -> str
     gone = left_out_of(row.approval_id, owed.without_files)
     if words is None and not gone:
         return None
-    if row.tool_name == GMAIL_SEND_DRAFT_TOOL:
-        await _change_draft(row, words, gone)
+    draft = HELD_DRAFTS.get(row.tool_name)
+    if draft is not None:
+        await _change_draft(row, draft, words, gone)
         return None
     args = without_files(row.tool_name, row.args, gone)
     key = words_key(row.tool_name, row.args)
@@ -147,26 +146,31 @@ async def _made_theirs(row: ApprovalLedgerDocument, owed: ApprovalAnswer) -> str
 
 
 async def _change_draft(
-    row: ApprovalLedgerDocument, words: str | None, gone: Sequence[str]
+    row: ApprovalLedgerDocument, held: HeldDraft, words: str | None, gone: Sequence[str]
 ) -> None:
     """Make the same changes in the saved draft a call sends, and have the yes be for what it is then.
 
     One that is no longer what the user was shown is left alone: it is refused when it is to be sent.
     """
-    draft_id = GmailSendDraftArguments.model_validate(row.args).draft_id
-    draft = await read_gmail_draft(row.user_id, draft_id, account=row.account)
+    call = call_of(row)
+    draft = await read_draft(row.user_id, call)
     if draft_digest(draft) != row.approved_draft_digest:
         return
     # A try that broke off after this did it already.
     gone = [file.id for file in draft.files if file.id in gone]
     if words is None and not gone:
         return
+    # Another file of the same name and size is only told apart by what is in it.
+    if draft.files and not await are_as_asked(row.user_id, call, await files_asked(row)):
+        return
     summary = await _said_without(row, gone)
-    await rewrite_draft(row.user_id, draft_id, account=row.account, words=words, without=gone)
-    now = await read_gmail_draft(row.user_id, draft_id, account=row.account)
+    await held.rewrite(
+        row.user_id, held.named_in(row.args), account=row.account, words=words, without=gone
+    )
+    now = await read_draft(row.user_id, call)
     kept = [file.name for file in draft.files if file.id not in gone]
     if [file.name for file in now.files] != kept:
-        raise AnswerNotGivenError(f"{row.approval_id}: Gmail did not leave the files out")
+        raise AnswerNotGivenError(f"{row.approval_id}: the draft did not let go of its files")
     await approval_ledger_repository.change_call(
         row.approval_id, args=row.args, summary=summary, draft_digest=draft_digest(now)
     )
