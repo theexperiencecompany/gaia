@@ -1,8 +1,11 @@
+import hashlib
+import hmac
+import json
 import secrets
 from typing import Annotated
 from urllib.parse import quote, quote_plus, urlencode, urlsplit
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 import httpx
 from workos.types.user_management.screen_hint import ScreenHintType
@@ -14,6 +17,8 @@ from app.config.workos import get_workos_client
 from app.constants.auth import (
     DESKTOP_DEEP_LINK,
     DESKTOP_NONCE_MAX_LENGTH,
+    LOGIN_NONCE_COOKIE,
+    LOGIN_NONCE_COOKIE_PATH,
     MOBILE_CONNECT_RETURN_PATH,
     MOBILE_DEEP_LINK,
     OAUTH_FLOW_DESKTOP,
@@ -49,7 +54,7 @@ from app.services.oauth.oauth_state_service import (
     is_safe_redirect_path,
     validate_and_consume_oauth_state,
 )
-from app.utils.auth_utils import set_session_cookie
+from app.utils.auth_utils import session_cookie_secure, set_session_cookie
 from app.utils.configured import configured
 from app.utils.mcp_oauth_utils import get_client_metadata_document_url
 from shared.py.wide_events import OAuthContext, log
@@ -87,6 +92,61 @@ async def _consume_login_state(flow: str, state: str | None) -> str | None:
         return None
     value = await redis_cache.client.getdel(_login_state_key(flow, state))
     return value
+
+
+def _nonce_proof(nonce: str) -> str:
+    """The one-way form a login state keeps of the browser nonce."""
+    return hashlib.sha256(nonce.encode()).hexdigest()
+
+
+async def _store_web_login_state(state: str, return_url: str, nonce: str) -> None:
+    """Store a web login's return path bound to the nonce in the starter's browser cookie."""
+    payload = json.dumps({"return_url": return_url, "nonce_proof": _nonce_proof(nonce)})
+    await redis_cache.client.setex(
+        _login_state_key(OAUTH_FLOW_WEB, state), LOGIN_STATE_TTL, payload
+    )
+
+
+async def _consume_web_login_state(state: str | None, nonce: str | None) -> tuple[bool, str]:
+    """Return (valid, return_url); valid only when the browser presents the nonce that started it."""
+    raw = await _consume_login_state(OAUTH_FLOW_WEB, state)
+    if raw is None or not nonce:
+        return False, ""
+    try:
+        payload = json.loads(raw)
+    except (TypeError, ValueError):
+        return False, ""
+    if not isinstance(payload, dict):
+        return False, ""
+    expected = payload.get("nonce_proof")
+    return_url = payload.get("return_url", "")
+    if not isinstance(expected, str) or not isinstance(return_url, str):
+        return False, ""
+    if not hmac.compare_digest(expected, _nonce_proof(nonce)):
+        return False, ""
+    return True, return_url
+
+
+def _set_login_nonce_cookie(response: Response, request: Request, nonce: str) -> None:
+    response.set_cookie(
+        key=LOGIN_NONCE_COOKIE,
+        value=nonce,
+        max_age=LOGIN_STATE_TTL,
+        path=LOGIN_NONCE_COOKIE_PATH,
+        httponly=True,
+        samesite="lax",
+        secure=session_cookie_secure(request),
+    )
+
+
+def _clear_login_nonce_cookie(response: Response, request: Request) -> None:
+    response.delete_cookie(
+        key=LOGIN_NONCE_COOKIE,
+        path=LOGIN_NONCE_COOKIE_PATH,
+        httponly=True,
+        samesite="lax",
+        secure=session_cookie_secure(request),
+    )
 
 
 def _validate_mobile_redirect(redirect_uri: str | None) -> str:
@@ -140,6 +200,7 @@ async def get_client_metadata() -> OAuthClientMetadataResponse:
 )
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
 async def login_workos(
+    request: Request,
     return_url: str | None = None,
     screen_hint: ScreenHintType | None = None,
     provider: LoginProvider = LoginProvider.AUTHKIT,
@@ -161,11 +222,12 @@ async def login_workos(
         oauth=OAuthContext(operation="authorize", provider=workos_provider),
     )
     state = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
 
     if return_url and not is_safe_redirect_path(return_url):
         raise HTTPException(status_code=400, detail="Invalid return_url")
-    # Always record the state so the callback can prove this login started here.
-    await _store_login_state(OAUTH_FLOW_WEB, state, return_url or "")
+    # Bind the state to the browser that started this sign-in.
+    await _store_web_login_state(state, return_url or "", nonce)
 
     authorization_url = get_workos_client().user_management.get_authorization_url(
         provider=workos_provider,
@@ -174,7 +236,9 @@ async def login_workos(
         screen_hint=screen_hint,
     )
 
-    return RedirectResponse(url=authorization_url)
+    response = RedirectResponse(url=authorization_url)
+    _set_login_nonce_cookie(response, request, nonce)
+    return response
 
 
 async def _store_mobile_redirect(state: str, redirect_uri: str) -> None:
@@ -513,14 +577,18 @@ async def workos_callback(
             observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
             return RedirectResponse(url=f"{settings.FRONTEND_URL}/login?error=missing_code")
 
-        return_url = await _consume_login_state(OAUTH_FLOW_WEB, state)
-        if return_url is None:
+        state_valid, return_url = await _consume_web_login_state(
+            state, request.cookies.get(LOGIN_NONCE_COOKIE)
+        )
+        if not state_valid:
             log.warning(
                 f"{LogTag.OAUTH} Invalid or expired OAuth state",
                 failure_reason="invalid_state",
             )
             observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
-            return RedirectResponse(url=f"{settings.FRONTEND_URL}/login?error=invalid_state")
+            refused = RedirectResponse(url=f"{settings.FRONTEND_URL}/login?error=invalid_state")
+            _clear_login_nonce_cookie(refused, request)
+            return refused
 
         auth_response = get_workos_client().user_management.authenticate_with_code(
             code=code,
@@ -581,6 +649,7 @@ async def workos_callback(
             value=auth_response.sealed_session or auth_response.access_token,
             max_age=WOS_SESSION_MAX_AGE_SECONDS,
         )
+        _clear_login_nonce_cookie(response, request)
 
         observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.OK)
         return response

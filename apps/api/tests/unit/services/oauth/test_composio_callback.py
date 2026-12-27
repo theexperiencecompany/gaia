@@ -84,6 +84,7 @@ def _account(user_id: str | None = USER_ID, config_id: str = "config1") -> Magic
     account = MagicMock()
     account.auth_config.id = config_id
     account.user_id = user_id
+    account.status = "ACTIVE"
     return account
 
 

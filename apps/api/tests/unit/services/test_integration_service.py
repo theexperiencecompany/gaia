@@ -3072,8 +3072,9 @@ class TestConnectComposioIntegration:
         seams["attach"].assert_not_awaited()
 
     async def test_reconnecting_an_expired_account_signs_in_that_same_account(
-        self, seams: dict[str, MagicMock]
+        self, seams: dict[str, MagicMock], monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", False)
         connected: list[IntegrationAccountStatus] = [IntegrationStatus.CONNECTED] * (
             MAX_ACCOUNTS_PER_INTEGRATION - 1
         )

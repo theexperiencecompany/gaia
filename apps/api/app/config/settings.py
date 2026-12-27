@@ -95,7 +95,7 @@ class Settings(BrowserHostSettings):
     MAINTENANCE_MODE: bool = False
     # Only the person who started connecting an app may finish it. Off, the callback records
     # who it would have turned away and lets everyone finish.
-    CONNECT_STARTER_CHECK: bool = False
+    CONNECT_STARTER_CHECK: bool = True
     # False serves HTTP normally but starts no queue worker, cron, dead-letter tap or
     # boot-time job scheduling. Requests can still enqueue jobs, so a private copy that
     # must not act on user data needs its own Redis.
@@ -871,6 +871,11 @@ class Settings(BrowserHostSettings):
                         "development overrides must never run in a real deployment."
                     )
         if profile.kind is DeploymentKind.PRODUCTION:
+            if not self.CONNECT_STARTER_CHECK:
+                raise RuntimeError(
+                    "CONNECT_STARTER_CHECK is off but ENV=production — "
+                    "an OAuth connection must be finished only by the person who started it."
+                )
             for name, is_set in self._composio_project_overrides().items():
                 if is_set:
                     raise RuntimeError(
