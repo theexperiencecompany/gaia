@@ -70,8 +70,6 @@ class ModelUse(StrEnum):
 
     #: Every small auxiliary one-shot: titles, follow-ups, structured helpers, the browser writer.
     HELPER = "helper"
-    #: The HIL approval judge, which runs on its own model (see HIL_JUDGE_MODEL_NAME).
-    JUDGE = "judge"
     #: The memory pipeline's own provider (see MEMORY_MODEL_NAME).
     MEMORY = "memory"
     #: Every image -> text call (see VISION_MODEL_NAME).
@@ -384,14 +382,6 @@ DEFAULT_MAX_TOKENS = 1_000_000
 # (else fractional-token middleware fails to build) and add a MODEL_PRICING entry.
 # Text-only default for every tier: image tool results are captioned, not shown.
 DEFAULT_MODEL_NAME = "openai/gpt-6-luna"
-# The HIL intent judge runs here, not AUX_MODEL_NAME: accuracy and tail latency
-# beat sharing the graph lane's cache. The eval (50 scenarios, real LLMs) put
-# this at 42/50 in 1.9s p95 vs the default's 40/50 in 20s p95. Changing re-runs it.
-HIL_JUDGE_MODEL_NAME = "google/gemini-3.5-flash-lite"
-# OpenRouter `models`-array fallback for the judge only: tried in order on
-# rate limits, downtime, and moderation refusals — never on verdicts. The
-# fallback's bias is fail-safe (it over-asks rather than over-approves).
-HIL_JUDGE_FALLBACK_MODEL_NAMES: tuple[str, ...] = (DEFAULT_MODEL_NAME,)
 # Stand-in when a call names no model id. It has no price, so its appearance is an
 # alertable bug, not a benign default: the ledger records it as unpriced, with an error.
 UNKNOWN_MODEL_NAME = "unknown"

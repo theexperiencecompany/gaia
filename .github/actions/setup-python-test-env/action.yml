@@ -13,6 +13,13 @@ inputs:
       passes "false" and skips ~30-40s of boot plus four containers' RAM.
     required: false
     default: "true"
+  services-only:
+    description: >
+      Optional comma-separated subset of postgres,redis,rabbitmq to boot when
+      services is "true" (e.g. "postgres,redis" skips RabbitMQ boot and vhosts).
+      Empty boots all three.
+    required: false
+    default: ""
   models:
     description: >
       Restore (or fetch) the ~800 MB local embedding and reranker models. Only the
@@ -36,6 +43,8 @@ runs:
     - name: Start test services (background)
       if: inputs.services == 'true'
       shell: bash
+      env:
+        GAIA_TEST_SERVICES_ONLY: ${{ inputs.services-only }}
       run: |
         set -euo pipefail
         # The run dir scripts/ci/test-services.sh uses.
@@ -126,6 +135,8 @@ runs:
     - name: Claim the test-services namespace
       if: inputs.services == 'true'
       shell: bash
+      env:
+        GAIA_TEST_SERVICES_ONLY: ${{ inputs.services-only }}
       run: |
         set -euo pipefail
         RUNDIR="${GAIA_CI_RUNDIR:-/tmp}"  # see the start step above

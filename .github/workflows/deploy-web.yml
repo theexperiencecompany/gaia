@@ -94,14 +94,18 @@ jobs:
         id: t0
         run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: steps.freshness.outputs.stale != 'true'
-        with:
-          name: open-next
-          path: apps/web/.open-next
-
-      - uses: ./.github/actions/setup-node-pnpm
-        if: steps.freshness.outputs.stale != 'true'
+      - parallel:
+          - name: Download built web bundle
+            if: steps.freshness.outputs.stale != 'true'
+            uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+            with:
+              name: open-next
+              path: apps/web/.open-next
+          - name: Install web deploy tools
+            if: steps.freshness.outputs.stale != 'true'
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: "{./apps/web}..."
 
       - name: Verify bundle present
         if: steps.freshness.outputs.stale != 'true'
@@ -111,15 +115,19 @@ jobs:
           du -h apps/web/.open-next/worker.js
           du -sh apps/web/.open-next
 
+      # Independent R2 bucket (gaia-web-static): sync in the background while
+      # populateCache uploads the incremental cache, then wait before wrangler deploy.
       - name: Keep this build's files for tabs opened before the next deploy
+        id: keep-web-static
         if: steps.freshness.outputs.stale != 'true'
+        background: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WEB_STATIC_BUCKET: gaia-web-static
         run: bash scripts/ci/deploy.sh keep-web-static apps/web/.open-next/assets
 
-      - name: Deploy to Cloudflare Workers (production)
+      - name: Populate R2 incremental cache
         if: steps.freshness.outputs.stale != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -136,6 +144,16 @@ jobs:
           # incremental cache explicitly first. R2 keys are build-id scoped,
           # so each deploy uploads its own generation; nothing stale survives.
           pnpm --filter ./apps/web exec opennextjs-cloudflare populateCache remote --config wrangler.jsonc
+
+      - name: Wait for static asset sync
+        wait: keep-web-static
+
+      - name: Deploy to Cloudflare Workers (production)
+        if: steps.freshness.outputs.stale != 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
           # wrangler is a dependency of apps/web; under the isolated linker its
           # bin only exists in that package's node_modules, not the repo root.
           # A token deploy has no author; the tag and message say which commit and run shipped it.
@@ -229,6 +247,7 @@ jobs:
         with:
           # The diff runs from the previously deployed commit, which can be any depth back.
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - name: Submit the changed pages to IndexNow (Bing, Yandex, Seznam, Naver)
         env:

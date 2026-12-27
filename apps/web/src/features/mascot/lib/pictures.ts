@@ -6,8 +6,8 @@ import {
 } from "@shared/mascot/composeLook";
 import type { BadgeText } from "@shared/mascot/nameBadge";
 import type { MascotPicture } from "@shared/sign-in/mascot.types";
-import { artUrl } from "@/features/mascot/config/art";
-import { drawPicture, loadImage } from "./drawPicture";
+import { artFile } from "./artFile";
+import { drawPicture, playerPicture } from "./drawPicture";
 
 /** Enough to flick through the customiser without fetching a look twice. */
 const KEPT = 80;
@@ -29,15 +29,23 @@ function writeBadge(
   context.fillText(text, 0, 0);
 }
 
-/** Stack pictures into one, bottom first, with the name on top if there is one. */
+/** Pictures as one, bottom first, with the name on top if there is one. */
 async function flatten(
-  urls: readonly string[],
+  paths: readonly string[],
   badge: BadgeText | null,
   px: number,
 ): Promise<MascotPicture> {
-  const images = await Promise.all(urls.map(loadImage));
+  const files = await Promise.all(paths.map((path) => artFile(path)));
+  // One by itself is already the size the animated file wants.
+  if (files.length === 1 && !badge) return playerPicture(files[0]);
+  const images = await Promise.all(
+    files.map((file) => createImageBitmap(file)),
+  );
   return drawPicture(px, px, (context) => {
-    for (const image of images) context.drawImage(image, 0, 0, px, px);
+    for (const image of images) {
+      context.drawImage(image, 0, 0, px, px);
+      image.close();
+    }
     if (badge) writeBadge(context, badge, px);
   });
 }
@@ -53,7 +61,7 @@ export async function pictureFor(
   const known = decoded.get(key);
   if (known) return known;
   const badge = slot === "lookTop" ? look.badge : null;
-  const picture = flatten(paths.map(artUrl), badge, PICTURE_PX[slot]);
+  const picture = flatten(paths, badge, PICTURE_PX[slot]);
   decoded.set(key, picture);
   // A failed fetch must not be what the next try gets.
   picture.catch(() => decoded.delete(key));

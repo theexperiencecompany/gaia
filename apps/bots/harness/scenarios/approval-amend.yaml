@@ -21,6 +21,7 @@ turns:
       - bubbles: ["Add “am-plain” to your todos"]
   - send: 'yes but call it am-changed [[tool:create_todo {"title":"am-changed"}]] [[say:Added am-changed.]]'
     settleMs: 15000
+    settleUntilPassed: true
     expect:
       - eventTypes: [awaiting-approval]
       # The re-ask names the changed call (bug 20: it once hid the change behind an early "Got it").
@@ -31,6 +32,7 @@ turns:
   # reply names the redo's number; the real chat agent answers the first with the change.
   - send: "yes 2"
     settleMs: 15000
+    settleUntilPassed: true
     expect:
       - bubbles: ["Added am-changed."]
       - excludes: ["am-plain"]

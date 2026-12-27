@@ -994,7 +994,7 @@
     "harness-tests": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/ci scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; print(min(os.cpu_count() or 1, 8))')\" --dist loadfile"
+        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/ci scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; print(min((os.cpu_count() or 1) * 2, 10))')\" --dist worksteal"
       },
       "inputs": [
         "{workspaceRoot}/**/*",
@@ -1042,9 +1042,12 @@
       "cache": false,
       "inputs": [
         "ciHarness",
+        "{workspaceRoot}/scripts/ci/lib/test-slices.json",
+        "{workspaceRoot}/scripts/ci/lib/ci_speed.py",
         "{workspaceRoot}/tools/lints/*_baseline.txt",
         "{workspaceRoot}/apps/api/tests/meta/*_baseline.txt",
         "{workspaceRoot}/tools/lints/*.py",
+        "{workspaceRoot}/.github/workflows/*.yml",
         {
           "externalDependencies": []
         }
@@ -1172,7 +1175,7 @@
       "inputs": [
         "{workspaceRoot}/tools/semgrep/**/*",
         "ciHarness",
-        "{workspaceRoot}/**/*.py",
+        "{workspaceRoot}/apps/api/app/**/*.py",
         {
           "externalDependencies": []
         }

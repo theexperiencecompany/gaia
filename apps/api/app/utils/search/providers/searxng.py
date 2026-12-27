@@ -33,11 +33,12 @@ class _SearxngResult(BaseModel):
 
 
 class _SearxngPayload(BaseModel):
-    """SearXNG ``/search?format=json`` response — only ``results`` is read."""
+    """SearXNG /search?format=json response: what it found, and each engine that failed with why."""
 
     model_config = ConfigDict(extra="ignore")
 
     results: list[_SearxngResult] | None = Field(default_factory=list)
+    unresponsive_engines: list[tuple[str, str]] = Field(default_factory=list)
 
 
 class SearxngProvider(CredentialSearchProvider):
@@ -75,4 +76,7 @@ class SearxngProvider(CredentialSearchProvider):
             for item in (payload.results or [])[:count]
             if item.url
         ]
+        if not results and payload.unresponsive_engines:
+            failed = ", ".join(engine for engine, _why in payload.unresponsive_engines)
+            raise RuntimeError(f"SearXNG's engines did not answer: {failed}")
         return SearchResponse(results=results, provider=self.name)

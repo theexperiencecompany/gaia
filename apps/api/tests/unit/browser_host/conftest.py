@@ -79,6 +79,9 @@ class FakeMux:
         "Target.createTarget": {"targetId": "t-low"},
         "Target.getTargets": {"targetInfos": []},
         "Page.createIsolatedWorld": {"executionContextId": 1},
+        "Page.getLayoutMetrics": {
+            "cssVisualViewport": {"pageX": 0, "pageY": 0, "clientWidth": 1280, "clientHeight": 800}
+        },
         "Storage.getCookies": {"cookies": []},
         "Runtime.evaluate": {"result": {"value": []}},
     }

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import json
+import os
 from pathlib import Path
 import socket
 import struct
@@ -103,6 +104,7 @@ def site() -> Iterator[str]:
 def _audit(base: str, *extra: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-I", str(AUDIT), "--base", base, "--workers", "2", *extra],
+        env={**os.environ, "SEO_AUDIT_RETRY_BASE_S": "0"},
         capture_output=True,
         text=True,
         check=False,
