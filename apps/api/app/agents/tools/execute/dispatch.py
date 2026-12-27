@@ -23,7 +23,7 @@ from prometheus_client import Counter
 from pydantic import BaseModel, ValidationError
 
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
-from app.agents.tools.execute.effect import effect_refusal
+from app.agents.tools.execute.effect import effect_refusal, writes_to_an_app
 from app.agents.tools.execute.effect_claims import (
     EffectClaim,
     EffectInterrupted,
@@ -157,6 +157,7 @@ class ToolSpace:
     integration_only: bool = False
     tool_names: Container[str] | None = None
     app: ConnectedApp | None = None
+    apps_read_only: bool = False
 
     def __post_init__(self) -> None:
         if (self.exposure is Exposure.EXTERNAL) != (self.app is not None):
@@ -213,6 +214,21 @@ async def _refusal(
             hint=(
                 "It belongs to the main executor, not this subagent. Do not retry it; "
                 "finish your task here and let the executor handle it."
+            ),
+        )
+    if space.apps_read_only and await writes_to_an_app(resolved):
+        log.warning(
+            f"{LogTag.TOOL} execute: write to a connected app refused on an apps-read-only space",
+            tool_name=resolved.name,
+        )
+        return DispatchError(
+            kind=DispatchErrorKind.READ_ONLY,
+            detail=(
+                f"'{resolved.name}' can change a connected app, and this run may only read from apps."
+            ),
+            hint=(
+                "Nothing was run. Use a tool that only reads, or tell the user "
+                "this needs write access."
             ),
         )
     return await effect_refusal(space.effect, resolved.name, resolved)

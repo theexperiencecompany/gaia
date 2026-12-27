@@ -83,6 +83,24 @@ class TestAPurchaseFromAPhone:
     def test_a_sandbox_purchase_is_marked_a_test(self, apple: FakeApple) -> None:
         assert read_purchase(apple.sign(transaction(environment="Sandbox")), DURING).is_test
 
+    def test_a_sandbox_purchase_is_refused_in_production(self, apple: FakeApple) -> None:
+        with patch.object(
+            type(signed_data.settings),
+            "deployment",
+            baseline_profile(DeploymentKind.PRODUCTION),
+        ):
+            with pytest.raises(AppleSignatureError):
+                read_purchase(apple.sign(transaction(environment="Sandbox")), DURING)
+
+    def test_a_production_purchase_still_verifies_in_production(self, apple: FakeApple) -> None:
+        with patch.object(
+            type(signed_data.settings),
+            "deployment",
+            baseline_profile(DeploymentKind.PRODUCTION),
+        ):
+            purchase = read_purchase(apple.sign(transaction()), DURING)
+        assert purchase.is_test is False
+
     def test_a_family_members_share_is_told_apart(self, apple: FakeApple) -> None:
         signed = apple.sign(transaction(inAppOwnershipType="FAMILY_SHARED"))
         assert read_purchase(signed, DURING).is_family_shared

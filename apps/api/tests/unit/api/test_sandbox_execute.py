@@ -838,3 +838,35 @@ class TestReadOnlyToken:
         assert response.error is not None
         assert response.error.kind is DispatchErrorKind.READ_ONLY
         send.ainvoke.assert_not_awaited()
+
+    async def test_an_apps_read_only_token_cannot_write_a_connected_app(self) -> None:
+        token = mint_execute_token(
+            ExecuteGrant(
+                user_id=USER_ID,
+                run_id="run-1",
+                scoped_tool_names=None,
+                effect=AllowedEffect.READ_WRITE,
+                apps_read_only=True,
+                app=None,
+            ),
+            ttl_seconds=60,
+        )
+        send = MagicMock()
+        send.name = "GMAIL_SEND_EMAIL"
+        send.description = "Send an email."
+        send.metadata = None
+        send.ainvoke = AsyncMock(return_value={"ok": True})
+        resolved = ResolvedTool("GMAIL_SEND_EMAIL", send, is_integration=True)
+        with (
+            patch(f"{BUDGET}.redis_cache", _redis_with_counts(total=1, rate=1)),
+            patch(f"{DISPATCH}.resolve_tool", new=AsyncMock(return_value=resolved)),
+            patch(f"{DISPATCH}.capture"),
+        ):
+            response = await sandbox_execute(
+                SandboxExecuteRequest(tool_name="GMAIL_SEND_EMAIL"),
+                authorization=f"Bearer {token}",
+            )
+        assert response.ok is False
+        assert response.error is not None
+        assert response.error.kind is DispatchErrorKind.READ_ONLY
+        send.ainvoke.assert_not_awaited()

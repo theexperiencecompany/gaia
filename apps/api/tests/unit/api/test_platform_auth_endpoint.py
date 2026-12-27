@@ -27,6 +27,12 @@ _MODULE = "app.api.v1.endpoints.platform_auth"
 BASE = "/api/v1/platform-auth"
 
 
+@pytest.fixture(autouse=True)
+def _legacy_connect_starter_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Most callback tests here predate the starter check; TestWhoMayFinishLinking turns it on."""
+    monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", False)
+
+
 class _FakeTokenResponse:
     status_code = 200
 

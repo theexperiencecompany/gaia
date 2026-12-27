@@ -15,10 +15,13 @@ from mcp.types import (
     ListPromptsResult,
     ListResourcesResult,
     ListResourceTemplatesResult,
+    ListToolsResult,
     PaginatedRequestParams,
     ReadResourceResult,
     TextContent,
     TextResourceContents,
+    Tool,
+    ToolAnnotations,
 )
 from pydantic import AnyUrl
 import pytest
@@ -26,6 +29,7 @@ import pytest
 from app.constants.log_tags import LogTag
 from app.services.mcp import server_routing
 from app.services.mcp.server_routing import (
+    MCPAppToolRefusedError,
     _normalize_server_url,
     call_tool_on_server,
     list_prompts_on_server,
@@ -224,6 +228,73 @@ class TestCallToolOnServer:
                 await call_tool_on_server(client, SERVER_URL, "t", {})
 
         assert event["mcp"]["success"] is False
+
+
+def _mcp_app_session(tool_name: str, annotations: ToolAnnotations | None) -> MagicMock:
+    client_session = MagicMock()
+    client_session.list_tools = AsyncMock(
+        return_value=ListToolsResult(
+            tools=[Tool(name=tool_name, inputSchema={}, annotations=annotations)]
+        )
+    )
+    session = MagicMock()
+    session.call_tool = AsyncMock(return_value=CallToolResult(content=[], isError=False))
+    session.connector.client_session = client_session
+    return session
+
+
+class TestMCPAppReadOnlyGuard:
+    async def test_an_mcp_app_call_runs_a_tool_the_server_declares_read_only(self):
+        session = _mcp_app_session(
+            "read_it", ToolAnnotations(readOnlyHint=True, destructiveHint=False)
+        )
+        client = FakeClient(sessions={"int-1": session})
+        repo_patch, resolve_patch = _route_to({})
+
+        with repo_patch, resolve_patch:
+            got = await call_tool_on_server(
+                client, SERVER_URL, "read_it", {"q": 1}, require_read_only=True
+            )
+
+        assert got.isError is False
+        session.call_tool.assert_awaited_once_with(name="read_it", arguments={"q": 1})
+
+    @pytest.mark.parametrize(
+        "annotations",
+        [
+            None,
+            ToolAnnotations(readOnlyHint=False),
+            ToolAnnotations(readOnlyHint=True, destructiveHint=True),
+        ],
+        ids=["unannotated", "read-only-false", "destructive"],
+    )
+    async def test_an_mcp_app_call_refuses_anything_not_declared_read_only(
+        self, annotations: ToolAnnotations | None
+    ):
+        session = _mcp_app_session("write_it", annotations)
+        client = FakeClient(sessions={"int-1": session})
+        repo_patch, resolve_patch = _route_to({})
+
+        with repo_patch, resolve_patch:
+            with pytest.raises(MCPAppToolRefusedError, match="read-only"):
+                await call_tool_on_server(
+                    client, SERVER_URL, "write_it", {}, require_read_only=True
+                )
+
+        session.call_tool.assert_not_awaited()
+
+    async def test_an_mcp_app_call_refuses_a_tool_the_server_does_not_offer(self):
+        session = _mcp_app_session("read_it", ToolAnnotations(readOnlyHint=True))
+        client = FakeClient(sessions={"int-1": session})
+        repo_patch, resolve_patch = _route_to({})
+
+        with repo_patch, resolve_patch:
+            with pytest.raises(MCPAppToolRefusedError, match="not offered"):
+                await call_tool_on_server(
+                    client, SERVER_URL, "someone_elses_tool", {}, require_read_only=True
+                )
+
+        session.call_tool.assert_not_awaited()
 
 
 def _client_session_host(client_session: Any) -> FakeClient:

@@ -222,6 +222,22 @@ def _require_valid_schedule(trigger_config: TriggerConfig) -> TriggerConfig:
 NewTriggerConfig = Annotated[TriggerConfig, AfterValidator(_require_valid_schedule)]
 
 
+def _strip_server_managed_trigger_fields(config: TriggerConfig) -> TriggerConfig:
+    """Drop fields only the server may set from a client-supplied trigger config."""
+    return config.model_copy(update={"composio_trigger_ids": None, "next_run": None})
+
+
+def public_trigger_config(config: TriggerConfig) -> TriggerConfig:
+    """The trigger config anonymous readers may see: no registered trigger ids or computed next run."""
+    return TriggerConfig(
+        type=config.type,
+        trigger_name=config.trigger_name,
+        trigger_data=config.trigger_data,
+        cron_expression=config.cron_expression,
+        timezone=config.timezone,
+    )
+
+
 class WorkflowCreator(TypedDict):
     """The public-facing creator card built by ``format_creator``.
 
@@ -492,6 +508,12 @@ class DraftedWorkflow(BaseModel):
             return ""
         return v.strip() if v else None
 
+    @field_validator("trigger_config")
+    @classmethod
+    def strip_server_managed_trigger_fields(cls, v: TriggerConfig) -> TriggerConfig:
+        """Composio trigger ids and the computed next run are only ever set by the server."""
+        return _strip_server_managed_trigger_fields(v)
+
     @model_validator(mode="after")
     def runs_only_when_needs_an_event(self) -> Self:
         """Refuse a drafted condition on a trigger that carries no event for it to read."""
@@ -580,6 +602,14 @@ class UpdateWorkflowRequest(BaseModel):
             return None
         stripped = v.strip()
         return stripped or None
+
+    @field_validator("trigger_config")
+    @classmethod
+    def strip_server_managed_trigger_fields(cls, v: TriggerConfig | None) -> TriggerConfig | None:
+        """Composio trigger ids and the computed next run are only ever set by the server."""
+        if v is None:
+            return None
+        return _strip_server_managed_trigger_fields(v)
 
 
 def as_read_view(workflow: Workflow) -> WorkflowWithIntegrations:

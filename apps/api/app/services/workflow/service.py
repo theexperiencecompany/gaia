@@ -11,7 +11,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.workflows import workflow_repository
 from app.decorators.caching import Cacheable
-from app.models.scheduler_models import DeactivationReason
+from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.trigger_gate_models import AuthoredGate
 from app.models.workflow_models import (
     CreateWorkflowRequest,
@@ -30,6 +30,7 @@ from app.models.workflow_models import (
     WorkflowUpdate,
     WorkflowWithIntegrations,
     new_workflow_id,
+    public_trigger_config,
     public_workflow_steps,
 )
 from app.services.analytics_service import capture
@@ -242,7 +243,10 @@ class WorkflowService:
                 )
                 return existing
 
-        trigger_config = request.trigger_config
+        # Composio trigger ids and the computed next run are server-owned.
+        trigger_config = request.trigger_config.model_copy(
+            update={"composio_trigger_ids": None, "next_run": None}
+        )
         if trigger_config.type == "schedule":
             # The schedule's own timezone is authoritative (the wall-clock context the cron
             # was built against); fall back to the request-resolved user timezone, then UTC.
@@ -503,7 +507,20 @@ class WorkflowService:
             # distinction `model_dump(exclude_unset=True)` encoded, kept on the
             # request so every value below is read as a typed attribute.
             provided = request.model_fields_set
+            switching_on = request.activated is True and not current_workflow.activated
+            if switching_on:
+                trigger_for_activation = request.trigger_config or current_workflow.trigger_config
+                steps_for_activation = request.steps or current_workflow.steps
+                missing = await compute_missing_integrations(
+                    compute_required_integrations(steps_for_activation, trigger_for_activation),
+                    user_id,
+                )
+                if missing:
+                    names = ", ".join(ref.name for ref in missing)
+                    raise ValueError(f"Connect {names} to enable this workflow.")
             update = WorkflowUpdate(**request.model_dump(exclude_unset=True, exclude={"gate"}))
+            if switching_on:
+                update.status = ScheduledTaskStatus.SCHEDULED
             await _note_whose_wording(update, current_workflow, user_id, by_gaia)
             delivery = request.delivery or current_workflow.delivery
             if delivery is not WorkflowDelivery.NOW:
@@ -557,7 +574,10 @@ class WorkflowService:
                     raise ValueError("trigger_config cannot be null in a workflow update")
                 # Copy so the update's timezone/next_run normalization can't
                 # write back into the caller's request object.
-                new_trigger_config = request.trigger_config.model_copy(deep=True)
+                new_trigger_config = request.trigger_config.model_copy(
+                    deep=True,
+                    update={"composio_trigger_ids": None, "next_run": None},
+                )
 
                 # The UI-chosen timezone wins; when omitted, keep the zone the
                 # schedule already runs in — editing a cron must not silently
@@ -612,9 +632,10 @@ class WorkflowService:
                 new_trigger_type = new_trigger_config.type
                 is_integration_trigger = new_trigger_type == TriggerType.INTEGRATION
 
-                if is_integration_trigger and current_workflow.activated:
-                    old_trigger_name = old_config.trigger_name or ""
-                    old_trigger_ids = old_config.composio_trigger_ids or []
+                if is_integration_trigger and (current_workflow.activated or switching_on):
+                    if current_workflow.activated:
+                        old_trigger_name = old_config.trigger_name or ""
+                        old_trigger_ids = old_config.composio_trigger_ids or []
 
                     # Unmutated: registering below refuses a missing name, so "" is never read.
                     new_trigger_name = new_trigger_config.trigger_name or ""  # pragma: no mutate
@@ -634,6 +655,36 @@ class WorkflowService:
                 # request's __pydantic_fields_set__, which model_dump(exclude_unset=True)
                 # would propagate, writing only the keys the client happened to send.
                 update.trigger_config = TriggerConfig(**new_trigger_config.model_dump())
+
+            elif switching_on:
+                # Flipping activated on with no trigger edit must still register the
+                # server-side trigger and recompute a schedule's next run.
+                new_trigger_config = current_workflow.trigger_config.model_copy(
+                    deep=True,
+                    update={"composio_trigger_ids": None, "next_run": None},
+                )
+                if (
+                    new_trigger_config.type == TriggerType.SCHEDULE
+                    and new_trigger_config.cron_expression
+                ):
+                    validate_recurring_schedule(new_trigger_config.cron_expression)
+                    new_trigger_config.update_next_run(
+                        user_timezone=new_trigger_config.timezone or user_timezone
+                    )
+                    update.trigger_config = new_trigger_config
+                    if new_trigger_config.next_run:
+                        await workflow_scheduler.reschedule_workflow(
+                            workflow_id, new_trigger_config.next_run
+                        )
+                elif new_trigger_config.type == TriggerType.INTEGRATION:
+                    registered_trigger_ids = await WorkflowService._register_integration_triggers(
+                        workflow_id=workflow_id,
+                        user_id=user_id,
+                        trigger_config=new_trigger_config,
+                    )
+                    new_trigger_config.composio_trigger_ids = registered_trigger_ids
+                    update.trigger_config = new_trigger_config
+                    new_trigger_name = new_trigger_config.trigger_name or ""
 
             # An empty request (nothing set) is a bare touch, matching the prior
             # always-stamp-updated_at behavior — the typed update rejects an empty set.
@@ -1172,7 +1223,7 @@ class WorkflowService:
             icon_color=row.icon_color,
             system_workflow_key=row.system_workflow_key,
             source_integration=row.source_integration,
-            trigger_config=row.trigger_config,
+            trigger_config=public_trigger_config(row.trigger_config),
             steps=public_workflow_steps(row),
             created_at=row.created_at,
             creator=format_creator(row),

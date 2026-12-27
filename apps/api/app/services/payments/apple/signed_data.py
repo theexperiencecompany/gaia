@@ -129,16 +129,16 @@ def _accepted_verifiers() -> list[SignedDataVerifier]:
     if settings.APPLE_APP_ID is None:
         raise AppleSignatureError("Apple purchases are not set up on this deployment")
     bundles = [APPLE_BUNDLE_ID]
+    environments = [Environment.PRODUCTION]
     local_store: list[SignedDataVerifier] = []
     if settings.deployment.dev_tools:
         bundles.append(APPLE_DEV_BUNDLE_ID)
+        environments.append(Environment.SANDBOX)
         if certificate := settings.APPLE_LOCAL_STORE_CERTIFICATE:
             local_store = [_LocalStoreVerifier(certificate, bundle) for bundle in bundles]
     # The local store first, because Apple's own verifiers take its signature for a forged one.
     return local_store + [
-        _verifier(environment, bundle)
-        for environment in (Environment.PRODUCTION, Environment.SANDBOX)
-        for bundle in bundles
+        _verifier(environment, bundle) for environment in environments for bundle in bundles
     ]
 
 

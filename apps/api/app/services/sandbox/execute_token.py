@@ -62,6 +62,8 @@ class ExecuteGrant(SandboxRunGrant):
     # An agent run's reach, fixed at mint. None on an app's run, whose live grant decides, so
     # a release that required it refuses an app's token instead of reading it as GAIA's own.
     effect: AllowedEffect | None
+    # A reader run that may only read from the user's connected apps.
+    apps_read_only: bool = False
     # The outside app whose run_code minted the token; None is an agent run of GAIA's own.
     # No default: an app's token must never read as GAIA's own.
     app: AppRun | None
