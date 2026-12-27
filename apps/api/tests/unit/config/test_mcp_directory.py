@@ -1,6 +1,7 @@
 """The MCP directory: resolved like the catalog, but in no list, prompt or index before it is connected."""
 
 from collections import Counter
+import re
 from urllib.parse import urlsplit
 
 from app.agents.core.subagents.registry import get_subagent_by_id, providers_named_in
@@ -27,6 +28,13 @@ def test_every_server_is_a_distinct_safe_integration_that_resolves() -> None:
         assert 0 < len(server.description) <= _DESCRIPTION_MAX_CHARS, server.id
     assert get_integration_by_id(MCP_DIRECTORY[0].id) is MCP_DIRECTORY[0]
     assert get_subagent_by_id(MCP_DIRECTORY[0].id) is not None
+
+
+def test_no_address_carries_a_credential() -> None:
+    """Regression: a directory published a server whose address held the token it gave ChatGPT."""
+    urls = [i.mcp_config.server_url for i in MCP_DIRECTORY if i.mcp_config]
+
+    assert [url for url in urls if re.search(r"(token|key|secret|auth)=|/[0-9a-f]{24,}", url)] == []
 
 
 def test_no_server_repeats_one_the_catalog_already_has() -> None:

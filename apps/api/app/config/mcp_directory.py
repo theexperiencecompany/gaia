@@ -1,8 +1,9 @@
 """The long tail of companies' own MCP servers, connected in one click like the MCP catalog's.
 
 mcp_directory.jsonl holds one server a line, as [id, name, domain, category, description, url,
-signs in], most used first. They come from the public connector directory at claude.com/marketplace
-(2026-12-27), and GAIA's connect reached each one's sign-in page from its live address.
+signs in]: first those of claude.com/marketplace, most used first, then those of chatgpt.com/plugins
+and cursor.com/marketplace whose company's website is among the million most visited (2026-12-27).
+GAIA's connect reached each one's sign-in page from its live address.
 A server resolves everywhere by its id, but no catalog list, prompt or tool index holds it before a
 user connects it: the marketplace pages and searches these on the server.
 """
