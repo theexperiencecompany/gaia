@@ -48,6 +48,9 @@ own, or only the lines that changed on the same page. Numbers hold until the pag
 - click(12) presses it. It scrolls there first, and says what covers it when something does.
 - fill(12, "text") replaces what a field holds; a select takes an option's name, a date YYYY-MM-DD.
   fill(12, "text", enter=True) then presses Enter.
+- attach(12, "/workspace/sessions/<id>/user-uploaded/cv.pdf") gives file field 12 a file by its
+  full path, or the field upload button 12 stands for; never press that button. It stops like a
+  final step: attach only what the user meant for this site.
 - look() lists the whole page now; look(20000) when the list was cut.
 To find or read something, go straight there: js to read or collect it, or goto_url to an
 address you know or a link's own; the list is for pressing and filling.

@@ -205,6 +205,9 @@ class CommandParams(CdpModel):
     function_declaration: str = ""
     object_id: str | None = None
     arguments: list[JsonValue] | None = None
+    #: A Gaia.filePart's base64, and the file a Gaia.attachFile names.
+    data: str = ""
+    name: str = ""
 
 
 class GatedCommand(CdpModel):

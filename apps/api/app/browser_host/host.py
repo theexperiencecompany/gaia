@@ -22,6 +22,7 @@ import uuid
 from playwright.sync_api import StorageState
 from pydantic import SecretStr
 
+from app.browser_host.attaching import SessionFiles
 from app.browser_host.cdp_mux import (
     CDP_CALL_TIMEOUT_SECONDS,
     CdpCommandError,
@@ -124,6 +125,8 @@ class HostSession:
     gate: GateRecord = field(default_factory=GateRecord)
     # Who holds the browser, and the size its page is shown at while the user does.
     fit: PageFit = field(init=False)
+    # The files attached to its pages, deleted with it (attaching.py).
+    files: SessionFiles = field(default_factory=SessionFiles)
     # The secrets GAIA typed here: masked out of every frame the sandbox reads (proxy.py).
     typed_secrets: set[str] = field(default_factory=set)
     # The documents it typed them into: page JavaScript there, reads included, is checked (proxy_gate.py).
@@ -257,6 +260,8 @@ class BrowserHost:
             self._retiring.clear()
             for engine in engines:
                 await self._stop_engine(engine)
+        for session in self._sessions.values():
+            await asyncio.to_thread(session.files.drop)
         if self._egress is not None:
             self._egress.close()
         log.info(f"{LogTag.BROWSER} browser host stopped")
@@ -562,6 +567,7 @@ class BrowserHost:
                     error_type=type(exc).__name__,
                 )
         await session.mux.close()
+        await asyncio.to_thread(session.files.drop)
 
     def _engine_idle(self, engine: Engine) -> bool:
         busy = any(s.engine is engine for s in self._sessions.values())

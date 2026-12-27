@@ -12,9 +12,12 @@ acted, the runner prints what changed (gaia_after_cell).
 from __future__ import annotations
 
 import ast
+import base64
 from collections.abc import Callable
 import json
+import mimetypes
 import os
+from pathlib import Path
 import socket
 from typing import TypedDict, TypeVar, cast
 
@@ -26,6 +29,7 @@ import sandbox_wire as _wire
 
 #: The helpers browser-harness loads over its own: it takes every public name of this module.
 __all__ = [
+    "attach",
     "cdp",
     "click",
     "click_at_xy",
@@ -55,6 +59,25 @@ _REACHES = """function(hit) {
 }"""
 #: The roles whose value is picked, not typed: a select, and Chrome's date, time, color and slider controls.
 _PICKED_ROLES = frozenset({"select", "Date", "DateTime", "InputTime", "ColorWell", "slider"})
+
+#: The file field a control stands for: itself, its label's, or the one an upload button sits beside. Null when none or several do.
+_FILE_FIELD = """function() {
+  const files = 'input[type=file]';
+  if (this.matches(files)) return this;
+  if (this.control && this.control.matches(files)) return this.control;
+  for (let e = this; e; e = e.parentElement) {
+    const found = e.querySelectorAll(files);
+    if (found.length) return found.length === 1 ? found[0] : null;
+  }
+  return null;
+}"""
+#: The kinds of file a field takes when this one is none of them; null when it takes it.
+_REFUSES_FILE = """function(name, type) {
+  const kinds = this.accept.toLowerCase().split(',').map(kind => kind.trim()).filter(Boolean);
+  const takes = kind => kind.startsWith('.') ? name.toLowerCase().endsWith(kind)
+    : kind.endsWith('/*') ? type.startsWith(kind.slice(0, -1)) : kind === type;
+  return !kinds.length || kinds.some(takes) ? null : kinds.join(', ');
+}"""
 
 _T = TypeVar("_T")
 
@@ -284,19 +307,24 @@ def _object_of(number: int) -> str:
     return found["object"]["objectId"]
 
 
-def _ask_node(function: str, number: int, argument: dict[str, object]) -> object:
-    """Run a function on the listed element number and return what it says."""
+def _ask_object(function: str, target: str, *arguments: dict[str, object]) -> object:
+    """Run a function on a remote object and return what it says."""
     reply = cast(
         "dict[str, dict[str, object]]",
         cdp(
             _wire.CALL_FUNCTION_METHOD,
             functionDeclaration=function,
-            objectId=_object_of(number),
-            arguments=[argument],
+            objectId=target,
+            arguments=list(arguments),
             returnByValue=True,
         ),
     )
     return reply["result"].get("value")
+
+
+def _ask_node(function: str, number: int, argument: dict[str, object]) -> object:
+    """Run a function on the listed element number and return what it says."""
+    return _ask_object(function, _object_of(number), argument)
 
 
 def _point_of(number: int) -> tuple[float, float]:
@@ -349,6 +377,36 @@ def fill(number: int, text: str, enter: bool = False) -> None:
         _retype({"objectId": _object_of(number)}, text)
     if enter:
         press_key("Enter")
+
+
+def attach(number: int, path: str) -> str:
+    """Put the file at path in the file field listed as number, or in the one its upload button stands for.
+
+    The user is asked first: a site may upload the file as soon as it is there.
+    """
+    file = Path(path).expanduser()
+    if file.stat().st_size > _wire.ATTACH_MAX_BYTES:
+        raise RuntimeError(f"{file.name} is over {_wire.ATTACH_MAX_BYTES // 1_000_000} MB")
+    field = cast(
+        "dict[str, dict[str, str]]",
+        cdp(
+            _wire.CALL_FUNCTION_METHOD,
+            functionDeclaration=_FILE_FIELD,
+            objectId=_object_of(number),
+        ),
+    )["result"].get("objectId")
+    if field is None:
+        raise RuntimeError(f"[{number}] stands for no one file field: give the field's own number")
+    kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+    wanted = _ask_object(_REFUSES_FILE, field, {"value": file.name}, {"value": kind})
+    if wanted is not None:
+        raise RuntimeError(f"[{number}] does not take {file.name}. It takes: {wanted}")
+    _acted.add(True)
+    with file.open("rb") as parts:
+        while part := parts.read(_wire.FILE_PART_BYTES):
+            cdp(_wire.FILE_PART_METHOD, data=base64.b64encode(part).decode())
+    cdp(_wire.ATTACH_FILE_METHOD, objectId=field, name=file.name)
+    return f"attached {file.name}"
 
 
 def goto_url(url: str) -> object:

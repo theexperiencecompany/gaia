@@ -719,6 +719,43 @@ async def test_a_cell_works_a_page_by_the_numbers_of_its_list(
     assert paid["refusal"]["kind"] == "needs_approval"
 
 
+async def test_a_cell_attaches_a_file_once_the_user_approves_it(
+    gated: _Gated, sandbox_venv: Path, tmp_path: Path
+) -> None:
+    """Most sites hide the file field behind their own upload button."""
+    cv = tmp_path / "cv.pdf"
+    cv.write_bytes(bytes(range(256)) * 1000)
+    page = (
+        "<title>Apply</title><label>CV <input type=file accept='.pdf,.docx'></label>"
+        "<div><input type=file hidden id=photo accept='image/*'>"
+        "<button type=button>Upload photo</button></div><p id=got></p><script>"
+        "document.querySelector('input').onchange = async e => { const f = e.target.files[0];"
+        "const b = new Uint8Array(await f.arrayBuffer());"
+        "document.title = [f.name, f.type, b.length, b[255]].join(' '); }</script>"
+    )
+    async with _serving_runner(gated, sandbox_venv, tmp_path) as runner:
+        await _cell(runner, f"goto_url({gated.site.url('/apply/3')!r})\n_ = wait_for_load()")
+        write = f"document.write({json.dumps(page)}); document.close()"
+        listed = (await _cell(runner, f"js({write!r})\nlook()"))["output"]
+        field = re.search(r"\[(\d+)\] [^\n]*CV", listed)
+        button = re.search(r'\[(\d+)\] button "Upload photo"', listed)
+        assert field is not None and button is not None, listed
+
+        wrong = await _cell(runner, f"attach({button[1]}, {str(cv)!r})")
+        assert "It takes: image/*" in wrong["error"]
+        step = f"attach({field[1]}, {str(cv)!r})"
+        stopped = await _cell(runner, step)
+        assert stopped["refusal"]["summary"] == 'Attach "cv.pdf" (256 KB)'
+        assert stopped["refusal"]["kind"] == "needs_approval"
+        held = stopped["refusal"]["refusal_id"]
+        await runner.http.post(f"/sessions/{runner.session_id}/refusals/{held}/permit")
+
+        attached = await _cell(runner, f"{step}\nimport time; time.sleep(0.5)")
+
+    assert attached["error"] is None, attached["error"]
+    assert attached["page"]["attached"]["title"] == "cv.pdf application/pdf 256000 255"
+
+
 async def test_a_cell_that_outruns_its_timeout_answers_inside_the_apis_margin(
     gated: _Gated, sandbox_venv: Path, tmp_path: Path
 ) -> None:

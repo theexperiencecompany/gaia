@@ -76,7 +76,9 @@ class _Bridge:
         self.host = host
         self.session = session
         self.client_ws = client_ws
-        self.gate = CdpGate(session.mux, session.gate, session.secret_documents, self._send)
+        self.gate = CdpGate(
+            session.mux, session.gate, session.secret_documents, session.files, self._send
+        )
         self.gettargets_ids: set[int] = set()
         self.downstream: asyncio.Queue[dict[str, Any]] = asyncio.Queue(
             maxsize=_DOWNSTREAM_BACKLOG_LIMIT
