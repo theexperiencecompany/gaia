@@ -202,10 +202,24 @@ async def browser_submit(
     config: RunnableConfig,
     refusal_id: Annotated[str, "The refusal_id browser_python gave for the stopped step."],
     why: Annotated[str, "One plain sentence the user reads: what the step does."],
+    total: Annotated[
+        str | None, "For a payment: all of what is paid, as the page writes it: '$23.40'."
+    ] = None,
+    parts: Annotated[
+        list[str] | None,
+        "What the total is made of, amounts as on the page: ['$19 for the marble run', '$4.40 delivery'].",
+    ] = None,
+    paid_with: Annotated[
+        str | None, "The card it goes on, as the page says: 'Visa ending 4410'."
+    ] = None,
+    limit: Annotated[
+        str | None, "The most the user said it may cost: '$20'. Only when they did."
+    ] = None,
 ) -> str | list[ContentBlock]:
-    del why  # what the user read in the approval; the permit itself needs only the refusal
+    # What the user read in the approval; the permit itself needs only the refusal.
+    del why, parts, paid_with, limit
     async with _driving(config) as browser:
-        if browser.record.carry_approval(refusal_id):
+        if browser.record.carry_approval(refusal_id, total):
             return _said(BrowserTool.SUBMIT, browser, SUBMIT_APPROVED)
         host = browser.host
         try:

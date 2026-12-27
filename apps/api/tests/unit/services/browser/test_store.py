@@ -264,6 +264,16 @@ def test_a_carried_approval_lapses_at_its_deadline(monkeypatch: pytest.MonkeyPat
     carried = CarriedApproval(step=_STEP, until=1000.0)
 
     monkeypatch.setattr(time, "time", lambda: 999.9)
-    assert carried.lets_through(_STEP)
+    assert carried.lets_through(_STEP, [])
     monkeypatch.setattr(time, "time", lambda: 1000.0)
-    assert not carried.lets_through(_STEP)
+    assert not carried.lets_through(_STEP, [])
+
+
+def test_a_carried_yes_to_a_price_holds_only_while_the_page_still_says_it() -> None:
+    released = record(session_id="s2")
+    released.stopped = StoppedStep(refusal_id="r1", session_id="s1", step=_STEP)
+    assert released.carry_approval("r1", "$23.40")
+    carried = released.carried
+    assert carried is not None and carried.total == "$23.40"
+    assert carried.lets_through(_STEP, ["Order total: $23.40"])
+    assert not carried.lets_through(_STEP, ["Order total: $31.20"])

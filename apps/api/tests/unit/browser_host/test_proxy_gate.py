@@ -9,7 +9,7 @@ from typing import Any, cast
 import pytest
 
 from app.browser_host import page_inspector, proxy_gate
-from app.browser_host.cdp_mux import CdpCommandError, CdpMux
+from app.browser_host.cdp_mux import CdpCommandError, CdpMux, CDPTimeoutError
 from app.browser_host.cdp_shapes import OpenDialog
 from app.browser_host.elements import PAGE_ELEMENT
 from app.browser_host.gate_records import (
@@ -87,7 +87,7 @@ def _submit(label: str = "Place order") -> dict[str, Any]:
     return _facts(label, tag="button", input_type="submit", substantial=True)
 
 
-def _value(facts: dict[str, Any] | None) -> dict[str, Any]:
+def _value(facts: dict[str, Any] | list[str] | None) -> dict[str, Any]:
     return {"result": {"value": facts}}
 
 
@@ -223,6 +223,30 @@ def test_only_v8_s_side_effect_refusal_reads_as_one(
     reply: dict[str, Any], side_effect: bool
 ) -> None:
     assert is_side_effect_reply(reply) is side_effect
+
+
+async def test_a_stopped_payment_keeps_what_the_page_says_it_costs() -> None:
+    engine = _Engine()
+    _at_point(engine, (42, _submit()))
+    engine.queues[EVALUATE_METHOD] = [_value(["Order total: $23.40"])]
+    gate, _ = _gate(engine)
+
+    refusal = await _decided(gate, _press(10.7, 20.2))
+
+    assert refusal is not None
+    assert refusal.info().money == ["Order total: $23.40"]
+
+
+async def test_a_payment_on_a_page_whose_prices_cannot_be_read_still_stops() -> None:
+    engine = _Engine()
+    _at_point(engine, (42, _submit()))
+    engine.errors[EVALUATE_METHOD] = CDPTimeoutError("no answer")
+    gate, _ = _gate(engine)
+
+    refusal = await _decided(gate, _press(10.7, 20.2))
+
+    assert refusal is not None
+    assert (refusal.final, refusal.money) == (IrreversibleKind.PAY, ())
 
 
 async def test_a_click_on_a_final_button_waits_for_its_permit_and_then_goes_through_once() -> None:

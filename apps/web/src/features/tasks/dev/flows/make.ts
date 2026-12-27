@@ -1,5 +1,6 @@
 import type {
   AskAction,
+  AskCost,
   AskDraft,
   AskFact,
   AskMail,
@@ -208,6 +209,7 @@ export const email = (to: string, about: string, body: string): AskAction => ({
   name: /^Hi (\w+),/.exec(body)?.[1] ?? null,
   to,
   about,
+  cost: null,
   details: [
     {
       label: "Message",
@@ -231,6 +233,7 @@ export const action = (
   name: null,
   to: null,
   about: null,
+  cost: null,
   details: [
     ...Object.entries(facts).map(([label, value]) => ({ label, value })),
     ...(written
@@ -244,4 +247,13 @@ export const action = (
         ]
       : []),
   ],
+});
+
+/** Something it would pay for, with the price read on the page. */
+export const payment = (
+  headline: string,
+  cost: Partial<AskCost> & Pick<AskCost, "total">,
+): AskAction => ({
+  ...action("browser", headline),
+  cost: { parts: [], paid_with: null, limit: null, over: null, ...cost },
 });

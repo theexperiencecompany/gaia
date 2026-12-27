@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TypeVar
 
+from pydantic import TypeAdapter, ValidationError
+
 from app.browser_host.cdp_mux import (
     CdpCommandError,
     CdpFrame,
@@ -79,6 +81,18 @@ FOCUSED_ELEMENT_SCRIPT = """(() => {
 })()"""
 
 
+#: The lines of the page that name money or the card it is paid with, as they are read there.
+MONEY_LINES_SCRIPT = """(() => {
+  const money = /[$\u20ac\u00a3\u00a5\u20b9\u20a9\u20bd\u20ba\u0e3f]|\\b(?:USD|EUR|GBP|INR|JPY|CAD|AUD|BRL|CHF|SEK|NOK|DKK|PLN|kr|z\u0142|Rs)\\b/i;
+  const card = /(?:[\u2022*x\u00b7]{2,}|ending(?: in| with)?)\\s*\\d{4}\\b/i;
+  const text = (document.body && document.body.innerText) || '';
+  const lines = text.split('\\n').map(line => line.replace(/\\s+/g, ' ').trim());
+  const said = lines.filter(line => (/\\d/.test(line) && money.test(line)) || card.test(line));
+  return [...new Set(said)].slice(0, 80).map(line => line.slice(0, 200));
+})()"""
+
+
+_LINES = TypeAdapter(list[str])
 _Reply = TypeVar("_Reply", bound=CdpModel)
 
 
@@ -246,3 +260,18 @@ class PageInspector:
         )
         value = reply.result.value
         return value if isinstance(value, str) else ""
+
+    async def money_lines(self, session: str) -> list[str]:
+        """Return the lines of the session's document that name money or a card; none when it cannot be read."""
+        try:
+            reply = await self._call(
+                EVALUATE_METHOD,
+                # The gate's own read: innerText lays the page out, which V8 counts as a side effect.
+                {"expression": MONEY_LINES_SCRIPT, "returnByValue": True},
+                session,
+                Evaluation,
+            )
+            return _LINES.validate_python(reply.result.value)
+        except (CdpCommandError, CDPTimeoutError, ValidationError):
+            # The page can break its own reading; the step stops all the same, with no price to show.
+            return []

@@ -211,7 +211,14 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
     if is_at_it and ask is not None and ask.kind is TaskNeed.UNDELIVERED:
         # GAIA is looking for another address, so it does not ask for one yet.
         ask = None
-    state = state_of(task, triggers, run, ask, now, is_answered=task.id in parts.answered)
+    state = state_of(
+        task,
+        triggers,
+        run,
+        now,
+        is_asking=ask is not None or later is not None,
+        is_answered=task.id in parts.answered,
+    )
     is_done_for_now = state is TaskState.DONE and task.completed_at is None
     needs = None if is_done_for_now else need_of(task, triggers, apps, ask, now)
     shown = None
@@ -287,7 +294,8 @@ def trigger_response(trigger: TaskTriggerDocument) -> TaskTriggerResponse:
 
 def _run(run: TaskRunDocument) -> TaskRunResponse:
     return TaskRunResponse(
-        **run.model_dump(),
+        **run.model_dump(exclude={"summary"}),
+        summary=run.told or run.summary,
         calls=steps_of(run.trace),
     )
 

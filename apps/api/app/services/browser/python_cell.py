@@ -122,7 +122,7 @@ async def _stopped_for_approval(browser: LiveBrowser, refusal_id: str, refusal: 
     record = browser.record
     step = FinalStep(final=refusal.final, summary=refusal.summary, site=host_of(refusal.url))
     carried, record.carried = record.carried, None
-    if carried is not None and carried.lets_through(step):
+    if carried is not None and carried.lets_through(step, refusal.money):
         await host_client.permit_refusal(browser.host, refusal_id)
         record.stopped = None
         return BROWSER_APPROVAL_CARRIED.format(summary=refusal.summary)

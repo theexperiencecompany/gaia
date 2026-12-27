@@ -94,6 +94,21 @@ class AskOption(ResponseModel):
     facts: list[OptionFact] = Field(default_factory=list)
 
 
+class AskCost(ResponseModel):
+    """What a yes pays, every amount of it read on the page it is paid on."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: As it is written there: "$23.40".
+    total: str
+    parts: list[str] = Field(default_factory=list)
+    paid_with: str | None = None
+    #: The most they said it may cost, as GAIA understood them; None when they said nothing of it.
+    limit: str | None = None
+    #: By how much it goes past what the user said it may cost: "$3.40"; None when it does not.
+    over: str | None = None
+
+
 class AskAction(ResponseModel):
     """One thing GAIA does only once the user allows it."""
 
@@ -111,6 +126,8 @@ class AskAction(ResponseModel):
     to: str | None = None
     about: str | None = None
     details: list[ApprovalDetail] = Field(default_factory=list)
+    #: None when it pays for nothing, or its price could not be read.
+    cost: AskCost | None = None
 
 
 class AskSentMail(ResponseModel):

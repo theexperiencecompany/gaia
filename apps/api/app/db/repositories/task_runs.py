@@ -119,7 +119,7 @@ class TaskRunRepository(UserScopedPostgresRepository[TaskRunDocument, TaskRunUpd
                 TaskRunRow.status,
                 TaskRunRow.started_at,
                 TaskRunRow.completed_at,
-                TaskRunRow.summary,
+                func.coalesce(TaskRunRow.told, TaskRunRow.summary).label("summary"),
                 TaskRunRow.changed_something,
                 TaskRunRow.retry_at,
             )

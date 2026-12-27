@@ -7,9 +7,9 @@ from app.constants.tasks import WatchTemplate
 from app.models.task_models import TaskWatch
 from app.services.tasks.watching.list_look import ListLook
 from app.services.tasks.watching.looked import Look, Proven, Watched
-from app.services.tasks.watching.numbers import numbers_in
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.value_look import ValueLook, is_same_text
+from app.utils.written_numbers import numbers_in
 
 #: A rate that moved this little between two reads is one rate, still moving.
 _STILL_MOVING: Final = 0.02

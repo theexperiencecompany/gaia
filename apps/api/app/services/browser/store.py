@@ -13,6 +13,7 @@ never leave the process that was given them; only their names are recorded.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import time
 
 from pydantic import BaseModel, Field
@@ -39,6 +40,7 @@ from app.schemas.browser import BrowserTaskFrame
 from app.services.browser.exceptions import BrowserRecordStale
 from app.services.browser.registry import SessionRegistryEntry, handoff_key, registry_key
 from app.services.browser.session import BrowserHostSession
+from app.services.browser.step_cost import stands_in
 
 
 class PendingHandoff(BaseModel):
@@ -86,10 +88,16 @@ class CarriedApproval(BaseModel):
     step: FinalStep
     #: Epoch seconds it lapses at.
     until: float
+    #: What they agreed to pay; None for a step that costs nothing, or whose price was not known.
+    total: str | None = None
 
-    def lets_through(self, step: FinalStep) -> bool:
-        """Whether it approves this step: the same one, before it lapses."""
-        return step == self.step and time.time() < self.until
+    def lets_through(self, step: FinalStep, money: Sequence[str]) -> bool:
+        """Whether it approves this step: the same one, at the price they agreed to, before it lapses.
+
+        money is what the reopened page says things cost.
+        """
+        is_same_price = self.total is None or stands_in(self.total, [step.summary, *money])
+        return step == self.step and is_same_price and time.time() < self.until
 
 
 class BrowserToolCall(BaseModel):
@@ -167,7 +175,7 @@ class BrowserRecord(BaseModel):
         self.answered_by_user()
         return HANDOFF_DECISION_STATUS[decision]
 
-    def carry_approval(self, refusal_id: str) -> bool:
+    def carry_approval(self, refusal_id: str, total: str | None = None) -> bool:
         """Carry the user's approval of a step a pause released to the reopened page; False when it is this session's."""
         stopped = self.stopped
         if stopped is None or stopped.refusal_id != refusal_id:
@@ -176,7 +184,9 @@ class BrowserRecord(BaseModel):
             return False
         self.stopped = None
         self.carried = CarriedApproval(
-            step=stopped.step, until=time.time() + BROWSER_CARRIED_APPROVAL_SECONDS
+            step=stopped.step,
+            until=time.time() + BROWSER_CARRIED_APPROVAL_SECONDS,
+            total=total,
         )
         return True
 

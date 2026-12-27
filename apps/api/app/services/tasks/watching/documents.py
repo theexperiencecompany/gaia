@@ -10,7 +10,6 @@ from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import ParseError, fromstring
 
 from app.services.tasks.watching.markup import read_markup
-from app.services.tasks.watching.numbers import tidy
 from app.services.tasks.watching.page import (
     JSON_ROOT,
     LINE_MAX_CHARS,
@@ -18,6 +17,7 @@ from app.services.tasks.watching.page import (
     Page,
     data_lines,
 )
+from app.utils.written_numbers import tidy
 
 #: The most lines a JSON answer gives: well past a list of two thousand entries.
 _JSON_LINES_MAX: Final = 60_000

@@ -60,12 +60,15 @@ def state_of(
     task: TaskDocument,
     triggers: Sequence[TaskTriggerDocument],
     run: LatestRun | None,
-    ask: TaskAsk | None,
     now: datetime,
     *,
+    is_asking: bool,
     is_answered: bool = False,
 ) -> TaskState:
-    """Say where a task stands; the first line that fits wins. One just answered is GAIA's to go on with."""
+    """Say where a task stands; the first line that fits wins. One just answered is GAIA's to go on with.
+
+    is_asking: something on it waits for the user, now or once what they put off comes back.
+    """
     if task.completed_at is not None or (task.done_until is not None and task.done_until > now):
         return TaskState.DONE
     if task.paused_at is not None:
@@ -73,9 +76,9 @@ def state_of(
     if task.assignee is TaskAssignee.USER:
         return TaskState.OPEN
     is_under_way = run is not None and run.status == RUNNING
-    if is_under_way or (is_answered and ask is None):
+    if is_under_way or (is_answered and not is_asking):
         return TaskState.RUNNING
-    if ask is not None or task.waiting_on is not None:
+    if is_asking or task.waiting_on is not None:
         return TaskState.WAITING
     if is_repeating(triggers):
         return TaskState.STANDING

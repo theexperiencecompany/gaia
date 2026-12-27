@@ -15,7 +15,7 @@ from tests.helpers import present
 
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.task_work import TaskCompleter
-from app.constants.tasks import TaskNeed
+from app.constants.tasks import TaskNeed, TaskState
 from app.db.repositories.put_off_asks import put_off_ask_repository
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.tasks import task_repository
@@ -60,6 +60,7 @@ async def test_it_is_out_of_sight_until_then_and_asked_again_once(world: World) 
     await put_off(ME, task, now + HOUR, KOLKATA, now)
     hidden = await reading.get_task(ME, task)
     assert (hidden.ask, hidden.asks_again_at) == (None, now + HOUR)
+    assert hidden.state is TaskState.WAITING
     assert await bring_back(now + HOUR - MINUTE) == 0
 
     assert await bring_back(now + HOUR) == 1

@@ -115,7 +115,8 @@ def _allow(actions: Sequence[AskAction]) -> AskButton:
         is_undoable=True,
     )
     if count == 1:
-        return yes
+        cost = actions[0].cost
+        return yes if cost is None else yes.model_copy(update={"label": f"Pay {cost.total}"})
     return yes.model_copy(
         update={
             "needs": ButtonNeeds.TICKS,

@@ -11,8 +11,8 @@ from itertools import count
 import re
 from typing import Final
 
-from app.services.tasks.watching.numbers import tidy
 from app.utils.narrowing import is_json_object
+from app.utils.written_numbers import tidy
 
 #: The longest line; a longer text is several, each shown and compared whole.
 LINE_MAX_CHARS: Final = 240

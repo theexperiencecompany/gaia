@@ -96,6 +96,8 @@ class RefusalInfo(BaseModel):
     code: str
     #: Whether a permit can let it through (never for a user-only step).
     permittable: bool
+    #: For a payment, the page's lines that name money or the card, as they stood at the stop.
+    money: list[str] = Field(default_factory=list)
 
 
 class RefusalVerdict(BaseModel):

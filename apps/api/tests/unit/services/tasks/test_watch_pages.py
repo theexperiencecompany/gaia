@@ -7,7 +7,8 @@ import pytest
 from app.services.tasks.watching import documents
 from app.services.tasks.watching.documents import FEED_PATH, TooLongError, json_page, read_page
 from app.services.tasks.watching.lists import lists_on
-from app.services.tasks.watching.numbers import (
+from app.services.tasks.watching.page import LINE_MAX_CHARS, Line, Page, data_lines
+from app.utils.written_numbers import (
     currency_in,
     currency_of,
     is_same_number,
@@ -15,7 +16,6 @@ from app.services.tasks.watching.numbers import (
     shape,
     whole_prices,
 )
-from app.services.tasks.watching.page import LINE_MAX_CHARS, Line, Page, data_lines
 
 URL = "https://shop.example/desk"
 

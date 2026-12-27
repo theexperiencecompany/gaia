@@ -1069,6 +1069,9 @@ class TaskRunRow(Base):
         "since only a run that changed nothing is safe to try again",
     )
     summary: Mapped[str | None] = mapped_column(Text)
+    told: Mapped[str | None] = mapped_column(
+        Text, comment="What the user was told of it, as they read it; NULL when nothing was"
+    )
     error_message: Mapped[str | None] = mapped_column(Text)
     trace: Mapped[list[dict[str, object]]] = mapped_column(
         jsonb(),

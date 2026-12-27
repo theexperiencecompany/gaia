@@ -8,7 +8,7 @@ import pytest
 from app.constants.tasks import AskGroup, TaskNeed
 from app.models.conversation_log_models import ApprovalRequested
 from app.models.hil_models import ApprovalDescription, ApprovalDetail, ApprovalLedgerDocument
-from app.models.task_ask_models import AskAction, AskDraft, AskFact, AskMail, KeptAsk
+from app.models.task_ask_models import AskAction, AskCost, AskDraft, AskFact, AskMail, KeptAsk
 from app.models.task_models import TaskApp, TaskAsk, TaskDocument, TaskTriggerDocument
 from app.models.wait_models import WaitDocument
 from app.services.tasks import asks
@@ -235,3 +235,29 @@ def test_a_mail_says_when_the_user_hears_of_it_again() -> None:
         update={"draft": mail.model_copy(update={"replies": make_ask_replies(2)})}
     )
     assert shown_ask(TASK, to_many, UTC, NOW).after is None
+
+
+@pytest.mark.parametrize(
+    ("body", "past"),
+    [
+        ("Something for Nina's party.\nNot more than $20.", "$3.40"),
+        # Nobody said that limit, so nothing is past it.
+        ("Something for Nina's party.", None),
+        (None, None),
+    ],
+)
+def test_a_price_is_past_a_limit_only_when_the_user_set_one(
+    body: str | None, past: str | None
+) -> None:
+    cost = AskCost(total="$23.40", limit="$20")
+    ask = TaskAsk(
+        task_id="t",
+        kind=TaskNeed.APPROVAL,
+        id="a",
+        prompt="Buy it?",
+        asked_at=NOW,
+        actions=[AskAction(id="a", headline="Buy it", cost=cost)],
+    )
+    shown = shown_ask(TASK.model_copy(update={"body": body}), ask, UTC, NOW)
+    [action] = shown.actions
+    assert action.cost is not None and action.cost.over == past
