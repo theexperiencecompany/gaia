@@ -6,16 +6,19 @@ interface GaiaQrProps {
   /** The picture in the middle. */
   logo: string;
   logoSize: number;
-  /** Joined dots, for a long value a camera has to read off a screen: a third more reads from Apple's reader, over three times as many from ZXing. */
+  /** Clear space between the picture and the code. */
+  logoPadding?: number;
+  /** Joined dots, which a camera reads off a screen more easily when the value is long. */
   isDense?: boolean;
 }
 
-/** A dotted QR code with GAIA in the middle. */
+/** A dotted QR code with a picture in the middle. */
 export function GaiaQr({
   value,
   size,
   logo,
   logoSize,
+  logoPadding = 4,
   isDense = false,
 }: Readonly<GaiaQrProps>) {
   return (
@@ -25,11 +28,12 @@ export function GaiaQr({
       quietZone={0}
       qrStyle={isDense ? "fluid" : "dots"}
       eyeRadius={isDense ? 8 : 14}
-      ecLevel={isDense ? "M" : "Q"}
+      // The picture covers part of the code: at "M" up to 1 in 20 could not be read.
+      ecLevel="Q"
       logoImage={logo}
       logoWidth={logoSize}
       logoHeight={logoSize}
-      logoPadding={4}
+      logoPadding={logoPadding}
       logoPaddingStyle="circle"
       removeQrCodeBehindLogo
     />

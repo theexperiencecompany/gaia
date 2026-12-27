@@ -129,6 +129,7 @@ export function PhoneLinkModal({
                   {target.qrValue !== undefined && (
                     <ScanWithPhone
                       value={target.qrValue}
+                      platform="imessage"
                       label={`QR code to text GAIA on ${platformName}`}
                     >
                       Scan this with the iPhone you just registered, then send

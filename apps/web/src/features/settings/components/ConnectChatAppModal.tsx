@@ -55,6 +55,7 @@ export function ConnectChatAppModal({
                 <>
                   <ScanWithPhone
                     value={link}
+                    platform={platform}
                     label={`QR code to connect ${name}`}
                   >
                     Scan this with your phone's camera. When {name} opens,{" "}

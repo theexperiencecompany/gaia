@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { PairingQr } from "@/components/shared/PairingQr";
+import { BOT_PLATFORM_ICONS, type BotPlatform } from "@/config/botPlatforms";
 
 interface ScanWithPhoneProps {
   /** Null while the code is on its way. */
   value: string | null;
   label: string;
+  platform: BotPlatform;
   children: ReactNode;
 }
 
@@ -12,11 +14,16 @@ interface ScanWithPhoneProps {
 export function ScanWithPhone({
   value,
   label,
+  platform,
   children,
 }: Readonly<ScanWithPhoneProps>) {
   return (
     <div className="hidden flex-col items-center gap-3 sm:flex">
-      <PairingQr value={value} label={label} />
+      <PairingQr
+        value={value}
+        label={label}
+        appIcon={BOT_PLATFORM_ICONS[platform]}
+      />
       <p className="max-w-72 text-pretty text-center text-sm text-ink-muted">
         {children}
       </p>
