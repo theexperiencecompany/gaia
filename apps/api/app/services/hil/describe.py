@@ -179,7 +179,11 @@ def _facts(spec: ToolDescription, args: Mapping[str, object], clock: UserClock) 
         ]
         is_coded = field.code is not None and any(map(field.code.fullmatch, items))
         if items:
-            role = DetailRole.OTHER if is_coded else field.role
+            # The sentence says its date of everything the call makes, so each item must have one.
+            is_of_some = field.role is DetailRole.WHEN and any(
+                _is_left_out_of_a_row(args, key) for key in field.keys
+            )
+            role = DetailRole.OTHER if is_coded or is_of_some else field.role
             facts.append(_Fact(field.label, role, tuple(items)))
     return facts
 
@@ -225,6 +229,17 @@ def _values(args: Mapping[str, object], key: str) -> list[str]:
     if not isinstance(rows, list):
         return []
     return [item for row in rows for item in _items(_nested(row, sub_key.split(".")))]
+
+
+def _is_left_out_of_a_row(args: Mapping[str, object], key: str) -> bool:
+    """Whether a list the key reads from has an item with nothing under it."""
+    if _EACH not in key:
+        return False
+    list_key, sub_key = key.split(_EACH, 1)  # pragma: no mutate
+    rows = args.get(list_key)
+    if not isinstance(rows, list):
+        return False
+    return not all(_items(_nested(row, sub_key.split("."))) for row in rows)
 
 
 def _nested(value: object, path: list[str]) -> object:

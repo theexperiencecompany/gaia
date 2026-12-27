@@ -161,6 +161,13 @@ class TestTask:
         )
         assert call_titles("create_tasks", asked) == ("Call Ana", "Call Bo")
 
+    def test_a_date_only_some_tasks_have_is_not_said_of_them_all(self) -> None:
+        asked = tasks({"title": "Call Ana", "due": "2026-11-20"}, {"title": "Call Bo"})
+        described = describe("create_tasks", asked)
+
+        assert described.headline == f"Add {quoted('Call Ana')}, {quoted('Call Bo')} to your tasks"
+        assert described.details == [ApprovalDetail(label="Due", value="Fri")]
+
     def test_their_own_words_replace_the_one_text_a_call_holds(self) -> None:
         asked = tasks({"title": "a"}, {"title": "b", "details": "old"})
         assert with_words("create_tasks", asked, "new") == tasks(
