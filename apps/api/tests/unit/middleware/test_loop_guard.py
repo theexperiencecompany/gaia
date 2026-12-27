@@ -1644,7 +1644,6 @@ async def test_a_repeated_activation_folded_into_the_work_log_is_not_run_again()
     assert result.additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_REPEAT.value
 
 
-@pytest.mark.regression
 async def test_a_folded_mid_run_activation_without_app_guide_runs_again() -> None:
     """Without a live APP_GUIDE, blocking re-activation leaves the model with no notes or schemas."""
     mw = LoopGuardMiddleware()

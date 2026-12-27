@@ -185,15 +185,6 @@ async def build_recent_activity_block(ctx: SectionContext) -> str:
     return f"{RECENT_ACTIVITY_HEADING}\n{MEMORY_IS_PAST_NOTE}{activity}"
 
 
-async def build_agenda_and_activity_block(ctx: SectionContext) -> str:
-    """Build the combined agenda and recent activity journal blocks."""
-    agenda, activity = await asyncio.gather(
-        build_agenda_block(ctx), build_recent_activity_block(ctx)
-    )
-    parts = [p for p in (agenda, activity) if p]
-    return "\n\n".join(parts)
-
-
 async def _recall(user_id: str, query: str) -> MemorySearchResult | None:
     try:
         return await memory_engine.recall(user_id, query, limit=MEMORY_RECALL_BLOCK_LIMIT)

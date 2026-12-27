@@ -73,11 +73,13 @@ class TestMemoryReachesThePrompt:
 
     async def test_agenda_and_activity_land_in_the_churn_block(self) -> None:
         with patch(FETCHERS_ENGINE, _engine_double()):
-            block = await fetchers.build_agenda_and_activity_block(_ctx())
+            agenda = await fetchers.build_agenda_block(_ctx())
+            activity = await fetchers.build_recent_activity_block(_ctx())
 
-        assert "Ship the redlines today" in block
-        assert "reviewed the contract" in block
-        assert "Sam prefers morning standups." not in block
+        assert "Ship the redlines today" in agenda
+        assert "reviewed the contract" in activity
+        assert "Sam prefers morning standups." not in agenda
+        assert "Sam prefers morning standups." not in activity
 
     async def test_recall_renders_dated_notes_for_the_turn(self) -> None:
         entry = MemoryEntry(id="mem-1", content="standup moved to 9:30", category_path="routines")
@@ -97,7 +99,8 @@ class TestMemoryReachesThePrompt:
             ctx = _ctx()
             await asyncio.gather(
                 fetchers.build_core_memory_block(ctx),
-                fetchers.build_agenda_and_activity_block(ctx),
+                fetchers.build_agenda_block(ctx),
+                fetchers.build_recent_activity_block(ctx),
             )
 
         engine.get_core_context.assert_awaited_once_with(USER_ID)
@@ -116,7 +119,8 @@ class TestMemoryFailureDegradesTheTurn:
         with patch(FETCHERS_ENGINE, engine):
             ctx = _ctx()
             assert await fetchers.build_core_memory_block(ctx) == ""
-            assert await fetchers.build_agenda_and_activity_block(ctx) == ""
+            assert await fetchers.build_agenda_block(ctx) == ""
+            assert await fetchers.build_recent_activity_block(ctx) == ""
 
 
 def _fact(content: str = "sam likes green tea") -> ExtractedFact:

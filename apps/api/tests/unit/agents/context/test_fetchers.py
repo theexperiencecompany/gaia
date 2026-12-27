@@ -30,7 +30,7 @@ from app.agents.context.fetchers import (
     _split_core_context,
     _split_off_section,
     build_active_todo_banner,
-    build_agenda_and_activity_block,
+    build_agenda_block,
     build_background_banner,
     build_connected_integrations_manifest,
     build_core_memory_block,
@@ -40,6 +40,7 @@ from app.agents.context.fetchers import (
     build_new_user_guidance_block,
     build_open_items_block,
     build_provider_metadata_block,
+    build_recent_activity_block,
     build_said_before_block,
     build_tracked_todos_block,
     build_workspace_session_banner,
@@ -1081,15 +1082,16 @@ class TestCoreContextSingleFlight:
             return f"Docs.\n\n{AGENDA_HEADING}\n- ship it\n\n{RECENT_ACTIVITY_HEADING}\n- reviewed"
 
         with patch("app.memory.engine.memory_engine.get_core_context", _core):
-            core_block, agenda_block = await asyncio.gather(
-                build_core_memory_block(ctx()), build_agenda_and_activity_block(ctx())
+            core_block, agenda_block, activity_block = await asyncio.gather(
+                build_core_memory_block(ctx()),
+                build_agenda_block(ctx()),
+                build_recent_activity_block(ctx()),
             )
 
         assert calls == 1
         assert core_block == f"{CORE_MEMORY_HEADER}\nDocs."
-        assert agenda_block == (
-            f"{AGENDA_HEADING}\n- ship it\n\n{RECENT_ACTIVITY_HEADING}\n{MEMORY_IS_PAST_NOTE}\n- reviewed"
-        )
+        assert agenda_block == f"{AGENDA_HEADING}\n- ship it"
+        assert activity_block == f"{RECENT_ACTIVITY_HEADING}\n{MEMORY_IS_PAST_NOTE}\n- reviewed"
 
     async def test_different_users_do_not_share_a_fetch(self) -> None:
         """Keyed by user, not just by loop, so one user's core never reaches another."""
@@ -1745,18 +1747,17 @@ class TestTheMemoryCoreSplit:
             f"\n\n{RECENT_ACTIVITY_HEADING}\n- reviewed a PR"
         )
         with self._core(core):
-            block = await build_agenda_and_activity_block(ctx())
+            agenda = await build_agenda_block(ctx())
+            activity = await build_recent_activity_block(ctx())
 
-        assert block == (
-            f"{AGENDA_HEADING}\n- ship the cache work\n\n"
-            f"{RECENT_ACTIVITY_HEADING}\n{MEMORY_IS_PAST_NOTE}\n- reviewed a PR"
-        )
+        assert agenda == f"{AGENDA_HEADING}\n- ship the cache work"
+        assert activity == f"{RECENT_ACTIVITY_HEADING}\n{MEMORY_IS_PAST_NOTE}\n- reviewed a PR"
 
     async def test_a_core_with_no_documents_still_yields_its_volatile_half(self) -> None:
         """Filling the stable slot from "whatever came first" put a churning section in the cached prefix for unconsolidated users."""
         with self._core(f"{RECENT_ACTIVITY_HEADING}\n- reviewed a PR"):
             assert await build_core_memory_block(ctx()) == ""
-            assert "- reviewed a PR" in await build_agenda_and_activity_block(ctx())
+            assert "- reviewed a PR" in await build_recent_activity_block(ctx())
 
     def test_the_agenda_does_not_swallow_the_journal(self) -> None:
         """Split from the back: get_core_context emits the agenda before the journal, so splitting on the agenda first would swallow the journal into it."""
@@ -1786,13 +1787,15 @@ class TestTheMemoryCoreSplit:
             AsyncMock(side_effect=RuntimeError("redis down")),
         ):
             assert await build_core_memory_block(ctx()) == ""
-            assert await build_agenda_and_activity_block(ctx()) == ""
+            assert await build_agenda_block(ctx()) == ""
+            assert await build_recent_activity_block(ctx()) == ""
 
     async def test_an_empty_core_yields_no_blocks_at_all(self) -> None:
         """Both halves of the split come back empty, rather than one manufacturing a header over nothing."""
         with self._core(""):
             assert await build_core_memory_block(ctx()) == ""
-            assert await build_agenda_and_activity_block(ctx()) == ""
+            assert await build_agenda_block(ctx()) == ""
+            assert await build_recent_activity_block(ctx()) == ""
 
     async def test_a_long_agenda_and_journal_both_survive_whole(self) -> None:
         """No section is clipped: what a provider caches is decided by where the volatile block sits, not by how long it is."""
@@ -1802,11 +1805,11 @@ class TestTheMemoryCoreSplit:
             f"Loves espresso.\n\n{AGENDA_HEADING}\n{agenda}\n\n{RECENT_ACTIVITY_HEADING}\n{journal}"
         )
         with self._core(core):
-            block = await build_agenda_and_activity_block(ctx())
+            agenda_block = await build_agenda_block(ctx())
+            activity_block = await build_recent_activity_block(ctx())
 
-        assert block == (
-            f"{AGENDA_HEADING}\n{agenda}\n\n{RECENT_ACTIVITY_HEADING}\n{MEMORY_IS_PAST_NOTE}\n{journal}"
-        )
+        assert agenda_block == f"{AGENDA_HEADING}\n{agenda}"
+        assert activity_block == f"{RECENT_ACTIVITY_HEADING}\n{MEMORY_IS_PAST_NOTE}\n{journal}"
 
 
 @pytest.mark.unit
