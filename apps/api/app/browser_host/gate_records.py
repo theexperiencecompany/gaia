@@ -64,6 +64,14 @@ class PermitKey:
 
 
 @dataclass(frozen=True, slots=True)
+class Held:
+    """What GAIA judges a held step by: the page JavaScript, or the control a press would reach (JSON)."""
+
+    code: str = ""
+    control: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class Refusal:
     """One stopped command, as the gate saw it."""
 
@@ -77,8 +85,10 @@ class Refusal:
     final: IrreversibleKind | None
     #: Which step only the user takes, for a USER_ONLY refusal.
     user_only: UserOnlyStep | None
-    #: The page JavaScript for a NEEDS_CHECK refusal, "" otherwise.
+    #: The page JavaScript a NEEDS_CHECK refusal holds, "" otherwise.
     code: str
+    #: The control a NEEDS_CHECK press would reach, described for the judge as JSON, "" otherwise.
+    control: str
     #: The permit that would let it through; None when it can never be permitted.
     permit: PermitKey | None
 
@@ -92,6 +102,7 @@ class Refusal:
             final=self.final,
             user_only=self.user_only,
             code=self.code,
+            control=self.control,
             permittable=self.permit is not None,
         )
 
@@ -102,6 +113,8 @@ class GateRecord:
 
     refusals: OrderedDict[str, Refusal] = field(default_factory=OrderedDict)
     permits: dict[PermitKey, float] = field(default_factory=dict)
+    #: The permits the user approved; one a harmless verdict opened never answers a dialog.
+    approved: set[PermitKey] = field(default_factory=set)
 
     def refuse(
         self,
@@ -110,7 +123,7 @@ class GateRecord:
         *,
         url: str = "",
         step: IrreversibleKind | UserOnlyStep | None = None,
-        code: str = "",
+        held: Held = Held(),
         permit: PermitKey | None = None,
     ) -> Refusal:
         """Keep a refusal of the final or user-only step it names and return it, dropping the oldest past the limit."""
@@ -121,7 +134,8 @@ class GateRecord:
             url=url,
             final=step if isinstance(step, IrreversibleKind) else None,
             user_only=step if isinstance(step, UserOnlyStep) else None,
-            code=code,
+            code=held.code,
+            control=held.control,
             permit=permit,
         )
         self.refusals[refusal.refusal_id] = refusal
@@ -130,7 +144,7 @@ class GateRecord:
         return refusal
 
     def judge(self, refusal_id: str, final: IrreversibleKind, summary: str) -> Refusal:
-        """Record that held page JavaScript takes a final step: it now waits on the user's approval.
+        """Record that a held step is a final one: it now waits on the user's approval.
 
         KeyError when the refusal is unknown or was not held for a check.
         """
@@ -149,6 +163,10 @@ class GateRecord:
         if refusal.permit is None:
             raise KeyError(refusal_id)
         self.permits[refusal.permit] = time.monotonic() + PERMIT_TTL_SECONDS
+        if refusal.kind is RefusalKind.NEEDS_APPROVAL:
+            self.approved.add(refusal.permit)
+        else:
+            self.approved.discard(refusal.permit)
         return refusal
 
     def holds(self, key: PermitKey) -> bool:
@@ -161,9 +179,12 @@ class GateRecord:
         deadline = self.permits.pop(key, None)
         return deadline is not None and deadline >= time.monotonic()
 
-    def follow_with_dialog(self, page: str) -> None:
-        """Let the confirm an approved step opens be answered OK: the user approved the step, not half of it."""
-        self.permits[dialog_permit(page)] = time.monotonic() + PERMIT_TTL_SECONDS
+    def follow_with_dialog(self, key: PermitKey) -> None:
+        """Let the confirm a step the user approved opens be answered OK: they approved the step, not half of it."""
+        if key not in self.approved:
+            return
+        self.approved.discard(key)
+        self.permits[dialog_permit(key.page)] = time.monotonic() + PERMIT_TTL_SECONDS
 
     def end_dialog_follow(self, page: str) -> None:
         """Close what follow_with_dialog opened once the step's dispatch is over: a later confirm asks again."""

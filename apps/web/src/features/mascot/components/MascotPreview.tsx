@@ -12,7 +12,10 @@ const BALL_PX = 248;
 const PHONE_BALL_PX = 112;
 
 /** The GAIA being made over, alive, with its name and the quick changes. */
-export function MascotPreview({ edit }: Readonly<{ edit: MascotDraft }>) {
+export function MascotPreview({
+  edit,
+  isAlive,
+}: Readonly<{ edit: MascotDraft; isAlive: boolean }>) {
   const { draft } = edit;
   const isPhone = useIsMobile();
   return (
@@ -21,7 +24,7 @@ export function MascotPreview({ edit }: Readonly<{ edit: MascotDraft }>) {
       <div className="pt-12 pb-2 md:pt-20 md:pb-6">
         <Mascot
           look={draft}
-          isAlive
+          isAlive={isAlive}
           size={isPhone ? PHONE_BALL_PX : BALL_PX}
           pokeLabel={`Say hi to ${draft.name || "GAIA"}`}
         />

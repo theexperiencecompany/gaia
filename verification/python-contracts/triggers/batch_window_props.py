@@ -15,7 +15,7 @@ import tests.offline_env  # noqa: F401 -- hermetic settings before the app impor
 
 from app.models.trigger_configs import GmailPollInboxConfig
 from app.models.workflow_models import TriggerConfig, TriggerType
-from app.services.triggers.batching import _batch_ttl_seconds, coalesce_window_seconds
+from app.services.trigger_batch_window import _batch_ttl_seconds, coalesce_window_seconds
 
 
 def buffer_outlives_its_drain_job(window_seconds: int) -> None:

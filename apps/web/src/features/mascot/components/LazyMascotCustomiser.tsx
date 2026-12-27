@@ -1,24 +1,35 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
-import nextDynamic from "next/dynamic";
+import { useEffect, useState } from "react";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";
 import type { MascotDraft } from "@/features/mascot/hooks/useMascotDraft";
+import {
+  loadedCustomiser,
+  openCustomiser,
+} from "@/features/mascot/lib/customiserCode";
 
-const MascotCustomiser = nextDynamic(
-  () =>
-    import("@/features/mascot/components/MascotCustomiser").then(
-      ({ MascotCustomiser: Customiser }) => Customiser,
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full items-center justify-center">
-        <Spinner aria-label="Getting GAIA ready" />
-      </div>
-    ),
-  },
-);
+/**
+ * The customiser once its code is here, at once when it already is. Not next/dynamic: React keeps a
+ * loading state up for 300 ms once it has shown one, and shows one even for code it already has.
+ */
+function LoadedCustomiser({ edit }: Readonly<{ edit: MascotDraft }>) {
+  const [Shown, setShown] = useState(loadedCustomiser);
+  const [failure, setFailure] = useState<Error>();
+  useEffect(() => {
+    if (Shown) return;
+    openCustomiser()
+      .then((code) => setShown(() => code))
+      .catch(setFailure);
+  }, [Shown]);
+  if (failure) throw failure;
+  if (Shown) return <Shown edit={edit} />;
+  return (
+    <div className="flex h-full items-center justify-center">
+      <Spinner aria-label="Getting GAIA ready" />
+    </div>
+  );
+}
 
 /** The customiser and all of GAIA's pictures, fetched only where it is shown. When it breaks, what is around it still works. */
 export function LazyMascotCustomiser({
@@ -33,7 +44,7 @@ export function LazyMascotCustomiser({
         </p>
       }
     >
-      <MascotCustomiser edit={edit} />
+      <LoadedCustomiser edit={edit} />
     </ErrorBoundary>
   );
 }

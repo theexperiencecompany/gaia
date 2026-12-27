@@ -45,7 +45,7 @@ from app.agents.llm.recorded import (
 from app.agents.llm.wire import ModelRunnable
 from app.agents.llm.workers_ai import ChatWorkersAI
 from app.config.settings import settings
-from app.constants.llm import CLOUDFLARE_MODEL_NAME, DEFAULT_MODEL_NAME, LLMProviderName, ModelUse
+from app.constants.llm import CLOUDFLARE_MODEL_NAME, DEFAULT_MODEL_NAME, LLMProviderName
 from app.constants.llm_ledger import LlmJob, LlmStep
 import app.patches  # noqa: F401 -- the patched usage readers are what production runs
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -553,9 +553,7 @@ def _configured(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.usefixtures("_configured")
 @pytest.mark.parametrize("provider", list(LLMProviderName))
 def test_every_one_shot_client_is_recorded(provider: LLMProviderName) -> None:
-    client = one_shot_client(
-        provider, "some-model", use=ModelUse.HELPER, temperature=0.1, reasoning=None
-    )
+    client = one_shot_client(provider, "some-model", temperature=0.1, reasoning=None)
 
     assert isinstance(client, RecordedChatModel)
 

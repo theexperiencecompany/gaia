@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 import http.client
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -31,6 +32,7 @@ USER_AGENT = "gaia-seo-audit/1.0 (+https://heygaia.io)"
 TIMEOUT_S = 30
 RETRIES = 2
 TRANSPORT_RETRIES = 5
+RETRY_BASE_S = float(os.environ.get("SEO_AUDIT_RETRY_BASE_S", "1"))
 LOC = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>")
 LOCALE_PREFIX = re.compile(r"^/(de|es|fr|ja|ko|pt-br)(?=/|$)")
 SNIPPET_CONFIG = Path(__file__).resolve().parents[3] / "apps/web/src/config/seoSnippet.json"
@@ -79,7 +81,8 @@ def fetch(url: str, method: str = "GET", host: str | None = None) -> Response:
             if exc.code < 500 or server_errors == RETRIES:
                 return Response(exc.code, {k.lower(): v for k, v in exc.headers.items()}, "")
             server_errors += 1
-            time.sleep(2 ** (server_errors - 1))
+            if RETRY_BASE_S > 0:
+                time.sleep(RETRY_BASE_S * (2 ** (server_errors - 1)))
         # HTTPException: a body cut short (IncompleteRead) or a dropped connection
         # (RemoteDisconnected). ConnectionError: an RST during the read itself,
         # which urllib never wraps in URLError.
@@ -92,7 +95,8 @@ def fetch(url: str, method: str = "GET", host: str | None = None) -> Response:
             if transport_errors == TRANSPORT_RETRIES:
                 return Response(0, {}, f"transport error: {exc}")
             transport_errors += 1
-            time.sleep(2 ** (transport_errors - 1))
+            if RETRY_BASE_S > 0:
+                time.sleep(RETRY_BASE_S * (2 ** (transport_errors - 1)))
 
 
 class _PageParser(HTMLParser):

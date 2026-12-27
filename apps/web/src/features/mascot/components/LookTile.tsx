@@ -1,30 +1,38 @@
 import Image from "next/image";
+import { memo } from "react";
 import { Press } from "@/components/card-kit/press";
 import { NameTip } from "@/features/mascot/components/NameTip";
-import { artUrl } from "@/features/mascot/config/art";
+import { tilePicture } from "@/features/mascot/lib/tilePicture";
 import { cn } from "@/lib/utils";
 
-interface LookTileProps {
+interface LookTileProps<Id extends string> {
+  id: Id;
   label: string;
   /** Its picture in the shared art folder. */
   picture: string;
   isSelected: boolean;
-  onPress: () => void;
+  /** Keep the identity of both between renders: a pick then draws again only the tiles it changes. */
+  onPick: (id: Id) => void;
+  /** Hears that it may be picked next. */
+  onNear: (id: Id) => void;
 }
 
-/** One skin or accessory to pick, as its picture. */
-export function LookTile({
+function Tile<Id extends string>({
+  id,
   label,
   picture,
   isSelected,
-  onPress,
-}: Readonly<LookTileProps>) {
+  onPick,
+  onNear,
+}: Readonly<LookTileProps<Id>>) {
   return (
     <NameTip name={label}>
       <Press
         aria-label={label}
         aria-pressed={isSelected}
-        onPress={onPress}
+        onPress={() => onPick(id)}
+        onPointerEnter={() => onNear(id)}
+        onFocus={() => onNear(id)}
         className={cn(
           "flex aspect-square w-full items-center justify-center rounded-2xl p-1.5 transition-[background-color,scale] duration-150 active:scale-95",
           isSelected
@@ -33,11 +41,8 @@ export function LookTile({
         )}
       >
         <Image
-          src={artUrl(picture)}
+          {...tilePicture(picture)}
           alt=""
-          width={320}
-          height={320}
-          unoptimized
           loading="lazy"
           draggable={false}
           className="size-full object-contain"
@@ -46,3 +51,6 @@ export function LookTile({
     </NameTip>
   );
 }
+
+/** One skin or accessory to pick, as its picture. */
+export const LookTile = memo(Tile) as typeof Tile;

@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/context-menu";
 import { MascotModal } from "@/features/mascot/components/MascotModal";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
+import { preloadCustomiser } from "@/features/mascot/lib/customiserCode";
 
 const CustomiseContext = createContext<(() => void) | null>(null);
 
@@ -70,7 +71,7 @@ export function MascotMenu({ held, children }: Readonly<MascotMenuProps>) {
   const { name } = useMascot();
   if (!customise) return children;
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={(isOpen) => isOpen && preloadCustomiser()}>
       <ContextMenuTrigger asChild>
         <div className="size-fit" onContextMenuCapture={openBeside}>
           {children}

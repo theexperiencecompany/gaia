@@ -870,7 +870,7 @@ cmd_keep_web_static() {
   AWS_ACCESS_KEY_ID="$token_id" \
     AWS_SECRET_ACCESS_KEY="$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1)" \
     AWS_DEFAULT_REGION=auto \
-    aws s3 cp --recursive --only-show-errors \
+    aws s3 sync --size-only --only-show-errors \
     --endpoint-url "https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com" \
     "$assets/_next/static" "s3://${WEB_STATIC_BUCKET}/_next/static"
   ci_ok "deploy keep-web-static: kept $files files of this build"
