@@ -422,9 +422,9 @@ class TestHandleOauthCallback:
         flow.store.store_oauth_tokens.assert_not_awaited()
         flow.connect.assert_not_awaited()
 
-    @pytest.mark.parametrize("response_issuer", [AUTH, AUTH + "/"])
+    @pytest.mark.parametrize("response_issuer", [AUTH, AUTH + "/", AUTH + ":443"])
     @respx.mock
-    async def test_the_discovered_issuer_is_accepted_with_or_without_a_trailing_slash(
+    async def test_the_discovered_issuer_is_accepted_however_it_is_spelled(
         self, respx_mock: respx.MockRouter, response_issuer: str
     ) -> None:
         flow = _Callback()

@@ -381,13 +381,13 @@ class TestMCPOAuthCallback:
         with _callback_seams(_mcp_client(), _resolved("GitHub")):
             resp = await client.get(
                 CALLBACK_URL,
-                params={"state": "tok:github:/settings/integrations", "code": "code1"},
+                params={"state": "tok:github:/settings/integrations:mine", "code": "code1"},
                 follow_redirects=False,
             )
 
         assert (
             resp.headers["location"]
-            == "http://frontend/settings/integrations?id=github&status=connected&name=GitHub"
+            == "http://frontend/settings/integrations:mine?id=github&status=connected&name=GitHub"
         )
 
     async def test_a_connect_started_on_the_phone_ends_back_in_the_app(

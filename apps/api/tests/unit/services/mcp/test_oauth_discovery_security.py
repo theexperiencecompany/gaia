@@ -118,6 +118,7 @@ class TestOAuthDiscoveryBinding:
         found = await discovery.run(server_url, resource=resource, metadata=_metadata())
 
         assert found.resource == resource
+        discovery.fetch_auth.assert_awaited_once_with(f"{ISSUER}/")
         discovery.store.store_oauth_discovery.assert_awaited_once_with(INTEGRATION_ID, found)
 
     @pytest.mark.parametrize(
