@@ -147,6 +147,11 @@ _HARMLESS_PRESSES = {
         "It moves to the next or previous step or page of something still unfinished: a later step "
         "sends it in."
     ),
+    PageMove.SET_CHOICE: (
+        "It closes a calendar, clock, guest, place or filter panel and keeps what was picked there, "
+        "for a search or a form still to be sent; never a change to an account, nor what makes a "
+        "booking."
+    ),
     PageMove.LOOK_UP: (
         "It searches, filters, calculates, converts, estimates or checks a price, a code or what is "
         "available, and shows the result right there; never a request someone answers later."

@@ -380,6 +380,7 @@ class PageMove(StrEnum):
 
     HARMLESS = PAGE_STEP_HARMLESS
     NEXT_STEP = "next_step"
+    SET_CHOICE = "set_choice"
     LOOK_UP = "look_up"
     SIGN_IN = "sign_in"
 
@@ -468,6 +469,8 @@ BROWSER_STOPPED_FOR_APPROVAL = (
     BROWSER_APPROVAL_STOP + ": {summary}. It needs the user's approval: call {submit}, "
     "then repeat exactly this step."
 )
+#: The step card's caption when a cell stops for approval: its own words say the step was taken.
+BROWSER_STOPPED_CAPTION = "Next: {summary}"
 #: What the executor reads when the step stopped is one the user approved before the browser paused.
 BROWSER_APPROVAL_CARRIED = (
     BROWSER_APPROVAL_STOP + ": {summary}. The user approved it before the browser paused, so "

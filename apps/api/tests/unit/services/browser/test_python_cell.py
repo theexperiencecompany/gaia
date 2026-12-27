@@ -402,6 +402,48 @@ async def test_a_stopped_step_is_worded_from_the_hosts_record_not_the_sandboxs_n
     assert await python_cell.run_python(_browser(), "click_at_xy(1, 1)", "Paying") == said
 
 
+async def test_a_step_waiting_for_approval_is_captioned_as_next_not_as_done(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    """The card read "Submitted the demo order" while the user was still being asked."""
+    leases.refusals["r9"] = _refusal(
+        RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT, refusal_id="r9"
+    )
+    cell.result = CellResult(
+        error="Stopped",
+        page=_NO_PAGE,
+        refusal=RefusalNote(
+            refusal_id="r9", kind=RefusalKind.NEEDS_APPROVAL, summary="the sandbox's words"
+        ),
+    )
+    browser = _browser()
+
+    await python_cell.run_python(browser, "click(7)", "Submitted the demo order")
+
+    assert [step["caption"] for step in cell.steps] == [f"Next: {_SUMMARY}"]
+
+    cell.result = CellResult(page=_NO_PAGE)
+    await python_cell.run_python(browser, "click(7)", "Submitted the demo order")
+
+    assert cell.steps[-1]["caption"] == "Submitted the demo order"
+
+
+async def test_a_step_refused_after_another_waited_keeps_its_own_caption(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    browser = _browser()
+    for refusal_id, kind in (("r1", RefusalKind.NEEDS_APPROVAL), ("r2", RefusalKind.FORBIDDEN)):
+        leases.refusals[refusal_id] = _refusal(kind, IrreversibleKind.PAY, refusal_id=refusal_id)
+        cell.result = CellResult(
+            error="Stopped",
+            page=_NO_PAGE,
+            refusal=RefusalNote(refusal_id=refusal_id, kind=kind, summary="x"),
+        )
+        await python_cell.run_python(browser, "click(7)", "Pasted the code")
+
+    assert [step["caption"] for step in cell.steps] == [f"Next: {_SUMMARY}", "Pasted the code"]
+
+
 async def test_a_cell_runs_as_its_owner_on_its_host_and_shows_its_step_on_the_page_it_left(
     cell: _Cell,
 ) -> None:
