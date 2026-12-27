@@ -38,6 +38,7 @@ turns:
       - bubbles: ["Add “fast-yes” to your todos"]
   - send: "yes"
     settleMs: 20000
+    settleUntilPassed: true
     expect:
       - excludes: ["Approve fast-yes first."]
       - bubbles: ["Added fast-yes."]

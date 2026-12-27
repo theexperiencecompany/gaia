@@ -239,7 +239,9 @@
       "options": {
         "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh check",
         "env": {
-          "LOG_LEVEL": "ERROR"
+          "LOG_LEVEL": "ERROR",
+          "GAIA_TEST_SERVICES_ONLY": "postgres",
+          "GAIA_KEEP_SCHEMA_DB": "1"
         }
       },
       "cache": false,
@@ -287,7 +289,9 @@
       "options": {
         "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh schema-lint",
         "env": {
-          "LOG_LEVEL": "ERROR"
+          "LOG_LEVEL": "ERROR",
+          "GAIA_TEST_SERVICES_ONLY": "postgres",
+          "GAIA_KEEP_SCHEMA_DB": "1"
         }
       },
       "cache": false,
@@ -312,7 +316,9 @@
       "options": {
         "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh splinter",
         "env": {
-          "LOG_LEVEL": "ERROR"
+          "LOG_LEVEL": "ERROR",
+          "GAIA_TEST_SERVICES_ONLY": "postgres",
+          "GAIA_KEEP_SCHEMA_DB": "1"
         }
       },
       "cache": false,
@@ -337,7 +343,9 @@
       "options": {
         "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh plpgsql-check",
         "env": {
-          "LOG_LEVEL": "ERROR"
+          "LOG_LEVEL": "ERROR",
+          "GAIA_TEST_SERVICES_ONLY": "postgres",
+          "GAIA_KEEP_SCHEMA_DB": "1"
         }
       },
       "cache": false,

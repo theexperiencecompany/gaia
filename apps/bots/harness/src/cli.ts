@@ -11,7 +11,8 @@
  * driver that sends each message itself (serve.ts).
  */
 
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { isEmulatablePlatform } from "./emulation";
 import {
@@ -30,8 +31,12 @@ function out(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
-/** Writes a line to stderr (human-facing status/errors). */
+/** Active stderr capture buffer while running a scenario in --out-dir mode. */
+let activeLogBuffer: string[] | null = null;
+
+/** Writes a line to stderr (human-facing status/errors) and any active scenario log buffer. */
 function log(line: string): void {
+  if (activeLogBuffer) activeLogBuffer.push(line);
   process.stderr.write(`${line}\n`);
 }
 
@@ -190,51 +195,168 @@ async function runSend(args: ParsedArgs): Promise<number> {
   return 0;
 }
 
+/** Captures stderr output (including `log()`) into `captured` while `fn` runs. */
+async function withCapturedStderr<T>(
+  enabled: boolean,
+  captured: string[],
+  fn: () => Promise<T>,
+): Promise<T> {
+  if (!enabled) return fn();
+  const origWrite = process.stderr.write.bind(process.stderr);
+  activeLogBuffer = captured;
+  process.stderr.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
+    const text =
+      typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    for (const line of text.split("\n")) {
+      if (line.length > 0 && captured[captured.length - 1] !== line) {
+        captured.push(line);
+      }
+    }
+    return origWrite(
+      chunk,
+      ...(rest as [BufferEncoding?, ((err?: Error | null) => void)?]),
+    );
+  }) as typeof process.stderr.write;
+  try {
+    return await fn();
+  } finally {
+    process.stderr.write = origWrite;
+    activeLogBuffer = null;
+  }
+}
+
+async function emitScenarioLog(
+  outDir: string | undefined,
+  scenarioSlug: string,
+  capturedLogs: string[],
+  lines: string[],
+): Promise<void> {
+  if (outDir) {
+    await writeFile(
+      join(outDir, `${scenarioSlug}.log`),
+      `${[...capturedLogs, ...lines].join("\n")}\n`,
+      "utf8",
+    );
+    for (const line of lines) out(line);
+  } else {
+    for (const line of lines) log(line);
+  }
+}
+
+async function runSingleScenario(params: {
+  scenarioPath: string;
+  emulate: Scenario["emulate"] | undefined;
+  apiUrl: string;
+  settleOverride: number | undefined;
+  outDir: string | undefined;
+  singleOutPath: string | undefined;
+  emitJsonl: boolean;
+}): Promise<boolean> {
+  const {
+    scenarioPath,
+    emulate,
+    apiUrl,
+    settleOverride,
+    outDir,
+    singleOutPath,
+    emitJsonl,
+  } = params;
+  const scenarioSlug = basename(scenarioPath, ".yaml");
+  const outPath = outDir
+    ? join(outDir, `${scenarioSlug}.jsonl`)
+    : singleOutPath;
+  const capturedLogs: string[] = [];
+  const started = Date.now();
+  try {
+    const { scenario, result } = await withCapturedStderr(
+      Boolean(outDir),
+      capturedLogs,
+      async () => {
+        const parsed = parseYaml(
+          await readFile(scenarioPath, "utf8"),
+        ) as Scenario;
+        const loaded: Scenario = {
+          ...parsed,
+          emulate: emulate ?? parsed.emulate,
+        };
+        warnIfOutboundInvisible(settleOverride ?? loaded.settleMs ?? 0);
+        log(`Running scenario "${loaded.name}" (emulate ${loaded.emulate})`);
+        const runResult: ScenarioResult = await runScenario(
+          loaded,
+          apiUrl,
+          settleOverride,
+          outPath,
+        );
+        return { scenario: loaded, result: runResult };
+      },
+    );
+    const elapsedSec = Math.round((Date.now() - started) / 1000);
+    if (emitJsonl) emitTranscript(result.transcript, outPath);
+    const summaryLines = [
+      ...(outDir ? [`${scenarioSlug}: ${elapsedSec}s`] : []),
+      result.passed
+        ? `PASS: ${result.name} (${scenario.turns.length} turn(s))`
+        : `FAIL: ${result.name}`,
+      ...result.failures.map((f) => `  - ${f}`),
+    ];
+    await emitScenarioLog(outDir, scenarioSlug, capturedLogs, summaryLines);
+    return result.passed;
+  } catch (err) {
+    const elapsedSec = Math.round((Date.now() - started) / 1000);
+    const msg = err instanceof Error ? err.message : String(err);
+    const errorLines = [
+      ...(outDir ? [`${scenarioSlug}: ${elapsedSec}s`] : []),
+      `gaia-sim failed: ${msg}`,
+    ];
+    await emitScenarioLog(outDir, scenarioSlug, capturedLogs, errorLines);
+    return false;
+  }
+}
+
 async function runRun(args: ParsedArgs): Promise<number> {
-  const scenarioPath = args.positionals[0];
-  if (!scenarioPath) {
+  const scenarioPaths = args.positionals;
+  if (scenarioPaths.length === 0) {
     log("Error: a scenario file path is required");
     return 1;
   }
-
-  const raw = await readFile(scenarioPath, "utf8");
-  const parsed = parseYaml(raw) as Scenario;
+  if (scenarioPaths.length > 1 && args.flags.out) {
+    log(
+      "Error: --out accepts a single scenario; use --out-dir for multiple scenarios",
+    );
+    return 1;
+  }
   const emulate = args.flags.emulate;
   if (emulate !== undefined && !isEmulatablePlatform(emulate)) {
     log(`Error: --emulate must be one of discord|slack|telegram|whatsapp`);
     return 1;
   }
-  const scenario: Scenario = { ...parsed, emulate: emulate ?? parsed.emulate };
-  // Platform validation is runScenario's job (single authoritative guard);
-  // its throw is caught and reported by main().
 
   const apiUrl = resolveApiUrl(args.flags.api);
-  // A scenario's own settleMs is the floor for the warning: an explicit flag
-  // overrides it, but a scenario that already asks to settle is not misconfigured.
   const settleOverride =
     args.flags.settle === undefined
       ? undefined
       : parseSettleMs(args.flags.settle);
-  warnIfOutboundInvisible(settleOverride ?? scenario.settleMs ?? 0);
-  log(`Running scenario "${scenario.name}" (emulate ${scenario.emulate})`);
+  const outDir = args.flags["out-dir"];
+  if (outDir) await mkdir(outDir, { recursive: true });
 
-  const result: ScenarioResult = await runScenario(
-    scenario,
-    apiUrl,
-    settleOverride,
-    args.flags.out,
-  );
-  emitTranscript(result.transcript, args.flags.out);
-
-  if (result.passed) {
-    log(`PASS: ${result.name} (${scenario.turns.length} turn(s))`);
-    return 0;
+  const failed: string[] = [];
+  for (const scenarioPath of scenarioPaths) {
+    const passed = await runSingleScenario({
+      scenarioPath,
+      emulate,
+      apiUrl,
+      settleOverride,
+      outDir,
+      singleOutPath: args.flags.out,
+      emitJsonl: scenarioPaths.length === 1 && !outDir,
+    });
+    if (!passed) failed.push(basename(scenarioPath, ".yaml"));
   }
-  log(`FAIL: ${result.name}`);
-  for (const failure of result.failures) {
-    log(`  - ${failure}`);
+  if (failed.length > 0) {
+    if (outDir) log(`failed scenarios: ${failed.join(" ")}`);
+    return 1;
   }
-  return 1;
+  return 0;
 }
 
 async function runServe(args: ParsedArgs): Promise<number> {

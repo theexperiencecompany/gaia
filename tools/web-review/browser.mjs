@@ -44,6 +44,28 @@ function initScript({ css }) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  // What draws on every frame (the sign-in card's glass, GAIA) can be held still. A runner has no
+  // graphics card, so one such page left drawing slows every other, and moves under the camera.
+  const ask = window.requestAnimationFrame.bind(window);
+  const [asked, waiting] = [new Map(), new Map()];
+  let id = 0;
+  let isHeld = false;
+  // Ten frames a second: motion here goes by the clock, so it ends when it would have.
+  const draws = (n, draw) => (time) => {
+    if (!asked.delete(n)) return;
+    // Held after it was asked for: it waits with the rest.
+    if (isHeld) waiting.set(n, draw);
+    else draw(time);
+  };
+  const request = (n, draw) => (isHeld ? waiting.set(n, draw) : asked.set(n, setTimeout(() => ask(draws(n, draw)), 100)));
+  window.requestAnimationFrame = (draw) => { id += 1; request(id, draw); return id; };
+  window.cancelAnimationFrame = (n) => { waiting.delete(n); clearTimeout(asked.get(n)); asked.delete(n); };
+  window.reviewFrames = {
+    hold: () => { isHeld = true; },
+    run: () => { isHeld = false; const drawn = [...waiting]; waiting.clear(); for (const [n, draw] of drawn) request(n, draw); },
+    /** What just changed is on screen: the frames asked for are drawn, and one after them. */
+    drawn: () => new Promise((done) => setTimeout(() => ask(() => ask(done)), asked.size ? 100 : 0)),
+  };
   const add = () => {
     const el = document.createElement("style");
     el.setAttribute("data-review-freeze", "");

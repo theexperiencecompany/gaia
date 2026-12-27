@@ -9,7 +9,12 @@ from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
 )
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
-from app.services.hil.describe import call_titles, describe_action, describe_call
+from app.services.hil.describe import (
+    call_titles,
+    describe_action,
+    describe_call,
+    readable_args,
+)
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.timezone import Timezone
 
@@ -446,3 +451,29 @@ class TestCallTitles:
 
     def test_a_call_with_no_title_names_nothing(self) -> None:
         assert call_titles("GOOGLECALENDAR_DELETE_EVENT", {"event_id": "e1"}) == ()
+
+
+class TestReadableArgs:
+    def test_a_browser_step_s_details_leave_out_the_ids_only_gaia_uses(self) -> None:
+        """The card's details listed a "Refusal id" and a "Session" the user cannot use."""
+        args: dict[str, object] = {
+            "refusal_id": "ncDaPVqqznAf",
+            "why": "Order the pizza.",
+            "kind": "pay",
+            "step": 'Click "Submit order"',
+            "site": "httpbin.org",
+            "session": "fdc617de",
+        }
+
+        assert readable_args("browser_submit", args) == {
+            "why": "Order the pizza.",
+            "kind": "pay",
+            "step": 'Click "Submit order"',
+            "site": "httpbin.org",
+        }
+
+    @pytest.mark.parametrize("tool", ["GMAIL_SEND_EMAIL", "SOME_TOOL_NOBODY_CURATED"])
+    def test_any_other_call_shows_every_argument(self, tool: str) -> None:
+        args: dict[str, object] = {"session": "s1", "refusal_id": "r1", "to": "a@x.com"}
+
+        assert readable_args(tool, args) == args

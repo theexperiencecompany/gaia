@@ -14,6 +14,7 @@ turns:
       - send: "two [[say:Answer two.]]"
         afterMs: 3000
     settleMs: 30000
+    settleUntilPassed: true
     expect:
       - bubbles: ["Alpha beta gamma delta epsilon zeta eta theta iota kappa.", "Answer two."]
       - noTakeBacks: true

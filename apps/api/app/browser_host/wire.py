@@ -94,12 +94,14 @@ class RefusalInfo(BaseModel):
     user_only: UserOnlyStep | None
     #: The page JavaScript a needs_check refusal stopped, "" otherwise.
     code: str
+    #: The control a needs_check press would reach, as JSON for the judge, "" otherwise.
+    control: str = ""
     #: Whether a permit can let it through (never for a user-only step).
     permittable: bool
 
 
 class RefusalVerdict(BaseModel):
-    """The page check's verdict on held page JavaScript: the final step it takes, in the user's words."""
+    """The judge's verdict on a held step: the final step it takes, in the user's words."""
 
     final: IrreversibleKind
     summary: str = Field(min_length=1)

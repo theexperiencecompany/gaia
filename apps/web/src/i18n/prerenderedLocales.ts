@@ -8,5 +8,7 @@ import { defaultLocale, type Locale, locales } from "./config";
  * by ~1.3 GB of SEO pages nobody crawls on a private instance.
  */
 export function prerenderedLocales(): readonly Locale[] {
-  return isSelfhostWeb() ? [defaultLocale] : locales;
+  return isSelfhostWeb() || process.env.PRERENDER_SAMPLE === "true"
+    ? [defaultLocale]
+    : locales;
 }
