@@ -36,7 +36,7 @@ from app.db.tables.memory import (
     MemoryEpisodeEmbedding,
     MemoryRecord,
 )
-from app.memory.pg_store._session import memory_session
+from app.memory.pg_store._session import memory_session, rowcount
 
 
 @dataclass(frozen=True)
@@ -99,11 +99,9 @@ async def fill_short_vectors(*, batch: int) -> int:
             update(MemoryEmbedding)
             .where(tuple_(MemoryEmbedding.memory_id, MemoryEmbedding.model).in_(lacking))
             .values(embedding_short=_short_of_full())
-            .returning(MemoryEmbedding.memory_id)
         )
-        count = len(written.all())
         await session.commit()
-    return count
+    return rowcount(written)
 
 
 async def nearest_memories(
@@ -135,14 +133,12 @@ async def nearest_memories(
         )
         .order_by(cosine_distance(short, shortened(query)))
         .limit(max(n * RESCORE_CANDIDATES_PER_HIT, RESCORE_CANDIDATES_MIN))
-        .subquery("candidates")
     )
     distance = cosine_distance(model_vector(MemoryEmbedding.embedding, model), query)
     statement = (
-        select(MemoryRecord, (1 - distance).label("similarity"))
+        select(MemoryRecord, 1 - distance)
         .join(MemoryEmbedding)
-        .join(candidates, candidates.c.memory_id == MemoryRecord.id)
-        .where(MemoryEmbedding.model == model)
+        .where(MemoryEmbedding.memory_id.in_(candidates), MemoryEmbedding.model == model)
         .order_by(distance)
         .limit(n)
     )

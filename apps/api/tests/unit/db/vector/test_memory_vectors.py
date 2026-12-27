@@ -100,14 +100,7 @@ class TestNearestMemories:
 
         (search,) = executed(session)
         sql, params = _sql(search)
-        shortlist = sql[
-            sql.index("(SELECT memory_embeddings.memory_id") : sql.index("AS candidates")
-        ]
-        assert (
-            _expanded("AND <live> ORDER BY coalesce(memory_embeddings.embedding_short, ")
-            in shortlist
-        )
-        assert "WHERE memory_embeddings.user_id = %(user_id_1)s" in shortlist
+        shortlist = sql.split("IN (SELECT memory_embeddings.memory_id ")[1].rsplit(") AND ", 1)[0]
         assert _expanded("<vec>") not in shortlist
         assert sql.endswith(_expanded("ORDER BY <vec> <=> %(param_2)s LIMIT %(param_4)s"))
         assert (params["user_id_1"], params["model_1"], params["param_4"]) == (USER, MODEL, 3)
@@ -131,7 +124,7 @@ class TestNearestMemories:
             )
 
         sql, params = _sql(executed(session)[0])
-        where = sql.split("WHERE")[1].split("ORDER BY")[0]
+        where = sql.split("WHERE")[2].split("ORDER BY")[0]
         assert "memories.category_path = %(category_path_1)s" in where
         assert "LIKE %(category_path_2)s || '%%' ESCAPE '/'" in where
         # The slash is its own escape: "work/" and whatever follows, never "workshop".

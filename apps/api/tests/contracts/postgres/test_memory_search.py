@@ -103,14 +103,16 @@ async def test_a_search_sees_only_the_users_current_memories_above_the_floor(
     assert await _found(user, 10, min_similarity=0.5) == [near]
 
 
-async def test_a_row_without_its_short_vector_is_still_ranked(
+async def test_rows_without_a_short_vector_are_shortlisted_by_their_full_one(
     pg_engine: AsyncEngine, user: str
 ) -> None:
     """Between the migration and the release step's fill, and for rows the old release writes."""
-    second, first = await _remember(pg_engine, user, [_vector(0.5), _vector(0.1)])
+    ids = await _remember(
+        pg_engine, user, [*[_vector(5.0)] * RESCORE_CANDIDATES_MIN, _vector(0.5), _vector(0.1)]
+    )
     await _forget_short_vectors(pg_engine)
 
-    assert await _found(user, 2) == [first, second]
+    assert await _found(user, 2) == [ids[-1], ids[-2]]
 
 
 async def test_the_fill_writes_what_an_upsert_would_and_then_finds_nothing(
