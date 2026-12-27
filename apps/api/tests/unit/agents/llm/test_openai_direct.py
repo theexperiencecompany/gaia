@@ -563,8 +563,9 @@ def test_stop_sequences_are_handed_to_the_request_builder() -> None:
     assert build.call_args.kwargs["stop"] == ["END"]
 
 
-def test_optional_nullable_tool_params_are_compacted_without_mutating_caller_schema() -> None:
-    original_tool: dict[str, Any] = {
+def test_optional_nullable_tool_params_preserve_null_branch_and_default() -> None:
+    """Guardrail: stripping anyOf-null or default:null causes OpenAI Responses models to pass '' for optional fields."""
+    tool: dict[str, Any] = {
         "type": "function",
         "function": {
             "name": "sample",
@@ -573,7 +574,7 @@ def test_optional_nullable_tool_params_are_compacted_without_mutating_caller_sch
                 "type": "object",
                 "required": ["req"],
                 "properties": {
-                    "req": {"anyOf": [{"type": "string"}, {"type": "null"}], "description": "Req."},
+                    "req": {"type": "string", "description": "Req."},
                     "opt": {
                         "anyOf": [{"type": "string"}, {"type": "null"}],
                         "default": None,
@@ -583,26 +584,11 @@ def test_optional_nullable_tool_params_are_compacted_without_mutating_caller_sch
             },
         },
     }
-    strict_tool: dict[str, Any] = {
-        "type": "function",
-        "function": {
-            "name": "strict_sample",
-            "strict": True,
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "opt": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None}
-                },
-            },
-        },
-    }
-    payload = _client(None)._get_request_payload(
-        [HumanMessage("hi")], tools=[original_tool, strict_tool]
-    )
+    payload = _client(None)._get_request_payload([HumanMessage("hi")], tools=[tool])
     tools_by_name = {t["name"]: t for t in cast("list[dict[str, Any]]", payload["tools"])}
-    sample_props = tools_by_name["sample"]["parameters"]["properties"]
-    assert sample_props["opt"] == {"type": "string", "description": "Opt."}
-    assert "anyOf" in sample_props["req"]
-    assert "anyOf" in tools_by_name["strict_sample"]["parameters"]["properties"]["opt"]
-    # Caller's dict stayed untouched.
-    assert "anyOf" in original_tool["function"]["parameters"]["properties"]["opt"]
+    opt = tools_by_name["sample"]["parameters"]["properties"]["opt"]
+    assert opt == {
+        "anyOf": [{"type": "string"}, {"type": "null"}],
+        "default": None,
+        "description": "Opt.",
+    }

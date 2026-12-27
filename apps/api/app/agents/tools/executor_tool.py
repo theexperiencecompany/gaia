@@ -156,7 +156,7 @@ async def call_executor(
         "Existing tracked-todo ID to bind to.",
     ] = None,
 ) -> str:
-    """Delegate real account/app work to background executor (ends turn, shows ack). NEVER call for: (1) chat-only Qs/math/advice/follow-ups answerable from this thread (incl. updated/superseded values or pronouns); (2) L2 ambiguity/contradictions (missing target/slot like 'send the email'/'cancel it'/'in 15'/'03/04', 2+ matching people/items in chat, or conflicting/impossible dates like '1st and 30th'/Feb 30); (3) capability gaps (physical errands like buying milk, unsupported/defunct apps like MySpace, desktop control off-desktop). Answer, ask 1 short question, or decline directly instead."""
+    """Delegate account/app/workflow/todo/reminder/file/browser work to background executor (ends turn, shows ack). ALWAYS call for questions about the user's people, companies, invoices, parcels, meetings, alerts, or 'should I worry / can I skip / am I late', for undated tasks (save as todos), and for mid-sentence corrections ('no wait, do Y instead'). NEVER call for: (1) pure chat/math/advice/follow-ups answerable solely from this thread (no account lookup or write); (2) L2 ambiguity/contradictions (missing core target like 'send the email'/'cancel it'/'in 15'/'03/04', 2+ matching items in chat, or impossible dates like Feb 30); (3) truly impossible capability gaps (physical errands, defunct apps like MySpace, desktop control off-desktop)."""
     del ack
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the

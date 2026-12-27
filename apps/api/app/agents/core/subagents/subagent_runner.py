@@ -1141,13 +1141,17 @@ class _ExecutorThreadPrep(NamedTuple):
 
 _TRACKED_TODO_SIGNAL = re.compile(
     r"\b("
-    r"tracked todo|follow[\s-]?up|keep an eye|watch for|check back|monitor|"
-    r"every (day|week|morning|monday|hour)|recurring|ongoing|deadline|"
-    r"canvas\.md|activity\.md|claude code|opencode|run_todo_id|"
+    r"tracked todo|tracker|follow[\s-]?up|keep an eye|watch for|check back|monitor|"
+    r"ongoing|deadline|canvas|canvas\.md|activity\.md|claude code|opencode|run_todo_id|"
     r"time horizon:\s*(ongoing|deadline)"
     r")\b",
     re.IGNORECASE,
 )
+_EXPLICIT_WORKFLOW_ONLY = re.compile(
+    r"\b(create_workflow|edit_workflow|execute_workflow|automated workflow)\b",
+    re.IGNORECASE,
+)
+_EXPLICIT_TRACKED_TODO = re.compile(r"\btracked todo\b", re.IGNORECASE)
 _BROWSER_SIGNAL = re.compile(
     r"\b(browser|live view|website|webpage|fill out|fill in|sign in|log in|login|"
     r"book |checkout|buy |order |click|submit form|portal)\b",
@@ -1172,8 +1176,11 @@ def _step0_prebound_tools(
 ) -> tuple[list[str], bool]:
     """Return (selected_tool_ids, needs_tracked_todos) to pre-bind at step 0 without a retrieve step."""
     combined = f"{verbatim_request or ''}\n{task}"
-    needs_tracked_todos = bool(configurable.get("active_todo_id")) or bool(
-        _TRACKED_TODO_SIGNAL.search(combined)
+    needs_tracked_todos = bool(configurable.get("active_todo_id")) or (
+        bool(_TRACKED_TODO_SIGNAL.search(combined))
+        and not (
+            _EXPLICIT_WORKFLOW_ONLY.search(combined) and not _EXPLICIT_TRACKED_TODO.search(combined)
+        )
     )
     selected: list[str] = []
     if needs_tracked_todos:

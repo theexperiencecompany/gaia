@@ -3984,3 +3984,24 @@ def test_inject_todo_guide_uses_app_guide_on_fresh_and_deduped_tail_on_warm() ->
 
     rendered = _render_binding_response(["create_tracked_todo"], [], {}, [], [])
     assert TODO_SYSTEM_PROMPT in rendered
+
+
+def test_step0_prebound_tools_skips_tracked_todos_for_pure_workflows() -> None:
+    """Explicit workflow creation with recurring schedules must not inject tracked-todo tools."""
+    from app.agents.core.subagents.subagent_runner import _step0_prebound_tools
+
+    wf_selected, wf_needs = _step0_prebound_tools(
+        "Create an automated workflow using create_workflow: every morning at 6am meditate",
+        "Create an automated workflow using the create_workflow tool: every morning at 6am",
+        {},
+    )
+    assert wf_needs is False
+    assert "create_tracked_todo" not in wf_selected
+
+    canvas_selected, canvas_needs = _step0_prebound_tools(
+        "Start a tracker for my loft conversion with a Current State canvas section",
+        None,
+        {},
+    )
+    assert canvas_needs is True
+    assert "create_tracked_todo" in canvas_selected

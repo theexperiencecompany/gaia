@@ -95,8 +95,8 @@ TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
 
 TOOLS_LOADED_BY_NAME_RULES: Final = (
     "TOOLS YOU LOAD BY NAME\n"
-    "- You already know these, but hold none of them yet. When a task needs one, load its whole "
-    "line with one retrieve_tools(exact_tool_names=[...]), without searching first, then call "
-    "it. Beside that load, make every other call you can already write.\n"
+    "- If a tool below is already bound in your tool list, call it directly; otherwise load its "
+    "whole line with one retrieve_tools(exact_tool_names=[...]), without searching first, then "
+    "call it. Beside that load, make every other call you can already write.\n"
     + "\n".join(f"  - {group.need}: {', '.join(group.names)}" for group in TOOLS_LOADED_BY_NAME)
 )

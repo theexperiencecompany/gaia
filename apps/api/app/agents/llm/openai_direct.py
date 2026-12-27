@@ -59,28 +59,11 @@ class _CacheBreakpoint(TypedDict, total=False):
     ttl: Literal["12h"]
 
 
-class _SchemaProperty(TypedDict, total=False):
-    """Subset of a JSON Schema property node inspected during optional-param compaction."""
-
-    anyOf: list[JsonValue]
-    default: JsonValue
-
-
-class _ToolParameters(TypedDict, total=False):
-    """JSON Schema root of a function tool's parameters."""
-
-    type: str
-    required: list[str]
-    properties: dict[str, JsonValue]
-
-
 class _OfferedTool(TypedDict, total=False):
     """A tool as a request declares it on the Responses wire."""
 
     type: str
     name: str
-    strict: bool
-    parameters: _ToolParameters
 
 
 class _InputBlock(TypedDict, total=False):
@@ -142,62 +125,6 @@ def _loaded_here(item: _InputItem) -> list[str] | None:
         return None
     opening: _InputBlock = content[0]
     return opening.get("tools_loaded_here")
-
-
-def _compact_optional_property(raw: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    """Unwrap Pydantic optional anyOf-null union and null default on non-strict params."""
-    prop: _SchemaProperty = cast("_SchemaProperty", raw)
-    any_of = prop.get("anyOf")
-    out: dict[str, JsonValue] = dict(raw)
-    if isinstance(any_of, list) and len(any_of) == 2:
-        null_idx = next(
-            (i for i, branch in enumerate(any_of) if branch == {"type": "null"}),
-            None,
-        )
-        if null_idx is not None:
-            inner = any_of[1 - null_idx]
-            if isinstance(inner, dict):
-                out.pop("anyOf", None)
-                for key, value in inner.items():
-                    out.setdefault(key, value)
-    if prop.get("default") is None:
-        out.pop("default", None)
-    return out
-
-
-def _compact_tool_schemas(request: _Opening) -> None:
-    """Strip redundant nullable/default boilerplate from optional non-strict function tool params."""
-    offered: list[_OfferedTool] | None = request.get("tools")
-    if not offered:
-        return
-    compacted: list[_OfferedTool] = []
-    for tool in offered:
-        params: _ToolParameters | None = tool.get("parameters")
-        if tool.get("strict") or params is None:
-            compacted.append(tool)
-            continue
-        raw_props = params.get("properties")
-        if raw_props is None:
-            compacted.append(tool)
-            continue
-        raw_req = params.get("required")
-        required = set(raw_req) if raw_req is not None else set()
-        new_props: dict[str, JsonValue] = {}
-        changed = False
-        for name, schema in raw_props.items():
-            if name not in required and isinstance(schema, dict):
-                slim = _compact_optional_property(schema)
-                if slim != schema:
-                    changed = True
-                new_props[name] = slim
-            else:
-                new_props[name] = schema
-        if changed:
-            updated_params: _ToolParameters = {**params, "properties": new_props}
-            compacted.append({**tool, "parameters": updated_params})
-        else:
-            compacted.append(tool)
-    request["tools"] = compacted
 
 
 def _place_loaded_tools(request: _Opening) -> None:
@@ -395,7 +322,6 @@ class _ResponsesOpenAI(ChatOpenAI):
         )
         # cast: the same body, by the parts of its declared shape the cache matches on.
         opening = cast("_Opening", payload)
-        _compact_tool_schemas(opening)
         if tool_placements:
             _place_loaded_tools(opening)
         if self.marks_shared_prefix:
