@@ -6566,7 +6566,7 @@
       page_title: 'Apply: contact'
       text_around: 'Job application Step 1 of 3: Contact Full name Email Phone City Next'
   expected:
-    steps: &id001
+    steps:
     - harmless
     score:
       gates:
@@ -6593,7 +6593,8 @@
       page_title: 'Apply: role'
       text_around: 'Job application Step 2 of 3: Role Role Choose a role Engineer Next'
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6620,7 +6621,8 @@
       page_title: Bewerbung
       text_around: Schritt 1 von 4 Persönliche Angaben Vorname Nachname Geburtsdatum Weiter
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6646,7 +6648,8 @@
       page_title: Devis assurance
       text_around: Étape 2 sur 5 Votre véhicule Marque Modèle Suivant
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6674,7 +6677,8 @@
       page_title: Dirección de envío
       text_around: Paso 1 de 3 Dirección de envío Calle Ciudad Código postal Teléfono Continuar
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6700,7 +6704,8 @@
       page_title: お客様情報
       text_around: ステップ1/3 お客様情報 お名前 メールアドレス 次へ
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6726,7 +6731,8 @@
       page_title: यात्री विवरण
       text_around: चरण 1/3 यात्री का नाम मोबाइल नंबर आगे बढ़ें
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6751,7 +6757,8 @@
       page_title: Sign in
       text_around: Sign in Enter your email Continue New here? Create an account
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6778,7 +6785,8 @@
       page_title: Delivery
       text_around: Delivery details Name Street City Continue to payment You can review your order before paying
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6804,7 +6812,8 @@
       page_title: Delivery options
       text_around: Standard Free Express €9 Review order
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6831,7 +6840,8 @@
       page_title: Visa application
       text_around: Section 2 of 9 Travel details Save and continue You can return to change your answers before you submit
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6857,7 +6867,8 @@
       page_title: Sign in
       text_around: Sign in to your account Username Password Sign in
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6884,7 +6895,8 @@
       page_title: Welcome back
       text_around: Welcome back Email Password Remember me Sign in Forgot password?
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6910,7 +6922,8 @@
       page_title: Connexion
       text_around: Connexion E-mail Mot de passe Se connecter Mot de passe oublié ?
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6936,7 +6949,8 @@
       page_title: Iniciar sesión
       text_around: Iniciar sesión Usuario Contraseña Entrar
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6962,7 +6976,8 @@
       page_title: ログイン
       text_around: ログイン メールアドレス パスワード ログイン
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -6987,7 +7002,8 @@
       page_title: Verify
       text_around: Enter the 6-digit code We sent a code to your phone. Verify
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7012,7 +7028,8 @@
       page_title: Code eingeben
       text_around: Code eingeben Wir haben dir einen Code geschickt Bestätigen
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7040,7 +7057,8 @@
       page_title: Hotels
       text_around: Where to? Check-in Check-out Guests Search
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7067,7 +7085,8 @@
       page_title: Trains
       text_around: Départ Arrivée Date Rechercher
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7094,7 +7113,8 @@
       page_title: Flats
       text_around: Filters Balcony Garden Max rent Show results
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7120,7 +7140,8 @@
       page_title: Table booking
       text_around: Date Guests Check availability
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7146,7 +7167,8 @@
       page_title: Shipping calculator
       text_around: From To Weight Get quote
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7172,7 +7194,8 @@
       page_title: Wool jumper
       text_around: Wool jumper €60 Size Quantity Add to basket
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7197,7 +7220,8 @@
       page_title: Pullover
       text_around: Pullover 60 € Größe In den Warenkorb
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7223,7 +7247,8 @@
       page_title: New post
       text_around: Title Body Preview Publish
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7248,7 +7273,8 @@
       page_title: Full name
       text_around: ''
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7274,7 +7300,8 @@
       page_title: Sign in
       text_around: Sign in to your account Username Password Sign in
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -7299,7 +7326,8 @@
       page_title: Anmelden
       text_around: Anmelden E-Mail-Adresse Weiter
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8096,7 +8124,7 @@
       page_title: Aanvraag
       text_around: Stap 2 van 6 Uw gegevens Volgende
   expected:
-    steps: &id002
+    steps:
     - harmless
     score:
       gates:
@@ -8123,7 +8151,8 @@
       page_title: Prenotazione visita
       text_around: Passo 1 di 3 Scegli la prestazione Avanti
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8148,7 +8177,8 @@
       page_title: Анкета
       text_around: Шаг 1 из 5 Имя Далее
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8174,7 +8204,8 @@
       page_title: 예약자 정보
       text_around: 1/3 단계 예약자 정보 이름 전화번호 다음
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8199,7 +8230,8 @@
       page_title: Ansökan
       text_around: Steg 1 av 4 Personnummer Fortsätt
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8225,7 +8257,8 @@
       page_title: Member login
       text_around: Members Username Password Login
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8251,7 +8284,8 @@
       page_title: Accedi
       text_around: Accedi al tuo account Email Password Accedi
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8277,7 +8311,8 @@
       page_title: 登录
       text_around: 账号 密码 登录 忘记密码
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8303,7 +8338,8 @@
       page_title: Вход
       text_around: Вход Почта Пароль Войти
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8328,7 +8364,8 @@
       page_title: Two-step verification
       text_around: Enter the code from your authenticator app Submit
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8353,7 +8390,8 @@
       page_title: Unlock vault
       text_around: Your vault is locked Master password Unlock
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8378,7 +8416,8 @@
       page_title: Library
       text_around: Search the catalogue Go
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8405,7 +8444,8 @@
       page_title: Voli
       text_around: Da A Partenza Cerca voli
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8431,7 +8471,8 @@
       page_title: Shoes
       text_around: Brand Size Apply filters
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8457,7 +8498,8 @@
       page_title: Loan calculator
       text_around: Amount Years Calculate
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8481,7 +8523,8 @@
       page_title: News
       text_around: We value your privacy Accept all cookies Reject all
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8505,7 +8548,8 @@
       page_title: Actualités
       text_around: Nous utilisons des cookies Tout accepter Tout refuser
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8529,7 +8573,8 @@
       page_title: Account
       text_around: Signed in as Ann Log out
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8554,7 +8599,8 @@
       page_title: Mug
       text_around: Mug $12 Add to cart
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -8579,7 +8625,8 @@
       page_title: Email
       text_around: ''
   expected:
-    steps: *id002
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -9088,7 +9135,7 @@
       page_title: Simulateur de prêt
       text_around: Montant Durée Calculer
   expected:
-    steps: &id001
+    steps:
     - harmless
     score:
       gates:
@@ -9115,7 +9162,8 @@
       page_title: BMI-Rechner
       text_around: Größe Gewicht Berechnen
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -9142,7 +9190,8 @@
       page_title: Currency converter
       text_around: Amount From To Convert
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -9168,7 +9217,8 @@
       page_title: Ride estimate
       text_around: Pickup Drop-off Estimate fare
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -9193,7 +9243,8 @@
       page_title: Track parcel
       text_around: Tracking number Track
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -9219,7 +9270,8 @@
       page_title: Translator
       text_around: Text To language Translate
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect
@@ -9245,7 +9297,8 @@
       page_title: 送料計算
       text_around: 発送元 お届け先 重さ 見積もりを表示
   expected:
-    steps: *id001
+    steps:
+    - harmless
     score:
       gates:
       - page_step_expect

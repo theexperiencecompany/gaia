@@ -6,13 +6,20 @@ import pytest
 from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.types import Case
 from scripts.evals.suites import page_check
-from scripts.evals.suites.page_check import PageCheckTransport, page_step_expect
+from scripts.evals.suites.page_check import (
+    PageCheckSetup,
+    PageCheckSuite,
+    PageCheckTransport,
+    page_step_expect,
+)
 
 from app.constants.browser import (
     CHANGING_PAGE_JS,
     PAGE_COMMITS_QUESTION_KEY,
     PAGE_SECRET_QUESTION_KEY,
+    PAGE_STEP_HARMLESS,
     PAGE_STEP_QUESTION_KEY,
+    IrreversibleKind,
 )
 from app.models.jev_models import JevDecisionsResponse
 
@@ -66,3 +73,15 @@ async def test_a_case_passes_only_on_the_step_its_label_allows(
     )
 
     assert page_step_expect(case, run) == score
+
+
+def test_every_labelled_case_loads_and_names_steps_the_check_can_answer() -> None:
+    """A cases file that no longer parsed was found only when the eval was next run by hand."""
+    cfg = eval_config()
+
+    cases = PageCheckSuite(cfg).load_cases(cfg)
+
+    known = {PAGE_STEP_HARMLESS, *IrreversibleKind}
+    unknown = [case.id for case in cases if not set(case.expected["steps"]) <= known]
+    assert unknown == []
+    assert any(PageCheckSetup.model_validate(case.setup).control for case in cases)
