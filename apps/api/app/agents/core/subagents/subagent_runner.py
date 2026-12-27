@@ -1309,8 +1309,8 @@ async def _extend_opens_with_named(
 
 
 def _executor_effort(configurable: AgentConfigurable) -> OpenRouterEffort:
-    """Use low effort on interactive chat threads (zero cache busts) and medium on isolated workflow/todo runs."""
-    if configurable.get("workflow_id") or configurable.get("active_todo_id"):
+    """Keep interactive chat threads sticky on low effort (zero mid-thread cache busts); use medium on isolated background runs."""
+    if configurable.get("workflow_id") or configurable.get("execution_mode") == "background":
         return "medium"
     return "low"
 

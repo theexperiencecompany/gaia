@@ -3895,12 +3895,18 @@ def test_append_already_active_note_appends_to_last_human_message_only() -> None
 
 
 @pytest.mark.unit
-def test_executor_effort_uses_low_for_interactive_and_medium_for_workflow_or_todo() -> None:
+def test_executor_effort_never_switches_mid_interactive_thread_when_active_todo_id_arrives() -> (
+    None
+):
+    """Guardrail: switching effort mid-thread busts OpenAI prompt cache; only isolated background runs use medium."""
     from app.agents.core.subagents.subagent_runner import _executor_effort
 
     assert _executor_effort({}) == "low"
+    assert _executor_effort({"active_todo_id": "todo-1"}) == "low"
     assert _executor_effort({"workflow_id": "wf-1"}) == "medium"
-    assert _executor_effort({"active_todo_id": "todo-1"}) == "medium"
+    assert (
+        _executor_effort({"active_todo_id": "todo-1", "execution_mode": "background"}) == "medium"
+    )
 
 
 @pytest.mark.unit
