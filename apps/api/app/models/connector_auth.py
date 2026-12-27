@@ -122,7 +122,8 @@ class BasicAuth(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     username: str = Field(max_length=200)
-    password: str = Field(max_length=200)
+    # blank by default: many APIs take the key as the username alone
+    password: str = Field(default="", max_length=200)
 
 
 class KeyAuth(BaseModel):

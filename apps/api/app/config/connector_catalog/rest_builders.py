@@ -177,7 +177,7 @@ BILLING_AND_MARKET_APIS: list[RestApi] = [
                 ),
                 CredentialField(name="api_key", label="API key"),
             ],
-            basic=BasicAuth(username="{api_key}", password=""),
+            basic=BasicAuth(username="{api_key}"),
             token_url="https://apidocs.chargebee.com/docs/api/auth",  # nosec B106 -- a page URL, not a key
         ),
         verify="/customers",
@@ -211,7 +211,7 @@ BILLING_AND_MARKET_APIS: list[RestApi] = [
             fields=[CredentialField(name="api_key", label="private API key")],
             # Recurly refuses a plain JSON Accept with a 406: the API version lives in it.
             headers={"Accept": "application/vnd.recurly.v2021-02-25"},
-            basic=BasicAuth(username="{api_key}", password=""),
+            basic=BasicAuth(username="{api_key}"),
             token_url="https://app.recurly.com/go/developer/api_keys",  # nosec B106 -- a page URL, not a key
         ),
         verify="/sites",
