@@ -25,5 +25,6 @@ turns:
       - send: "three [[say:Got all three.]]"
         afterMs: 300
     settleMs: 45000
+    settleUntilPassed: true
     expect:
       - bubbles: ["Got all three.", "Pantry stocked."]

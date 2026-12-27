@@ -6,8 +6,9 @@
 #
 #   docker build -t gaia-postgres infra/docker/postgres
 #
-# The ci stage adds plpgsql_check, which only the schema gates load (scripts/ci/test-services.sh
-# builds it); the last stage, the one published, is the image without it.
+# The ci stage adds plpgsql_check, which the schema gates load. build.yml publishes both
+# gaia-postgres (last stage, production) and gaia-postgres:ci (for scripts/ci/test-services.sh,
+# keyed on the gaia.postgres.hash label so local edits fall back to building).
 
 FROM postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35 AS gaia-postgres
 

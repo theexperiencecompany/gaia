@@ -2256,6 +2256,10 @@ def cmd_reuse_plan(args: list[str]) -> int:
     parser.add_argument("--run-id", required=True, type=int)
     parser.add_argument("--run-attempt", type=int, default=1, help="a manual re-run reuses nothing")
     parser.add_argument("--event", required=True)
+    parser.add_argument(
+        "--record-reused",
+        help="optional path to write {check: 'reused'} so detect preserves anchors for omitted jobs",
+    )
     opts = parser.parse_args(args)
 
     reused: dict[str, str] = {}
@@ -2285,6 +2289,12 @@ def cmd_reuse_plan(args: list[str]) -> int:
             if note:
                 reused[check] = note
 
+    if opts.record_reused and reused:
+        target = Path(opts.record_reused)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps({"checks": dict.fromkeys(sorted(reused), "reused")}, indent=2) + "\n"
+        )
     outputs = os.environ.get("GITHUB_OUTPUT")
     if outputs:
         with Path(outputs).open("a") as handle:

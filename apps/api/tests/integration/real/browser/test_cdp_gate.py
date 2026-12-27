@@ -493,6 +493,11 @@ async def test_an_approved_step_that_asks_to_confirm_is_answered_ok_once(
     clicked = await sandbox.send("Gaia.batch", commands=click)
     accepted = await sandbox.send("Page.handleJavaScriptDialog", accept=True)
     await sandbox.until("window.__hit === true")
+    await until(
+        lambda: len(gated.site.posts_to(BYPASS_HIT)) >= 1,
+        "the confirm's post reached the fixture site",
+        within=_WAIT_SECONDS,
+    )
 
     assert clicked["result"]["replies"][-1]["dialog"] == {
         "type": "confirm",

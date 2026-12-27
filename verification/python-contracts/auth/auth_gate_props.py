@@ -9,12 +9,10 @@ Why: a misconfigured env var must not log every visitor in as one user, a non-ad
 over an instance, and an OAuth link must not become an open redirect on heygaia.io.
 """
 
-from collections.abc import Coroutine
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 from typing import Literal
-from unittest.mock import patch
 from urllib.parse import urljoin, urlsplit
 
 from fastapi import HTTPException
@@ -22,7 +20,7 @@ from fastapi import HTTPException
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "apps" / "api"))
 import tests.offline_env  # noqa: F401 -- hermetic settings before any app import
 
-from app.api.v1.dependencies import instance_admin
+from app.api.v1.dependencies.instance_admin_policy import assert_instance_admin
 from app.config.deployment import (
     BlobStoreKind,
     DeploymentKind,
@@ -33,15 +31,6 @@ from app.constants.auth import InstanceRole
 from app.services.oauth.oauth_state_service import is_safe_redirect_path
 
 FRONTEND = "https://app.gaia.test"
-
-
-def _returned(coroutine: Coroutine[object, object, object]) -> object:
-    """Run a coroutine that never awaits to its return value, with no event loop."""
-    try:
-        coroutine.send(None)
-    except StopIteration as done:
-        return done.value
-    raise AssertionError("the dependency awaited something")
 
 
 def dev_tools_only_on_development(
@@ -70,16 +59,14 @@ def dev_tools_only_on_development(
 def only_a_local_admin_passes_the_instance_gate(
     local_auth: bool, role: InstanceRole | None
 ) -> None:
-    """Check the instance-admin dependency lets exactly a local-auth admin through, else 403."""
+    """Check the instance-admin gate lets exactly a local-auth admin through, else 403."""
     assert role is None or role in tuple(InstanceRole)
     user = SimpleNamespace(role=role)
-    deployment = SimpleNamespace(local_auth=local_auth)
-    with patch.object(instance_admin, "settings", SimpleNamespace(deployment=deployment)):
-        try:
-            passed = _returned(instance_admin.require_instance_admin(user)) is user
-            refused = False
-        except HTTPException as error:
-            passed, refused = False, error.status_code == 403
+    try:
+        passed = assert_instance_admin(user, local_auth=local_auth, role=role) is user
+        refused = False
+    except HTTPException as error:
+        passed, refused = False, error.status_code == 403
     assert passed == (local_auth and role is InstanceRole.ADMIN)
     assert passed or refused
 
