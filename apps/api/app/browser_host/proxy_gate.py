@@ -247,16 +247,17 @@ class CdpGate:
         """Return why a press, a key, typing or a dialog's answer is stopped; None when it may go through."""
         match rule_for(command.method):
             case CdpRule.POINTER:
-                return await self._check_pointer(command)
+                refusal = await self._check_pointer(command)
             case CdpRule.KEY:
-                return await self._check_key(command)
+                refusal = await self._check_key(command)
             case CdpRule.TYPE:
-                return await self._check_typing(command)
+                refusal = await self._check_typing(command)
             case CdpRule.DIALOG:
-                return self._check_dialog(command)
+                refusal = self._check_dialog(command)
             case _:
                 # A batch's focus, scroll and box reads come here too: nothing the gate decides.
-                return None
+                refusal = None
+        return refusal
 
     async def _reload(self, command: GatedCommand, message: CdpFrame) -> CdpFrame:
         """Reload as a load of the page's address, which never re-posts a form."""

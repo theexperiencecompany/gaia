@@ -37,7 +37,13 @@ from app.browser_host.host import AgentPointer
 from app.browser_host.page_inspector import URL_SCRIPT
 from app.browser_host.proxy import run_cdp_proxy
 from app.browser_host.proxy_gate import refusal_reply
-from app.browser_host.sandbox_wire import BATCH_METHOD, REFUSAL_KEY, RefusalKind
+from app.browser_host.sandbox_wire import (
+    ATTACH_FILE_METHOD,
+    BATCH_METHOD,
+    FILE_PART_METHOD,
+    REFUSAL_KEY,
+    RefusalKind,
+)
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import SECRET_MASK, SECRET_PAGE_READ
 from app.constants.log_tags import LogTag
@@ -805,6 +811,33 @@ async def test_page_javascript_on_a_page_holding_a_typed_secret_never_reaches_th
     assert reply["error"]["message"] == f"{SECRET_PAGE_READ}: {held['kind']}"
     assert running.event["warnings"][0]["browser"]["reason"] == SECRET_PAGE_READ
     assert running.mux.exchanged == []
+
+
+async def test_an_approved_file_is_kept_with_its_session(running: _Proxy) -> None:
+    running.mux.responses["DOM.describeNode"] = {"node": {"backendNodeId": 7}}
+    running.mux.responses["Runtime.callFunctionOn"] = {"result": {"value": []}}
+    running.mux.evaluations[URL_SCRIPT] = {"result": {"value": "https://shop.test/"}}
+    part = {"id": 1, "method": FILE_PART_METHOD, "params": {"data": "Y3Y="}}
+    attach = {
+        "id": 2,
+        "method": ATTACH_FILE_METHOD,
+        "sessionId": "page-1",
+        "params": {"objectId": "o1", "name": "cv.pdf"},
+    }
+    running.client.send(part)
+    assert await running.client.next_frame() == {"id": 1, "result": {"held": 2}}
+    running.client.send(attach)
+    held = json.loads((await running.client.next_frame())["error"]["data"])[REFUSAL_KEY]
+    running.session.gate.permit(held["refusal_id"])
+
+    running.client.send(part)
+    await running.client.next_frame()
+    running.client.send(attach)
+    await running.client.next_frame()
+
+    (sent,) = running.mux.exchanged
+    assert sent["params"]["files"] == running.session.files.paths(["cv.pdf"])
+    running.session.files.drop()
 
 
 _RELEASE = {"method": "Input.dispatchKeyEvent", "params": {"type": "keyUp", "key": "a"}}
