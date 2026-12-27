@@ -84,6 +84,13 @@ class IntegrationFAQ(BaseModel):
     answer: str
 
 
+class IntegrationAction(BaseModel):
+    """One thing an app can do, as its page lists it before anyone has connected the app."""
+
+    name: str
+    description: str
+
+
 class IntegrationContent(BaseModel):
     """Rich marketplace content shown only on the integration detail page.
 
@@ -95,9 +102,13 @@ class IntegrationContent(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
 
+    # What stops being the reader's job, and what the app is; written for the apps beyond the hand-made pages.
+    headline: str | None = None
+    intro: str | None = None
     use_cases: list[str] = []
     how_it_works: list[IntegrationHowItWorksStep] = []
     faqs: list[IntegrationFAQ] = []
+    actions: list[IntegrationAction] = []
 
 
 ManagedBy = Literal["composio", "mcp", "internal", "connector"]

@@ -1,3 +1,4 @@
+import type { WrittenPage } from "@shared/api/generated";
 import {
   marketplacePath,
   marketplaceSlug,
@@ -100,6 +101,16 @@ export const getAllCommunityIntegrations = sharedAcrossBuild(
       if (items.length < COMMUNITY_PAGE_SIZE || all.length >= page.total)
         return all;
     }
+  },
+);
+
+/** Every app beyond the published ones that has a page of its own, by name. */
+export const getWrittenPages = sharedAcrossBuild(
+  async (): Promise<WrittenPage[]> => {
+    const client = serverApi();
+    if (!client) return [];
+    return serverData(await client.GET("/api/v1/integrations/public-pages", {}))
+      .pages;
   },
 );
 

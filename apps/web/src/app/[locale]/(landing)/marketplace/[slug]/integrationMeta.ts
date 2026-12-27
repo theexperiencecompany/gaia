@@ -122,6 +122,14 @@ const DESCRIPTION_LEADS: Record<SearchIntent, (name: string) => string> = {
 export function generateIntegrationDescription(
   integration: IntegrationMetaInput,
 ): string {
+  const { headline, intro } = integration.content ?? {};
+  if (headline && intro)
+    return fitDescription([
+      `${headline} with ${integration.name} in GAIA`,
+      ...intro.split(/(?<=[.?])\s+/),
+      integration.description,
+      "Add it to your GAIA from this page.",
+    ]);
   const [firstUseCase = "", ...otherUseCases] =
     integration.content?.useCases ?? [];
   return fitDescription([

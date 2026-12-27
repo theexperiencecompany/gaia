@@ -15301,6 +15301,25 @@
         "title": "IntegrationAccountsResponse",
         "type": "object"
       },
+      "IntegrationAction": {
+        "description": "One thing an app can do, as its page lists it before anyone has connected the app.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "title": "IntegrationAction",
+        "type": "object"
+      },
       "IntegrationCategory": {
         "description": "What an app is for: how the marketplace files it. The web and phone order and label these.",
         "enum": [
@@ -15661,6 +15680,14 @@
       "IntegrationContent": {
         "description": "Rich marketplace content shown only on the integration detail page.\n\nSerializes with camelCase aliases (use_cases -> useCases, how_it_works ->\nhowItWorks) so the nested object matches the camelCase contract the rest of\nthe public integration response already uses; without this the frontend\nreceives snake_case keys and silently falls back to generic content.",
         "properties": {
+          "actions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/IntegrationAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
           "faqs": {
             "default": [],
             "items": {
@@ -15669,6 +15696,17 @@
             "title": "Faqs",
             "type": "array"
           },
+          "headline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headline"
+          },
           "howItWorks": {
             "default": [],
             "items": {
@@ -15676,6 +15714,17 @@
             },
             "title": "Howitworks",
             "type": "array"
+          },
+          "intro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intro"
           },
           "useCases": {
             "default": [],
@@ -39110,6 +39159,53 @@
         ],
         "title": "WritingStyleRegenerateRequest",
         "type": "object"
+      },
+      "WrittenPage": {
+        "description": "An app with a marketplace page of its own.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "integrationId": {
+            "title": "Integrationid",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "integrationId",
+          "name",
+          "description",
+          "updatedAt"
+        ],
+        "title": "WrittenPage",
+        "type": "object"
+      },
+      "WrittenPagesResponse": {
+        "description": "Every app beyond the published ones that has a marketplace page of its own.",
+        "properties": {
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/WrittenPage"
+            },
+            "title": "Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pages"
+        ],
+        "title": "WrittenPagesResponse",
+        "type": "object"
       }
     }
   },
@@ -47926,6 +48022,58 @@
           }
         },
         "summary": "Get My Integrations Endpoint",
+        "tags": [
+          "Integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/public-pages": {
+      "get": {
+        "description": "List every app with a page of its own, for the sitemap and the A to Z.",
+        "operationId": "integrations_list_written_pages",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WrittenPagesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "List Written Pages",
         "tags": [
           "Integrations"
         ]

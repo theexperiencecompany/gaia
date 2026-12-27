@@ -10,6 +10,7 @@ import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import {
   getAllCommunityIntegrations,
   getNativeIntegrations,
+  getWrittenPages,
 } from "@/features/integrations/lib/serverMarketplaceApi";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import {
@@ -52,11 +53,12 @@ const ADD_YOUR_OWN_URL =
 const TOP_INTEGRATIONS_IN_SCHEMA = 10;
 
 export default async function MarketplacePage() {
-  const [native, community] = await Promise.all([
+  const [native, community, written] = await Promise.all([
     getNativeIntegrations(),
     getAllCommunityIntegrations(),
+    getWrittenPages(),
   ]);
-  const directoryPages = marketplaceDirectoryPages(native, community);
+  const directoryPages = marketplaceDirectoryPages(native, community, written);
   const webPageSchema = generateWebPageSchema(
     PAGE_TITLE,
     PAGE_DESCRIPTION,

@@ -2449,6 +2449,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/public-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Written Pages
+         * @description List every app with a page of its own, for the sitemap and the A to Z.
+         */
+        get: operations["integrations_list_written_pages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/public/{identifier}": {
         parameters: {
             query?: never;
@@ -13932,6 +13952,16 @@ export interface components {
             maxAccounts: number;
         };
         /**
+         * IntegrationAction
+         * @description One thing an app can do, as its page lists it before anyone has connected the app.
+         */
+        IntegrationAction: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * IntegrationCategory
          * @description What an app is for: how the marketplace files it. The web and phone order and label these.
          * @enum {string}
@@ -14080,15 +14110,24 @@ export interface components {
          */
         IntegrationContent: {
             /**
+             * Actions
+             * @default []
+             */
+            actions?: components["schemas"]["IntegrationAction"][];
+            /**
              * Faqs
              * @default []
              */
             faqs?: components["schemas"]["IntegrationFAQ"][];
+            /** Headline */
+            headline?: string | null;
             /**
              * Howitworks
              * @default []
              */
             howItWorks?: components["schemas"]["IntegrationHowItWorksStep"][];
+            /** Intro */
+            intro?: string | null;
             /**
              * Usecases
              * @default []
@@ -24381,6 +24420,31 @@ export interface components {
              */
             profession?: string;
         };
+        /**
+         * WrittenPage
+         * @description An app with a marketplace page of its own.
+         */
+        WrittenPage: {
+            /** Description */
+            description: string;
+            /** Integrationid */
+            integrationId: string;
+            /** Name */
+            name: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+        };
+        /**
+         * WrittenPagesResponse
+         * @description Every app beyond the published ones that has a marketplace page of its own.
+         */
+        WrittenPagesResponse: {
+            /** Pages */
+            pages: components["schemas"]["WrittenPage"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -24796,6 +24860,7 @@ export type InstructionsEditor = components['schemas']['InstructionsEditor'];
 export type InstructionsResponse = components['schemas']['InstructionsResponse'];
 export type IntegrationAccountResponse = components['schemas']['IntegrationAccountResponse'];
 export type IntegrationAccountsResponse = components['schemas']['IntegrationAccountsResponse'];
+export type IntegrationAction = components['schemas']['IntegrationAction'];
 export type IntegrationCategory = components['schemas']['IntegrationCategory'];
 export type IntegrationConfigItem = components['schemas']['IntegrationConfigItem'];
 export type IntegrationConnectionData = components['schemas']['IntegrationConnectionData'];
@@ -25360,6 +25425,8 @@ export type WorkStatus = components['schemas']['WorkStatus'];
 export type WritingStyleEditRequest = components['schemas']['WritingStyleEditRequest'];
 export type WritingStyleExampleBlocks = components['schemas']['WritingStyleExampleBlocks'];
 export type WritingStyleRegenerateRequest = components['schemas']['WritingStyleRegenerateRequest'];
+export type WrittenPage = components['schemas']['WrittenPage'];
+export type WrittenPagesResponse = components['schemas']['WrittenPagesResponse'];
 export type $defs = Record<string, never>;
 export interface operations {
     file_update_file_endpoint: {
@@ -32670,6 +32737,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyIntegrationsResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_list_written_pages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WrittenPagesResponse"];
                 };
             };
             /** @description Unprocessable Entity */

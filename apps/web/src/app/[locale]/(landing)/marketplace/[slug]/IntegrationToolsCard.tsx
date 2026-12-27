@@ -22,7 +22,15 @@ export function IntegrationToolsCard({
 }: Readonly<{
   integration: PublicIntegrationResponse;
 }>) {
-  const hasTools = Boolean(integration.tools && integration.tools.length > 0);
+  const connectedTools = integration.tools ?? [];
+  // Until someone has connected the app, its page's own list says what it can do.
+  const tools =
+    connectedTools.length > 0
+      ? connectedTools
+      : (integration.content?.actions ?? []);
+  // A written page already says what the app does; an empty box would only interrupt it.
+  if (tools.length === 0 && integration.content?.intro) return null;
+  const total = Math.max(integration.toolCount ?? 0, tools.length);
 
   return (
     <section
@@ -32,13 +40,11 @@ export function IntegrationToolsCard({
         className: "rounded-4xl",
       })}
     >
-      {hasTools ? (
+      {tools.length > 0 ? (
         <>
-          <h2 className="title-part mb-4">
-            Available tools ({integration.toolCount})
-          </h2>
+          <h2 className="title-part mb-4">Available tools ({total})</h2>
           <ToolList
-            items={(integration.tools ?? []).map((tool) => ({
+            items={tools.map((tool) => ({
               key: tool.name,
               label: displayToolName(tool.name, integration.name),
               description: tool.description ? (
@@ -51,6 +57,11 @@ export function IntegrationToolsCard({
               ) : null,
             }))}
           />
+          {total > tools.length && (
+            <p className="text-ink-faint mt-4 text-sm">
+              And {total - tools.length} more once you connect it.
+            </p>
+          )}
         </>
       ) : (
         <EmptyTools />

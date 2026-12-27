@@ -20,6 +20,7 @@ from app.models.connector_cards import (
     MethodCard,
     connect_methods,
 )
+from app.models.integration_models import WrittenPage
 from app.models.oauth_models import IntegrationContent, IntegrationOrigin, ManagedBy
 from app.schemas.common import ResponseModel, SuccessResponse
 
@@ -258,6 +259,12 @@ class AddableAppCategoriesResponse(ResponseModel):
     """Every category that holds an app the user can still add."""
 
     categories: list[AddableAppCategory]
+
+
+class WrittenPagesResponse(ResponseModel):
+    """Every app beyond the published ones that has a marketplace page of its own."""
+
+    pages: list[WrittenPage]
 
 
 class ConnectorToolGroup(StrEnum):
