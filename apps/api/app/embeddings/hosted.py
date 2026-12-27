@@ -9,6 +9,7 @@ p50 / 306ms p95 for one query from the prod host.
 import asyncio
 from collections.abc import Sequence
 from typing import Final, TypeAlias
+from weakref import WeakKeyDictionary
 
 import httpx
 from pydantic import BaseModel
@@ -54,7 +55,12 @@ class _EmbeddingsResponse(BaseModel):
     usage: _EmbeddingsUsage = _EmbeddingsUsage()
 
 
-_clients: dict[asyncio.AbstractEventLoop, httpx.AsyncClient] = {}
+_clients: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()
+_EMBED_HTTP_LIMITS: Final = httpx.Limits(
+    max_connections=200,
+    max_keepalive_connections=100,
+    keepalive_expiry=60.0,
+)
 
 
 def _api_key() -> str | None:
@@ -86,6 +92,8 @@ def _client() -> httpx.AsyncClient:
         client = httpx.AsyncClient(
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=HOSTED_EMBEDDING_TIMEOUT_SECONDS,
+            http2=True,
+            limits=_EMBED_HTTP_LIMITS,
         )
         _clients[loop] = client
     return client

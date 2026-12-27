@@ -12,7 +12,7 @@ the shared opening of the request, so it is billed once and read by every run.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Annotated
 
@@ -273,36 +273,6 @@ def _agent_name(target: Subagent | CustomMcpSubagent) -> str:
     return target.config.agent_name
 
 
-async def _context_sections(
-    target: Subagent | CustomMcpSubagent,
-    user_id: str | None,
-    several_accounts: bool,
-    *,
-    guided: bool,
-) -> AsyncIterator[str]:
-    """Yield each enrichment section in reply order; an empty string means the section has nothing.
-
-    guided leaves out what the integration's guide holds.
-    """
-    if not guided:
-        yield await _overview_section(target)
-    if user_id:
-        instructions = await get_instructions(user_id, target.id)
-        if instructions:
-            yield render_user_instructions(target.id, instructions)
-        # Several accounts can change mid-conversation, so those are read from
-        # the per-turn manifest instead of copied here.
-        if several_accounts:
-            yield ACTIVATION_MULTI_ACCOUNT_POINTER.format(integration=_display_name(target))
-        else:
-            yield await build_provider_metadata_block(target.id, user_id)
-        skills = await get_available_skills_text(user_id, _agent_name(target))
-        if skills:
-            yield f"## {target.id} skills available to read on demand\n{skills}"
-    if not guided:
-        yield integration_skills_block(target.id)
-
-
 async def _activation_context(
     target: Subagent | CustomMcpSubagent,
     user_id: str | None,
@@ -310,16 +280,55 @@ async def _activation_context(
     *,
     guided: bool,
 ) -> str:
-    """Best-effort enrichment prose; a store failure keeps the sections gathered so far.
+    """Best-effort enrichment prose fetched concurrently; a store failure keeps what succeeded.
 
     The tools are already registered and bound by the time this runs, so a
     transient failure here must not abort the activation.
     """
     sections: list[str] = []
     try:
-        async for section in _context_sections(target, user_id, several_accounts, guided=guided):
-            if section:
-                sections.append(section)
+
+        async def _empty() -> str:
+            return ""
+
+        async def _instructions_section() -> str:
+            if not user_id:
+                return ""
+            instructions = await get_instructions(user_id, target.id)
+            return render_user_instructions(target.id, instructions) if instructions else ""
+
+        async def _metadata_section() -> str:
+            if not user_id:
+                return ""
+            if several_accounts:
+                return ACTIVATION_MULTI_ACCOUNT_POINTER.format(integration=_display_name(target))
+            return await build_provider_metadata_block(target.id, user_id)
+
+        async def _skills_section() -> str:
+            if not user_id:
+                return ""
+            skills = await get_available_skills_text(user_id, _agent_name(target))
+            return f"## {target.id} skills available to read on demand\n{skills}" if skills else ""
+
+        overview, instructions_block, metadata_block, skills_block = await asyncio.gather(
+            _empty() if guided else _overview_section(target),
+            _instructions_section(),
+            _metadata_section(),
+            _skills_section(),
+            return_exceptions=True,
+        )
+        for item in (overview, instructions_block, metadata_block, skills_block):
+            if isinstance(item, BaseException):
+                log.warning(
+                    f"{LogTag.AGENT} Activation context enrichment failed; degrading to partial",
+                    integration=target.id,
+                    error_type=type(item).__name__,
+                    error=str(item),
+                )
+            elif item:
+                sections.append(item)
+        if not guided and (builtin_skills := integration_skills_block(target.id)):
+            sections.append(builtin_skills)
     except Exception as e:
         log.warning(
             f"{LogTag.AGENT} Activation context enrichment failed; degrading to partial",
@@ -596,7 +605,10 @@ async def load_integration(
         guide = None
     guided = held or guide is not None
 
-    several_accounts = await _has_several_accounts(target.id, user_id)
+    several_accounts, stamped = await asyncio.gather(
+        _has_several_accounts(target.id, user_id),
+        _stamp_activation(configurable, target.id, activated),
+    )
     context = await _activation_context(target, user_id, several_accounts, guided=guided)
     log.set(
         activation={
@@ -608,8 +620,6 @@ async def load_integration(
             "guided": guided,
         }
     )
-
-    stamped = await _stamp_activation(configurable, target.id, activated)
 
     body = _activation_header(target.id, activated, stamped, guided=guided) + (
         context or "(no additional context available)"

@@ -5,9 +5,11 @@ event's time); the calls cannot. Each write to a connected app is recorded with 
 the call sent and the ids and links the app gave back.
 """
 
+import asyncio
 from collections.abc import Iterator
 import re
 
+from langchain_core.messages import ToolCall
 from pydantic import JsonValue, TypeAdapter
 
 from app.agents.core.outcome_review import effective_call, work_calls
@@ -27,25 +29,30 @@ _LINK_PREFIXES = ("https://", "http://")
 _RESULT_DATA_KEY = "data"
 
 
+async def _made_from_call(user_id: str, call: ToolCall, result: str) -> MadeInApp | None:
+    name, arguments = effective_call(call)
+    resolved = await resolve_tool(user_id, name)
+    if resolved is None or not await writes_to_an_app(resolved):
+        return None
+    return MadeInApp(
+        tool=resolved.name,
+        # The model's arguments are unvalidated; validation holds them to JSON.
+        arguments=_JSON_OBJECT.validate_python(
+            {key: _bounded(value) for key, value in arguments.items()}
+        ),
+        returned=returned_ids_and_links(result),
+    )
+
+
 async def made_in_apps(user_id: str, state: State) -> tuple[MadeInApp, ...]:
     """Return every write the delegation made in a connected app, in the order it ran."""
-    made: list[MadeInApp] = []
-    for call, result in work_calls(state):
-        name, arguments = effective_call(call)
-        resolved = await resolve_tool(user_id, name)
-        if resolved is None or not await writes_to_an_app(resolved):
-            continue
-        made.append(
-            MadeInApp(
-                tool=resolved.name,
-                # The model's arguments are unvalidated; validation holds them to JSON.
-                arguments=_JSON_OBJECT.validate_python(
-                    {key: _bounded(value) for key, value in arguments.items()}
-                ),
-                returned=returned_ids_and_links(result),
-            )
-        )
-    return tuple(made)
+    calls = list(work_calls(state))
+    if not calls:
+        return ()
+    results = await asyncio.gather(
+        *(_made_from_call(user_id, call, result) for call, result in calls)
+    )
+    return tuple(item for item in results if item is not None)
 
 
 def returned_ids_and_links(result: str) -> dict[str, str]:

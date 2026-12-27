@@ -502,12 +502,15 @@ async def said_before(
     min_similarity: float = SAID_BEFORE_MIN_SIMILARITY,
 ) -> list[ChatPassage]:
     """Return what the user said in past chats that bears on a request, closest first."""
+    model_name = active_model().name
+    if not await memory_chats.has_passages(user_id, model_name):
+        return []
     embedding = await _embed_query_interactive(request)
     if embedding is None:
         return []
     return await memory_chats.nearest_said(
         user_id,
-        active_model().name,
+        model_name,
         embedding,
         PassageSearch(limit, min_similarity=min_similarity, in_view=conversation_id),
     )

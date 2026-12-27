@@ -424,6 +424,7 @@ class TestCreateTodo:
         created = _make_todo_doc(project_id=FAKE_INBOX_ID)
         mock_todo_repo.create = AsyncMock(return_value=created)
         await TodoService.create_todo(TodoModel(title="Buy milk"), FAKE_USER_ID)
+        await asyncio.sleep(0)
         mock_workflow_queue.queue_todo_workflow_generation.assert_not_called()
         mock_vector_utils["store_embedding"].assert_awaited_once_with(created)
 
@@ -1627,6 +1628,8 @@ async def test_a_bulk_edit_of_a_title_embeds_each_todo_again(
     )
 
     await TodoService.bulk_update_todos(req, FAKE_USER_ID)
+    for _ in range(3):
+        await asyncio.sleep(0)
 
     mock_vector_utils["store_embedding"].assert_awaited_once()
 
@@ -1649,6 +1652,8 @@ async def test_one_todos_failed_reindex_does_not_fail_or_warn_about_the_bulk_edi
 
     async with captured_wide_event() as event:
         result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
+        for _ in range(3):
+            await asyncio.sleep(0)
 
     assert result.success == ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"]
     assert mock_vector_utils["store_embedding"].await_count == 2
@@ -1799,6 +1804,7 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
 
         with patch(_COMPLETE_TRACKED, new_callable=AsyncMock, return_value=True) as complete:
             result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
+            await asyncio.sleep(0)
 
         complete.assert_awaited_once_with(
             "e3b98a4da31a127d4bde6e43",
@@ -1989,6 +1995,8 @@ class TestBulkOps:
             updates=TodoUpdateRequest(completed=True),
         )
         result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
+        for _ in range(3):
+            await asyncio.sleep(0)
         assert result.total == 2
         mock_todo_repo.bulk_update.assert_awaited_once()
         # Every modified todo is re-indexed.

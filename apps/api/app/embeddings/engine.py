@@ -8,6 +8,7 @@ in app.embeddings.local; fastembed is CPU-bound, so it runs in a thread.
 
 import asyncio
 from collections.abc import Awaitable
+from concurrent.futures import ThreadPoolExecutor
 import time
 from typing import TypeVar
 
@@ -27,6 +28,8 @@ from app.embeddings.local import embed_local_query_sync, embed_local_sync, reran
 from shared.py.wide_events import log
 
 _T = TypeVar("_T")
+# Dedicated small pool so CPU-bound ONNX reranks never starve asyncio.to_thread hot-path I/O.
+_RERANK_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="onnx-rerank")
 
 # What an interactive embed raises when it fails fast; recall degrades on exactly these.
 FAIL_FAST_ERRORS: tuple[type[Exception], ...] = (
@@ -155,10 +158,11 @@ async def rerank(query: str, documents: list[str], *, interactive: bool = False)
     """Return relevance scores for documents, aligned with input order; interactive gives up at the deadline."""
     if not documents:
         return []
+    loop = asyncio.get_running_loop()
     return await _observed(
         "rerank",
         RERANKER_MODEL_NAME,
         len(documents),
-        asyncio.to_thread(rerank_local_sync, query, documents),
+        loop.run_in_executor(_RERANK_POOL, rerank_local_sync, query, documents),
         interactive=interactive,
     )

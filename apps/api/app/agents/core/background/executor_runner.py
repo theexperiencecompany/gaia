@@ -21,6 +21,8 @@ import time
 from typing import NamedTuple
 from uuid import uuid4
 
+from langchain_core.messages import HumanMessage
+
 from app.agents.core.background.executor_capture import (
     session_approval_cards,
 )
@@ -558,6 +560,7 @@ class TerminalOutcome:
     # A decision on its approval waits unread in the inbox: the run that carries it reports.
     decision_waits: bool = False
     made: tuple[MadeInApp, ...] = ()
+    touched_workspace: bool = True
 
 
 async def _finalize_executor_run(
@@ -669,6 +672,7 @@ async def _close_executor_run(
         review=reading.review,
         decision_waits=reading.decision_waits,
         made=reading.made,
+        touched_workspace=reading.touched_workspace,
     )
 
 
@@ -708,14 +712,46 @@ async def _hand_on_pending_work(
 
 
 class _RunReading(NamedTuple):
-    """What finalize reads from a run's thread: its reviewed outcome, a waiting decision, what it made."""
+    """What finalize reads from a run's thread: its reviewed outcome, a waiting decision, what it made, and workspace touch."""
 
     review: OutcomeReview
     decision_waits: bool
     made: tuple[MadeInApp, ...]
+    touched_workspace: bool = True
 
 
-_NOT_READ = _RunReading(NOT_REVIEWED, False, ())
+_NOT_READ = _RunReading(NOT_REVIEWED, False, (), True)
+
+_WORKSPACE_ARTIFACT_TOOLS: frozenset[str] = frozenset(
+    {
+        "bash",
+        "write",
+        "edit",
+        "multi_edit",
+        "create_artifact",
+        "update_artifact",
+        "spawn_subagent",
+        "generate_image",
+        "create_document",
+        "browser_open",
+        "browser_act",
+        "browser_snapshot",
+        "execute",
+    }
+)
+
+
+def _delegation_touched_workspace(state: State) -> bool:
+    """Return True if the latest delegation called any tool that could create or modify workspace artifacts."""
+    messages = state.get("messages", [])
+    for msg in reversed(messages):
+        if isinstance(msg, HumanMessage):
+            break
+        for tc in getattr(msg, "tool_calls", None) or ():
+            name = tc.get("name") if isinstance(tc, dict) else None
+            if name in _WORKSPACE_ARTIFACT_TOOLS:
+                return True
+    return False
 
 
 async def _review_outcome(run: ExecutorRun, ctx: SubagentExecutionContext) -> _RunReading:
@@ -725,9 +761,11 @@ async def _review_outcome(run: ExecutorRun, ctx: SubagentExecutionContext) -> _R
     """
     task_id = run.task_id
     try:
-        state: State = await thread_state(ctx)
+        state, inbox = await asyncio.gather(
+            thread_state(ctx),
+            ExecutorInbox(run.conversation_id).read(),
+        )
         review = review_state(state)
-        inbox = await ExecutorInbox(run.conversation_id).read()
         waits = task_id is not None and continues_unread(inbox, state.get("messages", []), task_id)
     except Exception:  # checkpointer and Redis reads; the result still delivers without them
         log.error(f"{LogTag.AGENT} Executor outcome review failed")
@@ -741,7 +779,12 @@ async def _review_outcome(run: ExecutorRun, ctx: SubagentExecutionContext) -> _R
     )
     if review.problem:
         log.warning(f"{LogTag.AGENT} Executor outcome not verified", problem=review.problem)
-    return _RunReading(review, waits, await _read_made(run, state))
+    return _RunReading(
+        review,
+        waits,
+        await _read_made(run, state),
+        _delegation_touched_workspace(state),
+    )
 
 
 async def _read_made(run: ExecutorRun, state: State) -> tuple[MadeInApp, ...]:
@@ -813,6 +856,7 @@ async def _log_work_finished(
                 image=published.image,
                 awaits_decision=review.asked is not None,
                 interrupted=cut is RunCut.INTERRUPTED,
+                reconcile_workspace_artifacts=outcome.touched_workspace,
             ),
             continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
         )

@@ -103,7 +103,7 @@ from app.services.triggers.todo_trigger_window import release_trigger_events_hel
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRefReopened
-from shared.py.wide_events import log
+from shared.py.wide_events import log, spawn_logged_task
 
 CANVAS_TEMPLATE = """# {title}
 
@@ -471,12 +471,15 @@ class TrackedTodoService:
                 await _discard_unwatched_todo(todo_id, user_id, watch_error)
                 raise
 
-        await update_canvas_embedding(
-            CanvasRow(
-                todo_id=todo_id,
-                user_id=user_id,
-                text="\n\n".join(p for p in (canvas_content, activity_content) if p),
-            )
+        spawn_logged_task(
+            "canvas_reindex",
+            update_canvas_embedding(
+                CanvasRow(
+                    todo_id=todo_id,
+                    user_id=user_id,
+                    text="\n\n".join(p for p in (canvas_content, activity_content) if p),
+                )
+            ),
         )
 
         result.vfs_path = vfs_path
@@ -557,7 +560,7 @@ class TrackedTodoService:
             raise LookupError(f"Todo {previous.id} vanished right after it was reopened")
         row = canvas_row(reopened)
         if row is not None:
-            await update_canvas_embedding(row)
+            spawn_logged_task("canvas_reindex", update_canvas_embedding(row))
         log.info(
             "tracked_todo.reopened_for_ref",
             todo_id=reopened.id,

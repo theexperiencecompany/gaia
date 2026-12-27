@@ -25,7 +25,7 @@ from app.db import memory_patterns
 from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model, embed_batch
-from app.memory import pg_store, vector_index
+from app.memory import cap_counter, pg_store, vector_index
 from app.memory.categories import clamp_category_path
 from app.memory.context import invalidate_user_memory_caches
 from app.memory.extraction import check_patterns, propose_patterns
@@ -144,4 +144,5 @@ async def _keep(user_id: str, verdict: ReconciledFact, source_ids: list[uuid.UUI
         user_id, active_model().name, [(record.id, verdict.embedding)]
     )
     await vector_index.index_memories(user_id, [(record.id, record.content)])
+    await cap_counter.adjust_live_count(user_id, 1)
     return True

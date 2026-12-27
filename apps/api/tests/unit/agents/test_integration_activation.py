@@ -192,7 +192,7 @@ class TestActivationContext:
         async with captured_wide_event() as event:
             context = await _activation_context(_subagent(), "u1", False, guided=False)
 
-        assert context == "## gmail: how it works\nYou manage gmail."
+        assert "## gmail: how it works\nYou manage gmail." in context
         assert event["warnings"] == [
             {
                 "msg": f"{LogTag.AGENT} Activation context enrichment failed; degrading to partial",

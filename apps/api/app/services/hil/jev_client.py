@@ -6,6 +6,7 @@ leave pending), never this module.
 """
 
 from collections.abc import Mapping
+import time
 from urllib.parse import urljoin
 
 import httpx
@@ -36,6 +37,14 @@ def decisions_url(base_url: str | None) -> str:
 
 class JevUnconfiguredError(RuntimeError):
     """No OpenRouter key is saved or set, so JEV cannot be asked at all (a self-host without one)."""
+
+
+class JevPaymentRequiredError(RuntimeError):
+    """OpenRouter returned HTTP 402; circuit-broken briefly so turns do not hammer an exhausted key."""
+
+
+_PAYMENT_BREAKER_SECONDS = 300.0
+_payment_blocked_until: dict[tuple[str, str | None], float] = {}
 
 
 # First match wins; anything else is an error, so it is alerted on.
@@ -95,6 +104,9 @@ async def post_decisions(
     config: ProviderConfig | None = await resolve(CredentialProviderName.OPENROUTER)
     if config is None or not config.api_key:
         raise JevUnconfiguredError("No OpenRouter key saved or set; cannot reach the JEV judge")
+    breaker_key = (config.api_key, config.base_url)
+    if time.monotonic() < _payment_blocked_until.get(breaker_key, 0.0):
+        raise JevPaymentRequiredError("OpenRouter JEV circuit-broken after HTTP 402")
     async with recorded_call(
         model,
         CallSubject(label) if label else None,
@@ -105,6 +117,9 @@ async def post_decisions(
             json={"model": model, "state": state, "questions": questions},
             headers={"Authorization": f"Bearer {config.api_key}"},
         )
+        if resp.status_code == 402:
+            _payment_blocked_until[breaker_key] = time.monotonic() + _PAYMENT_BREAKER_SECONDS
+            raise JevPaymentRequiredError("OpenRouter returned HTTP 402 for JEV decisions")
         resp.raise_for_status()
         body: object = resp.json()
         # Read ahead of the answers: a decision we cannot use was still paid for.

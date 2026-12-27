@@ -27,15 +27,23 @@ from sqlalchemy.dialects.postgresql import ARRAY, array, insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.chat import ConversationSource
-from app.constants.memory import CHAT_CANDIDATES, CHAT_WORDS_WEIGHT, PassageKind
+from app.constants.memory import (
+    CHAT_CANDIDATES,
+    CHAT_PASSAGES_EXIST_CACHE_KEY,
+    CHAT_PASSAGES_EXIST_CACHE_TTL,
+    CHAT_WORDS_WEIGHT,
+    PassageKind,
+)
 from app.db.live_parents import live_parents
 from app.db.memory_scope import TimeWindow
 from app.db.pgvector import cosine_similarity, shortened
+from app.db.redis import redis_cache
 from app.db.tables.conversations import ConversationEntryRow as Entry, ConversationRow
 from app.db.tables.memory import MemoryChat, MemoryForgottenExchange, MemoryPassage
 from app.memory.fusion import fuse
 from app.memory.pg_store._session import memory_session
 from app.models.conversation_log_models import EntryKind
+from shared.py.wide_events import log
 
 #: A conversation and the log entry that opens one of its exchanges.
 Exchange = tuple[str, int]
@@ -236,6 +244,51 @@ async def store(chat: UnindexedChat, model: str, found: Sequence[IndexedPassage]
         )
         state.model, state.indexed_through = model, chat.log_head
         await session.commit()
+    if found and redis_cache.redis is not None:
+        try:
+            await redis_cache.redis.set(
+                CHAT_PASSAGES_EXIST_CACHE_KEY.format(user_id=chat.user_id, model=model),
+                "1",
+                ex=CHAT_PASSAGES_EXIST_CACHE_TTL,
+            )
+        except Exception as e:
+            log.warning(
+                "Chat passages cache seed failed", error=str(e), error_type=type(e).__name__
+            )
+
+
+async def has_passages(user_id: str, model: str) -> bool:
+    """Return False when Redis/Postgres confirms user_id has zero indexed chat passages for model.
+
+    When Redis is unavailable (e.g. unit tests), returns True so callers fall through cleanly.
+    """
+    client = redis_cache.redis
+    if client is None:
+        return True
+    cache_key = CHAT_PASSAGES_EXIST_CACHE_KEY.format(user_id=user_id, model=model)
+    try:
+        cached = await client.get(cache_key)
+        if cached is not None:
+            return cached == "1"
+    except Exception as e:
+        log.warning("Chat passages cache read failed", error=str(e), error_type=type(e).__name__)
+        return True
+    async with memory_session() as session:
+        row = await session.scalar(
+            select(MemoryChat.indexed_through)
+            .where(
+                MemoryChat.user_id == user_id,
+                MemoryChat.model == model,
+                MemoryChat.indexed_through > 0,
+            )
+            .limit(1)
+        )
+    present = row is not None
+    try:
+        await client.set(cache_key, "1" if present else "0", ex=CHAT_PASSAGES_EXIST_CACHE_TTL)
+    except Exception as e:
+        log.warning("Chat passages cache write failed", error=str(e), error_type=type(e).__name__)
+    return present
 
 
 async def _forgotten_exchanges(
@@ -312,6 +365,18 @@ async def forget_chats(user_id: str, conversation_id: str | None = None) -> None
         )
         await session.execute(passages)
         await session.commit()
+    if redis_cache.redis is not None:
+        try:
+            pattern = CHAT_PASSAGES_EXIST_CACHE_KEY.format(user_id=user_id, model="*")
+            keys = [key async for key in redis_cache.redis.scan_iter(match=pattern)]
+            if keys:
+                await redis_cache.redis.delete(*keys)
+        except Exception as e:
+            log.warning(
+                "Chat passages cache invalidation failed",
+                error=str(e),
+                error_type=type(e).__name__,
+            )
 
 
 # ---- the search ----

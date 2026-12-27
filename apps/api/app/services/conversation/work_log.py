@@ -102,6 +102,7 @@ class WorkReport:
     image: ImageData | None = None
     awaits_decision: bool = False
     interrupted: bool = False
+    reconcile_workspace_artifacts: bool = True
 
 
 async def record_work_finished(
@@ -128,8 +129,12 @@ async def record_work_finished(
                 report=report.text,
                 made=tuple(report.made),
                 tool_data=(
-                    *report.tool_data,
-                    *await reconcile_artifacts(user_id, conversation_id, report.tool_data),
+                    (
+                        *report.tool_data,
+                        *await reconcile_artifacts(user_id, conversation_id, report.tool_data),
+                    )
+                    if report.reconcile_workspace_artifacts
+                    else tuple(report.tool_data)
                 ),
                 note=report.note,
                 nothing_for_user=report.nothing_for_user,

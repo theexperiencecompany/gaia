@@ -30,7 +30,7 @@ from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings import hosted
 from app.embeddings.engine import embed_query
-from app.memory import pg_store
+from app.memory import cap_counter, pg_store
 from app.memory.engine import memory_engine
 from app.memory.retrieval import build_entries, tokenize
 from app.models.memory_models import MemoryEntry
@@ -109,6 +109,24 @@ async def _pinned_and_word_rows(
     return await pg_store.fast_candidates(user_id, tokens, pinned, COMMS_MEMORY_RECALL_LIMIT)
 
 
+async def user_has_live_memories(user_id: str) -> bool:
+    """Return False when Redis/Postgres confirms user_id has zero live memories (skips hosted embed).
+
+    When Redis is unavailable (e.g. unit tests), returns True so callers fall through cleanly.
+    """
+    if redis_cache.redis is None:
+        return True
+    cached = await cap_counter.get_cached_live_count(user_id)
+    if cached is not None:
+        return cached > 0
+    try:
+        count = await pg_store.count_live_memories(user_id)
+    except Exception:
+        return True
+    await cap_counter.set_cached_live_count(user_id, count)
+    return count > 0
+
+
 async def fast_recall(
     user_id: str, query: str, *, conversation_id: str | None
 ) -> list[MemoryEntry]:
@@ -116,6 +134,8 @@ async def fast_recall(
 
     The word search (tens of ms on a large memory set) runs during the semantic wait.
     """
+    if not await user_has_live_memories(user_id):
+        return []
     semantic, rest = await asyncio.gather(
         _semantic_in_time(user_id, query), _pinned_and_word_rows(user_id, query, conversation_id)
     )

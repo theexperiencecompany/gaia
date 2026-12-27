@@ -220,9 +220,10 @@ MEMORY_SEARCH_CACHE_TTL = 60
 MEMORY_SEARCH_CACHE_PATTERN = "user:{user_id}:memories:*"
 CORE_CONTEXT_CACHE_KEY = "user:{user_id}:memory:core"
 
-# Comms fast lane. Past the query embed's p95 (306ms from prod) with room to spare, and under what
-# the turn's whole context takes (810ms p50): at 0.25 s, 18% of prod replies went out without matches.
-FAST_RECALL_BUDGET_SECONDS = 0.75
+# Comms fast lane. Past the query embed's p95 (306ms from prod) with room to spare, while
+# capping worst-case pre-C1 stall tightly; a late embedding keeps running in the background
+# so the executor still reuses it for free.
+FAST_RECALL_BUDGET_SECONDS = 0.40
 # The reads left after the semantic wait: its hits by id, then their entities and
 # parents (5-45ms in prod). The word search overlaps the wait instead (65-90ms).
 FAST_RECALL_READ_RESERVE_SECONDS = 0.06
@@ -274,6 +275,9 @@ PRECOMPUTED_RECALL_KEY = "user:{user_id}:recall_next:{conversation_id}"
 # on expiry; maintained by INCR/DECR at every mutation site (app/memory/cap_counter.py).
 MEMORY_LIVE_COUNT_CACHE_KEY = "user:{user_id}:memory:live_count"
 MEMORY_LIVE_COUNT_CACHE_TTL = 86_400
+# Per-user flag caching whether any past-chat passages are indexed under the active model.
+CHAT_PASSAGES_EXIST_CACHE_KEY = "user:{user_id}:memory:has_chat_passages:{model}"
+CHAT_PASSAGES_EXIST_CACHE_TTL = 86_400
 
 # How long a `state` fact stays live before the nightly sweep forgets it. State
 # has no natural expiry the extractor could name ("18 workflows active"), so

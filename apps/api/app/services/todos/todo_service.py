@@ -463,18 +463,30 @@ async def _complete_if_tracked(todo_id: str, user_id: str, update: TodoUpdate) -
     return _drop_completion_fields(update)
 
 
+async def _index_todo_background(todo: TodoDocument, *, event_name: str) -> None:
+    """Embed one todo off the request hot path; failures are logged and repaired by catch-up."""
+    try:
+        await store_todo_embedding(todo)
+    except Exception as e:
+        log.warning(event_name, todo_id=todo.id, error=str(e))
+
+
 async def _reindex_after_bulk_update(user_id: str, todo_ids: list[str], update: TodoUpdate) -> None:
-    """Embed the todos a bulk edit changed the text of; a failure is logged, never raised."""
+    """Embed the todos a bulk edit changed the text of in the background; failures are logged."""
     if not changes_embedded_text(update):
         return
-    try:
-        updated_todos = await todo_repository.find_by_ids(user_id, todo_ids)
-        await asyncio.gather(
-            *(store_todo_embedding(t) for t in updated_todos),
-            return_exceptions=True,
-        )
-    except Exception as e:
-        log.warning("todo.bulk_index_update_failed", error=str(e))
+
+    async def _run() -> None:
+        try:
+            updated_todos = await todo_repository.find_by_ids(user_id, todo_ids)
+            await asyncio.gather(
+                *(store_todo_embedding(t) for t in updated_todos),
+                return_exceptions=True,
+            )
+        except Exception as e:
+            log.warning("todo.bulk_index_update_failed", error=str(e))
+
+    spawn_logged_task("todo_bulk_reindex", _run())
 
 
 class TodoService:
@@ -555,11 +567,10 @@ class TodoService:
             # The open-ref unique index turned this insert away: the loser reads the winner.
             await raise_ref_taken(user_id, external_ref, e)
 
-        # Index for search
-        try:
-            await store_todo_embedding(created)
-        except Exception as e:
-            log.warning("todo.index_failed", error=str(e))
+        # Index for search off the request hot path (matching schedule_user_todos_sync).
+        spawn_logged_task(
+            "todo_index", _index_todo_background(created, event_name="todo.index_failed")
+        )
 
         schedule_user_todos_sync(user_id)
         capture(
@@ -665,10 +676,10 @@ class TodoService:
             raise TodoNotFoundError(todo_id)
 
         if changes_embedded_text(update):
-            try:
-                await store_todo_embedding(updated)
-            except Exception as e:
-                log.warning("todo.index_update_failed", todo_id=todo_id, error=str(e))
+            spawn_logged_task(
+                "todo_index_update",
+                _index_todo_background(updated, event_name="todo.index_update_failed"),
+            )
 
         schedule_user_todos_sync(user_id)
         await release_on_tell_me_now(user_id, [todo_id], updates.delivery)

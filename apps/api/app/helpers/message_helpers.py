@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal, TypedDict, cast
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -50,24 +50,37 @@ def create_system_message(
     return SystemMessage(content=get_comms_static_prompt(source))
 
 
+def _upcoming_calendar_line(anchor: datetime, days: int = 14) -> str:
+    """Return a compact 14-day weekday lookup so agents never boot bash/date to map dates."""
+    entries = [
+        (anchor + timedelta(days=offset)).strftime("%a %b %d") for offset in range(1, days + 1)
+    ]
+    return f"[Next {days} days: {', '.join(entries)}]"
+
+
 def build_current_time_message(
     user_timezone: str | None = None,
 ) -> HumanMessage:
-    """Return a tiny HumanMessage carrying the current UTC + local time.
+    """Return a tiny HumanMessage carrying the current UTC + local time and 14-day weekday map.
 
     Written into the thread with the turn it dates and kept there, so a later
     turn's request extends this one instead of rewriting a shared clock.
     """
-    utc_now = datetime.now(UTC).strftime("%A, %B %d, %Y, %H:%M UTC")
+    utc_dt = datetime.now(UTC)
+    utc_now = utc_dt.strftime("%A, %B %d, %Y, %H:%M UTC")
     parts = [f"[Current UTC Time: {utc_now}]"]
+    anchor = utc_dt
     if user_timezone:
         try:
-            local_now = Timezone.parse_strict(user_timezone).now().strftime("%A, %B %d, %Y, %H:%M")
+            local_dt = Timezone.parse_strict(user_timezone).now()
+            local_now = local_dt.strftime("%A, %B %d, %Y, %H:%M")
             parts.append(f"[User Local Time ({user_timezone}): {local_now}]")
+            anchor = local_dt
         except Exception as e:
             log.warning(
                 "Error formatting user local time", error=str(e), error_type=type(e).__name__
             )
+    parts.append(_upcoming_calendar_line(anchor))
     return HumanMessage(
         content="\n".join(parts),
         additional_kwargs={TIME_CONTEXT_MARKER: True},

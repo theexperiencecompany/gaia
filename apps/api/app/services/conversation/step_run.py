@@ -1,6 +1,7 @@
 """One attempt's run: started on its batch, watched delta by delta, and judged against new entries."""
 
 from collections.abc import Sequence
+import time
 
 from app.agents.core.comms_ledger import close_ledger, open_ledger, owe, still_open
 from app.constants.conversation import (
@@ -147,18 +148,33 @@ def still_open_note(attempt: Attempt) -> str:
     return "\n".join(notes)
 
 
+_STREAM_HINT_INTERVAL_SECONDS = 0.15
+
+
 async def _watch(ports: RuntimePorts, attempt: Attempt, run: CommsRun) -> Ending:
-    """Consume the run's events, checking the verdict on each and on every tick."""
+    """Consume the run's events, checking the verdict on each non-stream event and throttled during token streaming."""
     pump = Pump(events=run.events())
+    last_hint_check = 0.0
+    prev_was_streamed = False
     try:
         while True:
             signal = await next_signal(pump, ports.tick)
             if isinstance(signal, ModelOutput | Summarized):
                 # Already checkpointed when its event arrives: this event can never be restarted.
                 _commit_quietly(attempt)
-            decision = await _decide(ports, attempt)
-            if decision is not Verdict.CONTINUE:
-                return decision
+            is_streamed = isinstance(signal, Streamed)
+            now = time.monotonic()
+            should_decide = (
+                not is_streamed
+                or not prev_was_streamed
+                or (now - last_hint_check) >= _STREAM_HINT_INTERVAL_SECONDS
+            )
+            if should_decide:
+                decision = await _decide(ports, attempt)
+                last_hint_check = now
+                if decision is not Verdict.CONTINUE:
+                    return decision
+            prev_was_streamed = is_streamed
             if isinstance(signal, Finished | Crashed):
                 return signal
             if isinstance(signal, Answered):

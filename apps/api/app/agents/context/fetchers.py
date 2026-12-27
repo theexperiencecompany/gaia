@@ -198,18 +198,30 @@ async def _recall(user_id: str, query: str) -> MemorySearchResult | None:
         return None
 
 
+def _is_substantive_request_query(query: str) -> bool:
+    """Return whether request_query carries enough standalone signal to skip re-embedding the brief."""
+    stripped = query.strip()
+    if _is_trivial_ack(stripped):
+        return False
+    return len(stripped) >= 12 and len(stripped.split()) >= 3
+
+
 async def _recall_for_turn(ctx: SectionContext) -> MemorySearchResult | None:
-    """Recall on the user's request; recall on query only when that matched nothing confidently.
+    """Recall on the user's request; recall on query only when request_query was short/anaphoric.
 
     A short request recalls in well under a second; a brief runs to thousands of chars
-    and found the same memories plus noise its template words matched. The brief earns
-    its own recall only when the request matched nothing confidently ("yes do it").
+    and triggers a cold hosted embedding on every delegated turn. The brief earns its
+    own recall only when the request itself was empty or anaphoric ("yes do it").
     """
     if not ctx.user_id:
         return None
+    if not await fast_recall.user_has_live_memories(ctx.user_id):
+        return None
     if ctx.request_query and ctx.request_query != ctx.query:
         shared = await _recall(ctx.user_id, ctx.request_query)
-        reused = shared is not None and shared.has_confident_match
+        reused = shared is not None and (
+            shared.has_confident_match or _is_substantive_request_query(ctx.request_query)
+        )
         log.set_ns("dynamic_context", memory_recall_reused=reused)
         if reused:
             return shared

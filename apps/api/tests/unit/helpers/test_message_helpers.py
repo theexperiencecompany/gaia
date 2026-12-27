@@ -39,14 +39,22 @@ class TestBuildCurrentTimeMessage:
 
         assert message.content == (
             "[Current UTC Time: Wednesday, March 04, 2026, 09:30 UTC]\n"
-            "[User Local Time (Pacific/Honolulu): Tuesday, March 03, 2026, 23:30]"
+            "[User Local Time (Pacific/Honolulu): Tuesday, March 03, 2026, 23:30]\n"
+            "[Next 14 days: Wed Mar 04, Thu Mar 05, Fri Mar 06, Sat Mar 07, Sun Mar 08, "
+            "Mon Mar 09, Tue Mar 10, Wed Mar 11, Thu Mar 12, Fri Mar 13, Sat Mar 14, "
+            "Sun Mar 15, Mon Mar 16, Tue Mar 17]"
         )
 
     @time_machine.travel("2026-03-04T09:30:00+00:00", tick=False)
     def test_a_zone_it_cannot_resolve_leaves_only_the_utc_line(self) -> None:
         message = build_current_time_message("Not/AZone")
 
-        assert message.content == "[Current UTC Time: Wednesday, March 04, 2026, 09:30 UTC]"
+        assert message.content == (
+            "[Current UTC Time: Wednesday, March 04, 2026, 09:30 UTC]\n"
+            "[Next 14 days: Thu Mar 05, Fri Mar 06, Sat Mar 07, Sun Mar 08, Mon Mar 09, "
+            "Tue Mar 10, Wed Mar 11, Thu Mar 12, Fri Mar 13, Sat Mar 14, Sun Mar 15, "
+            "Mon Mar 16, Tue Mar 17, Wed Mar 18]"
+        )
 
 
 # ---------------------------------------------------------------------------

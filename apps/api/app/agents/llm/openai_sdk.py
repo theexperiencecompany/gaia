@@ -3,11 +3,14 @@
 No client leaves this module: a caller gets the answer, never a way to call around the recorder.
 """
 
+import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from weakref import WeakKeyDictionary
 
-from openai import AsyncOpenAI
+import httpx
+from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from openai.types.audio.transcription import UsageDuration
 from openai.types.responses import (
     ResponseCompletedEvent,
@@ -29,6 +32,32 @@ from app.models.openai_usage_models import OpenAIInputDetails
 from app.services.llm_attribution import CallSubject
 from app.services.llm_metering import CallOwner, ModelAnswer, TokenUsage, recorded_call
 
+_HTTP_LIMITS = httpx.Limits(
+    max_connections=200,
+    max_keepalive_connections=100,
+    keepalive_expiry=60.0,
+)
+_HTTP_TIMEOUT = httpx.Timeout(connect=5.0, read=120.0, write=30.0, pool=15.0)
+_LOOP_HTTP_CLIENTS: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = (
+    WeakKeyDictionary()
+)
+_LOOP_SDK_CLIENTS: WeakKeyDictionary[
+    asyncio.AbstractEventLoop, dict[tuple[str, str | None], AsyncOpenAI]
+] = WeakKeyDictionary()
+
+
+def build_openai_http_client() -> httpx.AsyncClient:
+    """Return an HTTP/2-enabled AsyncClient with 60s keepalive for OpenAI hosts."""
+    return DefaultAsyncHttpxClient(http2=True, limits=_HTTP_LIMITS, timeout=_HTTP_TIMEOUT)
+
+
+def _shared_loop_http_client(loop: asyncio.AbstractEventLoop) -> httpx.AsyncClient:
+    client = _LOOP_HTTP_CLIENTS.get(loop)
+    if client is None or client.is_closed:
+        client = build_openai_http_client()
+        _LOOP_HTTP_CLIENTS[loop] = client
+    return client
+
 
 @dataclass(frozen=True)
 class OpenAIAccess:
@@ -38,9 +67,28 @@ class OpenAIAccess:
     base_url: str | None = None
 
     def client(self) -> AsyncOpenAI:
-        if self.base_url is None:
-            return AsyncOpenAI(api_key=self.api_key)
-        return AsyncOpenAI(api_key=self.api_key, base_url=self.base_url)
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            http_client = build_openai_http_client()
+            if self.base_url is None:
+                return AsyncOpenAI(api_key=self.api_key, http_client=http_client)
+            return AsyncOpenAI(
+                api_key=self.api_key, base_url=self.base_url, http_client=http_client
+            )
+        by_key = _LOOP_SDK_CLIENTS.setdefault(loop, {})
+        cache_key = (self.api_key, self.base_url)
+        cached = by_key.get(cache_key)
+        if cached is not None and not cached.is_closed():
+            return cached
+        http_client = _shared_loop_http_client(loop)
+        created = (
+            AsyncOpenAI(api_key=self.api_key, http_client=http_client)
+            if self.base_url is None
+            else AsyncOpenAI(api_key=self.api_key, base_url=self.base_url, http_client=http_client)
+        )
+        by_key[cache_key] = created
+        return created
 
 
 @dataclass(frozen=True)

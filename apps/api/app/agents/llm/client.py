@@ -51,6 +51,7 @@ from app.agents.llm.metrics import (
     observe_llm_fallback,
 )
 from app.agents.llm.openai_direct import ChatOpenAIDirect
+from app.agents.llm.openai_sdk import build_openai_http_client
 from app.agents.llm.recorded import ChatGoogleGenerativeAI, ChatOpenAI, ChatOpenRouter
 from app.agents.llm.schema_caps import without_size_caps
 from app.agents.llm.transcript import provider_input
@@ -620,6 +621,7 @@ def init_openai_llm() -> LanguageModelLike:
             max_completion_tokens=OPENAI_MAX_OUTPUT_TOKENS,
             max_retries=0,
             api_key=SecretStr(str(config.api_key)),
+            http_async_client=build_openai_http_client(),
         )
     )
     llm.profile = {"max_input_tokens": DEFAULT_MAX_TOKENS}
@@ -1048,6 +1050,8 @@ def _build_openai_wire_one_shot(
         OPENAI_REASONING_EFFORT[ReasoningLevel.OFF],
     )
     kwargs: dict[str, Any] = {"use_responses_api": True} if use_responses else {}
+    if base_url is None:
+        kwargs["http_async_client"] = build_openai_http_client()
     llm = chat_class(
         model=model,
         temperature=temperature,

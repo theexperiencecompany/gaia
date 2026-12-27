@@ -4,6 +4,7 @@ Covers the VFS label + canvas/log persistence + pgvector indexing pipeline,
 completion/archival, and the context-summary renderers the agent sees.
 """
 
+import asyncio
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -703,6 +704,7 @@ class TestReopenForItsRef:
 
     async def test_it_logs_the_schedule_reindexes_and_reports_the_reopen(self, seams):
         await self._reopen()
+        await asyncio.sleep(0)
 
         seams.fields.assert_awaited_once_with(
             _REOPENED_ID, USER_ID, TodoUpdate(scheduled_at=_NEXT_CHECK), by=_GAIA
@@ -860,6 +862,7 @@ class TestCreateTrackedTodo:
         await TrackedTodoService.create_tracked_todo(
             USER_ID, "Prepare Q3 report", initial_canvas=initial
         )
+        await asyncio.sleep(0)
 
         update = mock_repo.update.await_args.kwargs["update"]
         assert "## Activity Log" not in update.canvas_content
@@ -883,6 +886,7 @@ class TestCreateTrackedTodo:
             await TrackedTodoService.create_tracked_todo(
                 USER_ID, "Prepare Q3 report", initial_canvas=initial
             )
+            await asyncio.sleep(0)
 
         update = mock_repo.update.await_args.kwargs["update"]
         assert update.activity_content == "- did x\n\n- 2026-09-13T12:00:00+00:00 [created] by=gaia"
@@ -1033,6 +1037,7 @@ class TestCreateTrackedTodo:
         mock_deps.create.return_value = _todo_response()
 
         result = await TrackedTodoService.create_tracked_todo(USER_ID, "Prepare Q3 report")
+        await asyncio.sleep(0)
 
         assert result.todo.id == TODO_ID and result.reopened is False
         assert result.todo.vfs_path == f"/workspace/gaia-tasks/{TODO_ID}"

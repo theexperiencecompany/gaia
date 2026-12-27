@@ -1339,53 +1339,12 @@ async def prepare_executor_execution(
     # one executor call are visible to the next.
     vfs_session_id = configurable.get("vfs_session_id") or thread_id
 
-    # Load executor graph. Degrade contract: comms must still receive a
-    # tool-result string, so log the real cause loudly and return the error.
-    try:
-        executor_graph = await GraphManager.get_graph(GraphName.EXECUTOR)
-    except GraphUnavailableError as e:
-        log.error(
-            f"{LogTag.AGENT} prepare_executor_execution: executor_agent graph unavailable",
-            error=str(e),
-        )
-        return None, "Executor agent not available"
-
     # Build user dict for config
     user: AgentUserContext = {
         "user_id": user_id,
         "email": configurable.get("email"),
         "name": configurable.get("user_name"),
     }
-
-    config = await build_agent_config(
-        identity=AgentIdentity(
-            conversation_id=thread_id,
-            user=user,
-            agent_name="executor_agent",
-        ),
-        lane=AgentLane(
-            role=AgentRole.EXECUTOR,
-            # DEV-ONLY: the switcher's executor pick, stashed by comms. Present only
-            # in development; otherwise the executor inherits comms's lane.
-            dev_option=dev_option(configurable.get("dev_executor_model")),
-            reasoning_effort=_executor_effort(configurable),
-        ),
-        thread=AgentThread(
-            thread_id=executor_thread_id,
-            base_configurable=configurable,
-            subagent_id="executor_agent",  # Use agent_name as the memory namespace id
-            vfs_session_id=vfs_session_id,
-            recursion_limit=EXECUTOR_SEGMENT_STEPS,
-        ),
-    )
-    new_configurable = agent_configurable(config)
-
-    # Create system message (executor-specific).
-    system_message = create_system_message(
-        user_id=user_id,
-        agent_type="executor",
-        user_name=configurable.get("user_name"),
-    )
 
     # The app of the tool the user picked opens with those the run was handed.
     verbatim_request = configurable.get("user_request")
@@ -1399,7 +1358,56 @@ async def prepare_executor_execution(
             enhanced_task = (
                 f"{task}\n\nThe user picked the '{selected_tool}' tool for this: use it."
             )
-    opens_with = await _extend_opens_with_named(opens_with, verbatim_request or task, user_id)
+
+    async def _list_files() -> list[Any]:
+        if not (user_id and thread_id):
+            return []
+        return await FileService.list_conversation_files(thread_id, user_id)
+
+    # Load executor graph, build agent config, resolve named integrations, and list files concurrently.
+    # Degrade contract: comms must still receive a tool-result string on GraphUnavailableError.
+    try:
+        executor_graph, config, opens_with, uploaded_files = await asyncio.gather(
+            GraphManager.get_graph(GraphName.EXECUTOR),
+            build_agent_config(
+                identity=AgentIdentity(
+                    conversation_id=thread_id,
+                    user=user,
+                    agent_name="executor_agent",
+                ),
+                lane=AgentLane(
+                    role=AgentRole.EXECUTOR,
+                    # DEV-ONLY: the switcher's executor pick, stashed by comms. Present only
+                    # in development; otherwise the executor inherits comms's lane.
+                    dev_option=dev_option(configurable.get("dev_executor_model")),
+                    reasoning_effort=_executor_effort(configurable),
+                ),
+                thread=AgentThread(
+                    thread_id=executor_thread_id,
+                    base_configurable=configurable,
+                    subagent_id="executor_agent",  # Use agent_name as the memory namespace id
+                    vfs_session_id=vfs_session_id,
+                    recursion_limit=EXECUTOR_SEGMENT_STEPS,
+                ),
+            ),
+            _extend_opens_with_named(opens_with, verbatim_request or task, user_id),
+            _list_files(),
+        )
+    except GraphUnavailableError as e:
+        log.error(
+            f"{LogTag.AGENT} prepare_executor_execution: executor_agent graph unavailable",
+            error=str(e),
+        )
+        return None, "Executor agent not available"
+
+    new_configurable = agent_configurable(config)
+
+    # Create system message (executor-specific).
+    system_message = create_system_message(
+        user_id=user_id,
+        agent_type="executor",
+        user_name=configurable.get("user_name"),
+    )
 
     # The executor owns send_notification but only sees the task text comms
     # writes, so inject the notification mode here (keyed off this run's own
@@ -1413,12 +1421,10 @@ async def prepare_executor_execution(
     # Surface uploaded files so the executor (which holds the file tools) can act
     # on them directly, rather than depending on comms to hand-copy paths —
     # comms has no file tools of its own.
-    if user_id and thread_id:
-        uploaded_files = await FileService.list_conversation_files(thread_id, user_id)
-        if uploaded_files and (
-            files_block := format_files_list(uploaded_files, conversation_id=thread_id)
-        ):
-            enhanced_task = f"{enhanced_task}\n\n{files_block}"
+    if uploaded_files and (
+        files_block := format_files_list(uploaded_files, conversation_id=thread_id)
+    ):
+        enhanced_task = f"{enhanced_task}\n\n{files_block}"
 
     # The unenhanced task keeps the picked tool and the notification rules out of semantic search;
     # request_query lets the executor reuse the recall comms made on the same message.
