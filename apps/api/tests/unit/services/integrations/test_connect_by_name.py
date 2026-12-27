@@ -12,7 +12,7 @@ import pytest
 from tests.helpers import captured_wide_event
 from tests.integration_account_factories import make_integration_account, make_integration_record
 
-from app.config.oauth_config import get_integration_by_id
+from app.config.oauth_config import MCP_DIRECTORY, get_integration_by_id
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.models.integration_models import ConnectKind, ConnectStep
 from app.models.oauth_models import OAuthIntegration
@@ -161,14 +161,25 @@ async def test_a_near_miss_name_reaches_its_catalog_connector(seams: SimpleNames
 async def test_a_provider_composio_signs_in_beats_the_connector_that_wants_a_key(
     seams: SimpleNamespace,
 ) -> None:
-    pipedrive = GMAIL.model_copy(update={"id": "pipedrive", "name": "Pipedrive", "origin": "user"})
-    seams.find_toolkit.return_value = SPLITWISE.model_copy(update={"slug": "pipedrive"})
-    seams.add_toolkit.return_value = _add_result("pipedrive")
-    with patch(f"{MODULE}.get_integration_by_id", return_value=pipedrive):
-        outcome = await connect_by_name(USER_ID, "Pipedrive")
+    coda = GMAIL.model_copy(update={"id": "coda", "name": "Coda", "origin": "user"})
+    seams.find_toolkit.return_value = SPLITWISE.model_copy(update={"slug": "coda"})
+    seams.add_toolkit.return_value = _add_result("coda")
+    with patch(f"{MODULE}.get_integration_by_id", return_value=coda):
+        outcome = await connect_by_name(USER_ID, "Coda")
 
-    assert outcome.integration_id == "pipedrive"
-    seams.add_toolkit.assert_awaited_once_with(USER_ID, "pipedrive")
+    assert outcome.integration_id == "coda"
+    seams.add_toolkit.assert_awaited_once_with(USER_ID, "coda")
+
+
+async def test_a_directory_server_connects_by_name_without_adding_a_composio_app(
+    seams: SimpleNamespace,
+) -> None:
+    server = MCP_DIRECTORY[0]
+
+    outcome = await connect_by_name(USER_ID, server.name)
+
+    assert (outcome.kind, outcome.integration_id) == (ConnectKind.NEEDS_CONNECTION, server.id)
+    seams.add_toolkit.assert_not_awaited()
 
 
 @pytest.mark.parametrize(

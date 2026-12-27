@@ -10291,7 +10291,7 @@ export interface components {
              * @description instance: a toolkit the admin enabled from the catalog; user: a toolkit a user added from chat
              * @enum {string}
              */
-            origin: "code" | "instance" | "user";
+            origin: "code" | "instance" | "user" | "directory";
             /** @description Where the id in effect comes from */
             source: components["schemas"]["ComposioAuthConfigSource"] | null;
             /**
@@ -13975,7 +13975,7 @@ export interface components {
              * @default code
              * @enum {string}
              */
-            origin?: "code" | "instance" | "user";
+            origin?: "code" | "instance" | "user" | "directory";
             /** Provider */
             provider: string;
             /**
@@ -16118,7 +16118,7 @@ export interface components {
              * @default code
              * @enum {string}
              */
-            origin?: "code" | "instance" | "user";
+            origin?: "code" | "instance" | "user" | "directory";
             /** Publishedat */
             publishedAt?: string | null;
             readIssue?: components["schemas"]["ReadIssue"] | null;

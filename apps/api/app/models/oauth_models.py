@@ -101,7 +101,7 @@ class IntegrationContent(BaseModel):
 
 
 ManagedBy = Literal["composio", "mcp", "internal", "connector"]
-IntegrationOrigin = Literal["code", "instance", "user"]
+IntegrationOrigin = Literal["code", "instance", "user", "directory"]
 
 
 class ConnectionAuth:
@@ -161,7 +161,8 @@ class OAuthIntegration(ConnectionAuth, BaseModel):
     subagent_config: SubAgentConfig | None = None
     metadata_config: ProviderMetadataConfig | None = None
     content: IntegrationContent | None = None
-    # "instance": a Composio toolkit this instance's admin enabled; "user": one a user added.
+    # "instance": a Composio toolkit this instance's admin enabled; "user": one a user added;
+    # "directory": a server of the MCP directory, which no list of the catalog holds.
     origin: IntegrationOrigin = "code"
     icon_url: str | None = None
     # The provider's own domain, set where a catalog connector reaches the same provider.

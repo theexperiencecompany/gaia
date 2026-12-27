@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.config.oauth_config import OAUTH_INTEGRATIONS
+from app.config.oauth_config import MCP_DIRECTORY, OAUTH_INTEGRATIONS
 from app.constants.integrations import (
     MAX_INTEGRATION_SEARCH_RESULTS,
     MAX_MY_INTEGRATIONS_RESULTS,
@@ -28,6 +28,12 @@ from tests.helpers import present
 
 MODULE = "app.services.integrations.integration_search"
 USER = "user-1"
+
+
+@pytest.fixture(autouse=True)
+def directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Empty the MCP directory: a test about it fills it."""
+    monkeypatch.setattr(f"{MODULE}.MCP_DIRECTORY", ())
 
 
 def _mine(
@@ -204,6 +210,21 @@ class TestFindIntegrations:
             ("gmail", "platform", "not_connected"),
             ("hubspot", "public", "not_added"),
             ("splitwise", "composio", "not_added"),
+        ]
+
+    async def test_a_companys_own_server_is_a_hit_and_stands_for_its_composio_app(
+        self, seams: _Seams, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        server = MCP_DIRECTORY[0].model_copy(
+            update={"id": "splitwise-mcp", "name": "Splitwise", "description": "Split an expense"}
+        )
+        monkeypatch.setattr(f"{MODULE}.MCP_DIRECTORY", (server,))
+        seams.toolkits = [_toolkit("splitwise", name="Splitwise")]
+
+        result = await find_integrations(USER, "expense")
+
+        assert [(hit["id"], hit["source"], hit["status"]) for hit in result["integrations"]] == [
+            ("splitwise-mcp", "platform", "not_added"),
         ]
 
     async def test_each_source_maps_every_field_of_its_hit(self, seams: _Seams) -> None:

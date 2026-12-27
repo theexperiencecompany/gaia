@@ -7421,7 +7421,8 @@
             "enum": [
               "code",
               "instance",
-              "user"
+              "user",
+              "directory"
             ],
             "title": "Origin",
             "type": "string"
@@ -15432,7 +15433,8 @@
             "enum": [
               "code",
               "instance",
-              "user"
+              "user",
+              "directory"
             ],
             "title": "Origin",
             "type": "string"
@@ -20146,7 +20148,8 @@
             "enum": [
               "code",
               "instance",
-              "user"
+              "user",
+              "directory"
             ],
             "title": "Origin",
             "type": "string"

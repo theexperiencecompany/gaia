@@ -22,6 +22,7 @@ from app.api.v1.dependencies.oauth_dependencies import (
 )
 from app.api.v1.middleware.client_type import request_connect_entry
 from app.api.v1.middleware.rate_limiter import limiter
+from app.config.oauth_config import get_integration_by_id
 from app.config.settings import settings
 from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED
 from app.constants.cache import OAUTH_STATE_TTL
@@ -249,12 +250,16 @@ async def connect_addable_app(
 ) -> ConnectIntegrationResponse:
     """Add an app to the user's account and start its sign-in."""
     log.set(operation="connect_addable_app", user={"id": user.user_id}, toolkit=slug)
-    added = await add_toolkit_for_user(user.user_id, slug.lower())
-    resolved = await IntegrationResolver.resolve_for_user(added.integration_id, user.user_id)
+    integration_id = slug.lower()
+    known = get_integration_by_id(integration_id)
+    # A directory server is the user's once its sign-in starts; a Composio app is defined first.
+    if known is None or known.origin != "directory":
+        integration_id = (await add_toolkit_for_user(user.user_id, integration_id)).integration_id
+    resolved = await IntegrationResolver.resolve_for_user(integration_id, user.user_id)
     if resolved is None:
         raise AppError(
-            message=f"{added.name} was added but could not be opened",
-            why=f"Toolkit {added.integration_id!r} is stored but not in this pod's catalog",
+            message="The app was added but could not be opened",
+            why=f"Toolkit {integration_id!r} is stored but not in this pod's catalog",
             fix="Reload the page and connect it from your apps",
             status_code=500,
             code="composio_toolkit_not_loaded",

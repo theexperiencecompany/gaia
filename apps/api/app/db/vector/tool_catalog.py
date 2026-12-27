@@ -7,7 +7,7 @@ from langgraph.store.base import PutOp
 
 from app.agents.core.subagents.registry import all_subagents
 from app.agents.tools.core.registry import ToolRegistry
-from app.config.mcp_catalog import MCP_CATALOG_IDS
+from app.config.mcp_directory import INDEXED_ON_CONNECT_IDS
 from app.constants.catalog import SUBAGENTS_NAMESPACE
 from app.constants.log_tags import LogTag
 from app.db.vector.catalog_seed import seed_catalog
@@ -57,7 +57,7 @@ def _subagent_pointer_docs() -> list[PutOp]:
     """
     docs: list[PutOp] = []
     for subagent in all_subagents():
-        if subagent.managed_by != "mcp" or subagent.id in MCP_CATALOG_IDS:
+        if subagent.managed_by != "mcp" or subagent.id in INDEXED_ON_CONNECT_IDS:
             continue
         config = subagent.config
         name = subagent.name
