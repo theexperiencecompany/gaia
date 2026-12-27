@@ -1658,8 +1658,8 @@ jobs:
         run: |
           set -euo pipefail
           ls -la .coverage.*
-          uv run --frozen --no-build --isolated --only-group harness coverage combine
-          uv run --frozen --no-build --isolated --only-group harness coverage report --fail-under="$FAIL_UNDER" | tail -n 5
+          uv run --frozen --no-build --isolated --only-group harness-in-api coverage combine
+          uv run --frozen --no-build --isolated --only-group harness-in-api coverage report --fail-under="$FAIL_UNDER" | tail -n 5
           echo "coverage gate: fail-under=$FAIL_UNDER (whole-suite runs only — PR lanes do not trace coverage)" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the verdict
         if: always()
