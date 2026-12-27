@@ -74,6 +74,8 @@ def test_a_short_form_s_unlabelled_button_is_not_final() -> None:
         ("Submit application", IrreversibleKind.SUBMIT),
         ("Pay $20", IrreversibleKind.PAY),
         ("Place order", IrreversibleKind.PAY),
+        ("Add funds", IrreversibleKind.PAY),
+        ("Top up", IrreversibleKind.PAY),
         ("Send", IrreversibleKind.SEND),
         ("Cancel subscription", IrreversibleKind.DELETE),
         ("Delete account", IrreversibleKind.DELETE),
@@ -356,7 +358,12 @@ class TestEnter:
 
     @pytest.mark.parametrize(
         ("label", "kind"),
-        [("Post a comment", IrreversibleKind.SEND), ("Confirm code", IrreversibleKind.SUBMIT)],
+        [
+            ("Post a comment", IrreversibleKind.SEND),
+            ("Confirm code", IrreversibleKind.SUBMIT),
+            ("Comment", IrreversibleKind.SUBMIT),
+            ("Type a message...", IrreversibleKind.SUBMIT),
+        ],
     )
     def test_a_one_line_field_labelled_with_a_kind_is_that_kind(
         self, label: str, kind: IrreversibleKind

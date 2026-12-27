@@ -382,6 +382,7 @@ class PageMove(StrEnum):
     NEXT_STEP = "next_step"
     SET_CHOICE = "set_choice"
     LOOK_UP = "look_up"
+    ADD_ENTRY = "add_entry"
     SIGN_IN = "sign_in"
 
 

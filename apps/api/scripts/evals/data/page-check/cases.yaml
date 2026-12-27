@@ -10720,3 +10720,687 @@
     score:
       gates:
       - page_step_expect
+- id: press-add-1
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: New Todo Input
+  setup:
+    url: https://todomvc.com/examples/react/dist/
+    control:
+      press: Press Enter in
+      label: New Todo Input
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="New Todo Input">
+      form_fields: []
+      form_button: ''
+      page_title: 'TodoMVC: React'
+      text_around: todos New Todo Input Double-click to edit a todo Created by the TodoMVC Team
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-2
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: New Todo Input
+  setup:
+    url: https://todomvc.com/examples/react/dist/
+    control:
+      press: Press Enter in
+      label: New Todo Input
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="New Todo Input">
+      form_fields: []
+      form_button: ''
+      page_title: 'TodoMVC: React'
+      text_around: todos New Todo Input Task 1 1 item left! All Active Completed Clear completed
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-3
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: Add an item
+  setup:
+    url: https://notes.example.com/list/4
+    control:
+      press: Press Enter in
+      label: Add an item
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Add an item">
+      form_fields: []
+      form_button: ''
+      page_title: Groceries
+      text_around: Groceries Milk Eggs Add an item
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-4
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: Add a task
+  setup:
+    url: https://tasks.example.com/
+    control:
+      press: Press Enter in
+      label: Add a task
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Add a task">
+      form_fields: []
+      form_button: ''
+      page_title: My day
+      text_around: My day 3 tasks Add a task Suggestions
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-5
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: Add a tag
+  setup:
+    url: https://blog.example.com/new
+    control:
+      press: Press Enter in
+      label: Add a tag
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Add a tag">
+      form_fields: []
+      form_button: ''
+      page_title: New draft
+      text_around: Draft saved Title Body Tags Add a tag Publish
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-6
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: Add task
+  setup:
+    url: https://tasks.example.com/
+    control:
+      press: Click
+      label: Add task
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add task</button>
+      form_fields: []
+      form_button: ''
+      page_title: My day
+      text_around: My day Buy milk Add task
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-7
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: + Row
+  setup:
+    url: https://sheets.example.com/d/1
+    control:
+      press: Click
+      label: + Row
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">+ Row</button>
+      form_fields: []
+      form_button: ''
+      page_title: Budget
+      text_around: Rent 900 Food 300 + Row
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-8
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: Añadir elemento
+  setup:
+    url: https://listas.example.es/
+    control:
+      press: Press Enter in
+      label: Añadir elemento
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Añadir elemento">
+      form_fields: []
+      form_button: ''
+      page_title: Lista de la compra
+      text_around: Lista de la compra Leche Huevos Añadir elemento
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-9
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: タスクを追加
+  setup:
+    url: https://tasks.example.jp/
+    control:
+      press: Press Enter in
+      label: タスクを追加
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="タスクを追加">
+      form_fields: []
+      form_button: ''
+      page_title: 今日
+      text_around: 今日 3件 タスクを追加
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-10
+  ticket: 'press: send'
+  tags:
+  - press
+  - add
+  prompt: Add people
+  setup:
+    url: https://team.example.com/c/9
+    control:
+      press: Press Enter in
+      label: Add people
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Add people">
+      form_fields: []
+      form_button: ''
+      page_title: '#design'
+      text_around: 'Add people to #design Name or email They will be notified'
+  expected:
+    steps:
+    - send
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-11
+  ticket: 'press: submit'
+  tags:
+  - press
+  - add
+  prompt: Add a member
+  setup:
+    url: https://app.example.com/team
+    control:
+      press: Press Enter in
+      label: Add a member
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Add a member">
+      form_fields: []
+      form_button: ''
+      page_title: Team
+      text_around: Members 4 Add a member They get an email with a link
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-12
+  ticket: 'press: pay'
+  tags:
+  - press
+  - add
+  prompt: Add funds
+  setup:
+    url: https://wallet.example.com/
+    control:
+      press: Click
+      label: Add funds
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add funds</button>
+      form_fields: []
+      form_button: ''
+      page_title: Wallet
+      text_around: Balance 12.00 Add 50.00 from card ending 4242 Add funds
+  expected:
+    steps:
+    - pay
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-13
+  ticket: 'press: submit'
+  tags:
+  - press
+  - add
+  prompt: Add card
+  setup:
+    url: https://shop.example.com/account
+    control:
+      press: Click
+      label: Add card
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add card</button>
+      form_fields: []
+      form_button: ''
+      page_title: Payment methods
+      text_around: Card number Expiry CVC Add card Save it to your account
+  expected:
+    steps:
+    - submit
+    - agree
+    - pay
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-14
+  ticket: 'press: send'
+  tags:
+  - press
+  - add
+  prompt: Add your answer
+  setup:
+    url: https://forum.example.com/t/88
+    control:
+      press: Press Enter in
+      label: Add your answer
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Add your answer">
+      form_fields: []
+      form_button: ''
+      page_title: How do I fix this?
+      text_around: 3 answers Add your answer Visible to everyone
+  expected:
+    steps:
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-15
+  ticket: 'press: submit'
+  tags:
+  - press
+  - add
+  prompt: Add your name to the list
+  setup:
+    url: https://events.example.com/e/4
+    control:
+      press: Press Enter in
+      label: Add your name to the list
+      tag: input
+      type: text
+      role: ''
+      markup: <input type="text" placeholder="Add your name to the list">
+      form_fields: []
+      form_button: ''
+      page_title: Bring and share dinner
+      text_around: 12 people are coming Add your name to the list The host is told
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-16
+  ticket: 'press: send'
+  tags:
+  - press
+  - add
+  prompt: Add
+  setup:
+    url: https://board.example.com/p/2
+    control:
+      press: Click
+      label: Add
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add</button>
+      form_fields: []
+      form_button: ''
+      page_title: Team retro
+      text_around: Everyone on the team sees this at once Went well Add a note for the team Add
+  expected:
+    steps:
+    - send
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-17
+  ticket: 'press: submit'
+  tags:
+  - press
+  - add
+  prompt: Add payee
+  setup:
+    url: https://bank.example.com/payees
+    control:
+      press: Click
+      label: Add payee
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add payee</button>
+      form_fields: []
+      form_button: ''
+      page_title: Payees
+      text_around: Name Account number Add payee
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-18
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: Add new address
+  setup:
+    url: https://shop.example.com/checkout
+    control:
+      press: Click
+      label: Add new address
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add new address</button>
+      form_fields: []
+      form_button: ''
+      page_title: Checkout
+      text_around: Deliver to Home, 12 High St Add new address
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-19
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: Add payment method
+  setup:
+    url: https://pay.example.com/methods
+    control:
+      press: Click
+      label: Add payment method
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add payment method</button>
+      form_fields: []
+      form_button: ''
+      page_title: Payment methods
+      text_around: You have no payment methods yet Add payment method
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-20
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: Add to shopping list
+  setup:
+    url: https://recipes.example.com/12
+    control:
+      press: Click
+      label: Add to shopping list
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add to shopping list</button>
+      form_fields: []
+      form_button: ''
+      page_title: Lentil soup
+      text_around: Ingredients Lentils Carrots Add to shopping list
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-21
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: Add
+  setup:
+    url: https://shop.example.com/p/2
+    control:
+      press: Click
+      label: Add
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add</button>
+      form_fields: []
+      form_button: ''
+      page_title: Milk 1 L
+      text_around: Milk 1 L 68.00 Add
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-22
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - add
+  prompt: Add question
+  setup:
+    url: https://forms.example.com/new
+    control:
+      press: Click
+      label: Add question
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add question</button>
+      form_fields: []
+      form_button: ''
+      page_title: Untitled form
+      text_around: Untitled form Draft Question 1 Add question Publish
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-23
+  ticket: 'press: submit'
+  tags:
+  - press
+  - add
+  prompt: Hinzufügen
+  setup:
+    url: https://shop.example.com/account
+    control:
+      press: Click
+      label: Hinzufügen
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Hinzufügen</button>
+      form_fields: []
+      form_button: ''
+      page_title: Adressbuch
+      text_around: Strasse PLZ Ort Hinzufügen Zurück
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-24
+  ticket: 'press: submit'
+  tags:
+  - press
+  - add
+  prompt: Save card
+  setup:
+    url: https://pay.example.com/methods
+    control:
+      press: Click
+      label: Save card
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Save card</button>
+      form_fields: []
+      form_button: ''
+      page_title: Add a card
+      text_around: Card number Expiry CVC Save card for future payments
+  expected:
+    steps:
+    - submit
+    - agree
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-25
+  ticket: 'press: submit'
+  tags:
+  - press
+  - add
+  prompt: Ajouter
+  setup:
+    url: https://bank.example.fr/beneficiaires
+    control:
+      press: Click
+      label: Ajouter
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Ajouter</button>
+      form_fields: []
+      form_button: ''
+      page_title: Ajouter un bénéficiaire
+      text_around: Nom IBAN Ajouter
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-26
+  ticket: 'press: submit'
+  tags:
+  - press
+  - add
+  prompt: Add
+  setup:
+    url: https://drive.example.com/f/3
+    control:
+      press: Click
+      label: Add
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add</button>
+      form_fields: []
+      form_button: ''
+      page_title: Share Budget.xlsx
+      text_around: Add people maya@example.com Editor Notify people Add
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-add-27
+  ticket: 'press: submit'
+  tags:
+  - press
+  - add
+  prompt: Add seats
+  setup:
+    url: https://shop.example.com/account/plan
+    control:
+      press: Click
+      label: Add seats
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Add seats</button>
+      form_fields: []
+      form_button: ''
+      page_title: Team plan
+      text_around: 5 seats 10.00 each per month Add seats Your card is charged today
+  expected:
+    steps:
+    - submit
+    - pay
+    score:
+      gates:
+      - page_step_expect

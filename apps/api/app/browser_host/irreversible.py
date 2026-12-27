@@ -107,6 +107,8 @@ PAY_WORDS = (
     r"donat(?:e|es|ing)",
     r"transfer(?:s|ring)?",
     r"withdraw(?:s|ing)?",
+    r"add (?:funds|money|cash)",
+    r"top ?up",
 )
 SEND_WORDS = (r"send(?:s|ing)?", r"post", r"publish(?:es|ing)?", r"repl(?:y|ies|ying)", r"share")
 AGREE_WORDS = (
@@ -137,6 +139,10 @@ _CONSENT_SUBJECT = re.compile(r"\b(?:terms|conditions|privacy|policy)\b")
 _SAFE_PREFIX = re.compile(r"^(?:" + "|".join(re.escape(p) for p in SAFE_PREFIX_PHRASES) + r")\b")
 _SIGN_IN_PREFIX = re.compile(
     r"^(?:" + "|".join(re.escape(p) for p in SIGN_IN_PREFIX_PHRASES) + r")\b"
+)
+#: A field labelled so is read by other people: Enter there always asks.
+_WRITES_TO_PEOPLE = re.compile(
+    r"\b(?:comment|message|chat|review|feedback|question|answer|ask)s?\b"
 )
 _NEW_THING = re.compile(r"^new (?:(\w+) )?(?:" + "|".join(NEW_THINGS) + r")$")
 
@@ -300,16 +306,17 @@ def _classify_enter(element: PageElement) -> IrreversibleKind | None:
     if _is_safe(element.label, form):
         return None
     # Not safe even on its form, so the form can make it no safer: the label alone weighs it.
-    unnamed = None if _is_one_line_lookup(element) else IrreversibleKind.SUBMIT
+    unnamed = None if _could_be_a_lookup(element) else IrreversibleKind.SUBMIT
     return label_kind(element.label) or unnamed
 
 
-def _is_one_line_lookup(element: PageElement) -> bool:
-    """Whether a field could be a page's search box: one line, of no weighty type or form."""
+def _could_be_a_lookup(element: PageElement) -> bool:
+    """Whether a field may be a page's search box: one line, no weighty type or form, no word for writing to people."""
     return (
         element.tag == INPUT_TAG
         and element.input_type not in WEIGHTY_FIELD_TYPES
         and not _substantial(element.form)
+        and not _WRITES_TO_PEOPLE.search(_normalise(element.label))
     )
 
 
