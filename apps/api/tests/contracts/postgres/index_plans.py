@@ -225,21 +225,59 @@ async def _index_catalog(connection: AsyncConnection) -> IndexCatalog:
     )
 
 
+_CATALOG_CACHE: dict[str, IndexCatalog] = {}
+_VERIFIED_PLANS: set[tuple[str, str, str, tuple[bool, ...]]] = set()
+
+
+def _param_null_mask(parameters: object) -> tuple[bool, ...]:
+    if isinstance(parameters, dict):
+        return tuple(v is None for _, v in sorted(parameters.items()))
+    if isinstance(parameters, (list, tuple)):
+        return tuple(v is None for v in parameters)
+    return ()
+
+
 async def explain_unindexed(
-    engine: AsyncEngine, statements: Sequence[IssuedStatement]
+    engine: AsyncEngine,
+    statements: Sequence[IssuedStatement],
+    *,
+    cache_key: str = "",
 ) -> list[UnindexedScan]:
     """EXPLAIN each statement with sequential scans disabled; return every filtered whole-table read."""
+    pending = (
+        [
+            issued
+            for issued in statements
+            if issued.finder not in UNJUDGED_FINDERS
+            and (cache_key, issued.finder, issued.sql, _param_null_mask(issued.parameters))
+            not in _VERIFIED_PLANS
+        ]
+        if cache_key
+        else [issued for issued in statements if issued.finder not in UNJUDGED_FINDERS]
+    )
+    if not pending:
+        return []
     found: list[UnindexedScan] = []
     async with engine.connect() as connection:
         # Nested loops only, as on large tables: a hash or merge join reads its inner side whole.
         for planner_method in ("enable_seqscan", "enable_hashjoin", "enable_mergejoin"):
             await connection.execute(text(f"SET {planner_method} = off"))
-        catalog = await _index_catalog(connection)
-        for issued in statements:
+        catalog = _CATALOG_CACHE.get(cache_key) if cache_key else None
+        if catalog is None:
+            catalog = await _index_catalog(connection)
+            if cache_key:
+                _CATALOG_CACHE[cache_key] = catalog
+        for issued in pending:
             result = await connection.exec_driver_sql(
                 f"EXPLAIN (FORMAT JSON) {issued.sql}", issued.parameters
             )
             document = result.scalar_one()
             plans = json.loads(document) if isinstance(document, str) else document
-            found.extend(unindexed_scans(issued, plans[0]["Plan"], catalog))
+            scans = unindexed_scans(issued, plans[0]["Plan"], catalog)
+            if scans:
+                found.extend(scans)
+            elif cache_key:
+                _VERIFIED_PLANS.add(
+                    (cache_key, issued.finder, issued.sql, _param_null_mask(issued.parameters))
+                )
     return found

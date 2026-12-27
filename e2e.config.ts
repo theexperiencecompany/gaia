@@ -57,9 +57,10 @@ export default {
   // Next dev compiles routes on first visit; a cold page can spend several
   // seconds before the shell renders, so give locators more than the 5s default.
   assertionTimeout: 30_000,
-  // Two workers: each test mints its own fresh dev account (fixtures.ts) and
-  // scripted LLM turns are stateless per request, so tests overlap explicit waits.
-  workers: 2,
+  // Every test mints its own fresh dev account (fixtures.ts) and scripted LLM turns
+  // are stateless per request, so tests inside one file run in parallel too.
+  fullyParallel: true,
+  workers: 3,
   // Match the Playwright config: a deterministic gate does not retry.
   retries: 0,
   // github() posts one PR comment per run from Actions and is silent elsewhere.

@@ -27,5 +27,6 @@ turns:
   # The stopped work never blocks the next: new work in the same conversation runs and reports.
   - send: 'one more [[tool:create_todo {"title":"after-stop"}]] [[say:Added after-stop.]]'
     settleMs: 15000
+    settleUntilPassed: true
     expect:
       - bubbles: ["Added after-stop."]

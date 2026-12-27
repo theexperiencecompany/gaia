@@ -563,10 +563,11 @@ cmd_regression_proof() {
     (cd "$WT" && uv sync --frozen --package gaia --group backend --group dev)
     ci_endgroup
     VENV_PY="$WT/.venv/bin/python"
-    # The base's Playwright may want a different Chromium build than the head's, which CI installed.
-    if bash "$SCRIPT_DIR/browser.sh" needs-playwright-chromium "${new_regression_ids[@]}"; then
-      bash "$SCRIPT_DIR/browser.sh" install-playwright-chromium "$VENV_PY"
-    fi
+  fi
+  # Install Playwright Chromium on demand whenever a new regression test renders with Chromium,
+  # so the integration slice skips the ~15s browser install on the 99% of runs without one.
+  if bash "$SCRIPT_DIR/browser.sh" needs-playwright-chromium "${new_regression_ids[@]}"; then
+    bash "$SCRIPT_DIR/browser.sh" install-playwright-chromium "$VENV_PY"
   fi
 
   # Only the services tier runs bridge/Node CLI tests; unit-tier (--services false)
