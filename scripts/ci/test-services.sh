@@ -728,12 +728,14 @@ cmd_exec() {
     usage
     exit 2
   fi
-  cmd_up
-  # Free `up`'s lock: this process becomes the command, and no other lane could start until it ends.
-  exec 9>&-
+  # The lane first: `up` replaces a container whose flags this checkout changed, and
+  # another checkout's run may be using it.
   local lane_lock
   lane_lock="$(lane_lock_for "$RUNNER_INDEX")"
   acquire_lane "$lane_lock"
+  cmd_up
+  # Free `up`'s lock: this process becomes the command, and no other lane could start until it ends.
+  exec 9>&-
   cmd_prepare
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "$RUNNER_INDEX")}"
