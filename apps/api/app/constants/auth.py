@@ -15,6 +15,18 @@ AGENT_TOKEN_EXPIRY_MINUTES = 20
 # The routes the voice worker calls with its agent token: send a turn, report a barge-in, follow the events.
 AGENT_TOKEN_PATHS = re.compile(r"/api/v1/conversations/[^/]+/(messages|barge-in|events)")
 
+# The routes the chat bots call: their key and session tokens sign a user in on these and nowhere else.
+BOT_AUTH_PATHS = re.compile(
+    r"/api/v1/("
+    r"bot/.+"
+    r"|workflows(/[^/]+(/execute)?)?"
+    r"|todos(/[^/]+)?"
+    r"|conversations(/[^/]+/events)?"
+    r"|upload"
+    r"|sessions/[^/]+/artifacts/.+"
+    r")"
+)
+
 # Login-free integration-connect magic link: opaque, single-use, server-side
 # bound to one (user, integration). 12 bytes -> 96 bits of entropy, unguessable
 # online (only test is a request to the rate-limited endpoint).
