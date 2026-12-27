@@ -303,6 +303,16 @@ def _dodo_subscription_active_payload() -> DodoWebhookPayload:
     }
 
 
+@pytest.fixture
+def _product_is_a_pro_plan() -> Iterator[None]:
+    with patch(
+        "app.services.payments.subscription_events.plan_repository.get_pro_by_product_id",
+        AsyncMock(return_value=MagicMock()),
+    ):
+        yield
+
+
+@pytest.mark.usefixtures("_product_is_a_pro_plan")
 class TestDodoWebhookReplay:
     async def test_replayed_subscription_active_webhook_creates_one_subscription(self):
         payload = _dodo_subscription_active_payload()

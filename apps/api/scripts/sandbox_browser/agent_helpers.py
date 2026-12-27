@@ -417,15 +417,19 @@ def attach(number: int, path: str) -> str:
 
 
 def goto_url(url: str) -> object:
-    """Open url in the attached tab."""
+    """Open url in the attached tab and return once it shows what it holds."""
     _acted.add(True)
-    return _stock_goto_url(url)
+    reply = _stock_goto_url(url)
+    _pages.await_opened()
+    return reply
 
 
 def new_tab(url: str = "about:blank") -> object:
-    """Open url in a new tab and attach to it."""
+    """Open url in a new tab, attach to it and return once it shows what it holds."""
     _acted.add(True)
-    return _stock_new_tab(url)
+    tab = _stock_new_tab(url)
+    _pages.await_opened()
+    return tab
 
 
 def _downloads() -> list[_wire.SavedDownload]:

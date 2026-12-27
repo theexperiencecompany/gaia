@@ -30,6 +30,8 @@ FIRST = "sub_first"
 SECOND = "sub_second"
 CANCELLED_AT = "2026-12-10T00:00:00Z"
 
+pytestmark = pytest.mark.usefixtures("pro_plan")
+
 
 @pytest.fixture(autouse=True)
 def _only_the_automation_effect_runs() -> Iterator[None]:
