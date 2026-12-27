@@ -1042,6 +1042,12 @@ def _build_openai_wire_one_shot(
     chat_class: type[OpenAIWireModel] = ChatOpenAI,
 ) -> BaseChatModel:
     """Build a one-shot client for OpenAI itself (base_url None) or another OpenAI-wire API."""
+    # Direct OpenAI Chat Completions rejects function tools with reasoning_effort != "none".
+    use_responses = base_url is None and reasoning_effort not in (
+        None,
+        OPENAI_REASONING_EFFORT[ReasoningLevel.OFF],
+    )
+    kwargs: dict[str, Any] = {"use_responses_api": True} if use_responses else {}
     llm = chat_class(
         model=model,
         temperature=temperature,
@@ -1051,6 +1057,7 @@ def _build_openai_wire_one_shot(
         api_key=SecretStr(api_key),
         base_url=base_url,
         reasoning_effort=reasoning_effort,
+        **kwargs,
     )
     llm.profile = {"max_input_tokens": DEFAULT_MAX_TOKENS}
     return llm

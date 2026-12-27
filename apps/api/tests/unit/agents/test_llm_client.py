@@ -4196,3 +4196,24 @@ def test_a_provider_with_no_chat_model_says_so() -> None:
 
 def test_a_silent_metered_call_still_names_who_pays() -> None:
     assert client_module.silent_metered_config("u-1")["configurable"] == {"user_id": "u-1"}
+
+
+def test_openai_one_shot_uses_responses_api_when_reasoning_is_on() -> None:
+    """Regression: gpt-6-luna Chat Completions 400s function tools when reasoning_effort != none."""
+    light = client_module._build_openai_wire_one_shot(
+        "gpt-6-luna",
+        None,
+        api_key="sk-test",
+        base_url=None,
+        reasoning_effort="low",
+    )
+    off = client_module._build_openai_wire_one_shot(
+        "gpt-6-luna",
+        0.1,
+        api_key="sk-test",
+        base_url=None,
+        reasoning_effort="none",
+    )
+
+    assert isinstance(light, ChatOpenAI) and light.use_responses_api is True
+    assert isinstance(off, ChatOpenAI) and not off.use_responses_api
