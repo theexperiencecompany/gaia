@@ -13,6 +13,7 @@ import asyncio
 from collections.abc import AsyncIterator
 import copy
 import json
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
@@ -23,6 +24,7 @@ from starlette.websockets import WebSocketState
 
 from app.browser_host import context_filter, proxy
 from app.browser_host.cdp_mux import CdpCommandError
+from app.browser_host.cdp_policy import DOWNLOAD_BEGINS, DOWNLOAD_PROGRESS
 from app.browser_host.context_filter import (
     _navigation_url,
     _refused_navigation_url,
@@ -32,6 +34,7 @@ from app.browser_host.context_filter import (
     rewrite_upstream,
     without_secrets,
 )
+from app.browser_host.downloads import SessionDownloads
 from app.browser_host.gate_records import SecretDocument
 from app.browser_host.host import AgentPointer
 from app.browser_host.page_inspector import URL_SCRIPT
@@ -40,6 +43,8 @@ from app.browser_host.proxy_gate import refusal_reply
 from app.browser_host.sandbox_wire import (
     ATTACH_FILE_METHOD,
     BATCH_METHOD,
+    DOWNLOAD_PART_METHOD,
+    DOWNLOADS_METHOD,
     FILE_PART_METHOD,
     REFUSAL_KEY,
     RefusalKind,
@@ -90,7 +95,7 @@ def test_refused_navigation_url(method: str, url: str | None, expected_refusal: 
     ["Browser.setDownloadBehavior", "Page.setDownloadBehavior"],
 )
 def test_setdownloadbehavior_is_refused(method: str) -> None:
-    """A client cannot re-enable downloads the host denied at context creation, even though DownloadsWatchdog sends behavior allow on every run."""
+    """A client cannot move where the session downloads, even though DownloadsWatchdog sends its own folder on every run."""
     message = {
         "id": 7,
         "method": method,
@@ -100,7 +105,7 @@ def test_setdownloadbehavior_is_refused(method: str) -> None:
     reason = refusal_reason(message)
 
     assert reason is not None
-    assert "downloads are denied" in reason
+    assert "the host decides" in reason
 
 
 @pytest.mark.unit
@@ -811,6 +816,59 @@ async def test_page_javascript_on_a_page_holding_a_typed_secret_never_reaches_th
     assert reply["error"]["message"] == f"{SECRET_PAGE_READ}: {held['kind']}"
     assert running.event["warnings"][0]["browser"]["reason"] == SECRET_PAGE_READ
     assert running.mux.exchanged == []
+
+
+async def test_the_sandbox_reads_its_own_downloads_off_the_host(running: _Proxy) -> None:
+    downloads = SessionDownloads(cast(Any, running.mux), _OWN)
+    await downloads.allow()
+    (allowed,) = running.mux.params_for("Browser.setDownloadBehavior")
+    (Path(present(allowed)["downloadPath"]) / "g1").write_bytes(b"abc")
+    running.session.downloads = downloads
+    running.mux.emit(
+        {"method": DOWNLOAD_BEGINS, "params": {"guid": "g1", "suggestedFilename": "a.pdf"}},
+        {"method": DOWNLOAD_PROGRESS, "params": {"guid": "g1", "state": "completed"}},
+    )
+
+    running.client.send({"id": 1, "method": DOWNLOADS_METHOD})
+    running.client.send(
+        {"id": 2, "method": DOWNLOAD_PART_METHOD, "params": {"id": "g1", "offset": 1}}
+    )
+    replies = {reply["id"]: reply for reply in [await running.client.next_frame() for _ in "12"]}
+
+    # The events themselves name every user's downloads: neither reached the client.
+    assert replies[1]["result"] == {
+        "downloads": [{"id": "g1", "name": "a.pdf", "size": 3, "state": "completed"}]
+    }
+    assert replies[2]["result"] == {"data": "YmM="}
+    downloads.drop()
+
+
+@pytest.mark.parametrize(
+    ("allowed", "params", "why"),
+    [
+        pytest.param(False, {}, "downloads are not available in this browser", id="another engine"),
+        pytest.param(
+            True, {"id": "g9"}, "no finished download of this session has that id", id="unknown"
+        ),
+        pytest.param(
+            True,
+            {"offset": "x"},
+            "no finished download of this session has that id",
+            id="malformed",
+        ),
+    ],
+)
+async def test_a_download_the_session_does_not_have_is_refused(
+    running: _Proxy, allowed: bool, params: dict[str, Any], why: str
+) -> None:
+    downloads = SessionDownloads(cast(Any, running.mux), _OWN)
+    running.session.downloads = downloads if allowed else None
+    running.client.send({"id": 1, "method": DOWNLOAD_PART_METHOD, "params": params})
+
+    reply = await running.client.next_frame()
+
+    assert (reply["id"], reply["error"]["message"]) == (1, why)
+    downloads.drop()
 
 
 async def test_an_approved_file_is_kept_with_its_session(running: _Proxy) -> None:

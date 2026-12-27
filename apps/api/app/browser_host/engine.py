@@ -53,7 +53,7 @@ from shared.py.wide_events import log
 
 # Flags beyond CHROMIUM_DEFAULT_ARGS. --no-sandbox is a deliberate gap:
 # the renderer sandbox needs unprivileged user namespaces the container lacks.
-# Compensating controls: browser-only network island, per-context download deny, http(s)-only proxy.
+# Compensating controls: browser-only network island, per-context download directory, http(s)-only proxy.
 _HOST_EXTRA_ARGS: tuple[str, ...] = ("--no-sandbox",)
 # Playwright names the shell binary per platform: headless_shell on Linux,
 # chrome-headless-shell on macOS, .exe on Windows.

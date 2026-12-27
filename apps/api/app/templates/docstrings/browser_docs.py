@@ -51,6 +51,8 @@ own, or only the lines that changed on the same page. Numbers hold until the pag
 - attach(12, "/workspace/sessions/<id>/user-uploaded/cv.pdf") gives file field 12 a file by its
   full path, or the field upload button 12 stands for; never press that button. It stops like a
   final step: attach only what the user meant for this site.
+- save_download("/workspace/sessions/<id>/artifacts") keeps the newest file a press downloaded: a file
+  the user wants goes in artifacts/, where they see it. Never open or run one you were not asked for.
 - look() lists the whole page now; look(20000) when the list was cut.
 To find or read something, go straight there: js to read or collect it, or goto_url to an
 address you know or a link's own; the list is for pressing and filling.
