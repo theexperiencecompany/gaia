@@ -8,6 +8,7 @@ Handles OAuth 2.1 discovery flow per MCP specification:
 
 from mcp.shared.auth import OAuthMetadata
 from mcp.shared.auth_utils import check_resource_allowed
+from pydantic import AnyHttpUrl
 
 from app.config.settings import settings
 from app.constants.device_bridge import DEVICE_TRANSPORT
@@ -33,6 +34,20 @@ from app.utils.mcp_oauth_utils import (
 )
 from app.utils.url_safety import assert_endpoint_url_allowed, http_origin
 from shared.py.wide_events import log
+
+
+async def _metadata_from_its_issuer(
+    integration_id: str, issuer_url: str, issuer_name: str
+) -> OAuthMetadata:
+    """Fetch the metadata a URL serves, refusing it when it names another origin as its issuer."""
+    as_metadata = await fetch_auth_server_metadata(issuer_url)
+    if http_origin(str(as_metadata.issuer)) != http_origin(issuer_url):
+        raise OAuthDiscoveryError(
+            f"OAuth discovery failed for {integration_id}. "
+            f"Authorization server metadata issuer does not match the {issuer_name} URL."
+        )
+    validate_oauth_endpoints(as_metadata)
+    return as_metadata
 
 
 async def discover_oauth_config(
@@ -87,8 +102,9 @@ async def discover_oauth_config(
 
     if prm and prm.authorization_servers:
         # A hostile server could otherwise name another server's resource and be
-        # handed the token issued for it.
-        if not check_resource_allowed(server_url, str(prm.resource)):
+        # handed the token issued for it. Both sides are spelled by AnyHttpUrl, which
+        # drops a default port.
+        if not check_resource_allowed(str(AnyHttpUrl(server_url)), str(prm.resource)):
             raise OAuthDiscoveryError(
                 f"OAuth discovery failed for {integration_id}. "
                 "Protected Resource Metadata resource does not match the MCP server URL."
@@ -99,12 +115,9 @@ async def discover_oauth_config(
         )
         validate_https_url(auth_server_url)
 
-        as_metadata = await fetch_auth_server_metadata(auth_server_url)
-        if http_origin(str(as_metadata.issuer)) != http_origin(auth_server_url):
-            raise OAuthDiscoveryError(
-                f"OAuth discovery failed for {integration_id}. "
-                "Authorization server metadata issuer does not match the authorization server URL."
-            )
+        as_metadata = await _metadata_from_its_issuer(
+            integration_id, auth_server_url, "authorization server"
+        )
 
         discovery = OAuthDiscovery(
             as_metadata=as_metadata,
@@ -113,27 +126,18 @@ async def discover_oauth_config(
             prm=prm,
         )
 
-        validate_oauth_endpoints(as_metadata)
-
         await token_store.store_oauth_discovery(integration_id, discovery)
         return discovery
 
     # Fallback: Direct OAuth Discovery (RFC 8414)
     try:
-        as_metadata = await fetch_auth_server_metadata(server_url)
-        if http_origin(str(as_metadata.issuer)) != http_origin(server_url):
-            raise OAuthDiscoveryError(
-                f"OAuth discovery failed for {integration_id}. "
-                "Authorization server metadata issuer does not match the MCP server URL."
-            )
+        as_metadata = await _metadata_from_its_issuer(integration_id, server_url, "MCP server")
 
         discovery = OAuthDiscovery(
             as_metadata=as_metadata,
             resource=server_url,
             initial_scope=initial_scope,
         )
-
-        validate_oauth_endpoints(as_metadata)
 
         await token_store.store_oauth_discovery(integration_id, discovery)
         return discovery

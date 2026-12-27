@@ -69,6 +69,7 @@ from app.models.mcp_config import (
     DCRClientRegistration,
     McpAuthChallenge,
     MCPConfig,
+    McpGrant,
     MCPUseConfig,
     OAuthDiscovery,
     OidcTokenResponse,
@@ -4747,8 +4748,7 @@ class TestMCPClientHandleOauthCallback:
             await handle_oauth_callback(
                 client.token_store,
                 INTEGRATION_ID,
-                "code",
-                "bad_state",
+                McpGrant(state="bad_state", code="code"),
                 "https://callback.com",
                 connect_after_oauth=AsyncMock(),
             )
@@ -4763,8 +4763,7 @@ class TestMCPClientHandleOauthCallback:
                 await handle_oauth_callback(
                     client.token_store,
                     INTEGRATION_ID,
-                    "code",
-                    "state",
+                    McpGrant(state="state", code="code"),
                     "https://callback.com",
                     connect_after_oauth=AsyncMock(),
                 )
@@ -4795,8 +4794,7 @@ class TestMCPClientHandleOauthCallback:
                 await handle_oauth_callback(
                     client.token_store,
                     INTEGRATION_ID,
-                    "code",
-                    "state",
+                    McpGrant(state="state", code="code"),
                     "https://callback.com",
                     connect_after_oauth=AsyncMock(),
                 )
@@ -4847,8 +4845,7 @@ class TestMCPClientHandleOauthCallback:
                 await handle_oauth_callback(
                     client.token_store,
                     INTEGRATION_ID,
-                    "code",
-                    "state",
+                    McpGrant(state="state", code="code"),
                     "https://callback.com",
                     connect_after_oauth=AsyncMock(),
                 )
@@ -7646,8 +7643,7 @@ class TestHandleOauthCallbackNonceEnforcement:
             await handle_oauth_callback(
                 client.token_store,
                 INTEGRATION_ID,
-                "code",
-                "state",
+                McpGrant(state="state", code="code"),
                 "https://callback.com",
                 connect_after_oauth=connect_after_oauth or AsyncMock(),
             )
@@ -7693,8 +7689,7 @@ class TestHandleOauthCallbackNonceEnforcement:
             await handle_oauth_callback(
                 client.token_store,
                 INTEGRATION_ID,
-                "the-code",
-                "state",
+                McpGrant(state="state", code="the-code"),
                 "https://callback.com",
                 connect_after_oauth=AsyncMock(),
             )

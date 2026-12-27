@@ -107,6 +107,7 @@ class TestOAuthDiscoveryBinding:
             pytest.param(SERVER_URL, f"{SERVER_URL}/", id="trailing-slash"),
             pytest.param(f"{SERVER_URL}?split_writes=true", SERVER_URL, id="query-like-posthog"),
             pytest.param(SERVER_URL, "https://mcp.example.com/", id="whole-host-like-airtable"),
+            pytest.param("https://mcp.example.com:443/mcp", SERVER_URL, id="default-port-spelled"),
         ],
     )
     async def test_a_resource_that_covers_the_server_is_stored(

@@ -20,7 +20,7 @@ from app.constants.mcp import (
     GAIA_OAUTH_PRIVACY_PATH,
     GAIA_OAUTH_TOS_PATH,
 )
-from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
+from app.models.mcp_config import DCRClientRegistration, MCPConfig, McpGrant, OAuthDiscovery
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import mcp_oauth
 from app.services.mcp.mcp_errors import DCRNotSupportedError, OAuthGrantLockUnavailableError
@@ -372,11 +372,9 @@ class _Callback:
             await handle_oauth_callback(
                 self.store,
                 INTEGRATION_ID,
-                "code-1",
-                "state-1",
+                McpGrant(state="state-1", code="code-1", iss=response_issuer),
                 REDIRECT_URI,
                 self.connect,
-                response_issuer,
             )
         self.resolve = resolve
         self.issuer = issuer

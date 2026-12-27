@@ -33156,9 +33156,13 @@ export interface operations {
     mcp_mcp_oauth_callback: {
         parameters: {
             query: {
+                /** @description Missing when the server answers an error */
                 code?: string | null;
+                /** @description OAuth error code */
                 error?: string | null;
+                /** @description OAuth error description */
                 error_description?: string | null;
+                /** @description The answering authorization server (RFC 9207) */
                 iss?: string | null;
                 state: string;
             };

@@ -38,6 +38,7 @@ from app.helpers.mcp_helpers import get_frontend_url
 from app.models.mcp_config import (
     McpAuthChallenge,
     MCPConfig,
+    McpGrant,
     OAuthDiscovery,
     OAuthErrorResponse,
     OidcTokenResponse,
@@ -478,20 +479,18 @@ def _validate_oidc_nonce(
 async def handle_oauth_callback(
     token_store: MCPTokenStore,
     integration_id: str,
-    code: str,
-    state: str,
+    grant: McpGrant,
     redirect_uri: str,
     connect_after_oauth: Callable[[str], Awaitable[None]],
-    response_issuer: str | None = None,
 ) -> None:
     """Exchange authorization code for tokens, then hand the integration to connect_after_oauth.
 
     Implements RFC 6749 token exchange with PKCE (RFC 7636), resource
     binding (RFC 8707), structured error parsing, response validation,
-    and JWT issuer validation when applicable. response_issuer is the iss
-    the authorization server put on its redirect (RFC 9207), when it sent one.
+    and JWT issuer validation when applicable. A redirect that names its
+    issuer (RFC 9207) must name the discovered one.
     """
-    is_valid, code_verifier = await token_store.verify_oauth_state(integration_id, state)
+    is_valid, code_verifier = await token_store.verify_oauth_state(integration_id, grant.state)
     if not is_valid:
         raise ValueError("Invalid OAuth state - possible CSRF attack or expired state")
 
@@ -506,9 +505,7 @@ async def handle_oauth_callback(
     oauth_config = await discover_oauth_config(token_store, integration_id, mcp_config)
     issuer = str(oauth_config.as_metadata.issuer)
     # A server that borrowed another's sign-in page would be sent that one's code.
-    if response_issuer is not None and response_issuer.removesuffix("/") != issuer.removesuffix(
-        "/"
-    ):
+    if grant.iss is not None and grant.iss.removesuffix("/") != issuer.removesuffix("/"):
         raise OAuthSecurityError(
             f"Authorization response for {integration_id} came from an issuer the server did not name"
         )
@@ -538,7 +535,7 @@ async def handle_oauth_callback(
         integration_id=integration_id,
         token_endpoint=token_endpoint,
         exchange={
-            "code": code,
+            "code": grant.code,
             "redirect_uri": redirect_uri,
             "resource": resource,
             "client_id": client.client_id,
