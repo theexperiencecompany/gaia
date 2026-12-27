@@ -232,7 +232,7 @@ async def update_custom_integration(
         updated = await _move_to_new_server(integration_id, user_id, old_server_url, update)
     else:
         updated = await integration_repository.update(integration_id, update)
-    if updated is not None and (doc.is_public or updated.is_public):
+    if updated is not None and updated.is_public:
         await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
 
     # name / description and the connection status all embed into every user's cached

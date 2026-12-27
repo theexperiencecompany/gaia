@@ -8,6 +8,7 @@ from app.services.mcp.mcp_token_store import (
     MCPTokenStore,
     OAuthStateStoreError,
     bind_oauth_state_to_browser,
+    delete_oauth_discovery,
     oauth_browser_cookie,
     oauth_state_bound_to_browser,
     resolve_oauth_state_owner,
@@ -51,6 +52,36 @@ class TestOAuthStateOwner:
 
         assert 0 < owner_ttl <= 600
         assert 0 < pending_ttl <= 600
+
+    async def test_a_dropped_sign_in_leaves_nothing_a_callback_could_use(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        store = MCPTokenStore(USER_ID)
+        state = await store.create_oauth_state("resend", "verifier")
+        await bind_oauth_state_to_browser(state)
+
+        await store.delete_oauth_state("resend")
+
+        assert await fake_redis.keys("*") == []
+        assert await store.verify_oauth_state("resend", state) == (False, None)
+
+    async def test_dropping_a_sign_in_nobody_started_touches_no_other(self) -> None:
+        state = await MCPTokenStore(USER_ID).create_oauth_state("dodo", "verifier")
+
+        await MCPTokenStore(USER_ID).delete_oauth_state("resend")
+
+        assert await resolve_oauth_state_owner(state, "dodo") == USER_ID
+
+    async def test_forgetting_discovery_drops_only_that_integrations_endpoints(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        await fake_redis.set("mcp_oauth_discovery_v2:resend", "{}")
+        await fake_redis.set("mcp_oauth_discovery_v2:dodo", "{}")
+
+        await delete_oauth_discovery("resend")
+
+        assert await fake_redis.exists("mcp_oauth_discovery_v2:resend") == 0
+        assert await fake_redis.exists("mcp_oauth_discovery_v2:dodo") == 1
 
 
 async def test_a_state_whose_owner_cannot_be_stored_is_refused(

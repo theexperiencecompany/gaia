@@ -1579,18 +1579,16 @@ class TestCreateCustomIntegration:
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_create_public_integration(self, mock_repo, mock_add_user):
+    async def test_a_new_integration_is_private_until_it_is_published(self, mock_repo, mock_add_user):
         mock_repo.create = AsyncMock()
         mock_add_user.return_value = MagicMock()
 
-        request = CreateCustomIntegrationRequest(
-            name="Public MCP",
-            server_url=SERVER_URL,
-            is_public=True,
+        request = CreateCustomIntegrationRequest.model_validate(
+            {"name": "Public MCP", "server_url": SERVER_URL, "is_public": True}
         )
 
         result = await create_custom_integration(USER_ID, request)
-        assert result.is_public is True
+        assert result.is_public is False
 
     @patch(
         "app.services.integrations.custom_crud.add_user_integration",
