@@ -224,7 +224,10 @@ EXECUTOR_CONTINUE_BACKOFF: tuple[timedelta, ...] = (
     timedelta(minutes=3),
     timedelta(minutes=10),
 )
-#: Together inside the 10 s Docker stop grace: a cancelled todo job's stop request, then its run's finalize.
+#: The paused todo's job lets go of the todo's lock right after queueing its continuation, which
+#: another server may pick up at once: found held, it would wait a whole minute.
+TODO_CONTINUATION_DELAY = timedelta(seconds=2)
+#: A cancelled todo job's stop request, then its run's finalize.
 TODO_RUN_STOP_REQUEST_SECONDS = 2
 TODO_RUN_STOP_FINALIZE_SECONDS = 5
 # ElevenLabs voice lists (account + shared library) cached for the voice picker.
