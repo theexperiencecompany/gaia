@@ -1,4 +1,7 @@
-import type { IntegrationCategory } from "@shared/api/generated";
+import type {
+  IntegrationCategory,
+  MyIntegrationItem,
+} from "@shared/api/generated";
 
 /** Apps a panel shows before "Show all". */
 const APPS_PER_PANEL = 4;
@@ -84,10 +87,7 @@ const PANELS: Record<IntegrationCategory, PanelCopy> = {
 const isPanelCategory = (category: string): category is IntegrationCategory =>
   Object.hasOwn(PANELS, category);
 
-export interface PanelApp {
-  readonly id: string;
-  readonly category: string;
-}
+export type PanelApp = Pick<MyIntegrationItem, "id" | "category">;
 
 export interface CategoryPanel<App extends PanelApp> {
   readonly category: IntegrationCategory;
