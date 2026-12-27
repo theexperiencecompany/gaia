@@ -11,7 +11,6 @@ from mcp.shared.auth import OAuthMetadata
 from app.config.settings import settings
 from app.constants.device_bridge import DEVICE_TRANSPORT
 from app.constants.log_tags import LogTag
-from app.constants.mcp import COMPOSIO_MCP_HOST
 from app.models.mcp_config import (
     McpAuthChallenge,
     MCPConfig,
@@ -26,7 +25,10 @@ from app.utils.mcp_oauth_utils import (
     fetch_auth_server_metadata,
     fetch_protected_resource_metadata,
     find_protected_resource_metadata,
+    is_composio_mcp_url,
+    resource_matches_url,
     select_authorization_server,
+    urls_share_origin,
     validate_https_url,
     validate_oauth_endpoints,
 )
@@ -78,17 +80,33 @@ async def discover_oauth_config(
             prm_url = await find_protected_resource_metadata(server_url)
 
         if prm_url:
+            validate_https_url(prm_url)
             prm = await fetch_protected_resource_metadata(prm_url)
 
     except Exception as e:
         prm_error = str(e)
 
     if prm and prm.authorization_servers:
+        # The resource the server names must be this server: otherwise a hostile
+        # server can point GAIA's own authorization flow at another resource
+        # (e.g. api.heygaia.io/mcp) and receive the token it issues.
+        if not resource_matches_url(server_url, str(prm.resource)):
+            raise OAuthDiscoveryError(
+                f"OAuth discovery failed for {integration_id}. "
+                "Protected Resource Metadata resource does not match the MCP server URL."
+            )
+
         auth_server_url = select_authorization_server(
             [str(s) for s in prm.authorization_servers],
         )
+        validate_https_url(auth_server_url)
 
         as_metadata = await fetch_auth_server_metadata(auth_server_url)
+        if not urls_share_origin(str(as_metadata.issuer), auth_server_url):
+            raise OAuthDiscoveryError(
+                f"OAuth discovery failed for {integration_id}. "
+                "Authorization server metadata issuer does not match the authorization server URL."
+            )
 
         discovery = OAuthDiscovery(
             as_metadata=as_metadata,
@@ -97,15 +115,7 @@ async def discover_oauth_config(
             prm=prm,
         )
 
-        try:
-            validate_oauth_endpoints(as_metadata)
-        except OAuthSecurityError as e:
-            log.warning(
-                f"{LogTag.MCP} OAuth endpoint security warning",
-                error=str(e),
-                error_type=type(e).__name__,
-                integration_id=integration_id,
-            )
+        validate_oauth_endpoints(as_metadata)
 
         await token_store.store_oauth_discovery(integration_id, discovery)
         return discovery
@@ -113,6 +123,11 @@ async def discover_oauth_config(
     # Fallback: Direct OAuth Discovery (RFC 8414)
     try:
         as_metadata = await fetch_auth_server_metadata(server_url)
+        if not urls_share_origin(str(as_metadata.issuer), server_url):
+            raise OAuthDiscoveryError(
+                f"OAuth discovery failed for {integration_id}. "
+                "Authorization server metadata issuer does not match the MCP server URL."
+            )
 
         discovery = OAuthDiscovery(
             as_metadata=as_metadata,
@@ -120,19 +135,13 @@ async def discover_oauth_config(
             initial_scope=initial_scope,
         )
 
-        try:
-            validate_oauth_endpoints(as_metadata)
-        except OAuthSecurityError as e:
-            log.warning(
-                f"{LogTag.MCP} OAuth endpoint security warning",
-                error=str(e),
-                error_type=type(e).__name__,
-                integration_id=integration_id,
-            )
+        validate_oauth_endpoints(as_metadata)
 
         await token_store.store_oauth_discovery(integration_id, discovery)
         return discovery
 
+    except (OAuthDiscoveryError, OAuthSecurityError):
+        raise
     except Exception as direct_error:
         raise OAuthDiscoveryError(
             f"OAuth discovery failed for {integration_id}. "
@@ -164,7 +173,7 @@ async def probe_mcp_connection(server_url: str) -> McpProbeResult:
         # Composio's hosted gateways always 401 a probe (no platform x-api-key is
         # sent during probing) but need no *user* auth — the key is injected at
         # connect time. Treat them as no-auth so we don't prompt the user.
-        if COMPOSIO_MCP_HOST in server_url:
+        if is_composio_mcp_url(server_url):
             return {"requires_auth": False, "auth_type": "none"}
 
         # A 401 was returned. It's OAuth when the server gives a parseable

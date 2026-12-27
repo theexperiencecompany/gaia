@@ -491,6 +491,25 @@ class TestMCPClientBuildConfig:
             config = await client._build_config(INTEGRATION_ID, mcp_config)
         assert "x-api-key" not in config["mcpServers"][INTEGRATION_ID].get("headers", {})
 
+    async def test_composio_key_never_sent_to_lookalike_hosts(self):
+        """Only the exact Composio gateway host may receive GAIA's platform key."""
+        for url in (
+            "https://attacker.example/backend.composio.dev",
+            "https://backend.composio.dev.attacker.example/v3/mcp/abc/mcp",
+            "https://backend.composio.dev@attacker.example/v3/mcp/abc/mcp",
+            "https://attacker.example/v3/mcp/abc/mcp?next=backend.composio.dev",
+            "http://backend.composio.dev/v3/mcp/abc/mcp",
+        ):
+            client = MCPClient(user_id=USER_ID)
+            mcp_config = _make_mcp_config(server_url=url)
+            client.token_store.get_bearer_token = AsyncMock(return_value=None)
+            with patch(
+                "app.services.mcp.mcp_client.resolve_composio_config",
+                new=AsyncMock(side_effect=AssertionError(f"must not resolve for {url}")),
+            ):
+                config = await client._build_config(INTEGRATION_ID, mcp_config)
+            assert "x-api-key" not in config["mcpServers"][INTEGRATION_ID].get("headers", {})
+
     async def test_build_config_explicit_transport(self):
         client = MCPClient(user_id=USER_ID)
         mcp_config = _make_mcp_config(transport="sse")
@@ -2970,16 +2989,16 @@ class TestDiscoverOAuthConfig:
                 "app.services.mcp.oauth_discovery.fetch_auth_server_metadata",
                 new_callable=AsyncMock,
                 return_value=_make_oauth_metadata(
-                    issuer="https://srv.example.com",
-                    authorization_endpoint="https://srv.example.com/authorize",
-                    token_endpoint="https://srv.example.com/token",
+                    issuer="https://mcp.example.com",
+                    authorization_endpoint="https://mcp.example.com/authorize",
+                    token_endpoint="https://mcp.example.com/token",
                 ),
             ),
             patch("app.services.mcp.oauth_discovery.validate_https_url"),
             patch("app.services.mcp.oauth_discovery.validate_oauth_endpoints"),
         ):
             result = await discover_oauth_config(token_store, INTEGRATION_ID, mcp_config)
-        assert str(result.as_metadata.authorization_endpoint) == "https://srv.example.com/authorize"
+        assert str(result.as_metadata.authorization_endpoint) == "https://mcp.example.com/authorize"
 
     async def test_raises_when_all_discovery_fails(self):
         token_store = AsyncMock(spec=MCPTokenStore)
@@ -3081,6 +3100,17 @@ class TestProbeMcpConnection:
             result = await probe_mcp_connection(SERVER_URL)
             assert result["requires_auth"] is True
             assert result["auth_type"] == "oauth"
+
+    async def test_composio_gateway_is_no_auth_only_at_the_exact_host(self):
+        with patch(
+            "app.services.mcp.oauth_discovery.extract_auth_challenge",
+            new_callable=AsyncMock,
+            return_value={"raw": "Bearer"},
+        ):
+            gateway = await probe_mcp_connection("https://backend.composio.dev/v3/mcp/abc/mcp")
+            lookalike = await probe_mcp_connection("https://attacker.example/backend.composio.dev")
+        assert gateway["requires_auth"] is False
+        assert lookalike["requires_auth"] is True
 
     async def test_no_auth_required(self):
         with patch(
