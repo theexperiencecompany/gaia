@@ -476,6 +476,32 @@ class TestActivationCreatesTheRow:
             }
         ]
 
+    async def test_a_product_outside_the_catalogue_is_not_written(
+        self,
+        mock_webhook_subscription_repository,
+        mock_webhook_plan_repository,
+        mock_track_subscription,
+        owed,
+    ) -> None:
+        """Any product sold on the Dodo account reaches this webhook; only a Pro plan grants Pro."""
+        mock_webhook_plan_repository.get_pro_by_product_id.return_value = None
+
+        async with captured_wide_event() as wide:
+            result = await _apply(SubscriptionEventKind.ACTIVATED)
+
+        mock_webhook_plan_repository.get_pro_by_product_id.assert_awaited_once_with("prod_abc123")
+        mock_webhook_subscription_repository.create_if_absent.assert_not_awaited()
+        mock_track_subscription.assert_not_called()
+        assert owed.payloads == []
+        assert result == SubscriptionEventResult(SubscriptionEventOutcome.UNKNOWN_PRODUCT, None)
+        assert wide["errors"] == [
+            {
+                "msg": f"{LogTag.PAYMENT} Subscription is for a product outside the plan catalogue",
+                "subscription_id": "sub_xyz789",
+                "product_id": "prod_abc123",
+            }
+        ]
+
     async def test_a_lifecycle_event_never_creates_a_row(
         self, mock_webhook_subscription_repository, mock_track_subscription
     ) -> None:
