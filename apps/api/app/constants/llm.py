@@ -520,6 +520,9 @@ HELPER_MAX_OUTPUT_TOKENS = 8_000
 # Default reasoning effort for the executor and subagents, passed to the native
 # `reasoning` field of ChatOpenAIDirect and ChatOpenRouter.
 AGENT_REASONING: OpenRouterReasoning = {"effort": "medium"}
+# Interactive executor chat turns run at low effort to cut reasoning spend and latency
+# with zero inter-turn prompt-cache busts (isolated workflows and tracked todos stay on medium).
+LOW_AGENT_REASONING: OpenRouterReasoning = {"effort": "low"}
 # Its own constant so raising it doesn't move the executor's default. It sat at
 # "low" while free comms inherited "medium" — a paying user's agent thought LESS
 # than a free user's; paid comms must never be thinner than free.

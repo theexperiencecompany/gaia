@@ -1270,7 +1270,7 @@ class TestPrepareExecutorExecution:
                 user={"user_id": "u1", "email": "t@t.com", "name": "Test"},
                 agent_name="executor_agent",
             ),
-            "lane": AgentLane(role=AgentRole.EXECUTOR, dev_option=None),
+            "lane": AgentLane(role=AgentRole.EXECUTOR, dev_option=None, reasoning_effort="low"),
             "thread": AgentThread(
                 thread_id="executor_t1",
                 base_configurable=configurable,
@@ -3892,6 +3892,15 @@ def test_append_already_active_note_appends_to_last_human_message_only() -> None
     assert "Already active in this conversation" in str(messages[3].content)
     assert "gmail, todos" in str(messages[3].content)
     assert "do NOT call activate_integration again" in str(messages[3].content)
+
+
+@pytest.mark.unit
+def test_executor_effort_uses_low_for_interactive_and_medium_for_workflow_or_todo() -> None:
+    from app.agents.core.subagents.subagent_runner import _executor_effort
+
+    assert _executor_effort({}) == "low"
+    assert _executor_effort({"workflow_id": "wf-1"}) == "medium"
+    assert _executor_effort({"active_todo_id": "todo-1"}) == "medium"
 
 
 @pytest.mark.unit

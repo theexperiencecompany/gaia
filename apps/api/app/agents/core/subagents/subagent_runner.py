@@ -95,6 +95,7 @@ from app.constants.llm import (
     LOOP_GUARD_SIGNAL_KWARG,
     NO_PROGRESS_SEGMENTS,
     STOP_ANSWER_METADATA_KEY,
+    OpenRouterEffort,
 )
 from app.constants.log_tags import LogTag
 from app.core.shutdown_signal import shutdown_requested
@@ -1300,6 +1301,13 @@ async def _extend_opens_with_named(
     return opens_with
 
 
+def _executor_effort(configurable: AgentConfigurable) -> OpenRouterEffort:
+    """Use low effort on interactive chat threads (zero cache busts) and medium on isolated workflow/todo runs."""
+    if configurable.get("workflow_id") or configurable.get("active_todo_id"):
+        return "medium"
+    return "low"
+
+
 async def prepare_executor_execution(
     task: str,
     configurable: AgentConfigurable,
@@ -1353,6 +1361,7 @@ async def prepare_executor_execution(
             # DEV-ONLY: the switcher's executor pick, stashed by comms. Present only
             # in development; otherwise the executor inherits comms's lane.
             dev_option=dev_option(configurable.get("dev_executor_model")),
+            reasoning_effort=_executor_effort(configurable),
         ),
         thread=AgentThread(
             thread_id=executor_thread_id,

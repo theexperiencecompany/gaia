@@ -20,6 +20,7 @@ from app.constants.hil import (
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     DevModelOption,
+    OpenRouterEffort,
     OpenRouterReasoning,
 )
 from app.constants.llm_ledger import LlmJob
@@ -233,6 +234,9 @@ class AgentLane:
     dev_option: DevModelOption | None = None
     """DEV-ONLY explicit model pick; beats inheritance (the switcher's whole purpose)."""
 
+    reasoning_effort: OpenRouterEffort | None = None
+    """Optional reasoning effort override for non-dev reasoning lanes (None keeps lane default)."""
+
 
 @dataclass(frozen=True)
 class AgentThread:
@@ -386,6 +390,18 @@ def _inherit_stamps(configurable: AgentConfigurable, inherited: AgentConfigurabl
         configurable["connected_app_grant_id"] = grant_id
 
 
+def _apply_lane_effort(model_lane: ModelLane, *, agent_name: str, lane: AgentLane) -> ModelLane:
+    """Apply explicit lane effort or spawn default without touching dev-override or non-reasoning lanes."""
+    reasoning: OpenRouterReasoning | None = model_lane.reasoning
+    if lane.dev_option is not None or reasoning is None:
+        return model_lane
+    if lane.reasoning_effort is not None:
+        return replace(model_lane, reasoning={"effort": lane.reasoning_effort})
+    if agent_name == SPAWN_AGENT_NAME and reasoning.get("effort") == "medium":
+        return replace(model_lane, reasoning={"effort": "low"})
+    return model_lane
+
+
 async def build_agent_config(
     *,
     identity: AgentIdentity,
@@ -468,14 +484,7 @@ async def build_agent_config(
         model_lane, resolved_plan = await resolve_lane(
             acting_user.user_id, lane.role, lane.dev_option
         )
-    reasoning: OpenRouterReasoning | None = model_lane.reasoning
-    if (
-        identity.agent_name == SPAWN_AGENT_NAME
-        and lane.dev_option is None
-        and reasoning is not None
-        and reasoning.get("effort") == "medium"
-    ):
-        model_lane = replace(model_lane, reasoning={"effort": "low"})
+    model_lane = _apply_lane_effort(model_lane, agent_name=identity.agent_name, lane=lane)
 
     current = _TurnScope(
         conversation_id=conversation_id,
