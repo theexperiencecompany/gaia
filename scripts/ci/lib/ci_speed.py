@@ -41,11 +41,11 @@ SHIPPED_TO_MERGED = f"{DEPLOY}: a PR, from shipped to merged"
 # What these may take, by step key. A slow creep never beats its own recent runs, so it needs a
 # fixed line. Ratcheted by scripts/ci/baselines.py: raising any ceiling requires founder approval.
 BUDGET_SECONDS: Mapping[str, float] = {
-    f"{QUEUE}: {WHOLE_RUN}": 9 * 60,
+    f"{QUEUE}: {WHOLE_RUN}": 8.5 * 60,
     f"{QUEUE}: {RUNNER_TIME}": 105 * 60,
     f"{QUEUE}: {MAX_QUEUE_WAIT}": 60,
     f"{QUEUE}: {SETUP_TIME}": 28 * 60,
-    f"{PR}: {WHOLE_RUN}": 5 * 60,
+    f"{PR}: {WHOLE_RUN}": 4.5 * 60,
     f"{PR}: {RUNNER_TIME}": 15 * 60,
     f"{PR}: {MAX_QUEUE_WAIT}": 45,
     f"{DEPLOY}: {WHOLE_RUN}": 13 * 60,
@@ -55,13 +55,13 @@ BUDGET_SECONDS: Mapping[str, float] = {
     f"{QUEUE}: detect": 75,
     f"{QUEUE}: web-build / cf-build": 6 * 60,
     f"{QUEUE}: web-screens (max shard)": 6 * 60,
-    f"{QUEUE}: web-e2e-screen (max shard)": 5.5 * 60,
-    f"{QUEUE}: bot-harness-e2e (max shard)": 5 * 60,
+    f"{QUEUE}: web-e2e-screen (max shard)": 5 * 60,
+    f"{QUEUE}: bot-harness-e2e (max shard)": 4.5 * 60,
     f"{QUEUE}: test-harness": 4 * 60,
-    f"{QUEUE}: lint-python": 4.5 * 60,
+    f"{QUEUE}: lint-python": 4 * 60,
     f"{PR}: detect": 75,
     f"{PR}: test-harness": 4 * 60,
-    f"{PR}: lint-python": 4.5 * 60,
+    f"{PR}: lint-python": 4 * 60,
     # These take as long as the change makes them. Limits are well above the slowest healthy run
     # of 2026-12-20 to 25: 279 s, 326 s and 126 s.
     f"{QUEUE}: verify-contracts / Run this job's checks through nx": 7 * 60,
