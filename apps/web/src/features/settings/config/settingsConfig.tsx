@@ -30,6 +30,7 @@ import {
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { GaiaIcon, PostageStampIcon } from "@/components/shared/icons";
+import { preloadCustomiser } from "@/features/mascot/lib/customiserCode";
 import { COMPOSIO_SETUP_PATH } from "@/features/settings/api/composioSetupApi";
 import { PROVIDERS_SETTINGS_PATH } from "@/features/settings/components/providers/providerRows";
 import {
@@ -52,6 +53,8 @@ export interface SettingsMenuItem {
   color?: "danger" | "default";
   external?: boolean;
   isNew?: boolean;
+  /** Fetches what its page opens on, once somebody is about to open it. */
+  preload?: () => void;
 }
 
 export const settingsPageItems: SettingsMenuItem[] = [
@@ -73,6 +76,7 @@ export const settingsPageItems: SettingsMenuItem[] = [
     icon: GaiaIcon,
     href: "/settings/gaia",
     isNew: true,
+    preload: preloadCustomiser,
   },
   {
     key: "linked-accounts",

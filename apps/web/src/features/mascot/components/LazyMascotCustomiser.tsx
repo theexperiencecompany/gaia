@@ -5,9 +5,8 @@ import { useEffect, useState } from "react";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";
 import type { MascotDraft } from "@/features/mascot/hooks/useMascotDraft";
 import {
-  loadCustomiser,
   loadedCustomiser,
-  loadGaia,
+  openCustomiser,
 } from "@/features/mascot/lib/customiserCode";
 
 /**
@@ -19,8 +18,7 @@ function LoadedCustomiser({ edit }: Readonly<{ edit: MascotDraft }>) {
   const [failure, setFailure] = useState<Error>();
   useEffect(() => {
     if (Shown) return;
-    loadGaia();
-    loadCustomiser()
+    openCustomiser()
       .then((code) => setShown(() => code))
       .catch(setFailure);
   }, [Shown]);
