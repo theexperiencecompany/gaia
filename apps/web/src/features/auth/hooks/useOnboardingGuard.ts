@@ -55,7 +55,7 @@ export const useOnboardingGuard = () => {
   } else if (pathname === ACCOUNT_PATH) {
     // Somebody who never finished signing up can still delete the account.
   } else if (onboardingIncomplete) {
-    keepInterruptedLink(pathname, window.location.search);
+    keepInterruptedLink(pathname);
     redirect("/onboarding", RedirectType.replace);
   } else {
     // Back in the app, so it has been followed or is no longer wanted.

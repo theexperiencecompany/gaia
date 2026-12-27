@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { CONSENT_PATH } from "@/features/connected-apps/constants";
 
 const INTERRUPTED_LINK_KEY = "gaia_interrupted_link";
@@ -10,10 +11,8 @@ const LINK_PATHS = [
   "/settings/devices/approve",
 ];
 
-interface InterruptedLink {
-  href: string;
-  at: number;
-}
+const InterruptedLinkSchema = z.object({ href: z.string(), at: z.number() });
+type InterruptedLink = z.infer<typeof InterruptedLinkSchema>;
 
 /** Whether somebody was sent here to do one thing, rather than walking around the app. */
 const asksForSomething = (pathname: string, query: URLSearchParams): boolean =>
@@ -21,7 +20,9 @@ const asksForSomething = (pathname: string, query: URLSearchParams): boolean =>
   (pathname === "/integrations" && query.has("connect"));
 
 /** Keep the link a new person followed, when onboarding has to come first. */
-export function keepInterruptedLink(pathname: string, search: string): void {
+export function keepInterruptedLink(pathname: string): void {
+  if (typeof window === "undefined") return;
+  const { search } = window.location;
   if (!asksForSomething(pathname, new URLSearchParams(search))) return;
   const link: InterruptedLink = { href: pathname + search, at: Date.now() };
   sessionStorage.setItem(INTERRUPTED_LINK_KEY, JSON.stringify(link));
@@ -32,7 +33,9 @@ export function readInterruptedLink(): string | null {
   if (typeof window === "undefined") return null;
   const raw = sessionStorage.getItem(INTERRUPTED_LINK_KEY);
   if (!raw) return null;
-  const { href, at } = JSON.parse(raw) as InterruptedLink;
+  const link = InterruptedLinkSchema.safeParse(JSON.parse(raw));
+  if (!link.success) return null;
+  const { href, at } = link.data;
   return Date.now() - at < INTERRUPTED_LINK_TTL_MS ? href : null;
 }
 
