@@ -243,6 +243,9 @@ export const useIntegrations = (): UseIntegrationsReturn => {
       } finally {
         // The app may be added even when its sign-in did not start.
         invalidateIntegrationCaches(queryClient);
+        void queryClient.invalidateQueries({
+          queryKey: integrationKeys.addable,
+        });
       }
     },
     [attemptConnect, connectWithToast, queryClient],
@@ -257,6 +260,9 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         // Invalidate (not refetch) so the UI updates in the background while
         // the modal closes immediately.
         invalidateIntegrationCaches(queryClient);
+        void queryClient.invalidateQueries({
+          queryKey: integrationKeys.addable,
+        });
       } catch (error) {
         toast.error(
           `Failed to disconnect: ${error instanceof Error ? error.message : "Unknown error"}`,

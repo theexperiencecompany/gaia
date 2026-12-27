@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import {
   IntegrationsList,
   type IntegrationsView,
@@ -125,16 +126,17 @@ function Page({ view, onOpen }: Readonly<PageProps>) {
 const show = (
   view: IntegrationsView = "marketplace",
   onOpen?: PageProps["onOpen"],
-) =>
+) => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <Page view={view} onOpen={onOpen} />
     </QueryClientProvider>,
   );
+  return client;
+};
 
 const search = (text: string) =>
   fireEvent.change(screen.getByLabelText("search"), {
@@ -267,6 +269,29 @@ it("adds and connects the app from its row", async () => {
     body: { redirect_path: "/", return_to: "web" },
     silent: true,
   });
+});
+
+it("asks for the apps to add once more after a connect, however often statuses refresh", async () => {
+  harness.post.mockResolvedValue({
+    status: "connected",
+    integrationId: "attio",
+    name: "Attio",
+  });
+  const client = show();
+  await screen.findByText("Attio");
+  const summaries = () =>
+    harness.get.mock.calls.filter(
+      ([path]) => path === `${APPS_PATH}/categories`,
+    ).length;
+  expect(summaries()).toBe(1);
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Connect" })[1]);
+  await waitFor(() => expect(summaries()).toBe(2));
+  invalidateIntegrationCaches(client);
+  invalidateIntegrationCaches(client);
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+
+  expect(summaries()).toBe(2);
 });
 
 it("says why when the user is at the limit of apps of their own", async () => {
