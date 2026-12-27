@@ -55,15 +55,14 @@ async def _accept(webhook_id: str, task: str, *args: object) -> bool:
         await RedisPoolManager.get_pool(),
         task,
         *args,
-        _job_id=DELIVERY_JOB_ID.format(webhook_id=webhook_id) if webhook_id else None,
+        _job_id=DELIVERY_JOB_ID.format(webhook_id=webhook_id),
         _queue_name=COMPOSIO_WEBHOOK_QUEUE,
     )
     if queued is None:
         return False
-    if webhook_id:
-        await redis_cache.client.set(
-            DELIVERY_ACCEPTED_KEY.format(webhook_id=webhook_id), "1", ex=DELIVERY_ACCEPTED_TTL
-        )
+    await redis_cache.client.set(
+        DELIVERY_ACCEPTED_KEY.format(webhook_id=webhook_id), "1", ex=DELIVERY_ACCEPTED_TTL
+    )
     log.set(operation="webhook_accepted", outcome="success")
     return True
 
@@ -158,13 +157,8 @@ async def webhook_composio(request: Request) -> ComposioWebhookAckResponse:
     Returns 200 once the work is queued; workflow matching and queueing, and the
     connection expiry transition, happen in the queue's own worker.
     """
-    await verify_composio_webhook_signature(request)
-
-    # Starlette header lookup is case-insensitive, so a case change to the name is a no-op.
-    webhook_id = request.headers.get("webhook-id", "")  # pragma: no mutate
-    if webhook_id and await redis_cache.client.exists(
-        DELIVERY_ACCEPTED_KEY.format(webhook_id=webhook_id)
-    ):
+    webhook_id = await verify_composio_webhook_signature(request)
+    if await redis_cache.client.exists(DELIVERY_ACCEPTED_KEY.format(webhook_id=webhook_id)):
         log.info(f"{LogTag.COMPOSIO} Duplicate webhook ignored", webhook_id=webhook_id)
         return _DUPLICATE
 

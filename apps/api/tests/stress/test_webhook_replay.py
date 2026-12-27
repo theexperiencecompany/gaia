@@ -14,10 +14,7 @@ exactly one side effect.
 """
 
 import asyncio
-import base64
 from collections.abc import Iterator
-import hashlib
-import hmac
 import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -39,6 +36,7 @@ from app.workers.composio_webhook_worker import build_composio_webhook_worker
 from app.workers.tasks import composio_webhook_tasks
 from tests._harness.waits import quiet
 from tests.composio_webhook_queue import webhook_queue
+from tests.helpers import composio_webhook_headers
 
 pytestmark = pytest.mark.stress
 
@@ -74,13 +72,6 @@ class _FakeRedisClient:
         return sum(self._keys.pop(name, None) is not None for name in names)
 
 
-def _sign_composio(webhook_id: str, timestamp: str, body: bytes, secret: str) -> str:
-    """HMAC-SHA256 over webhook_id.timestamp.body, base64-encoded, prefixed v1, (webhook_utils.py)."""
-    signed_content = webhook_id.encode() + b"." + timestamp.encode() + b"." + body
-    digest = hmac.new(secret.encode(), signed_content, hashlib.sha256).digest()
-    return f"v1,{base64.b64encode(digest).decode()}"
-
-
 def _composio_payload(event_type: str = "GMAIL_NEW_GMAIL_MESSAGE") -> dict[str, Any]:
     return {
         "data": {
@@ -99,13 +90,7 @@ def _signed_delivery(
     webhook_id: str, event_type: str = "GMAIL_NEW_GMAIL_MESSAGE"
 ) -> tuple[bytes, dict[str, str]]:
     body = json.dumps(_composio_payload(event_type)).encode()
-    headers = {
-        "content-type": "application/json",
-        "webhook-id": webhook_id,
-        "webhook-timestamp": TIMESTAMP,
-        "webhook-signature": _sign_composio(webhook_id, TIMESTAMP, body, WEBHOOK_SECRET),
-    }
-    return body, headers
+    return body, composio_webhook_headers(body, webhook_id, WEBHOOK_SECRET)
 
 
 def _webhook_handler() -> MagicMock:
