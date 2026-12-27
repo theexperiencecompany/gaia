@@ -23,7 +23,6 @@ from app.browser_host.gate_records import (
 from app.browser_host.page_inspector import PageInspector
 from app.browser_host.proxy_gate import (
     CDP_REFUSED_CODE,
-    SECRET_PAGE_READ,
     CdpGate,
     is_side_effect_reply,
     refusal_reply,
@@ -36,9 +35,15 @@ from app.browser_host.sandbox_wire import (
     INSERT_TEXT_METHOD,
     KEY_METHOD,
     MOUSE_METHOD,
+    PICK_VALUE_FUNCTION,
     RefusalKind,
 )
-from app.constants.browser import BROWSER_REFUSAL_SUMMARY_MAX_CHARS, IrreversibleKind, UserOnlyStep
+from app.constants.browser import (
+    BROWSER_REFUSAL_SUMMARY_MAX_CHARS,
+    SECRET_PAGE_READ,
+    IrreversibleKind,
+    UserOnlyStep,
+)
 from tests.browser_factories import element, form
 from tests.helpers import present
 from tests.unit.browser_host.conftest import FakeMux
@@ -223,6 +228,123 @@ def test_only_v8_s_side_effect_refusal_reads_as_one(
     reply: dict[str, Any], side_effect: bool
 ) -> None:
     assert is_side_effect_reply(reply) is side_effect
+
+
+#: What the page shows around a control, as the gate's own read reports it.
+_AROUND: dict[str, Any] = {
+    "title": "Panier",
+    "around": "Total 49,99 €",
+    "markup": "<button>Acheter</button>",
+}
+
+
+def _unsettled(engine: _Engine, label: str = "Acheter", presses: int = 1) -> None:
+    """Have each press reach a script button only its words could settle, node 42."""
+    facts = _facts(label, tag="button", input_type="button")
+    _at_point(engine, *((42, facts) for _ in range(presses)))
+    engine.queues["DOM.resolveNode"].insert(1, {"object": {"objectId": "o42"}})
+    engine.queues[CALL_FUNCTION_METHOD].insert(1, _value(_AROUND))
+
+
+async def test_a_button_no_rule_settles_is_held_with_what_the_page_shows_around_it() -> None:
+    engine = _Engine()
+    _unsettled(engine)
+    gate, _ = _gate(engine)
+
+    refusal = await _refused(gate, _press())
+
+    assert (refusal.kind, refusal.final) == (RefusalKind.NEEDS_CHECK, None)
+    assert (refusal.summary, refusal.code) == ('Click "Acheter"', "")
+    control = json.loads(refusal.control)
+    assert (control["label"], control["text_around"]) == ("Acheter", "Total 49,99 €")
+    assert (control["page_title"], control["form_fields"]) == ("Panier", ["text"])
+
+
+async def test_a_press_judged_harmless_goes_through_once_and_answers_no_confirm() -> None:
+    """The user approved nothing, so a "Delete everything?" that press opens still asks them."""
+    engine = _Engine()
+    _unsettled(engine, presses=2)
+    gate, record = _gate(engine)
+    held = await _refused(gate, _press())
+
+    record.permit(held.refusal_id)
+
+    assert await _decided(gate, _press()) is None
+    assert not record.holds(PermitKey(_PAGE, PermitAction.DIALOG, ""))
+    assert not record.holds(PermitKey(_PAGE, PermitAction.CLICK, "42"))
+
+
+async def test_a_press_judged_final_waits_for_the_user_and_answers_its_confirm() -> None:
+    engine = _Engine()
+    _unsettled(engine, presses=2)
+    gate, record = _gate(engine)
+    held = await _refused(gate, _press())
+
+    judged = record.judge(held.refusal_id, IrreversibleKind.PAY, held.summary)
+    assert judged.kind is RefusalKind.NEEDS_APPROVAL
+    record.permit(held.refusal_id)
+
+    assert await _decided(gate, _press()) is None
+    assert record.holds(PermitKey(_PAGE, PermitAction.DIALOG, ""))
+
+
+@pytest.mark.regression
+async def test_a_press_on_a_scrolled_page_is_decided_at_the_spot_it_is_shown() -> None:
+    engine = _Engine()
+    engine.responses["Page.getLayoutMetrics"] = {
+        "cssVisualViewport": {"pageX": 5, "pageY": 1660, "clientWidth": 1280, "clientHeight": 800}
+    }
+    _at_point(engine, (42, _submit()))
+    gate, _ = _gate(engine)
+
+    assert await _decided(gate, _press(150, 770)) is not None
+
+    (hit,) = engine.params_for("DOM.getNodeForLocation")
+    assert (present(hit)["x"], present(hit)["y"]) == (155, 2430)
+
+
+_INDIA: list[Any] = [{"value": "India"}]
+
+
+def _pick(function: str, arguments: list[Any] | None) -> dict[str, Any]:
+    return {
+        "id": 4,
+        "method": CALL_FUNCTION_METHOD,
+        "sessionId": _PAGE,
+        "params": {
+            "functionDeclaration": function,
+            "objectId": "o1",
+            "arguments": arguments,
+        },
+    }
+
+
+async def test_gaias_own_picker_sets_a_value_unchecked() -> None:
+    engine = _Engine()
+    gate, _ = _gate(engine)
+
+    assert await _decided(gate, _pick(PICK_VALUE_FUNCTION, _INDIA)) is None
+    assert not _guarded(engine)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(_pick(PICK_VALUE_FUNCTION + "; pay()", _INDIA), id="code added to it"),
+        pytest.param(_pick(PICK_VALUE_FUNCTION, None), id="no arguments"),
+        pytest.param(_pick(PICK_VALUE_FUNCTION, [{"objectId": "o9"}]), id="an object for its text"),
+        pytest.param(
+            _pick(PICK_VALUE_FUNCTION, [{"value": "a"}, {"value": "b"}]), id="more than one"
+        ),
+    ],
+)
+async def test_anything_but_the_exact_picker_is_checked(command: dict[str, Any]) -> None:
+    engine = _Engine()
+    engine.responses[EVALUATE_METHOD] = _NO_FIELDS
+    gate, _ = _gate(engine)
+
+    assert (await _refused(gate, command)).kind is RefusalKind.NEEDS_CHECK
+    assert _guarded(engine)
 
 
 async def test_a_click_on_a_final_button_waits_for_its_permit_and_then_goes_through_once() -> None:

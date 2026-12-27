@@ -18,7 +18,6 @@ from app.constants.llm import (
     COMMS_MODEL_NAME,
     DEFAULT_GEMINI_MODEL_NAME,
     DEFAULT_MODEL_NAME,
-    HIL_JUDGE_MODEL_NAME,
     MEMORY_MODEL_NAME,
     OLLAMA_DEFAULT_MODEL_NAME,
     OPENAI_AGENT_MODEL_NAME,
@@ -40,7 +39,6 @@ class LLMModelProfile:
 
     chat: str | None
     helper: str | None
-    judge: str | None
     memory: str | None
     vision: str | None
     comms: str | None = None
@@ -50,8 +48,6 @@ class LLMModelProfile:
         match use:
             case ModelUse.HELPER:
                 return self.helper
-            case ModelUse.JUDGE:
-                return self.judge
             case ModelUse.MEMORY:
                 return self.memory
             case ModelUse.VISION:
@@ -62,14 +58,12 @@ LLM_MODEL_PROFILES: dict[LLMProviderName, LLMModelProfile] = {
     LLMProviderName.OPENROUTER: LLMModelProfile(
         chat=DEFAULT_MODEL_NAME,
         helper=AUX_MODEL_NAME,
-        judge=HIL_JUDGE_MODEL_NAME,
         memory=AUX_MODEL_NAME,
         vision=OPENROUTER_VISION_MODEL_NAME,
     ),
     LLMProviderName.GEMINI: LLMModelProfile(
         chat=DEFAULT_GEMINI_MODEL_NAME,
         helper=DEFAULT_GEMINI_MODEL_NAME,
-        judge=DEFAULT_GEMINI_MODEL_NAME,
         memory=MEMORY_MODEL_NAME,
         vision=VISION_MODEL_NAME,
     ),
@@ -77,7 +71,6 @@ LLM_MODEL_PROFILES: dict[LLMProviderName, LLMModelProfile] = {
         chat=OPENAI_AGENT_MODEL_NAME,
         comms=COMMS_MODEL_NAME,
         helper=None,
-        judge=None,
         memory=None,
         # Takes image input (OpenRouter catalog input_modalities for openai/gpt-5.6-luna).
         vision=COMMS_MODEL_NAME,
@@ -85,21 +78,18 @@ LLM_MODEL_PROFILES: dict[LLMProviderName, LLMModelProfile] = {
     LLMProviderName.OLLAMA: LLMModelProfile(
         chat=OLLAMA_DEFAULT_MODEL_NAME,
         helper=None,
-        judge=None,
         memory=None,
         vision=None,
     ),
     LLMProviderName.CLOUDFLARE: LLMModelProfile(
         chat=CLOUDFLARE_MODEL_NAME,
         helper=CLOUDFLARE_MODEL_NAME,
-        judge=CLOUDFLARE_MODEL_NAME,
         memory=CLOUDFLARE_MODEL_NAME,
         vision=CLOUDFLARE_MODEL_NAME,
     ),
     LLMProviderName.CUSTOM: LLMModelProfile(
         chat=None,
         helper=None,
-        judge=None,
         memory=None,
         vision=None,
     ),
@@ -134,7 +124,6 @@ PINNED_FALLBACKS: dict[LLMProviderName, LLMProviderName] = {
 # provider from the graph so concurrent calls don't wipe each other's prompt cache.
 HOSTED_ONE_SHOT_PROVIDERS: dict[ModelUse, LLMProviderName] = {
     ModelUse.HELPER: LLMProviderName.OPENROUTER,
-    ModelUse.JUDGE: LLMProviderName.OPENROUTER,
     ModelUse.MEMORY: LLMProviderName.GEMINI,
     ModelUse.VISION: LLMProviderName.GEMINI,
 }

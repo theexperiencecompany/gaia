@@ -3,8 +3,10 @@
 Typing, keys and clicks go to the browser host as one Gaia.batch: a field costs one round
 trip instead of three per character. The host's gate answers a command it stopped with
 a CDP error whose data names the refusal; these helpers turn it into what the cell sees:
-page JavaScript with a side effect is checked by GAIA and retried once allowed, a final
+a step the gate holds for a check is judged by GAIA and sent again once allowed, a final
 step stops the cell until the user approves it, and a user-only step stops it for good.
+look, click and fill work by the numbers of the page list (page_list.py); after a cell that
+acted, the runner prints what changed (gaia_after_cell).
 """
 
 from __future__ import annotations
@@ -19,10 +21,24 @@ from typing import TypedDict, TypeVar, cast
 from browser_harness import helpers as _harness
 
 # Private: browser-harness copies every public name of this module into the cell.
+import page_list as _page_list
 import sandbox_wire as _wire
 
 #: The helpers browser-harness loads over its own: it takes every public name of this module.
-__all__ = ["cdp", "click_at_xy", "fill_input", "gaia_type_secret", "press_key", "type_text"]
+__all__ = [
+    "cdp",
+    "click",
+    "click_at_xy",
+    "fill",
+    "fill_input",
+    "gaia_after_cell",
+    "gaia_type_secret",
+    "goto_url",
+    "look",
+    "new_tab",
+    "press_key",
+    "type_text",
+]
 #: The runner's socket: questions a cell asks GAIA (a check, a secret to type) go through it.
 _RUNNER_SOCKET = os.environ.get("BU_GAIA_SOCKET", "")
 #: The longest GAIA takes to answer a question: a check runs a model, a secret is typed by the host.
@@ -30,8 +46,15 @@ _ANSWER_TIMEOUT_SECONDS = 60.0
 #: Modifier bits: Alt, Ctrl, Meta turn a key into a shortcut; Shift is 8.
 _SHORTCUT_MODIFIERS = 1 | 2 | 4
 _SHIFT = 8
-#: The holds one page-JavaScript call can meet: a read on a page holding a secret, then its change to the page.
+#: The holds one command can meet: a read on a page holding a secret, then its change to the page.
 _HOLDS_PER_CALL = 2
+#: Whether the element the press would hit is the control itself, a part of it, or its label, across shadow roots.
+_REACHES = """function(hit) {
+  const within = (e, owner) => { for (; e; e = e.parentNode || e.host) if (e === owner) return true; return false; };
+  return within(hit, this) || within(this, hit) || [...(this.labels || [])].some(l => within(hit, l));
+}"""
+#: The roles whose value is picked, not typed: a select, and Chrome's date, time, color and slider controls.
+_PICKED_ROLES = frozenset({"select", "Date", "DateTime", "InputTime", "ColorWell", "slider"})
 
 _T = TypeVar("_T")
 
@@ -95,8 +118,18 @@ def _stop(note: _wire.RefusalNote, message: str) -> GaiaRefusal:
     return GaiaRefusal(note["kind"], note["refusal_id"], note["summary"], message)
 
 
+def _let_through(note: _wire.RefusalNote, message: str) -> None:
+    """Have GAIA judge a held step; return once it may go through, else end the cell at it."""
+    question = _wire.CheckQuestion(type=_wire.Question.CHECK, refusal_id=note["refusal_id"])
+    answer = cast("_wire.CheckAnswer | _wire.AnswerError", _ask(question))
+    if "error" in answer:
+        raise _stop(note, answer["error"])
+    if not answer["permitted"]:
+        raise _stop(note, message)
+
+
 def _checked(run: Callable[[], _T]) -> _T:
-    """Run a page-JavaScript call; each hold the gate puts on it is checked by GAIA and the call sent again once allowed."""
+    """Run a command; each hold the gate puts on it is judged by GAIA and the command sent again once allowed."""
     checks = 0
     while True:
         try:
@@ -108,32 +141,41 @@ def _checked(run: Callable[[], _T]) -> _T:
         note, message = refused
         if note["kind"] != _wire.RefusalKind.NEEDS_CHECK or checks == _HOLDS_PER_CALL:
             raise _stop(note, message)
-        question = _wire.CheckQuestion(type=_wire.Question.CHECK, refusal_id=note["refusal_id"])
-        answer = cast("_wire.CheckAnswer | _wire.AnswerError", _ask(question))
-        if "error" in answer:
-            raise _stop(note, answer["error"])
-        if not answer["permitted"]:
-            raise _stop(note, message)
+        _let_through(note, message)
         checks += 1
 
 
-def _batch(commands: list[dict[str, object]]) -> list[_Reply]:
-    """Send commands as one Gaia.batch on the attached page; raise at the first one stopped or held by a dialog."""
-    replies = cast("list[_Reply]", _harness.cdp(_wire.BATCH_METHOD, commands=commands)["replies"])
-    for reply in replies:
-        if "dialog" in reply:
-            dialog = reply["dialog"]
+def _batch(commands: list[dict[str, object]]) -> None:
+    """Send commands as one Gaia.batch on the attached page; raise at the first one stopped or held by a dialog.
+
+    One held for a check is judged, and the batch goes on from it: what came before already ran.
+    """
+    _acted.add(True)
+    checked = -1
+    done = 0
+    while done < len(commands):
+        replies = cast(
+            "list[_Reply]", _harness.cdp(_wire.BATCH_METHOD, commands=commands[done:])["replies"]
+        )
+        done += len(replies)
+        last = replies[-1]
+        if "dialog" in last:
+            dialog = last["dialog"]
             raise RuntimeError(
                 f"A JavaScript {dialog['type'] or 'dialog'} is open ({dialog['message'][:200]!r}): the "
                 "page is frozen until it is handled. Accept or dismiss it: "
                 'cdp("Page.handleJavaScriptDialog", accept=True) (or accept=False).'
             )
-        if "error" in reply:
-            refused = _refusal(reply["error"])
-            if refused is None:
-                raise RuntimeError(reply["error"])
+        if "error" not in last:
+            continue
+        done -= 1
+        refused = _refusal(last["error"])
+        if refused is None:
+            raise RuntimeError(last["error"])
+        if refused[0]["kind"] != _wire.RefusalKind.NEEDS_CHECK or checked == done:
             raise _stop(*refused)
-    return replies
+        _let_through(*refused)
+        checked = done
 
 
 def _key(key: str, modifiers: int = 0) -> list[dict[str, object]]:
@@ -186,12 +228,18 @@ def _object_id(selector: str) -> str | None:
 
 
 def cdp(method: str, session_id: str | None = None, **params: object) -> object:
-    """Raw CDP; page JavaScript the gate holds is checked by GAIA and sent once more if allowed."""
+    """Raw CDP; a command the gate holds is judged by GAIA and sent once more if allowed."""
+    return _checked(lambda: _stock_cdp(method, session_id=session_id, **params))
 
-    def send() -> object:
-        return _stock_cdp(method, session_id=session_id, **params)
 
-    return _checked(send) if method in _wire.PAGE_JS_METHODS else send()
+def _retype(focus: dict[str, object], text: str, clear_first: bool = True) -> None:
+    """Focus a field, clear it and type text as real key events, in one round trip."""
+    commands: list[dict[str, object]] = [{"method": _wire.FOCUS_METHOD, "params": focus}]
+    if clear_first:
+        commands += [*_select_all(), *_key("Backspace")]
+    for char in text:
+        commands += _key(char)
+    _batch(commands)
 
 
 def fill_input(selector: str, text: str, clear_first: bool = True, timeout: float = 0.0) -> None:
@@ -201,12 +249,7 @@ def fill_input(selector: str, text: str, clear_first: bool = True, timeout: floa
     object_id = _object_id(selector)
     if object_id is None:
         raise RuntimeError(f"fill_input: element not found: {selector!r}")
-    commands = [{"method": _wire.FOCUS_METHOD, "params": {"objectId": object_id}}]
-    if clear_first:
-        commands += [*_select_all(), *_key("Backspace")]
-    for char in text:
-        commands += _key(char)
-    _batch(commands)
+    _retype({"objectId": object_id}, text, clear_first)
 
 
 def press_key(key: str, modifiers: int = 0) -> None:
@@ -230,12 +273,111 @@ def type_text(text: str) -> None:
     _batch([{"method": _wire.INSERT_TEXT_METHOD, "params": {"text": text}}])
 
 
-def gaia_type_secret(name: str, selector: str | None = None) -> str:
-    """Type the user's secret name into the field (selector) or the focused one; GAIA types it, never this cell."""
-    if selector is not None:
-        object_id = _object_id(selector)
+def _object_of(number: int) -> str:
+    """Return the listed element number as a remote object id."""
+    try:
+        found = cast(
+            "dict[str, dict[str, str]]", _stock_cdp("DOM.resolveNode", backendNodeId=number)
+        )
+    except RuntimeError as error:
+        raise RuntimeError(f"[{number}] is not on the page any more: look() again") from error
+    return found["object"]["objectId"]
+
+
+def _ask_node(function: str, number: int, argument: dict[str, object]) -> object:
+    """Run a function on the listed element number and return what it says."""
+    reply = cast(
+        "dict[str, dict[str, object]]",
+        cdp(
+            _wire.CALL_FUNCTION_METHOD,
+            functionDeclaration=function,
+            objectId=_object_of(number),
+            arguments=[argument],
+            returnByValue=True,
+        ),
+    )
+    return reply["result"].get("value")
+
+
+def _point_of(number: int) -> tuple[float, float]:
+    """Scroll the listed element number into view and return its centre; raise, naming what covers it, when a press would miss it."""
+    target = _object_of(number)
+    _stock_cdp("DOM.scrollIntoViewIfNeeded", objectId=target)
+    try:
+        box = cast(
+            "dict[str, dict[str, list[float]]]", _stock_cdp("DOM.getBoxModel", objectId=target)
+        )
+    except RuntimeError as error:
+        raise RuntimeError(f"[{number}] is not shown on the page: look() again") from error
+    quad = box["model"]["content"]
+    x, y = sum(quad[0::2]) / 4, sum(quad[1::2]) / 4
+    shown = cast("dict[str, dict[str, float]]", _stock_cdp("Page.getLayoutMetrics"))[
+        "cssVisualViewport"
+    ]
+    # This hit test takes document coordinates, the box and the press the viewport's.
+    hit = cast(
+        "dict[str, int]",
+        _stock_cdp("DOM.getNodeForLocation", x=int(x + shown["pageX"]), y=int(y + shown["pageY"])),
+    )["backendNodeId"]
+    if not _ask_node(_REACHES, number, {"objectId": _object_of(hit)}):
+        over = cast("dict[str, str]", _stock_cdp("DOM.getOuterHTML", backendNodeId=hit))[
+            "outerHTML"
+        ]
+        raise RuntimeError(f"[{number}] is covered by {over[:160]!r}: nothing was pressed")
+    return x, y
+
+
+def look(max_chars: int = _page_list.LIST_MAX_CHARS) -> None:
+    """Print the page as a numbered list, in page order."""
+    _acted.clear()
+    print(_pages.look(max_chars))
+
+
+def click(number: int) -> None:
+    """Press the listed element number, where it is on the page now."""
+    click_at_xy(*_point_of(number))
+
+
+def fill(number: int, text: str, enter: bool = False) -> None:
+    """Replace what the listed field number holds with text; a select takes an option's name, a date YYYY-MM-DD."""
+    if _pages.last.get(number, ("", ""))[0] in _PICKED_ROLES:
+        _acted.add(True)
+        picked = _ask_node(_wire.PICK_VALUE_FUNCTION, number, {"value": text})
+        if picked is not True:
+            raise RuntimeError(f"[{number}] does not take {text!r}. It takes: {picked}")
+    else:
+        _retype({"objectId": _object_of(number)}, text)
+    if enter:
+        press_key("Enter")
+
+
+def goto_url(url: str) -> object:
+    """Open url in the attached tab."""
+    _acted.add(True)
+    return _stock_goto_url(url)
+
+
+def new_tab(url: str = "about:blank") -> object:
+    """Open url in a new tab and attach to it."""
+    _acted.add(True)
+    return _stock_new_tab(url)
+
+
+def gaia_after_cell() -> None:
+    """Print what the cell's actions did to the page; nothing when it only read, or looked after them."""
+    if _acted:
+        _acted.clear()
+        print(_pages.changes())
+
+
+def gaia_type_secret(name: str, field: str | int | None = None) -> str:
+    """Type the user's secret name into the field (its number or selector) or the focused one; GAIA types it, never this cell."""
+    if isinstance(field, int):
+        _batch([{"method": _wire.FOCUS_METHOD, "params": {"objectId": _object_of(field)}}])
+    elif field is not None:
+        object_id = _object_id(field)
         if object_id is None:
-            raise RuntimeError(f"type_secret: element not found: {selector!r}")
+            raise RuntimeError(f"type_secret: element not found: {field!r}")
         _batch([{"method": _wire.FOCUS_METHOD, "params": {"objectId": object_id}}])
     question = _wire.TypeSecretQuestion(type=_wire.Question.TYPE_SECRET, name=name)
     answer = cast("dict[str, str]", _ask(question))
@@ -246,3 +388,9 @@ def gaia_type_secret(name: str, selector: str | None = None) -> str:
 
 #: The harness's own cdp(): every helper (js, page_info, wait_for_load) sends through it.
 _stock_cdp = _harness.cdp
+_stock_goto_url = _harness.goto_url
+_stock_new_tab = _harness.new_tab
+#: Holds something once this cell has acted on the page since it last looked.
+_acted: set[bool] = set()
+#: The list's reads go past _checked: one the gate holds is left out of the list, never judged.
+_pages = _page_list.PageList(_stock_cdp)

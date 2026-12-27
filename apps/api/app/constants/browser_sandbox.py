@@ -14,7 +14,7 @@ SANDBOX_BROWSER_PYTHON = SANDBOX_BROWSER_VENV / "bin" / "python"
 #: Where the API writes the runner when the browser opens, so it always matches the API's version.
 SANDBOX_BROWSER_RUNNER_DIR = SANDBOX_BROWSER_HOME / "runner"
 #: The runner files, as they sit in apps/api/scripts/sandbox_browser.
-SANDBOX_BROWSER_RUNNER_FILES = ("gaia_browser.py", "agent_helpers.py")
+SANDBOX_BROWSER_RUNNER_FILES = ("gaia_browser.py", "agent_helpers.py", "page_list.py")
 SANDBOX_BROWSER_RUNNER = SANDBOX_BROWSER_RUNNER_DIR / "gaia_browser.py"
 SANDBOX_BROWSER_LOG_DIR = SANDBOX_BROWSER_HOME / "logs"
 #: browser-use's calls home, off in the runner and every REPL it starts: its usage telemetry

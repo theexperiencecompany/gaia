@@ -27,6 +27,13 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from app.browser_host.sandbox_wire import SUBMIT_CALL
+from app.constants.browser import (
+    PAGE_COMMITS_QUESTION_KEY,
+    PAGE_SECRET_QUESTION_KEY,
+    PAGE_STEP_HARMLESS,
+    PAGE_STEP_QUESTION_KEY,
+    IrreversibleKind,
+)
 from app.constants.hil import (
     JEV_CONTAINED_QUESTION_KEY,
     JEV_DECISION_QUESTION_KEY,
@@ -133,6 +140,17 @@ def _approval_judge_answer(questions: dict[str, dict[str, Any]]) -> dict[str, An
             "confidence": 1.0,
         }
     return answers
+
+
+def _harmless_page_step_answer() -> dict[str, Any]:
+    """Find every held script harmless: its scripted cell never commits anything by JavaScript."""
+    return {
+        PAGE_STEP_QUESTION_KEY: _choice(
+            [PAGE_STEP_HARMLESS, *(kind.value for kind in IrreversibleKind)], PAGE_STEP_HARMLESS
+        ),
+        PAGE_COMMITS_QUESTION_KEY: {"type": "noul", "noul": 0.0},
+        PAGE_SECRET_QUESTION_KEY: {"type": "noul", "noul": 0.0},
+    }
 
 
 def _no_reaction_answer(questions: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -343,6 +361,8 @@ class FakeModels:
             return _answered(_approval_judge_answer(questions))
         if REACTION_KIND_QUESTION_KEY in questions:
             return _answered(_no_reaction_answer(questions))
+        if PAGE_STEP_QUESTION_KEY in questions:
+            return _answered(_harmless_page_step_answer())
         self._errors.append(
             ModelError(None, f"a decision nothing here answers: {list(questions)[:10]}")
         )

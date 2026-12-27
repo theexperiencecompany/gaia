@@ -6,6 +6,7 @@ from app.browser_host.elements import FormField, PageElement, PageForm
 from app.browser_host.irreversible import (
     Gesture,
     final_kind,
+    plainly_harmless,
     signs_in,
 )
 from app.constants.browser import IrreversibleKind
@@ -455,3 +456,51 @@ def test_verify_off_a_sign_in_form_is_still_judged_by_its_words() -> None:
 @pytest.mark.parametrize("label", ["Continue and agree to the terms", "Next: accept terms"])
 def test_a_consent_label_behind_a_safe_prefix_is_agree(label: str) -> None:
     assert _click(_button(label)) is IrreversibleKind.AGREE
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        pytest.param(_link("Acheter").model_copy(update={"href": "https://a.test/b"}), id="link"),
+        pytest.param(_button("詳細", "button").model_copy(update={"opens": True}), id="menu"),
+        pytest.param(_button("Avis", "button").model_copy(update={"role": "tab"}), id="tab"),
+        pytest.param(element("Nom"), id="field"),
+        pytest.param(_checkbox("Cadeau"), id="checkbox"),
+        pytest.param(element("", tag="body", input_type=""), id="blank page"),
+    ],
+)
+def test_what_an_element_is_clears_its_press_in_any_language(target: PageElement) -> None:
+    assert plainly_harmless(target, _CLICK)
+
+
+@pytest.mark.parametrize(
+    "label", ["Next", "Cancel", "Search", "Suivant", "Acheter", "Place bid", ""]
+)
+def test_no_word_ever_clears_a_button(label: str) -> None:
+    assert not plainly_harmless(_button(label, "button"), _CLICK)
+    assert not plainly_harmless(_link(label), _CLICK)
+
+
+def test_a_link_that_sends_is_not_cleared_by_its_address() -> None:
+    sends = _link("Retirer", "delete").model_copy(update={"href": "https://a.test/items/4"})
+
+    assert not plainly_harmless(sends, _CLICK)
+
+
+@pytest.mark.parametrize(
+    ("types", "cleared"),
+    [(("search", "hidden"), True), (("search", "email"), False), (("text",), False), ((), False)],
+)
+def test_a_form_s_button_is_cleared_only_when_all_it_takes_is_a_search(
+    types: tuple[str, ...], cleared: bool
+) -> None:
+    fields = tuple(FormField(type=kind, autocomplete="") for kind in types)
+    owner = PageForm(fields=fields, frames=0, default_button=None, toggle_texts=())
+    button = element("Rechercher", tag="button", input_type="submit", form=owner)
+
+    assert plainly_harmless(button, _CLICK) is cleared
+
+
+def test_enter_is_cleared_in_a_search_field_alone() -> None:
+    assert plainly_harmless(element("Chercher", input_type="search"), Gesture.ENTER)
+    assert not plainly_harmless(element("Montant"), Gesture.ENTER)

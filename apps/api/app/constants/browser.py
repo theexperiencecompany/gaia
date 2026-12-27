@@ -356,12 +356,27 @@ BROWSER_RECORD_PREFIX = "browser:live:v2:"
 #: 33-46% fewer bytes than full width at q70 (Wikipedia 151 KB to 89 KB), body text still legible.
 BROWSER_SHOT_WIDTH = 1024
 BROWSER_SHOT_QUALITY = 60
-#: How long the judge may take to call held page JavaScript harmless or final.
+#: Why the gate held page JavaScript: it changes the page.
+CHANGING_PAGE_JS = "Run page JavaScript that changes the page"
+#: Why the gate held page JavaScript: its document holds a secret GAIA typed.
+SECRET_PAGE_READ = "Run page JavaScript on a page holding a password GAIA typed"  # nosec B105 -- a refusal summary, not a credential
+#: How long Jev may take to say what held page JavaScript does (p95 0.35 s over 603 calls).
+BROWSER_PAGE_STEP_TIMEOUT_SECONDS = 3.0
+#: How long the model that words the step for the user may take.
 BROWSER_PAGE_CHECK_TIMEOUT_SECONDS = 20.0
+#: The questions Jev answers about held page JavaScript.
+PAGE_STEP_QUESTION_KEY = "step"
+PAGE_COMMITS_QUESTION_KEY = "commits"
+PAGE_SECRET_QUESTION_KEY = "reads_secret"  # nosec B105 -- a question's name, not a credential
+#: The step answer that names no final step; the others are IrreversibleKind's.
+PAGE_STEP_HARMLESS = "harmless"
+# Every answer must back "harmless" at least this surely for a script to run unasked. Over the
+# page-check cases the riskiest final step scored 0.15. Retune with the page-check suite.
+PAGE_STEP_HARMLESS_LINE = 0.5
 
 #: The plan quota a newly opened browser is charged to; reusing the open one costs nothing.
 BROWSER_RATE_LIMIT_FEATURE = "browser_automation"
-#: The label of the browser's one model call: the check of page JavaScript the gate held.
+#: The label of the browser's own model calls: the check of page JavaScript the gate held.
 BROWSER_PAGE_CHECK_LABEL = "browser_page_check"
 
 #: What the tools tell the executor, one name per outcome.
