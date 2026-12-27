@@ -61,6 +61,8 @@ try:
     ONNX_INTRA_OP_THREADS = max(1, int(os.getenv("MEMORY_ONNX_THREADS", "4")))
 except ValueError:
     ONNX_INTRA_OP_THREADS = 4
+# Calls a model process works on at once, so one long batch of embeddings does not hold up a query.
+MODEL_PROCESS_THREADS = 4
 # jina-reranker-v1-turbo-en (~150MB) measurably beats ms-marco-MiniLM on
 # implicit conversational queries: top-3 gold rank 4/6 vs 2/6 at the same ~30ms.
 RERANKER_MODEL_NAME = "jinaai/jina-reranker-v1-turbo-en"

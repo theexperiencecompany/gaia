@@ -2,8 +2,8 @@
 
 active_model() names the embedder in use, with its vector size, collection suffix
 and the similarity thresholds calibrated to it; every embed goes through
-embed_batch or embed_query, every rerank through rerank. Local models load once
-in app.embeddings.local; fastembed is CPU-bound, so it runs in a thread.
+embed_batch or embed_query, every rerank through rerank. Local models run in
+processes of their own (app.embeddings.local), waited on from a thread.
 """
 
 import asyncio
@@ -24,6 +24,7 @@ from app.constants.memory import (
 )
 from app.embeddings import hosted
 from app.embeddings.local import embed_local_query_sync, embed_local_sync, rerank_local_sync
+from app.embeddings.model_process import ModelProcessError
 from shared.py.wide_events import log
 
 _T = TypeVar("_T")
@@ -33,6 +34,7 @@ FAIL_FAST_ERRORS: tuple[type[Exception], ...] = (
     httpx.HTTPError,
     TimeoutError,
     hosted.HostedEmbeddingError,
+    ModelProcessError,
 )
 
 

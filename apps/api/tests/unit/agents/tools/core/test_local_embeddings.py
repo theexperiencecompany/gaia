@@ -1,29 +1,24 @@
 """FastEmbedEmbeddings drives the local memory model through the Embeddings interface."""
 
-from collections.abc import Iterable, Iterator
+from typing import Any
 
-import numpy as np
 import pytest
 
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.embeddings import local as memory_embeddings
 
 
-class _FakeFastEmbedModel:
-    """A fastembed stand-in whose passage and query vectors differ, so a swapped call shows."""
+class _FakeModel:
+    """A stand-in whose passage and query vectors differ, so a swapped call shows."""
 
-    def embed(self, texts: Iterable[str], batch_size: int) -> Iterator[np.ndarray]:
-        for text in texts:
-            yield np.array([float(len(text)), 0.0])
-
-    def query_embed(self, texts: Iterable[str]) -> Iterator[np.ndarray]:
-        for text in texts:
-            yield np.array([0.0, float(len(text))])
+    def call(self, payload: dict[str, Any]) -> list[list[float]]:
+        lengths = [float(len(text)) for text in payload["texts"]]
+        return [[0.0, n] if payload["as_queries"] else [n, 0.0] for n in lengths]
 
 
 @pytest.fixture
 def fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(memory_embeddings, "_get_local_model", _FakeFastEmbedModel)
+    monkeypatch.setattr(memory_embeddings, "_embedder", _FakeModel())
 
 
 @pytest.mark.usefixtures("fake_model")

@@ -1,0 +1,130 @@
+"""A model in its own process: calls from many threads, errors, and a process that dies."""
+
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+import ctypes
+import io
+import json
+from pathlib import Path
+import platform
+import sys
+
+import psutil
+import pytest
+
+from app.embeddings import model_serving
+from app.embeddings.model_process import ModelProcess, ModelProcessError
+from tests.unit.embeddings import scripted_model
+
+MODEL = [sys.executable, scripted_model.__file__]
+
+
+@pytest.fixture
+def model(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModelProcess]:
+    # As the image sets it: the script runs by path, so the app is not found beside it.
+    monkeypatch.setenv("PYTHONPATH", str(Path.cwd()))
+    process = ModelProcess("test", lambda: MODEL)
+    yield process
+    running = process._running
+    if running is not None and not running.ended:
+        running._process.kill()
+
+
+@pytest.mark.unit
+class TestAModelProcess:
+    def test_each_caller_gets_its_own_answer_from_one_process(self, model: ModelProcess) -> None:
+        payloads = [{"text": f"é line\n{number}"} for number in range(50)]
+
+        with ThreadPoolExecutor(8) as pool:
+            answers = list(pool.map(model.call, payloads))
+
+        assert answers == payloads
+        assert model.call("pid") == model.call("pid")
+
+    def test_a_slow_call_does_not_hold_up_the_next(self, model: ModelProcess) -> None:
+        with ThreadPoolExecutor(1) as pool:
+            slow = pool.submit(model.call, "wait")
+            assert model.call("release") == "released"
+            assert slow.result() == "waited"
+
+    def test_the_models_error_reaches_only_its_caller(self, model: ModelProcess) -> None:
+        with pytest.raises(ModelProcessError, match="^ValueError: too long$"):
+            model.call("refuse")
+
+        assert model.call("still here") == "still here"
+
+    def test_a_dead_process_fails_its_calls_and_the_next_call_starts_another(
+        self, model: ModelProcess
+    ) -> None:
+        first = model.call("pid")
+        with ThreadPoolExecutor(1) as pool:
+            waiting = pool.submit(model.call, "wait")
+            with pytest.raises(ModelProcessError, match="^the test process ended before it"):
+                model.call("die")
+            with pytest.raises(ModelProcessError):
+                waiting.result()
+
+        assert model.call("pid") != first
+
+    def test_the_process_ends_with_the_api(self, model: ModelProcess) -> None:
+        pid = model.call("pid")
+        assert isinstance(pid, int)
+        running = model._running
+        assert running is not None
+        assert running._process.stdin is not None
+        running._process.stdin.close()
+
+        assert running._process.wait(timeout=20) == 0
+
+
+@pytest.mark.unit
+def test_what_a_model_process_says_on_the_wire(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ready once, after handing back what the load freed; then a reply to every request."""
+    did: list[str] = []
+    calls = [{"id": 1, "payload": "é"}, {"id": 2, "payload": ""}, {"id": 3, "payload": [1.5]}]
+    wire = io.StringIO()
+    monkeypatch.setattr(sys, "stdin", io.StringIO("".join(json.dumps(c) + "\n" for c in calls)))
+    monkeypatch.setattr(sys, "stdout", wire)
+    monkeypatch.setattr(model_serving, "return_freed_memory", lambda: did.append("returned"))
+
+    def load() -> Callable[[object], object]:
+        did.append("loaded")
+        return answer
+
+    def answer(payload: object) -> object:
+        if not payload:
+            raise ValueError("empty")
+        return payload
+
+    model_serving.serve(load)
+
+    ready, *replies = [json.loads(line) for line in wire.getvalue().splitlines()]
+    assert did == ["loaded", "returned"]
+    assert list(ready) == ["loaded_s"]
+    assert 0 <= ready["loaded_s"] < 5
+    assert sorted(replies, key=lambda reply: reply["id"]) == [
+        {"id": 1, "result": "é"},
+        {"id": 2, "error": "ValueError: empty"},
+        {"id": 3, "result": [1.5]},
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(platform.libc_ver()[0] != "glibc", reason="only glibc keeps freed memory")
+def test_memory_freed_under_a_block_still_in_use_goes_back_to_the_system() -> None:
+    libc = ctypes.CDLL(None)
+    libc.malloc.restype, libc.malloc.argtypes = ctypes.c_void_p, [ctypes.c_size_t]
+    libc.free.argtypes = [ctypes.c_void_p]
+    size, count = 100_000, 1_000
+    blocks = [libc.malloc(size) for _ in range(count)]
+    for block in blocks:
+        ctypes.memset(block, 1, size)
+    for block in blocks[:-1]:
+        libc.free(block)
+    held = psutil.Process().memory_info().rss
+
+    model_serving.return_freed_memory()
+
+    returned = held - psutil.Process().memory_info().rss
+    libc.free(blocks[-1])
+    assert returned > size * count / 2
