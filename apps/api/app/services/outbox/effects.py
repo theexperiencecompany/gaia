@@ -38,6 +38,7 @@ from app.services.email.providers import get_email_provider
 from app.services.email.support_delivery import send_support_emails
 from app.services.payments.seller_overlap import settle_seller_overlap, tell_apple_ended
 from app.services.payments.subscription_events import sync_paid_person_properties
+from app.services.todos.day_review import queue_day_review_provision
 from app.services.todos.inbox_desk import queue_inbox_desk_provision
 from app.services.workflow.subscription_pause import SYNC_ACTIONS
 from app.utils.user_display import display_first_name
@@ -103,7 +104,9 @@ async def _sync_workflows(payload: SubscriptionAutomationSync) -> None:
     await SYNC_ACTIONS[payload.sync](payload.user_id)
 
 
-async def _queue_inbox_desk(payload: InboxDeskProvision) -> None:
+async def _queue_standing_todos(payload: InboxDeskProvision) -> None:
+    """Open what GAIA keeps for every paying user: their Inbox desk and its own nightly day review."""
+    await queue_day_review_provision(payload.user_id)
     await queue_inbox_desk_provision(payload.user_id)
 
 
@@ -126,7 +129,7 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
     (
         _effect(SubscriptionWelcomeEmail, _send_welcome_email),
         _effect(SubscriptionAutomationSync, _sync_workflows),
-        _effect(InboxDeskProvision, _queue_inbox_desk),
+        _effect(InboxDeskProvision, _queue_standing_todos),
         _effect(PaidPersonSync, sync_paid_person_properties),
         _effect(SellerOverlap, settle_seller_overlap),
         _effect(AppleEndedEmail, tell_apple_ended),

@@ -41,6 +41,8 @@ from app.db.unit_of_work import current_unit, unit_of_work
 from app.models import todo_models
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
+    ExternalRef,
+    ExternalRefSource,
     Priority,
     SearchMode,
     SubTask,
@@ -727,6 +729,30 @@ class TestTodosRepository:
         assert labels[0].name == "a" and labels[0].count == 2
 
     # ---- tracked / system finders -----------------------------------------
+
+    async def test_a_hidden_todo_shows_nowhere_but_still_runs(self, repo, make_doc):
+        ref = ExternalRef(source=ExternalRefSource.DAY_REVIEW, id="own_day")
+        tracked = {"user_id": USER_U, "labels": [GAIA_TRACKED_LABEL]}
+        due = datetime.now(UTC) - timedelta(minutes=1)
+        hidden = await repo.create(make_doc(**tracked, external_ref=ref, scheduled_at=due))
+        seen = await repo.create(make_doc(**tracked))
+
+        page = await repo.list_page(
+            user_id=USER_U, params=TodoSearchParams(), inbox_project_id=None
+        )
+        stats = await repo.compute_stats(user_id=USER_U, window=_utc_window())
+        heads = await repo.list_tracked_heads_since(USER_U, completed_since=due)
+
+        assert [doc.id for doc in page.items] == [seen.id]
+        assert (page.total, stats.total) == (1, 1)
+        assert [label.count for label in stats.labels] == [1]
+        assert [doc.id for doc in await repo.list_active_tracked(USER_U, limit=10)] == [seen.id]
+        assert [head.id for head in heads] == [seen.id]
+        found = await repo.find_open_by_external_ref(USER_U, ref)
+        assert found is not None
+        assert found.id == hidden.id
+        runs = await repo.find_due_tracked_all_users(now=datetime.now(UTC), max_retries=3, limit=10)
+        assert hidden.id in [doc.id for doc in runs]
 
     async def test_list_active_tracked_only_open_tracked(self, repo, make_doc):
         await repo.create(make_doc(user_id=USER_U, title="open", labels=[GAIA_TRACKED_LABEL]))

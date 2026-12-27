@@ -1332,7 +1332,13 @@ async def _mark_todo_failed(todo_id: str, user_id: str, doc: TodoDocument) -> No
 
 
 async def _notify_run_failed(doc: TodoDocument, after: RunAfter) -> None:
-    """Tell the user that a run used up its attempts and what happens next; a failed send is only logged."""
+    """Tell the user that a run used up its attempts and what happens next; a failed send is only logged.
+
+    A hidden todo's failure is logged alone: the user has never seen the todo.
+    """
+    if doc.external_ref is not None and doc.external_ref.source.hidden:
+        log.error("tracked_todo.hidden_run_failed", todo_id=doc.id, title=doc.title)
+        return
     try:
         await tell_user(
             Tell(

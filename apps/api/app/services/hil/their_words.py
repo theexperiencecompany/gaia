@@ -9,7 +9,7 @@ from typing import Final, Self
 
 from app.constants.conversation import RECENT_TURNS_LOOKBACK_SEQS
 from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS
-from app.constants.todos import APP_LEARNER_TITLE, INBOX_DESK_TITLE
+from app.constants.todos import APP_LEARNER_TITLE, DAY_REVIEW_TITLE, INBOX_DESK_TITLE
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.workflows import workflow_repository
 from app.helpers.agent_helpers import recent_conversation, recent_user_messages
@@ -22,7 +22,7 @@ from app.services.conversation.turns_before import shown_turns
 from app.utils.general_utils import clip_text
 
 #: Chats the user does not write in: GAIA's own work runs there, or another app does.
-_THEY_DO_NOT_WRITE_IN: Final = frozenset(
+THEY_DO_NOT_WRITE_IN: Final = frozenset(
     {
         ConversationSource.BACKGROUND,
         ConversationSource.WORKFLOW_SYSTEM,
@@ -34,6 +34,7 @@ _NAMED_BY_CODE: Final = MappingProxyType(
     {
         ExternalRefSource.INBOX_DESK: INBOX_DESK_TITLE,
         ExternalRefSource.APP_LEARNER: APP_LEARNER_TITLE,
+        ExternalRefSource.DAY_REVIEW: DAY_REVIEW_TITLE,
     }
 )
 
@@ -113,7 +114,7 @@ async def _said_in(chat_id: str | None, user_id: str, *, through: int | None) ->
     if chat_id is None or through is None:
         return TheirWords()
     source = await conversation_repository.get_source(chat_id, user_id=user_id)
-    if source is None or source in _THEY_DO_NOT_WRITE_IN:
+    if source is None or source in THEY_DO_NOT_WRITE_IN:
         return TheirWords()
     turns = shown_turns(
         await conversation_repository.turns_through(

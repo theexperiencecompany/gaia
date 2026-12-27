@@ -4802,6 +4802,20 @@ class TestMarkTodoFailed:
             retry_count=MAX_RETRY_ATTEMPTS,
         )
 
+    async def test_a_hidden_todos_failure_is_never_told_to_the_user(self):
+        repo = MagicMock()
+        repo.add_labels = AsyncMock()
+        notify = AsyncMock()
+        with (
+            patch(f"{MODULE}.todo_repository", repo),
+            patch(f"{MODULE}.tell_user", notify),
+            patch(f"{MODULE}.teardown_subscriptions", AsyncMock(return_value=0)),
+        ):
+            ref = ExternalRef(source=ExternalRefSource.DAY_REVIEW, id="own_day")
+            await _mark_todo_failed("d7071d09ca908f903e13d1b4", OWNER_ID, _doc(external_ref=ref))
+
+        notify.assert_not_awaited()
+
     async def test_stopping_is_on_the_todos_timeline(self, activity):
         with (
             patch(f"{MODULE}.todo_repository", MagicMock(add_labels=AsyncMock())),

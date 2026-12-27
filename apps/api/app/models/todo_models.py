@@ -54,11 +54,22 @@ class ExternalRefSource(StrEnum):
     INBOX_DESK = "inbox_desk"
     # The one todo that learns the user from their connected apps, keyed by APP_LEARNER_REF_ID.
     APP_LEARNER = "app_learner"
+    # GAIA's own nightly look back over its day, keyed by DAY_REVIEW_REF_ID.
+    DAY_REVIEW = "day_review"
 
     @property
     def stands_open(self) -> bool:
         """Whether this kind's todo is never finished, so the brief never lists it as work in progress."""
-        return self in (ExternalRefSource.INBOX_DESK, ExternalRefSource.APP_LEARNER)
+        return self in (
+            ExternalRefSource.INBOX_DESK,
+            ExternalRefSource.APP_LEARNER,
+            ExternalRefSource.DAY_REVIEW,
+        )
+
+    @property
+    def hidden(self) -> bool:
+        """Whether this kind's todo is GAIA's own bookkeeping: no list, count, search or notice shows it."""
+        return self is ExternalRefSource.DAY_REVIEW
 
     @property
     def speaks_under_parent(self) -> bool:

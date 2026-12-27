@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
-"""One-time backfill: open the Inbox desk for every paying user who already has Gmail.
+"""One-time backfill: open a standing todo for every paying user who predates it.
 
-New users get their desk when they connect Gmail or start a plan; this covers the
-users whose plan and Gmail both predate the desk.
+--todo inbox-desk (the default) covers paying users with Gmail; --todo day-review covers
+every paying user. New users get both when they start a plan.
 
 Run from the api directory (or /app inside the container):
 
     python scripts/provision_inbox_desks.py --dry-run
     python scripts/provision_inbox_desks.py --execute
+    python scripts/provision_inbox_desks.py --todo day-review --execute
 
 Flags:
---dry-run  Report how many users would get a desk. Default.
---execute  Open the desks. Required to write anything.
+--todo     Which standing todo to open.
+--dry-run  Report how many users would get one. Default.
+--execute  Open the todos. Required to write anything.
 
-Safely re-runnable: provisioning skips a user whose desk is open or who stopped it.
+Safely re-runnable: provisioning skips a user whose todo is open, or who stopped it.
 """
 
 import argparse
 import asyncio
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 import sys
 
@@ -30,9 +33,15 @@ from app.core.provider_registration import boot_process
 from app.db.postgresql import close_postgresql_db, init_postgresql_engine
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.services.todos.day_review import provision_day_review
 from app.services.todos.inbox_desk import provision_inbox_desk
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import analytics_context, worker_context
+
+
+class StandingTodo(StrEnum):
+    INBOX_DESK = "inbox-desk"
+    DAY_REVIEW = "day-review"
 
 
 @dataclass
@@ -43,15 +52,20 @@ class BackfillResult:
     failures: dict[str, str] = field(default_factory=dict)
 
 
-async def run_backfill(*, dry_run: bool) -> BackfillResult:
+async def _owed(todo: StandingTodo) -> list[str]:
+    paying = list(await subscription_repository.active_user_ids())
+    if todo is StandingTodo.DAY_REVIEW:
+        return paying
     gmail_users = set(
         await user_integration_repository.user_ids_with_integration(GMAIL_INTEGRATION_ID)
     )
-    paying = [
-        user_id
-        for user_id in await subscription_repository.active_user_ids()
-        if user_id in gmail_users
-    ]
+    return [user_id for user_id in paying if user_id in gmail_users]
+
+
+async def run_backfill(
+    *, dry_run: bool, todo: StandingTodo = StandingTodo.INBOX_DESK
+) -> BackfillResult:
+    paying = await _owed(todo)
     result = BackfillResult(dry_run=dry_run, user_ids=paying)
     if dry_run:
         return result
@@ -62,7 +76,10 @@ async def run_backfill(*, dry_run: bool) -> BackfillResult:
         try:
             # A script is an entry point: each desk's provisioning reports through capture().
             with analytics_context(worker_context(Trigger.SYSTEM)):
-                await provision_inbox_desk(user_id)
+                if todo is StandingTodo.DAY_REVIEW:
+                    await provision_day_review(user_id)
+                else:
+                    await provision_inbox_desk(user_id)
         except Exception as e:
             # One user's failure must not end the run for everyone behind them; it is
             # reported, and a re-run retries them.
@@ -73,7 +90,7 @@ async def run_backfill(*, dry_run: bool) -> BackfillResult:
 def _render(result: BackfillResult) -> None:
     mode = "DRY RUN, nothing was written" if result.dry_run else "EXECUTED"
     print(f"\n{mode}")
-    print(f"paying users with Gmail:  {len(result.user_ids)}")
+    print(f"paying users owed one:    {len(result.user_ids)}")
     if result.dry_run:
         return
     print(f"provisioned:              {len(result.user_ids) - len(result.failures)}")
@@ -87,19 +104,26 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     # Mutually exclusive so an ambiguous invocation fails loud instead of guessing.
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--execute", action="store_true", help="open the desks")
+    mode.add_argument("--execute", action="store_true", help="open the todos")
     mode.add_argument("--dry-run", action="store_true", help="preview only (default)")
+    parser.add_argument(
+        "--todo",
+        type=StandingTodo,
+        choices=list(StandingTodo),
+        default=StandingTodo.INBOX_DESK,
+        help="which standing todo to open",
+    )
     args = parser.parse_args()
 
     init_postgresql_engine()
     try:
-        result = await run_backfill(dry_run=not args.execute)
+        result = await run_backfill(dry_run=not args.execute, todo=args.todo)
     finally:
         await close_postgresql_db()
     _render(result)
 
     if not args.execute:
-        print("\nRe-run with --execute to open these desks.")
+        print("\nRe-run with --execute to open them.")
 
 
 if __name__ == "__main__":

@@ -398,6 +398,7 @@ class ToolRegistry:
             artifact_tool,
             browser_tools,
             context_tool,
+            day_review_tools,
             desktop_tools,
             download_tool,
             file_tools,
@@ -494,7 +495,7 @@ class ToolRegistry:
         )
         self._add_category(
             "tracked_todos",
-            tools=[*tracked_todo_tools.tools, *inbox_desk_tools.tools],
+            tools=[*tracked_todo_tools.tools, *inbox_desk_tools.tools, *day_review_tools.tools],
             # Reads only: a tracked todo's executor runs outlive a revoke and skip the ask turn.
             options=CategoryOptions(
                 space="tasks", external_tools=tracked_todo_reads, consent_label="Your tracked tasks"

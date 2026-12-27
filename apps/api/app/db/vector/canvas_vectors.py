@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from app.constants.log_tags import LogTag
 from app.db.pgvector import cosine_similarity
 from app.db.postgresql import get_db_session
+from app.db.repositories.todo_sql import shown
 from app.db.tables.productivity import TodoRow
 from app.db.tables.vectors import CanvasEmbedding
 from app.embeddings.engine import active_model, embed_batch, embed_query
@@ -135,7 +136,9 @@ async def search_canvas_context(
             (TodoRow.id == CanvasEmbedding.todo_id) & (TodoRow.user_id == CanvasEmbedding.user_id),
         )
         .where(
-            CanvasEmbedding.user_id == str(user_id), CanvasEmbedding.model == active_model().name
+            CanvasEmbedding.user_id == str(user_id),
+            CanvasEmbedding.model == active_model().name,
+            shown(),
         )
         .order_by(score.desc())
         .limit(top_k)

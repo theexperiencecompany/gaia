@@ -15,6 +15,8 @@ __all__ = [
     "TodosCreated",
     "TodosDeleted",
     "TodosAppLearnerProvisioned",
+    "TodosDayReviewChatWoken",
+    "TodosDayReviewProvisioned",
     "TodosInboxDeskProvisioned",
     "TodosOpenStateRepaired",
     "TodosRefReopened",
@@ -189,6 +191,21 @@ class TodosAppLearnerProvisioned(ServerEvent):
     event: ClassVar[str] = "todos:app_learner_provisioned"
     # One learner per user: provisioning repeats only on a connect race the insert dedupes.
     budget_per_user_day: ClassVar[int] = 2
+
+
+class TodosDayReviewProvisioned(ServerEvent):
+    """The user's hidden day review exists and its first nightly run is armed."""
+
+    event: ClassVar[str] = "todos:day_review_provisioned"
+    # One review per user: provisioning repeats only on a race the insert dedupes.
+    budget_per_user_day: ClassVar[int] = 2
+
+
+class TodosDayReviewChatWoken(ServerEvent):
+    """The day review woke a past chat to do what was missed there."""
+
+    event: ClassVar[str] = "todos:day_review_chat_woken"
+    budget_per_user_day: ClassVar[int] = 4
 
 
 class TodosOpenStateRepaired(ServerEvent):

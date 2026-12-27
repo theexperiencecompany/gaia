@@ -7,6 +7,7 @@ from app.models.conversation_log_models import (
     TodoRun,
     TodoWoke,
     WorkFinished,
+    WorkStarted,
 )
 from app.services.conversation.ports import ConversationLog
 
@@ -44,17 +45,35 @@ async def nothing_to_report(
 ) -> bool:
     """Return whether batch is only work with nothing for the user yet.
 
-    That is a todo run that declared it found nothing; any other input needs a reply.
+    That is a todo run, or work GAIA started here by itself, that declared it found nothing;
+    any other input needs a reply.
     """
-    silent_todos = {
-        work.id
-        for work, _run in await todo_runs_reported(log, conversation_id, user_id, batch)
-        if work.nothing_for_user
+    works = [logged.entry for logged in batch.waking if isinstance(logged.entry, WorkFinished)]
+    if len(works) < len(batch.waking) or not all(work.nothing_for_user for work in works):
+        return False
+    todo_work = {
+        work.id for work, _run in await todo_runs_reported(log, conversation_id, user_id, batch)
     }
-    return all(
-        isinstance(logged.entry, WorkFinished) and logged.entry.id in silent_todos
-        for logged in batch.waking
-    )
+    others = {work.task_id for work in works if work.id not in todo_work}
+    return not others or await _gaia_started(log, conversation_id, user_id, others)
+
+
+async def _gaia_started(
+    log: ConversationLog, conversation_id: str, user_id: str, task_ids: set[str]
+) -> bool:
+    """Return whether every task was started here with nobody asking: it answers nothing and carries nothing on."""
+    state = await log.state(conversation_id, user_id)
+    causes = [item.cause_through for item in state.finished_work if item.task_id in task_ids]
+    if not causes:
+        return False
+    unasked = {
+        logged.entry.task_id
+        for logged in await log.read_after(conversation_id, user_id, min(causes))
+        if isinstance(logged.entry, WorkStarted)
+        and not logged.entry.answers
+        and logged.entry.continues is None
+    }
+    return task_ids <= unasked
 
 
 def _finished(state: ConversationState, seq: int) -> FinishedWork | None:

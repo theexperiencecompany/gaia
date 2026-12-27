@@ -71,6 +71,7 @@ from app.db.repositories.todo_sql import (
     owned,
     referenced_ids,
     same_active_watch,
+    shown,
     top_labels,
     watch_in_status,
     watch_values,
@@ -477,7 +478,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     @cached_query(TodoStats)
     async def compute_stats(self, *, user_id: str, window: TodoDayWindow) -> TodoStats:
         """Aggregate todo statistics for a user (totals, buckets, top labels) in one statement."""
-        mine = Todo.user_id == user_id
+        mine = and_(Todo.user_id == user_id, shown())
         pending = Todo.completed.is_(False)
         # no mutate: a label name; rows are read by the label object
         total_count = func.count().label("total")  # pragma: no mutate
@@ -532,7 +533,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                 count_where(due_between(*window.upcoming), pending).label("upcoming"),
                 count_where(*overdue(window)).label("overdue"),
                 count_where(Todo.completed.is_(True)).label("completed"),
-            ).where(Todo.user_id == user_id)
+            ).where(Todo.user_id == user_id, shown())
         )
         return TodoCounts.model_validate(dict(row))
 
@@ -572,6 +573,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             Todo.user_id == user_id,
             labelled(*(labels or []), GAIA_TRACKED_LABEL),
             Todo.completed.is_(False),
+            shown(),
             *(about(external_ref) if external_ref is not None else ()),
         ]
         if parent_todo_id is not None:
@@ -617,6 +619,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                 Todo.user_id == user_id,
                 labelled(GAIA_TRACKED_LABEL),
                 open_or_completed_since(completed_since),
+                shown(),
             )
         )
         return [

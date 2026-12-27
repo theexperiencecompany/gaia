@@ -3,7 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from scripts.provision_inbox_desks import BackfillResult, run_backfill
+from scripts.provision_inbox_desks import BackfillResult, StandingTodo, run_backfill
 
 from shared.py.analytics.context import bound_analytics_context
 
@@ -68,3 +68,18 @@ async def test_each_desk_is_opened_with_the_app_booted_and_an_analytics_context_
 
     assert (result.failures, seen) == ({}, [True])
     register.assert_called_once_with()
+
+
+async def test_the_day_review_goes_to_every_payer_with_or_without_gmail() -> None:
+    provision = AsyncMock()
+    with (
+        patch(
+            f"{MODULE}.subscription_repository.active_user_ids",
+            AsyncMock(return_value=["u1", "u2"]),
+        ),
+        patch(f"{MODULE}.provision_day_review", provision),
+        patch(f"{MODULE}.boot_process", MagicMock()),
+    ):
+        await run_backfill(dry_run=False, todo=StandingTodo.DAY_REVIEW)
+
+    assert [call.args[0] for call in provision.await_args_list] == ["u1", "u2"]

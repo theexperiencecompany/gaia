@@ -69,6 +69,7 @@ NEVER_EXPOSED = [
     "decline_playbook",
     "disable_playbook",
     "record_inbox_desk_progress",
+    "wake_chat",
     # self-escalation
     "set_approval_rule",
     "grant_standing_permission",

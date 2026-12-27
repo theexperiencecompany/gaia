@@ -34,9 +34,11 @@ from app.constants.todos import (
     EXECUTE_TRACKED_TODO_TASK,
     EXPIRE_TRIGGER_SUBSCRIPTION_TASK,
     PROVISION_APP_LEARNER_TASK,
+    PROVISION_DAY_REVIEW_TASK,
     PROVISION_INBOX_DESK_TASK,
     TODO_RUN_FINISH_MAX_TRIES,
     TODO_RUN_FINISH_TASK,
+    WAKE_REVIEWED_CHAT_TASK,
 )
 from app.constants.user_activity import REACTIVATE_USER_MAX_TRIES, REACTIVATE_USER_TASK
 from app.constants.waits import RESUME_WAITER_MAX_TRIES, RESUME_WAITER_TASK
@@ -81,6 +83,7 @@ from app.workers.tasks.conversation_sweep_tasks import (
     conversation_sweep_cron,
     sweep_step_conversations,
 )
+from app.workers.tasks.day_review_tasks import provision_day_review_task, wake_reviewed_chat
 from app.workers.tasks.day_zero_hello_tasks import send_day_zero_hello
 from app.workers.tasks.delivery_alert_tasks import (
     record_delivery_failure,
@@ -167,6 +170,8 @@ _prune_checkpoint_versions = arq_task(prune_checkpoint_versions)
 # Named from the constant its per-occurrence job ids are built from.
 _execute_tracked_todo = func(arq_task(execute_tracked_todo), name=EXECUTE_TRACKED_TODO_TASK)
 _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION_INBOX_DESK_TASK)
+_provision_day_review = func(arq_task(provision_day_review_task), name=PROVISION_DAY_REVIEW_TASK)
+_wake_reviewed_chat = func(arq_task(wake_reviewed_chat), name=WAKE_REVIEWED_CHAT_TASK)
 _provision_app_learner = func(arq_task(provision_app_learner_task), name=PROVISION_APP_LEARNER_TASK)
 # Named from the constant the connect path enqueues by.
 _learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
@@ -302,6 +307,8 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _warm_device_servers,
     _provision_inbox_desk,
     _provision_app_learner,
+    _provision_day_review,
+    _wake_reviewed_chat,
     _learn_scout,
     _forget_scout,
     _resume_paused_work,

@@ -103,3 +103,20 @@ async def test_a_todo_run_that_did_not_declare_it_needs_a_reply() -> None:
     )
 
     assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is False
+
+
+@pytest.mark.parametrize(
+    ("continues", "nothing_for_user", "silent"),
+    [(None, True, True), (None, False, False), ("t0", True, False)],
+)
+async def test_work_gaia_started_unasked_is_silent_only_when_it_found_nothing(
+    continues: str | None, nothing_for_user: bool, silent: bool
+) -> None:
+    """Work that carries on what the user approved is owed a reply; the day review's wake is not."""
+    log, [_, _, done] = await _log(
+        user("u0"),
+        WorkStarted(id="work:t1", task_id="t1", cause_through=1, continues=continues),
+        _work_finished("f1", "t1", nothing_for_user=nothing_for_user),
+    )
+
+    assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is silent

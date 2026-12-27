@@ -39,7 +39,13 @@ from app.db.tables.productivity import (
     TodoWatchRepeatClaimRow,
 )
 from app.db.typed_sql import typed_sql
-from app.models.todo_models import ExternalRef, SearchMode, TodoDayWindow, TodoSearchParams
+from app.models.todo_models import (
+    ExternalRef,
+    ExternalRefSource,
+    SearchMode,
+    TodoDayWindow,
+    TodoSearchParams,
+)
 from app.models.trigger_subscription_models import TriggerSubscription, TriggerSubscriptionStatus
 
 Todo = TodoRow
@@ -154,6 +160,12 @@ def due_between(start: datetime, end: datetime) -> ColumnElement[bool]:
     return Todo.due_date.between(start, end)
 
 
+def shown() -> ColumnElement[bool]:
+    """Every todo but GAIA's own bookkeeping ones; a todo about nothing outside has no source."""
+    hidden = [source.value for source in ExternalRefSource if source.hidden]
+    return or_(Todo.external_ref_source.is_(None), Todo.external_ref_source.not_in(hidden))
+
+
 def about(ref: ExternalRef) -> tuple[ColumnElement[bool], ...]:
     return Todo.external_ref_source == ref.source.value, Todo.external_ref_id == ref.id
 
@@ -183,6 +195,7 @@ def list_filter(
     by_field: dict[str, ColumnElement[bool]] = {
         # no mutate: a dict key nothing else writes or reads by name
         "user_id": Todo.user_id == user_id,  # pragma: no mutate
+        "shown": shown(),  # pragma: no mutate
         **_attribute_filters(params, inbox_project_id),
     }
     by_field.update(_date_filters(params))
@@ -283,7 +296,7 @@ def top_labels(user_id: str, limit: int) -> ColumnElement[object]:
     name = func.unnest(Todo.labels).label("name")
     counted = (
         select(name, func.count().label("count"))
-        .where(Todo.user_id == user_id, Todo.completed.is_(False))
+        .where(Todo.user_id == user_id, Todo.completed.is_(False), shown())
         # no mutate: unquoted SQL names fold to lower case
         .group_by(literal_column("name"))  # pragma: no mutate
         # no mutate: unquoted SQL names fold to lower case

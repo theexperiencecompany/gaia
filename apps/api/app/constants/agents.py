@@ -23,6 +23,7 @@ from typing import Final
 from app.constants.browser import BROWSER_SESSION_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import ASK_USER_TOOL_NAME
+from app.constants.todos import WAKE_CHAT_TOOL
 
 
 class AgentTag(StrEnum):
@@ -52,10 +53,15 @@ class AgentTag(StrEnum):
     FINISH_GATE = "finish_gate"
     #: A turn-budget check-in: the run is asked about progress, not given new work.
     RUN_CHECKIN = "run_checkin"
+    #: What GAIA's nightly look back found this chat still needs; the user did not ask for it.
+    LOOKING_BACK = "looking_back"
 
 
-#: Entries that would have started a run of their own had none been live: the user speaking or deciding.
-TURN_TAGS: frozenset[AgentTag] = frozenset({AgentTag.USER_INTERJECTION, AgentTag.HIL_DECISION})
+#: Entries that would have started a run of their own had none been live: the user speaking or deciding,
+#: or GAIA's own look back.
+TURN_TAGS: frozenset[AgentTag] = frozenset(
+    {AgentTag.USER_INTERJECTION, AgentTag.HIL_DECISION, AgentTag.LOOKING_BACK}
+)
 
 #: Entries that only inform: they wait for the next run's drain and never start one.
 NON_WAKING_TAGS: frozenset[AgentTag] = frozenset({AgentTag.EXECUTOR_INTERRUPTED})
@@ -75,7 +81,7 @@ def wrap_agent_payload(tag: AgentTag, body: str, agent: str | None = None) -> st
 #: tag frames a result, instruction or status the graph wrote, so it must never
 #: be mistaken for the request the turn is working on.
 REQUEST_AGENT_TAGS: frozenset[AgentTag] = frozenset(
-    {AgentTag.USER_INTERJECTION, AgentTag.SUBAGENT_INTERJECTION}
+    {AgentTag.USER_INTERJECTION, AgentTag.SUBAGENT_INTERJECTION, AgentTag.LOOKING_BACK}
 )
 
 #: Tags that open a later run of the same request: what its earlier run declared does not describe this one.
@@ -140,6 +146,8 @@ EXECUTOR_SPAWN_EXCLUDED_TOOLS = frozenset(
         *BROWSER_SESSION_TOOLS,
         # Only the executor's run can wait on the user; a spawn reports back to it.
         ASK_USER_TOOL_NAME,
+        # A spawn of the day review reads what other people wrote; only the review itself decides.
+        WAKE_CHAT_TOOL,
     }
 )
 

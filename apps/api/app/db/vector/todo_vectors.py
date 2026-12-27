@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from app.constants.log_tags import LogTag
 from app.db.pgvector import cosine_distance
 from app.db.postgresql import get_db_session
+from app.db.repositories.todo_sql import shown
 from app.db.repositories.todos import todo_repository
 from app.db.tables.productivity import TodoRow
 from app.db.tables.vectors import TodoEmbedding
@@ -138,7 +139,11 @@ async def _nearest_todo_ids(
             TodoRow,
             (TodoRow.id == TodoEmbedding.todo_id) & (TodoRow.user_id == TodoEmbedding.user_id),
         )
-        .where(TodoEmbedding.user_id == str(user_id), TodoEmbedding.model == active_model().name)
+        .where(
+            TodoEmbedding.user_id == str(user_id),
+            TodoEmbedding.model == active_model().name,
+            shown(),
+        )
         .order_by(distance)
         .limit(top_k)
     )

@@ -9,6 +9,7 @@ from datetime import datetime
 import json
 from types import MappingProxyType
 
+from app.agents.prompts.day_review_prompts import DAY_REVIEW_RUN_GUIDANCE
 from app.agents.prompts.quiet_hours_prompts import QUIET_HOURS_BYPASS_NOTE
 from app.agents.prompts.todo_prompts import (
     APP_LEARNER_RUN_GUIDANCE,
@@ -62,6 +63,7 @@ EXTERNAL_REF_RUN_GUIDANCE: Mapping[ExternalRefSource, str] = MappingProxyType(
         ExternalRefSource.GMAIL_THREAD: GMAIL_THREAD_RUN_GUIDANCE,
         ExternalRefSource.INBOX_DESK: INBOX_DESK_RUN_GUIDANCE,
         ExternalRefSource.APP_LEARNER: APP_LEARNER_RUN_GUIDANCE,
+        ExternalRefSource.DAY_REVIEW: DAY_REVIEW_RUN_GUIDANCE,
     }
 )
 

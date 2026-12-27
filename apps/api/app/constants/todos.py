@@ -391,6 +391,23 @@ APP_LEARNER_MAX_RECORDS: Final[int] = 500
 # next run re-reads it: a line only says how far it got, so a failure must be written down.
 APP_LEARNER_RETRY_MARKER: Final[str] = "retry pending"
 
+# GAIA's nightly look back over its own day: hidden from the user, one per user.
+DAY_REVIEW_TITLE: Final[str] = "Day review"
+DAY_REVIEW_REF_ID: Final[str] = "own_day"
+# 03:00 on the user's clock: their day is over, and the morning brief has not started.
+DAY_REVIEW_RECURRENCE: Final[str] = "0 3 * * *"
+PROVISION_DAY_REVIEW_TASK: Final[str] = "provision_day_review"
+WAKE_CHAT_TOOL: Final[str] = "wake_chat"
+WAKE_REVIEWED_CHAT_TASK: Final[str] = "wake_reviewed_chat"
+# Chats one night's review may wake.
+DAY_REVIEW_MAX_WAKES: Final[int] = 2
+# The chats tonight's review woke; it outlives the run and its retries, and is gone by the next night.
+DAY_REVIEW_NIGHT_KEY: Final[str] = "day_review:night:{user_id}"
+DAY_REVIEW_NIGHT_TTL_SECONDS: Final[int] = 12 * 3600
+# Where a chat's log ended when it was last woken: only the user writing after that opens it again.
+DAY_REVIEW_WOKEN_KEY: Final[str] = "day_review:woken:{conversation_id}"
+DAY_REVIEW_WOKEN_TTL_SECONDS: Final[int] = 30 * 86_400
+
 # The one tracked todo per user that triages mail and owns its threads; its daily findings go into the morning brief.
 INBOX_DESK_TITLE: Final[str] = "Inbox desk"
 # How long before the user's daily brief the desk sweeps every day, so its report is waiting when the brief runs.

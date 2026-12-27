@@ -165,6 +165,8 @@ export type ServerEventName =
   | "todos:app_learner_provisioned"
   | "todos:chat_opened"
   | "todos:created"
+  | "todos:day_review_chat_woken"
+  | "todos:day_review_provisioned"
   | "todos:deleted"
   | "todos:inbox_desk_provisioned"
   | "todos:open_state_repaired"
@@ -1757,6 +1759,16 @@ export interface EventProperties {
     "subtasks_count": number;
     "has_project": boolean;
     "is_sub_todo": boolean;
+  };
+  "todos:day_review_chat_woken": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "todos:day_review_provisioned": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
   };
   "todos:deleted": {
     "actor": "user" | "staff" | "agent";

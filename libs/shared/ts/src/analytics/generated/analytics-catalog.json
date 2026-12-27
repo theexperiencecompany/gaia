@@ -9492,6 +9492,42 @@
       }
     },
     {
+      "event": "todos:day_review_chat_woken",
+      "class": "TodosDayReviewChatWoken",
+      "owner": "server",
+      "domain": "todos",
+      "description": "The day review woke a past chat to do what was missed there.",
+      "previous_names": [],
+      "budget_per_user_day": 4,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The day review woke a past chat to do what was missed there.",
+        "properties": {},
+        "title": "TodosDayReviewChatWoken",
+        "type": "object"
+      }
+    },
+    {
+      "event": "todos:day_review_provisioned",
+      "class": "TodosDayReviewProvisioned",
+      "owner": "server",
+      "domain": "todos",
+      "description": "The user's hidden day review exists and its first nightly run is armed.",
+      "previous_names": [],
+      "budget_per_user_day": 2,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The user's hidden day review exists and its first nightly run is armed.",
+        "properties": {},
+        "title": "TodosDayReviewProvisioned",
+        "type": "object"
+      }
+    },
+    {
       "event": "todos:deleted",
       "class": "TodosDeleted",
       "owner": "server",
