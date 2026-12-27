@@ -21,13 +21,13 @@ export function LiveRun({
   const { now, work, isStopping, stop } = useLiveRun(chatId);
   if (!now) return children;
   const line = (
-    <span className="block text-base leading-6 font-normal">
+    <span aria-live="polite" className="block text-base leading-6 font-normal">
       <WorkingLine text={now} />
     </span>
   );
   return (
     <div className="flex items-start gap-3">
-      <div aria-live="polite" className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1">
         {work && work.timeline.steps.length > 0 ? (
           <ChatItemBoundary
             item="tool_thread"

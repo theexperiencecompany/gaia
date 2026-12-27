@@ -431,6 +431,8 @@ async def test_leaving_them_out_finishes_what_was_only_waiting_for_that(outreach
 
     row = await outreach.row()
     assert (row.state, row.ask) == (TaskState.DONE, None)
+    last = present((await reading.get_task(ME, outreach.task)).last_answer)
+    assert (last.answer, last.about) == (LinkAnswer.NO, [outreach.task])
     with pytest.raises(Exception, match="isn't waiting for an answer any more"):
         await leave_out(ME, outreach.task)
 
@@ -443,6 +445,8 @@ async def test_an_address_they_give_goes_to_the_chat_that_wrote_the_mail(outreac
     await ask_cards.answer_card(ME, outreach.task, say, "UTC")
 
     assert (await outreach.row()).state is TaskState.RUNNING
+    last = present((await reading.get_task(ME, outreach.task)).last_answer)
+    assert (last.answer, last.words) == (LinkAnswer.SAY, "jonas@erstmarkt.de")
     outreach.world.now = max(outreach.world.now, datetime.now(UTC)) + MINUTE
     await outreach.world.tick()
     run = await outreach.world.live(outreach.task)

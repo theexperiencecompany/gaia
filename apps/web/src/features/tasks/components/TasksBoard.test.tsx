@@ -442,6 +442,7 @@ function question(more: Partial<TaskAskResponse> = {}): TaskAskResponse {
     group: "decide",
     id: "q1",
     asked_at: ASKED_AT,
+    asked_back: null,
     happened: null,
     prompt: "Which flowers?",
     because: null,
@@ -547,6 +548,42 @@ describe("an ask that is answered somewhere else while its page is open", () => 
     }
   });
 
+  it("says a result was read there, and that an app was connected", async () => {
+    const result = question({
+      kind: "read",
+      id: "t1",
+      result: "The Loft has a stage.",
+    });
+    server.tasks = [asking("t1", result)];
+    openPage("t1");
+    await screen.findByText("The Loft has a stage.");
+    await over(
+      "t1",
+      answered({ about: ["t1"], answer: "yes", given_in: "slack" }),
+    );
+    expect(await screen.findByText("Read in Slack")).toBeTruthy();
+    expect(screen.queryByText(/said yes/)).toBeNull();
+    cleanup();
+
+    server.tasks = [
+      asking("t1", question({ kind: "connect", connects: "notion" })),
+    ];
+    openPage("t1");
+    await screen.findByRole("button", { name: /Connect/ });
+    change("t1", {
+      apps: [
+        {
+          integration_id: "notion",
+          name: "Notion",
+          is_connected: true,
+          is_expired: false,
+        },
+      ],
+    });
+    await over("t1", null);
+    expect(await screen.findByText("Connected")).toBeTruthy();
+  });
+
   it("says that GAIA no longer needs an ask nobody answered, whatever was answered before it", async () => {
     server.tasks = [asking("t1", question({ choices: ["Roses", "Tulips"] }))];
     openPage("t1");
@@ -613,6 +650,81 @@ describe("an ask that is answered somewhere else while its page is open", () => 
     await moveOn();
     expect(onPage().getByText("How many stems?")).toBeTruthy();
     expect(screen.queryByText("Answered")).toBeNull();
+  });
+
+  it("holds an answered question even when the next one came with the same news", async () => {
+    server.tasks = [asking("t1", question({ choices: ["Roses", "Tulips"] }))];
+    openPage("t1");
+    await screen.findByRole("radio", { name: /Tulips/ });
+    // One wait holds every question of a task, so the next one has its id.
+    await changed("t1", {
+      ask: question({
+        asked_at: "2027-01-04T11:00:00Z",
+        prompt: "How many stems?",
+      }),
+      last_answer: answered({ words: "Tulips" }),
+    });
+    expect(await screen.findByText("Answered")).toBeTruthy();
+    expect(option(/Tulips/).checked).toBe(true);
+    await moveOn();
+    expect(onPage().getByText("How many stems?")).toBeTruthy();
+  });
+
+  it("goes on in place when GAIA asks again after its reply to what you asked back", async () => {
+    server.tasks = [
+      asking("t1", question({ asked_back: "How long do they last?" })),
+    ];
+    openPage("t1");
+    await waitFor(() =>
+      expect(onPage().getByText("Which flowers?")).toBeTruthy(),
+    );
+    await changed("t1", {
+      ask: question({
+        asked_at: "2027-01-04T11:00:00Z",
+        prompt: "Which flowers, then?",
+      }),
+    });
+    await waitFor(() =>
+      expect(onPage().getByText("Which flowers, then?")).toBeTruthy(),
+    );
+    expect(screen.queryByText("GAIA no longer needs this")).toBeNull();
+  });
+
+  it("does not turn an answered page into what the task prepares next", async () => {
+    const draft = (asked_at: string, body: string) =>
+      question({
+        kind: "draft",
+        id: "t1",
+        asked_at,
+        prompt: "Send it?",
+        draft: {
+          to_name: "Dana",
+          call_name: "Dana",
+          to: ["dana@northwind.example"],
+          cc: [],
+          subject: "Friday",
+          body,
+          replies: [],
+          is_reworded: false,
+        },
+      });
+    server.tasks = [asking("t1", draft(ASKED_AT, "Friday works."))];
+    openPage("t1");
+    await screen.findByText("Friday works.");
+    await over(
+      "t1",
+      answered({ about: ["t1"], answer: "yes", given_in: "telegram" }),
+    );
+    expect(await screen.findByText("said yes")).toBeTruthy();
+    await changed("t1", {
+      state: "waiting",
+      needs: "draft",
+      ask: draft("2027-01-04T12:00:00Z", "See you at nine."),
+    });
+    // The way on leads to it, and the page stays as it is.
+    expect(await screen.findByText("Next")).toBeTruthy();
+    expect(onPage().getByText("Friday works.")).toBeTruthy();
+    expect(onPage().queryByText("See you at nine.")).toBeNull();
   });
 
   it("still moves on by itself after the answer you give here", async () => {

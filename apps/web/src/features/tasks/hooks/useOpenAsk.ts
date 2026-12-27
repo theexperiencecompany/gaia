@@ -20,13 +20,23 @@ interface OpenAsk {
   endedAt?: number;
 }
 
-/** Whether a task still asks the same: the same question, or what is left of the same approvals. */
-const isSameAsk = ({ ask: before }: AskingTask, { ask: now }: AskingTask) =>
-  before.kind === now.kind &&
-  (before.id === now.id ||
-    before.actions.some(({ id }) =>
-      now.actions.some((each) => each.id === id),
-    ));
+/** Whether it is the ask on the page: the same one, or what is left of the same approvals. */
+function isSameAsk(
+  { task: { ask: before }, endedAt }: OpenAsk,
+  { ask: now }: AskingTask,
+): boolean {
+  const isAlike =
+    before.kind === now.kind &&
+    (before.id === now.id ||
+      before.actions.some(({ id }) =>
+        now.actions.some((each) => each.id === id),
+      ));
+  if (!isAlike || before.asked_at === now.asked_at) return isAlike;
+  // A task asks again under the same id. News may change what waits, and GAIA asks anew after its
+  // reply to what you asked back; any other new question is one after an answer.
+  const isReworked = before.kind !== "question" || before.asked_back !== null;
+  return endedAt === undefined && isReworked;
+}
 
 /** Follows the open ask while it waits, and holds it as it was last seen once it does not. */
 function follow(
@@ -35,7 +45,7 @@ function follow(
   at: number,
   readAt: number,
 ): OpenAsk | undefined {
-  if (now && (!seen || isSameAsk(seen.task, now))) {
+  if (now && (!seen || isSameAsk(seen, now))) {
     const isAsItWas =
       seen?.task === now && seen.at === at && seen.endedAt === undefined;
     return isAsItWas ? seen : { task: now, at, since: seen?.since ?? readAt };
