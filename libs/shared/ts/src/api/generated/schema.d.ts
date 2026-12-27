@@ -7394,6 +7394,7 @@ export interface components {
             about: string | null;
             /** App */
             app: string | null;
+            cost: components["schemas"]["AskCost"] | null;
             /** Details */
             details: components["schemas"]["ApprovalDetail"][];
             /** Files */
@@ -7454,6 +7455,22 @@ export interface components {
              * @description What is said with it; with needs pick, that is what was picked
              */
             words: string | null;
+        };
+        /**
+         * AskCost
+         * @description What a yes pays, every amount of it read on the page it is paid on.
+         */
+        AskCost: {
+            /** Limit */
+            limit: string | null;
+            /** Over */
+            over: string | null;
+            /** Paid With */
+            paid_with: string | null;
+            /** Parts */
+            parts: string[];
+            /** Total */
+            total: string;
         };
         /**
          * AskDraft
@@ -23503,6 +23520,7 @@ export type ArtifactRemoveEvent = components['schemas']['ArtifactRemoveEvent'];
 export type ArtifactStatus = components['schemas']['ArtifactStatus'];
 export type AskAction = components['schemas']['AskAction'];
 export type AskButton = components['schemas']['AskButton'];
+export type AskCost = components['schemas']['AskCost'];
 export type AskDraft = components['schemas']['AskDraft'];
 export type AskedFile = components['schemas']['AskedFile'];
 export type AskElsewhere = components['schemas']['AskElsewhere'];

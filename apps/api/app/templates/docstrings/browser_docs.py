@@ -107,8 +107,10 @@ browser's own record of the stop: a payment, a delete or a step it cannot read a
 the user every time; a submit, send or agreement follows the user's approval settings
 for that kind. why says in one plain sentence what the step does, naming any value you
 guessed ("Submit the Acme application; city guessed as Pune"); the user reads it in
-the approval, the only time they are asked. Once approved, repeat exactly the stopped
-step in browser_python: it goes through once.
+the approval, the only time they are asked. For a payment give total, parts, paid_with
+and limit too: the user is asked with the price. Each is checked against the page, so
+copy the amounts as they stand there. Once approved, repeat exactly the stopped step in
+browser_python: it goes through once.
 """
 
 BROWSER_HANDOFF = """

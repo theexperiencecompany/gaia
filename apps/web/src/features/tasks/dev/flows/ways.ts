@@ -57,9 +57,12 @@ function toApproval({ actions, mails }: Made): AskWays {
     ? (["Send", "Don't send"] as const)
     : (["Yes to", "No to"] as const);
   const refusal = areMails || mails.length > 0 ? dont : `${dont} all ${count}`;
+  const cost = actions[0]?.cost;
+  const plain = areMails ? "Send it" : "Yes";
+  const one = cost ? `Pay ${cost.total}` : plain;
   const yes =
     count === 1
-      ? button(areMails ? "Send it" : "Yes", { answer: "yes" })
+      ? button(one, { answer: "yes" })
       : button(`${send} all ${count}`, {
           answer: "yes",
           needs: "ticks",

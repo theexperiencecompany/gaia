@@ -22,7 +22,7 @@ export function LaterRow({
       onPress={onPress}
       className="h-11 min-w-0"
     >
-      <span className="flex w-full items-center gap-3 px-2.5 text-base font-normal">
+      <span className="flex w-full items-center gap-3 px-2.5 text-sm font-normal @xs:text-base">
         <span className="text-ink-muted">{icon}</span>
         <span className="text-ink">{label}</span>
         {when && <span className="ml-auto text-ink-faint">{when}</span>}

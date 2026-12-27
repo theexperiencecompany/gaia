@@ -393,6 +393,7 @@ def upgrade() -> None:
     sa.Column('retry_at', sa.DateTime(timezone=True), nullable=True, comment='When a failed run is tried again; cleared once anything else runs'),
     sa.Column('changed_something', sa.Boolean(), server_default='true', nullable=False, comment='Whether it sent or changed anything; assumed until the run proves it did not, since only a run that changed nothing is safe to try again'),
     sa.Column('summary', sa.Text(), nullable=True),
+    sa.Column('told', sa.Text(), nullable=True, comment='What the user was told of it, as they read it; NULL when nothing was'),
     sa.Column('error_message', sa.Text(), nullable=True),
     sa.Column('trace', postgresql.JSONB(astext_type=sa.Text()), server_default='[]', nullable=False, comment="The run's tool calls in order, written once at completion and read whole"),
     sa.Column('conversation_id', sa.Text(), nullable=True),

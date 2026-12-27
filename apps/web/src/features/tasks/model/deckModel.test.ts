@@ -22,6 +22,7 @@ const mail = (id: string, written: string | null = `Hi ${id}`): AskAction => ({
   to: `${id}@x.co`,
   about: "Seed round",
   files: [],
+  cost: null,
   details: [{ label: "Says", value: written ?? "2 PM", written }],
 });
 

@@ -1,9 +1,9 @@
 import type { Day } from "@/features/tasks/dev/flows/flow.types";
 import {
-  action,
   asks,
   mail,
   option,
+  payment,
   plain,
   wrote,
   youAsked,
@@ -122,16 +122,15 @@ export const PARENT: Day = {
         on: "phone",
         task: asks("A present for Nina", {
           kind: "approval",
-          prompt: "Buy the marble run for $23.40?",
+          prompt: "Buy the marble run?",
           actions: [
-            action("browser", "Buy the marble run", {
-              Price: "$19 + $4.40 delivery",
-              Arrives: "Thursday",
-              To: "Home",
-              "Paid with": "Card ending 4410",
+            payment("Buy the marble run", {
+              total: "$23.40",
+              parts: ["$19", "$4.40 delivery"],
+              paid_with: "Card ending 4410",
+              over: "$3.40",
             }),
           ],
-          because: "Delivery puts it $3.40 over your $20.",
           story: [
             youAsked(
               "Something for Nina's party, not more than twenty bucks",

@@ -210,6 +210,8 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
         patch(f"{MODULE}.read_sent_draft", read_draft),
         patch(f"{MODULE}.logged_decision", decision),
         patch(f"{GATE}.integration_name_of", integration),
+        # create=True: the regression-proof lane runs this fixture on master, before the seam exists.
+        patch(f"{GATE}.get_account_record", AsyncMock(return_value=None), create=True),
         patch(f"{MODULE}.runtime_ports") as ports,
         patch(f"{MODULE}.accept", AsyncMock()) as notices,
         patch(f"{MODULE}.record_work_carried", AsyncMock(return_value=True)) as carried,

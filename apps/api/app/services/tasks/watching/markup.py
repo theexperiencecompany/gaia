@@ -12,7 +12,6 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 from lxml import etree, html
 from lxml.html import HtmlElement
 
-from app.services.tasks.watching.numbers import tidy, whole_prices
 from app.services.tasks.watching.page import (
     LINE_MAX_CHARS,
     Line,
@@ -22,6 +21,7 @@ from app.services.tasks.watching.page import (
     words_of,
 )
 from app.utils.url_safety import HTTP_SCHEMES
+from app.utils.written_numbers import tidy, whole_prices
 
 _NOT_READ: Final = frozenset(
     [

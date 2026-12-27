@@ -490,6 +490,22 @@ async def test_a_final_step_inside_a_frame_with_no_url_still_stops_for_approval(
     )
 
 
+async def test_a_price_that_went_up_while_they_were_away_is_asked_about_again(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    browser = _browser()
+    browser.record.carried = CarriedApproval(step=_PAID, until=time.time() + 60, total="$23.40")
+    dearer = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY, refusal_id="r2").model_copy(
+        update={"money": ["Order total: $31.20"]}
+    )
+    _stopped_for_approval(cell, leases, dearer)
+
+    await python_cell.run_python(browser, "click_at_xy(1, 1)", "Paying")
+
+    assert leases.permitted == []
+    assert browser.record.stopped is not None and browser.record.stopped.refusal_id == "r2"
+
+
 async def test_a_step_the_user_approved_before_the_pause_goes_through_without_asking_again(
     cell: _Cell, leases: FakeHostClient
 ) -> None:

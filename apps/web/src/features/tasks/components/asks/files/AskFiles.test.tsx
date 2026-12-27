@@ -55,6 +55,7 @@ const mail = (id: string, files: AskFile[]): AskAction => ({
   name: null,
   to: `${id}@x.example`,
   about: null,
+  cost: null,
   details: [{ label: "Message", value: "Hi", written: "Hi" }],
   files,
 });

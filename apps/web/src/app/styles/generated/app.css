@@ -1541,6 +1541,7 @@
 @source "../../../features/tasks/components/asks/ChatAskCard.tsx";
 @source "../../../features/tasks/components/asks/CheckedText.tsx";
 @source "../../../features/tasks/components/asks/ChoiceTable.tsx";
+@source "../../../features/tasks/components/asks/CostFacts.tsx";
 @source "../../../features/tasks/components/asks/DraftField.tsx";
 @source "../../../features/tasks/components/asks/DraftMail.tsx";
 @source "../../../features/tasks/components/asks/FactList.tsx";

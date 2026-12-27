@@ -16,7 +16,11 @@ from typing import Final, Literal
 from app.constants.browser import (
     ALWAYS_ASKED_KINDS,
     SUBMIT_KIND_ARGUMENT,
+    SUBMIT_LIMIT_ARGUMENT,
+    SUBMIT_PAID_WITH_ARGUMENT,
+    SUBMIT_PARTS_ARGUMENT,
     SUBMIT_REASON_ARGUMENT,
+    SUBMIT_TOTAL_ARGUMENT,
     BrowserTool,
     IrreversibleKind,
 )
@@ -57,7 +61,15 @@ GATE_COMPUTED_ARGUMENTS: Final[dict[str, GateComputedArgument]] = {
 #: Arguments only worded for the user, left out of a call's approval fingerprint: asking the
 #: same stamped target again in other words is the approval already asked, never a new card.
 APPROVAL_WORDING_ARGUMENTS: Final[dict[str, frozenset[str]]] = {
-    BrowserTool.SUBMIT: frozenset({SUBMIT_REASON_ARGUMENT}),
+    BrowserTool.SUBMIT: frozenset(
+        {
+            SUBMIT_REASON_ARGUMENT,
+            SUBMIT_TOTAL_ARGUMENT,
+            SUBMIT_PARTS_ARGUMENT,
+            SUBMIT_PAID_WITH_ARGUMENT,
+            SUBMIT_LIMIT_ARGUMENT,
+        }
+    ),
 }
 
 # What a user decides on a pending approval, and the outcome each decision ends it with.

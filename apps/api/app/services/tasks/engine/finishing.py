@@ -18,6 +18,7 @@ from app.constants.tasks import (
     TASK_RETRY_AFTER,
     TASK_RUN_LEASE,
     TASK_RUN_PICKUP,
+    TASK_RUN_SUMMARY_MAX_CHARS,
     TASK_START_BATCH,
     ResultKind,
     RunCause,
@@ -62,6 +63,7 @@ from app.services.tasks.engine.one_by_one import one_by_one
 from app.services.tasks.keeping_up import state_changed
 from app.services.tasks.record import keep_record
 from app.services.tasks.state import has_nothing_left, is_repeating, starts_again
+from app.utils.general_utils import clip_text
 from shared.py.wide_events import log
 
 #: Runs that go on from one event with a time of its own.
@@ -107,6 +109,7 @@ async def finish(run: TaskRunDocument, result: RunResult, now: datetime) -> bool
         retry_at=retry_at,
         changed_something=result.changed_something and result.status != "skipped",
         summary=result.summary,
+        told=clip_text(result.told, TASK_RUN_SUMMARY_MAX_CHARS) if result.told else None,
         error_message=result.error_message,
         trace=result.trace,
         conversation_id=result.conversation_id,

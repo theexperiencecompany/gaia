@@ -22,12 +22,6 @@ from app.services.tasks.watching.looked import (
     everything_on,
     shown_value,
 )
-from app.services.tasks.watching.numbers import (
-    currency_in,
-    currency_of,
-    is_same_number,
-    numbers_in,
-)
 from app.services.tasks.watching.page import Page, is_field
 from app.services.tasks.watching.seen import Seen
 from app.services.tasks.watching.spots import (
@@ -42,6 +36,12 @@ from app.services.tasks.watching.spots import (
     is_there,
     number_of,
     spot_at,
+)
+from app.utils.written_numbers import (
+    currency_in,
+    currency_of,
+    is_same_number,
+    numbers_in,
 )
 
 #: The most lines a watch reads one value from: what the page shows, and what it says in its data.

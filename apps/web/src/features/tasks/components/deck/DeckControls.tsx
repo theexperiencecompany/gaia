@@ -1,7 +1,7 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
-import { Clock01Icon, Tick02Icon } from "@icons";
+import { Clock01Icon, CreditCardIcon, Tick02Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -104,7 +104,11 @@ export function DeckControls({
               lean === "yes" && yes.isReady && "scale-108",
             )}
           >
-            <Tick02Icon className="size-5" />
+            {task.ask.actions.some(({ cost }) => cost) ? (
+              <CreditCardIcon className="size-5" />
+            ) : (
+              <Tick02Icon className="size-5" />
+            )}
             <span title={yes.label} className="truncate">
               {yes.label}
             </span>

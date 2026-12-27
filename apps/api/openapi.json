@@ -1788,6 +1788,16 @@
             ],
             "title": "App"
           },
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskCost"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "details": {
             "items": {
               "$ref": "#/components/schemas/ApprovalDetail"
@@ -1841,7 +1851,8 @@
           "to",
           "about",
           "details",
-          "files"
+          "files",
+          "cost"
         ],
         "title": "AskAction",
         "type": "object"
@@ -1970,6 +1981,64 @@
           "label_chosen"
         ],
         "title": "AskButton",
+        "type": "object"
+      },
+      "AskCost": {
+        "description": "What a yes pays, every amount of it read on the page it is paid on.",
+        "properties": {
+          "limit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "over": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over"
+          },
+          "paid_with": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid With"
+          },
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "total",
+          "parts",
+          "paid_with",
+          "limit",
+          "over"
+        ],
+        "title": "AskCost",
         "type": "object"
       },
       "AskDraft": {
