@@ -27,6 +27,7 @@ from tests.helpers import captured_wide_event
 pytestmark = pytest.mark.unit
 
 MCP_BASE = "/api/v1/mcp"
+ISSUER = "https://auth.example.com"
 CALLBACK_URL = f"{MCP_BASE}/oauth/callback"
 _MODULE = "app.api.v1.endpoints.mcp"
 _CALLBACK = "app.services.mcp.oauth_callback"
@@ -253,7 +254,11 @@ class TestMCPOAuthCallbackFromAnotherBrowser:
         with _callback_seams(_mcp_client(), real_owner_lookup=True) as seams:
             resp = await unauthed_client.get(
                 CALLBACK_URL,
-                params={"state": f"{state}:github:{MOBILE_CONNECT_RETURN_PATH}", "code": "code1"},
+                params={
+                    "state": f"{state}:github:{MOBILE_CONNECT_RETURN_PATH}",
+                    "code": "code1",
+                    "iss": ISSUER,
+                },
                 follow_redirects=False,
             )
             seams["exchange"].assert_not_awaited()
@@ -275,6 +280,7 @@ class TestMCPOAuthCallbackFromAnotherBrowser:
         assert (sent["user_id"], sent["integration_id"]) == (USER_ID, "github")
         assert (sent["code"], sent["state_token"]) == ("code1", state)
         assert sent["redirect_uri"].endswith("/api/v1/mcp/oauth/callback")
+        assert sent["response_issuer"] == ISSUER
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_a_browser_signed_in_as_someone_else_is_refused(
@@ -312,7 +318,7 @@ class TestMCPOAuthCallback:
         with _callback_seams(mcp_client, _resolved("My MCP Server")) as seams:
             resp = await client.get(
                 CALLBACK_URL,
-                params={"state": "tok:github:/integrations", "code": "code1"},
+                params={"state": "tok:github:/integrations", "code": "code1", "iss": ISSUER},
                 follow_redirects=False,
             )
 
@@ -328,6 +334,7 @@ class TestMCPOAuthCallback:
             state="tok",
             redirect_uri=REDIRECT_URI,
             connect_after_oauth=mcp_client.connect_after_oauth,
+            response_issuer=ISSUER,
         )
         mcp_client.token_store.clear_excluded_scopes.assert_awaited_once_with("github")
         seams["invalidate"].assert_awaited_once_with(USER_ID)

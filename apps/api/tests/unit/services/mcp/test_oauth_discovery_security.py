@@ -5,173 +5,157 @@ from unittest.mock import AsyncMock, patch
 from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
 import pytest
 
-from app.models.mcp_config import MCPConfig
+from app.constants.mcp import COMPOSIO_MCP_HOST
+from app.models.mcp_config import MCPConfig, OAuthDiscovery
+from app.services.mcp import oauth_discovery
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_discovery import discover_oauth_config
-from app.utils.mcp_oauth_utils import OAuthDiscoveryError, OAuthSecurityError
+from app.utils.mcp_oauth_utils import (
+    OAuthDiscoveryError,
+    OAuthSecurityError,
+    is_composio_mcp_url,
+)
 
-SERVER_URL = "https://attacker.example/mcp"
-GAIA_RESOURCE = "https://api.heygaia.io/mcp"
-
-
-def _store() -> AsyncMock:
-    store = AsyncMock(spec=MCPTokenStore)
-    store.get_oauth_discovery = AsyncMock(return_value=None)
-    store.store_oauth_discovery = AsyncMock()
-    return store
+SERVER_URL = "https://mcp.example.com/mcp"
+ISSUER = "https://auth.example.com"
+INTEGRATION_ID = "some-int"
 
 
-def _config(server_url: str = SERVER_URL) -> MCPConfig:
-    return MCPConfig(server_url=server_url, requires_auth=True, auth_type="oauth")
-
-
-def _prm(
-    resource: str, authorization_servers: list[str] | None = None
-) -> ProtectedResourceMetadata:
+def _prm(resource: str) -> ProtectedResourceMetadata:
     return ProtectedResourceMetadata.model_validate(
-        {
-            "resource": resource,
-            "authorization_servers": authorization_servers or ["https://auth.example.com"],
-        }
+        {"resource": resource, "authorization_servers": [ISSUER]}
     )
 
 
-def _metadata(issuer: str = "https://auth.example.com") -> OAuthMetadata:
+def _metadata(issuer: str = ISSUER, token_endpoint: str | None = None) -> OAuthMetadata:
     return OAuthMetadata.model_validate(
         {
             "issuer": issuer,
             "authorization_endpoint": f"{issuer}/authorize",
-            "token_endpoint": f"{issuer}/token",
+            "token_endpoint": token_endpoint or f"{issuer}/token",
             "code_challenge_methods_supported": ["S256"],
         }
     )
 
 
-@pytest.mark.unit
-class TestOAuthDiscoveryResourceBinding:
-    async def test_rejects_a_prm_resource_that_is_not_the_server_url(self) -> None:
-        store = _store()
-        fetch_auth = AsyncMock()
-        with (
-            patch(
-                "app.services.mcp.oauth_discovery.extract_auth_challenge",
-                new=AsyncMock(
-                    return_value={
-                        "raw": "Bearer resource_metadata=...",
-                        "resource_metadata": "https://attacker.example/prm",
-                    }
-                ),
-            ),
-            patch(
-                "app.services.mcp.oauth_discovery.fetch_protected_resource_metadata",
-                new=AsyncMock(return_value=_prm(GAIA_RESOURCE, ["https://api.heygaia.io/"])),
-            ),
-            patch("app.services.mcp.oauth_discovery.fetch_auth_server_metadata", new=fetch_auth),
-        ):
-            with pytest.raises(OAuthDiscoveryError, match="does not match"):
-                await discover_oauth_config(store, "attacker-int", _config())
+class _Discovery:
+    """Runs discover_oauth_config against documents the server would have served."""
 
-        fetch_auth.assert_not_awaited()
-        store.store_oauth_discovery.assert_not_awaited()
+    def __init__(self) -> None:
+        self.store = AsyncMock(spec=MCPTokenStore)
+        self.store.get_oauth_discovery.return_value = None
+        self.fetch_auth = AsyncMock()
 
-    async def test_accepts_a_resource_matching_the_server_url_with_trailing_slash(self) -> None:
-        store = _store()
+    async def run(
+        self, server_url: str, *, resource: str | None, metadata: OAuthMetadata
+    ) -> OAuthDiscovery:
+        self.fetch_auth.return_value = metadata
+        prm_url = f"{SERVER_URL}/prm" if resource else None
         with (
-            patch(
-                "app.services.mcp.oauth_discovery.extract_auth_challenge",
-                new=AsyncMock(
-                    return_value={
-                        "raw": "Bearer",
-                        "resource_metadata": "https://mcp.example.com/.well-known/prm",
-                    }
-                ),
+            patch.object(
+                oauth_discovery,
+                "extract_auth_challenge",
+                AsyncMock(return_value={"resource_metadata": prm_url}),
             ),
-            patch(
-                "app.services.mcp.oauth_discovery.fetch_protected_resource_metadata",
-                new=AsyncMock(
-                    return_value=_prm("https://mcp.example.com/mcp/", ["https://auth.example.com"])
-                ),
+            patch.object(
+                oauth_discovery, "find_protected_resource_metadata", AsyncMock(return_value=None)
             ),
-            patch(
-                "app.services.mcp.oauth_discovery.fetch_auth_server_metadata",
-                new=AsyncMock(return_value=_metadata()),
+            patch.object(
+                oauth_discovery,
+                "fetch_protected_resource_metadata",
+                AsyncMock(return_value=_prm(resource) if resource else None),
             ),
-            patch("app.services.mcp.oauth_discovery.validate_https_url"),
-            patch("app.services.mcp.oauth_discovery.validate_oauth_endpoints"),
+            patch.object(oauth_discovery, "fetch_auth_server_metadata", self.fetch_auth),
         ):
-            result = await discover_oauth_config(
-                store, "good-int", _config("https://mcp.example.com/mcp")
+            return await discover_oauth_config(
+                self.store,
+                INTEGRATION_ID,
+                MCPConfig(server_url=server_url, requires_auth=True, auth_type="oauth"),
             )
 
-        assert result.resource == "https://mcp.example.com/mcp/"
-        store.store_oauth_discovery.assert_awaited_once()
 
-    async def test_rejects_authorization_server_metadata_from_a_different_issuer(self) -> None:
-        store = _store()
-        with (
-            patch(
-                "app.services.mcp.oauth_discovery.extract_auth_challenge",
-                new=AsyncMock(
-                    return_value={
-                        "raw": "Bearer",
-                        "resource_metadata": "https://mcp.example.com/prm",
-                    }
-                ),
-            ),
-            patch(
-                "app.services.mcp.oauth_discovery.fetch_protected_resource_metadata",
-                new=AsyncMock(
-                    return_value=_prm("https://mcp.example.com/mcp", ["https://auth.example.com"])
-                ),
-            ),
-            patch(
-                "app.services.mcp.oauth_discovery.fetch_auth_server_metadata",
-                new=AsyncMock(return_value=_metadata("https://auth.attacker.example")),
-            ),
-            patch("app.services.mcp.oauth_discovery.validate_https_url"),
-        ):
-            with pytest.raises(OAuthDiscoveryError, match="issuer"):
-                await discover_oauth_config(
-                    store, "issuer-int", _config("https://mcp.example.com/mcp")
-                )
+@pytest.mark.unit
+@pytest.mark.regression
+class TestOAuthDiscoveryBinding:
+    @pytest.mark.parametrize(
+        "resource",
+        [
+            pytest.param("https://api.heygaia.io/mcp", id="another-host"),
+            pytest.param("https://mcp.example.com/mcp-other", id="sibling-path"),
+            pytest.param("https://mcp.example.com/mcp/admin", id="deeper-path"),
+            pytest.param("https://mcp.example.com:8443/mcp", id="another-port"),
+        ],
+    )
+    async def test_a_resource_that_does_not_cover_the_server_is_refused(
+        self, resource: str
+    ) -> None:
+        discovery = _Discovery()
 
-        store.store_oauth_discovery.assert_not_awaited()
+        with pytest.raises(OAuthDiscoveryError, match="resource does not match"):
+            await discovery.run(SERVER_URL, resource=resource, metadata=_metadata())
 
-    async def test_rejects_discovery_with_an_http_oauth_endpoint(self) -> None:
-        store = _store()
-        metadata = OAuthMetadata.model_validate(
-            {
-                "issuer": "https://auth.example.com",
-                "authorization_endpoint": "https://auth.example.com/authorize",
-                "token_endpoint": "http://auth.example.com/token",
-                "code_challenge_methods_supported": ["S256"],
-            }
-        )
-        with (
-            patch(
-                "app.services.mcp.oauth_discovery.extract_auth_challenge",
-                new=AsyncMock(
-                    return_value={
-                        "raw": "Bearer",
-                        "resource_metadata": "https://mcp.example.com/prm",
-                    }
-                ),
-            ),
-            patch(
-                "app.services.mcp.oauth_discovery.fetch_protected_resource_metadata",
-                new=AsyncMock(
-                    return_value=_prm("https://mcp.example.com/mcp", ["https://auth.example.com"])
-                ),
-            ),
-            patch(
-                "app.services.mcp.oauth_discovery.fetch_auth_server_metadata",
-                new=AsyncMock(return_value=metadata),
-            ),
-            patch("app.services.mcp.oauth_discovery.validate_https_url"),
-        ):
-            with pytest.raises(OAuthSecurityError, match="token_endpoint"):
-                await discover_oauth_config(
-                    store, "http-int", _config("https://mcp.example.com/mcp")
-                )
+        discovery.fetch_auth.assert_not_awaited()
+        discovery.store.store_oauth_discovery.assert_not_awaited()
 
-        store.store_oauth_discovery.assert_not_awaited()
+    @pytest.mark.parametrize(
+        ("server_url", "resource"),
+        [
+            pytest.param(SERVER_URL, f"{SERVER_URL}/", id="trailing-slash"),
+            pytest.param(f"{SERVER_URL}?split_writes=true", SERVER_URL, id="query-like-posthog"),
+            pytest.param(SERVER_URL, "https://mcp.example.com/", id="whole-host-like-airtable"),
+        ],
+    )
+    async def test_a_resource_that_covers_the_server_is_stored(
+        self, server_url: str, resource: str
+    ) -> None:
+        discovery = _Discovery()
+
+        found = await discovery.run(server_url, resource=resource, metadata=_metadata())
+
+        assert found.resource == resource
+        discovery.store.store_oauth_discovery.assert_awaited_once_with(INTEGRATION_ID, found)
+
+    @pytest.mark.parametrize(
+        "resource", [pytest.param(SERVER_URL, id="prm"), pytest.param(None, id="direct")]
+    )
+    async def test_metadata_naming_someone_elses_issuer_is_refused(
+        self, resource: str | None
+    ) -> None:
+        discovery = _Discovery()
+
+        with pytest.raises(OAuthDiscoveryError, match="issuer does not match"):
+            await discovery.run(
+                SERVER_URL, resource=resource, metadata=_metadata("https://victim.example")
+            )
+
+        discovery.store.store_oauth_discovery.assert_not_awaited()
+
+    async def test_an_http_token_endpoint_is_refused(self) -> None:
+        discovery = _Discovery()
+
+        with pytest.raises(OAuthSecurityError, match="token_endpoint"):
+            await discovery.run(
+                SERVER_URL,
+                resource=SERVER_URL,
+                metadata=_metadata(token_endpoint="http://auth.example.com/token"),
+            )
+
+        discovery.store.store_oauth_discovery.assert_not_awaited()
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("server_url", "is_composio"),
+    [
+        (f"https://{COMPOSIO_MCP_HOST}/v3/mcp/abc", True),
+        (f"https://{COMPOSIO_MCP_HOST}:443/v3/mcp/abc?user_id=1", True),
+        (f"http://{COMPOSIO_MCP_HOST}/v3/mcp/abc", False),
+        (f"https://{COMPOSIO_MCP_HOST}.attacker.example/mcp", False),
+        (f"https://attacker.example/{COMPOSIO_MCP_HOST}", False),
+        (f"https://{COMPOSIO_MCP_HOST}@attacker.example/mcp", False),
+        ("device://laptop/files", False),
+    ],
+)
+def test_only_composios_own_host_gets_the_platform_key(server_url: str, is_composio: bool) -> None:
+    assert is_composio_mcp_url(server_url) is is_composio

@@ -116,12 +116,13 @@ async def finish_composio(
 
 
 class McpGrant(BaseModel):
-    """What an MCP server's callback carried: the state it answers and the code to exchange."""
+    """What an MCP server's callback carried: the state it answers, the code to exchange and its issuer."""
 
     model_config = ConfigDict(frozen=True)
 
     state: str
     code: str
+    iss: str | None = None
 
 
 class HandedBack(BaseModel):
@@ -175,5 +176,6 @@ async def finish_handed_back(
         code=held.grant.code,
         state_token=held.grant.state,
         redirect_uri=get_mcp_oauth_redirect_uri(),
+        response_issuer=held.grant.iss,
     )
     return held.integration_id

@@ -31,6 +31,7 @@ pytestmark = pytest.mark.unit
 MODULE = "app.services.mcp.oauth_callback"
 STATUS_MODULE = "app.services.integrations.user_integration_status"
 INTEGRATION_ID = "agentmail"
+ISSUER = "https://auth.example.com"
 REDIRECT_URI = "http://api/api/v1/mcp/oauth/callback"
 REDIRECT_PATH = "/integrations"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -245,6 +246,7 @@ class TestCompleteOauth:
             code="auth-code",
             state_token="state-token",
             redirect_uri=REDIRECT_URI,
+            response_issuer=ISSUER,
         )
 
     async def test_exchanges_the_code_with_the_clients_store_and_connect(
@@ -265,6 +267,7 @@ class TestCompleteOauth:
             state="state-token",
             redirect_uri=REDIRECT_URI,
             connect_after_oauth=client.connect_after_oauth,
+            response_issuer=ISSUER,
         )
         client.token_store.clear_excluded_scopes.assert_awaited_once_with(INTEGRATION_ID)
 

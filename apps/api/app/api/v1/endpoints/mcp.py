@@ -188,6 +188,7 @@ async def mcp_oauth_callback(
     code: Annotated[str | None, Query()] = None,  # Optional - may be missing if error
     error: Annotated[str | None, Query()] = None,  # OAuth error code
     error_description: Annotated[str | None, Query()] = None,  # OAuth error description
+    iss: Annotated[str | None, Query()] = None,  # The answering authorization server (RFC 9207)
 ) -> RedirectResponse:
     """Handle OAuth callback from MCP server, for the user its state was minted for.
 
@@ -267,7 +268,7 @@ async def mcp_oauth_callback(
         held = HandedBack(
             user_id=user_id,
             integration_id=integration_id,
-            grant=McpGrant(state=state_token, code=code),
+            grant=McpGrant(state=state_token, code=code, iss=iss),
         )
         return RedirectResponse(url=await hand_back(held))
 
@@ -289,6 +290,7 @@ async def mcp_oauth_callback(
             code=code,
             state_token=state_token,
             redirect_uri=redirect_uri,
+            response_issuer=iss,
         )
     except Exception as e:
         log.set(outcome="failed")

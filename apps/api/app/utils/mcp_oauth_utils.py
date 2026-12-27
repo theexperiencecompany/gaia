@@ -42,7 +42,7 @@ from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.mcp import COMPOSIO_MCP_HOST
 from app.models.mcp_config import McpAuthChallenge, OAuthErrorResponse
-from app.utils.url_safety import endpoint_http_client
+from app.utils.url_safety import endpoint_http_client, http_origin
 from shared.py.wide_events import log
 
 # Sent in the MCP-Protocol-Version header on OAuth discovery/token requests for
@@ -174,58 +174,12 @@ def validate_https_url(url: str, allow_localhost: bool = True) -> None:
     )
 
 
-def _comparable_url(url: str) -> tuple[str, str, int, str] | None:
-    """Return (scheme, host, port, path) for an HTTP(S) URL without query or userinfo, else None."""
-    try:
-        parsed = urlparse(url)
-        port = parsed.port
-    except ValueError:
-        return None
-    scheme = parsed.scheme.lower()
-    host = (parsed.hostname or "").lower()
-    if (
-        scheme not in ("http", "https")
-        or not host
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.query
-        or parsed.fragment
-    ):
-        return None
-    default_port = 443 if scheme == "https" else 80
-    if port in (None, default_port):
-        port = default_port
-    path = parsed.path.rstrip("/") or "/"
-    return scheme, host, port, path
-
-
-def resource_matches_url(server_url: str, resource: str) -> bool:
-    """Return True when the Protected Resource Metadata resource identifies the MCP server URL."""
-    server = _comparable_url(server_url)
-    return server is not None and server == _comparable_url(resource)
-
-
-def urls_share_origin(left: str, right: str) -> bool:
-    """Return True when two HTTP(S) URLs share scheme, host and port."""
-    left_url = _comparable_url(left)
-    right_url = _comparable_url(right)
-    return left_url is not None and right_url is not None and left_url[:3] == right_url[:3]
-
-
 def is_composio_mcp_url(server_url: str) -> bool:
     """Return True only for Composio's HTTPS gateway host, never a look-alike URL."""
     try:
-        parsed = urlparse(server_url)
-        port = parsed.port
-    except ValueError:
+        return http_origin(server_url) == http_origin(f"https://{COMPOSIO_MCP_HOST}")
+    except ValueError:  # not an HTTP(S) URL, e.g. device://
         return False
-    return (
-        parsed.scheme.lower() == "https"
-        and (parsed.hostname or "").lower() == COMPOSIO_MCP_HOST
-        and port in (None, 443)
-        and parsed.username is None
-        and parsed.password is None
-    )
 
 
 def is_localhost_url(url: str) -> bool:

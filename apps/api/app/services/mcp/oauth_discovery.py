@@ -7,6 +7,7 @@ Handles OAuth 2.1 discovery flow per MCP specification:
 """
 
 from mcp.shared.auth import OAuthMetadata
+from mcp.shared.auth_utils import check_resource_allowed
 
 from app.config.settings import settings
 from app.constants.device_bridge import DEVICE_TRANSPORT
@@ -26,13 +27,11 @@ from app.utils.mcp_oauth_utils import (
     fetch_protected_resource_metadata,
     find_protected_resource_metadata,
     is_composio_mcp_url,
-    resource_matches_url,
     select_authorization_server,
-    urls_share_origin,
     validate_https_url,
     validate_oauth_endpoints,
 )
-from app.utils.url_safety import assert_endpoint_url_allowed
+from app.utils.url_safety import assert_endpoint_url_allowed, http_origin
 from shared.py.wide_events import log
 
 
@@ -87,10 +86,9 @@ async def discover_oauth_config(
         prm_error = str(e)
 
     if prm and prm.authorization_servers:
-        # The resource the server names must be this server: otherwise a hostile
-        # server can point GAIA's own authorization flow at another resource
-        # (e.g. api.heygaia.io/mcp) and receive the token it issues.
-        if not resource_matches_url(server_url, str(prm.resource)):
+        # A hostile server could otherwise name another server's resource and be
+        # handed the token issued for it.
+        if not check_resource_allowed(server_url, str(prm.resource)):
             raise OAuthDiscoveryError(
                 f"OAuth discovery failed for {integration_id}. "
                 "Protected Resource Metadata resource does not match the MCP server URL."
@@ -102,7 +100,7 @@ async def discover_oauth_config(
         validate_https_url(auth_server_url)
 
         as_metadata = await fetch_auth_server_metadata(auth_server_url)
-        if not urls_share_origin(str(as_metadata.issuer), auth_server_url):
+        if http_origin(str(as_metadata.issuer)) != http_origin(auth_server_url):
             raise OAuthDiscoveryError(
                 f"OAuth discovery failed for {integration_id}. "
                 "Authorization server metadata issuer does not match the authorization server URL."
@@ -123,7 +121,7 @@ async def discover_oauth_config(
     # Fallback: Direct OAuth Discovery (RFC 8414)
     try:
         as_metadata = await fetch_auth_server_metadata(server_url)
-        if not urls_share_origin(str(as_metadata.issuer), server_url):
+        if http_origin(str(as_metadata.issuer)) != http_origin(server_url):
             raise OAuthDiscoveryError(
                 f"OAuth discovery failed for {integration_id}. "
                 "Authorization server metadata issuer does not match the MCP server URL."

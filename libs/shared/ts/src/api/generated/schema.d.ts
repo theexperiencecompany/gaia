@@ -33159,6 +33159,7 @@ export interface operations {
                 code?: string | null;
                 error?: string | null;
                 error_description?: string | null;
+                iss?: string | null;
                 state: string;
             };
             header?: never;

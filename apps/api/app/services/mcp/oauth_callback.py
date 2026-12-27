@@ -111,6 +111,7 @@ async def complete_oauth(
     code: str,
     state_token: str,
     redirect_uri: str,
+    response_issuer: str | None,
 ) -> None:
     """Exchange the code, then dispatch the full connect to the background."""
     is_reconnect = await reconnect_or_unknown(
@@ -126,6 +127,7 @@ async def complete_oauth(
         state=state_token,
         redirect_uri=redirect_uri,
         connect_after_oauth=client.connect_after_oauth,
+        response_issuer=response_issuer,
     )
     # OAuth succeeded — clear any scope exclusions accumulated during retries.
     # Best-effort: a Redis hiccup must not turn a successful connect into an

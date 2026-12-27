@@ -48834,6 +48834,22 @@
               ],
               "title": "Error Description"
             }
+          },
+          {
+            "in": "query",
+            "name": "iss",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Iss"
+            }
           }
         ],
         "responses": {
