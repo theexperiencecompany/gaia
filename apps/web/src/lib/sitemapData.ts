@@ -372,14 +372,16 @@ async function getNativeIntegrationPages(
       changeFrequency: "weekly" as const,
       priority: 0.8,
     })),
-    ...written
-      .filter(({ integrationId }) => !nativeIds.has(integrationId))
-      .map(({ integrationId, updatedAt }) => ({
-        url: `${baseUrl}${marketplacePath(integrationId)}`,
-        lastModified: new Date(updatedAt),
-        changeFrequency: "monthly" as const,
-        priority: 0.6,
-      })),
+    ...written.flatMap(({ integrationId, updatedAt }) =>
+      nativeIds.has(integrationId)
+        ? []
+        : {
+            url: `${baseUrl}${marketplacePath(integrationId)}`,
+            lastModified: new Date(updatedAt),
+            changeFrequency: "monthly" as const,
+            priority: 0.6,
+          },
+    ),
   ];
 }
 
