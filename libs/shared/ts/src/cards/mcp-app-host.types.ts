@@ -46,7 +46,6 @@ export interface McpAppHost {
   readResource(uri: string): Promise<McpResourceContents>;
   listPrompts(cursor?: string): Promise<McpPrompts>;
   openLink(url: string): Promise<void>;
-  /** Put text in the user's composer draft; an MCP app never sends a message on their behalf. */
   sendMessage(text: string): Promise<void>;
 }
 
