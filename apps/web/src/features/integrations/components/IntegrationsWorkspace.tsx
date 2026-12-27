@@ -2,6 +2,7 @@
 
 import { Kbd } from "@heroui/react";
 import { ConnectIcon, MessageFavourite02Icon } from "@icons";
+import type { MyIntegrationItem } from "@shared/api/generated";
 import { ALL_CATEGORIES, useIntegrationSearch } from "@shared/integrations";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -46,6 +47,7 @@ export function IntegrationsWorkspace({
   const {
     integrations,
     connectIntegration,
+    connectAddableApp,
     disconnectIntegration,
     deleteCustomIntegration,
     publishIntegration,
@@ -74,10 +76,20 @@ export function IntegrationsWorkspace({
 
   const openKeyConnect = useKeyConnectStore((s) => s.open);
 
-  const selectedIntegration = useMemo(
+  // An app the user has not added is in no list of theirs, so the pressed row's own data opens it.
+  const [pressedApp, setPressedApp] = useState<MyIntegrationItem | null>(null);
+  const ownIntegration = useMemo(
     () => integrations.find((i) => i.id === selectedIntegrationId) ?? null,
     [integrations, selectedIntegrationId],
   );
+  const isAdded = ownIntegration !== null;
+  const selectedIntegration =
+    ownIntegration ??
+    (pressedApp?.id === selectedIntegrationId ? pressedApp : null);
+  const openPressed = useCallback((integration: MyIntegrationItem) => {
+    setPressedApp(integration);
+    setSelectedIntegrationId(integration.id);
+  }, []);
 
   // Stable handlers — clearing the selection unmounts the panel, which closes
   // the sidebar.
@@ -213,8 +225,12 @@ export function IntegrationsWorkspace({
         <RightSidebarPanel mode="sidebar" onClose={clearSelection}>
           <IntegrationSidebar
             integration={selectedIntegration}
-            onConnect={connectIntegration}
-            onDisconnect={handleDisconnect}
+            onConnect={
+              isAdded
+                ? connectIntegration
+                : () => connectAddableApp(selectedIntegration)
+            }
+            onDisconnect={isAdded ? handleDisconnect : undefined}
             onDelete={isCustomIntegration ? handleDelete : undefined}
             onPublish={isCustomIntegration ? handlePublish : undefined}
             onUnpublish={isCustomIntegration ? handleUnpublish : undefined}
@@ -234,7 +250,7 @@ export function IntegrationsWorkspace({
           <div className="w-full">
             <IntegrationsList
               view={view}
-              onIntegrationClick={handleIntegrationClick}
+              onIntegrationClick={openPressed}
               searchQuery={searchQuery}
               selectedCategory={selectedCategory}
               setSelectedCategory={setSelectedCategory}

@@ -84,8 +84,7 @@ it("lists every app, by category, in the marketplace", () => {
   show("marketplace");
 
   expect(screen.getAllByText("Instagram").length).toBeGreaterThan(0);
-  expect(screen.getAllByText("Social media").length).toBeGreaterThan(0);
-  expect(screen.getByText("Featured")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: /^Social\./ })).toBeTruthy();
 });
 
 it("leads to the marketplace when nothing is connected, with no filter or banner above it", () => {

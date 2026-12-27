@@ -3,13 +3,14 @@
 import { InputGroup, TextField } from "@heroui/react";
 import { SearchIcon } from "@icons";
 import { ALL_CATEGORIES, categoryOptions } from "@shared/integrations";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
-import { MarketplaceGroups } from "@/features/integrations/components/MarketplaceGroups";
+import { CategoryPanels } from "@/features/integrations/components/CategoryPanels";
 import { PublicIntegrationCard } from "@/features/integrations/components/PublicIntegrationCard";
-import { marketplaceGroups } from "@/features/integrations/lib/marketplaceGroups";
+import { categoryPanels } from "@/features/integrations/lib/categoryPanels";
+import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import type { CommunityIntegration } from "@/features/integrations/types";
 
 function matches(app: CommunityIntegration, category: string, words: string) {
@@ -17,13 +18,13 @@ function matches(app: CommunityIntegration, category: string, words: string) {
   return `${app.name} ${app.description}`.toLowerCase().includes(words);
 }
 
-/** Search and categories over the whole marketplace; the popular apps, grouped by work, until one is used. */
+/** Search and categories over the whole marketplace; a panel for every category until one is used. */
 export function MarketplaceBrowser({
   integrations,
 }: Readonly<{ integrations: readonly CommunityIntegration[] }>) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState(ALL_CATEGORIES);
-  const [isShowingAll, setIsShowingAll] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
 
   // Links to /marketplace?search=…&category=…: read here, so the page itself stays prerendered.
   useEffect(() => {
@@ -37,9 +38,21 @@ export function MarketplaceBrowser({
     [integrations],
   );
   const words = search.trim().toLowerCase();
-  const isBrowsing =
-    isShowingAll || words !== "" || category !== ALL_CATEGORIES;
+  const isBrowsing = words !== "" || category !== ALL_CATEGORIES;
   const found = integrations.filter((app) => matches(app, category, words));
+
+  const panels = useMemo(
+    () =>
+      categoryPanels(
+        integrations.map((app) => ({ ...app, id: app.integrationId })),
+      ),
+    [integrations],
+  );
+  // A category is opened from far down the page: its list starts at the top.
+  const showCategory = (next: string) => {
+    setCategory(next);
+    filterRef.current?.scrollIntoView({ block: "start" });
+  };
 
   return (
     <>
@@ -62,7 +75,10 @@ export function MarketplaceBrowser({
         </InputGroup>
       </TextField>
 
-      <div className="mt-10 mb-6 flex flex-wrap justify-center gap-1">
+      <div
+        ref={filterRef}
+        className="mt-10 mb-6 flex scroll-mt-24 flex-wrap justify-center gap-1"
+      >
         {categories.map(({ key, label }) => (
           <GaiaButton
             key={key}
@@ -94,18 +110,11 @@ export function MarketplaceBrowser({
           </div>
         </>
       ) : (
-        <>
-          <MarketplaceGroups groups={marketplaceGroups(integrations)} />
-          <div className="mt-8 flex justify-center">
-            <GaiaButton
-              size="lg"
-              variant="default-soft"
-              onPress={() => setIsShowingAll(true)}
-            >
-              Show all {integrations.length}
-            </GaiaButton>
-          </div>
-        </>
+        <CategoryPanels
+          panels={panels}
+          onShowAll={showCategory}
+          hrefOf={(app) => marketplacePath(app.slug)}
+        />
       )}
     </>
   );

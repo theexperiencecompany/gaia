@@ -1,13 +1,12 @@
 import type { MyIntegrationItem } from "@shared/api/generated";
-import { getCategoryLabel, sortCategories } from "@shared/integrations";
+import { getCategoryLabel } from "@shared/integrations";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { apiErrorMessage } from "@/lib/api/errorMessage";
 import type { useAddableApps } from "../hooks/useAddableApps";
 import { useIntegrations } from "../hooks/useIntegrations";
-import { IntegrationSection } from "./IntegrationSection";
-
-/** Rows a category shows before "Show all"; the server sends as many of the apps beyond the built-in ones. */
-const ROWS_PER_CATEGORY = 6;
+import { categoryPanels } from "../lib/categoryPanels";
+import { CategoryPanels } from "./CategoryPanels";
+import { IntegrationRowAction, IntegrationSection } from "./IntegrationSection";
 
 interface MarketplaceSectionsProps {
   addable: ReturnType<typeof useAddableApps>;
@@ -19,10 +18,10 @@ interface MarketplaceSectionsProps {
   category: string | null;
   onCategoryChange: (category: string) => void;
   onConnect: (id: string) => void;
-  onIntegrationClick?: (id: string) => void;
+  onIntegrationClick?: (integration: MyIntegrationItem) => void;
 }
 
-/** Every app there is, by category: the built-in ones first, then those the user adds by connecting them. */
+/** Every app there is: a panel for each category, or one list for a search or a picked category. */
 export function MarketplaceSections({
   addable,
   builtInByCategory,
@@ -49,8 +48,6 @@ export function MarketplaceSections({
       else onConnect(id);
     },
     onIntegrationClick,
-    // An app has a detail panel once it is the user's.
-    hasDetails: (id: string) => !addableById.has(id),
   };
 
   const loadError = addable.error && (
@@ -86,45 +83,32 @@ export function MarketplaceSections({
     );
   }
 
-  const summaries = new Map(
-    addable.categories.map((summary) => [summary.category as string, summary]),
+  const builtIn = Object.values(builtInByCategory).flatMap(
+    (apps) => apps ?? [],
   );
-  const categories = sortCategories([
-    ...new Set([...Object.keys(builtInByCategory), ...summaries.keys()]),
-  ]);
+  const totals = new Map(
+    Object.entries(builtInByCategory).map(([key, apps]) => [
+      key,
+      apps?.length ?? 0,
+    ]),
+  );
+  for (const { category: key, total } of addable.categories)
+    totals.set(key, (totals.get(key) ?? 0) + total);
 
   return (
     <>
       {loadError}
-      {categories.map((key) => {
-        const builtIn = builtInByCategory[key] ?? [];
-        const summary = summaries.get(key);
-        const count = builtIn.length + (summary?.total ?? 0);
-        const shown = [...builtIn, ...(summary?.first ?? [])].slice(
-          0,
-          ROWS_PER_CATEGORY,
-        );
-        return (
-          <IntegrationSection
-            key={key}
-            title={getCategoryLabel(key)}
-            integrations={shown}
-            count={count}
-            footer={
-              count > shown.length && (
-                <GaiaButton
-                  size="sm"
-                  variant="default-soft"
-                  onPress={() => onCategoryChange(key)}
-                >
-                  Show all {count}
-                </GaiaButton>
-              )
-            }
-            {...rows}
-          />
-        );
-      })}
+      <CategoryPanels
+        panels={categoryPanels(
+          [...builtIn, ...addable.categories.flatMap(({ first }) => first)],
+          totals,
+        )}
+        onShowAll={onCategoryChange}
+        onOpen={onIntegrationClick && ((app) => () => onIntegrationClick(app))}
+        actionOf={(app) => (
+          <IntegrationRowAction integration={app} onConnect={rows.onConnect} />
+        )}
+      />
     </>
   );
 }

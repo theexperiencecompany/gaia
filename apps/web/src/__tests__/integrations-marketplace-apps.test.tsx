@@ -95,7 +95,12 @@ const appQueries = (): AppsQuery[] =>
     .filter(([path]) => path === APPS_PATH)
     .map(([, options]) => (options as { query: AppsQuery }).query);
 
-function Page({ view }: Readonly<{ view: IntegrationsView }>) {
+interface PageProps {
+  view: IntegrationsView;
+  onOpen?: (integration: MyIntegrationItem) => void;
+}
+
+function Page({ view, onOpen }: Readonly<PageProps>) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   return (
@@ -107,6 +112,7 @@ function Page({ view }: Readonly<{ view: IntegrationsView }>) {
       />
       <IntegrationsList
         view={view}
+        onIntegrationClick={onOpen}
         searchQuery={search}
         selectedCategory={category}
         setSelectedCategory={setCategory}
@@ -116,14 +122,17 @@ function Page({ view }: Readonly<{ view: IntegrationsView }>) {
   );
 }
 
-const show = (view: IntegrationsView = "marketplace") =>
+const show = (
+  view: IntegrationsView = "marketplace",
+  onOpen?: PageProps["onOpen"],
+) =>
   render(
     <QueryClientProvider
       client={
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <Page view={view} />
+      <Page view={view} onOpen={onOpen} />
     </QueryClientProvider>,
   );
 
@@ -145,7 +154,7 @@ it("files an app under its category, after the built-in ones there", async () =>
 
   const fastmail = await screen.findByText("Fastmail");
   const gmail = screen.getByText("Gmail");
-  const sales = screen.getByRole("heading", { name: "Sales" });
+  const sales = screen.getByRole("heading", { name: /^Sales\./ });
   expect(
     gmail.compareDocumentPosition(fastmail) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
@@ -154,18 +163,31 @@ it("files an app under its category, after the built-in ones there", async () =>
   ).toBeTruthy();
 });
 
-it("shows six apps of a category, and all of them once it is opened", async () => {
+it("shows four apps of a category, and all of them once it is opened", async () => {
   const many = Array.from({ length: 8 }, (_, n) => app(`crm${n}`, `Crm ${n}`));
   serve(many);
   show();
-  await screen.findByText("Crm 5");
-  expect(screen.queryByText("Crm 6")).toBeNull();
+  await screen.findByText("Crm 3");
+  expect(screen.queryByText("Crm 4")).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Show all 8" }));
 
   expect(await screen.findByText("Crm 7")).toBeTruthy();
   expect(screen.queryByText("Gmail")).toBeNull();
   expect(appQueries()).toEqual([{ q: "", category: "sales", offset: 0 }]);
+});
+
+it("opens an app's details from its panel, added or not", async () => {
+  const onOpen = vi.fn();
+  show("marketplace", onOpen);
+
+  fireEvent.click(await screen.findByText("Attio"));
+  fireEvent.click(screen.getByText("Gmail"));
+
+  expect(onOpen.mock.calls.map(([item]) => item.id)).toEqual([
+    "attio",
+    "gmail",
+  ]);
 });
 
 it("lists a search's hits together, built-in ones first", async () => {

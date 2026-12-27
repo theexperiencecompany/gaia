@@ -39,8 +39,6 @@ export function useIntegrationsList({
 
   return {
     ...catalog,
-    // Featured is for finding an app, not for the ones already in use.
-    showFeatured: catalog.showFeatured && view === "marketplace",
     isPending,
     handleConnect,
   };
