@@ -121,6 +121,7 @@ from app.models.agent_models import (
     agent_configurable,
     run_analytics_context,
 )
+from app.models.message_models import FileData
 from app.models.ownership_models import ExecutorIntent
 from app.models.stream_events import ReasoningPayload, ToolOutputPayload
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE, State
@@ -1424,7 +1425,7 @@ async def prepare_executor_execution(
                 f"{task}\n\nThe user picked the '{selected_tool}' tool for this: use it."
             )
 
-    async def _list_files() -> list[Any]:
+    async def _list_files() -> list[FileData]:
         if not (user_id and thread_id):
             return []
         return await FileService.list_conversation_files(thread_id, user_id)

@@ -21,7 +21,7 @@ import time
 from typing import NamedTuple
 from uuid import uuid4
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolCall
 
 from app.agents.core.background.executor_capture import (
     session_approval_cards,
@@ -747,10 +747,11 @@ def _delegation_touched_workspace(state: State) -> bool:
     for msg in reversed(messages):
         if isinstance(msg, HumanMessage):
             break
-        for tc in getattr(msg, "tool_calls", None) or ():
-            name = tc.get("name") if isinstance(tc, dict) else None
-            if name in _WORKSPACE_ARTIFACT_TOOLS:
-                return True
+        if isinstance(msg, AIMessage):
+            tc: ToolCall
+            for tc in msg.tool_calls:
+                if tc["name"] in _WORKSPACE_ARTIFACT_TOOLS:
+                    return True
     return False
 
 
@@ -761,10 +762,11 @@ async def _review_outcome(run: ExecutorRun, ctx: SubagentExecutionContext) -> _R
     """
     task_id = run.task_id
     try:
-        state, inbox = await asyncio.gather(
+        state_raw, inbox = await asyncio.gather(
             thread_state(ctx),
             ExecutorInbox(run.conversation_id).read(),
         )
+        state: State = state_raw
         review = review_state(state)
         waits = task_id is not None and continues_unread(inbox, state.get("messages", []), task_id)
     except Exception:  # checkpointer and Redis reads; the result still delivers without them
