@@ -35036,17 +35036,6 @@
       "UpdateWorkflowRequest": {
         "description": "Request model for updating an existing workflow.",
         "properties": {
-          "activated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Activated"
-          },
           "delivery": {
             "anyOf": [
               {

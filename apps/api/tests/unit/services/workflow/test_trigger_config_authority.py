@@ -135,45 +135,15 @@ async def test_updating_trigger_config_on_inactive_workflow_ignores_client_ids()
     assert isinstance(update, WorkflowUpdate)
     trigger_config = update.trigger_config
     assert trigger_config is not None
-    assert trigger_config.composio_trigger_ids != ["ti_victim"]
+    assert trigger_config.composio_trigger_ids is None
+    assert trigger_config.next_run is None
 
 
-async def test_put_activation_registers_and_stores_server_trigger_ids() -> None:
-    current = _workflow(_integration_trigger(None), activated=False)
-    updated = _workflow(_integration_trigger(["ti_server"]), activated=True)
-    captured: dict[str, Any] = {}
+def test_an_update_cannot_switch_a_workflow_on() -> None:
+    """Activation registers triggers and checks integrations; only its own endpoint does both."""
+    request = UpdateWorkflowRequest.model_validate({"title": "New", "activated": True})
 
-    async def _write(_workflow_id: str, _user_id: str, update: WorkflowUpdate) -> WorkflowDocument:
-        captured["update"] = update
-        return WorkflowDocument(**updated.model_dump())
-
-    register = AsyncMock(return_value=["ti_server"])
-    with (
-        patch(
-            f"{_SERVICE}.WorkflowService.get_workflow",
-            AsyncMock(side_effect=[current, updated]),
-        ),
-        patch(f"{_SERVICE}.refuse_a_missing_brief", AsyncMock()),
-        patch(f"{_SERVICE}.compute_missing_integrations", AsyncMock(return_value=[])),
-        patch(
-            f"{_SERVICE}.WorkflowService._register_integration_triggers",
-            new=register,
-        ),
-        patch(f"{_REPO}.update_for_user", new=AsyncMock(side_effect=_write)),
-        patch(f"{_SERVICE}.release_on_tell_me_now", AsyncMock()),
-        patch(f"{_SERVICE}.report_wait_met", AsyncMock()),
-    ):
-        await WorkflowService.update_workflow(
-            WORKFLOW_ID, UpdateWorkflowRequest(activated=True), USER_ID
-        )
-
-    register.assert_awaited_once()
-    update = captured["update"]
-    assert isinstance(update, WorkflowUpdate)
-    assert update.activated is True
-    trigger_config = update.trigger_config
-    assert trigger_config is not None
-    assert trigger_config.composio_trigger_ids == ["ti_server"]
+    assert request.model_dump(exclude_unset=True) == {"title": "New"}
 
 
 async def test_public_card_hides_trigger_ids_and_next_run() -> None:

@@ -22480,8 +22480,6 @@ export interface components {
          * @description Request model for updating an existing workflow.
          */
         UpdateWorkflowRequest: {
-            /** Activated */
-            activated?: boolean | null;
             delivery?: components["schemas"]["WorkflowDelivery"] | null;
             /** @description Where a 'now' result is sent; explicit null sends it where the user is reached */
             delivery_channel?: components["schemas"]["NotificationChannel"] | null;

@@ -217,14 +217,18 @@ def _require_valid_schedule(trigger_config: TriggerConfig) -> TriggerConfig:
     return trigger_config
 
 
+def _drop_server_set_fields(trigger_config: TriggerConfig) -> TriggerConfig:
+    """Drop what only the server sets: a caller naming another user's trigger id would get their events."""
+    return trigger_config.model_copy(update={"composio_trigger_ids": None, "next_run": None})
+
+
 #: A trigger config on its way in. Stored configs stay plain TriggerConfig so a
 #: legacy schedule that breaks the rule still loads and can be fixed.
-NewTriggerConfig = Annotated[TriggerConfig, AfterValidator(_require_valid_schedule)]
-
-
-def _strip_server_managed_trigger_fields(config: TriggerConfig) -> TriggerConfig:
-    """Drop fields only the server may set from a client-supplied trigger config."""
-    return config.model_copy(update={"composio_trigger_ids": None, "next_run": None})
+NewTriggerConfig = Annotated[
+    TriggerConfig,
+    AfterValidator(_require_valid_schedule),
+    AfterValidator(_drop_server_set_fields),
+]
 
 
 def public_trigger_config(config: TriggerConfig) -> TriggerConfig:
@@ -508,12 +512,6 @@ class DraftedWorkflow(BaseModel):
             return ""
         return v.strip() if v else None
 
-    @field_validator("trigger_config")
-    @classmethod
-    def strip_server_managed_trigger_fields(cls, v: TriggerConfig) -> TriggerConfig:
-        """Composio trigger ids and the computed next run are only ever set by the server."""
-        return _strip_server_managed_trigger_fields(v)
-
     @model_validator(mode="after")
     def runs_only_when_needs_an_event(self) -> Self:
         """Refuse a drafted condition on a trigger that carries no event for it to read."""
@@ -576,7 +574,6 @@ class UpdateWorkflowRequest(BaseModel):
         default=None,
         description="Absent keeps the gate, null removes it, a value replaces it",
     )
-    activated: bool | None = Field(default=None)
     delivery: WorkflowDelivery | None = Field(default=None)
     delivery_channel: NotificationChannel | None = Field(
         default=None,
@@ -602,14 +599,6 @@ class UpdateWorkflowRequest(BaseModel):
             return None
         stripped = v.strip()
         return stripped or None
-
-    @field_validator("trigger_config")
-    @classmethod
-    def strip_server_managed_trigger_fields(cls, v: TriggerConfig | None) -> TriggerConfig | None:
-        """Composio trigger ids and the computed next run are only ever set by the server."""
-        if v is None:
-            return None
-        return _strip_server_managed_trigger_fields(v)
 
 
 def as_read_view(workflow: Workflow) -> WorkflowWithIntegrations:
