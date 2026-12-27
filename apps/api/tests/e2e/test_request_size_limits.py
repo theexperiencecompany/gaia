@@ -35,9 +35,9 @@ class Limits(NamedTuple):
 
 
 LIMITS = {
-    AgentTier.COMMS: Limits(tools=6_600, prompt=19_400),
-    AgentTier.EXECUTOR: Limits(tools=13_200, prompt=14_700),
-    AgentTier.SPAWN: Limits(tools=3_800, prompt=100),
+    AgentTier.COMMS: Limits(tools=4_500, prompt=10_400),
+    AgentTier.EXECUTOR: Limits(tools=11_400, prompt=6_900),
+    AgentTier.SPAWN: Limits(tools=3_100, prompt=100),
 }
 
 

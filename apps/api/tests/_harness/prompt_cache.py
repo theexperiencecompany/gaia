@@ -23,6 +23,9 @@ class _Request(BaseModel):
 
     model: str
     tools: list[JsonValue] | None = None
+    instructions: JsonValue = None
+    reasoning: JsonValue = None
+    prompt_cache_key: str | None = None
     input: list[dict[str, JsonValue]]
 
 
@@ -46,8 +49,20 @@ class PromptCache:
     def bill(self, body: Mapping[str, object]) -> BilledTokens:
         """Return what a request reads from the cache and writes to it, and keep what it wrote."""
         request = _Request.model_validate(body)
-        prefix = hashlib.sha256(json.dumps([request.model, request.tools]).encode())
+        prefix = hashlib.sha256(
+            json.dumps(
+                [
+                    request.model,
+                    request.tools,
+                    request.instructions,
+                    request.reasoning,
+                    request.prompt_cache_key,
+                ]
+            ).encode()
+        )
         chars = len(json.dumps(request.tools or []))
+        if request.instructions is not None:
+            chars += len(json.dumps(request.instructions))
         cached = long_lived = 0
         for item in request.input:
             text, mark = _unmarked(item)

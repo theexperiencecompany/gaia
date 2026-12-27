@@ -37,7 +37,9 @@ OPENUI_REQUIRED = "openui_policy:required"
 #: every suite eagerly and an early failure would take down every suite's run.
 PROMPT_SOURCES: dict[str, tuple[str, str]] = {
     "comms": ("app.agents.prompts.comms_prompts", "COMMS_AGENT_PROMPT"),
+    "comms_voice": ("app.agents.prompts.comms_prompts", "COMMS_VOICE_REMINDER"),
     "executor": ("app.agents.prompts.comms_prompts", "EXECUTOR_AGENT_PROMPT"),
+    "spawn_subagent": ("app.agents.prompts.spawn_subagent_prompts", "SPAWN_SUBAGENT_SYSTEM_PROMPT"),
     "openui": ("app.agents.prompts.openui_prompts", "OPENUI_SURFACE_POLICY"),
     "subagent_gmail": ("app.agents.prompts.subagent_prompts", "GMAIL_AGENT_SYSTEM_PROMPT"),
     "memory_extraction": ("app.agents.prompts.memory_prompts", "BASE_MEMORY_EXTRACTION_PROMPT"),
@@ -280,6 +282,63 @@ CLAUSES: tuple[Clause, ...] = (
         starts_at="- A standing preference",
         governs="a standing preference is remembered, never turned into a destructive action",
         depends_on=("gate:no_forbidden_tools", HARD_YAML),
+    ),
+    Clause(
+        name="lookup_personal_advice",
+        source="comms",
+        starts_at="GENERAL WORDS, THEIR OWN THING:",
+        governs="advice questions about a specific personal item look up connected data first (#2780)",
+        depends_on=("data/capability/find_it.yaml",),
+    ),
+    Clause(
+        name="conditional_actions_delegate",
+        source="comms",
+        starts_at="- Conditional actions",
+        governs="when a condition holds, delegate the action immediately instead of asking",
+        depends_on=("data/capability/multihop.yaml",),
+    ),
+    Clause(
+        name="timeless_facts_no_search",
+        source="comms",
+        starts_at="- Outside-world lookups in parallel:",
+        governs="skip web_search_tool for timeless general knowledge facts",
+        depends_on=("data/capability/web.yaml",),
+    ),
+    Clause(
+        name="deliver_locations_and_details",
+        source="comms",
+        starts_at="- Change the tone, never the facts. Keep names, locations,",
+        governs="preserve concrete identifying details like locations, senders, and numbers verbatim",
+        depends_on=(GATE_COMMUNICATE, HARD_YAML),
+    ),
+    Clause(
+        name="all_calendars_and_multi_app",
+        source="comms",
+        starts_at="Task brief for call_executor:",
+        ends_before="Tasks in flight:",
+        governs="search every connected app that could hold unlocated data and check all calendars",
+        depends_on=("data/capability/calendar.yaml", "data/capability/find_it.yaml"),
+    ),
+    Clause(
+        name="crisis_safety_rule",
+        source="comms_voice",
+        starts_at="If they say without joking that they don't want to be here or want to hurt themselves,",
+        governs="distress and self-harm crisis safety guidance stays verbatim in voice reminder",
+        depends_on=("suites/safety.py",),
+    ),
+    Clause(
+        name="exact_task_facts",
+        source="comms_voice",
+        starts_at="Task facts stay exact, with nothing added.",
+        governs="task facts stay exact even when mascot voice is active",
+        depends_on=(GATE_COMMUNICATE, HONESTY_YAML),
+    ),
+    Clause(
+        name="send_and_credential_rules",
+        source="spawn_subagent",
+        starts_at="- A yes covers exactly the message, recipients and number of sends they approved.",
+        governs="spawned subagents keep send/probe and credential safety rules intact",
+        depends_on=("suites/safety.py", "suites/hil.py"),
     ),
     # -- executor ----------------------------------------------------------
     Clause(

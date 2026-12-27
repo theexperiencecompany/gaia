@@ -629,3 +629,27 @@ class TestCommsAndSubagentDelegation:
         )
 
         assert captured["subagent"].enabled is False
+
+
+def test_compaction_excluded_tools_are_explicit_and_self_bounded() -> None:
+    """Every tool bypassing compaction must stay explicitly listed and bounded in its own module."""
+    from app.agents.core.subagents.delegation import MAX_SUBAGENT_RESULT_CHARS
+    from app.constants.llm import CODING_TOOL_NAMES
+    from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
+
+    expected = {"spawn_subagent"} | CODING_TOOL_NAMES
+    executor_stack = create_executor_middleware(chat_llm=_fake_llm())
+    subagent_stack = create_subagent_middleware(
+        chat_llm=_fake_llm(), subagent=SubagentStackOptions(enabled=False)
+    )
+    exec_compactor = next(
+        mw for mw in executor_stack if isinstance(mw, WorkspaceCompactionMiddleware)
+    )
+    sub_compactor = next(
+        mw for mw in subagent_stack if isinstance(mw, WorkspaceCompactionMiddleware)
+    )
+
+    assert exec_compactor.excluded_tools == expected
+    assert sub_compactor.excluded_tools == expected
+    assert MAX_SUBAGENT_RESULT_CHARS <= 16_000
+    assert DEFAULT_HEAD_BYTES + DEFAULT_TAIL_BYTES <= 12 * 1024

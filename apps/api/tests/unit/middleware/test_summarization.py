@@ -1736,3 +1736,62 @@ async def test_fold_preserves_loaded_integrations_and_tools_across_folds() -> No
     assert "Active: gmail" in text2
     assert "- GMAIL_FETCH_EMAILS(query, max_results?)" in text2
     assert "- SLACK_POST_MESSAGE(channel, text)" in text2
+
+
+def test_extract_tool_signatures_matches_real_render_tool_doc() -> None:
+    from app.agents.middleware.summarization import _extract_tool_signatures
+    from app.agents.tools.execute.schema_docs import render_tool_doc
+    from app.agents.tools.execute.tool_info import ToolContract
+
+    contracts = [
+        ToolContract(
+            tool_name="GMAIL_FETCH_MESSAGES",
+            description="Fetch matching Gmail messages.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "max_results": {"type": "integer"},
+                },
+                "required": ["query"],
+            },
+        ),
+        ToolContract(
+            tool_name="posthog-query",
+            description="Run a PostHog HogQL query.",
+            input_schema={
+                "type": "object",
+                "properties": {"query": {"type": "string"}},
+                "required": ["query"],
+            },
+        ),
+        ToolContract(
+            tool_name="getPage",
+            description="Read a page by id.",
+            input_schema={
+                "type": "object",
+                "properties": {"pageId": {"type": "string"}},
+                "required": ["pageId"],
+            },
+        ),
+        ToolContract(
+            tool_name="mcp.linear.create_issue",
+            description="Create a Linear issue.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "team": {"type": "string"},
+                },
+                "required": ["title"],
+            },
+        ),
+    ]
+    rendered = "\n\n".join(render_tool_doc(c, returns_budget=200) for c in contracts)
+    signatures = _extract_tool_signatures(rendered)
+    assert signatures == [
+        "GMAIL_FETCH_MESSAGES(query, max_results?)",
+        "posthog-query(query)",
+        "getPage(pageId)",
+        "mcp.linear.create_issue(title, team?)",
+    ]
