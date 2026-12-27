@@ -47,8 +47,12 @@ _LOOP_SDK_CLIENTS: WeakKeyDictionary[
 
 
 def build_openai_http_client() -> httpx.AsyncClient:
-    """Return an HTTP/2-enabled AsyncClient with 60s keepalive for OpenAI hosts."""
-    return DefaultAsyncHttpxClient(http2=True, limits=_HTTP_LIMITS, timeout=_HTTP_TIMEOUT)
+    """Return an HTTP/1.1 keep-alive pooled AsyncClient (60s keepalive) for OpenAI hosts.
+
+    HTTP/1.1 connection pooling opens parallel warm TLS sockets under concurrent load without
+    single-connection HTTP/2 flow-control contention or pure-Python h2 framing overhead.
+    """
+    return DefaultAsyncHttpxClient(http2=False, limits=_HTTP_LIMITS, timeout=_HTTP_TIMEOUT)
 
 
 def _shared_loop_http_client(loop: asyncio.AbstractEventLoop) -> httpx.AsyncClient:

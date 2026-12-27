@@ -92,7 +92,7 @@ def _client() -> httpx.AsyncClient:
         client = httpx.AsyncClient(
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=HOSTED_EMBEDDING_TIMEOUT_SECONDS,
-            http2=True,
+            http2=False,
             limits=_EMBED_HTTP_LIMITS,
         )
         _clients[loop] = client
