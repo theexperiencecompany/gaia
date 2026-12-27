@@ -30,7 +30,16 @@ API_DIR = Path(__file__).resolve().parents[3] / "apps" / "api"
 # pytest.ini's python_files.
 TEST_FILE_GLOB = "test_*.py"
 # Slices of one pool exchange tests, so they must set up the same things.
-POOL_NEEDS = ("services", "chromium", "models", "packages", "serial", "contexts", "engines")
+POOL_NEEDS = (
+    "services",
+    "services_only",
+    "chromium",
+    "models",
+    "packages",
+    "serial",
+    "contexts",
+    "engines",
+)
 TIMINGS_PREFIX = "test-timings-"
 # Only queue batches: a verified master push runs no test, so it never records timings.
 QUEUE_BRANCH_PREFIX = "gitea-mq/"
@@ -95,7 +104,7 @@ def pool_members(name: str, slices_file: Path = SLICES_FILE) -> list[str]:
 def pool_files(members: list[Definition], api_dir: Path) -> list[str]:
     """Return every test file in the folders a pool's slices share."""
     for key in (*POOL_NEEDS, "paths", "ignore"):
-        if len({member[key] for member in members}) > 1:
+        if len({member.get(key, "") for member in members}) > 1:
             raise PlanError(f"pool {members[0]['pool']}: its slices differ in {key!r}")
     if members[0]["ignore"]:
         raise PlanError(f"pool {members[0]['pool']}: a pool takes whole folders, not --ignore")

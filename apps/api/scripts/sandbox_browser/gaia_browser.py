@@ -53,8 +53,15 @@ from sandbox_wire import (
 SOCKET_DIR = Path("/tmp/gaia-browser")  # nosec B108 -- the sandbox's own tmp, one user
 WORKSPACE = Path.home() / ".gaia-browser"
 HELPERS_FILE = Path(__file__).with_name("agent_helpers.py")
-#: Rebinds type_secret in a fresh worker: the worker defines its own after the helpers load.
-_SETUP_CELL = "type_secret = gaia_type_secret\ndel secret_names"
+#: Binds GAIA's names in a fresh worker: it defines its own type_secret after the helpers load.
+_SETUP_CELL = (
+    "type_secret = gaia_type_secret\ndel secret_names\n"
+    "_gaia_after_cell = gaia_after_cell\ndel gaia_after_cell"
+)
+#: Prints what the cell did to the page.
+_AFTER_CELL = "_gaia_after_cell()"
+#: How long listing the page after a cell may take.
+_AFTER_CELL_SECONDS = 8.0
 _STREAM_LIMIT = 64 * 1024 * 1024
 _IDLE_CHECK_SECONDS = 15.0
 #: How long the tab read after a cell may take; the API's cell margin covers it.
@@ -116,6 +123,7 @@ class _Runner:
         except (RuntimeError, OSError) as exc:
             # The cell already ran (and may have acted): its result must reach GAIA regardless.
             result["page"] = Page(attached=None, tabs=[], unread=repr(exc))
+        await self._list_page(result)
         result["refusal"] = self.refusal
         writer.write(json.dumps(ResultLine(result=result)).encode() + b"\n")
 
@@ -130,6 +138,16 @@ class _Runner:
             "dict[str, object]",
             await self.repl.call("exec", code, max(deadline - time.monotonic(), _MIN_CELL_SECONDS)),
         )
+
+    async def _list_page(self, result: dict[str, object]) -> None:
+        """Add to a cell's output what it did to the page, unless its worker is gone."""
+        if self.repl.proc is None or self.repl.proc.pid != self.worker_pid:
+            return
+        listed = await self.repl.call("exec", _AFTER_CELL, _AFTER_CELL_SECONDS)
+        said = listed.get("output") or (
+            f"[page] not listed: {listed['error']}" if listed.get("error") else ""
+        )
+        result["output"] = "\n".join(filter(None, [cast("str", result.get("output")), said]))
 
     async def _set_up_worker(self) -> None:
         """Rebind type_secret in a worker started since the last cell (the first, or one a timeout replaced)."""

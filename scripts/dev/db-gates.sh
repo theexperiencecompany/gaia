@@ -45,12 +45,12 @@ case "${1:-}" in
     squawk --config "$repo_root/config/squawk.toml" "$sql_file"
     ;;
   schema-lint)
-    dsn="$("${schema_db[@]}" fresh)"
+    dsn="$("${schema_db[@]}" ensure)"
     tbls lint --config "$repo_root/config/tbls.yml" --dsn "$dsn?sslmode=disable"
     "${schema_db[@]}" check
     ;;
   splinter | plpgsql-check)
-    "${schema_db[@]}" fresh >/dev/null
+    "${schema_db[@]}" ensure >/dev/null
     "${schema_db[@]}" "$1"
     ;;
   *)

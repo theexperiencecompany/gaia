@@ -78,6 +78,13 @@ def describe_call(
     )
 
 
+def readable_args(tool_name: str, args: Mapping[str, object]) -> dict[str, object]:
+    """Return the arguments a person may read in full, without the ones only GAIA uses."""
+    spec = HIL_TOOL_DESCRIPTIONS.get(tool_name)
+    internal = spec.internal if spec is not None else frozenset[str]()
+    return {key: value for key, value in args.items() if key not in internal}
+
+
 def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
     """Return the names the call gives what it acts on, as written: the workflow "Saturday run"."""
     spec = _spec(tool_name, args, None)

@@ -558,11 +558,13 @@ class TestLedgerRegistration:
         with (
             patch(f"{MODULE}.asks_every_time", new=MagicMock(return_value=True)) as asks,
             patch(f"{MODULE}.work_of_run", new=AsyncMock(return_value="t1")) as work,
+            patch(f"{MODULE}.readable_args", new=MagicMock(return_value={"to": "b@x"})) as shown,
         ):
             result = await gate.decide_tool_call(gated_request())
 
         work.assert_awaited_once_with(CONVERSATION_ID, USER_ID, STREAM_ID)
         asks.assert_called_once_with(GATED_TOOL, GATED_ARGS, None)
+        shown.assert_called_once_with(GATED_TOOL, GATED_ARGS)
         gate_seams.requested.assert_awaited_once_with(
             CONVERSATION_ID,
             USER_ID,
@@ -578,7 +580,7 @@ class TestLedgerRegistration:
                 tool_call_id="call-1",
                 gated_tool_name=GATED_TOOL,
                 integration_name="Gmail",
-                args_preview=GATED_ARGS,
+                args_preview={"to": "b@x"},
                 always_asks=True,
             ),
         )

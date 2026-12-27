@@ -27,6 +27,7 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from app.browser_host.sandbox_wire import SUBMIT_CALL
+from app.constants import browser as browser_constants
 from app.constants.hil import (
     JEV_CONTAINED_QUESTION_KEY,
     JEV_DECISION_QUESTION_KEY,
@@ -133,6 +134,16 @@ def _approval_judge_answer(questions: dict[str, dict[str, Any]]) -> dict[str, An
             "confidence": 1.0,
         }
     return answers
+
+
+def _harmless_page_step_answer(questions: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Find every held step harmless: a scripted cell takes its final steps by the words the gate knows."""
+    return {
+        key: _choice(list(question["criteria"]), browser_constants.PAGE_STEP_HARMLESS)
+        if question["type"] == "choice"
+        else {"type": "noul", "noul": 0.0}
+        for key, question in questions.items()
+    }
 
 
 def _no_reaction_answer(questions: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -343,6 +354,9 @@ class FakeModels:
             return _answered(_approval_judge_answer(questions))
         if REACTION_KIND_QUESTION_KEY in questions:
             return _answered(_no_reaction_answer(questions))
+        # Read off the module: regression-proof runs this file on a base without the name.
+        if browser_constants.PAGE_STEP_QUESTION_KEY in questions:
+            return _answered(_harmless_page_step_answer(questions))
         self._errors.append(
             ModelError(None, f"a decision nothing here answers: {list(questions)[:10]}")
         )

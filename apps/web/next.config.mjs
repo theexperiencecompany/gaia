@@ -88,7 +88,11 @@ const nextConfig = {
   // the same directory. A dedicated dist dir (agents driving the app while a
   // human dev server runs) lifts that without touching the default build.
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
-  productionBrowserSourceMaps: true,
+  // Browser source maps are uploaded to Sentry and checked by verify-page-bundles
+  // in Cloudflare production builds; sampled web-screens and self-host images do not use them.
+  productionBrowserSourceMaps:
+    process.env.PRERENDER_SAMPLE !== "true" &&
+    process.env.NEXT_PUBLIC_GAIA_SELFHOST !== "true",
   staticPageGenerationTimeout: STATIC_PAGE_GENERATION_TIMEOUT_SECONDS,
   // OpenNext file-traces every public/*.wasm into the Worker (even in unrelated
   // routes' .nft.json), collecting the desktop-only ~12MiB wake-word WASM past

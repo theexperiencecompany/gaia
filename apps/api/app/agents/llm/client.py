@@ -70,7 +70,6 @@ from app.constants.llm import (
     FALLBACK_MODEL_METADATA_KEY,
     FELL_BACK_METADATA_KEY,
     HELPER_MAX_OUTPUT_TOKENS,
-    HIL_JUDGE_FALLBACK_MODEL_NAMES,
     LLM_AGENT_STEP_METADATA_KEY,
     LLM_CHUNK_IDLE_DEADLINE_SECONDS,
     LLM_FIRST_CHUNK_DEADLINE_SECONDS,
@@ -923,28 +922,20 @@ def resolve_model(
             f"{HOSTED_ONE_SHOT_PROVIDERS[use].value} (or, off production, any provider that "
             "serves it) in Settings → AI Providers or via its API-key env var."
         )
-    return one_shot_client(*route, use=use, temperature=temperature, reasoning=reasoning)
+    return one_shot_client(*route, temperature=temperature, reasoning=reasoning)
 
 
 def one_shot_client(
     provider: LLMProviderName,
     model: str,
     *,
-    use: ModelUse,
     temperature: float,
     reasoning: ReasoningLevel | None,
 ) -> BaseChatModel:
     """Build the one-shot client that runs model on provider; reasoning None keeps the model's default."""
     match provider:
         case LLMProviderName.OPENROUTER:
-            return _openrouter_one_shot(
-                temperature,
-                reasoning,
-                model_name=model,
-                fallback_model_names=HIL_JUDGE_FALLBACK_MODEL_NAMES
-                if use is ModelUse.JUDGE
-                else (),
-            )
+            return _openrouter_one_shot(temperature, reasoning, model_name=model)
         case LLMProviderName.GEMINI:
             config: ProviderConfig = _require_provider_config(provider)
             return _build_gemini_one_shot(model, temperature, api_key=str(config.api_key))
@@ -994,14 +985,11 @@ def _openrouter_one_shot(
     reasoning: ReasoningLevel | None,
     *,
     model_name: str,
-    fallback_model_names: tuple[str, ...] = (),
 ) -> ChatOpenRouter:
     """Re-point the cached default client at model_name, capped to HELPER_MAX_OUTPUT_TOKENS.
 
     model_copy, not .bind(): bind_tools rebuilds the binding and drops a bound
     model or cap (measured: every aux call served DEFAULT_MODEL_NAME).
-    fallback_model_names ride OpenRouter's models array, tried in order on
-    transport errors only, under model_name's own provider routing.
     """
     config: ProviderConfig = _require_provider_config(LLMProviderName.OPENROUTER)
     base = _build_default_llm(temperature, api_key=str(config.api_key), base_url=config.base_url)
@@ -1009,11 +997,8 @@ def _openrouter_one_shot(
     if reasoning is not None:
         update["reasoning"] = {"effort": OPENROUTER_REASONING_EFFORT[reasoning]}
     routing = OPENROUTER_PROVIDER_ROUTING.get(model_name)
-    model_kwargs: dict[str, object] = {**routing} if routing else {}
-    if fallback_model_names:
-        model_kwargs["models"] = [model_name, *fallback_model_names]
-    if model_kwargs:
-        update["model_kwargs"] = model_kwargs
+    if routing:
+        update["model_kwargs"] = {**routing}
     return base.model_copy(update=update)
 
 

@@ -57,6 +57,7 @@ def _load_suites() -> None:
         "hil_judge",
         "trigger_gate",
         "reaction_ack",
+        "page_check",
         "longmemeval",
         "regression",
     ):

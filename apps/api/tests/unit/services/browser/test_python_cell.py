@@ -34,7 +34,7 @@ from app.constants.browser import (
 from app.schemas.browser import BrowserSecret
 from app.services.browser import python_cell
 from app.services.browser.live import LiveBrowser
-from app.services.browser.page_check import PageCheck
+from app.services.browser.page_check import StepCheck
 from app.services.browser.sandbox_runner import (
     Answerer,
     CellImage,
@@ -113,16 +113,16 @@ def cell(monkeypatch: pytest.MonkeyPatch) -> _Cell:
 
 
 @pytest.fixture
-def verdict(monkeypatch: pytest.MonkeyPatch) -> list[PageCheck]:
+def verdict(monkeypatch: pytest.MonkeyPatch) -> list[StepCheck]:
     """Answer each held script with the next verdict queued here."""
-    verdicts: list[PageCheck] = []
+    verdicts: list[StepCheck] = []
 
-    async def check(user_id: str, refusal: RefusalInfo) -> PageCheck:
+    async def check(user_id: str, refusal: RefusalInfo) -> StepCheck:
         assert refusal.code == _JS
         assert user_id == _browser().owner.user_id
         return verdicts.pop(0)
 
-    monkeypatch.setattr(python_cell, "check_page_change", check)
+    monkeypatch.setattr(python_cell, "check_held_step", check)
     return verdicts
 
 
@@ -133,10 +133,10 @@ def _browser() -> LiveBrowser:
 
 
 async def test_held_page_javascript_the_check_finds_harmless_is_let_through_on_the_host(
-    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient
+    cell: _Cell, verdict: list[StepCheck], leases: FakeHostClient
 ) -> None:
     leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
-    verdict.append(PageCheck(final=None, summary="Opens a menu"))
+    verdict.append(StepCheck(final=None, summary="Opens a menu"))
     cell.questions = [CheckQuestion(type=Question.CHECK, refusal_id="r1")]
     browser = _browser()
 
@@ -148,11 +148,11 @@ async def test_held_page_javascript_the_check_finds_harmless_is_let_through_on_t
 
 
 async def test_page_javascript_once_found_harmless_on_a_site_is_not_judged_again(
-    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient
+    cell: _Cell, verdict: list[StepCheck], leases: FakeHostClient
 ) -> None:
     leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
     leases.refusals["r2"] = _refusal(RefusalKind.NEEDS_CHECK)
-    verdict.append(PageCheck(final=None, summary="Opens a menu"))
+    verdict.append(StepCheck(final=None, summary="Opens a menu"))
     cell.questions = [
         CheckQuestion(type=Question.CHECK, refusal_id="r1"),
         CheckQuestion(type=Question.CHECK, refusal_id="r2"),
@@ -165,7 +165,7 @@ async def test_page_javascript_once_found_harmless_on_a_site_is_not_judged_again
 
 
 async def test_the_same_held_code_on_another_site_is_judged_again(
-    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient
+    cell: _Cell, verdict: list[StepCheck], leases: FakeHostClient
 ) -> None:
     leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
     leases.refusals["r2"] = refusal_info(
@@ -175,7 +175,7 @@ async def test_the_same_held_code_on_another_site_is_judged_again(
         url="https://other.test/apply",
         code=_JS,
     )
-    verdict.extend([PageCheck(final=None, summary="Opens a menu")] * 2)
+    verdict.extend([StepCheck(final=None, summary="Opens a menu")] * 2)
     cell.questions = [
         CheckQuestion(type=Question.CHECK, refusal_id="r1"),
         CheckQuestion(type=Question.CHECK, refusal_id="r2"),
@@ -188,7 +188,7 @@ async def test_the_same_held_code_on_another_site_is_judged_again(
 
 
 async def test_a_different_held_step_after_a_harmless_one_is_judged_not_let_through(
-    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient
+    cell: _Cell, verdict: list[StepCheck], leases: FakeHostClient
 ) -> None:
     leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
     leases.refusals["r2"] = refusal_info(
@@ -200,8 +200,8 @@ async def test_a_different_held_step_after_a_harmless_one_is_judged_not_let_thro
     )
     verdict.extend(
         [
-            PageCheck(final=None, summary="Opens a menu"),
-            PageCheck(final=IrreversibleKind.SUBMIT, summary="Pays"),
+            StepCheck(final=None, summary="Opens a menu"),
+            StepCheck(final=IrreversibleKind.SUBMIT, summary="Pays"),
         ]
     )
     cell.questions = [
@@ -221,10 +221,10 @@ async def test_a_different_held_step_after_a_harmless_one_is_judged_not_let_thro
 
 @pytest.mark.parametrize("kind", [RefusalKind.NEEDS_APPROVAL, RefusalKind.USER_ONLY])
 async def test_a_check_asked_of_a_step_only_the_user_can_open_never_opens_it(
-    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient, kind: RefusalKind
+    cell: _Cell, verdict: list[StepCheck], leases: FakeHostClient, kind: RefusalKind
 ) -> None:
     leases.refusals["r1"] = _refusal(kind, IrreversibleKind.SUBMIT)
-    verdict.append(PageCheck(final=None, summary="Looks harmless"))
+    verdict.append(StepCheck(final=None, summary="Looks harmless"))
     cell.questions = [CheckQuestion(type=Question.CHECK, refusal_id="r1")]
 
     await python_cell.run_python(_browser(), "js(...)", "Submitting")
@@ -235,10 +235,10 @@ async def test_a_check_asked_of_a_step_only_the_user_can_open_never_opens_it(
 
 
 async def test_held_page_javascript_that_submits_stays_held_and_its_step_is_kept_masked_for_the_gate(
-    cell: _Cell, verdict: list[PageCheck], leases: FakeHostClient
+    cell: _Cell, verdict: list[StepCheck], leases: FakeHostClient
 ) -> None:
     leases.refusals["r1"] = _refusal(RefusalKind.NEEDS_CHECK)
-    verdict.append(PageCheck(final=IrreversibleKind.SUBMIT, summary=f"Submits {_PASSWORD}"))
+    verdict.append(StepCheck(final=IrreversibleKind.SUBMIT, summary=f"Submits {_PASSWORD}"))
     cell.questions = [CheckQuestion(type=Question.CHECK, refusal_id="r1")]
 
     await python_cell.run_python(_browser(), "js(...)", "Submitting")
@@ -400,6 +400,48 @@ async def test_a_stopped_step_is_worded_from_the_hosts_record_not_the_sandboxs_n
     )
 
     assert await python_cell.run_python(_browser(), "click_at_xy(1, 1)", "Paying") == said
+
+
+async def test_a_step_waiting_for_approval_is_captioned_as_next_not_as_done(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    """The card read "Submitted the demo order" while the user was still being asked."""
+    leases.refusals["r9"] = _refusal(
+        RefusalKind.NEEDS_APPROVAL, IrreversibleKind.SUBMIT, refusal_id="r9"
+    )
+    cell.result = CellResult(
+        error="Stopped",
+        page=_NO_PAGE,
+        refusal=RefusalNote(
+            refusal_id="r9", kind=RefusalKind.NEEDS_APPROVAL, summary="the sandbox's words"
+        ),
+    )
+    browser = _browser()
+
+    await python_cell.run_python(browser, "click(7)", "Submitted the demo order")
+
+    assert [step["caption"] for step in cell.steps] == [f"Next: {_SUMMARY}"]
+
+    cell.result = CellResult(page=_NO_PAGE)
+    await python_cell.run_python(browser, "click(7)", "Submitted the demo order")
+
+    assert cell.steps[-1]["caption"] == "Submitted the demo order"
+
+
+async def test_a_step_refused_after_another_waited_keeps_its_own_caption(
+    cell: _Cell, leases: FakeHostClient
+) -> None:
+    browser = _browser()
+    for refusal_id, kind in (("r1", RefusalKind.NEEDS_APPROVAL), ("r2", RefusalKind.FORBIDDEN)):
+        leases.refusals[refusal_id] = _refusal(kind, IrreversibleKind.PAY, refusal_id=refusal_id)
+        cell.result = CellResult(
+            error="Stopped",
+            page=_NO_PAGE,
+            refusal=RefusalNote(refusal_id=refusal_id, kind=kind, summary="x"),
+        )
+        await python_cell.run_python(browser, "click(7)", "Pasted the code")
+
+    assert [step["caption"] for step in cell.steps] == [f"Next: {_SUMMARY}", "Pasted the code"]
 
 
 async def test_a_cell_runs_as_its_owner_on_its_host_and_shows_its_step_on_the_page_it_left(

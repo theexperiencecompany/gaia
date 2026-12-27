@@ -47,9 +47,8 @@ export function EyePicker({ edit }: Readonly<{ edit: MascotDraft }>) {
             <Image
               src={artUrl(eyeThumb(id))}
               alt=""
-              width={420}
-              height={420}
-              unoptimized
+              width={160}
+              height={160}
               draggable={false}
               className="h-16 w-full rounded-xl object-cover"
             />

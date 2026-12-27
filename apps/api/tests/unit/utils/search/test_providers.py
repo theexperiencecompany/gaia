@@ -5,7 +5,7 @@ respx — no real network) to prove the JSON/HTML is mapped onto the shared
 SearchResultItem shape correctly.
 """
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -15,7 +15,6 @@ from app.config.settings import settings
 from app.constants.providers import CredentialProviderName
 from app.services.providers import provider_credentials_service
 from app.services.providers.provider_credentials_service import ProviderConfig, resolve
-from app.utils.log_identifiers import user_text_shape
 from app.utils.search.providers.brave import BraveProvider
 from app.utils.search.providers.duckduckgo import DuckDuckGoProvider
 from app.utils.search.providers.exa import ExaProvider
@@ -333,29 +332,46 @@ async def test_duckduckgo_parses_html_and_skips_relative() -> None:
     ]
 
 
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(200, text="If you think bots use DuckDuckGo..."),
+        httpx.Response(202, text="challenge"),
+    ],
+)
 @respx.mock
-async def test_duckduckgo_treats_bot_challenge_as_empty() -> None:
-    respx.post("https://lite.duckduckgo.com/lite/").mock(
-        return_value=httpx.Response(200, text="If you think bots use DuckDuckGo...")
-    )
+async def test_a_duckduckgo_that_blocks_us_did_not_find_nothing(answer: httpx.Response) -> None:
+    respx.post("https://lite.duckduckgo.com/lite/").mock(return_value=answer)
 
-    response = await DuckDuckGoProvider().search("query", 5)
+    with pytest.raises(RuntimeError, match=r"^DuckDuckGo served a bot-challenge page$"):
+        await DuckDuckGoProvider().search("query", 5)
 
-    assert response.is_empty
+
+@pytest.mark.regression
+@respx.mock
+async def test_a_searxng_whose_engines_are_blocked_did_not_find_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "SEARXNG_BASE_URL", "http://searxng:8080")
+    blocked = {"results": [], "unresponsive_engines": [["brave", "limit"], ["bing", "x"]]}
+    respx.get("http://searxng:8080/search").mock(return_value=httpx.Response(200, json=blocked))
+
+    with pytest.raises(RuntimeError, match=r"^SearXNG's engines did not answer: brave, bing$"):
+        await SearxngProvider().search("query", 5)
 
 
 @respx.mock
-async def test_duckduckgo_bot_challenge_logs_the_query_shape_not_its_words() -> None:
-    respx.post("https://lite.duckduckgo.com/lite/").mock(
-        return_value=httpx.Response(202, text="challenge")
-    )
+async def test_a_searxng_that_found_something_answers_whichever_engine_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "SEARXNG_BASE_URL", "http://searxng:8080")
+    found = {"results": [{"url": "https://a.example"}], "unresponsive_engines": [["brave", "x"]]}
+    respx.get("http://searxng:8080/search").mock(return_value=httpx.Response(200, json=found))
 
-    with patch("app.utils.search.providers.duckduckgo.log") as log:
-        await DuckDuckGoProvider().search("my divorce papers", 5)
+    response = await SearxngProvider().search("query", 5)
 
-    log.warning.assert_called_once_with(
-        "DuckDuckGo served a bot-challenge page", query=user_text_shape("my divorce papers")
-    )
+    assert [item.url for item in response.results] == ["https://a.example"]
 
 
 # ---------------------------------------------------------------------------

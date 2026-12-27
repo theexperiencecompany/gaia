@@ -219,7 +219,7 @@ CHECKOUT_DIR = "verify-logs/verdicts"
 
 
 def test_the_gate_reads_verdicts_from_the_runners_own_temp_dir(workflow: dict[str, Any]) -> None:
-    steps = _gate(workflow)["steps"]
+    steps = job_steps(_gate(workflow))
     download = [s for s in steps if "download-artifact" in str(s.get("uses", ""))]
     assert download, "the gate downloads no verdict artifacts"
     for step in download:
@@ -497,7 +497,7 @@ def test_the_browser_slice_and_its_engine_build_are_outside_the_gate(
 
 def test_an_advisory_upload_lands_where_the_gate_never_reads(workflow: dict[str, Any]) -> None:
     (download,) = [
-        s for s in _gate(workflow)["steps"] if "actions/download-artifact" in str(s.get("uses"))
+        s for s in job_steps(_gate(workflow)) if "actions/download-artifact" in str(s.get("uses"))
     ]
     pattern = download["with"]["pattern"]
     assert pattern == "verdict-*"
