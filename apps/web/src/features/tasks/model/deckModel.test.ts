@@ -7,7 +7,12 @@ import {
   askingTask,
 } from "@/__tests__/helpers/askingTask";
 import type { AskEdits } from "@/features/tasks/model/askWays.types";
-import { laterOf, sayingOf, throwsOf } from "@/features/tasks/model/deckModel";
+import {
+  laterAt,
+  laterOf,
+  sayingOf,
+  throwsOf,
+} from "@/features/tasks/model/deckModel";
 
 const mail = (id: string, written: string | null = `Hi ${id}`): AskAction => ({
   id,
@@ -175,10 +180,20 @@ describe("what a card cannot do itself", () => {
     expect(throwsOf(fix, edits([])).yes?.opens).toBe("/tasks/t1");
   });
 
-  it("is only put aside when it cannot wait", () => {
-    expect(laterOf(askingTask({})).request).toBeUndefined();
-    expect(laterOf(askingTask({ ways: { can_wait: true } })).request).toEqual({
-      answer: "later",
+  it("is only put aside when it cannot wait, else once you said when", () => {
+    expect(laterOf(askingTask({}))).toMatchObject({ asksWhen: false });
+    const tonight = {
+      label: "Tonight",
+      at: "2027-01-06T20:00:00Z",
+      when: "8 PM",
+      said: "Back tonight at 8 PM",
+    };
+    const waits = laterOf(askingTask({ ways: { later: [tonight] } }));
+    expect(waits.asksWhen).toBe(true);
+    expect(waits.request).toBeUndefined();
+    expect(laterAt(tonight)).toMatchObject({
+      request: { answer: "later", at: tonight.at },
+      undoable: "Back tonight at 8 PM",
     });
   });
 });

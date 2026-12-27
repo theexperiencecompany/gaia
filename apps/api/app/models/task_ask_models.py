@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from app.constants.chat import ConversationSource
 from app.constants.integrations import GMAIL_INTEGRATION_ID
@@ -138,7 +138,7 @@ class LinkAnswer(StrEnum):
 
     YES = "yes"
     NO = "no"
-    #: Leave it for tomorrow.
+    #: Ask again later, at the time that comes with it.
     LATER = "later"
     #: Take back an answer that is still held.
     UNDO = "undo"
@@ -207,6 +207,17 @@ class AskField(_Answering):
     send: str = Field(description="The label of the button that sends them")
 
 
+class AskTime(ResponseModel):
+    """A time an ask can be put off to."""
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str
+    at: AwareDatetime
+    when: str = Field(description="The hour of it, as it is said beside the label")
+    said: str = Field(description="What confirms it once it is chosen")
+
+
 class AskWays(ResponseModel):
     """Every way to answer an ask, in the order they are offered; none while GAIA looks into what was asked back.
 
@@ -217,7 +228,10 @@ class AskWays(ResponseModel):
 
     buttons: list[AskButton] = Field(default_factory=list)
     field: AskField | None = None
-    can_wait: bool = Field(default=False, description="It can be left for tomorrow")
+    later: list[AskTime] = Field(
+        default_factory=list,
+        description="When it can be asked again, soonest first, or at any time they pick; empty when it can't wait",
+    )
 
 
 class AskReply(ResponseModel):
@@ -268,6 +282,23 @@ class LastAnswer(ResponseModel):
     at: datetime
 
 
+class PutOffAsk(OwnedDocument):
+    """An ask the user wants to hear again later."""
+
+    task_id: NonBlankStr
+    #: A digest of what was put off: anything else the task asks shows at once.
+    asked: NonBlankStr
+    until: datetime
+
+
+class PutOffAskUpdate(BaseModel):
+    """The one part of it that changes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    until: datetime | None = None
+
+
 class KeptAsk(OwnedDocument):
     """What GAIA prepared for the user to say yes to, as it is kept on the task."""
 
@@ -294,7 +325,6 @@ class KeptAsk(OwnedDocument):
     #: What a reply does, so yeses to the same kind can be counted; None for what is no reply.
     reply_kind: ReplyKind | None = None
     #: Put off by the user until then.
-    remind_at: datetime | None = None
     #: The user said yes: it goes out then, unless they take it back before.
     send_at: datetime | None = None
     #: Why the last yes did not go out, as the user reads it.
@@ -317,7 +347,6 @@ class KeptAskUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     draft: AskDraft | None = None
-    remind_at: datetime | None = None
     send_at: datetime | None = None
     problem: str | None = None
     answered: list[AskStep] | None = None

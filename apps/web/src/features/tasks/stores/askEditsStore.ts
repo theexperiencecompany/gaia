@@ -30,6 +30,8 @@ export interface KeptEdits {
   /** How many texts GAIA is changing right now: until it is none, a yes would send them half changed. */
   underWay: number;
   shared?: SharedChange;
+  /** What you just asked about it, while GAIA looks for the answer. */
+  asking?: string;
 }
 
 export const NO_EDITS: KeptEdits = { own: {}, leftOut: [], underWay: 0 };
@@ -39,8 +41,12 @@ interface AskEditsState {
   change: (ask: string, change: (now: KeptEdits) => Partial<KeptEdits>) => void;
 }
 
-/** What is worth keeping once the page is gone: a change GAIA had under way ends with it. */
-const settled = ({ shared: _shared, ...edits }: KeptEdits): KeptEdits => ({
+/** What is worth keeping once the page is gone: what GAIA had under way ends with it. */
+const settled = ({
+  shared: _shared,
+  asking: _asking,
+  ...edits
+}: KeptEdits): KeptEdits => ({
   ...edits,
   underWay: 0,
 });

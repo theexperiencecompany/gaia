@@ -56,8 +56,7 @@ const saidStep = (
     more,
   );
 
-const putOffStep = (at: string | null = null) =>
-  stepBy("you", "asked to hear this again tomorrow", { at });
+const putOffStep = () => stepBy("you", "left this for later");
 
 /** What you answered, as its chat tells it; unset for what is no answer to a question or a yes to anything. */
 export function stepOf(

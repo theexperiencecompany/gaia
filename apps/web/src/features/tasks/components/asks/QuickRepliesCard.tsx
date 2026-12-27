@@ -18,7 +18,7 @@ export function QuickRepliesCard({
   onOpenPage: () => void;
 }) {
   const answer = useQuickAnswer(replies);
-  const ask = asOneAsk(answer, replies.length);
+  const ask = asOneAsk(answer, replies);
   return (
     <div
       className={surfaceVariants({

@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock
-from zoneinfo import ZoneInfo
 
 from httpx import AsyncClient
 import pytest
@@ -28,12 +27,12 @@ from app.db.repositories.tasks import task_repository
 from app.models.execute_models import DispatchErrorKind
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.outbox_models import TaskDraftSend
-from app.models.task_ask_models import KeptAsk, KeptAskUpdate
+from app.models.task_ask_models import KeptAsk
 from app.models.task_models import TaskExtras, TaskRunDocument, TaskUpdate
 from app.schemas.tasks import TaskCreateRequest
 from app.services.mail import thread_reader
 from app.services.outbox.drain import drain_outbox
-from app.services.tasks import asks, writing
+from app.services.tasks import writing
 from app.services.tasks.engine import checks
 from app.services.tasks.engine.pipelines import do_the_work
 from app.services.tasks.engine.running import carry_out
@@ -467,21 +466,6 @@ async def test_nothing_else_a_task_asks_takes_a_yes_away(
     )
     assert await _the_hold_is_over(pg_engine) == {OutboxOutcome.DONE: 1}
     assert _sent(gmail) == [OFFER]
-
-
-async def test_left_for_tomorrow_it_is_back_in_the_morning(page: Page) -> None:
-    assert (await page.tomorrow())["ask"] is None
-    kept = await task_ask_repository.get(page.task_id, user_id=ME)
-    assert kept is not None and kept.remind_at is not None
-    here = ZoneInfo(KOLKATA)
-    back_at = kept.remind_at.astimezone(here)
-    tomorrow = datetime.now(here).date() + timedelta(days=1)
-    assert (back_at.date(), back_at.time()) == (tomorrow, time(8))
-    assert await asks.asks_of(ME, kept.remind_at - timedelta(microseconds=1)) == {}
-    assert (await asks.asks_of(ME, kept.remind_at)).keys() == {page.task_id}
-    it_is_morning = KeptAskUpdate(remind_at=datetime.now(UTC) - timedelta(minutes=1))
-    await task_ask_repository.update(page.task_id, user_id=ME, update=it_is_morning)
-    assert await page.ask() is not None
 
 
 async def test_news_brings_back_what_was_left_for_tomorrow(gmail: Mailbox, page: Page) -> None:

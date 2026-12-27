@@ -31,7 +31,7 @@ from app.services.hil.ledger_decide import decide_ledger
 from app.services.hil.open_items import AnswerOutcome, ItemAnswer, answer_open_item
 from app.services.question_service import open_question_of, resume_with_answer
 from app.services.tasks import reading, talking
-from app.services.tasks.answered import answering_in
+from app.services.tasks.answer_place import answering_in
 from app.services.tasks.ask_cards import answer_card
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import analytics_context, worker_context
@@ -187,11 +187,13 @@ async def test_an_event_that_answered_a_question_is_no_answer_of_theirs(world: W
     assert await _last(task) is None
 
 
-async def test_left_for_tomorrow_and_read_are_answers_too(world: World) -> None:
+async def test_left_for_later_and_read_are_answers_too(world: World) -> None:
     waiting = await _question(world)
     await task_ask_repository.keep(KeptAsk(user_id=ME, task_id=waiting, question="Which venue?"))
     await _card_says(waiting, LinkAnswer.LATER)
     assert _said(await _last(waiting)) == (LinkAnswer.LATER, None, None)
+    await _card_says(waiting, LinkAnswer.UNDO)
+    assert await _last(waiting) is None
 
     made = await world.make()
     await world.change(made, is_done=True)

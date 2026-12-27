@@ -68,6 +68,7 @@ export function asks(
     problem: null,
     result: null,
     story: [],
+    talk: [],
     ...ask,
   };
   return {
@@ -89,6 +90,7 @@ export const plain = (
   state: "on_demand",
   apps: [],
   ask: null,
+  asks_again_at: null,
   completed_at: null,
   created_at: ago(20),
   delivery: "now",

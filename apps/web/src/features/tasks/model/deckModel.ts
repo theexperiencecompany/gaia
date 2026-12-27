@@ -11,6 +11,7 @@ import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { buttonsOf, requestOf } from "@/features/tasks/model/askWays";
 import type {
   AskEdits,
+  LaterTime,
   ShownButton,
 } from "@/features/tasks/model/askWays.types";
 import type { Saying, Throw } from "@/features/tasks/model/deckModel.types";
@@ -51,11 +52,20 @@ export function throwsOf(task: AskingTask, edits: AskEdits) {
   return { yes: asThrow(main), no: asThrow(other) };
 }
 
-/** A throw to the left: put off until tomorrow, or simply left where it was. */
-export const laterOf = ({ ask: { ways } }: AskingTask): Throw =>
-  ways.can_wait
-    ? { label: "Tomorrow", isReady: true, request: { answer: "later" } }
-    : { label: "Later", isReady: true };
+/** A throw to the left: put off until a time you choose, or simply left where it was. */
+export const laterOf = ({ ask: { ways } }: AskingTask): Throw => ({
+  label: "Later",
+  isReady: true,
+  asksWhen: ways.later.length > 0,
+});
+
+/** The throw to the left once you said when. */
+export const laterAt = ({ at, said }: LaterTime): Throw => ({
+  label: "Later",
+  isReady: true,
+  request: { answer: "later", at },
+  undoable: said,
+});
 
 /** What a yes would send, as it reads now; unset when some of it has no text to change. */
 function textsOf(

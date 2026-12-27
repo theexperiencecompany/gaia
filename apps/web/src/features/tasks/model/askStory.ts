@@ -88,6 +88,12 @@ export function storyOf(
   if (asked_back)
     return { before: story, now: { did: LOOKING_INTO_IT, isBusy: true } };
   const did = didOf(task);
+  if (task.ask.result)
+    // The run's own last words say again what the result does.
+    return {
+      before: story.at(-1)?.by === "gaia" ? story.slice(0, -1) : story,
+      now: { did },
+    };
   const isSaid =
     found && found.length <= SAID_MAX_CHARS && isOneParagraph(found);
   const said = isSaid ? plainText(found) : undefined;

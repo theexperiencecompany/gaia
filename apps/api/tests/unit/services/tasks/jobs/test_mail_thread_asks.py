@@ -42,10 +42,14 @@ async def _kept(
     before: KeptAsk | None = None,
     asked: str = "",
     facts: MailFacts | None = None,
+    put_off: AsyncMock | None = None,
 ) -> tuple[KeptAsk | None, bool]:
     """Keep what a look leaves; return what was kept, and whether what was there was dropped first."""
     look = acting._Look(facts or _facts(DANA), decision, draft, is_brief_near=False)
-    with patch.object(acting, "task_ask_repository") as asks:
+    with (
+        patch.object(acting, "task_ask_repository") as asks,
+        patch.object(acting, "put_off_ask_repository", put_off or AsyncMock()),
+    ):
         asks.get = AsyncMock(return_value=before)
         asks.delete, asks.keep = AsyncMock(), AsyncMock()
         await acting._keep_ask(TASK, look, asked)
@@ -79,7 +83,7 @@ async def test_a_mail_just_written_waits_with_its_words() -> None:
         "Say yes?",
         "It is what you agreed.",
     )
-    assert (kept.draft, kept.commits, kept.problem, kept.remind_at) == (NEW, True, None, None)
+    assert (kept.draft, kept.commits, kept.problem) == (NEW, True, None)
     assert kept.mail is not None and kept.mail.said == "Can you do $500?"
     assert [fact.text for fact in kept.facts] == ["$500"]
 
@@ -132,13 +136,13 @@ async def test_with_no_question_open_a_look_that_asks_nothing_leaves_nothing() -
     assert await _kept(quiet, DraftResult(None), before=_before()) == (None, True)
 
 
-@pytest.mark.parametrize(("is_news", "back_at"), [(True, None), (False, LATER)])
-async def test_what_was_put_off_comes_back_with_news_alone(
-    is_news: bool, back_at: datetime | None
-) -> None:
+@pytest.mark.parametrize("is_news", [True, False])
+async def test_what_was_put_off_comes_back_with_news_alone(is_news: bool) -> None:
+    put_off = AsyncMock()
     facts = replace(_facts(DANA), is_news=is_news)
-    kept, _ = await _kept(WRITES, WRITTEN, before=_before(draft=OLD, remind_at=LATER), facts=facts)
-    assert kept is not None and kept.remind_at == back_at
+    await _kept(WRITES, WRITTEN, before=_before(draft=OLD), facts=facts, put_off=put_off)
+    said = [((TASK.id,), {"user_id": "u1"})] if is_news else []
+    assert [(call.args, call.kwargs) for call in put_off.delete.await_args_list] == said
 
 
 async def test_a_yes_to_the_draft_a_look_replaced_asks_to_read_it_again() -> None:

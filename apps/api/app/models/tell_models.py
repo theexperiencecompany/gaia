@@ -207,6 +207,17 @@ class RunNotDone(WireModel):
     why: str | None = None
 
 
+class AskedAgain(WireModel):
+    """Something a task asks that the user wanted to hear again now."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["asked_again"] = "asked_again"
+    task: str
+    #: What came up and what is asked, in the words its page shows.
+    asks: str
+
+
 TellFact = Annotated[
     ApprovalAsk
     | QuestionAsk
@@ -218,7 +229,8 @@ TellFact = Annotated[
     | AllowanceNotice
     | HeldResults
     | BriefFailed
-    | RunNotDone,
+    | RunNotDone
+    | AskedAgain,
     Field(discriminator="kind"),
 ]
 

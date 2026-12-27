@@ -17,7 +17,7 @@ export const askingTask = ({
       actions: [],
       mails: [],
       choices: [],
-      ways: { buttons: [], field: null, can_wait: false, ...ways },
+      ways: { buttons: [], field: null, later: [], ...ways },
       ...ask,
     },
   }) as unknown as AskingTask;

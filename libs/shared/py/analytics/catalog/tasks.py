@@ -166,10 +166,12 @@ class TaskAskAnswered(ServerEvent):
 
 
 class TaskAskPutOff(ServerEvent):
-    """A user left something a task asks of them for tomorrow."""
+    """A user left something a task asks of them for later."""
 
     event: ClassVar[str] = "task:ask_put_off"
     budget_per_user_day: ClassVar[int] = 300
+    #: For how long, to the hour.
+    hours: int
 
 
 class TaskAskRewritten(ServerEvent):
@@ -177,6 +179,15 @@ class TaskAskRewritten(ServerEvent):
 
     event: ClassVar[str] = "task:ask_rewritten"
     budget_per_user_day: ClassVar[int] = 300
+
+
+class TaskResultAskedAbout(ServerEvent):
+    """A user asked GAIA something about a result it left them."""
+
+    event: ClassVar[str] = "task:result_asked_about"
+    budget_per_user_day: ClassVar[int] = 300
+    #: What the task had held the answer; otherwise GAIA went to find out.
+    is_known: bool
 
 
 class TaskMailReturned(ServerEvent):

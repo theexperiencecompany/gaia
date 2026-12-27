@@ -194,6 +194,8 @@ class TestAnAnswerResumesTheRun:
         with (
             patch(f"{MODULE}.close_question", AsyncMock(return_value=True)) as closed,
             patch(f"{MODULE}.task_ask_repository.get", AsyncMock(return_value=None)),
+            # What the task's page shows of it: tests/contracts/postgres/test_tasks_last_answer.py.
+            patch(f"{MODULE}.keep_last_answer", AsyncMock()),
         ):
             yield closed
 

@@ -15,6 +15,7 @@ from app.constants.tasks import (
 )
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.put_off_asks import put_off_ask_repository
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
@@ -35,6 +36,7 @@ from app.models.task_models import (
     TaskTriggerDocument,
 )
 from app.schemas.tasks import (
+    TaskAskResponse,
     TaskDetailResponse,
     TaskGoingOut,
     TaskLatestRun,
@@ -44,13 +46,13 @@ from app.schemas.tasks import (
     TaskRunResponse,
     TaskTriggerResponse,
 )
-from app.services.tasks.ask_ways import ways_of
-from app.services.tasks.asks import asks_of, shown_ask, shown_fix
+from app.services.tasks.ask_ways import times_from, ways_of
+from app.services.tasks.asks import asks_of, is_put_off, shown_ask, shown_fix
 from app.services.tasks.errors import task_not_found
 from app.services.tasks.failure import failure_of
 from app.services.tasks.run_steps import steps_of
 from app.services.tasks.state import RUNNING, delivery_of, is_repeating, need_of, state_of
-from app.services.tasks.story import pasts_of, story_of
+from app.services.tasks.story import pasts_of, story_of, talk_of
 from app.utils.timezone import Timezone
 
 _WEBHOOK_URL = "{host}/api/v1/webhook/task/{token}"
@@ -155,6 +157,15 @@ async def require_task(user_id: str, task_id: str) -> TaskDocument:
     return task
 
 
+async def ask_of(user_id: str, task_id: str) -> TaskAskResponse | None:
+    """Return what a task asks now, as its page shows it; None when it asks nothing or is gone."""
+    task = await task_repository.get(task_id, user_id=user_id)
+    if task is None:
+        return None
+    [row] = await rows_of(user_id, [task])
+    return row.ask
+
+
 async def rows_of(
     user_id: str, tasks: Sequence[TaskDocument], now: datetime | None = None
 ) -> list[TaskResponse]:
@@ -168,6 +179,7 @@ async def _parts(user_id: str, tasks: Sequence[TaskDocument], now: datetime) -> 
     """Read what every one of these tasks needs, one statement a kind however many there are."""
     ids = [task.id for task in tasks]
     asks = await asks_of(user_id, now)
+    zone = (await resolve_user_timezone(user_id)).tzinfo
     return TaskParts(
         triggers=await task_trigger_repository.for_tasks(user_id, ids),
         apps=await task_repository.apps(user_id, ids, with_heard=True),
@@ -179,7 +191,9 @@ async def _parts(user_id: str, tasks: Sequence[TaskDocument], now: datetime) -> 
         pasts=await pasts_of(user_id, [task.id for task in tasks if task.id in asks]),
         # A yes is held for less than this and has an undo of its own, so these are GAIA's alone.
         going_out=await task_ask_repository.going_out(user_id, now + SEND_HOLD),
-        zone=(await resolve_user_timezone(user_id)).tzinfo if asks else UTC,
+        zone=zone,
+        put_off=await put_off_ask_repository.of_user(user_id, now),
+        times=times_from(now.astimezone(zone)),
         progress=await task_repository.progress(ids),
         runs=await task_run_repository.latest(user_id, ids),
         parents=await task_repository.titles(
@@ -193,22 +207,25 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
     apps = parts.apps.get(task.id, [])
     ask = parts.asks.get(task.id)
     run = parts.runs.get(task.id)
+    later = parts.put_off.get(task.id)
     is_at_it = task.id in parts.answered or (run is not None and run.status == RUNNING)
     if is_at_it and ask is not None and ask.kind is TaskNeed.UNDELIVERED:
         # GAIA is looking for another address, so it does not ask for one yet.
         ask = None
     state = state_of(task, triggers, run, ask, now, is_answered=task.id in parts.answered)
-    is_put_off = state is TaskState.DONE and task.completed_at is None
-    needs = None if is_put_off else need_of(task, triggers, apps, ask, now)
+    is_done_for_now = state is TaskState.DONE and task.completed_at is None
+    needs = None if is_done_for_now else need_of(task, triggers, apps, ask, now)
     shown = None
     if ask is not None and ask.kind is needs:
+        past = parts.pasts.get(task.id, TaskPast())
         shown = shown_ask(task, ask, parts.zone, now).model_copy(
-            update={"story": story_of(task, ask, parts.pasts.get(task.id, TaskPast()))}
+            update={"story": story_of(task, ask, past), "talk": talk_of(ask, past)}
         )
     elif needs is not None:
-        shown = shown_fix(task, needs, apps, triggers)
+        fix = shown_fix(task, needs, apps, triggers)
+        shown = None if is_put_off(fix, later) else fix
     if shown is not None:
-        ways = ways_of(shown, is_repeating=is_repeating(triggers))
+        ways = ways_of(shown, is_repeating=is_repeating(triggers), times=parts.times)
         shown = shown.model_copy(update={"ways": ways})
     return TaskResponse(
         **task.model_dump(
@@ -235,6 +252,7 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
         state=state,
         needs=needs,
         ask=shown,
+        asks_again_at=later.until if later is not None and shown is None else None,
         going_out=_going_out(parts.going_out.get(task.id)),
         is_repeating=is_repeating(triggers),
         parent_title=parts.parents.get(task.parent_id) if task.parent_id else None,

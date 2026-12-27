@@ -534,7 +534,7 @@ describe("an ask that is answered somewhere else while its page is open", () => 
     const cases: [Partial<LastAnswer>, string][] = [
       [{ about: ["a1", "a2", "a3"], answer: "yes" }, "said yes"],
       [{ about: ["a1", "a3"], answer: "no" }, "said no to 2"],
-      [{ about: ["a1"], answer: "later" }, "asked to hear this again tomorrow"],
+      [{ about: ["a1"], answer: "later" }, "left this for later"],
     ];
     for (const [given, says] of cases) {
       server.tasks = [asking("t1", approval)];

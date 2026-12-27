@@ -54,3 +54,17 @@ export async function during<T>({ change }: Kept, work: Promise<T>) {
     change(({ underWay }) => ({ underWay: underWay - 1 }));
   }
 }
+
+/** Keeps what you asked in sight until it is answered, wherever you look meanwhile. */
+export async function asking<T>(
+  { change }: Kept,
+  words: string,
+  work: Promise<T>,
+) {
+  change(() => ({ asking: words }));
+  try {
+    return await work;
+  } finally {
+    change(() => ({ asking: undefined }));
+  }
+}

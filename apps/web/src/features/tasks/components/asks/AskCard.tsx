@@ -7,6 +7,7 @@ import { AskContent } from "@/features/tasks/components/asks/AskContent";
 import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
 import { FullPageButton } from "@/features/tasks/components/asks/FullPageButton";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
+import { ResultTalk } from "@/features/tasks/components/asks/ResultTalk";
 import { Story } from "@/features/tasks/components/asks/Story";
 import { StoryStep } from "@/features/tasks/components/asks/StoryStep";
 import { useAsk } from "@/features/tasks/hooks/useAsk";
@@ -53,15 +54,29 @@ export function AskCard({
         {inChat?.steps.map((step) => (
           <StoryStep key={step.did} step={step} isFirst={false} isCompact />
         ))}
-        <GaiaSays part={now} facts={ask.facts} after={ask.after} isCompact>
+        <GaiaSays
+          part={now}
+          facts={ask.facts}
+          after={ask.after}
+          isCompact
+          isFollowed={ask.talk?.length > 0 || answering.asking !== undefined}
+        >
           <AskContent
             size="card"
             task={task}
             found={now.found}
-            onAskGaia={inChat ? undefined : answering.talk}
             {...answering.fields}
           />
         </GaiaSays>
+        {ask.result && (
+          <ResultTalk
+            talk={ask.talk}
+            asking={answering.asking}
+            field={ask.ways.field}
+            onAsk={answering.fields.onSay}
+            isCompact
+          />
+        )}
       </Story>
       <AskButtons ask={answering}>
         {!inChat && !isFixedInSettings(task) && (
