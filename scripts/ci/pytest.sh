@@ -228,10 +228,16 @@ cmd_slice() {
 
   # The merge queue retries, once, failures the group's diff cannot reach
   # (test_impact.py retry-scope decides), in a fresh serial process: nothing the
-  # first run's worker held in memory survives into it.
+  # first run's worker held in memory survives into it. Fetch the impact map
+  # lazily ONLY on failure so green merge-queue batches make zero map API calls.
   local RETRY_IDS="$SCRATCH/pytest-$SLICE-retry.txt" RETRY_JUNIT="$SCRATCH/pytest-$SLICE-retry.xml"
   local RETRIED=()
   rm -f "$RETRY_JUNIT"
+  if [ "$rc" -ne 0 ] && [ "${CI_EVENT:-}" = "merge_group" ] \
+      && [ "${SLICE_CONTEXTS:-}" = "true" ] && [ "$SLICE" != "bridge" ] \
+      && [ "${SLICE_ENGINES:-}" != "true" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+    (cd "$REPO_ROOT" && python3 "$SCRIPT_DIR/test_impact.py" fetch) || true
+  fi
   # A decider that crashes retries nothing; the slice stays red and says why.
   if [ "$rc" -ne 0 ] && ! (cd "$REPO_ROOT" && python3 "$SCRIPT_DIR/test_impact.py" retry-scope \
       --slice "$SLICE" --lastfailed "$CACHE/v/cache/lastfailed" --out "$RETRY_IDS"); then

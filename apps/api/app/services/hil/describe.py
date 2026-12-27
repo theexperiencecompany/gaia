@@ -173,7 +173,7 @@ def _values(args: Mapping[str, object], key: str) -> list[str]:
         return _items(_nested(args, key.split(".")))
     # The one key with []. (events[].summary) splits alike under rsplit or any maxsplit.
     list_key, sub_key = key.split(_EACH, 1)  # pragma: no mutate
-    rows = args.get(list_key)
+    rows = _nested(args, list_key.split("."))
     if not isinstance(rows, list):
         return []
     return [item for row in rows for item in _items(_nested(row, sub_key.split(".")))]
