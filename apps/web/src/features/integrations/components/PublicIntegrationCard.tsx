@@ -1,7 +1,12 @@
 "use client";
 
 import { Tooltip } from "@heroui/react";
-import { DateTimeIcon, GitForkIcon, UserCircle02Icon } from "@icons";
+import {
+  CheckmarkBadge01Icon,
+  DateTimeIcon,
+  GitForkIcon,
+  UserCircle02Icon,
+} from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { getCategoryLabel } from "@shared/integrations";
 import { formatDistanceToNow } from "date-fns";
@@ -62,8 +67,13 @@ export const PublicIntegrationCard: React.FC<PublicIntegrationCardProps> = ({
         <div className="mt-auto flex items-center justify-between pt-1">
           {integration.source === "platform" ? (
             <Tooltip>
-              <Tooltip.Trigger className="flex items-center">
+              <Tooltip.Trigger className="flex items-center gap-1.5">
                 <GaiaWordmark width={62} height={18} />
+                <CheckmarkBadge01Icon
+                  width={15}
+                  height={15}
+                  className="shrink-0 text-accent"
+                />
               </Tooltip.Trigger>
               <Tooltip.Content placement="top">
                 Built and maintained by the GAIA team
