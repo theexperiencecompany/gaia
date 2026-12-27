@@ -4,11 +4,11 @@
 import type { McpAppData } from "@shared/api/generated";
 import type { McpAppHost } from "@shared/cards/mcp-app-host.types";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { McpApp } from "@/components/card-kit/mcp-app";
+import { useComposerStore } from "@/stores/composerStore";
 
-const appendToInput = vi.fn();
-const sendMessage = vi.fn();
+const { sendMessage } = vi.hoisted(() => ({ sendMessage: vi.fn() }));
 
 vi.mock("next/dynamic", async () => ({
   default: (
@@ -18,22 +18,23 @@ vi.mock("next/dynamic", async () => ({
   ).default,
 }));
 
-vi.mock("@/stores/composerStore", () => ({
-  useAppendToInput: () => appendToInput,
-}));
-
 vi.mock("@/features/chat/live/sendMessage", () => ({ sendMessage }));
 
 vi.mock("@/features/chat/components/tools/MCPAppRenderer", () => ({
   MCPAppRenderer: ({ host }: { host: McpAppHost }) => (
-    <button
-      type="button"
-      onClick={() => {
-        void host.sendMessage("hello");
-      }}
-    >
-      draft
-    </button>
+    <>
+      {["first", "second"].map((text) => (
+        <button
+          key={text}
+          type="button"
+          onClick={() => {
+            void host.sendMessage(text);
+          }}
+        >
+          {text}
+        </button>
+      ))}
+    </>
   ),
 }));
 
@@ -50,12 +51,27 @@ const MCP_APP: McpAppData = {
 };
 
 describe("MCP app ui/message", () => {
+  beforeEach(() => {
+    useComposerStore.setState({ inputText: "", pendingPrompt: null });
+  });
+
   it("drafts the text in the composer instead of sending it as the user", async () => {
     render(<McpApp data={MCP_APP} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "first" }));
 
-    expect(appendToInput).toHaveBeenCalledWith("hello");
+    expect(useComposerStore.getState().inputText).toBe("first");
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("keeps every message drafted while no composer is on screen", async () => {
+    render(<McpApp data={MCP_APP} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "first" }));
+    fireEvent.click(screen.getByRole("button", { name: "second" }));
+
+    const draft = useComposerStore.getState().inputText;
+    expect(draft).toContain("first");
+    expect(draft).toContain("second");
   });
 });

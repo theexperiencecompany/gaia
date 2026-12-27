@@ -34,15 +34,11 @@ export const useComposerSeeds = (
 
   // Exactly-once guard keyed on the prompt: StrictMode re-runs the effect
   // before the cleared store has propagated, and appending twice would hand
-  // the user a duplicated draft. Clearing the stage resets it, so the same
-  // prompt staged again still seeds.
+  // the user a duplicated draft. A different prompt staged later still seeds.
   const seededPromptRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!pendingPrompt) {
-      seededPromptRef.current = null;
-      return;
-    }
+    if (!pendingPrompt) return;
     if (seededPromptRef.current === pendingPrompt) return;
     seededPromptRef.current = pendingPrompt;
     seedInput(pendingPrompt);

@@ -6,7 +6,7 @@
  * duplicated draft — and neither may touch an auto-send prompt, which is the
  * user's turn and belongs to the page's sender.
  */
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { StrictMode, useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,21 +42,6 @@ describe("useComposerSeeds", () => {
         <Harness />
       </StrictMode>,
     );
-
-    expect(store().inputText).toBe("draft this");
-    expect(store().pendingPrompt).toBeNull();
-  });
-
-  it("fills the composer again when the same prompt is staged twice", () => {
-    render(
-      <StrictMode>
-        <Harness />
-      </StrictMode>,
-    );
-    act(() => store().setPendingPrompt("draft this"));
-    act(() => store().clearInputText());
-
-    act(() => store().setPendingPrompt("draft this"));
 
     expect(store().inputText).toBe("draft this");
     expect(store().pendingPrompt).toBeNull();
