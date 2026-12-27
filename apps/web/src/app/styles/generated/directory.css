@@ -135,6 +135,7 @@
 @source "../../../features/pricing/constants.ts";
 @source "../../../hooks/providers/GlobalAuth.tsx";
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
+@source "../../../hooks/ui/useDebouncedValue.ts";
 @source "../../../hooks/ui/useIsTruncated.ts";
 @source "../../../hooks/ui/useMediaQuery.ts";
 @source "../../../hooks/ui/useNavbar.ts";
@@ -331,11 +332,13 @@
 @source "../../../features/integrations/components/PublicIntegrationCard.tsx";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/data/combosData.ts";
+@source "../../../features/integrations/hooks/useAddableApps.ts";
 @source "../../../features/integrations/hooks/useCategoryParam.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
 @source "../../../features/integrations/hooks/useIntegrationLookup.ts";
 @source "../../../features/integrations/hooks/useIntegrations.ts";
 @source "../../../features/integrations/lib/categoryPanels.ts";
+@source "../../../features/integrations/lib/marketplaceCard.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
 @source "../../../features/integrations/lib/relatedIntegrations.ts";

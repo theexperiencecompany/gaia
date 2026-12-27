@@ -76,7 +76,7 @@ export const PublicIntegrationCard: React.FC<PublicIntegrationCardProps> = ({
                 />
               </Tooltip.Trigger>
               <Tooltip.Content placement="top">
-                Built and maintained by the GAIA team
+                Ready to connect in GAIA
               </Tooltip.Content>
             </Tooltip>
           ) : (

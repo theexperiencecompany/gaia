@@ -36,6 +36,7 @@ from app.schemas.integrations.responses import (
     SearchIntegrationsResponse,
 )
 from app.services.analytics_service import capture
+from app.services.integrations.addable_apps import AddableApp, app_at_page
 from app.services.integrations.integration_connection_service import (
     initiate_integration_connection,
 )
@@ -90,6 +91,7 @@ async def get_public_integration(
                 tool_count=len(integration_tools),
                 published_at=None,
                 source="platform",
+                origin=native.origin,
                 auth_type=native.auth_type,
                 connector=ConnectorCardInfo.from_spec(native.connector_config, from_catalog=True)
                 if native.connector_config
@@ -106,6 +108,10 @@ async def get_public_integration(
             short_id = slug_parts.shortid
             if short_id:
                 integration = await integration_repository.get_public_by_id_prefix(short_id)
+
+        # 3. Last, so no long-tail app takes over a published integration's page
+        if not integration and (app := await app_at_page(identifier)):
+            return await _app_page(app)
 
         if not integration:
             raise HTTPException(status_code=404, detail="Integration not found")
@@ -125,6 +131,26 @@ async def get_public_integration(
             error=str(e),
         )
         raise HTTPException(status_code=500, detail="Failed to fetch integration") from e
+
+
+async def _app_page(app: AddableApp) -> PublicIntegrationDetailResponse:
+    """Return the page of an app beyond the catalog; its tools are known once someone has connected it."""
+    item = app.item
+    stored_tools = await get_integration_tools(item.id)
+    log.set(integration_name=item.name, outcome="success")
+    return PublicIntegrationDetailResponse(
+        integration_id=item.id,
+        slug=item.id,
+        name=item.name,
+        description=item.description,
+        category=item.category,
+        icon_url=item.icon_url,
+        tools=[IntegrationTool(name=t.name, description=t.description) for t in stored_tools],
+        tool_count=len(stored_tools) or item.tool_count,
+        source="platform",
+        origin=item.origin,
+        auth_type=item.auth_type,
+    )
 
 
 @router.post(

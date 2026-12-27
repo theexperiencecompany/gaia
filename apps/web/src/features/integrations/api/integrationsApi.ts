@@ -133,18 +133,22 @@ export const integrationsApi = {
     return settleConnect(response);
   },
 
-  /** Each category's apps the user can still add: how many, and the first few. */
-  getAddableAppCategories: () =>
-    api.get("/api/v1/integrations/apps/categories", { silent: true }),
+  /** Each category's apps beyond the built-in ones: how many, and the first few; those the user added too when everything. */
+  getAddableAppCategories: (everything: boolean) =>
+    api.get("/api/v1/integrations/apps/categories", {
+      query: { everything },
+      silent: true,
+    }),
 
   /** One page of the apps the user can still add. */
   getAddableApps: (
     query: string,
     category: IntegrationCategory | null,
     offset: number,
+    everything: boolean,
   ) =>
     api.get("/api/v1/integrations/apps", {
-      query: { q: query, category, offset },
+      query: { q: query, category, offset, everything },
       silent: true,
     }),
 

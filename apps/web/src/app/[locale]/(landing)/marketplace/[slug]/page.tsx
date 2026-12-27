@@ -65,6 +65,11 @@ async function integrationAtSlug(
   return getPublicIntegration(await marketplaceApiIdentifier(slug));
 }
 
+/** Whether the app is one of the thousands beyond the built-in and published ones, with one line of text each. */
+function isLongTail({ source, origin }: PublicIntegrationResponse): boolean {
+  return source === "platform" && origin !== "code";
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const integration = await integrationAtSlug(slug);
@@ -85,6 +90,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: generateIntegrationDescription(integration),
     path: marketplacePath(integration.slug),
     image: `/api/og/integration?slug=${integration.slug}`,
+    // Thousands of one-line pages would read as spam to a search engine.
+    noIndex: isLongTail(integration),
     keywords: [
       integrationName,
       `AI assistant for ${integrationName}`,

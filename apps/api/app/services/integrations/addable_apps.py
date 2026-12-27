@@ -40,9 +40,12 @@ def _name_key(name: str) -> str:
     return "".join(ch for ch in name.lower() if ch.isalnum()).removesuffix("mcp")
 
 
-async def _already_listed(user_id: str) -> tuple[set[str], set[str]]:
-    """Return the ids and the names the user's lists already show: the catalog's and their own additions."""
-    ids = {row.integration_id for row in await user_integration_repository.list_for_user(user_id)}
+async def _already_listed(user_id: str | None) -> tuple[set[str], set[str]]:
+    """Return the ids and the names already listed elsewhere: the catalog's, and the user's own additions."""
+    ids: set[str] = set()
+    if user_id is not None:
+        rows = await user_integration_repository.list_for_user(user_id)
+        ids.update(row.integration_id for row in rows)
     names: set[str] = set()
     for integration in all_integrations():
         ids.add(integration.id)
@@ -98,7 +101,8 @@ def directory_app(server: OAuthIntegration) -> AddableApp:
 def _composio_app(toolkit: ComposioToolkit) -> AddableApp:
     item = MyIntegrationItem(
         id=toolkit.slug,
-        name=toolkit.name,
+        # Only one app of a name is listed, so what told the two apart is noise.
+        name=toolkit.name.removesuffix(" MCP"),
         description=toolkit.description,
         category=primary_category(toolkit),
         source="platform",
@@ -135,8 +139,8 @@ async def _composio_apps() -> list[AddableApp]:
     return [_composio_app(t) for t in toolkits if addable_without_credentials(t)]
 
 
-async def _addable(user_id: str) -> list[AddableApp]:
-    """Return every app the user can still add, one per name, the companies' own servers first.
+async def _addable(user_id: str | None) -> list[AddableApp]:
+    """Return every app the user can still add, one per name, the companies' own servers first; all of them for None.
 
     Of two with one name, the one that signs in without asking for a key is listed.
     """
@@ -153,7 +157,7 @@ async def _addable(user_id: str) -> list[AddableApp]:
 
 
 async def addable_apps(
-    user_id: str, query: str, category: IntegrationCategory | None, offset: int, limit: int
+    user_id: str | None, query: str, category: IntegrationCategory | None, offset: int, limit: int
 ) -> AddableAppsResponse:
     """Return one page of the apps the user can still add, best match first."""
     matches = [
@@ -168,7 +172,7 @@ async def addable_apps(
     )
 
 
-async def addable_app_categories(user_id: str) -> AddableAppCategoriesResponse:
+async def addable_app_categories(user_id: str | None) -> AddableAppCategoriesResponse:
     """Return each category's number of apps to add and its first few, for a page that shows them all."""
     by_category: defaultdict[str, list[MyIntegrationItem]] = defaultdict(list)
     for app in await _addable(user_id):
@@ -183,3 +187,9 @@ async def addable_app_categories(user_id: str) -> AddableAppCategoriesResponse:
             for category, apps in sorted(by_category.items())
         ]
     )
+
+
+async def app_at_page(page_slug: str) -> AddableApp | None:
+    """Return the app beyond the catalog whose marketplace page this is; pages spell an id with hyphens."""
+    apps = (*map(directory_app, MCP_DIRECTORY), *await _composio_apps())
+    return next((app for app in apps if app.slug.replace("_", "-") == page_slug), None)

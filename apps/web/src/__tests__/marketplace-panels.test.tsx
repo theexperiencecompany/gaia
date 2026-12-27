@@ -1,8 +1,45 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { MarketplaceBrowser } from "@/app/[locale]/(landing)/marketplace/client";
 import type { CommunityIntegration } from "@/features/integrations/types";
+import { makeMyIntegration } from "./fixtures/integration";
+
+const get = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/typed", () => ({ api: { get } }));
+vi.mock("@/features/auth/hooks/useAuth", () => ({
+  useAuth: () => ({ isAuthenticated: false }),
+}));
+
+/** The apps beyond the built-in ones, as the server answers a visitor. */
+function serve(apps: ReturnType<typeof makeMyIntegration>[]) {
+  get.mockImplementation(
+    (path: string, { query }: { query: { q?: string; category?: string } }) => {
+      if (path.endsWith("/categories")) {
+        const names = [...new Set(apps.map(({ category }) => category))];
+        return Promise.resolve({
+          categories: names.map((category) => {
+            const first = apps.filter((item) => item.category === category);
+            return { category, total: first.length, first };
+          }),
+        });
+      }
+      const items = apps.filter(
+        (item) =>
+          item.name.toLowerCase().includes(query.q ?? "") &&
+          (!query.category || item.category === query.category),
+      );
+      return Promise.resolve({ items, total: items.length });
+    },
+  );
+}
 
 const app = (
   integrationId: string,
@@ -32,7 +69,12 @@ const APPS = [
   ...FINANCE,
 ];
 
-const show = () => render(<MarketplaceBrowser integrations={APPS} />);
+const show = () =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MarketplaceBrowser integrations={APPS} />
+    </QueryClientProvider>,
+  );
 const panel = (title: string) => {
   const found = screen.getByText(title).closest("li");
   if (!found) throw new Error(`no panel ${title}`);
@@ -51,6 +93,7 @@ function wrapAfter(perLine: number) {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  serve([]);
   window.history.replaceState(null, "", "/marketplace");
   // jsdom has no layout, so it leaves this out.
   Element.prototype.scrollIntoView = vi.fn();
@@ -118,4 +161,28 @@ it("shows the picked category in the closed row even when it sits below it", () 
       .slice(0, 2)
       .map((button) => button.textContent),
   ).toEqual(["All", "Finance"]);
+});
+
+it("shows a signed-out visitor the apps beyond the built-in ones, in panels and in a search", async () => {
+  serve([
+    makeMyIntegration("kiwi-com-mcp", { name: "Kiwi.com", category: "travel" }),
+  ]);
+  show();
+
+  const kiwi = await screen.findByText("Kiwi.com");
+  expect(kiwi.closest("a")?.getAttribute("href")).toBe(
+    "/marketplace/kiwi-com-mcp",
+  );
+  expect(screen.getByPlaceholderText("Search 8 integrations")).toBeTruthy();
+
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "kiwi" },
+  });
+
+  await waitFor(() => expect(screen.queryByText("Gmail")).toBeNull());
+  expect(await screen.findByText("Kiwi.com")).toBeTruthy();
+  expect(get.mock.calls.at(-1)?.[1].query).toMatchObject({
+    q: "kiwi",
+    everything: true,
+  });
 });

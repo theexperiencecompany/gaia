@@ -31,10 +31,12 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
   };
 
   const [isKeyFormOpen, setIsKeyFormOpen] = useState(false);
-  // Native integrations use /connect; community ones use /public/{id}/add.
-  const connect = isNative
+  // Built-in integrations use /connect, community ones /public/{id}/add, any other app is added as it connects.
+  const isBuiltIn = isNative && integration.origin === "code";
+  const connectNative = isBuiltIn
     ? integrationsApi.connectIntegration
-    : integrationsApi.addIntegration;
+    : integrationsApi.connectAddableApp;
+  const connect = isNative ? connectNative : integrationsApi.addIntegration;
   const keyForm = {
     isOpen: isKeyFormOpen,
     onClose: () => setIsKeyFormOpen(false),
