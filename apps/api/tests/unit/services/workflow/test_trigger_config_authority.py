@@ -21,6 +21,7 @@ from app.models.workflow_models import (
     WorkflowOrigin,
     WorkflowStep,
     WorkflowUpdate,
+    public_trigger_config,
 )
 from app.services.workflow.service import WorkflowService
 
@@ -158,3 +159,21 @@ async def test_public_card_hides_trigger_ids_and_next_run() -> None:
     assert card.trigger_config.trigger_name == "calendar_event_created"
     assert card.trigger_config.composio_trigger_ids is None
     assert card.trigger_config.next_run is None
+
+
+def test_the_public_trigger_keeps_everything_but_the_server_set_fields() -> None:
+    config = TriggerConfig(
+        type=TriggerType.INTEGRATION,
+        trigger_name="calendar_event_created",
+        trigger_data=CalendarEventCreatedConfig(
+            trigger_name="calendar_event_created", calendar_ids=["primary"]
+        ),
+        cron_expression="0 9 * * *",
+        timezone="Asia/Kolkata",
+        composio_trigger_ids=["ti_secret"],
+        next_run=datetime(2027, 1, 1, tzinfo=UTC),
+    )
+
+    assert public_trigger_config(config) == config.model_copy(
+        update={"composio_trigger_ids": None, "next_run": None}
+    )

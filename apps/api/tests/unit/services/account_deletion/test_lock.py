@@ -246,8 +246,9 @@ class TestNothingRuns:
         handler.event_signals.return_value = {}
         handler._gate_workflow = AsyncMock()
         handler._queue_one_workflow = AsyncMock(return_value=True)
+        # An event that names no user, so the deletion lock alone decides who fires.
         with patch.object(trigger_base.workflow_repository, "note_trigger_event", AsyncMock()) as n:
-            await TriggerHandler.process_event(handler, "GMAIL_NEW_GMAIL_MESSAGE", None, UID, {})
+            await TriggerHandler.process_event(handler, "GMAIL_NEW_GMAIL_MESSAGE", None, None, {})
         n.assert_awaited_once_with(["w2"])
         assert last_await(handler._queue_one_workflow).args[0] is other
 
