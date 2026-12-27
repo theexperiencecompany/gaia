@@ -12,8 +12,9 @@ run terminates.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from dataclasses import replace
 import logging
 from typing import Any, cast
@@ -35,7 +36,7 @@ from app.agents.core.outcome_review import review_outcome
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
 from app.agents.middleware import hil_approval
 from app.agents.prompts import todo_prompts
-from app.agents.tools import manual_tool
+from app.agents.tools import manual_tool, todo_tool
 from app.agents.tools.core.registry import get_tool_registry, init_tool_registry
 from app.constants.general import ASK_USER_TOOL_NAME, EXECUTOR_INTEGRATION_ID
 from app.constants.hil import HIL_STATUS_KWARG
@@ -879,6 +880,49 @@ class TestThreadContinuity:
         )
         human = [str(m.content) for m in state_b.values["messages"] if isinstance(m, HumanMessage)]
         assert human == ["conversation two"]
+
+
+class TestARunWhoseServerDied:
+    """A deploy or a crash cuts a run mid-tool; its step runs again from the checkpoint."""
+
+    @pytest.mark.regression
+    async def test_the_tool_it_was_in_acts_once_and_the_model_is_told_to_check(self):
+        acted, hold = asyncio.Event(), asyncio.Event()
+        titles: list[str] = []
+
+        async def create(todo: Any, *_: object, **__: object) -> None:
+            titles.append(todo.title)
+            acted.set()
+            await hold.wait()
+            raise AssertionError("the dead server's call never returned")
+
+        model = streaming_model([call("create_todo", {"title": "pay rent"}, call_id="c0")])
+        config: Any = {"configurable": {"thread_id": "died", "user_id": "u-1", **_RUN_IDENTITY}}
+        redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+        with (
+            patch.object(redis_cache, "redis", redis),
+            patch.object(todo_tool.TodoService, "create_todo", create),
+        ):
+            async with executor_graph([], model=model) as graph:
+                first = asyncio.create_task(
+                    graph.ainvoke(
+                        {
+                            "messages": [HumanMessage("add pay rent")],
+                            "selected_tool_ids": ["create_todo"],
+                        },
+                        config,
+                    )
+                )
+                await acted.wait()
+                first.cancel()
+                await asyncio.wait({first})
+                # The rerun of the step it died in, and no further.
+                async with aclosing(graph.astream(None, config, stream_mode="updates")) as steps:
+                    rerun = await anext(steps)
+
+        assert titles == ["pay rent"]
+        (answer,) = rerun["tools"]["messages"]
+        assert "Check its effect" in str(answer.content)
 
 
 class TestARunPastItsTimeSlot:

@@ -166,16 +166,17 @@ async def run_executor_background(
     A run whose time slot ended, or whose process is stopping, is continued by a fresh job, its
     owner's when it has one. Attributed to the turn that started the run tree.
     """
-    if run.owner_continues or not run.task_id:
+    if run.owner_continues:
         return await _run_until_cut(run, task, configurable)
-    await remember_run(run.conversation_id, run.task_id, _continuation(run, task, configurable))
+    task_id = run.task_id or ""
+    await remember_run(run.conversation_id, task_id, _continuation(run, task, configurable))
     cut: RunCut | None = None
     try:
         cut = await _run_until_cut(run, task, configurable)
     finally:
         # Ended, however it did, and its work with it. A crash never gets here.
         if cut is not RunCut.PAUSED:
-            await forget_run(run.conversation_id, run.task_id)
+            await forget_run(run.conversation_id, task_id)
     if cut is RunCut.PAUSED:
         await _continue_in_a_job(run, task, configurable)
     return cut
