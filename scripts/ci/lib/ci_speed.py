@@ -169,7 +169,8 @@ def recovered(key: str, usual: float, runs: Sequence[Run]) -> bool:
     if not values:
         return True
     if key in BUDGET_SECONDS:
-        return max(values[-STREAK:]) <= usual
+        # Compare against the current hard budget so tightening BUDGET_SECONDS never causes a false recovery.
+        return max(values[-STREAK:]) <= BUDGET_SECONDS[key]
     return max(values[-STREAK:]) <= max(usual * RECOVERED_RATIO, usual + RECOVERED_SECONDS)
 
 

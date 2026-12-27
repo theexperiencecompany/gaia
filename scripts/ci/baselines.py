@@ -55,18 +55,18 @@ LINE_BASELINE_GLOBS = (
 ALLOWLIST_MODULE_GLOB = "tools/lints/*.py"
 WORKFLOW_GLOB = ".github/workflows/*.yml"
 # Speed/timeout ceiling dicts whose values may only tighten without founder approval.
-SPEED_BUDGET_TARGETS: tuple[tuple[str, str, bool], ...] = (
-    # (repo-relative path, variable name, new_key_is_growth)
-    # Adding a new key to BUDGET_SECONDS tightens monitoring; raising an existing one loosens it.
-    ("scripts/ci/lib/ci_speed.py", "BUDGET_SECONDS", False),
+SPEED_BUDGET_TARGETS: tuple[tuple[str, str, bool, bool], ...] = (
+    # (repo-relative path, variable name, new_key_is_growth, removed_key_is_growth)
+    # Adding a new key to BUDGET_SECONDS tightens monitoring; raising or removing an existing one loosens it.
+    ("scripts/ci/lib/ci_speed.py", "BUDGET_SECONDS", False, True),
     # Adding a new job to LONGER loosens the 20-minute ceiling, so both new keys and raised values are growth.
-    ("scripts/ci/tests/test_workflow_time_limits.py", "LONGER", True),
+    ("scripts/ci/tests/test_workflow_time_limits.py", "LONGER", True, False),
 )
 ALLOWLIST_NAME_MARKER = "ALLOWLIST"
 DEFERRAL_PREFIX = "deferred-until="
 SCORE_FLOOR = re.compile(r"^(?P<key>score:[^=]+)=(?P<score>\d+)$")
-WORKFLOW_JOB_LINE = re.compile(r"^  (?P<job>[A-Za-z0-9_-]+):\s*(?:#.*)?$")
-WORKFLOW_TIMEOUT_LINE = re.compile(r"^    timeout-minutes:\s*(?P<minutes>\d+)\s*(?:#.*)?$")
+YAML_KEY_LINE = re.compile(r"^(?P<indent> *)(?P<key>[A-Za-z0-9_-]+):\s*(?P<rest>.*)$")
+YAML_INT = re.compile(r"^(?P<minutes>\d+)\s*(?:#.*)?$")
 APPROVAL = re.compile(
     r"^#:?\s*growth approved by (?P<approver>[A-Za-z0-9-]+) on (?P<date>\d{4}-\d{2}-\d{2}): (?P<reason>\S.*)$"
 )
@@ -79,7 +79,7 @@ class Entry:
 
     key: str
     line: int
-    slack: int
+    slack: int | float
     shown: str
 
 
@@ -88,8 +88,11 @@ class Growth:
     path: str
     entry: Entry
     was: Entry | None
+    removed: bool = False
 
     def message(self) -> str:
+        if self.removed and self.was is not None:
+            return f"baseline budget removed `{self.was.shown}`"
         if self.was is None:
             return f"new baseline entry `{self.entry.shown}`"
         return f"baseline bound loosened: `{self.was.shown}` -> `{self.entry.shown}`"
@@ -207,14 +210,14 @@ def approved(
     return _approvals_above(lines, index, base_comments)
 
 
-def _numeric_expr(node: ast.expr, path: str) -> int:
-    """Evaluate an integer or simple product (e.g. `10 * 60`) in a speed budget literal."""
+def _numeric_expr(node: ast.expr, path: str) -> float:
+    """Evaluate a numeric literal or simple product (e.g. `10.5 * 60`) without losing precision."""
     if (
         isinstance(node, ast.Constant)
         and isinstance(node.value, int | float)
         and not isinstance(node.value, bool)
     ):
-        return round(float(node.value))
+        return float(node.value)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
         return _numeric_expr(node.left, path) * _numeric_expr(node.right, path)
     raise SystemExit(
@@ -222,8 +225,54 @@ def _numeric_expr(node: ast.expr, path: str) -> int:
     )
 
 
-def _budget_key(node: ast.expr, source: str) -> str:
-    """Stable key representation for a budget dict entry (handles f-strings and string literals)."""
+def _eval_str_expr(node: ast.expr, constants: dict[str, str]) -> str | None:
+    """Resolve string literals, module string constants, and f-strings to their runtime value."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.Name) and node.id in constants:
+        return constants[node.id]
+    if isinstance(node, ast.JoinedStr):
+        parts: list[str] = []
+        for piece in node.values:
+            if isinstance(piece, ast.Constant) and isinstance(piece.value, str):
+                parts.append(piece.value)
+            elif isinstance(piece, ast.FormattedValue) and piece.format_spec is None:
+                inner = _eval_str_expr(piece.value, constants)
+                if inner is None:
+                    return None
+                parts.append(repr(inner) if piece.conversion == ord("r") else inner)
+            else:
+                return None
+        return "".join(parts)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _eval_str_expr(node.left, constants)
+        right = _eval_str_expr(node.right, constants)
+        if left is not None and right is not None:
+            return left + right
+    return None
+
+
+def _module_str_constants(tree: ast.Module) -> dict[str, str]:
+    constants: dict[str, str] = {}
+    for statement in tree.body:
+        target: ast.expr | None = None
+        if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+            target = statement.targets[0]
+        elif isinstance(statement, ast.AnnAssign):
+            target = statement.target
+        value = statement.value if isinstance(statement, ast.Assign | ast.AnnAssign) else None
+        if isinstance(target, ast.Name) and value is not None:
+            resolved = _eval_str_expr(value, constants)
+            if resolved is not None:
+                constants[target.id] = resolved
+    return constants
+
+
+def _budget_key(node: ast.expr, source: str, constants: dict[str, str]) -> str:
+    """Stable key identity for a budget dict entry (resolves constants and f-strings)."""
+    resolved = _eval_str_expr(node, constants)
+    if resolved is not None:
+        return repr(resolved)
     try:
         return repr(ast.literal_eval(node))
     except ValueError:
@@ -233,6 +282,7 @@ def _budget_key(node: ast.expr, source: str) -> str:
 def speed_budget_entries(source: str, path: str, var_name: str) -> dict[str, list[Entry]]:
     """Read a module-level speed/timeout ceiling dict (e.g. BUDGET_SECONDS, LONGER)."""
     tree = ast.parse(source, filename=path)
+    constants = _module_str_constants(tree)
     for statement in tree.body:
         target: ast.expr | None = None
         if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
@@ -250,60 +300,90 @@ def speed_budget_entries(source: str, path: str, var_name: str) -> dict[str, lis
         for key_node, val_node in zip(value.keys, value.values, strict=True):
             if key_node is None:
                 continue
-            key = _budget_key(key_node, source)
+            key = _budget_key(key_node, source, constants)
             bound = _numeric_expr(val_node, path)
-            entries.append(Entry(f"{var_name}[{key}]", key_node.lineno, bound, f"{key}: {bound}"))
+            shown_bound = int(bound) if bound.is_integer() else bound
+            entries.append(
+                Entry(f"{var_name}[{key}]", key_node.lineno, bound, f"{key}: {shown_bound}")
+            )
         return {var_name: entries}
     return {}
 
 
+def _parse_yaml_key(raw: str) -> tuple[int, str, str] | None:
+    stripped = raw.strip()
+    if not stripped or stripped.startswith("#"):
+        return None
+    match = YAML_KEY_LINE.match(raw)
+    if not match:
+        return None
+    return (
+        len(raw) - len(raw.lstrip(" ")),
+        str(match["key"]),
+        str(match["rest"]).split("#", 1)[0].strip(),
+    )
+
+
+def _timeout_entry(job: str, line_no: int, rest: str) -> Entry | None:
+    int_match = YAML_INT.match(rest)
+    if not int_match:
+        return None
+    minutes = int(int_match["minutes"])
+    return Entry(f"{job}.timeout-minutes", line_no, minutes, f"{job}: timeout-minutes={minutes}")
+
+
 def workflow_timeout_entries(source: str, _path: str) -> dict[str, list[Entry]]:
-    """Read every job's integer `timeout-minutes` in a GitHub Actions workflow file."""
+    """Read every job's integer `timeout-minutes` in a GitHub Actions workflow, regardless of indentation."""
     entries: list[Entry] = []
-    in_jobs = False
+    jobs_indent: int | None = None
+    job_indent: int | None = None
+    prop_indent: int | None = None
     current_job: str | None = None
     for line_no, raw in enumerate(source.splitlines(), start=1):
-        if raw.startswith("jobs:"):
-            in_jobs = True
-            current_job = None
+        parsed = _parse_yaml_key(raw)
+        if parsed is None:
             continue
-        if in_jobs and raw and not raw.startswith((" ", "#")):
-            in_jobs = False
-            current_job = None
+        indent, key, rest = parsed
+        if jobs_indent is None:
+            if key == "jobs" and not rest:
+                jobs_indent = indent
             continue
-        if not in_jobs:
+        if indent <= jobs_indent:
+            jobs_indent = job_indent = prop_indent = current_job = None
             continue
-        job_match = WORKFLOW_JOB_LINE.match(raw)
-        if job_match:
-            current_job = str(job_match["job"])
+        if job_indent is None or indent <= job_indent:
+            if not rest:
+                job_indent, prop_indent, current_job = indent, None, key
             continue
-        if current_job:
-            timeout_match = WORKFLOW_TIMEOUT_LINE.match(raw)
-            if timeout_match:
-                minutes = int(timeout_match["minutes"])
-                entries.append(
-                    Entry(
-                        f"{current_job}.timeout-minutes",
-                        line_no,
-                        minutes,
-                        f"{current_job}: timeout-minutes={minutes}",
-                    )
-                )
+        prop_indent = indent if prop_indent is None else prop_indent
+        if current_job and indent == prop_indent and key == "timeout-minutes":
+            if entry := _timeout_entry(current_job, line_no, rest):
+                entries.append(entry)
     return {"timeouts": entries}
 
 
 def grown(
-    base: list[Entry], head: list[Entry], *, new_is_growth: bool = True
-) -> Iterator[tuple[Entry, Entry | None]]:
-    """Yield each head entry that is new (when new_is_growth), or looser than its base entry."""
+    base: list[Entry],
+    head: list[Entry],
+    *,
+    new_is_growth: bool = True,
+    removed_is_growth: bool = False,
+) -> Iterator[tuple[Entry, Entry | None, bool]]:
+    """Yield each head entry that grew (or disappeared when removed_is_growth)."""
     before = {entry.key: entry for entry in base}
+    after = {entry.key: entry for entry in head}
     for entry in head:
         was = before.get(entry.key)
         if was is None:
             if new_is_growth:
-                yield entry, None
+                yield entry, None, False
         elif entry.slack > was.slack:
-            yield entry, was
+            yield entry, was, False
+    if removed_is_growth:
+        anchor_line = head[0].line if head else 1
+        for entry in base:
+            if entry.key not in after:
+                yield Entry(entry.key, anchor_line, entry.slack, entry.shown), entry, True
 
 
 def _comments(source: str) -> set[str]:
@@ -330,25 +410,30 @@ def resolve_base(root: Path, rev: str | None) -> str:
     return _git(root, "merge-base", base_rev, "HEAD").strip()
 
 
-def _growth_in(
-    path: str,
-    head_source: str,
-    base_source: str,
-    read: Callable[[str, str], dict[str, list[Entry]]],
-    *,
-    skip_entry_run: bool,
-    new_is_growth: bool = True,
-) -> list[Growth]:
+@dataclass(frozen=True)
+class _CheckPolicy:
+    read: Callable[[str, str], dict[str, list[Entry]]]
+    skip_entry_run: bool
+    new_is_growth: bool = True
+    removed_is_growth: bool = False
+
+
+def _growth_in(path: str, head_source: str, base_source: str, policy: _CheckPolicy) -> list[Growth]:
     head_lines = head_source.splitlines()
     base_comments = _comments(base_source)
-    base_groups = read(base_source, path)
+    base_groups = policy.read(base_source, path)
     found: list[Growth] = []
-    for name, head_entries in read(head_source, path).items():
+    for name, head_entries in policy.read(head_source, path).items():
         if name not in base_groups:
             continue
-        for entry, was in grown(base_groups[name], head_entries, new_is_growth=new_is_growth):
-            if not approved(head_lines, entry, base_comments, skip_entry_run=skip_entry_run):
-                found.append(Growth(path, entry, was))
+        for entry, was, removed in grown(
+            base_groups[name],
+            head_entries,
+            new_is_growth=policy.new_is_growth,
+            removed_is_growth=policy.removed_is_growth,
+        ):
+            if not approved(head_lines, entry, base_comments, skip_entry_run=policy.skip_entry_run):
+                found.append(Growth(path, entry, was, removed=removed))
     return found
 
 
@@ -360,42 +445,38 @@ def find_growth(root: Path, base: str) -> list[Growth]:
     """Return every unapproved growth in the working tree's baselines against base."""
     at_base = set(_git(root, "ls-tree", "-r", "--name-only", base).splitlines())
     found: list[Growth] = []
-    kinds: list[
-        tuple[tuple[str, ...], Callable[[str, str], dict[str, list[Entry]]], bool, bool]
-    ] = [
-        (LINE_BASELINE_GLOBS, _read_lines, True, True),
-        ((ALLOWLIST_MODULE_GLOB,), allowlist_entries, False, True),
+    kinds: list[tuple[tuple[str, ...], _CheckPolicy]] = [
+        (LINE_BASELINE_GLOBS, _CheckPolicy(_read_lines, skip_entry_run=True, new_is_growth=True)),
+        (
+            (ALLOWLIST_MODULE_GLOB,),
+            _CheckPolicy(allowlist_entries, skip_entry_run=False, new_is_growth=True),
+        ),
         # Adding a timeout-minutes to a previously uncapped or new job tightens it; only raising one is growth.
-        ((WORKFLOW_GLOB,), workflow_timeout_entries, False, False),
+        (
+            (WORKFLOW_GLOB,),
+            _CheckPolicy(workflow_timeout_entries, skip_entry_run=False, new_is_growth=False),
+        ),
     ]
-    for globs, read, skip_entry_run, new_is_growth in kinds:
+    for globs, policy in kinds:
         for pattern in globs:
             for file in sorted(root.glob(pattern)):
                 path = file.relative_to(root).as_posix()
                 if path not in at_base:
                     continue
                 base_source = _git(root, "show", f"{base}:{path}")
-                found += _growth_in(
-                    path,
-                    file.read_text(encoding="utf-8"),
-                    base_source,
-                    read,
-                    skip_entry_run=skip_entry_run,
-                    new_is_growth=new_is_growth,
-                )
-    for rel_path, var_name, new_is_growth in SPEED_BUDGET_TARGETS:
+                found += _growth_in(path, file.read_text(encoding="utf-8"), base_source, policy)
+    for rel_path, var_name, new_is_growth, removed_is_growth in SPEED_BUDGET_TARGETS:
         file = root / rel_path
         if rel_path not in at_base or not file.is_file():
             continue
         base_source = _git(root, "show", f"{base}:{rel_path}")
-        found += _growth_in(
-            rel_path,
-            file.read_text(encoding="utf-8"),
-            base_source,
+        policy = _CheckPolicy(
             lambda src, p, vn=var_name: speed_budget_entries(src, p, vn),
             skip_entry_run=False,
             new_is_growth=new_is_growth,
+            removed_is_growth=removed_is_growth,
         )
+        found += _growth_in(rel_path, file.read_text(encoding="utf-8"), base_source, policy)
     return found
 
 

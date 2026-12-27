@@ -165,7 +165,8 @@ jobs:
     # was given (empty tag = build-only verification run).
     if: github.event_name == 'release' || inputs.tag != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # wait-quality-gate waits up to 30 min before installer download/upload.
+    timeout-minutes: 45
     permissions:
       contents: write
       actions: write # read the quality gate's runs, and re-run one a newer push cancelled

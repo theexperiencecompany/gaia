@@ -46,7 +46,16 @@ SETUP_STEP_MARKERS = (
     "setup-python-test-env",
     "Install Python",
     "Install the Node packages",
+    "Install the packages",
+    "Install the web app",
+    "Install web deploy tools",
+    "Install CLI Node packages",
     "Install nx",
+    "Install uv",
+    "Install Go",
+    "Set up Java",
+    "Set up Go",
+    "Restore ",
     "Checkout ",
 )
 
@@ -218,11 +227,17 @@ def _close_recovered(
     gh: GitHub, repo: str, kind: str, runs: Sequence[Run], issues: dict[str, Json]
 ) -> list[str]:
     closed: list[str] = []
+    prefix = f"{kind}: "
     for key, issue in issues.items():
         numbers = ci_speed.recorded(text_of(issue, "body"))
-        if text_of(issue, "state") != "open" or not key.startswith(f"{kind}: ") or numbers is None:
+        if text_of(issue, "state") != "open" or not key.startswith(prefix) or numbers is None:
             continue
-        if ci_speed.recovered(key, numbers["usual"], runs):
+        # Map legacy per-shard alert keys (e.g. `web-e2e-screen (1/3)`) to the collapsed
+        # `(max shard)` series so renaming shards never falsely closes an active slowdown.
+        rest = key.removeprefix(prefix)
+        job_part, _, step_part = rest.partition(" / ")
+        lookup_key = ci_speed.step_key(kind, ci_speed.normalize_job_name(job_part), step_part)
+        if ci_speed.recovered(lookup_key, numbers["usual"], runs):
             gh.send(
                 "PATCH",
                 f"repos/{repo}/issues/{field_of(issue, 'number', int)}",

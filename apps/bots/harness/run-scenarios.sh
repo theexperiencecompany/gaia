@@ -43,10 +43,7 @@ if ((${#all[@]} == 0)); then
 fi
 # Timing-weighted LPT bin-packing across shards: alphabetical round-robin put all
 # six slowest scheduler/sleep scenarios into shard 1/4 (~300s vs ~73s in shard 4/4).
-mine=()
-while IFS= read -r path; do
-  [ -n "$path" ] && mine+=("$path")
-done < <(python3 - "$shard_current" "$shard_total" "${all[@]}" <<'PY'
+selected="$(python3 - "$shard_current" "$shard_total" "${all[@]}" <<'PY'
 import os, sys
 
 part = int(sys.argv[1])
@@ -84,7 +81,13 @@ for _, path in ranked:
 for path in buckets[part - 1]:
     print(path)
 PY
-)
+)"
+mine=()
+while IFS= read -r path; do
+  if [ -n "$path" ]; then
+    mine+=("$path")
+  fi
+done <<<"$selected"
 echo "shard $shard_current/$shard_total: ${#mine[@]} of ${#all[@]} scenarios"
 ((${#mine[@]} > 0)) || exit 0
 

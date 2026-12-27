@@ -47,6 +47,23 @@ def _all_workflows() -> list[tuple[str, dict[str, object]]]:
     ]
 
 
+def _all_composites() -> list[tuple[str, list[dict[str, object]]]]:
+    return [
+        (p.parent.name, _composite(p.parent.name))
+        for p in sorted((GITHUB / "actions").glob("*/action.yml"))
+    ]
+
+
+def _all_step_sources() -> list[tuple[str, list[dict[str, object]]]]:
+    sources: list[tuple[str, list[dict[str, object]]]] = []
+    for wf_name, doc in _all_workflows():
+        for job_name, job in mapping(doc["jobs"]).items():
+            sources.append((f"{wf_name}:{job_name}", _steps(mapping(job).get("steps"))))
+    for action_name, steps in _all_composites():
+        sources.append((f"actions/{action_name}", steps))
+    return sources
+
+
 @pytest.mark.parametrize(
     "name", sorted(p.parent.name for p in (GITHUB / "actions").glob("*/action.yml"))
 )
@@ -115,15 +132,14 @@ def test_full_history_checkouts_use_blobless_filter() -> None:
 
 def test_docker_buildx_disables_post_job_cleanup() -> None:
     """Ephemeral runners are discarded after the job; buildx cleanup wastes 20-60s per image job."""
-    for wf_name, doc in _all_workflows():
-        for job_name, job in mapping(doc["jobs"]).items():
-            for step in _steps(mapping(job).get("steps")):
-                action = str(step.get("uses", "")).split("@")[0]
-                if action == "docker/setup-buildx-action":
-                    with_cfg = mapping(step.get("with") or {})
-                    assert with_cfg.get("cleanup") is False, (
-                        f"{wf_name}:{job_name} uses docker/setup-buildx-action without `cleanup: false`"
-                    )
+    for source, steps in _all_step_sources():
+        for step in steps:
+            action = str(step.get("uses", "")).split("@")[0]
+            if action == "docker/setup-buildx-action":
+                with_cfg = mapping(step.get("with") or {})
+                assert with_cfg.get("cleanup") is False, (
+                    f"{source} uses docker/setup-buildx-action without `cleanup: false`"
+                )
 
 
 def test_setup_node_never_enables_pnpm_gha_cache_and_keeps_tmpfs() -> None:
@@ -133,15 +149,14 @@ def test_setup_node_never_enables_pnpm_gha_cache_and_keeps_tmpfs() -> None:
     assert "ELECTRON_SKIP_BINARY_DOWNLOAD" in action_text, (
         "setup-node-pnpm must keep ELECTRON_SKIP_BINARY_DOWNLOAD"
     )
-    for wf_name, doc in _all_workflows():
-        for job_name, job in mapping(doc["jobs"]).items():
-            for step in _steps(mapping(job).get("steps")):
-                action = str(step.get("uses", "")).split("@")[0]
-                if action == "actions/setup-node":
-                    with_cfg = mapping(step.get("with") or {})
-                    assert with_cfg.get("package-manager-cache") is False, (
-                        f"{wf_name}:{job_name} uses actions/setup-node without package-manager-cache: false"
-                    )
+    for source, steps in _all_step_sources():
+        for step in steps:
+            action = str(step.get("uses", "")).split("@")[0]
+            if action == "actions/setup-node":
+                with_cfg = mapping(step.get("with") or {})
+                assert with_cfg.get("package-manager-cache") is False, (
+                    f"{source} uses actions/setup-node without package-manager-cache: false"
+                )
 
 
 def test_ci_jobs_scope_their_pnpm_installs() -> None:
