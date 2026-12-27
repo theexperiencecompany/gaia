@@ -88,7 +88,7 @@ async def test_another_user_s_download_is_never_listed_read_or_stopped(chrome: _
 
     assert chrome.downloads.listed() == []
     assert chrome.mux.params_for("Browser.cancelDownload") == []
-    with pytest.raises(KeyError):
+    with pytest.raises(KeyError, match="theirs"):
         chrome.downloads.part("theirs", 0)
 
 
@@ -153,6 +153,8 @@ async def test_the_files_are_deleted_and_nothing_more_is_noted_once_the_session_
     chrome: _Chrome,
 ) -> None:
     folder = await chrome.folder()
+    # What a killed host leaves behind says whose it is.
+    assert folder.name.startswith("gaia-downloads-")
 
     chrome.downloads.drop()
     chrome.begins("g1")
