@@ -49,6 +49,9 @@ SCOPED_FILES_MAX = 300
 # an env var or job output: Linux refuses one env string over 128 KiB
 # (MAX_ARG_STRLEN), and a 233-file PR's map was 139,600 bytes.
 TASK_FILES_ENV = "TASK_FILES_PATH"
+# Precomputed `nx graph --file=...` JSON from detect (downloaded via task-files);
+# downstream jobs read check metadata straight from disk with zero nx/Node startup.
+NX_GRAPH_ENV = "NX_GRAPH_FILE"
 # detect's tier for a master push whose SHA a green merge_group run already checked
 # (verdict.py queue-verified): it builds what a deploy ships and publishes what only
 # a master push may, and checks nothing the queue checked.
@@ -133,7 +136,12 @@ def _nx(*args: str, stdin: str | None = None) -> str:
         ["pnpm", "exec", "nx", *args],
         input=stdin,
         cwd=REPO_ROOT,
-        env={**os.environ, "NX_NO_CLOUD": "true", "NX_DAEMON": "false"},
+        env={
+            **os.environ,
+            "NX_NO_CLOUD": "true",
+            "NX_DAEMON": "false",
+            "NX_ISOLATE_PLUGINS": "false",
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -194,6 +202,13 @@ class Node(TypedDict):
 @functools.cache
 def _graph() -> dict[str, Node]:
     """Read the project graph's nodes from a file nx writes, never a pipe its exit can cut."""
+    cached = os.environ.get(NX_GRAPH_ENV)
+    if cached:
+        path = Path(cached)
+        if not path.is_file():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _nx("graph", f"--file={path}")
+        return cast("dict[str, Node]", json.loads(path.read_text())["graph"]["nodes"])
     with tempfile.TemporaryDirectory() as scratch:
         graph = Path(scratch) / "graph.json"
         _nx("graph", f"--file={graph}")
@@ -584,7 +599,9 @@ def main() -> int:
     selection = select(range_args)
     target = os.environ.get(TASK_FILES_ENV)
     if target:
-        Path(target).write_text(json.dumps(task_files(selection)))
+        target_path = Path(target)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(json.dumps(task_files(selection)))
     published = omit_reused_jobs(
         outputs(
             selection,
