@@ -15,7 +15,6 @@ from app.agents.tools.execute.effect import (
     _ReadOnlyJudgement,
     app_write_refusal,
     classifier_fingerprint,
-    declared_effect,
     effect_refusal,
     run_effect,
     tool_effect,
@@ -24,7 +23,7 @@ from app.agents.tools.execute.effect import (
     writes_to_an_app,
 )
 from app.agents.tools.execute.resolver import ResolvedTool
-from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_LLM_TIMEOUT_SECONDS
+from app.constants.hil import HIL_LLM_TIMEOUT_SECONDS
 from app.constants.llm import LLMProviderName, ModelUse
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable
@@ -92,50 +91,6 @@ class TestAppWriteRefusal:
 
     async def test_an_apps_read_runs(self) -> None:
         assert await app_write_refusal(_resolved(make_tool("LIST"), ToolEffect.READ)) is None
-
-
-class TestDeclaredEffect:
-    def test_an_mcp_read_only_hint_declares_a_read(self) -> None:
-        assert declared_effect(make_tool(metadata=READ_ONLY_HINT)) is ToolEffect.READ
-
-    def test_a_read_only_hint_that_is_also_destructive_declares_a_write(self) -> None:
-        annotations = {"readOnlyHint": True, "destructiveHint": True}
-        tool = make_tool(metadata={MCP_ANNOTATIONS_METADATA_KEY: annotations})
-        assert declared_effect(tool) is ToolEffect.WRITE
-
-    @pytest.mark.parametrize("annotations", [{"readOnlyHint": False}, {"readOnlyHint": "true"}])
-    def test_a_read_only_hint_that_is_not_true_declares_a_write(
-        self, annotations: dict[str, object]
-    ) -> None:
-        tool = make_tool(metadata={MCP_ANNOTATIONS_METADATA_KEY: annotations})
-        assert declared_effect(tool) is ToolEffect.WRITE
-
-    @pytest.mark.parametrize("annotations", [{}, {"title": "x"}, {"destructiveHint": False}])
-    def test_annotations_without_a_read_only_hint_are_silent(
-        self, annotations: dict[str, object]
-    ) -> None:
-        tool = make_tool(metadata={MCP_ANNOTATIONS_METADATA_KEY: annotations})
-        assert declared_effect(tool) is None
-
-    def test_a_composio_read_only_tag_declares_a_read(self) -> None:
-        tags = ["important", "openWorldHint", "readOnlyHint"]
-        assert declared_effect(make_tool(metadata={COMPOSIO_TAGS_METADATA_KEY: tags})) is (
-            ToolEffect.READ
-        )
-
-    @pytest.mark.parametrize("write_tag", ["destructiveHint", "updateHint", "createHint"])
-    def test_a_composio_write_tag_beats_a_read_only_tag(self, write_tag: str) -> None:
-        tags = ["readOnlyHint", write_tag]
-        tool = make_tool(metadata={COMPOSIO_TAGS_METADATA_KEY: tags})
-        assert declared_effect(tool) is ToolEffect.WRITE
-
-    def test_a_composio_tool_tagged_without_read_only_declares_a_write(self) -> None:
-        tool = make_tool(metadata={COMPOSIO_TAGS_METADATA_KEY: ["important", "tasks"]})
-        assert declared_effect(tool) is ToolEffect.WRITE
-
-    @pytest.mark.parametrize("metadata", [None, {}, {COMPOSIO_TAGS_METADATA_KEY: "readOnlyHint"}])
-    def test_no_metadata_is_silent(self, metadata: dict[str, object] | None) -> None:
-        assert declared_effect(make_tool(metadata=metadata)) is None
 
 
 class TestVoicesWriteIntent:

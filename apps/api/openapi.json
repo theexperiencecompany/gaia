@@ -49264,6 +49264,16 @@
             },
             "description": "User ID not found"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The server does not offer the tool or does not declare it read-only"
+          },
           "422": {
             "content": {
               "application/json": {
