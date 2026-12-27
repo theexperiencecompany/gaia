@@ -36,3 +36,24 @@ export function cardsBeside({
     return data.length > 0 ? [{ key, card: { ...card, data } }] : [];
   });
 }
+
+/**
+ * The cards of one answer with each task on the last card that has it, as it stands after everything
+ * done to it. A list GAIA only looked up to change one of its tasks is not shown at all.
+ */
+export function eachTaskOnce(cards: readonly TimelineCard[]): TimelineCard[] {
+  const shown = new Set<string>();
+  return cards
+    .toReversed()
+    .flatMap(({ key, card }): TimelineCard[] => {
+      if (card.tool_name !== "task_data") return [{ key, card }];
+      const tasks = card.data.tasks.filter(({ id }) => !shown.has(id));
+      const isAsItWas = tasks.length === card.data.tasks.length;
+      if (tasks.length === 0 || (card.data.action === "listed" && !isAsItWas))
+        return [];
+      for (const { id } of tasks) shown.add(id);
+      const data = isAsItWas ? card.data : { ...card.data, tasks };
+      return [{ key, card: { ...card, data } }];
+    })
+    .toReversed();
+}

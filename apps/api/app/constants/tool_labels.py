@@ -120,8 +120,8 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     "generate_image": "Generating an image",
     "create_flowchart": "Creating a flowchart",
     # ── Native: tasks ──────────────────────────────────────────────────
-    "create_tasks": "Adding a task",
-    "update_tasks": "Updating the task",
+    "create_tasks": "Adding to your tasks",
+    "update_tasks": "Updating your tasks",
     "start_task_when": "Setting when it starts",
     "stop_starting_task": "Changing when it starts",
     "complete_tasks": "Wrapping that up",
