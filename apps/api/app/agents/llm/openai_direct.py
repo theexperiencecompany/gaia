@@ -101,18 +101,19 @@ _OPENING_BREAKPOINT: _CacheBreakpoint = {"mode": "explicit"}
 def _with_tool_places(
     messages: Sequence[BaseMessage], placements: Mapping[str, str]
 ) -> list[BaseMessage]:
-    """Return messages with a stand-in after each one tools were loaded at, naming those tools.
+    """Return messages with a stand-in before each one tools were loaded at, naming those tools.
 
-    A stand-in is a system message of one text block: langchain sends such a block as written,
-    and as one input item, so the item it becomes is found again in the built request.
+    OpenAI Responses does not cache a trailing additional_tools item, so placing the
+    stand-in before the tool result keeps function_call_output as the final item and
+    lets the next step read the full prefix (including the loaded schemas) from cache.
     """
     placed: list[BaseMessage] = []
     for message in messages:
-        placed.append(message)
         names = [name for name, message_id in placements.items() if message_id == message.id]
         if names:
             block: _InputBlock = {"type": "input_text", "tools_loaded_here": names}
             placed.append(SystemMessage(content=[{**block}]))
+        placed.append(message)
     return placed
 
 

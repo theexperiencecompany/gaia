@@ -64,6 +64,8 @@ _ROLE_MARKER = "transcript"
 
 _CONTEXT_MARKER = "--- earlier context: already extracted, do NOT re-extract ---"
 _DELTA_MARKER = "--- new since the last extraction ---"
+# Latest queued extraction generation per (user_id, thread_id) so rapid turns coalesce.
+_latest_ingest_gen: dict[tuple[str, str], int] = {}
 
 
 def _check_worth_learning(messages: Sequence[AnyMessage]) -> tuple[bool, str]:
@@ -250,6 +252,7 @@ class IngestTurn:
     subagent_id: str | None
     user_name: str | None
     conversation_id: str | None = None
+    generation: int | None = None
 
 
 async def _mark_ingested(
@@ -294,8 +297,24 @@ async def _store_user_memory_background(messages: Sequence[AnyMessage], turn: In
             lock = memory_lock(
                 MEMORY_INGEST_LOCK_KEY.format(user_id=turn.user_id, thread_id=turn.session_id)
             )
+            key = (turn.user_id, turn.session_id) if turn.session_id else None
             async with lock.hold():
-                await _ingest_new_messages(messages, turn)
+                if (
+                    key is not None
+                    and turn.generation is not None
+                    and _latest_ingest_gen.get(key) != turn.generation
+                ):
+                    log.set(memory_ingest={"skipped": "coalesced_by_newer_turn"})
+                    return
+                try:
+                    await _ingest_new_messages(messages, turn)
+                finally:
+                    if (
+                        key is not None
+                        and turn.generation is not None
+                        and _latest_ingest_gen.get(key) == turn.generation
+                    ):
+                        _latest_ingest_gen.pop(key, None)
 
 
 async def _ingest_new_messages(messages: Sequence[AnyMessage], turn: IngestTurn) -> None:
@@ -381,7 +400,7 @@ def _is_pure_handoff_turn(messages: Sequence[AnyMessage]) -> bool:
         return False
     return not any(
         isinstance(msg, AIMessage) and extract_text_content(msg.content).strip()
-        for msg in messages[handoff_idx:]
+        for msg in messages[handoff_idx + 1 :]
     )
 
 
@@ -437,6 +456,12 @@ async def memory_node(
         log.debug(f"{LogTag.AGENT} Memory learning skipped", reason="reports_automation")
         return state
 
+    generation: int | None = None
+    if session_id:
+        key = (user_id, session_id)
+        generation = _latest_ingest_gen.get(key, 0) + 1
+        _latest_ingest_gen[key] = generation
+
     task = spawn_background_task(
         _store_user_memory_background(
             messages=messages,
@@ -447,6 +472,7 @@ async def memory_node(
                 subagent_id=subagent_id,
                 user_name=user_name,
                 conversation_id=conversation_id,
+                generation=generation,
             ),
         ),
         name="user_memory",

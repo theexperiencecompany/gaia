@@ -64,7 +64,17 @@ class PromptCache:
         if request.instructions is not None:
             chars += len(json.dumps(request.instructions))
         cached = long_lived = 0
-        for item in request.input:
+        # OpenAI Responses does not record an implicit end-of-request cache entry on a
+        # trailing additional_tools item, matching live gpt-6-luna probes.
+        last_cacheable = next(
+            (
+                i
+                for i in range(len(request.input) - 1, -1, -1)
+                if request.input[i].get("type") != "additional_tools"
+            ),
+            -1,
+        )
+        for idx, item in enumerate(request.input):
             text, mark = _unmarked(item)
             prefix.update(text.encode())
             chars += len(text)
@@ -72,7 +82,7 @@ class PromptCache:
                 cached = chars
             elif mark is not None and mark.get("ttl") == "12h":
                 long_lived = chars
-            if mark is not None or item is request.input[-1]:
+            if mark is not None or idx == last_cacheable:
                 self._kept.add(prefix.hexdigest())
         return BilledTokens(
             input_tokens=chars // _CHARS_PER_TOKEN,

@@ -10,7 +10,7 @@ from contextlib import AbstractContextManager
 from dataclasses import replace
 from datetime import date, time
 from itertools import takewhile
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
 import pytest
@@ -700,6 +700,47 @@ class TestCrossTurnMemoryCoreDeduplication:
         for populated in ("core_memory", "agenda_activity", "tracked_todos"):
             assert by_key[populated].additional_kwargs.get(SECTION_DIGEST_MARKER)
         assert all(slot_of(m) is PromptSlot.MEMORY_CORE for m in assembled.deduped)
+
+    async def test_executor_status_is_deduped_across_unchanged_turns(self) -> None:
+        from app.agents.core.nodes.manage_system_prompts import build_request
+        from app.models.executor_activity_models import ExecutorActivity, ExecutorActivitySnapshot
+
+        idle = ExecutorActivitySnapshot(activity=ExecutorActivity.IDLE, task_id="", holder="")
+        live = MagicMock()
+        live.live = AsyncMock(return_value=[])
+        with (
+            fake_context_sources(ContextSources()),
+            patch(
+                "app.agents.context.live_work.read_executor_activity",
+                AsyncMock(return_value=idle),
+            ),
+            patch("app.agents.context.live_work.RunningSubagents", return_value=live),
+        ):
+            t1 = await assemble_context(replace(NO_VOICE_CONTEXT, conversation_id="conv-1"))
+            t2 = await assemble_context(replace(NO_VOICE_CONTEXT, conversation_id="conv-1"))
+
+        s1 = [
+            m.model_copy(update={"id": "s1"})
+            for m in t1.deduped
+            if m.additional_kwargs.get(SECTION_DEDUPE_MARKER) == "executor_status"
+        ]
+        s2 = [
+            m.model_copy(update={"id": "s2"})
+            for m in t2.deduped
+            if m.additional_kwargs.get(SECTION_DEDUPE_MARKER) == "executor_status"
+        ]
+        assert len(s1) == 1 and len(s2) == 1
+        assert s1[0].additional_kwargs.get(SECTION_DIGEST_MARKER)
+        req = build_request(
+            [
+                SystemMessage(content="static"),
+                *s1,
+                HumanMessage(content="turn 1"),
+                *s2,
+                HumanMessage(content="turn 2"),
+            ]
+        )
+        assert [m.id for m in req.messages if m.id in {"s1", "s2"}] == ["s1"]
 
     def test_clearable_dedupe_section_emits_cleared_note_once_on_transition(self) -> None:
         """Empty -> active -> unchanged -> empty (cleared once) -> still empty (skipped)."""

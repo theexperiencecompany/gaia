@@ -36,8 +36,16 @@ TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
     ),
     ToolGroup("save or revise a learned skill", ("save_learned_skill", "update_skill")),
     ToolGroup(
-        "read or update notification preferences",
-        ("get_notification_preferences", "update_notification_settings"),
+        "GAIA notifications (count, list, search, mark read, send, or change channel preferences)",
+        (
+            "get_notification_count",
+            "get_notifications",
+            "search_notifications",
+            "mark_notifications_read",
+            "send_notification",
+            "get_notification_preferences",
+            "update_notification_settings",
+        ),
     ),
     ToolGroup(
         "read subscription details or update account preferences",

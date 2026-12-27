@@ -42,6 +42,7 @@ _DEDUPE_SECTIONS: frozenset[SectionId] = frozenset(
         SectionId.AGENDA_ACTIVITY,
         SectionId.OPEN_ITEMS,
         SectionId.TRACKED_TODOS,
+        SectionId.EXECUTOR_STATUS,
     }
 )
 

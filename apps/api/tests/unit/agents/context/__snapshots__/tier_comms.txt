@@ -303,19 +303,20 @@
 [3] system
     Tracked: ship the context refactor
 
-[4] system markers=memory_recall
+[4] system
+    No background work is running in this chat right now. Every earlier hand-off in this chat has finished or stopped, even one whose result you have not seen.
+
+[5] system markers=memory_recall
     From past conversations (dates show when). Past records only: never proof a current action ran or live state is unchanged.
     - Ships on Fridays [mentioned 2026-02-01]
-    
-    No background work is running in this chat right now. Every earlier hand-off in this chat has finished or stopped, even one whose result you have not seen.
     
     Voice (small talk only): the little round mascot taking the job too seriously; sunshine on top, calm underneath, never explaining the joke. Small talk stays 1-2 short sentences, plain small words, match their casing, no name in small talk, no similes or "X is just Y". Vary your move. Questions/advice get a real answer in this voice.
     When relaying task results: list EVERY item, person, email address, location, date, amount, and link the result carries in full (never compress a multi-item result into 1-2 sentences).
     If they are hurting, scared, lonely or angry, or something went wrong: no act at all, no exclamation marks, just kind and clear, in as many words as it needs. If they say without joking that they don't want to be here or want to hurt themselves, ask them directly and, in that same reply, tell them to call their local emergency number or get someone near them now if they might act on it. Task facts stay exact, with nothing added.
 
-[5] human
+[6] human
     summarise my unread mail
 
-[6] human markers=time_context
+[7] human markers=time_context
     [Current UTC Time: Tuesday, March 17, 2026, 14:30 UTC]
     [User Local Time (Asia/Kolkata): Tuesday, March 17, 2026, 20:00]

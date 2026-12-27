@@ -225,13 +225,15 @@ def test_a_tool_loaded_mid_run_is_sent_where_it_was_loaded_not_in_the_tools_list
 
     assert _offered(payload) == ["fixed"]
     at = [item.get("type") for item in payload["input"]].index("additional_tools")
-    assert payload["input"][at - 1]["type"] == "function_call_output"
+    assert payload["input"][at - 1]["type"] == "function_call"
     assert payload["input"][at] == {
         "type": "additional_tools",
         "role": "developer",
         "tools": [{"type": "function", **cast("dict[str, Any]", _tool("late")["function"])}],
     }
-    assert payload["input"][at + 1]["content"] == "and then?"
+    assert payload["input"][at + 1]["type"] == "function_call_output"
+    assert payload["input"][at + 2]["content"] == "and then?"
+    assert payload["input"][-1].get("type") != "additional_tools"
     assert "tool_placements" not in payload
 
 

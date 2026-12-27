@@ -1398,6 +1398,104 @@ class TestWhatTheNodeSpawns:
             ex=MEMORY_INGEST_MARK_TTL,
         )
 
+    async def test_handoff_with_inline_ack_still_defers_until_delivery(self) -> None:
+        """An inline ack text beside call_executor is still a pure handoff and defers extraction/precompute."""
+        spawn, store = self._spawn_capture()
+        config: RunnableConfig = {
+            "configurable": {"user_id": "u1", "thread_id": "t1", "conversation_id": "c1"}
+        }
+        handoff_messages: list[AnyMessage] = [
+            HumanMessage(content="check my Acme emails", id="m1"),
+            AIMessage(
+                content="Checking your inbox.",
+                tool_calls=[{"name": "call_executor", "args": {}, "id": "e1"}],
+                id="m2",
+            ),
+        ]
+        with (
+            patch(f"{NODE}._store_user_memory_background", new_callable=AsyncMock) as background,
+            patch(f"{NODE}._precompute_next_turn_background", new_callable=AsyncMock) as precompute,
+            patch(f"{NODE}.spawn_background_task", spawn),
+        ):
+            await memory_node(State(messages=handoff_messages), config, store)
+        precompute.assert_not_called()
+        background.assert_not_called()
+
+    async def test_refused_handoff_followed_by_later_reply_does_ingest(self) -> None:
+        """When call_executor fails and a later AIMessage answers the user in words, learning runs."""
+        spawn, store = self._spawn_capture()
+        config: RunnableConfig = {
+            "configurable": {"user_id": "u1", "thread_id": "t1", "conversation_id": "c1"}
+        }
+        messages: list[AnyMessage] = [
+            HumanMessage(content="I moved to Berlin; check my Acme emails", id="m1"),
+            AIMessage(
+                content="Checking your inbox.",
+                tool_calls=[{"name": "call_executor", "args": {}, "id": "e1"}],
+                id="m2",
+            ),
+            ToolMessage(content="Error: executor unavailable", tool_call_id="e1", id="m3"),
+            AIMessage(content="I couldn't reach your inbox just now.", id="m4"),
+        ]
+        with (
+            patch(f"{NODE}._store_user_memory_background", new_callable=AsyncMock) as background,
+            patch(f"{NODE}._precompute_next_turn_background", new_callable=AsyncMock) as precompute,
+            patch(f"{NODE}.spawn_background_task", spawn),
+        ):
+            await memory_node(State(messages=messages), config, store)
+        precompute.assert_called_once()
+        background.assert_called_once()
+
+    async def test_rapid_turns_on_same_thread_coalesce_to_newest_generation(self) -> None:
+        """When turn 2 queues while turn 1 waits, only turn 2 invokes memory_engine.retain."""
+        from app.agents.core.nodes.memory_node import _latest_ingest_gen
+
+        key = ("u-coal", "t-coal")
+        _latest_ingest_gen.pop(key, None)
+        _latest_ingest_gen[key] = 2
+        engine = MagicMock()
+        engine.retain = AsyncMock(return_value=None)
+        fake_redis = _fake_redis(None)
+        msgs: list[AnyMessage] = [
+            HumanMessage(content="first message", id="m1"),
+            AIMessage(content="first reply", id="m2"),
+        ]
+        with (
+            patch(f"{NODE}.redis_cache", fake_redis),
+            patch(
+                f"{NODE}.conversation_repository.is_system_generated",
+                AsyncMock(return_value=False),
+            ),
+            patch(f"{NODE}.memory_engine", engine),
+        ):
+            await _store_user_memory_background(
+                messages=msgs,
+                turn=IngestTurn(
+                    user_id="u-coal",
+                    session_id="t-coal",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name="Sam",
+                    conversation_id="c-coal",
+                    generation=1,
+                ),
+            )
+            engine.retain.assert_not_awaited()
+            await _store_user_memory_background(
+                messages=[*msgs, HumanMessage(content="second message", id="m3")],
+                turn=IngestTurn(
+                    user_id="u-coal",
+                    session_id="t-coal",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name="Sam",
+                    conversation_id="c-coal",
+                    generation=2,
+                ),
+            )
+        engine.retain.assert_awaited_once()
+        assert key not in _latest_ingest_gen
+
 
 class TestConversationSummaryIsNotUserSpeech:
     """Regression: the summary rides the thread as a HumanMessage and was read as the user's words.

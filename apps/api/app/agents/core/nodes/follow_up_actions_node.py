@@ -6,7 +6,14 @@ From conversation context and tool usage.
 import time
 from typing import cast
 
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolCall
+from langchain_core.messages import (
+    AIMessage,
+    AnyMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolCall,
+    ToolMessage,
+)
 from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 from langgraph.types import StreamWriter
@@ -15,6 +22,7 @@ from pydantic import BaseModel, Field
 from app.agents.context.slots import is_gaia_authored_note
 from app.agents.core.integration_capabilities import get_user_integration_capabilities
 from app.agents.llm.client import StructuredCallOptions, ainvoke_structured
+from app.agents.llm.multimodal import extract_text_content
 from app.constants.chat import UI_SOURCES, ConversationSource
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.llm import FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS, ReasoningLevel
@@ -236,13 +244,17 @@ def _delegated_to_executor(messages: list[AnyMessage]) -> bool:
 # Bounded follow-up context: an uncapped executor result (up to 64k) once
 # flowed verbatim into the request (measured: 65k-token follow-up, ~2% cache
 # hit). The NEWEST exchange is what follow-ups react to, so the cap keeps the tail.
-_FOLLOW_UP_CONTEXT_MAX_CHARS = 6_000
+_FOLLOW_UP_CONTEXT_MAX_CHARS = 1_800
 
 
 def _pretty_print_messages(messages: list[AnyMessage], ignore_system_messages: bool = True) -> str:
     pretty = ""
     for message in messages:
         if ignore_system_messages and isinstance(message, SystemMessage):
+            continue
+        if isinstance(message, ToolMessage):
+            continue
+        if isinstance(message, AIMessage) and not extract_text_content(message.content).strip():
             continue
         pretty += message.pretty_repr()
     # No length guard: slicing the tail of a shorter string already returns it

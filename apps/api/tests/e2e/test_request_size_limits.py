@@ -81,3 +81,13 @@ async def test_every_tool_the_prompt_says_to_load_by_name_loads_and_is_not_alrea
     assert not set(named) & set(EXECUTOR_BOUND_TOOL_IDS)
     prompt = json.dumps(first["input"][0])
     assert [name for name in named if name not in prompt] == []
+
+
+def test_notification_family_is_listed_completely_in_tools_loaded_by_name() -> None:
+    """Listing only part of a tool family creates a closed-world illusion and hides the sibling tools."""
+    from app.agents.tools.notification_tool import tools as notification_tools
+
+    named = {name for group in TOOLS_LOADED_BY_NAME for name in group.names}
+    expected = {tool.name for tool in notification_tools} | {"update_notification_settings"}
+    missing = sorted(expected - named)
+    assert missing == [], f"notification tools missing from TOOLS_LOADED_BY_NAME: {missing}"

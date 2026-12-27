@@ -97,6 +97,7 @@ async def test_a_tool_loaded_mid_run_extends_the_request_instead_of_changing_it(
     assert len(bodies) == 4
     for earlier, later in pairwise(bodies):
         _assert_extends(earlier, later)
+    assert all(body["input"][-1].get("type") != "additional_tools" for body in bodies)
     loaded = [
         [tool["name"] for tool in item["tools"]]
         for item in bodies[-1]["input"]
@@ -160,10 +161,11 @@ async def test_a_run_handed_an_app_makes_its_first_call_holding_the_apps_tools()
     static, guide, *rest = first["input"]
     assert [static, *rest[: len(plain["input"]) - 1]] == plain["input"]
     assert "It does NOT run the agent" in json.dumps(guide)
-    call, reply, loaded = rest[len(plain["input"]) - 1 :]
+    call, loaded, reply = rest[len(plain["input"]) - 1 :]
     assert json.loads(call["arguments"]) == {"integration_id": "reminders"}
     assert "It does NOT run the agent" not in json.dumps(reply)
     assert "create_reminder_tool" in [tool["name"] for tool in loaded["tools"]]
+    assert first["input"][-1].get("type") != "additional_tools"
 
 
 async def test_two_users_runs_handed_the_same_apps_share_the_apps_guides_too() -> None:
@@ -193,10 +195,13 @@ async def test_a_spawn_is_offered_its_parents_tools_after_the_prefix_every_spawn
     )
 
     assert not {"get_weather", "fetch_webpages"} & {tool["name"] for tool in body["tools"]}
-    assert [tool["name"] for tool in body["input"][-1]["tools"]] == [
+    added = [item for item in body["input"] if item.get("type") == "additional_tools"]
+    assert len(added) == 1
+    assert [tool["name"] for tool in added[0]["tools"]] == [
         "get_weather",
         "fetch_webpages",
     ]
+    assert body["input"][-1].get("type") != "additional_tools"
 
 
 async def test_a_run_whose_history_was_summarized_still_opens_as_its_first_request_did() -> None:
