@@ -433,10 +433,10 @@ def _downloads() -> list[_wire.SavedDownload]:
     return reply["downloads"]
 
 
-def save_download(path: str) -> str:
-    """Write the newest file the page downloaded to path, a folder or a file; wait for one still coming."""
-    target = Path(path).expanduser()
-    if not target.is_absolute():
+def save_download(folder: str) -> str:
+    """Write the newest file the page downloaded into folder, made when it is not there; wait for one still coming."""
+    into = Path(folder).expanduser()
+    if not into.is_absolute():
         raise RuntimeError("give the full path: a relative one lands where nobody looks")
     deadline = time.monotonic() + _DOWNLOAD_WAIT_SECONDS
     found = _downloads()
@@ -450,9 +450,8 @@ def save_download(path: str) -> str:
     newest = found[-1]
     if newest["state"] != _wire.DownloadState.COMPLETED:
         raise RuntimeError(f"{newest['name']} did not finish downloading: {newest['state']}")
-    if target.is_dir():
-        target /= Path(newest["name"]).name
-    target.parent.mkdir(parents=True, exist_ok=True)
+    into.mkdir(parents=True, exist_ok=True)
+    target = into / Path(newest["name"]).name
     with target.open("wb") as file:
         while part := _download_part(newest["id"], file.tell()):
             file.write(part)
