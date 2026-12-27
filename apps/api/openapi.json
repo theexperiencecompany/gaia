@@ -2711,6 +2711,8 @@
         "properties": {
           "overlay_color": {
             "description": "Overlay color or gradient",
+            "maxLength": 2000,
+            "pattern": "(?i)^(?:(?:#[0-9a-f]{3,8}|rgba?\\([0-9]+(?:\\.[0-9]+)?(?: *, *[0-9]+(?:\\.[0-9]+)?){2,3}\\))|(?:linear|radial|conic)-gradient\\((?:(?:from|to|at|circle|ellipse|center|top|left|right|bottom|[0-9]+(?:\\.[0-9]+)?deg)(?: +(?:from|to|at|circle|ellipse|center|top|left|right|bottom|[0-9]+(?:\\.[0-9]+)?deg))* *, *)?(?:#[0-9a-f]{3,8}|rgba?\\([0-9]+(?:\\.[0-9]+)?(?: *, *[0-9]+(?:\\.[0-9]+)?){2,3}\\))(?: +[0-9]+(?:\\.[0-9]+)?%)?(?: *, *(?:#[0-9a-f]{3,8}|rgba?\\([0-9]+(?:\\.[0-9]+)?(?: *, *[0-9]+(?:\\.[0-9]+)?){2,3}\\))(?: +[0-9]+(?:\\.[0-9]+)?%)?)+\\))$",
             "title": "Overlay Color",
             "type": "string"
           },
