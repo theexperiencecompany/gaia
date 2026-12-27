@@ -32,9 +32,12 @@ async def test_the_result_is_what_changed_and_the_run_reports_it() -> None:
     }
 
 
-async def test_a_failed_import_fails_the_job() -> None:
-    with (
-        patch(RUN, AsyncMock(side_effect=RuntimeError("no provider"))),
-        pytest.raises(RuntimeError, match="no provider"),
-    ):
-        await import_memories({}, USER_ID, "other", "- You run")
+async def test_a_failed_import_fails_the_job_and_says_what_it_was_doing() -> None:
+    async with captured_wide_event() as event:
+        with (
+            patch(RUN, AsyncMock(side_effect=RuntimeError("no provider"))),
+            pytest.raises(RuntimeError, match="no provider"),
+        ):
+            await import_memories({}, USER_ID, "other", "- You run")
+
+    assert event["memory"] == {"operation": "import", "content_length": 9}

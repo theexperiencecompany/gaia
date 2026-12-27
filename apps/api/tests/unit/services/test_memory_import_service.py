@@ -1,6 +1,7 @@
 """An import from the paste to its result, on a real ARQ worker; only the memory engine is faked."""
 
 from collections.abc import Iterator
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -8,6 +9,7 @@ from arq.connections import ArqRedis
 from arq.worker import Function, Worker
 import pytest
 
+from app.constants.files import MAX_CHUNK_CHARS
 from app.constants.memory import (
     MEMORY_IMPORT_MAX_CHARS,
     MEMORY_IMPORT_PART_CHARS,
@@ -31,14 +33,12 @@ OTHER_USER_ID = "507f1f77bcf86cd799439012"
 
 @pytest.fixture
 def retain() -> Iterator[AsyncMock]:
+    users = {USER_ID: SimpleNamespace(name="Maya Fernandes")}
     with (
         patch(f"{MODULE}.memory_engine.retain", new_callable=AsyncMock) as retain,
-        patch(
-            f"{MODULE}.user_repository.get", AsyncMock(return_value=MagicMock(name="user"))
-        ) as get,
+        patch(f"{MODULE}.user_repository.get", AsyncMock(side_effect=users.get)),
         patch("app.workers.task_envelope.is_being_deleted", AsyncMock(return_value=False)),
     ):
-        get.return_value.name = "Maya Fernandes"
         retain.return_value = RetainResult(new=2, updated=1, extended=1)
         yield retain
 
@@ -109,7 +109,8 @@ async def test_a_long_list_is_read_in_parts_with_no_line_lost(
 
     parts = [call.args[1][0]["content"] for call in retain.await_args_list]
     assert len(parts) > 1
-    assert all(len(part) <= MEMORY_IMPORT_PART_CHARS for part in parts)
+    # Filled to the import's own size, not the smaller one documents are cut to.
+    assert MAX_CHUNK_CHARS < max(len(part) for part in parts) <= MEMORY_IMPORT_PART_CHARS
     assert "\n".join(parts).splitlines() == lines
     done = await get_memory_import(USER_ID, import_id)
     assert (done.added, done.updated) == (2 * len(parts), 2 * len(parts))
@@ -146,8 +147,11 @@ async def test_a_list_too_long_for_one_import_is_refused_with_what_to_do(
 
     with pytest.raises(AppError) as refused:
         await _start("a" * (MEMORY_IMPORT_MAX_CHARS + 1))
-    assert refused.value.status_code == 422
-    assert "two halves" in refused.value.message
+    assert (refused.value.status_code, refused.value.message, refused.value.fix) == (
+        422,
+        "That list is too long to import in one go. Import it in two halves.",
+        "Paste at most 60000 characters at a time",
+    )
     assert await arq_queue.zcard("arq:queue") == 1
 
 
@@ -159,7 +163,11 @@ async def test_nobody_can_ask_about_another_persons_import(
     for user_id, asked in ((OTHER_USER_ID, import_id), (USER_ID, uuid4())):
         with pytest.raises(AppError) as refused:
             await get_memory_import(user_id, asked)
-        assert refused.value.status_code == 404
+        assert (refused.value.status_code, refused.value.message, refused.value.fix) == (
+            404,
+            "That import is no longer available",
+            "Look through your memories, or import the list again",
+        )
 
 
 @pytest.mark.parametrize("content", ["", "  \n "])
