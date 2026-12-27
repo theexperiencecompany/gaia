@@ -8,7 +8,7 @@ patch targets moved with the code.
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from httpx import AsyncClient
 import pytest
 from redis.exceptions import RedisError
@@ -70,6 +70,14 @@ def _make_request(**state_kwargs: object) -> MagicMock:
 
 
 _CREATE_BODY = CreateLinkTokenRequest(platform="discord", platform_user_id="user123")
+#: The bot headers naming the account that body is for.
+_CREATOR = {"bot_platform": "discord", "bot_platform_user_id": "user123"}
+
+
+async def _as_creator(request: Request) -> None:
+    """Stand in for the middleware's record of which account the bot acts for."""
+    request.state.bot_platform = _CREATOR["bot_platform"]
+    request.state.bot_platform_user_id = _CREATOR["bot_platform_user_id"]
 
 
 async def _create_link_token(
@@ -82,7 +90,7 @@ async def _create_link_token(
     refusal and its audit trail in one place.
     """
     request = MagicMock()
-    request.state = _make_request(**state)
+    request.state = _make_request(**(_CREATOR | state))
     with (
         patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
         patch("app.api.v1.endpoints.bot_links.redis_cache") as mock_cache,
@@ -113,7 +121,11 @@ class TestCreateLinkToken:
     """POST /api/v1/bot/create-link-token."""
 
     @patch("app.api.v1.endpoints.bot_links.redis_cache")
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_creator,
+    )
     async def test_create_link_token_success(
         self,
         mock_auth: AsyncMock,
@@ -238,7 +250,7 @@ class TestCreateLinkToken:
         """An API-key holder must not mint a token for a platform it is not authenticated as; the refusal names the mismatch and nothing is stored."""
         redis_client = AsyncMock()
         refusal, event = await _create_link_token(
-            _CREATE_BODY, redis_client, bot_platform="telegram"
+            _CREATE_BODY, redis_client, bot_platform="telegram", bot_platform_user_id="user123"
         )
 
         assert isinstance(refusal, HTTPException)
@@ -259,7 +271,7 @@ class TestCreateLinkToken:
         """The second half of the guard (right platform, someone else's handle) carries its own reason in the audit trail."""
         redis_client = AsyncMock()
         refusal, event = await _create_link_token(
-            _CREATE_BODY, redis_client, bot_platform_user_id="SOMEONE_ELSE"
+            _CREATE_BODY, redis_client, bot_platform="discord", bot_platform_user_id="SOMEONE_ELSE"
         )
 
         assert isinstance(refusal, HTTPException)
@@ -276,6 +288,27 @@ class TestCreateLinkToken:
                 "reason": "platform_user_id_header_mismatch",
             }
         ]
+        redis_client.hset.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("missing", "reason"),
+        [
+            ({"bot_platform": None, "bot_platform_user_id": None}, "platform_header_mismatch"),
+            ({"bot_platform": None}, "platform_header_mismatch"),
+            ({"bot_platform_user_id": None}, "platform_user_id_header_mismatch"),
+        ],
+        ids=["neither", "no_platform", "no_user_id"],
+    )
+    async def test_a_key_that_names_no_account_mints_nothing(
+        self, missing: dict[str, None], reason: str
+    ) -> None:
+        """Regression: leaving the platform headers out skipped the check and minted for anyone."""
+        redis_client = AsyncMock()
+        refusal, event = await _create_link_token(_CREATE_BODY, redis_client, **missing)
+
+        assert isinstance(refusal, HTTPException)
+        assert refusal.status_code == 403
+        assert event["audit"][0]["reason"] == reason
         redis_client.hset.assert_not_awaited()
 
     async def test_headers_that_match_the_body_mint_the_token(self):
@@ -300,6 +333,16 @@ class TestCreateLinkToken:
 
 LINKED_USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 REDEEM_BODY = {"platform": "telegram", "platform_user_id": "TG42", "code": "CODE123"}
+#: The bot headers naming the account that body is for.
+REDEEMER = {"bot_platform": "telegram", "bot_platform_user_id": "TG42"}
+
+
+async def _as_redeemer(request: Request) -> None:
+    """Stand in for the middleware's record of which account the bot acts for."""
+    request.state.bot_platform = REDEEMER["bot_platform"]
+    request.state.bot_platform_user_id = REDEEMER["bot_platform_user_id"]
+
+
 #: What a WhatsApp user typed over the prefill before sending it.
 OWN_MESSAGE = "actually, can you sort my inbox before monday?"
 PREFS = OnboardingPreferences(profession="founder", needs=[OnboardingNeed.INBOX])
@@ -382,7 +425,11 @@ class TestRedeemLinkCode:
         response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
         assert response.status_code == 401
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_happy_path_links_and_hands_the_first_contact_to_completion(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -417,7 +464,11 @@ class TestRedeemLinkCode:
             first_contact=BUBBLES,
         )
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_the_bundle_is_composed_for_the_linked_user_not_the_platform_handle(
         self,
         _auth: AsyncMock,
@@ -444,7 +495,11 @@ class TestRedeemLinkCode:
         _linked_user.assert_awaited_once_with(LINKED_USER_ID)
         _first_contact.assert_awaited_once_with(LINKED_USER_ID, "telegram", "Aryan", PREFS)
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_the_exchange_is_persisted_so_the_next_turn_has_context(
         self, _auth: AsyncMock, client: AsyncClient, _linked_user: AsyncMock
     ):
@@ -469,7 +524,11 @@ class TestRedeemLinkCode:
             LINKED_USER_ID, RedeemLinkCodeRequest(**REDEEM_BODY), BUBBLES
         )
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_a_first_contact_the_queue_refused_comes_back_for_the_bot_to_send(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -507,7 +566,11 @@ class TestRedeemLinkCode:
         # Loki; it must carry the real verdict, not a placeholder.
         mock_log.set.assert_any_call(outcome="success", is_new_link=True, delivered=False)
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_a_delivered_first_contact_is_not_handed_back_as_well(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -539,7 +602,11 @@ class TestRedeemLinkCode:
         assert response.json() == {"linked": True, "delivered": True, "first_contact": []}
         mock_log.set.assert_any_call(outcome="success", is_new_link=True, delivered=True)
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_the_message_the_user_sent_is_the_one_persisted(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -562,7 +629,11 @@ class TestRedeemLinkCode:
         assert response.status_code == 200
         assert last_await(mock_persist).args[1].first_message == OWN_MESSAGE
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_expired_or_unknown_code_is_rejected_without_linking(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -577,7 +648,11 @@ class TestRedeemLinkCode:
         assert "expired" in response.json()["message"].lower()
         mock_complete.assert_not_awaited()
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_reused_code_is_rejected_on_the_second_call(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -594,7 +669,11 @@ class TestRedeemLinkCode:
         assert first.status_code == 200
         assert second.status_code == 400
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_a_second_tap_by_the_account_the_code_already_linked_answers_linked(
         self,
         _auth: AsyncMock,
@@ -626,7 +705,11 @@ class TestRedeemLinkCode:
         mock_persist.assert_not_awaited()
         mock_discard.assert_not_awaited()
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_a_twin_redemption_still_running_is_answered_like_a_second_tap(
         self,
         _auth: AsyncMock,
@@ -653,7 +736,11 @@ class TestRedeemLinkCode:
         mock_persist.assert_not_awaited()
         mock_discard.assert_not_awaited()
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_a_refused_redemption_releases_the_code_for_the_retry(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -679,7 +766,7 @@ class TestRedeemLinkCode:
     ):
         """A post-commit failure spends the code, since a retry would greet the user again; the failure still surfaces."""
         request = MagicMock()
-        request.state = _make_request()
+        request.state = _make_request(**REDEEMER)
         broker_down = RuntimeError("could not resolve the outbound destination")
         with (
             patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
@@ -725,7 +812,7 @@ class TestRedeemLinkCode:
         )
         link = AsyncMock(return_value=_link_result())
         request = MagicMock()
-        request.state = _make_request()
+        request.state = _make_request(**REDEEMER)
         body = RedeemLinkCodeRequest(**REDEEM_BODY)
         # The link the first redemption wrote before it fell over.
         _already_linked.return_value = UserDocument(
@@ -756,7 +843,11 @@ class TestRedeemLinkCode:
         assert publish.await_count == 1
         assert link.await_count == 1
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_a_spent_code_presented_by_an_unlinked_account_still_expires(
         self, _auth: AsyncMock, client: AsyncClient, _already_linked: AsyncMock
     ):
@@ -776,7 +867,7 @@ class TestRedeemLinkCode:
         """A success that writes nothing still needs its own audit entry and outcome, or a second tap is indistinguishable from a fresh link."""
         body = RedeemLinkCodeRequest(platform="telegram", platform_user_id="TG42", code="CODE123")
         request = MagicMock()
-        request.state = _make_request()
+        request.state = _make_request(**REDEEMER)
 
         with (
             patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
@@ -809,7 +900,7 @@ class TestRedeemLinkCode:
         """The twin holds the claim, so no user id is known yet -- the bot is the actor."""
         body = RedeemLinkCodeRequest(platform="telegram", platform_user_id="TG42", code="CODE123")
         request = MagicMock()
-        request.state = _make_request()
+        request.state = _make_request(**REDEEMER)
 
         with (
             patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
@@ -837,7 +928,11 @@ class TestRedeemLinkCode:
         ]
         assert "CODE123" not in str(event)
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_account_linked_elsewhere_returns_409(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -867,7 +962,11 @@ class TestRedeemLinkCode:
         mock_release.assert_awaited_once_with("CODE123")
         assert "already linked" in response.json()["message"]
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_invalid_platform_is_rejected(self, _auth: AsyncMock, client: AsyncClient):
         response = await client.post(
             f"{BOT_BASE}/redeem-link-code", json={**REDEEM_BODY, "platform": "myspace"}
@@ -879,7 +978,11 @@ class TestRedeemLinkCode:
         assert [err["loc"] for err in errors] == [["body", "platform"]]
         assert "myspace" in errors[0]["msg"]
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_header_mismatch_is_rejected_before_the_code_is_consumed(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -901,7 +1004,11 @@ class TestRedeemLinkCode:
         assert response.status_code == 403
         mock_claim.assert_not_awaited()
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_a_platform_mismatch_alone_is_enough_to_reject(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -923,7 +1030,11 @@ class TestRedeemLinkCode:
         assert response.status_code == 403
         mock_claim.assert_not_awaited()
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_the_expired_code_body_tells_the_user_what_to_do_next(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -941,7 +1052,11 @@ class TestRedeemLinkCode:
             "fix": "head back to GAIA on the web and pick your platform again",
         }
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_the_header_mismatch_body_names_the_mismatch(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -963,14 +1078,10 @@ class TestRedeemLinkCode:
     async def test_a_matching_header_is_not_treated_as_a_mismatch(self, client: AsyncClient):
         """The guard compares for inequality: flipped to ==, matching headers would 403 every redemption."""
 
-        async def _matching_request(request):
-            request.state.bot_platform = "telegram"
-            request.state.bot_platform_user_id = "TG42"
-
         with (
             patch(
                 "app.api.v1.endpoints.bot_links.require_bot_api_key",
-                new=AsyncMock(side_effect=_matching_request),
+                new=AsyncMock(side_effect=_as_redeemer),
             ),
             patch(
                 CLAIM_PATCH,
@@ -989,7 +1100,10 @@ class TestRedeemLinkCode:
     ):
         """Losing either the code or the plan check would link the wrong person, or check nobody's plan."""
         with (
-            patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
+            patch(
+                "app.api.v1.endpoints.bot_links.require_bot_api_key",
+                new=AsyncMock(side_effect=_as_redeemer),
+            ),
             patch(
                 CLAIM_PATCH,
                 new_callable=AsyncMock,
@@ -1009,7 +1123,11 @@ class TestRedeemLinkCode:
         # Spent exactly once, and only after the link was written.
         mock_discard.assert_awaited_once_with("CODE123")
 
-    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @patch(
+        "app.api.v1.endpoints.bot_links.require_bot_api_key",
+        new_callable=AsyncMock,
+        side_effect=_as_redeemer,
+    )
     async def test_a_plan_wall_leaves_the_code_live_for_the_retry(
         self, _auth: AsyncMock, client: AsyncClient
     ):
@@ -1038,7 +1156,7 @@ class TestRedeemLinkCode:
     async def test_a_spend_that_fails_after_a_successful_link_still_answers_linked(self):
         """The link and its greeting already happened; a Redis blip at spend time is logged, not a 500."""
         request = MagicMock()
-        request.state = _make_request()
+        request.state = _make_request(**REDEEMER)
         with (
             patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
             patch(CLAIM_PATCH, new_callable=AsyncMock, return_value=_claimed()),
@@ -1064,7 +1182,7 @@ class TestRedeemLinkCode:
         """The audit entry is the only record of which GAIA user claimed which handle; the wide event makes the redemption findable at all."""
         body = RedeemLinkCodeRequest(platform="telegram", platform_user_id="TG42", code="CODE123")
         request = MagicMock()
-        request.state = _make_request()
+        request.state = _make_request(**REDEEMER)
 
         with (
             patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
@@ -1100,7 +1218,7 @@ class TestRedeemLinkCode:
         """A probe hammering codes must be findable in the audit entry, which never carries the code being guessed."""
         body = RedeemLinkCodeRequest(platform="telegram", platform_user_id="TG42", code="CODE123")
         request = MagicMock()
-        request.state = _make_request()
+        request.state = _make_request(**REDEEMER)
 
         with (
             patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
@@ -1123,6 +1241,33 @@ class TestRedeemLinkCode:
             }
         ]
         assert "CODE123" not in str(event)
+
+    @pytest.mark.parametrize(
+        "missing",
+        [
+            {"bot_platform": None, "bot_platform_user_id": None},
+            {"bot_platform": None},
+            {"bot_platform_user_id": None},
+        ],
+        ids=["neither", "no_platform", "no_user_id"],
+    )
+    async def test_a_key_that_names_no_account_redeems_nothing(
+        self, missing: dict[str, None]
+    ) -> None:
+        """Regression: leaving the platform headers out let the key redeem a code for anyone."""
+        request = MagicMock()
+        request.state = _make_request(**(REDEEMER | missing))
+        with (
+            patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
+            patch(
+                "app.api.v1.endpoints.bot_links.claim_platform_link_code", new_callable=AsyncMock
+            ) as claim,
+            pytest.raises(AppError) as refused,
+        ):
+            await redeem_link_code(request, RedeemLinkCodeRequest(**REDEEM_BODY))
+
+        assert refused.value.status_code == 403
+        claim.assert_not_awaited()
 
     async def test_a_header_mismatch_is_audited_as_a_mismatch_not_a_bad_code(self):
         """Two rejections share one audit message, so reason alone separates an expired link from an API key reaching for someone else's handle."""
