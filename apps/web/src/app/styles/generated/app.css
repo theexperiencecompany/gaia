@@ -849,6 +849,7 @@
 @source "../../../features/integrations/components/BearerTokenModal.tsx";
 @source "../../../features/integrations/components/CategoryFilter.tsx";
 @source "../../../features/integrations/components/CategoryPanels.tsx";
+@source "../../../features/integrations/components/CategoryRow.tsx";
 @source "../../../features/integrations/components/CliLoginApproval.tsx";
 @source "../../../features/integrations/components/CliLoginFlow.tsx";
 @source "../../../features/integrations/components/ConnectLinkCard.tsx";
