@@ -26,7 +26,7 @@ def _fit(mux: FakeMux) -> PageFit:
     async def _host_session(target_id: str) -> str:
         return f"host on {target_id}"
 
-    return PageFit(cast(Any, mux), _host_session)
+    return PageFit(cast(Any, mux), _host_session, None)
 
 
 async def _held() -> tuple[PageFit, FakeMux]:

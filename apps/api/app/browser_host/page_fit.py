@@ -1,10 +1,10 @@
 """The page at the size and sharpness of the screen the user drives it from, only while they hold the browser.
 
 GAIA reads and clicks a desktop-sized page, so a viewer's size is applied when a handoff
-gives the user the browser and undone before GAIA's next step. The engine paints for a
-screen of BROWSER_FIT_MAX_SCALE, so what it pushes can be that sharp; every page is held at
-one pixel per CSS pixel until a viewer asks for more. All of it goes through the host's own
-session on the page: two sessions' overrides undo each other when one ends.
+gives the user the browser and undone before GAIA's next step. The page's window then stands
+on a screen as fine as theirs (sharp_windows.py), and every other page is held at one pixel
+per CSS pixel. All of it goes through the host's own session on the page: two sessions'
+overrides undo each other when one ends.
 """
 
 from __future__ import annotations
@@ -17,7 +17,13 @@ from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from app.browser_host.cdp_mux import CdpMux, cdp_call
 from app.browser_host.phone_identity import be_a_computer, be_a_phone
-from app.constants.browser import BROWSER_FIT_MAX_PX, BROWSER_FIT_MAX_SCALE, BROWSER_FIT_MIN_PX
+from app.browser_host.sharp_windows import SharpWindows
+from app.constants.browser import (
+    BROWSER_FIT_FIXED_SCALE,
+    BROWSER_FIT_MAX_PX,
+    BROWSER_FIT_MAX_SCALE,
+    BROWSER_FIT_MIN_PX,
+)
 
 
 def _within_bounds(px: int) -> int:
@@ -65,8 +71,15 @@ class PageFit:
     each holding it at their own undid one another at every picture, and neither was shown any.
     """
 
-    def __init__(self, mux: CdpMux, host_session: Callable[[str], Awaitable[str]]) -> None:
+    def __init__(
+        self,
+        mux: CdpMux,
+        host_session: Callable[[str], Awaitable[str]],
+        windows: SharpWindows | None,
+    ) -> None:
         self._mux = mux
+        #: None on a build that draws every window at BROWSER_FIT_FIXED_SCALE.
+        self._windows = windows
         #: Gives the host's own session on a page.
         self._host_session = host_session
         #: One change of holder or size at a time: a resize never lands on a page GAIA took back meanwhile.
@@ -99,6 +112,9 @@ class PageFit:
         """Take the browser back for GAIA: every page returns to its own size before this returns."""
         async with self._changing:
             self._hand_to(user=False)
+            if self._windows is not None:
+                # While the pages still hold their viewer's size: none sees its window change.
+                await self._windows.home()
             for target_id in list(self._held):
                 await self._clear(target_id)
 
@@ -111,6 +127,9 @@ class PageFit:
 
     async def ask(self, page_session: str, target_id: str, viewport: Viewport) -> None:
         """Remember the size a viewer shows the page at, applying it now if the user holds the browser."""
+        if self._windows is None:
+            scale = min(viewport.scale, BROWSER_FIT_FIXED_SCALE)
+            viewport = viewport.model_copy(update={"scale": scale})
         async with self._changing:
             self._asked.pop(page_session, None)
             self._asked[page_session] = (target_id, viewport)
@@ -179,6 +198,15 @@ class PageFit:
         # First, so the page is laid out once at the full width: hidden after, the engine may stream no picture of it.
         await self._hide_scrollbars(target_id, hidden=True)
         size = held.viewport
+        if self._windows is not None:
+            move = await self._windows.to_move(target_id, size.scale)
+            if move is not None:
+                # Held at the viewer's width, so the page never sees its window change. A pixel taller, as
+                # Chrome pushes pictures of the window's old size until it is given another one.
+                await self._override(
+                    target_id, width=size.width, height=size.height + 1, scale=size.scale
+                )
+                await self._windows.move(move)
         await self._override(target_id, width=size.width, height=size.height, scale=size.scale)
         if size.touch and target_id not in self._phones:
             # Once it has the phone's width, so what it opens again is laid out for it at once.

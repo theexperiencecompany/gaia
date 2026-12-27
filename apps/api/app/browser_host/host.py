@@ -59,6 +59,7 @@ from app.browser_host.page_fit import PageFit
 from app.browser_host.page_processes import session_page_processes
 from app.browser_host.page_questions import PageQuestions
 from app.browser_host.page_recovery import PageRecovery, crash_sink
+from app.browser_host.sharp_windows import SharpWindows
 from app.browser_host.sleeping import PageSleeper
 from app.browser_host.storage import dump_storage_state, seed_storage_state
 from app.browser_host.wire import BrowserHolder, HealthResponse, SessionInfo
@@ -171,7 +172,10 @@ class HostSession:
     secret_documents: set[SecretDocument] = field(default_factory=set)
 
     def __post_init__(self) -> None:
-        self.fit = PageFit(self.mux, self.questions.watch)
+        windows = (
+            SharpWindows(self.mux, self.engine.window_height) if self.engine.has_screens else None
+        )
+        self.fit = PageFit(self.mux, self.questions.watch, windows)
 
     def move_pointer(self, x: float, y: float, *, pressed: bool) -> None:
         """Record the agent's pointer at (x, y), counting a press, and wake every live view."""

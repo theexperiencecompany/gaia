@@ -522,6 +522,8 @@ class StubEngine:
     ):
         self.kind = kind
         self.fortress = fortress
+        self.has_screens = False
+        self.window_height = 800
         self.root_ws_url = FAKE_ROOT_WS_URL
         self.root_mux = FakeMux()
         self.base_memory_mb = 0.0

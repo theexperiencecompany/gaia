@@ -18,6 +18,7 @@ import pytest
 import pytest_asyncio
 import websockets
 
+from app.browser_host.engine import ChromiumBinary
 from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
 from tests._harness.waits import until
 from tests.integration.real.browser._stack.fixture_site import (
@@ -96,6 +97,9 @@ async def _picture(live: Any, css: tuple[int, int], pixels: tuple[int, int]) -> 
 async def test_a_phone_sees_the_page_at_its_own_size_drawn_sharp_and_again_once_turned(
     host: BrowserHost,
 ) -> None:
+    build = ChromiumBinary(required_binary("CHROMIUM_BIN", "google-chrome"), fortress=False)
+    # The light build draws no finer than BROWSER_FIT_FIXED_SCALE.
+    drawn = 3 if build.has_screens else 2
     async with httpx.AsyncClient(
         base_url=host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=60
     ) as http:
@@ -108,7 +112,7 @@ async def test_a_phone_sees_the_page_at_its_own_size_drawn_sharp_and_again_once_
                 await live.send(
                     json.dumps({"type": "viewport", "width": width, "height": height, "scale": 3})
                 )
-                await _picture(live, (width, height), (width * 2, height * 2))
+                await _picture(live, (width, height), (width * drawn, height * drawn))
 
 
 async def _open_for_user(http: httpx.AsyncClient) -> Any:

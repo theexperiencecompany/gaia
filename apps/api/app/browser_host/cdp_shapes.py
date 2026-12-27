@@ -208,6 +208,12 @@ class CrashedEvent(CdpModel):
     params: _Crashed
 
 
+class TargetWindow(CdpModel):
+    """Browser.getWindowForTarget's reply."""
+
+    window_id: int
+
+
 class CreatedTarget(CdpModel):
     """Target.createTarget's reply."""
 

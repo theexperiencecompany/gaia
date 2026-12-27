@@ -34,10 +34,11 @@ from app.browser_host.process import (
     stop_process,
     until_published,
 )
+from app.browser_host.sharp_windows import screens_switch
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.ad_hosts import AD_HOSTS
 from app.constants.browser import (
-    BROWSER_FIT_MAX_SCALE,
+    BROWSER_FIT_FIXED_SCALE,
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
     BROWSER_SHARED_MEMORY_DIR,
     BROWSER_SHARED_MEMORY_MIN_MB,
@@ -51,6 +52,8 @@ from app.constants.desktop_chromium import (
     DESKTOP_ARGS,
     DESKTOP_DISABLED_FEATURES,
     DESKTOP_ENV,
+    DESKTOP_SCREEN,
+    DESKTOP_TOOLBAR_HEIGHT,
     DESKTOP_UNSUPPRESSED_DEFAULT_ARGS,
 )
 from app.constants.fortress import (
@@ -116,6 +119,21 @@ class ChromiumBinary:
     fortress: bool
     #: An unmodified Chromium launched to look like a Linux desktop (constants/desktop_chromium.py).
     desktop: bool = False
+
+    @property
+    def shell(self) -> bool:
+        """Whether it is the light build without a browser's own interface."""
+        return Path(self.path).name in _HEADLESS_SHELL_BINARIES
+
+    @property
+    def has_screens(self) -> bool:
+        """Whether its windows can move to a finer screen: the shell stops drawing one that did."""
+        return not self.shell and not self.fortress
+
+    @property
+    def window_height(self) -> int:
+        """How tall a window is: a desktop's has its toolbar above the page."""
+        return BROWSER_VIEWPORT_HEIGHT + (DESKTOP_TOOLBAR_HEIGHT if self.desktop else 0)
 
 
 def resolve_chromium_binary() -> ChromiumBinary:
@@ -202,8 +220,11 @@ def chromium_argv(
     args.append(f"--js-flags=--max-old-space-size={_JS_HEAP_MB}")
     # The window is the viewport, so pages paint edge to edge instead of into 800x600.
     args.append(f"--window-size={BROWSER_VIEWPORT_WIDTH},{BROWSER_VIEWPORT_HEIGHT}")
-    # The most a pushed picture can be sharp; every page is held at 1 until a viewer asks (page_fit.py).
-    args.append(f"--force-device-scale-factor={BROWSER_FIT_MAX_SCALE:g}")
+    # How sharp a pushed picture can be; every page is held at 1 until a viewer asks (page_fit.py).
+    if chromium.has_screens:
+        args.append(screens_switch(DESKTOP_SCREEN if chromium.desktop else ""))
+    else:
+        args.append(f"--force-device-scale-factor={BROWSER_FIT_FIXED_SCALE:g}")
     if browser_host_settings.BROWSER_HOST_TEST_CA_FILE:
         # A test stack's fixture site: its chain carries this CA, whose key Chrome then accepts.
         args.append(
@@ -225,8 +246,7 @@ def chromium_argv(
         args.extend([*DESKTOP_ARGS, f"--disable-features={features}", f"--accept-lang={languages}"])
     elif not browser_host_settings.BROWSER_HOST_HEADED:
         # The shell build is headless by construction and only knows the bare flag.
-        is_shell = Path(chromium.path).name in _HEADLESS_SHELL_BINARIES
-        args.append("--headless" if is_shell else "--headless=new")
+        args.append("--headless" if chromium.shell else "--headless=new")
     if chromium.fortress:
         args.extend(_fortress_persona_argv())
     return args
@@ -292,6 +312,9 @@ class Engine:
     base_memory_mb: float
     #: Whether the engine is Fortress, which fingerprints itself.
     fortress: bool
+    #: Whether its windows can move to a finer screen, and how tall they are.
+    has_screens: bool
+    window_height: int
 
     @classmethod
     async def launch(
@@ -345,6 +368,8 @@ class Engine:
             sampler=ProcessSampler.for_pid(proc.pid),
             base_memory_mb=0.0,
             fortress=chromium is not None and chromium.fortress,
+            has_screens=chromium is not None and chromium.has_screens,
+            window_height=chromium.window_height if chromium else BROWSER_VIEWPORT_HEIGHT,
         )
         engine.base_memory_mb = await engine.memory_mb() or 0.0
         return engine

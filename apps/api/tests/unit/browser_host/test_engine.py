@@ -569,6 +569,8 @@ def _engine(
         sampler=None,
         base_memory_mb=0.0,
         fortress=False,
+        has_screens=False,
+        window_height=800,
     )
 
 
@@ -740,6 +742,19 @@ def test_a_desktop_chromium_never_names_itself_headless_and_keeps_every_disabled
     last = [arg for arg in args if arg.startswith("--disable-features=")][-1]
     disabled = set(last.partition("=")[2].split(","))
     assert disabled >= {"AutomationControlled", "HttpsUpgrades", "WebUIOmniboxPopup"}
+
+
+def test_only_a_full_chrome_gets_the_finer_screens_and_the_others_draw_at_a_power_of_two() -> None:
+    def screens(binary: ChromiumBinary) -> list[str]:
+        args = engine_mod.chromium_argv(binary, "/p", None, None)
+        return [a for a in args if a.startswith(("--screen-info", "--force-device-scale-factor"))]
+
+    finer = "{3840x2160 devicePixelRatio=2}{5760x3240 devicePixelRatio=3}"
+    assert screens(ChromiumBinary("/opt/chrome", fortress=False)) == [
+        f"--screen-info={{1920x1080}}{finer}"
+    ]
+    assert screens(_DESKTOP_BIN) == [f"--screen-info={{1920x1080 workAreaBottom=40}}{finer}"]
+    assert screens(_SHELL_BIN) == screens(_FORTRESS_BIN) == ["--force-device-scale-factor=2"]
 
 
 def test_only_a_desktop_chromium_gets_the_graphics_card_and_the_timezone(

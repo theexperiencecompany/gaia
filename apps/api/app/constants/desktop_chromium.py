@@ -18,13 +18,14 @@ DESKTOP_DISABLED_FEATURES: tuple[str, ...] = (
 DESKTOP_UNSUPPRESSED_DEFAULT_ARGS = frozenset(
     {"--disable-speech-synthesis-api", "--disable-speech-api"}
 )
+#: The taskbar at the foot of the screen, as screens_switch adds it.
+DESKTOP_SCREEN = " workAreaBottom=40"
+DESKTOP_TOOLBAR_HEIGHT = 80
 DESKTOP_ARGS: tuple[str, ...] = (
     # A display that draws nowhere: --headless would name itself in every request.
     "--ozone-platform=headless",
-    "--ozone-override-screen-size=1920,1080",
-    "--screen-info={1920x1080 workAreaBottom=40}",
     "--window-position=0,0",
-    f"--window-size={BROWSER_VIEWPORT_WIDTH},{BROWSER_VIEWPORT_HEIGHT + 80}",
+    f"--window-size={BROWSER_VIEWPORT_WIDTH},{BROWSER_VIEWPORT_HEIGHT + DESKTOP_TOOLBAR_HEIGHT}",
     # WebGL through the system's OpenGL, whose names DESKTOP_ENV sets, not Chromium's own SwiftShader.
     "--use-gl=angle",
     "--use-angle=gl-egl",

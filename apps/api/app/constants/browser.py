@@ -225,11 +225,17 @@ BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL = "This live view is no longer waiting"
 # downscaled stream, a takeover coordinate mismatch and bigger vision payloads.
 BROWSER_VIEWPORT_WIDTH = 1280
 BROWSER_VIEWPORT_HEIGHT = 800
+#: The screen GAIA's windows stand on.
+BROWSER_SCREEN_WIDTH = 1920
+BROWSER_SCREEN_HEIGHT = 1080
 #: The narrowest and widest side a viewer may size the page to while the user drives it (page_fit.py).
 BROWSER_FIT_MIN_PX = 240
 BROWSER_FIT_MAX_PX = 1600
 #: The most device pixels a CSS pixel is drawn with for a viewer: a phone's own, or small text looks soft on it.
 BROWSER_FIT_MAX_SCALE = 3.0
+#: What a build without the virtual screens of sharp_windows.py draws everything at. A power of two:
+#: at 3, sites read a devicePixelRatio of 1.0000000298, which no real browser has.
+BROWSER_FIT_FIXED_SCALE = 2.0
 
 
 # Stands in for a value typed into a password field wherever the run's text reaches a person.
