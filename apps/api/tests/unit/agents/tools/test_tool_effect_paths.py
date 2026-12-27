@@ -41,7 +41,7 @@ from app.api.v1.endpoints.sandbox_execute import (
 from app.config.settings import settings
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import HIL_STATUS_KWARG
-from app.constants.tasks import TaskAssignee
+from app.constants.tasks import TaskAssignee, WatchRung
 from app.models.agent_config import AgentConfigurable
 from app.models.connected_app_models import ConnectedAppScope
 from app.models.execute_models import (
@@ -52,7 +52,7 @@ from app.models.execute_models import (
     DispatchErrorKind,
     ToolEffect,
 )
-from app.models.task_models import TaskDocument
+from app.models.task_models import TaskDocument, WatchSource
 from app.models.user_models import UserDocument
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.hil.connected_app import AppPending
@@ -63,6 +63,7 @@ from app.services.sandbox.execute_client import (
     mint_execute_env,
 )
 from app.services.tasks.jobs.shape import JobRun, JobWriteFailedError, Writer
+from app.services.tasks.watching.fetching import fetch
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
     AnalyticsContext,
@@ -90,7 +91,7 @@ MUTANT_COPY = re.compile(r"__mutmut_\d+$")
 @dataclass(frozen=True)
 class DispatchCaller:
     #: The PATHS entry that proves a READ_ONLY caller here is refused a write; None only
-    #: for a caller that can never hold a READ_ONLY space, with why in effect_from.
+    #: for a caller whose space is always the same, with why in effect_from.
     path: str | None
     #: Where this caller's AllowedEffect comes from.
     effect_from: str
@@ -114,6 +115,12 @@ DISPATCH_CALLERS: dict[str, DispatchCaller] = {
         None,
         "READ_WRITE: it redeems a write the user approved, and a READ_ONLY space refuses "
         "the approve ticket before the ledger is read",
+    ),
+    "services/tasks/jobs/mail_thread/sending.py": DispatchCaller(
+        None, "READ_WRITE: it sends the one mail the user just said yes to"
+    ),
+    "services/tasks/watching/fetching.py": DispatchCaller(
+        None, "READ_ONLY, whoever asks: test_a_watch_only_ever_reads proves it"
     ),
 }
 
@@ -451,6 +458,21 @@ async def test_a_caller_reaches_only_what_its_grant_allows(
     path: str, effect: ToolEffect, allowed: AllowedEffect, expected: Outcome
 ) -> None:
     assert await PATHS[path](probe(effect), allowed) == expected
+
+
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
+@pytest.mark.parametrize(("effect", "is_run"), [(ToolEffect.READ, True), (ToolEffect.WRITE, False)])
+async def test_a_watch_only_ever_reads(effect: ToolEffect, is_run: bool) -> None:
+    watched = probe(effect)
+    source = WatchSource(
+        rung=WatchRung.CONNECTOR,
+        label="The board",
+        tool=watched.tool.name,
+        arguments={"query": "q"},
+    )
+    with _seams(watched):
+        await fetch(USER_ID, source)
+    assert bool(watched.calls) is is_run
 
 
 @pytest.mark.usefixtures("fake_redis")

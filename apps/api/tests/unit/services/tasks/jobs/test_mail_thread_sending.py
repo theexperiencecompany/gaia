@@ -70,6 +70,16 @@ def asks() -> Iterator[MagicMock]:
 
 
 @pytest.fixture(autouse=True)
+def last_answers() -> Iterator[tuple[AsyncMock, AsyncMock]]:
+    """Collect the answers kept as the task's last, and those let go of again."""
+    with (
+        patch.object(sending, "keep_last_answer", AsyncMock()) as kept,
+        patch.object(sending, "drop_last_answer", AsyncMock()) as dropped,
+    ):
+        yield kept, dropped
+
+
+@pytest.fixture(autouse=True)
 def shown() -> Iterator[MagicMock]:
     """Collect whose open pages are told that something changed."""
     with patch.object(sending, "state_changed") as shown:

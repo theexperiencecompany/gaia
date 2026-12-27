@@ -452,6 +452,8 @@ function question(more: Partial<TaskAskResponse> = {}): TaskAskResponse {
     facts: [],
     options: [],
     story: [],
+    talk: [],
+    files: [],
     ...more,
   } as unknown as TaskAskResponse;
   return { ...made, ways: waysFor(made) };
@@ -529,6 +531,7 @@ describe("an ask that is answered somewhere else while its page is open", () => 
       id,
       headline: `Email ${id}`,
       details: [],
+      files: [],
     })) as unknown as TaskAskResponse["actions"];
     const approval = question({ kind: "approval", id: "a1", actions });
     const cases: [Partial<LastAnswer>, string][] = [
@@ -599,6 +602,7 @@ describe("an ask that is answered somewhere else while its page is open", () => 
       id,
       headline: `Email ${id}`,
       details: [],
+      files: [],
     })) as unknown as TaskAskResponse["actions"];
     server.tasks = [
       asking("t1", question({ kind: "approval", id: "a1", actions })),
