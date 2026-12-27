@@ -94,7 +94,7 @@ export function usePlatformLinks(): UsePlatformLinks {
   });
   const links = data?.platform_links ?? null;
 
-  const { data: linkCode, isError: hasNoCode } = useQuery({
+  const { data: mintedCode, isError: hasNoCode } = useQuery({
     queryKey: ["settings", "platform-link-code", opening],
     queryFn: platformLinksApi.mintCode,
     enabled: isScanOpen || phoneModalPlatform !== null,
@@ -105,6 +105,8 @@ export function usePlatformLinks(): UsePlatformLinks {
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
   });
+  // A code is renewed as it expires, so one whose renewal failed no longer works.
+  const linkCode = hasNoCode ? undefined : mintedCode;
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Registering a number takes a round trip to Photon. Closing the modal (or
   // starting over) invalidates that request, so a late reply cannot drop the

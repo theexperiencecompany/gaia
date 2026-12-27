@@ -267,6 +267,27 @@ describe("LinkedAccountsSettings", () => {
       expect(screen.getByText("Open Telegram, then send /auth.")).toBeTruthy();
     });
 
+    it("drops a code that expired and could not be renewed", async () => {
+      let mints = 0;
+      answer("telegram", () => {
+        mints += 1;
+        if (mints > 1) throw new Error("rate limited");
+        return { ...CODE, expires_in: 1 };
+      });
+      render();
+      const row = await findPlatformRow("Telegram");
+      fireEvent.click(row.getByRole("button", { name: "Connect Telegram" }));
+      const link = () =>
+        screen.getByRole<HTMLAnchorElement>("link", {
+          name: "Open Telegram on this device",
+        }).href;
+
+      await waitFor(() => expect(link()).toBe(CODE_LINK));
+      await waitFor(() => expect(link()).toBe(CONNECT.telegram.action_link), {
+        timeout: 4000,
+      });
+    });
+
     it("puts the registered iMessage number and the code in one scan, and /auth for typing", async () => {
       answer("imessage", () => CODE);
       render();
