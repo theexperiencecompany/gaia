@@ -9,6 +9,7 @@ worker, and again on every runtime-config update, so all pods see a save.
 from pydantic import TypeAdapter
 
 from app.agents.prompts.subagent_prompts import composio_toolkit_system_prompt
+from app.config.app_logos import own_logo
 from app.config.oauth_config import (
     OAUTH_INTEGRATIONS,
     get_integration_by_toolkit,
@@ -44,7 +45,7 @@ def build_toolkit_integration(
         provider=record.slug,
         managed_by="composio",
         origin=origin,
-        icon_url=record.logo,
+        icon_url=own_logo(record.slug) or record.logo,
         composio_config=ComposioConfig(auth_config_id=auth_config_id, toolkit=record.slug.upper()),
         subagent_config=SubAgentConfig(
             has_subagent=True,

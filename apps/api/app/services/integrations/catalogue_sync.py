@@ -9,6 +9,7 @@ from collections.abc import Iterator
 import json
 from pathlib import Path
 
+from app.config.app_logos import own_logo
 from app.config.oauth_config import known_integrations
 from app.constants.integrations import COMPOSIO_LOGO_URL, MANAGED_BY_COMPOSIO
 from app.db.repositories.integrations import integration_repository
@@ -55,7 +56,7 @@ def catalogue_apps() -> Iterator[CatalogueApp]:
                 description=details.description,
                 category=details.category,
                 managed_by=MANAGED_BY_COMPOSIO,
-                icon_url=COMPOSIO_LOGO_URL.format(slug=slug),
+                icon_url=own_logo(slug) or COMPOSIO_LOGO_URL.format(slug=slug),
                 content=pages.get(slug),
             )
 
