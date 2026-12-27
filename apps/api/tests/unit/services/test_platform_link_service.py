@@ -1130,9 +1130,7 @@ class TestStartPlatformConnect:
             result = await start_platform_connect("user-1", "telegram")
 
         assert result.auth_url is None
-        assert result.instructions == (
-            "Open Telegram and message @my_gaia_bot with /auth to link your account."
-        )
+        assert result.instructions == ("Send /auth to @my_gaia_bot on Telegram.")
         assert result.action_link == "https://t.me/my_gaia_bot"
         # auth_url is explicitly None for a manual flow, not just defaulted.
         assert result.model_fields_set == {"auth_url", "auth_type", "instructions", "action_link"}
@@ -1157,9 +1155,7 @@ class TestStartPlatformConnect:
             result = await start_platform_connect("user-1", "whatsapp")
 
         assert result.auth_url is None
-        assert result.instructions == (
-            "Open WhatsApp and send /auth to +15551234567 to link your account."
-        )
+        assert result.instructions == ("Send /auth to +15551234567 on WhatsApp.")
         assert result.action_link == "https://wa.me/15551234567"
         assert result.model_fields_set == {"auth_url", "auth_type", "instructions", "action_link"}
 
@@ -1169,9 +1165,7 @@ class TestStartPlatformConnect:
 
             result = await start_platform_connect("user-1", "whatsapp")
 
-        assert result.instructions == (
-            "Open WhatsApp and send /auth to the GAIA WhatsApp number to link your account."
-        )
+        assert result.instructions == ("Send /auth to the GAIA number on WhatsApp.")
         assert result.action_link is None
 
     async def test_imessage_without_phone_is_a_422_carrying_photon_context(self):

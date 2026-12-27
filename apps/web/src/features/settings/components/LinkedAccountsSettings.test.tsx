@@ -233,7 +233,7 @@ describe("LinkedAccountsSettings", () => {
       fireEvent.click(row.getByRole("button", { name: "Connect Telegram" }));
 
       const link = await screen.findByRole<HTMLAnchorElement>("link", {
-        name: "Open Telegram on this device",
+        name: "Open Telegram",
       });
       expect(link.href).toBe(CODE_LINK);
       expect(qrValue("QR code to connect Telegram")).toBe(CODE_LINK);
@@ -261,10 +261,10 @@ describe("LinkedAccountsSettings", () => {
       fireEvent.click(row.getByRole("button", { name: "Connect Telegram" }));
 
       const link = await screen.findByRole<HTMLAnchorElement>("link", {
-        name: "Open Telegram on this device",
+        name: "Open Telegram",
       });
       expect(link.href).toBe(CONNECT.telegram.action_link);
-      expect(screen.getByText("Open Telegram, then send /auth.")).toBeTruthy();
+      expect(screen.getByText("Open it, then send /auth.")).toBeTruthy();
     });
 
     it("drops a code that expired and could not be renewed", async () => {
@@ -279,7 +279,7 @@ describe("LinkedAccountsSettings", () => {
       fireEvent.click(row.getByRole("button", { name: "Connect Telegram" }));
       const link = () =>
         screen.getByRole<HTMLAnchorElement>("link", {
-          name: "Open Telegram on this device",
+          name: "Open Telegram",
         }).href;
 
       await waitFor(() => expect(link()).toBe(CODE_LINK));

@@ -9,7 +9,7 @@ import { BOT_PLATFORM_LABELS, type BotPlatform } from "@/config/botPlatforms";
 /** What is left to do once the app is open on the bot's chat. */
 const LAST_STEP: Partial<Record<BotPlatform, string>> = {
   telegram: "tap Start",
-  whatsapp: "send the message that's already typed in",
+  whatsapp: "press send",
 };
 
 export interface ConnectChatAppModalProps {
@@ -58,11 +58,10 @@ export function ConnectChatAppModal({
                     platform={platform}
                     label={`QR code to connect ${name}`}
                   >
-                    Scan this with your phone's camera. When {name} opens,{" "}
-                    {lastStep}.
+                    Scan, then {lastStep}.
                   </ScanWithPhone>
                   <p className="text-sm text-ink-muted sm:hidden">
-                    Open {name}, then {lastStep}.
+                    Open it, then {lastStep}.
                   </p>
                   {link ? (
                     <LinkButton
@@ -72,17 +71,16 @@ export function ConnectChatAppModal({
                       variant="primary"
                       fullWidth
                     >
-                      Open {name} on this device
+                      Open {name}
                     </LinkButton>
                   ) : (
                     <GaiaButton variant="primary" fullWidth isDisabled>
-                      Open {name} on this device
+                      Open {name}
                     </GaiaButton>
                   )}
                 </>
               )}
               <p className="text-pretty text-xs text-ink-faint">
-                {link === undefined ? "" : "Not working? "}
                 {instructions}
               </p>
               <p
@@ -90,7 +88,7 @@ export function ConnectChatAppModal({
                 className="flex items-center justify-center gap-2 text-sm text-ink-muted"
               >
                 <Spinner size="sm" />
-                Waiting for {name} to connect
+                Waiting for {name}
               </p>
             </Modal.Body>
           </Modal.Dialog>
