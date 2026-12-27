@@ -477,3 +477,106 @@ class TestReadableArgs:
         args: dict[str, object] = {"session": "s1", "refusal_id": "r1", "to": "a@x.com"}
 
         assert readable_args(tool, args) == args
+
+
+class TestSkillWrites:
+    """The user approves what the skill says, so its card carries the skill's own text."""
+
+    def test_a_new_skill_shows_what_it_does_who_follows_it_and_its_instructions(self) -> None:
+        described = describe(
+            "create_skill",
+            {
+                "name": "standup-format",
+                "description": "Format standups",
+                "instructions": "# Standup\nList blockers first.",
+                "target": "slack_agent",
+            },
+            "skills",
+        )
+
+        assert described == ApprovalDescription(
+            action="Save a new skill",
+            headline=f"Save the skill {quoted('standup-format')} for later runs",
+            details=[
+                ApprovalDetail(label="What it does", value="Format standups"),
+                ApprovalDetail(label="Used by", value="slack_agent"),
+                ApprovalDetail(
+                    label="Instructions",
+                    value=quoted("# Standup List blockers first."),
+                    expandable=True,
+                ),
+            ],
+        )
+
+    def test_a_learned_skill_shows_every_step_it_will_run(self) -> None:
+        described = describe(
+            "save_learned_skill",
+            {
+                "spec": {
+                    "name": "triage-inbox",
+                    "description": "Triage the inbox",
+                    "target": "executor",
+                    "when_to_use": "When asked to triage",
+                    "integrations": ["gmail"],
+                    "steps": [
+                        {"goal": "Find mail", "tool": "gmail_search", "notes": "Unread only"},
+                        {"goal": "Flag it", "tool": "create_todo", "notes": None},
+                    ],
+                }
+            },
+            "skills",
+        )
+
+        assert described == ApprovalDescription(
+            action="Save a skill from this work",
+            headline=f"Save the skill {quoted('triage-inbox')} for later runs",
+            details=[
+                ApprovalDetail(label="What it does", value="Triage the inbox"),
+                ApprovalDetail(label="Used by", value="executor"),
+                ApprovalDetail(label="When to use it", value="When asked to triage"),
+                ApprovalDetail(label="Needs", value="gmail"),
+                ApprovalDetail(label="Tools", value="gmail_search, create_todo"),
+                ApprovalDetail(label="Steps", value=quoted("Find mail Flag it"), expandable=True),
+                ApprovalDetail(label="Step notes", value=quoted("Unread only"), expandable=True),
+            ],
+        )
+
+    def test_a_revised_skill_shows_its_new_instructions(self) -> None:
+        described = describe(
+            "update_skill",
+            {
+                "name": "triage-inbox",
+                "instructions": "Skip newsletters.",
+                "description": "Triage mail",
+                "target": "executor",
+            },
+            "skills",
+        )
+
+        assert described == ApprovalDescription(
+            action="Change a saved skill",
+            headline=f"Change the skill {quoted('triage-inbox')}",
+            details=[
+                ApprovalDetail(label="What it does", value="Triage mail"),
+                ApprovalDetail(label="Used by", value="executor"),
+                ApprovalDetail(
+                    label="New instructions", value=quoted("Skip newsletters."), expandable=True
+                ),
+            ],
+        )
+
+    def test_an_install_names_the_repository_and_folder(self) -> None:
+        described = describe(
+            "install_skill_from_github",
+            {"repo_url": "anthropics/skills", "skill_path": "skills/pdf", "target": "executor"},
+            "skills",
+        )
+
+        assert described == ApprovalDescription(
+            action="Install a skill from GitHub",
+            headline="Install a skill from anthropics/skills",
+            details=[
+                ApprovalDetail(label="Folder", value="skills/pdf"),
+                ApprovalDetail(label="Used by", value="executor"),
+            ],
+        )
