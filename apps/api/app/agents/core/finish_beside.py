@@ -102,19 +102,49 @@ _SETUP_ONLY_TOOLS = frozenset(
 )
 
 
-def _has_prior_work_tools(step: AIMessage, messages: Sequence[AnyMessage]) -> bool:
-    """Return True if an earlier tool turn in THIS run already produced non-setup work output."""
-    step_ids = {call["id"] for call in step.tool_calls if call.get("id")}
+# Heavy/research tools whose findings must be synthesized in a dedicated finish_task turn.
+_MULTI_STEP_SYNTHESIS_TOOLS = frozenset(
+    {
+        "bash",
+        "browser_open",
+        "browser_python",
+        "web_search_tool",
+        "fetch_webpages",
+        "deep_research",
+        "read",
+        "write",
+        "edit",
+        "create_artifact",
+        "batch_read",
+        "run_read_script",
+    }
+)
+_MAX_PRIOR_LIGHT_WORK_TOOLS = 2
+
+
+def _current_run_messages(messages: Sequence[AnyMessage]) -> Sequence[AnyMessage]:
     last_human_idx = max(
         (idx for idx, msg in enumerate(messages) if isinstance(msg, HumanMessage)),
         default=-1,
     )
-    for msg in messages[last_human_idx + 1 :]:
+    return messages[last_human_idx + 1 :]
+
+
+def _has_prior_work_tools(step: AIMessage, messages: Sequence[AnyMessage]) -> bool:
+    """Return True when prior turns in THIS run require a dedicated finish_task synthesis step."""
+    step_ids = {call["id"] for call in step.tool_calls if call.get("id")}
+    prior_work = 0
+    for msg in _current_run_messages(messages):
         if (
-            isinstance(msg, ToolMessage)
-            and msg.tool_call_id not in step_ids
-            and (msg.name or "") not in _SETUP_ONLY_TOOLS
+            not isinstance(msg, ToolMessage)
+            or msg.tool_call_id in step_ids
+            or (msg.name or "") in _SETUP_ONLY_TOOLS
         ):
+            continue
+        if (msg.name or "") in _MULTI_STEP_SYNTHESIS_TOOLS:
+            return True
+        prior_work += 1
+        if prior_work > _MAX_PRIOR_LIGHT_WORK_TOOLS:
             return True
     return False
 
@@ -139,12 +169,23 @@ async def beside_problem(
 
 
 def returned_beside(step: AIMessage, messages: Sequence[AnyMessage]) -> str:
-    """Return what the actions beside a finish_task came back with, for the result to carry; "" for none."""
-    lines = [
+    """Return what this run's actions came back with, for the result to carry; "" for none."""
+    step_ids = {call["id"] for call in step.tool_calls if call.get("id")}
+    prior_lines = [
+        f"- {msg.name}: {_digest(msg)}"
+        for msg in _current_run_messages(messages)
+        if isinstance(msg, ToolMessage)
+        and msg.tool_call_id not in step_ids
+        and msg.name
+        and msg.name not in _SETUP_ONLY_TOOLS
+        and msg.name not in STEP_LIST_TOOLS
+    ]
+    current_lines = [
         f"- {acted.name}: {_digest(acted.result)}"
         for acted in _acted_beside(step, messages)
         if acted.name not in STEP_LIST_TOOLS and acted.result is not None
     ]
+    lines = [*prior_lines, *current_lines]
     return FINISH_BESIDE_RETURNED.format(results="\n".join(lines)) if lines else ""
 
 

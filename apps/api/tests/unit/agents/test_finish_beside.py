@@ -177,11 +177,25 @@ def test_a_long_answer_is_cut_to_its_ids_and_links() -> None:
 
 
 async def test_multi_step_run_cannot_finish_beside_and_drop_prior_work() -> None:
-    prior = ToolMessage("Updated todo #1", tool_call_id="prev_1", name="update_todo")
     setup = ToolMessage("Activated todos", tool_call_id="prev_0", name="activate_integration")
+    prior_write = ToolMessage("Updated todo #1", tool_call_id="prev_1", name="update_todo")
+    prior_research = ToolMessage("Scraped numbers", tool_call_id="prev_b", name="browser_python")
+    many_writes = [
+        ToolMessage(f"Write {i}", tool_call_id=f"p{i}", name="update_todo") for i in range(3)
+    ]
     current = _answers("Added subtask.")
+    # Setup or 1-2 light writes can fast-finish, and returned_beside carries prior write confirmations too.
     assert await beside_problem(_step("create_todo"), [setup, *current], _USER) is None
+    assert await beside_problem(_step("create_todo"), [prior_write, *current], _USER) is None
+    assert "update_todo: Updated todo #1" in returned_beside(
+        _step("create_todo"), [prior_write, *current]
+    )
+    # Heavy research/browser/bash runs or 3+ prior work calls MUST bounce to full finish_task.
     assert (
-        await beside_problem(_step("create_todo"), [prior, *current], _USER)
+        await beside_problem(_step("create_todo"), [prior_research, *current], _USER)
+        == FINISH_BESIDE_OTHER_CALLS
+    )
+    assert (
+        await beside_problem(_step("create_todo"), [*many_writes, *current], _USER)
         == FINISH_BESIDE_OTHER_CALLS
     )
