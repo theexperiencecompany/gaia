@@ -1,4 +1,5 @@
 import { Skeleton } from "@heroui/react";
+import type { MyIntegrationItem } from "@shared/api/generated";
 import {
   byConnectionStateThenName,
   getCategoryLabel,
@@ -58,7 +59,7 @@ export type IntegrationsView = "mine" | "marketplace";
 
 interface IntegrationsListProps {
   view: IntegrationsView;
-  onIntegrationClick?: (integrationId: string) => void;
+  onIntegrationClick?: (integration: MyIntegrationItem) => void;
   searchQuery: string;
   selectedCategory: string;
   setSelectedCategory: (category: string) => void;
@@ -81,14 +82,12 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
     filteredIntegrations,
     availableCategories,
     createdByYouIntegrations,
-    featuredIntegrations,
     integrationsByCategory,
     searchOrderedCategories,
     integrationsInSelectedCategory,
     isAllCategories,
     showFilteredEmptyState,
     showCatalogEmptyState,
-    showFeatured,
     showCreatedByYou,
   } = useIntegrationsList({
     view,
@@ -171,17 +170,6 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
             </GaiaButton>
           </div>
         </EmptyState>
-      )}
-
-      {/* Featured Section */}
-      {showFeatured && (
-        <IntegrationSection
-          title="Featured"
-          integrations={featuredIntegrations}
-          chipColor="primary"
-          onConnect={handleConnect}
-          onIntegrationClick={onIntegrationClick}
-        />
       )}
 
       {isMine && (

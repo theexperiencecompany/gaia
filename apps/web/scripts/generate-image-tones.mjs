@@ -23,6 +23,8 @@ const LIGHT_SURFACES = [
 ];
 const SAMPLE_PX = 64;
 const VISIBLE_CONTRAST = 1.6;
+/** Spread of a pixel's channels past which its colour shows on white however light it is (Google Meet's yellow). */
+const VIVID_SPREAD = 90;
 
 const channel = (v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
@@ -51,7 +53,7 @@ async function measure(file) {
         color.map((v, k) => v * alpha + surface[k] * (1 - alpha)),
         surface,
       ) >= VISIBLE_CONTRAST;
-    if (LIGHT_SURFACES.every(shows)) visible += 1;
+    if (Math.max(...color) - Math.min(...color) >= VIVID_SPREAD || LIGHT_SURFACES.every(shows)) visible += 1;
   }
   return { visible: visible / inked, grey: grey / inked, coverage: inked / (info.width * info.height) };
 }

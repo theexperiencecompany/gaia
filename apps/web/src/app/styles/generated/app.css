@@ -848,6 +848,7 @@
 @source "../../../features/integrations/api/queryKeys.ts";
 @source "../../../features/integrations/components/BearerTokenModal.tsx";
 @source "../../../features/integrations/components/CategoryFilter.tsx";
+@source "../../../features/integrations/components/CategoryPanels.tsx";
 @source "../../../features/integrations/components/CliLoginApproval.tsx";
 @source "../../../features/integrations/components/CliLoginFlow.tsx";
 @source "../../../features/integrations/components/ConnectLinkCard.tsx";
@@ -899,6 +900,7 @@
 @source "../../../features/integrations/hooks/useIntegrationTools.ts";
 @source "../../../features/integrations/hooks/usePendingDeepLink.ts";
 @source "../../../features/integrations/hooks/usePrimaryAccountName.ts";
+@source "../../../features/integrations/lib/categoryPanels.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
 @source "../../../features/integrations/utils/catalog.ts";
