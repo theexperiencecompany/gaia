@@ -14,8 +14,8 @@ import re
 from typing import Final
 
 from app.models.watch_models import WatchSpot
-from app.services.tasks.watching.numbers import numbers_in, shape
 from app.services.tasks.watching.page import Line, Page, is_field
+from app.utils.written_numbers import numbers_in, shape
 
 #: How alike a line must be to be taken for the proven one without asking.
 SURE: Final = 0.85

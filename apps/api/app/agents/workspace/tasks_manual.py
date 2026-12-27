@@ -69,7 +69,8 @@ finished now. GAIA keeps one task per effort: "email Rahul, open a Linear issue,
 task whose canvas holds the thread id, the issue link and the plan. `search_tasks` first.
 
 Every open one has something that starts it, or a next check (`waits_on`, `waiting_for`,
-`check_again`); code refuses one without. Details: read skill `gaia-task-tracking`.
+`check_again`); code refuses one without. Skill `gaia-task-tracking` covers
+subtasks, standing rules and documents in a canvas.
 
 Its notes are files under `/workspace/gaia-tasks/<slug>-<shortid>/`:
 

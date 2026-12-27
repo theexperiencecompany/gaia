@@ -14,9 +14,9 @@ from app.services.tasks.watching.list_look import has_known_entries
 from app.services.tasks.watching.lists import title_key
 from app.services.tasks.watching.looked import Proven, Watched
 from app.services.tasks.watching.looking import look
-from app.services.tasks.watching.numbers import numbers_in
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.planning import read_anywhere, read_at
+from app.utils.written_numbers import numbers_in
 
 #: Lost for this long, a thing is looked for; then a day later, and after that less and less often.
 _LOST_FOR: Final = timedelta(hours=1)

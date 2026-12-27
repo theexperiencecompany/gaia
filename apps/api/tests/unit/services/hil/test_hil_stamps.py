@@ -77,7 +77,23 @@ async def test_a_stopped_click_is_stamped_with_the_hosts_kind_step_site_and_sess
         "step": "Click Pay $20",
         "site": "shop.test",
         "session": "s1",
+        "cost": None,
     }
+
+
+async def test_a_payment_is_stamped_with_the_price_its_page_says(host: FakeHostClient) -> None:
+    await _open()
+    stop = _refusal(RefusalKind.NEEDS_APPROVAL, IrreversibleKind.PAY, summary="Click Place order")
+    host.refusals["r1"] = stop.model_copy(update={"money": ["Order total: $23.40"]})
+    said = {**_ARGS, "total": "$23.40", "limit": "$20", "cost": {"total": "$1"}}
+
+    assert (await _stamped(said))["cost"] == {
+        "total": "$23.40",
+        "parts": [],
+        "paid_with": None,
+        "limit": "$20",
+    }
+    assert (await _stamped({**said, "total": "$2.34"}))["cost"] is None
 
 
 async def test_held_page_javascript_is_stamped_with_the_step_its_check_found(
@@ -145,7 +161,14 @@ async def test_another_users_browser_reads_no_kind(host: FakeHostClient) -> None
     async with captured_wide_event() as event:
         stamped = await _stamped()
 
-    assert stamped == {**_ARGS, "kind": None, "step": None, "site": None, "session": None}
+    assert stamped == {
+        **_ARGS,
+        "kind": None,
+        "step": None,
+        "site": None,
+        "session": None,
+        "cost": None,
+    }
     assert [(warning["error_type"], warning["error"]) for warning in event["warnings"]] == [
         ("LookupError", NO_LIVE_BROWSER)
     ]

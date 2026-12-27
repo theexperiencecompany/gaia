@@ -63,6 +63,7 @@ from app.browser_host.sandbox_wire import (
 )
 from app.browser_host.shared_clipboard import MIDDLE_BUTTON, pastes
 from app.browser_host.user_only import typed_by_gaia_only, user_only_step
+from app.constants.browser import IrreversibleKind
 
 #: Held page JavaScript on a page with a password or one-time-code field: the user approves it.
 JS_ON_TYPED_ONLY_PAGE = "Run page JavaScript on a page with a password or one-time-code field"
@@ -286,7 +287,9 @@ class CdpGate:
         located = await self._inspect.element_at(session, params.x, params.y)
         if located is None:
             return None
-        return self._decide(session, PermitAction.CLICK, located, (Gesture.CLICK,), verb="Click")
+        return await self._decide(
+            session, PermitAction.CLICK, located, (Gesture.CLICK,), verb="Click"
+        )
 
     async def _check_key(self, command: GatedCommand) -> Refusal | None:
         params = command.params
@@ -304,7 +307,7 @@ class CdpGate:
         if gestures:
             action = PermitAction.ENTER if Gesture.ENTER in gestures else PermitAction.SPACE
             verb = "Press Enter in" if action is PermitAction.ENTER else "Press Space on"
-            return self._decide(session, action, located, gestures, verb=verb)
+            return await self._decide(session, action, located, gestures, verb=verb)
         return self._typing_refusal(located)
 
     async def _check_typing(self, command: GatedCommand) -> Refusal | None:
@@ -322,7 +325,7 @@ class CdpGate:
             step=step,
         )
 
-    def _decide(
+    async def _decide(
         self,
         session: str,
         action: PermitAction,
@@ -350,13 +353,21 @@ class CdpGate:
             return None
         if terms := accepted_terms(element):
             summary = f"{summary}, accepting {'; '.join(terms)}"
-        return self._record.refuse(
+        refusal = self._record.refuse(
             RefusalKind.NEEDS_APPROVAL,
             summary,
             url=element.document_url,
             step=kind,
             permit=key,
         )
+        if kind is not IrreversibleKind.PAY:
+            return refusal
+        return self._record.priced(refusal, await self._money_near(session, located))
+
+    async def _money_near(self, session: str, located: Located) -> list[str]:
+        """Return what the page says a payment costs, and the frame its button stands in when that is another."""
+        frames = dict.fromkeys((session, located.cdp_session))
+        return [line for each in frames for line in await self._inspect.money_lines(each)]
 
     def _check_dialog(self, command: GatedCommand) -> Refusal | None:
         if not command.params.accept:

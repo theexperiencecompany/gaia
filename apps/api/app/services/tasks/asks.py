@@ -4,7 +4,9 @@ from collections.abc import Sequence
 from datetime import datetime, tzinfo
 
 from app.config.oauth_config import get_integration_by_id, get_integration_by_tool_slug
+from app.constants.browser import SUBMIT_COST_ARGUMENT
 from app.constants.hil import GMAIL_SENDING_TOOLS
+from app.constants.hil_descriptions import COST_LABELS
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.tasks import READ_WITHIN, AskGroup, TaskFlag, TaskNeed
 from app.constants.waits import WaitCondition, WaiterKind
@@ -14,7 +16,8 @@ from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import ApprovalRequested
 from app.models.hil_models import ApprovalLedgerDocument
-from app.models.task_ask_models import AskAction, AskDraft, KeptAsk, PutOffAsk
+from app.models.step_cost_models import StepCost
+from app.models.task_ask_models import AskAction, AskCost, AskDraft, KeptAsk, PutOffAsk
 from app.models.task_models import (
     AskElsewhere,
     TaskApp,
@@ -25,6 +28,7 @@ from app.models.task_models import (
 )
 from app.models.wait_models import WaitDocument
 from app.schemas.tasks import TaskAskResponse
+from app.services.browser.step_cost import over, stands_in
 from app.services.conversation.work_log import logged_requests
 from app.services.hil.fingerprint import canonical_digest
 from app.services.hil.second_try import name_on
@@ -120,7 +124,7 @@ def _action(row: ApprovalLedgerDocument, asked: ApprovalRequested | None) -> Ask
     acts_in = app.id if app is not None else None
     if asked is None:
         return AskAction(id=row.approval_id, headline=row.summary, app=acts_in)
-    said = asked.description
+    said, cost = asked.description, _cost_of(row)
     return AskAction(
         id=row.approval_id,
         headline=row.summary,
@@ -128,8 +132,17 @@ def _action(row: ApprovalLedgerDocument, asked: ApprovalRequested | None) -> Ask
         name=name_on(said),
         to=said.to,
         about=said.about,
-        details=said.details,
+        details=[each for each in said.details if cost is None or each.label not in COST_LABELS],
+        cost=cost,
     )
+
+
+def _cost_of(row: ApprovalLedgerDocument) -> AskCost | None:
+    """Return what a call pays, when it does."""
+    kept = row.args.get(SUBMIT_COST_ARGUMENT)
+    if kept is None:
+        return None
+    return AskCost(**StepCost.model_validate(kept).model_dump())
 
 
 def _app_of(actions: Sequence[AskAction]) -> str | None:
@@ -287,11 +300,22 @@ def shown_ask(task: TaskDocument, ask: TaskAsk, zone: tzinfo, now: datetime) -> 
         ask.happened if app is None else _to_put_right(TaskNeed.CONNECT, _quoted(task), app.name)[0]
     )
     return TaskAskResponse(
-        **ask.model_dump(exclude={"happened"}),
+        **ask.model_dump(exclude={"happened", "actions"}),
+        actions=[_against_the_limit(action, task) for action in ask.actions],
         happened=happened,
         group=_group_of(task, ask),
         after=_after(ask.draft, zone, now) if ask.draft is not None else None,
     )
+
+
+def _against_the_limit(action: AskAction, task: TaskDocument) -> AskAction:
+    """Say how far a payment goes past the most the user said, when what they gave the task does say that."""
+    cost = action.cost
+    if cost is None or cost.limit is None:
+        return action
+    is_theirs = stands_in(cost.limit, [task.title, *(task.body or "").splitlines()])
+    past = over(cost.total, cost.limit) if is_theirs else None
+    return action.model_copy(update={"cost": cost.model_copy(update={"over": past})})
 
 
 def _group_of(task: TaskDocument, ask: TaskAsk) -> AskGroup:

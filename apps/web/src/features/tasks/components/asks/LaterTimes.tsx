@@ -26,7 +26,7 @@ export function LaterTimes({ later: { times, onPick } }: { later: Later }) {
   const [own, setOwn] = useState<string>();
   const at = own ? new Date(own) : undefined;
   return (
-    <ul aria-label="Ask me again" className="p-1.5">
+    <ul aria-label="Ask me again" className="@container p-1.5">
       {times.map(({ label, when, at, said }) => {
         const { Icon } = MARKS.find(({ is }) => is === label) ?? {
           Icon: Calendar03Icon,

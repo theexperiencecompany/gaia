@@ -8,6 +8,7 @@ the user is asked to approve. A permit opens exactly one stopped action, once.
 from __future__ import annotations
 
 from collections import OrderedDict
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 import hashlib
@@ -81,6 +82,8 @@ class Refusal:
     code: str
     #: The permit that would let it through; None when it can never be permitted.
     permit: PermitKey | None
+    #: For a payment, the page's lines that name money or the card, as they stood at the stop.
+    money: tuple[str, ...] = ()
 
     def info(self) -> RefusalInfo:
         """Return the refusal as the API reads it: its permit only as whether one can be given."""
@@ -93,6 +96,7 @@ class Refusal:
             user_only=self.user_only,
             code=self.code,
             permittable=self.permit is not None,
+            money=list(self.money),
         )
 
 
@@ -128,6 +132,11 @@ class GateRecord:
         while len(self.refusals) > _REFUSALS_KEPT:
             self.refusals.popitem(last=False)
         return refusal
+
+    def priced(self, refusal: Refusal, money: Sequence[str]) -> Refusal:
+        """Keep with a stopped payment what its page says things cost."""
+        self.refusals[refusal.refusal_id] = replace(refusal, money=tuple(money))
+        return self.refusals[refusal.refusal_id]
 
     def judge(self, refusal_id: str, final: IrreversibleKind, summary: str) -> Refusal:
         """Record that held page JavaScript takes a final step: it now waits on the user's approval.

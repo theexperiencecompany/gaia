@@ -516,6 +516,8 @@ class TaskRunDocument(_OwnedRow):
     retry_at: datetime | None = None
     changed_something: bool = True
     summary: str | None = None
+    #: What the user was told of it, as they read it; None when nothing was.
+    told: str | None = None
     error_message: str | None = None
     trace: list[RecordedCall] = Field(default_factory=list)
     conversation_id: NonBlankStr | None = None
@@ -561,6 +563,8 @@ class TaskRunUpdate(BaseModel):
     retry_at: datetime | None = None
     changed_something: bool | None = None
     summary: str | None = None
+    #: What the user was told of it, as they read it; None when nothing was.
+    told: str | None = None
     error_message: str | None = None
     trace: list[RecordedCall] | None = None
     conversation_id: str | None = None

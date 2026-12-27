@@ -9,8 +9,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 import re
+from typing import Final
 
 from app.constants.browser import (
+    SUBMIT_COST_ARGUMENT,
     SUBMIT_KIND_ARGUMENT,
     SUBMIT_SITE_ARGUMENT,
     SUBMIT_STEP_ARGUMENT,
@@ -19,6 +21,8 @@ from app.constants.browser import (
 
 _TO_RECIPIENTS = " to {recipients}"
 _TITLE = " {title}"
+#: The facts of a payment a card shows as its price, where it has a place for one.
+COST_LABELS: Final = frozenset({"Price", "Made up of", "Paid with"})
 #: "C08ABCDEF12": a channel or a person as Slack numbers them.
 _SLACK_ID = re.compile(r"[CDGUW][A-Z0-9]+")
 
@@ -160,7 +164,11 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
             DetailField("Step", (SUBMIT_STEP_ARGUMENT,), DetailRole.TITLE),
             DetailField("Site", (SUBMIT_SITE_ARGUMENT,), DetailRole.PLACE),
             DetailField("Final step", (SUBMIT_KIND_ARGUMENT,)),
-            DetailField("What it does", ("why",), DetailRole.CONTENT),
+            DetailField("Price", (f"{SUBMIT_COST_ARGUMENT}.total",)),
+            DetailField("Made up of", (f"{SUBMIT_COST_ARGUMENT}.parts",)),
+            DetailField("Paid with", (f"{SUBMIT_COST_ARGUMENT}.paid_with",)),
+            # GAIA's words for the user, never a text that goes out: changing it changes nothing.
+            DetailField("What it does", ("why",)),
         ),
     ),
     "send_notification": ToolDescription(

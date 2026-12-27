@@ -299,6 +299,13 @@ SUBMIT_KIND_ARGUMENT = "kind"
 SUBMIT_STEP_ARGUMENT = "step"
 SUBMIT_SITE_ARGUMENT = "site"
 SUBMIT_SESSION_ARGUMENT = "session"
+#: What a payment costs, once checked against the page (services/browser/step_cost.py); None when it can't be.
+SUBMIT_COST_ARGUMENT = "cost"
+#: What the executor says of a payment: the total, its parts, the card and the most the user said it may cost.
+SUBMIT_TOTAL_ARGUMENT = "total"
+SUBMIT_PARTS_ARGUMENT = "parts"
+SUBMIT_PAID_WITH_ARGUMENT = "paid_with"
+SUBMIT_LIMIT_ARGUMENT = "limit"
 #: The host refusal browser_submit approves: it binds the approval to exactly one stopped step.
 SUBMIT_REFUSAL_ARGUMENT = "refusal_id"
 #: The plain sentence the user reads on a browser_submit approval; wording, never what the click binds to.

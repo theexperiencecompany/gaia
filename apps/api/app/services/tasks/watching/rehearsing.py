@@ -8,10 +8,10 @@ from app.constants.tasks import WatchTemplate
 from app.models.task_models import TaskWatch, WatchCondition
 from app.models.watch_models import WatchPick, WatchSpot
 from app.services.tasks.watching.lists import lists_on
-from app.services.tasks.watching.numbers import NUMBER, numbers_in
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.spots import Company, are_all_sure, find, is_sure, number_of
 from app.services.tasks.watching.value_look import passes
+from app.utils.written_numbers import NUMBER, numbers_in
 
 #: How far past the limit the number is that a watch is tried out with.
 _PAST_BY: Final = 1.0

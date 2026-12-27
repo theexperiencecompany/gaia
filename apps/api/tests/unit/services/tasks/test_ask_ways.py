@@ -10,6 +10,7 @@ from app.models.hil_models import ApprovalDetail
 from app.models.task_ask_models import (
     AskAction,
     AskButton,
+    AskCost,
     AskDraft,
     AskOption,
     AskSentMail,
@@ -252,3 +253,9 @@ def test_nothing_is_put_off_past_the_time_its_answer_is_of_use() -> None:
     ):
         ways = ways_of(_ask(TaskNeed.QUESTION, answer_by=by), is_repeating=False)
         assert [each.label for each in ways.later] == labels
+
+
+def test_a_payment_says_what_it_takes_on_its_button() -> None:
+    buy = BOOK.model_copy(update={"cost": AskCost(total="$23.40")})
+    yes, no = ways_of(_ask(TaskNeed.APPROVAL, actions=[buy]), is_repeating=False).buttons
+    assert (yes.label, no.label) == ("Pay $23.40", "No")

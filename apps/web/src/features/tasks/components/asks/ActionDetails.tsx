@@ -1,6 +1,7 @@
 import type { AskAction } from "@shared/api/generated";
 import type { ReactNode } from "react";
 
+import { CostFacts } from "@/features/tasks/components/asks/CostFacts";
 import { FactList } from "@/features/tasks/components/asks/FactList";
 import { OwnText } from "@/features/tasks/components/asks/OwnText";
 import { factsOf, writtenOf } from "@/features/tasks/model/actionModel";
@@ -30,7 +31,7 @@ export function ActionDetails({
   isShared?: IsShared;
   afterChange?: (said: string) => ReactNode;
 }) {
-  const { to, about } = action;
+  const { to, about, cost } = action;
   const written = writtenOf(action);
   const facts = [
     ...(to && !hasHeading ? [{ label: "To", value: to }] : []),
@@ -39,6 +40,7 @@ export function ActionDetails({
   ];
   return (
     <div className="space-y-3">
+      {cost && <CostFacts cost={cost} />}
       {facts.length > 0 && <FactList facts={facts} />}
       {written ? (
         <div

@@ -112,7 +112,9 @@ IDS ARE INTERNAL: every id in YOUR OPEN TASKS, tool outputs and file paths (task
 notification id, approval id) is wiring for tool calls only. Never repeat one in user-visible text.
 Refer to tasks by title.
 Only the executor creates tasks for GAIA; subagents NEVER do.
-For work that lasts days or repeats: read the gaia-task-tracking skill first.""",
+The task tools' own descriptions are enough to create, change and finish a task. Read the
+gaia-task-tracking skill only for what they leave out: subtasks under one parent, standing rules, or
+a document kept in a task's canvas.""",
         TASK_FEEDBACK_RULES,
         """QUICK DECISION:
 - "I need to organize my current steps" → plan_steps
