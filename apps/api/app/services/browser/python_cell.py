@@ -43,7 +43,7 @@ from app.services.browser import host_client
 from app.services.browser.cards import show_step
 from app.services.browser.exceptions import BrowserHostConflict
 from app.services.browser.live import LiveBrowser
-from app.services.browser.page_check import check_page_change
+from app.services.browser.page_check import check_held_step
 from app.services.browser.sandbox_runner import CellResult, run_cell
 from app.services.browser.store import FinalStep, StoppedStep
 from app.utils.sites import host_of
@@ -51,24 +51,25 @@ from shared.py.wide_events import log
 
 
 def _harmless_key(refusal: RefusalInfo) -> str:
-    """Name held page JavaScript by its site, why it was held and its code: the judge's whole input."""
-    held = f"{host_of(refusal.url)}\n{refusal.summary}\n{refusal.code}"
+    """Name a held step by the judge's whole input: a script by its site, a press by its very page."""
+    where = refusal.url if refusal.control else host_of(refusal.url)
+    held = f"{where}\n{refusal.summary}\n{refusal.code}{refusal.control}"
     return hashlib.sha256(held.encode()).hexdigest()
 
 
 async def _check(browser: LiveBrowser, refusal_id: str) -> CheckAnswer:
-    """Judge held page JavaScript: permit a harmless change on the host, hold a final step for approval."""
+    """Judge a held step: permit a harmless one on the host, hold a final one for approval."""
     host = browser.host
     refusal = await host_client.read_refusal(host, refusal_id)
     if refusal.kind is not RefusalKind.NEEDS_CHECK:
-        # The judge only weighs held page JavaScript: a final click waits for the user.
+        # The judge only weighs what the gate held for it: a plainly final step waits for the user.
         return {"permitted": False}
     seen = _harmless_key(refusal)
     if seen in browser.record.harmless:
         log.set_ns("browser", page_check={"final": None, "cached": True})
         await host_client.permit_refusal(host, refusal_id)
         return {"permitted": True}
-    verdict = await check_page_change(browser.owner.user_id, refusal)
+    verdict = await check_held_step(browser.owner.user_id, refusal)
     log.set_ns(
         "browser",
         page_check={"final": verdict.final.value if verdict.final else None, "cached": False},

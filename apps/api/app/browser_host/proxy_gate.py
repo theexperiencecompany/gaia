@@ -40,6 +40,7 @@ from app.browser_host.cdp_shapes import (
 )
 from app.browser_host.gate_records import (
     GateRecord,
+    Held,
     PermitAction,
     PermitKey,
     Refusal,
@@ -52,18 +53,20 @@ from app.browser_host.irreversible import (
     accepted_terms,
     final_kind,
     label_kind,
+    plainly_harmless,
 )
 from app.browser_host.page_inspector import GateUnreadable, Located, PageInspector
 from app.browser_host.sandbox_wire import (
     CALL_FUNCTION_METHOD,
     MOUSE_PRESSED,
+    PICK_VALUE_FUNCTION,
     REFUSAL_KEY,
     RefusalKind,
     RefusalNote,
 )
 from app.browser_host.shared_clipboard import MIDDLE_BUTTON, pastes
 from app.browser_host.user_only import typed_by_gaia_only, user_only_step
-from app.constants.browser import IrreversibleKind
+from app.constants.browser import CHANGING_PAGE_JS, SECRET_PAGE_READ, IrreversibleKind
 
 #: Held page JavaScript on a page with a password or one-time-code field: the user approves it.
 JS_ON_TYPED_ONLY_PAGE = "Run page JavaScript on a page with a password or one-time-code field"
@@ -83,15 +86,12 @@ _ATTACHED = "Target.attachedToTarget"
 TYPED_ONLY_SUMMARY = (
     'Type into "{label}": only the user\'s own secret or words go there (type_secret)'
 )
-#: Why the gate held page JavaScript on a document holding a secret GAIA typed (the judge reads it).
-SECRET_PAGE_READ = "Run page JavaScript on a page holding a password GAIA typed"  # nosec B105 -- a refusal summary, not a credential
 
 
 #: Sends a command the gate let through to the engine and returns the engine's reply.
 Send = Callable[[CdpFrame], Awaitable[CdpFrame]]
 #: What the gate cannot read the page through: it refuses the command (fails closed).
 _UNREADABLE = (CdpCommandError, GateUnreadable, ValidationError, CDPTimeoutError)
-CHANGING_PAGE_JS = "Run page JavaScript that changes the page"
 #: The clipboard is the engine's, so it can hold what another user copied.
 PASTE_REFUSED = "Pasting is not available in this browser; type the text instead"
 MIDDLE_CLICK_REFUSED = (
@@ -117,6 +117,18 @@ def _code_of(command: GatedCommand) -> str:
         return params.expression
     binding = json.dumps([params.object_id, params.arguments])
     return f"({params.function_declaration}).apply(...{binding})"
+
+
+def picks_a_value(command: GatedCommand) -> bool:
+    """Whether a command runs GAIA's own picker on one element with one plain text: it can only set a value."""
+    params = command.params
+    if command.method != CALL_FUNCTION_METHOD or params.function_declaration != PICK_VALUE_FUNCTION:
+        return False
+    match params.arguments:
+        case [{"value": str()}]:
+            return True
+        case _:
+            return False
 
 
 def _key_gestures(params: CommandParams) -> tuple[Gesture, ...]:
@@ -238,6 +250,8 @@ class CdpGate:
 
     async def _evaluate(self, command: GatedCommand, message: CdpFrame) -> CdpFrame | Refusal:
         """Run page JavaScript side-effect free unless its code is permitted; hold what V8 stops."""
+        if picks_a_value(command):
+            return await self._send(message)
         session = command.session_id
         code = _code_of(command)
         held = await self._hold_secret_read(session, code)
@@ -334,6 +348,7 @@ class CdpGate:
         *,
         verb: str,
     ) -> Refusal | None:
+        """Let a press through, stop it as a final or user-only step, or hold it for GAIA to judge."""
         element = located.element
         summary = f'{verb} "{element.label}"' if element.label else f"{verb} the {element.tag}"
         only_users = user_only_step(element)
@@ -345,29 +360,63 @@ class CdpGate:
                 step=only_users,
             )
         kind = final_kind(element, *gestures)
-        if kind is None:
+        if kind is None and plainly_harmless(element, *gestures):
             return None
         key = PermitKey(self._page(session), action, str(located.backend_node_id))
         if self._record.take(key):
-            self._record.follow_with_dialog(self._page(session))
+            self._record.follow_with_dialog(key)
             return None
+        if kind is None:
+            return self._record.refuse(
+                RefusalKind.NEEDS_CHECK,
+                summary,
+                url=element.document_url,
+                held=Held(
+                    control=await self._described(located, verb),
+                    # Judged a payment, it is asked for with its price.
+                    money=await self._money_near(session, located),
+                ),
+                permit=key,
+            )
         if terms := accepted_terms(element):
             summary = f"{summary}, accepting {'; '.join(terms)}"
-        refusal = self._record.refuse(
+        return self._record.refuse(
             RefusalKind.NEEDS_APPROVAL,
             summary,
             url=element.document_url,
             step=kind,
+            held=Held(money=await self._money_near(session, located))
+            if kind is IrreversibleKind.PAY
+            else Held(),
             permit=key,
         )
-        if kind is not IrreversibleKind.PAY:
-            return refusal
-        return self._record.priced(refusal, await self._money_near(session, located))
 
     async def _money_near(self, session: str, located: Located) -> list[str]:
         """Return what the page says a payment costs, and the frame its button stands in when that is another."""
         frames = dict.fromkeys((session, located.cdp_session))
         return [line for each in frames for line in await self._inspect.money_lines(each)]
+
+    async def _described(self, located: Located, verb: str) -> str:
+        """Describe a control for the judge: what it is, the form it is in and what the page shows around it."""
+        element, near = located.element, await self._inspect.surroundings(located)
+        form = element.form
+        control = {
+            "press": verb,
+            "label": element.label,
+            "tag": element.tag,
+            "type": element.input_type,
+            "role": element.role,
+            "markup": near.markup,
+            "form_fields": [
+                " ".join(filter(None, (field.type, field.autocomplete))) for field in form.fields
+            ]
+            if form
+            else [],
+            "form_button": form.default_button.label if form and form.default_button else "",
+            "page_title": near.title,
+            "text_around": near.around,
+        }
+        return json.dumps(control, ensure_ascii=False)
 
     def _check_dialog(self, command: GatedCommand) -> Refusal | None:
         if not command.params.accept:
@@ -398,5 +447,7 @@ class CdpGate:
         kind: RefusalKind = RefusalKind.NEEDS_CHECK,
     ) -> Refusal:
         """Hold page JavaScript on the page it would run on."""
-        url = await self._inspect.url(session)
-        return self._record.refuse(kind, summary, url=url, code=code, permit=key)
+        url, money = await self._inspect.url(session), await self._inspect.money_lines(session)
+        return self._record.refuse(
+            kind, summary, url=url, held=Held(code=code, money=money), permit=key
+        )

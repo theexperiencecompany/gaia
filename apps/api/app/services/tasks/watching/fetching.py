@@ -31,6 +31,7 @@ from app.services.tasks.watching.documents import (
 )
 from app.services.tasks.watching.page import LINE_MAX_CHARS, Line, Page
 from app.utils.crawl4ai_utils import drawn_markup
+from app.utils.errors import SearchUnavailableError
 from app.utils.exceptions import FetchError
 from app.utils.favicon_utils import BROWSER_HEADERS
 from app.utils.search import search_for_watch
@@ -197,7 +198,10 @@ def _refusal(status: int) -> Unseen | None:
 
 async def _searched(query: str) -> Fetched:
     """Read a search as a feed of what was found; finding nothing at all is not an answer."""
-    found = await search_for_watch(query, WATCH_SEARCH_RESULTS)
+    try:
+        found = await search_for_watch(query, WATCH_SEARCH_RESULTS)
+    except SearchUnavailableError:
+        found = []
     if not found:
         return Unseen(BlindReason.UNREACHABLE, "the search didn't answer")
     lines = tuple(

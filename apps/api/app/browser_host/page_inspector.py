@@ -27,6 +27,7 @@ from app.browser_host.cdp_shapes import (
     DescribedNode,
     Evaluation,
     FrameTree,
+    LayoutMetrics,
     NodeAtLocation,
     ResolvedNode,
 )
@@ -35,7 +36,9 @@ from app.browser_host.elements import (
     FIELD_FACTS_SCRIPT,
     PAGE_ELEMENT,
     PAGE_FIELDS,
+    SURROUNDINGS_FUNCTION,
     PageElement,
+    Surroundings,
 )
 from app.browser_host.gate_records import SecretDocument
 from app.browser_host.irreversible import FRAME_TAGS
@@ -148,14 +151,32 @@ class PageInspector:
         )
         return shape.model_validate(reply)
 
-    async def _facts_of(self, object_id: str, function: str, session: str) -> PageElement | None:
+    async def _read_of(self, object_id: str, function: str, session: str) -> object:
+        """Return what the gate's own function reads off a page object."""
         reply = await self._call(
             CALL_FUNCTION_METHOD,
             {"functionDeclaration": function, "objectId": object_id, "returnByValue": True},
             session,
             Evaluation,
         )
-        return PAGE_ELEMENT.validate_python(reply.result.value)
+        return reply.result.value
+
+    async def _facts_of(self, object_id: str, function: str, session: str) -> PageElement | None:
+        return PAGE_ELEMENT.validate_python(await self._read_of(object_id, function, session))
+
+    async def surroundings(self, located: Located) -> Surroundings:
+        """Return what the page shows around a control, for the judge of a press its facts do not settle."""
+        resolved = await self._call(
+            "DOM.resolveNode",
+            {"backendNodeId": located.backend_node_id},
+            located.cdp_session,
+            ResolvedNode,
+        )
+        return Surroundings.model_validate(
+            await self._read_of(
+                resolved.object.object_id, SURROUNDINGS_FUNCTION, located.cdp_session
+            )
+        )
 
     async def _inner_session(self, session: str, backend_node_id: int) -> str:
         """Return the gate's session on the cross-origin frame a frame element holds."""
@@ -172,6 +193,10 @@ class PageInspector:
         return self._frames[frame_id]
 
     async def _hit(self, session: str, x: float, y: float) -> Located | None:
+        """Return the control shown at (x, y) of the session's viewport."""
+        shown = await self._call("Page.getLayoutMetrics", {}, session, LayoutMetrics)
+        # A press aims at the viewport, but this hit test takes document coordinates.
+        x, y = x + shown.css_visual_viewport.page_x, y + shown.css_visual_viewport.page_y
         try:
             hit = await self._call(
                 "DOM.getNodeForLocation",

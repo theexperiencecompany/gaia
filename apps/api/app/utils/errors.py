@@ -123,6 +123,14 @@ class RepositoryMisconfiguredError(AppError):
 
 
 @dataclass
+class SearchUnavailableError(AppError):
+    """No provider could run a web search, so nothing is known about what it would have found."""
+
+    message: str = "Web search isn't working right now"
+    status_code: int = 503
+
+
+@dataclass
 class ConversationNotFoundError(AppError):
     """The conversation a write named does not exist for this user."""
 

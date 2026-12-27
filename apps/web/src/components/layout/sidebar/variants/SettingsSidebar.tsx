@@ -64,6 +64,11 @@ export default function SettingsSidebar() {
             </>
           );
           const navigate = () => item.href && handleNavigation(item.href);
+          const prepare = () => {
+            if (!item.preload || !item.href) return;
+            router.prefetch(item.href);
+            item.preload();
+          };
 
           return isActive ? (
             <GaiaButton
@@ -79,6 +84,10 @@ export default function SettingsSidebar() {
             <GaiaButton
               key={item.key}
               onPress={navigate}
+              onHoverStart={prepare}
+              onFocus={prepare}
+              // A tap neither hovers nor focuses first.
+              onPressStart={prepare}
               size="sm"
               variant="nav"
               tone="muted"

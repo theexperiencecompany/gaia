@@ -178,6 +178,7 @@
 @source "../../../../../../libs/shared/ts/src/settings/accountDeletion.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/sign-in/mascot.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/oncePerFile.ts";
 @source "../../../../../../libs/shared/ts/src/types/subscription.ts";
 @source "../../../../../../libs/shared/ts/src/utils/approvalSettle.ts";
 @source "../../../../../../libs/shared/ts/src/utils/argsPreview.ts";
@@ -271,6 +272,7 @@
 @source "../../../features/mascot/config/urls.ts";
 @source "../../../features/mascot/hooks/useLivingMascot.ts";
 @source "../../../features/mascot/hooks/useThrow.ts";
+@source "../../../features/mascot/lib/artFile.ts";
 @source "../../../features/mascot/lib/drawPicture.ts";
 @source "../../../features/mascot/lib/dresser.ts";
 @source "../../../features/mascot/lib/handPictures.ts";

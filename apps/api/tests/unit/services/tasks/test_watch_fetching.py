@@ -17,6 +17,7 @@ from app.services.tasks.watching import documents, fetching
 from app.services.tasks.watching.documents import FEED_PATH
 from app.services.tasks.watching.fetching import Fetched, Fetches, Unseen, answers, fetch
 from app.services.tasks.watching.page import Line, Page
+from app.utils.errors import SearchUnavailableError
 from app.utils.favicon_utils import BROWSER_UA
 from tests._harness.waits import never
 from tests.helpers import last_await
@@ -302,6 +303,15 @@ async def test_a_search_that_finds_nothing_is_not_an_answer(web: Web) -> None:
         ),
         is_feed=True,
     )
+
+
+async def test_a_search_no_provider_could_run_is_not_an_answer_either() -> None:
+    down = AsyncMock(side_effect=SearchUnavailableError())
+    with patch.object(fetching, "search_for_watch", down):
+        looked = await fetch(
+            "u1", WatchSource(rung=WatchRung.FEED, label="Acme", query="Acme news")
+        )
+    assert looked == Unseen(BlindReason.UNREACHABLE, "the search didn't answer")
 
 
 async def _config_for(user_id: str) -> dict[str, str]:
