@@ -765,6 +765,8 @@ async def test_a_cell_saves_what_a_press_downloads_and_no_one_else_hears_of_it(
     gated: _Gated, sandbox_venv: Path, tmp_path: Path
 ) -> None:
     """Chrome tells every connection of a browser about a download, its name included."""
+    # A chat has no artifacts/ before its first file: the download was written as a file of that name.
+    artifacts = tmp_path / "sessions" / "c1" / "artifacts"
     page = (
         "<title>Invoices</title><button type=button>Next month</button><script>"
         "document.querySelector('button').onclick = () => { const a = document.createElement('a');"
@@ -787,7 +789,7 @@ async def test_a_cell_saves_what_a_press_downloads_and_no_one_else_hears_of_it(
 
                 pressed = await _cell(runner, f"click({button[1]})\nimport time; time.sleep(1)")
                 lost = await _cell(runner, "save_download('artifacts')")
-                saved = await _cell(runner, f"print(save_download({str(tmp_path)!r}))")
+                saved = await _cell(runner, f"print(save_download({str(artifacts)!r}))")
 
             theirs = _Sandbox(http, other["session_id"], other_ws)
             await theirs.ws.send(json.dumps({"id": 1, "method": "Gaia.downloads", "params": {}}))
@@ -799,7 +801,7 @@ async def test_a_cell_saves_what_a_press_downloads_and_no_one_else_hears_of_it(
     assert "[download] invoice.pdf" in pressed["output"], pressed
     assert "give the full path" in lost["error"]
     assert saved["error"] is None, saved["error"]
-    assert (tmp_path / "invoice.pdf").read_bytes() == b"\x07" * 2_500_000
+    assert (artifacts / "invoice.pdf").read_bytes() == b"\x07" * 2_500_000
     assert heard[-1]["result"] == {"downloads": []}
     assert "invoice" not in json.dumps(heard)
 
