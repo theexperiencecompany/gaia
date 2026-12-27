@@ -1,5 +1,6 @@
 /** No landing hub or group page renders more than 100 internal links counting the navbar and footer, and every child stays linked from a page of its hub. */
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type * as NextIntlServer from "next-intl/server";
 import { isValidElement, type ReactNode } from "react";
@@ -50,6 +51,16 @@ const MARKETPLACE = vi.hoisted(() => {
   const native = Array.from({ length: 40 }, (_, i) => integration("native", i));
   return {
     native,
+    // As many as have a written page, one of them a built-in app's.
+    written: [
+      ...Array.from({ length: 3000 }, (_, i) => integration("written", i)),
+      native[0],
+    ].map(({ integrationId, name, description }) => ({
+      integrationId,
+      name,
+      description,
+      updatedAt: "2026-12-28T00:00:00Z",
+    })),
     community: [
       ...Array.from({ length: 300 }, (_, i) => integration("community", i)),
       // A community MCP server named like a native integration, as Dropbox is.
@@ -72,6 +83,7 @@ vi.mock(
       MARKETPLACE.native,
     getAllCommunityIntegrations: async (): Promise<CommunityIntegration[]> =>
       MARKETPLACE.community,
+    getWrittenPages: async () => MARKETPLACE.written,
   }),
 );
 
@@ -140,9 +152,12 @@ const HUBS: readonly Hub[] = [
     path: "/marketplace",
     groupRoute: "page/[page]",
     children: async () =>
-      [...MARKETPLACE.native, ...MARKETPLACE.community].map(
-        (integration) => `/marketplace/${integration.slug}`,
-      ),
+      [
+        ...[...MARKETPLACE.native, ...MARKETPLACE.community].map(
+          ({ slug }) => slug,
+        ),
+        ...MARKETPLACE.written.map(({ integrationId }) => integrationId),
+      ].map((slug) => `/marketplace/${slug}`),
   },
   { path: "/alternative-to" },
   { path: "/best-ai-assistant" },
@@ -168,7 +183,9 @@ async function resolveAsyncRoot(node: ReactNode): Promise<ReactNode> {
 function renderHtml(tree: ReactNode, locale: string): string {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale={locale} messages={readMessages(locale)}>
-      {tree}
+      <QueryClientProvider client={new QueryClient()}>
+        {tree}
+      </QueryClientProvider>
     </NextIntlClientProvider>,
   );
 }

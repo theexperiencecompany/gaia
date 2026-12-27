@@ -8,6 +8,7 @@
  * on disk, so it is no reference.
  */
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
   getWebIntegrationLogoPath,
@@ -25,6 +26,7 @@ const IMAGE_URL = "/images/[[:alnum:]_./@%-]+";
 /** A public image path a template literal builds from one placeholder. */
 const IMAGE_TEMPLATE =
   "/images/[[:alnum:]_./@%-]*\\$\\{[^}]+\\}[[:alnum:]_./-]*";
+const OWN_LOGOS_FILE = "apps/api/app/config/own_logos.txt";
 const GIT_OUTPUT_LIMIT = 64 * 1024 * 1024;
 const IMAGE_DIMENSIONS_FILE =
   "apps/web/src/lib/image-dimensions.generated.json";
@@ -80,6 +82,11 @@ function referencedImageUrls(): Set<string> {
     const logo = getWebIntegrationLogoPath(key);
     if (logo) urls.add(logo);
   }
+  // The API builds these addresses from the ids it lists.
+  for (const id of readFileSync(path.join(REPO_ROOT, OWN_LOGOS_FILE), "utf8")
+    .split("\n")
+    .filter(Boolean))
+    urls.add(`/images/apps/${id}.webp`);
   return urls;
 }
 

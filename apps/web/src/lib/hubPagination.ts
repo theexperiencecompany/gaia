@@ -65,6 +65,25 @@ export function hubPagePath(hubPath: string, page: number): string {
   return page === 1 ? hubPath : `${hubPath}/${PAGE_SEGMENT}/${page}`;
 }
 
+/** Pages either side of the current one that a page links to, and the stride of the far ones. */
+const NEARBY_PAGES = 3;
+const PAGE_STRIDE = 10;
+
+/**
+ * The page numbers a page links to: all of a short hub's; of a long one the first, the last,
+ * every tenth and the nearby ones, so its links stay in budget and any page is a few steps away.
+ */
+export function linkedHubPages(current: number, total: number): number[] {
+  return Array.from({ length: total }, (_, index) => index + 1).filter(
+    (page) =>
+      total <= 2 * PAGE_STRIDE ||
+      page === 1 ||
+      page === total ||
+      page % PAGE_STRIDE === 0 ||
+      Math.abs(page - current) <= NEARBY_PAGES,
+  );
+}
+
 /** `/automate` for the first page, `/automate/page/2` after it — plain links, no client state. */
 export function hubPageHref(pathname: string, page: number): string {
   return page <= 1 ? pathname : `${pathname}/page/${page}`;

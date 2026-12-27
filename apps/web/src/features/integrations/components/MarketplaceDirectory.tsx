@@ -39,7 +39,7 @@ function DirectoryColumn({
   );
 }
 
-/** Server-rendered A to Z of every integration across the directory's pages, so each detail page is one crawlable link from the marketplace. */
+/** Server-rendered A to Z of every integration across the directory's pages, so every detail page is linked from the marketplace. */
 export function MarketplaceDirectory({
   hubPage,
   totalPages,
