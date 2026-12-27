@@ -1,11 +1,12 @@
 import { Accordion } from "@heroui/react";
 import { skinThumb } from "@shared/mascot/composeLook";
-import { SKIN_GROUPS } from "@shared/mascot/options";
+import { type MascotLook, SKIN_GROUPS } from "@shared/mascot/options";
 import { MASCOT_SKINS } from "@shared/mascot/skinCatalog";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback } from "react";
 import { EyePicker } from "@/features/mascot/components/EyePicker";
 import { LookTile } from "@/features/mascot/components/LookTile";
 import type { MascotDraft } from "@/features/mascot/hooks/useMascotDraft";
+import { usePrepareLook } from "@/features/mascot/hooks/usePrepareLook";
 
 const EYES = "Eyes";
 const ALL_FOLDS = [EYES, ...SKIN_GROUPS.map(({ label }) => label)];
@@ -29,6 +30,11 @@ function Fold({
 
 /** What GAIA itself looks like: its eyes, then every colour and skin in groups that fold away. */
 export function BodyPicker({ edit }: Readonly<{ edit: MascotDraft }>) {
+  const prepare = usePrepareLook(edit.draft);
+  const onNear = useCallback(
+    (skin: MascotLook["skin"]) => prepare({ skin }),
+    [prepare],
+  );
   return (
     <Accordion
       allowsMultipleExpanded
@@ -44,10 +50,12 @@ export function BodyPicker({ edit }: Readonly<{ edit: MascotDraft }>) {
             {skins.map((skin) => (
               <LookTile
                 key={skin}
+                id={skin}
                 label={MASCOT_SKINS[skin].label}
                 picture={skinThumb(skin)}
                 isSelected={skin === edit.draft.skin}
-                onPress={() => edit.setSkin(skin)}
+                onPick={edit.setSkin}
+                onNear={onNear}
               />
             ))}
           </div>

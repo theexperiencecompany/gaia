@@ -7,13 +7,21 @@ runs:
   using: composite
   steps:
     # Only master saves (its deploy builds the website); a branch's copy serves that branch alone.
+    # Include run_id on master so each deploy refreshes `.next/cache` incrementally instead of
+    # freezing on the first snapshot until pnpm-lock.yaml changes; restore-keys always falls back
+    # to the newest warm cache on lockfile or config changes instead of suffering a 0s cold miss.
     - if: github.ref == 'refs/heads/master'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: apps/web/.next/cache
-        key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml','apps/web/next.config.mjs','apps/web/open-next.config.ts','apps/web/wrangler.jsonc') }}
+        key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml','apps/web/next.config.mjs','apps/web/open-next.config.ts','apps/web/wrangler.jsonc') }}-${{ github.run_id }}
+        restore-keys: |
+          nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml','apps/web/next.config.mjs','apps/web/open-next.config.ts','apps/web/wrangler.jsonc') }}-
+          nextjs-${{ runner.os }}-
     - if: github.ref != 'refs/heads/master'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: apps/web/.next/cache
-        key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml','apps/web/next.config.mjs','apps/web/open-next.config.ts','apps/web/wrangler.jsonc') }}
+        key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml','apps/web/next.config.mjs','apps/web/open-next.config.ts','apps/web/wrangler.jsonc') }}-
+        restore-keys: |
+          nextjs-${{ runner.os }}-

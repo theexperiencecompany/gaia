@@ -8,6 +8,13 @@ export async function loadImage(url: string): Promise<HTMLImageElement> {
   return image;
 }
 
+/** A picture file as the animated file takes it. */
+export async function playerPicture(file: Blob): Promise<MascotPicture> {
+  const picture = await decodeImage(new Uint8Array(await file.arrayBuffer()));
+  await picture.decoded;
+  return picture;
+}
+
 /** A picture drawn here, as the animated file takes it. */
 export async function drawPicture(
   width: number,
@@ -26,7 +33,5 @@ export async function drawPicture(
       else reject(new Error("GAIA's picture could not be drawn"));
     }, "image/png");
   });
-  const picture = await decodeImage(new Uint8Array(await blob.arrayBuffer()));
-  await picture.decoded;
-  return picture;
+  return playerPicture(blob);
 }

@@ -99,8 +99,6 @@ from app.constants.llm import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL_NAME,
     HELPER_MAX_OUTPUT_TOKENS,
-    HIL_JUDGE_FALLBACK_MODEL_NAMES,
-    HIL_JUDGE_MODEL_NAME,
     LLM_RETRY_MAX_ATTEMPTS,
     MEMORY_MODEL_NAME,
     OPENAI_AGENT_MODEL_NAME,
@@ -809,18 +807,9 @@ class TestResolveModelOnOpenRouter:
         assert built.call_args.kwargs["temperature"] == 0.7
 
     @pytest.mark.usefixtures("openrouter")
-    def test_the_judge_runs_its_own_model_with_its_fallbacks_primary_first(self) -> None:
-        llm = resolve_model(ModelUse.JUDGE)
-
-        assert isinstance(llm, ChatOpenRouter)
-        assert llm.model_name == HIL_JUDGE_MODEL_NAME
-        assert llm.max_tokens == HELPER_MAX_OUTPUT_TOKENS
-        assert llm.model_kwargs["models"] == [HIL_JUDGE_MODEL_NAME, *HIL_JUDGE_FALLBACK_MODEL_NAMES]
-
-    @pytest.mark.usefixtures("openrouter")
-    def test_the_judge_samples_at_the_callers_temperature_and_reasoning(self) -> None:
+    def test_a_one_shot_samples_at_the_callers_temperature_and_reasoning(self) -> None:
         """A judge asked for a cold, reasoning-off verdict must not silently run at the lane defaults."""
-        llm = resolve_model(ModelUse.JUDGE, temperature=0.2, reasoning=ReasoningLevel.OFF)
+        llm = resolve_model(temperature=0.2, reasoning=ReasoningLevel.OFF)
 
         assert isinstance(llm, ChatOpenRouter)
         assert llm.temperature == 0.2
@@ -829,9 +818,9 @@ class TestResolveModelOnOpenRouter:
     @pytest.mark.usefixtures("openrouter")
     def test_a_model_with_no_routing_entry_is_sent_no_provider_block(self) -> None:
         """A routing pin on a model its providers do not serve fails every call."""
-        assert HIL_JUDGE_MODEL_NAME not in OPENROUTER_PROVIDER_ROUTING
+        assert AUX_MODEL_NAME not in OPENROUTER_PROVIDER_ROUTING
 
-        llm = resolve_model(ModelUse.JUDGE)
+        llm = resolve_model()
 
         assert isinstance(llm, ChatOpenRouter)
         assert "provider" not in llm.model_kwargs
@@ -841,16 +830,12 @@ class TestResolveModelOnOpenRouter:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         routing: OpenRouterModelKwargs = {"provider": {"only": ["google-ai-studio"]}}
-        monkeypatch.setitem(OPENROUTER_PROVIDER_ROUTING, HIL_JUDGE_MODEL_NAME, routing)
+        monkeypatch.setitem(OPENROUTER_PROVIDER_ROUTING, AUX_MODEL_NAME, routing)
 
-        llm = resolve_model(ModelUse.JUDGE)
+        llm = resolve_model()
 
         assert isinstance(llm, ChatOpenRouter)
         assert llm.model_kwargs["provider"] == {"only": ["google-ai-studio"]}
-        assert llm.model_kwargs["models"] == [HIL_JUDGE_MODEL_NAME, *HIL_JUDGE_FALLBACK_MODEL_NAMES]
-        default = resolve_model()
-        assert isinstance(default, ChatOpenRouter)
-        assert "provider" not in default.model_kwargs
 
     @pytest.mark.parametrize(
         ("level", "sent"),
@@ -883,7 +868,6 @@ class TestResolveModelOnOpenRouter:
         ("use", "provider"),
         [
             (ModelUse.HELPER, "openrouter"),
-            (ModelUse.JUDGE, "openrouter"),
             (ModelUse.MEMORY, "gemini"),
             (ModelUse.VISION, "gemini"),
         ],
@@ -2122,11 +2106,11 @@ class TestAinvokeStructured:
                 "what is the answer?",
                 label="the_judge",
                 options=StructuredCallOptions(
-                    temperature=0.3, use=ModelUse.JUDGE, reasoning=ReasoningLevel.OFF
+                    temperature=0.3, use=ModelUse.MEMORY, reasoning=ReasoningLevel.OFF
                 ),
             )
 
-        assert mock_resolve.call_args.args == (ModelUse.JUDGE,)
+        assert mock_resolve.call_args.args == (ModelUse.MEMORY,)
         assert mock_resolve.call_args.kwargs == {
             "temperature": 0.3,
             "reasoning": ReasoningLevel.OFF,

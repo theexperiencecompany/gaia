@@ -1,10 +1,11 @@
-"""Which browser actions cannot be undone: the one owner of that rule, deterministic and pure.
+"""Which presses are plainly final and which plainly harmless: the one owner of that rule, deterministic and pure.
 
 A final step (a submit, a payment, a consent, a send, a delete) is the user's to
 approve; everything else (typing, choosing, Next, signing in) never asks. Decided
 from the page's raw facts (elements.PageElement) and how a step reaches the
-element (Gesture): final_kind is the one entry point, read by the browser host's CDP
-gate (browser_host/proxy_gate.py) for every click and key press. A form is approved once: its terms box waits for its
+element (Gesture): the browser host's CDP gate (browser_host/proxy_gate.py) reads final_kind and
+plainly_harmless for every click and key press, and has GAIA judge a press neither one settles.
+The words here are English, so they only ever stop a press, never clear one. A form is approved once: its terms box waits for its
 submit, which accepts the terms (accepted_terms names them for the question).
 """
 
@@ -23,8 +24,13 @@ FIELD_TAGS = frozenset({INPUT_TAG, TEXTAREA_TAG, "select"})
 FRAME_TAGS = frozenset({"iframe", "frame"})
 SUBMIT_INPUT_TYPES = frozenset({"submit", "image"})
 CONTROL_INPUT_TYPES = SUBMIT_INPUT_TYPES | {"button", "reset"}
+SEARCH_INPUT_TYPE = "search"
 TOGGLE_INPUT_TYPES = frozenset({"checkbox", "radio"})
 TOGGLE_ROLES = frozenset({"checkbox", "switch", "radio"})
+#: Roles whose press only shows or picks something: a tab, a choice in a list.
+PICK_ROLES = frozenset({"tab", "option"})
+#: The page itself: a press on it reaches no control.
+PAGE_TAGS = frozenset({"html", "body"})
 #: The form controls that hold nothing a person fills in.
 NON_FIELD_TYPES = CONTROL_INPUT_TYPES | {"hidden"}
 #: Fields that make a form more than a quick lookup: a message, contact details, a file.
@@ -310,3 +316,37 @@ def final_kind(element: PageElement, *gestures: Gesture) -> IrreversibleKind | N
         (kind for gesture in gestures if (kind := _gesture_kind(element, gesture)) is not None),
         None,
     )
+
+
+def plainly_harmless(element: PageElement, *gestures: Gesture) -> bool:
+    """Whether what the element is, in any language, says these gestures commit nothing; ask final_kind first."""
+    return all(
+        _enter_is_harmless(element) if gesture is Gesture.ENTER else _click_is_harmless(element)
+        for gesture in gestures
+    )
+
+
+def _click_is_harmless(element: PageElement) -> bool:
+    return (
+        _is_field(element)
+        or _is_toggle(element)
+        or element.tag in PAGE_TAGS
+        or element.role in PICK_ROLES
+        or element.opens
+        or (element.tag == LINK_TAG and bool(element.href) and not element.method)
+        or (_is_submit_control(element) and _only_searches(element.form))
+    )
+
+
+def _only_searches(form: PageForm | None) -> bool:
+    """Whether all a form takes is a search."""
+    if form is None or form.frames:
+        return False
+    fields = {field.type for field in form.fields} - NON_FIELD_TYPES
+    return fields == {SEARCH_INPUT_TYPE}
+
+
+def _enter_is_harmless(element: PageElement) -> bool:
+    if _is_field(element):
+        return element.input_type == SEARCH_INPUT_TYPE
+    return _click_is_harmless(element)

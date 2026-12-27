@@ -223,3 +223,53 @@ def test_a_new_gate_seeding_its_own_baseline_is_not_growth(repo: Path) -> None:
     _edit(repo, DUMPS, "}\n", '}\n\nNEW_ALLOWLIST: frozenset[str] = frozenset({"x"})\n')
 
     assert _run(repo).returncode == 0
+
+
+def test_raising_workflow_timeout_fails_until_approved(repo: Path) -> None:
+    wf = repo / ".github/workflows/ci.yml"
+    wf.parent.mkdir(parents=True, exist_ok=True)
+    wf.write_text("jobs:\n  lint:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "add workflow")
+
+    # Tightening passes without approval.
+    _edit(repo, ".github/workflows/ci.yml", "timeout-minutes: 10", "timeout-minutes: 8")
+    assert _run(repo).returncode == 0
+
+    # Raising fails without approval.
+    _edit(repo, ".github/workflows/ci.yml", "timeout-minutes: 8", "timeout-minutes: 15")
+    raised = _run(repo)
+    assert raised.returncode == 1
+    assert "lint: timeout-minutes=10` -> `lint: timeout-minutes=15`" in raised.stdout
+
+    # Raising passes with founder approval directly above.
+    _edit(
+        repo,
+        ".github/workflows/ci.yml",
+        "    timeout-minutes: 15",
+        f"    {APPROVAL}\n    timeout-minutes: 15",
+    )
+    assert _run(repo).returncode == 0
+
+
+def test_raising_speed_budget_fails_while_adding_new_budget_passes(repo: Path) -> None:
+    speed_lib = repo / "scripts/ci/lib/ci_speed.py"
+    speed_lib.parent.mkdir(parents=True, exist_ok=True)
+    speed_lib.write_text('BUDGET_SECONDS = {\n    "queue: whole": 10 * 60,\n}\n')
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "add speed budget")
+
+    # Adding a new budget entry tightens monitoring and passes.
+    _edit(
+        repo,
+        "scripts/ci/lib/ci_speed.py",
+        '    "queue: whole": 10 * 60,\n',
+        '    "queue: whole": 10 * 60,\n    "pr: whole": 5 * 60,\n',
+    )
+    assert _run(repo).returncode == 0
+
+    # Raising an existing budget fails without approval.
+    _edit(repo, "scripts/ci/lib/ci_speed.py", "10 * 60", "12 * 60")
+    raised = _run(repo)
+    assert raised.returncode == 1
+    assert "600` -> `'queue: whole': 720`" in raised.stdout
