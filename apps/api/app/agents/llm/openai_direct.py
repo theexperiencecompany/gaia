@@ -112,7 +112,9 @@ def _with_tool_places(
     for message in messages:
         names = [name for name, message_id in placements.items() if message_id == message.id]
         if names:
-            block: _InputBlock = {"type": "input_text", "tools_loaded_here": names}
+            # Canonical sort inside cross-user APP_GUIDE openings keeps cache bytes identical.
+            ordered = sorted(names) if slot_of(message) is PromptSlot.APP_GUIDE else names
+            block: _InputBlock = {"type": "input_text", "tools_loaded_here": ordered}
             placed.append(SystemMessage(content=[{**block}]))
         placed.append(message)
     return placed
@@ -148,12 +150,21 @@ def _place_loaded_tools(request: _Opening) -> None:
         request["tools"] = [tool for tool in offered if tool.get("name") not in moved]
 
 
+def _is_tool_standin(message: BaseMessage) -> bool:
+    """Return whether message is a tools_loaded_here stand-in injected by _with_tool_places."""
+    content = message.content
+    if not isinstance(content, list) or not content:
+        return False
+    first = content[0]
+    return isinstance(first, dict) and "tools_loaded_here" in first
+
+
 def _opening_breakpoint_places(messages: Sequence[BaseMessage]) -> list[int]:
     """Return opening indices to mark (30m): the last APP_GUIDE (if any) and DYNAMIC_STABLE."""
     last_guide: int | None = None
     dynamic: int | None = None
     for place, message in enumerate(messages):
-        if place == 0:
+        if place == 0 or _is_tool_standin(message):
             continue
         slot = slot_of(message)
         if slot is PromptSlot.APP_GUIDE:

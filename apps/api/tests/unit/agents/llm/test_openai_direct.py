@@ -592,3 +592,32 @@ def test_optional_nullable_tool_params_preserve_null_branch_and_default() -> Non
         "default": None,
         "description": "Opt.",
     }
+
+
+def test_opening_tools_placed_before_app_guide_keep_both_opening_breakpoints() -> None:
+    """Opening app tools sit before APP_GUIDE so every user shares both from the 30m cache."""
+    from app.agents.context.slots import DYNAMIC_CONTEXT_MARKER
+
+    messages = [
+        SystemMessage("static rules", id="s0"),
+        SystemMessage("todos app guide", id="g1", additional_kwargs={APP_GUIDE_MARKER: "todos"}),
+        SystemMessage("user Ada", id="d1", additional_kwargs={DYNAMIC_CONTEXT_MARKER: True}),
+        HumanMessage("list todos", id="h1"),
+    ]
+    client = ChatOpenAIDirect(
+        model="gpt-6-luna", reasoning={"effort": "low"}, api_key=SecretStr("sk-test")
+    )
+    payload = client._get_request_payload(
+        messages,
+        tools=[_tool("fixed"), _tool("z_todo"), _tool("a_todo")],
+        tool_placements={"z_todo": "g1", "a_todo": "g1"},
+    )
+    items = cast("list[dict[str, Any]]", payload["input"])
+    assert items[0]["content"][0]["prompt_cache_breakpoint"] == _BREAKPOINT
+    assert items[1]["type"] == "additional_tools"
+    assert [t["name"] for t in items[1]["tools"]] == ["a_todo", "z_todo"]
+    assert items[2]["content"][0]["text"] == "todos app guide"
+    assert items[2]["content"][0]["prompt_cache_breakpoint"] == {"mode": "explicit"}
+    assert items[3]["content"][0]["text"] == "user Ada"
+    assert items[3]["content"][0]["prompt_cache_breakpoint"] == {"mode": "explicit"}
+    assert _offered(cast("dict[str, object]", payload)) == ["fixed"]

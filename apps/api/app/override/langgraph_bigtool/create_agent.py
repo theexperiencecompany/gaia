@@ -40,6 +40,7 @@ from langgraph.types import RetryPolicy, Send
 from langgraph_bigtool.tools import get_default_retrieval_tool, get_store_arg
 from pydantic import TypeAdapter
 
+from app.agents.context.slots import PromptSlot, slot_of
 from app.agents.core.comms_ledger import has_open_work
 from app.agents.core.finish_beside import beside_problem, returned_beside
 from app.agents.core.last_action import offer_last_action, settle_last_action
@@ -73,6 +74,7 @@ from app.constants.llm import (
     FINISH_BESIDE_OTHER_CALLS,
     FINISH_GATE_REFUSAL,
     LANE_FIELD_ID,
+    OPENING_STEP_METADATA_KEY,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
     STOP_ANSWER_METADATA_KEY,
@@ -331,22 +333,35 @@ def _tools_to_bind(deps: _AgentDeps, state: State) -> list[BaseTool]:
     )
 
 
-def _place_loaded_tools(deps: _AgentDeps, state: State) -> dict[str, str]:
-    """Return the message each tool loaded mid-run is offered after, by tool name.
+def _opening_app_guide_id(messages: Sequence[AnyMessage]) -> str | None:
+    """Return the last opening APP_GUIDE id before the thread's first model reply, else None."""
+    if any(
+        isinstance(m, AIMessage) and not m.response_metadata.get(OPENING_STEP_METADATA_KEY)
+        for m in messages
+    ):
+        return None
+    return next(
+        (m.id for m in reversed(messages) if m.id and slot_of(m) is PromptSlot.APP_GUIDE),
+        None,
+    )
 
-    A provider's cache reuses the bytes a request opens with, and the tools list is the
-    first of them, so growing it re-bills the whole request. A tool is placed at the end of
-    the thread the first time it is offered and stays there; one whose message was folded
-    away is placed at the end again, since the fold already changed what follows the prefix.
+
+def _place_loaded_tools(deps: _AgentDeps, state: State) -> dict[str, str]:
+    """Return the message each loaded tool is offered before, by tool name.
+
+    Opening tools sit before APP_GUIDE (ended by a 30m breakpoint) so every user shares both
+    the guide and its schemas from cache. Mid-run loads pin to the thread tail so earlier steps stay cached.
     """
-    ids = [message.id for message in state["messages"] if message.id]
+    messages = state["messages"]
+    ids = [message.id for message in messages if message.id]
     if not ids:
         return {}
     earlier = state.get("tool_placements") or {}
     standing = {name: place for name, place in earlier.items() if place in ids}
     fixed = {tool.name for tool in _fixed_tools(deps)}
+    default_place = (_opening_app_guide_id(messages) if not standing else None) or ids[-1]
     return {
-        tool.name: standing.get(tool.name, ids[-1])
+        tool.name: standing.get(tool.name, default_place)
         for tool in _registered(deps, state["selected_tool_ids"])
         if tool.name not in fixed
     }

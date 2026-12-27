@@ -3460,3 +3460,54 @@ async def test_the_model_is_configured_with_the_runs_configurable(
         node.func(_make_state(), config, store=MagicMock())
 
     llm.with_config.assert_called_once_with(configurable=configurable or {})
+
+
+def test_opening_selected_tools_pin_to_app_guide_while_mid_run_loads_pin_to_tail() -> None:
+    """Opening tools pin before APP_GUIDE for cross-user caching; mid-run loads stay at tail."""
+    from langchain_core.messages import SystemMessage
+
+    from app.agents.context.slots import APP_GUIDE_MARKER, DYNAMIC_CONTEXT_MARKER
+    from app.constants.llm import OPENING_STEP_METADATA_KEY
+    from app.override.langgraph_bigtool.create_agent import _AgentDeps, _place_loaded_tools
+
+    deps = _AgentDeps(
+        llm=_make_llm(),
+        tool_registry={"a": dummy_tool_a, "b": dummy_tool_b},
+        agent_name="executor_agent",
+        middleware_executor=None,
+        middleware_tools=[],
+        retrieve_tools=None,
+        store_arg=None,
+        retrieve_tools_function=None,
+        retrieve_tools_coroutine=None,
+        initial_tool_ids=[],
+        pre_model_hooks=None,
+        end_graph_hooks=None,
+        require_finish_to_end=False,
+        turn_ending=None,
+    )
+    opening_state: State = {
+        "messages": [
+            SystemMessage("static", id="s0"),
+            SystemMessage("guide", id="g1", additional_kwargs={APP_GUIDE_MARKER: "todos"}),
+            SystemMessage("user", id="d1", additional_kwargs={DYNAMIC_CONTEXT_MARKER: True}),
+            HumanMessage("add milk", id="h1"),
+            AIMessage("", id="open1", response_metadata={OPENING_STEP_METADATA_KEY: True}),
+            ToolMessage("ok", tool_call_id="c1", id="t1"),
+        ],
+        "selected_tool_ids": ["a"],
+    }
+    first = _place_loaded_tools(deps, opening_state)
+    assert first == {"dummy_tool_a": "g1"}
+
+    mid_run_state: State = {
+        "messages": [
+            *opening_state["messages"],
+            AIMessage("", id="ai2"),
+            ToolMessage("loaded b", tool_call_id="c2", id="t2"),
+        ],
+        "selected_tool_ids": ["a", "b"],
+        "tool_placements": first,
+    }
+    second = _place_loaded_tools(deps, mid_run_state)
+    assert second == {"dummy_tool_a": "g1", "dummy_tool_b": "t2"}
