@@ -239,6 +239,7 @@ def _to_blind(ask: TaskAskResponse) -> AskWays:
         else [
             AskButton(
                 label=f"Watch {ask.elsewhere.site}",
+                short="Watch it there",
                 answer=LinkAnswer.YES,
                 said=_ANOTHER_PLACE.said,
             )

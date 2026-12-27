@@ -15,7 +15,7 @@ import { DeckCard } from "@/features/tasks/components/deck/DeckCard";
 import { DeckControls } from "@/features/tasks/components/deck/DeckControls";
 import { DeckMessage } from "@/features/tasks/components/deck/DeckMessage";
 import { UndoLine } from "@/features/tasks/components/deck/UndoLine";
-import { CategoryGaia, GaiaMark } from "@/features/tasks/components/GaiaMark";
+import { CategoryGaia } from "@/features/tasks/components/GaiaMark";
 import { taskPath } from "@/features/tasks/constants";
 import { useDeck } from "@/features/tasks/hooks/useDeck";
 import { groupTitle } from "@/features/tasks/model/askModel";
@@ -46,16 +46,26 @@ export function DeckScreen({ token }: { token: string }) {
         line="Open GAIA to see what needs you."
       />
     );
-  if (!front && !deck.undoable)
+  const undoLine = deck.undoable && (
+    <UndoLine
+      key={deck.undoable.taskId}
+      undoable={deck.undoable}
+      onUndo={deck.undo}
+      onOver={deck.forgetUndo}
+    />
+  );
+  if (!front)
     return (
       <DeckMessage
         title="That's everything"
         line="GAIA messages you when something else comes up."
-      />
+      >
+        {undoLine}
+      </DeckMessage>
     );
 
   const onThrow = (toward: Way, what?: Throw) => {
-    if (!front || !what?.isReady) return false;
+    if (!what?.isReady) return false;
     if (what.asksWhen) {
       setChoosing(front.id);
       return false;
@@ -73,37 +83,22 @@ export function DeckScreen({ token }: { token: string }) {
     <LazyMotion features={domMax}>
       <main className="mx-auto flex h-dvh w-full max-w-md flex-col gap-4 overflow-hidden px-4 pt-4 pb-5 text-ink">
         <header className="flex h-8 shrink-0 items-center gap-2.5 px-1 text-sm text-ink-muted">
-          {front ? (
-            <CategoryGaia category={front.ask.group} size={32} />
-          ) : (
-            <GaiaMark size={32} />
-          )}
-          {deck.undoable ? (
-            <UndoLine
-              key={deck.undoable.taskId}
-              undoable={deck.undoable}
-              onUndo={deck.undo}
-              onOver={deck.forgetUndo}
-            />
-          ) : (
-            front && groupTitle(front)
-          )}
-          {front && (
-            <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums">
-              {deck.total - deck.waiting.length + 1} of {deck.total}
-              <LinkButton
-                isIconOnly
-                href={taskPath(front.id)}
-                size="sm"
-                variant="quiet"
-                tone="muted"
-                hoverTone="ink"
-                aria-label="Open in GAIA"
-              >
-                <ArrowUpRight01Icon className="size-4" />
-              </LinkButton>
-            </span>
-          )}
+          <CategoryGaia category={front.ask.group} size={32} />
+          {undoLine ?? groupTitle(front)}
+          <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums">
+            {deck.total - deck.waiting.length + 1} of {deck.total}
+            <LinkButton
+              isIconOnly
+              href={taskPath(front.id)}
+              size="sm"
+              variant="quiet"
+              tone="muted"
+              hoverTone="ink"
+              aria-label="Open in GAIA"
+            >
+              <ArrowUpRight01Icon className="size-4" />
+            </LinkButton>
+          </span>
         </header>
         <div className="relative mb-7 min-h-0 flex-1">
           <AnimatePresence custom={deck.way} initial={false}>
@@ -121,17 +116,15 @@ export function DeckScreen({ token }: { token: string }) {
             ))}
           </AnimatePresence>
         </div>
-        {front && (
-          <DeckControls
-            key={front.id}
-            task={front}
-            deck={deck}
-            lean={lean}
-            onThrow={onThrow}
-            isChoosing={choosing === front.id}
-            onCancel={() => setChoosing(undefined)}
-          />
-        )}
+        <DeckControls
+          key={front.id}
+          task={front}
+          deck={deck}
+          lean={lean}
+          onThrow={onThrow}
+          isChoosing={choosing === front.id}
+          onCancel={() => setChoosing(undefined)}
+        />
       </main>
     </LazyMotion>
   );

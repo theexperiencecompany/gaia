@@ -178,11 +178,6 @@ export function AskContent({
         </div>
       )}
       {ask.kind === "blind" && say}
-      {ask.problem && (
-        <p role="alert" className="text-warning">
-          {ask.problem}
-        </p>
-      )}
     </AskFilesContext>
   );
 }

@@ -1,13 +1,13 @@
 "use client";
 
 import { AskContent } from "@/features/tasks/components/asks/AskContent";
-import { AskDue } from "@/features/tasks/components/asks/AskDue";
 import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
+import { AskNotices } from "@/features/tasks/components/asks/AskNotices";
 import { AskTalk } from "@/features/tasks/components/asks/AskTalk";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
 import { Story } from "@/features/tasks/components/asks/Story";
 import type { DeckCardState } from "@/features/tasks/hooks/useDeckCard";
-import { dueWords, wordsOf } from "@/features/tasks/model/askModel";
+import { noticesOf, wordsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { storyOf } from "@/features/tasks/model/askStory";
 
@@ -20,7 +20,6 @@ export function DeckCardBody({
   card: DeckCardState;
 }) {
   const { ask } = task;
-  const due = dueWords(task);
   const { before, now } = storyOf(task);
 
   return (
@@ -32,7 +31,7 @@ export function DeckCardBody({
         >
           <AskHeading words={wordsOf(task)} facts={ask.facts} />
         </h1>
-        {due && <AskDue due={due} />}
+        <AskNotices notices={noticesOf(task)} />
       </header>
       <Story steps={before} isCompact>
         <GaiaSays

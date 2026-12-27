@@ -1,0 +1,1719 @@
+[
+  {
+    "name": "a reply",
+    "ask": {
+      "kind": "draft",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": {
+        "to_name": "Dana Whitlock",
+        "call_name": "Dana",
+        "to": ["d@x.co"],
+        "cc": [],
+        "subject": "Hi",
+        "body": "Yes",
+        "replies": [],
+        "is_reworded": false
+      },
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "Sending to Dana",
+          "is_undoable": true,
+          "label": "Send to Dana",
+          "short": null,
+          "is_main": true,
+          "answer": "yes",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": null
+    }
+  },
+  {
+    "name": "one mail",
+    "ask": {
+      "kind": "approval",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [
+        {
+          "id": "ana",
+          "headline": "Email ana",
+          "app": null,
+          "name": null,
+          "to": "ana@x.co",
+          "about": null,
+          "details": [
+            {
+              "label": "Message",
+              "value": "Hi",
+              "expandable": false,
+              "written": "Hi"
+            }
+          ],
+          "files": [],
+          "cost": null
+        }
+      ],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "Going ahead",
+          "is_undoable": true,
+          "label": "Send it",
+          "short": null,
+          "is_main": true,
+          "answer": "yes",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        },
+        {
+          "said": "Left undone",
+          "is_undoable": true,
+          "label": "Don't send",
+          "short": null,
+          "is_main": false,
+          "answer": "no",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Ask or change something",
+        "send": "Send"
+      }
+    }
+  },
+  {
+    "name": "several mails",
+    "ask": {
+      "kind": "approval",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [
+        {
+          "id": "ana",
+          "headline": "Email ana",
+          "app": null,
+          "name": null,
+          "to": "ana@x.co",
+          "about": null,
+          "details": [
+            {
+              "label": "Message",
+              "value": "Hi",
+              "expandable": false,
+              "written": "Hi"
+            }
+          ],
+          "files": [],
+          "cost": null
+        },
+        {
+          "id": "ben",
+          "headline": "Email ben",
+          "app": null,
+          "name": null,
+          "to": "ben@x.co",
+          "about": null,
+          "details": [
+            {
+              "label": "Message",
+              "value": "Hi",
+              "expandable": false,
+              "written": "Hi"
+            }
+          ],
+          "files": [],
+          "cost": null
+        }
+      ],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "Going ahead",
+          "is_undoable": true,
+          "label": "Send all 2",
+          "short": null,
+          "is_main": true,
+          "answer": "yes",
+          "words": null,
+          "opens": null,
+          "needs": "ticks",
+          "label_until": "Tick what to send",
+          "label_chosen": "Send {chosen}"
+        },
+        {
+          "said": "Left undone",
+          "is_undoable": true,
+          "label": "Don't send",
+          "short": null,
+          "is_main": false,
+          "answer": "no",
+          "words": null,
+          "opens": null,
+          "needs": "ticks",
+          "label_until": null,
+          "label_chosen": "Don't send {chosen}"
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Ask or change something",
+        "send": "Send"
+      }
+    }
+  },
+  {
+    "name": "one thing",
+    "ask": {
+      "kind": "approval",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [
+        {
+          "id": "b",
+          "headline": "Book the table",
+          "app": null,
+          "name": null,
+          "to": null,
+          "about": null,
+          "details": [],
+          "files": [],
+          "cost": null
+        }
+      ],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "Going ahead",
+          "is_undoable": true,
+          "label": "Yes",
+          "short": null,
+          "is_main": true,
+          "answer": "yes",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        },
+        {
+          "said": "Left undone",
+          "is_undoable": true,
+          "label": "No",
+          "short": null,
+          "is_main": false,
+          "answer": "no",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Ask or change something",
+        "send": "Send"
+      }
+    }
+  },
+  {
+    "name": "several things",
+    "ask": {
+      "kind": "approval",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [
+        {
+          "id": "b",
+          "headline": "Book the table",
+          "app": null,
+          "name": null,
+          "to": null,
+          "about": null,
+          "details": [],
+          "files": [],
+          "cost": null
+        },
+        {
+          "id": "ana",
+          "headline": "Email ana",
+          "app": null,
+          "name": null,
+          "to": "ana@x.co",
+          "about": null,
+          "details": [
+            {
+              "label": "Message",
+              "value": "Hi",
+              "expandable": false,
+              "written": "Hi"
+            }
+          ],
+          "files": [],
+          "cost": null
+        }
+      ],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "Going ahead",
+          "is_undoable": true,
+          "label": "Yes to all 2",
+          "short": null,
+          "is_main": true,
+          "answer": "yes",
+          "words": null,
+          "opens": null,
+          "needs": "ticks",
+          "label_until": "Tick what to do",
+          "label_chosen": "Yes to {chosen}"
+        },
+        {
+          "said": "Left undone",
+          "is_undoable": true,
+          "label": "No to all 2",
+          "short": null,
+          "is_main": false,
+          "answer": "no",
+          "words": null,
+          "opens": null,
+          "needs": "ticks",
+          "label_until": null,
+          "label_chosen": "No to {chosen}"
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Ask or change something",
+        "send": "Send"
+      }
+    }
+  },
+  {
+    "name": "a payment",
+    "ask": {
+      "kind": "approval",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [
+        {
+          "id": "b",
+          "headline": "Book the table",
+          "app": null,
+          "name": null,
+          "to": null,
+          "about": null,
+          "details": [],
+          "files": [],
+          "cost": {
+            "total": "$23.40",
+            "parts": [],
+            "paid_with": null,
+            "limit": null,
+            "over": null
+          }
+        }
+      ],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "Going ahead",
+          "is_undoable": true,
+          "label": "Pay $23.40",
+          "short": null,
+          "is_main": true,
+          "answer": "yes",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        },
+        {
+          "said": "Left undone",
+          "is_undoable": true,
+          "label": "No",
+          "short": null,
+          "is_main": false,
+          "answer": "no",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Ask or change something",
+        "send": "Send"
+      }
+    }
+  },
+  {
+    "name": "a mail to send again",
+    "ask": {
+      "kind": "approval",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [
+        {
+          "id": "ana",
+          "headline": "Email ana",
+          "app": null,
+          "name": null,
+          "to": "ana@x.co",
+          "about": null,
+          "details": [
+            {
+              "label": "Message",
+              "value": "Hi",
+              "expandable": false,
+              "written": "Hi"
+            }
+          ],
+          "files": [],
+          "cost": null
+        }
+      ],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": [
+        {
+          "id": "Ana-1",
+          "name": "Ana",
+          "to": "old@x.co",
+          "fate": "returned",
+          "sent_at": "2027-01-04T00:00:00Z",
+          "trouble": null,
+          "again_id": null
+        }
+      ]
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "Going ahead",
+          "is_undoable": true,
+          "label": "Send to ana@x.co",
+          "short": "Send again",
+          "is_main": true,
+          "answer": "yes",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        },
+        {
+          "said": "Left undone",
+          "is_undoable": true,
+          "label": "Leave Ana out",
+          "short": null,
+          "is_main": false,
+          "answer": "no",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Ask or change something",
+        "send": "Send"
+      }
+    }
+  },
+  {
+    "name": "a choice",
+    "ask": {
+      "kind": "question",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": ["Matte", "Glossy"],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "GAIA is on it",
+          "is_undoable": true,
+          "label": "Choose one",
+          "short": null,
+          "is_main": true,
+          "answer": "say",
+          "words": null,
+          "opens": null,
+          "needs": "pick",
+          "label_until": "Choose one",
+          "label_chosen": "Answer: {chosen}"
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": true,
+        "label": "Or answer in your own words",
+        "send": "Answer"
+      }
+    }
+  },
+  {
+    "name": "a comparison",
+    "ask": {
+      "kind": "question",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [
+        {
+          "name": "TP 0439",
+          "facts": []
+        }
+      ],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "GAIA is on it",
+          "is_undoable": true,
+          "label": "Choose one",
+          "short": null,
+          "is_main": true,
+          "answer": "say",
+          "words": null,
+          "opens": null,
+          "needs": "pick",
+          "label_until": "Choose one",
+          "label_chosen": "Answer: {chosen}"
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": true,
+        "label": "Or answer in your own words",
+        "send": "Answer"
+      }
+    }
+  },
+  {
+    "name": "a yes or no",
+    "ask": {
+      "kind": "question",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": ["No", "Yes"],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "GAIA is on it",
+          "is_undoable": true,
+          "label": "Yes",
+          "short": null,
+          "is_main": true,
+          "answer": "say",
+          "words": "Yes",
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        },
+        {
+          "said": "GAIA is on it",
+          "is_undoable": true,
+          "label": "No",
+          "short": null,
+          "is_main": false,
+          "answer": "say",
+          "words": "No",
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": true,
+        "label": "Or answer in your own words",
+        "send": "Answer"
+      }
+    }
+  },
+  {
+    "name": "a question in words",
+    "ask": {
+      "kind": "question",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": true,
+        "label": "Answer in your own words",
+        "send": "Answer"
+      }
+    }
+  },
+  {
+    "name": "a question asked back",
+    "ask": {
+      "kind": "question",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": "Why?",
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [],
+      "field": null
+    }
+  },
+  {
+    "name": "a missed choice",
+    "ask": {
+      "kind": "question",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": ["Matte", "Glossy"],
+      "answer_by": null,
+      "is_missed": true,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "GAIA is on it",
+          "is_undoable": true,
+          "label": "Choose one",
+          "short": null,
+          "is_main": true,
+          "answer": "say",
+          "words": null,
+          "opens": null,
+          "needs": "pick",
+          "label_until": "Choose one",
+          "label_chosen": "Answer: {chosen}"
+        },
+        {
+          "said": "GAIA is on it",
+          "is_undoable": false,
+          "label": "Ask me again",
+          "short": null,
+          "is_main": true,
+          "answer": "again",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        },
+        {
+          "said": "Stopped",
+          "is_undoable": true,
+          "label": "Drop it",
+          "short": null,
+          "is_main": false,
+          "answer": "drop",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": true,
+        "label": "Or answer in your own words",
+        "send": "Answer"
+      }
+    }
+  },
+  {
+    "name": "a missed question",
+    "ask": {
+      "kind": "question",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": true,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "GAIA is on it",
+          "is_undoable": false,
+          "label": "Ask me again",
+          "short": null,
+          "is_main": true,
+          "answer": "again",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        },
+        {
+          "said": "Stopped",
+          "is_undoable": true,
+          "label": "Drop it",
+          "short": null,
+          "is_main": false,
+          "answer": "drop",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": true,
+        "label": "Answer in your own words",
+        "send": "Answer"
+      }
+    }
+  },
+  {
+    "name": "a mail with no address",
+    "ask": {
+      "kind": "undelivered",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": [
+        {
+          "id": "Ana-1",
+          "name": "Ana",
+          "to": "old@x.co",
+          "fate": "refused",
+          "sent_at": "2027-01-04T00:00:00Z",
+          "trouble": null,
+          "again_id": null
+        }
+      ]
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": null,
+          "is_undoable": false,
+          "label": "Leave Ana out",
+          "short": null,
+          "is_main": false,
+          "answer": "no",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Give another address",
+        "send": "Send there"
+      }
+    }
+  },
+  {
+    "name": "two mails with no address",
+    "ask": {
+      "kind": "undelivered",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": [
+        {
+          "id": "Ana-1",
+          "name": "Ana",
+          "to": "old@x.co",
+          "fate": "refused",
+          "sent_at": "2027-01-04T00:00:00Z",
+          "trouble": null,
+          "again_id": null
+        },
+        {
+          "id": "Ben-1",
+          "name": "Ben",
+          "to": "old@x.co",
+          "fate": "refused",
+          "sent_at": "2027-01-04T00:00:00Z",
+          "trouble": null,
+          "again_id": null
+        },
+        {
+          "id": "Cy-1",
+          "name": "Cy",
+          "to": "old@x.co",
+          "fate": "went_out",
+          "sent_at": "2027-01-04T00:00:00Z",
+          "trouble": null,
+          "again_id": null
+        }
+      ]
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": null,
+          "is_undoable": false,
+          "label": "Leave them out",
+          "short": null,
+          "is_main": false,
+          "answer": "no",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Give another address",
+        "send": "Send there"
+      }
+    }
+  },
+  {
+    "name": "a full inbox",
+    "ask": {
+      "kind": "undelivered",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": ["Send again"],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": [
+        {
+          "id": "None-1",
+          "name": null,
+          "to": "old@x.co",
+          "fate": "refused",
+          "sent_at": "2027-01-04T00:00:00Z",
+          "trouble": null,
+          "again_id": null
+        }
+      ]
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "GAIA is on it",
+          "is_undoable": false,
+          "label": "Send again",
+          "short": null,
+          "is_main": true,
+          "answer": "say",
+          "words": "Send again",
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        },
+        {
+          "said": null,
+          "is_undoable": false,
+          "label": "Leave it out",
+          "short": null,
+          "is_main": false,
+          "answer": "no",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Or give another address",
+        "send": "Send there"
+      }
+    }
+  },
+  {
+    "name": "a result",
+    "ask": {
+      "kind": "read",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": "Done",
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": null,
+          "is_undoable": false,
+          "label": "Mark as read",
+          "short": "Got it",
+          "is_main": true,
+          "answer": "yes",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "GAIA is on it",
+        "is_undoable": false,
+        "label": "Ask about this",
+        "send": "Ask"
+      }
+    }
+  },
+  {
+    "name": "an app to connect",
+    "ask": {
+      "kind": "connect",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": "slack",
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": null,
+          "is_undoable": false,
+          "label": "Connect",
+          "short": null,
+          "is_main": true,
+          "answer": null,
+          "words": null,
+          "opens": "sign_in",
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": null
+    }
+  },
+  {
+    "name": "an app to sign in to",
+    "ask": {
+      "kind": "reconnect",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": "slack",
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": null,
+          "is_undoable": false,
+          "label": "Sign in",
+          "short": null,
+          "is_main": true,
+          "answer": null,
+          "words": null,
+          "opens": "sign_in",
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": null
+    }
+  },
+  {
+    "name": "an app nobody knows",
+    "ask": {
+      "kind": "reconnect",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": null,
+          "is_undoable": false,
+          "label": "Fix it",
+          "short": null,
+          "is_main": true,
+          "answer": null,
+          "words": null,
+          "opens": "settings",
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": null
+    }
+  },
+  {
+    "name": "a lost watch",
+    "ask": {
+      "kind": "blind",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "Stopped",
+          "is_undoable": true,
+          "label": "Stop watching",
+          "short": null,
+          "is_main": false,
+          "answer": "drop",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "Watching it there now",
+        "is_undoable": false,
+        "label": "Paste a link or name a site",
+        "send": "Look there"
+      }
+    }
+  },
+  {
+    "name": "a lost watch with another place",
+    "ask": {
+      "kind": "blind",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": {
+        "site": "LinkedIn",
+        "url": "https://linkedin.example",
+        "reads": "3 there now"
+      },
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": "Watching it there now",
+          "is_undoable": false,
+          "label": "Watch LinkedIn",
+          "short": "Watch it there",
+          "is_main": true,
+          "answer": "yes",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        },
+        {
+          "said": "Stopped",
+          "is_undoable": true,
+          "label": "Stop watching",
+          "short": null,
+          "is_main": false,
+          "answer": "drop",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": {
+        "said": "Watching it there now",
+        "is_undoable": false,
+        "label": "Paste a link or name a site",
+        "send": "Look there"
+      }
+    }
+  },
+  {
+    "name": "a lost watch behind a sign-in",
+    "ask": {
+      "kind": "blind",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": "slack",
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": null,
+          "is_undoable": false,
+          "label": "Sign in",
+          "short": null,
+          "is_main": true,
+          "answer": null,
+          "words": null,
+          "opens": "sign_in",
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        },
+        {
+          "said": "Stopped",
+          "is_undoable": true,
+          "label": "Stop watching",
+          "short": null,
+          "is_main": false,
+          "answer": "drop",
+          "words": null,
+          "opens": null,
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": null
+    }
+  },
+  {
+    "name": "a lost start",
+    "ask": {
+      "kind": "broken_link",
+      "group": "decide",
+      "id": "a",
+      "happened": null,
+      "prompt": "Well?",
+      "asked_at": null,
+      "because": null,
+      "mail": null,
+      "app": null,
+      "story": [],
+      "talk": [],
+      "found": null,
+      "options": [],
+      "facts": [],
+      "draft": null,
+      "result": null,
+      "files": [],
+      "commits": false,
+      "connects": null,
+      "after": null,
+      "problem": null,
+      "actions": [],
+      "choices": [],
+      "answer_by": null,
+      "is_missed": false,
+      "asked_back": null,
+      "elsewhere": null,
+      "mails": []
+    },
+    "ways": {
+      "buttons": [
+        {
+          "said": null,
+          "is_undoable": false,
+          "label": "Choose when it starts",
+          "short": null,
+          "is_main": true,
+          "answer": null,
+          "words": null,
+          "opens": "start",
+          "needs": null,
+          "label_until": null,
+          "label_chosen": null
+        }
+      ],
+      "field": null
+    }
+  }
+]

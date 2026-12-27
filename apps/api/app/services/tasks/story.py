@@ -98,12 +98,12 @@ def _heard(mail: AskMail, *, others: int) -> AskStep:
     app = get_integration_by_id(mail.app)
     how = "emailed you" if mail.app == GMAIL_INTEGRATION_ID else "messaged you"
     where = f" on {app.name}" if app is not None and mail.app != GMAIL_INTEGRATION_ID else ""
-    too = f"and {others} {'other' if others == 1 else 'others'} " if others else ""
+    too = f" and {others} {'other' if others == 1 else 'others'}" if others else ""
     return AskStep(
         by=StepBy.THEM,
-        name=mail.from_name,
+        name=f"{mail.from_name}{too}",
         app=mail.app,
-        did=f"{too}{how}{where}",
+        did=f"{how}{where}",
         said=mail.said,
         text=mail.body,
         at=mail.at,

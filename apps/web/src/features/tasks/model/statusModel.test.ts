@@ -34,6 +34,14 @@ describe("standingOf", () => {
     ).toBe("is waiting for Dana to sign");
   });
 
+  it("says when it asks you again what you put off", () => {
+    const asksAgainAt = new Date(2026, 11, 26, 20).toISOString();
+    expect(
+      standingOf(task({ state: "standing", isOnDemand: true, asksAgainAt }))
+        .text,
+    ).toBe("asks you again at 8:00 PM");
+  });
+
   it("says a task you switched off waits for you, whatever its schedule", () => {
     expect(standingOf(task({ state: "paused", when: repeat })).text).toBe(
       "waits until you resume this",

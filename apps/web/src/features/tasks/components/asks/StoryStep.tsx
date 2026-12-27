@@ -90,7 +90,12 @@ export function StoryStep({
         }
       >
         <span className="text-ink-muted">
-          {step.did}
+          {/* Its app's icon says that they wrote, and a phone has no room to say it twice. */}
+          <span
+            className={isCompact && step.app && isOpen ? "sr-only" : undefined}
+          >
+            {step.did}
+          </span>
           {!isOpen && step.said && (
             <>
               {" “"}
