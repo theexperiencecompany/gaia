@@ -13820,8 +13820,6 @@ export interface components {
              * @default 0
              */
             cloneCount?: number;
-            /** Createdby */
-            createdBy?: string | null;
             /** Creator */
             creator?: {
                 [key: string]: string | null;

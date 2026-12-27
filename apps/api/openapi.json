@@ -15204,17 +15204,6 @@
             "title": "Clonecount",
             "type": "integer"
           },
-          "createdBy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Createdby"
-          },
           "creator": {
             "anyOf": [
               {
