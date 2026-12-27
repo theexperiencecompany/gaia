@@ -443,7 +443,7 @@ class TestBotSendMessageWideEvent:
                 AsyncMock(return_value=AuthenticatedUser(user_id=USER_ID)),
             ),
             patch(f"{module}._bot_turn_refused", AsyncMock(return_value=not on_a_plan)),
-            patch(f"{module}.check_phone_number", check),
+            patch("app.services.browser.phone_check.check_phone_number", check),
             patch(f"{module}.submit_bot_message", submit),
         ):
             if on_a_plan:

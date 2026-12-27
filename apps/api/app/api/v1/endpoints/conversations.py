@@ -38,6 +38,7 @@ from app.models.conversation_send_models import (
 )
 from app.models.user_models import AuthenticatedUser
 from app.models.work_cancel_models import ConversationStopResponse
+from app.services.browser.phone_check import with_phone_check
 from app.services.conversation.event_stream import event_lines, follow_screen
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.send import submit_barge_in, submit_message, submit_retry
@@ -174,6 +175,7 @@ async def send_message_endpoint(
         user={"id": user.user_id},
         conversation={"operation": ConversationOperation.SEND, "id": conversation_id},
     )
+    body = body.model_copy(update={"text": await with_phone_check(user.user_id, body.text)})
     accepted = await submit_message(conversation_id, user, body, request_client_source(request))
     log.set_ns("conversation", message_id=accepted.message_id, seq=accepted.seq)
     return accepted

@@ -125,6 +125,12 @@ async def check_phone_number(user_id: str, text: str) -> PhoneCheckOutcome | Non
     return PhoneCheckOutcome.NOT_TAKEN if settled is None else PhoneCheckOutcome.SIGNED_IN
 
 
+async def with_phone_check(user_id: str, text: str) -> str:
+    """Settle the login whose number a message says, and return the message with what came of it for GAIA."""
+    checked = await check_phone_number(user_id, text)
+    return text if checked is None else f"{text}\n{checked.value}"
+
+
 async def _may_try(user_id: str) -> bool:
     """Count a number a user sent; False once they sent too many to be reading them off a phone."""
     key = f"{BROWSER_PHONE_CHECK_TRIES_PREFIX}{user_id}"

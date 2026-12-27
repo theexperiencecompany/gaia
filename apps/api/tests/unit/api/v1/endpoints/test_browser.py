@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, call, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from cryptography.fernet import Fernet
 import fakeredis.aioredis
@@ -29,7 +29,11 @@ from tests.helpers import captured_wide_event, present
 
 from app.api.v1 import browser_sign_in
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
-from app.api.v1.endpoints import browser as browser_ep, browser_live_view as live_view_ep
+from app.api.v1.endpoints import (
+    browser as browser_ep,
+    browser_live_view as live_view_ep,
+    conversations as conversations_ep,
+)
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.config.settings import settings
 from app.constants.browser import (
@@ -48,7 +52,7 @@ from app.constants.browser import (
 from app.constants.chat import ConversationSource
 from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
-from app.models.conversation_send_models import SendMessageRequest
+from app.models.conversation_send_models import MessageAccepted, SendMessageRequest
 from app.models.user_models import AuthenticatedUser
 from app.schemas.browser import (
     BrowserLoginResponse,
@@ -802,6 +806,31 @@ class TestLinkSignIn:
             settings, "BROWSER_STATE_ENCRYPTION_KEY", Fernet.generate_key().decode()
         )
         monkeypatch.setattr(storage_persistence, "_cipher", None)
+
+    async def test_the_number_sent_from_gaias_own_chat_is_used_as_from_a_chat_app(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """GAIA took the number for a one-time code and asked for the sign-in again."""
+        finish = AsyncMock(return_value=HandoffStatus.COMPLETED)
+        monkeypatch.setattr(phone_check, "finish_sign_in", finish)
+        submit = AsyncMock(
+            return_value=MessageAccepted(conversation_id="c1", message_id="m1", seq=1)
+        )
+        monkeypatch.setattr(conversations_ep, "submit_message", submit)
+        made = SiteLoginRequest(url="https://accounts.test/login", cookies=[])
+        number = await phone_check.hold_login(_HANDOFF, USER_ID, _PHONE, made)
+        said = f"My phone shows {number[:3]} {number[3:]}"
+
+        await conversations_ep.send_message_endpoint(
+            MagicMock(headers={}),
+            "c1",
+            SendMessageRequest(message_id="m1", text=said),
+            AuthenticatedUser(user_id=USER_ID),
+        )
+
+        finish.assert_awaited_once_with(_HANDOFF, USER_ID, made)
+        assert submit.await_args is not None
+        assert submit.await_args.args[2].text == f"{said}\n{PhoneCheckOutcome.SIGNED_IN.value}"
 
     async def test_a_login_waits_until_the_links_owner_sends_the_number_the_phone_shows(
         self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
