@@ -39,7 +39,30 @@ MAX_LANDED = 6
 FETCH_WORKERS = 6
 
 
-def _kind(branch: str) -> str | None:
+SETUP_STEP_MARKERS = (
+    "actions/checkout",
+    "setup-node-pnpm",
+    "setup-uv",
+    "setup-python-test-env",
+    "Install Python",
+    "Install the Node packages",
+    "Install the packages",
+    "Install the web app",
+    "Install web deploy tools",
+    "Install CLI Node packages",
+    "Install nx",
+    "Install uv",
+    "Install Go",
+    "Set up Java",
+    "Set up Go",
+    "Restore ",
+    "Checkout ",
+)
+
+
+def _kind(branch: str, event: str = "push") -> str | None:
+    if event == "pull_request":
+        return ci_speed.PR
     if branch.startswith(QUEUE_BRANCH_PREFIX):
         return ci_speed.QUEUE
     return ci_speed.DEPLOY if branch == PRODUCTION_BRANCH else None
@@ -49,29 +72,53 @@ def _seconds(started: str, ended: str) -> float:
     return (datetime.fromisoformat(ended) - datetime.fromisoformat(started)).total_seconds()
 
 
+def _is_setup_step(name: str) -> bool:
+    return any(marker in name for marker in SETUP_STEP_MARKERS)
+
+
 def _timings(kind: str, run: Json, jobs: Sequence[Json]) -> dict[str, float]:
-    """Return the seconds each green job and step took, and the whole run when it did its whole work."""
+    """Return the seconds each green job and step took, plus whole-run and fleet metrics."""
     seconds: dict[str, float] = {}
     ends: list[str] = []
     deployed = False
+    total_runner = 0.0
+    total_setup = 0.0
+    max_queue_wait = 0.0
+    saw_queue_wait = False
     for job in jobs:
         if text_of(job, "conclusion") != "success":
             continue
-        name = text_of(job, "name")
-        deployed = deployed or name.endswith(DEPLOY_JOB_SUFFIX)
-        ends.append(text_of(job, "completed_at"))
-        seconds[ci_speed.step_key(kind, name, "")] = _seconds(
-            text_of(job, "started_at"), text_of(job, "completed_at")
-        )
+        raw_name = text_of(job, "name")
+        name = ci_speed.normalize_job_name(raw_name)
+        deployed = deployed or raw_name.endswith(DEPLOY_JOB_SUFFIX)
+        started = text_of(job, "started_at")
+        completed = text_of(job, "completed_at")
+        ends.append(completed)
+        dur = _seconds(started, completed)
+        total_runner += dur
+        created = job.get("created_at")
+        if isinstance(created, str) and created:
+            saw_queue_wait = True
+            max_queue_wait = max(max_queue_wait, _seconds(created, started))
+        job_key = ci_speed.step_key(kind, name, "")
+        seconds[job_key] = max(seconds.get(job_key, 0.0), dur)
         for step in records(job, "steps"):
             if text_of(step, "conclusion") == "success" and text_of(step, "completed_at"):
-                seconds[ci_speed.step_key(kind, name, text_of(step, "name"))] = _seconds(
-                    text_of(step, "started_at"), text_of(step, "completed_at")
-                )
-    if ends and (kind == ci_speed.QUEUE or deployed):
+                step_name = text_of(step, "name")
+                sdur = _seconds(text_of(step, "started_at"), text_of(step, "completed_at"))
+                if _is_setup_step(step_name):
+                    total_setup += sdur
+                skey = ci_speed.step_key(kind, name, step_name)
+                seconds[skey] = max(seconds.get(skey, 0.0), sdur)
+    if ends and (kind in (ci_speed.QUEUE, ci_speed.PR) or deployed):
         seconds[ci_speed.step_key(kind, ci_speed.WHOLE_RUN, "")] = _seconds(
             text_of(run, "run_started_at"), max(ends)
         )
+        seconds[ci_speed.step_key(kind, ci_speed.RUNNER_TIME, "")] = total_runner
+        if total_setup > 0:
+            seconds[ci_speed.step_key(kind, ci_speed.SETUP_TIME, "")] = total_setup
+        if saw_queue_wait:
+            seconds[ci_speed.step_key(kind, ci_speed.MAX_QUEUE_WAIT, "")] = max_queue_wait
     return seconds
 
 
@@ -98,13 +145,14 @@ def _shipped_to_merged(gh: GitHub, repo: str, sha: str) -> dict[str, float]:
 def _runs_until(gh: GitHub, repo: str, last: Json, kind: str) -> list[Run]:
     """Return the green runs of a kind up to and including last, oldest first."""
     picked: list[Json] = []
+    event = "pull_request" if kind == ci_speed.PR else "push"
     listing = (
-        f"repos/{repo}/actions/workflows/{WORKFLOW}/runs?event=push&status=success&per_page=100"
+        f"repos/{repo}/actions/workflows/{WORKFLOW}/runs?event={event}&status=success&per_page=100"
     )
     for run in gh.each(listing, "workflow_runs"):
         if text_of(run, "created_at") > text_of(last, "created_at"):
             continue
-        if _kind(text_of(run, "head_branch")) == kind:
+        if _kind(text_of(run, "head_branch"), event) == kind:
             picked.append(run)
         if len(picked) == ci_speed.RUNS_NEEDED:
             break
@@ -179,11 +227,17 @@ def _close_recovered(
     gh: GitHub, repo: str, kind: str, runs: Sequence[Run], issues: dict[str, Json]
 ) -> list[str]:
     closed: list[str] = []
+    prefix = f"{kind}: "
     for key, issue in issues.items():
         numbers = ci_speed.recorded(text_of(issue, "body"))
-        if text_of(issue, "state") != "open" or not key.startswith(f"{kind}: ") or numbers is None:
+        if text_of(issue, "state") != "open" or not key.startswith(prefix) or numbers is None:
             continue
-        if ci_speed.recovered(key, numbers["usual"], runs):
+        # Map legacy per-shard alert keys (e.g. `web-e2e-screen (1/3)`) to the collapsed
+        # `(max shard)` series so renaming shards never falsely closes an active slowdown.
+        rest = key.removeprefix(prefix)
+        job_part, _, step_part = rest.partition(" / ")
+        lookup_key = ci_speed.step_key(kind, ci_speed.normalize_job_name(job_part), step_part)
+        if ci_speed.recovered(lookup_key, numbers["usual"], runs):
             gh.send(
                 "PATCH",
                 f"repos/{repo}/issues/{field_of(issue, 'number', int)}",
@@ -195,18 +249,39 @@ def _close_recovered(
 
 def cmd_check(args: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="speed.py check")
-    parser.add_argument("--run-id", type=int, required=True)
-    run_id = cast("int", parser.parse_args(args).run_id)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--run-id", type=int)
+    group.add_argument(
+        "--latest-pr",
+        action="store_true",
+        help="compare the latest green pull_request runs against the PR fast-tier budgets",
+    )
+    opts = parser.parse_args(args)
     webhook = slack.webhook_from_env("speed")
     if webhook is None:
         return 1
     repo = os.environ["GITHUB_REPOSITORY"]
     gh = GitHub.from_env()
-    last = gh.get(f"repos/{repo}/actions/runs/{run_id}")
-    kind = _kind(text_of(last, "head_branch"))
-    if kind is None or text_of(last, "conclusion") != "success":
-        print(f"speed: run {run_id} is not a green merge queue or master run")
-        return 0
+    if opts.latest_pr:
+        latest = next(
+            gh.each(
+                f"repos/{repo}/actions/workflows/{WORKFLOW}/runs?event=pull_request&status=success&per_page=10",
+                "workflow_runs",
+            ),
+            None,
+        )
+        if latest is None:
+            print("speed: no green pull_request runs yet")
+            return 0
+        last = latest
+        kind = ci_speed.PR
+    else:
+        run_id = cast("int", opts.run_id)
+        last = gh.get(f"repos/{repo}/actions/runs/{run_id}")
+        kind = _kind(text_of(last, "head_branch"), str(last.get("event") or "push"))
+        if kind is None or text_of(last, "conclusion") != "success":
+            print(f"speed: run {run_id} is not a green merge queue, PR, or master run")
+            return 0
     runs = _runs_until(gh, repo, last, kind)
     issues = _issues(gh, repo)
     tracked = {key for key, issue in issues.items() if text_of(issue, "state") == "open"}

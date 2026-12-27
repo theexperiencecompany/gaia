@@ -6,10 +6,12 @@ import pytest
 import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / ".github" / "workflows"
-# The workflows a merge batch runs.
+# The workflows a merge batch runs: held to the tightest ceiling (MAX_MINUTES).
 CHECKED = ("ci.yml", "web-build.yml", "e2e-agentic.yml", "selfhost-e2e.yml", "desktop-pr-build.yml")
 MAX_MINUTES = 20
-# Longer on purpose, and why.
+# Deploy, release, and scheduled workflows must still declare explicit caps (no 6-hour defaults).
+OTHER_WORKFLOW_MAX_MINUTES = 90
+# Longer on purpose, and why. Ratcheted by scripts/ci/baselines.py: adding or raising needs founder approval.
 LONGER = {
     "obscura-bin": 60,  # a cold browser build takes tens of minutes; advisory
     "test-mutation": 35,  # its plan already budgets every shard
@@ -31,6 +33,15 @@ def _capped_jobs() -> list[tuple[str, object]]:
     ]
 
 
+def _all_workflow_jobs() -> list[tuple[str, str, object]]:
+    rows: list[tuple[str, str, object]] = []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        for name, job in yaml.safe_load(path.read_text())["jobs"].items():
+            if "uses" not in job:
+                rows.append((path.name, name, job.get("timeout-minutes")))
+    return rows
+
+
 @pytest.mark.parametrize(("job", "minutes"), [pytest.param(*j, id=j[0]) for j in _capped_jobs()])
 def test_no_job_may_take_longer_than_its_limit(job: str, minutes: object) -> None:
     if isinstance(minutes, str):
@@ -41,12 +52,29 @@ def test_no_job_may_take_longer_than_its_limit(job: str, minutes: object) -> Non
     assert minutes <= limit, f"{job} may take {minutes} min, the limit is {limit}: {HOW_TO_FIX}"
 
 
+@pytest.mark.parametrize(
+    ("workflow", "job", "minutes"),
+    [pytest.param(*row, id=f"{row[0]}:{row[1]}") for row in _all_workflow_jobs()],
+)
+def test_every_workflow_job_declares_a_timeout(workflow: str, job: str, minutes: object) -> None:
+    if isinstance(minutes, str):
+        assert "timeout_minutes" in minutes, (
+            f"{workflow}:{job} dynamic timeout must read test-slices.json"
+        )
+        return
+    assert isinstance(minutes, int), (
+        f"{workflow}:{job} has no timeout-minutes, so GitHub defaults it to 6 hours"
+    )
+    assert minutes <= OTHER_WORKFLOW_MAX_MINUTES, (
+        f"{workflow}:{job} timeout-minutes={minutes} exceeds {OTHER_WORKFLOW_MAX_MINUTES}"
+    )
+
+
 def test_no_test_slice_may_take_longer_than_its_limit() -> None:
     slices = yaml.safe_load(
         (WORKFLOWS.parents[1] / "scripts" / "ci" / "lib" / "test-slices.json").read_text()
     )["slices"]
 
-    # The browser slice is advisory and drives real pages.
-    over = {s["name"] for s in slices if int(s["timeout_minutes"]) > MAX_MINUTES} - {"browser"}
+    over = {s["name"] for s in slices if int(s["timeout_minutes"]) > MAX_MINUTES}
 
     assert not over, f"{sorted(over)}: {HOW_TO_FIX}"

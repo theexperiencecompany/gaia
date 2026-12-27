@@ -111,7 +111,7 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         output_cost_per_1k=0.00008,
         cached_input_cost_per_1k=0.000016,
     ),
-    # HIL_JUDGE_MODEL_NAME — the approval gate's judge (+ eval winner 42/50).
+    # The browser's page check until 2026-12-27: historical llm_call events still meter at this rate.
     # Live 2026-09-20: $0.30/$2.50/$0.03 per 1M in/out/cached.
     "google/gemini-3.5-flash-lite": ModelPricing(
         input_cost_per_1k=0.0003,

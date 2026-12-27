@@ -27,16 +27,44 @@ from redis.exceptions import RedisError
 
 from app.constants.log_tags import LogTag
 from app.constants.trigger_gates import QUIET_HOURS_CONTEXT_KEY
-from app.constants.triggers import PER_EMAIL_TRIGGER_NAMES
 from app.constants.workflows import EXECUTE_WORKFLOW_TASK
 from app.db.redis import AsyncRedisCommands, redis_cache
-from app.models.trigger_configs import GmailPollInboxConfig
 from app.models.trigger_gate_models import QuietHoursHold
-from app.models.workflow_models import TriggerConfig
+from app.services.trigger_batch_window import (
+    PER_EMAIL_FALLBACK_WINDOW_SECONDS,
+    TRIGGER_BATCH_TTL_FLOOR_SECONDS,
+    TRIGGER_BATCH_TTL_MULTIPLIER,
+    _batch_ttl_seconds,
+    coalesce_window_seconds,
+)
 from app.utils.occurrence import occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log
+
+__all__ = [
+    "MAX_TRIGGER_BATCH_EVENTS",
+    "MAX_TRIGGER_BATCH_RETURNS",
+    "PER_EMAIL_FALLBACK_WINDOW_SECONDS",
+    "TRIGGER_BATCH_HELD_JOB_ID",
+    "TRIGGER_BATCH_KEY",
+    "TRIGGER_BATCH_RETURNS_KEY",
+    "TRIGGER_BATCH_TTL_FLOOR_SECONDS",
+    "TRIGGER_BATCH_TTL_MULTIPLIER",
+    "BatchDrainJob",
+    "BatchDrainKwargs",
+    "_batch_ttl_seconds",
+    "buffer_batch_event",
+    "buffer_trigger_event",
+    "coalesce_window_seconds",
+    "drain_trigger_batch",
+    "forget_trigger_batch_returns",
+    "give_back_trigger_batch",
+    "hold_trigger_batch",
+    "hold_trigger_event",
+    "reschedule_if_refilled",
+    "schedule_drain_if_refilled",
+]
 
 # One list per workflow holding the JSON payloads awaiting their batched run.
 TRIGGER_BATCH_KEY = "trigger_batch:{workflow_id}"
@@ -53,17 +81,6 @@ TRIGGER_BATCH_HELD_JOB_ID = "trigger_batch:{workflow_id}:held:{until}"
 # events win and the overflow is logged rather than silently dropped.
 MAX_TRIGGER_BATCH_EVENTS = 50
 
-# The buffer must outlive its own deferred job even when the worker lags — a
-# 1-minute window's 4x TTL still lost a batch to a 268s worker outage. The
-# floor keeps short windows restart-proof; the multiplier bounds long ones.
-TRIGGER_BATCH_TTL_MULTIPLIER = 4
-TRIGGER_BATCH_TTL_FLOOR_SECONDS = 60 * 60
-
-# Window for per-email triggers with no declared interval. Daily, deliberately:
-# everything built on them is digest-shaped, and one free-tier run costs the
-# whole free daily budget.
-PER_EMAIL_FALLBACK_WINDOW_SECONDS = 24 * 60 * 60
-
 
 class BatchDrainKwargs(TypedDict, total=False):
     """The keyword arguments a drain job's task takes; named, so none can shadow an enqueue control."""
@@ -79,26 +96,6 @@ class BatchDrainJob:
     args: tuple[object, ...]
     job_id: str
     kwargs: BatchDrainKwargs = field(default_factory=BatchDrainKwargs)
-
-
-def coalesce_window_seconds(trigger_config: TriggerConfig) -> int:
-    """Seconds to batch this trigger's events over, or 0 to fire immediately.
-
-    A poll trigger's window IS its configured interval, so "polls your inbox
-    every N minutes" finally describes what the workflow does. The account-level
-    per-email triggers declare no interval at all, so they get the daily fallback
-    — they fire once per email, which is never a cadence anyone chose.
-    """
-    trigger_data = trigger_config.trigger_data
-    if isinstance(trigger_data, GmailPollInboxConfig):
-        return trigger_data.interval * 60
-    if trigger_config.trigger_name in PER_EMAIL_TRIGGER_NAMES:
-        return PER_EMAIL_FALLBACK_WINDOW_SECONDS
-    return 0
-
-
-def _batch_ttl_seconds(window_seconds: int) -> int:
-    return max(window_seconds * TRIGGER_BATCH_TTL_MULTIPLIER, TRIGGER_BATCH_TTL_FLOOR_SECONDS)
 
 
 async def _keep_batch(client: AsyncRedisCommands, batch_key: str, window_seconds: int) -> None:

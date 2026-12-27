@@ -5,6 +5,7 @@ import { AccessoryPicker } from "@/features/mascot/components/AccessoryPicker";
 import { BodyPicker } from "@/features/mascot/components/BodyPicker";
 import { MascotPreview } from "@/features/mascot/components/MascotPreview";
 import type { MascotDraft } from "@/features/mascot/hooks/useMascotDraft";
+import { useAfterPaint } from "@/hooks/ui/useAfterPaint";
 import useMediaQuery from "@/hooks/ui/useMediaQuery";
 
 const THREE_COLUMNS = "(min-width: 1024px)";
@@ -52,16 +53,20 @@ function SideTabs({
  */
 export function MascotCustomiser({ edit }: Readonly<{ edit: MascotDraft }>) {
   const hasThreeColumns = useMediaQuery(THREE_COLUMNS);
-  const body = (
+  // A picture of GAIA first, then a hundred tiles, then GAIA alive: a slow computer takes a moment over each.
+  const hasTiles = useAfterPaint();
+  const body = hasTiles ? (
     <ScrollShadow hideScrollBar className="h-full">
       <BodyPicker edit={edit} />
     </ScrollShadow>
+  ) : (
+    <div />
   );
-  const accessories = <AccessoryPicker edit={edit} />;
+  const accessories = hasTiles ? <AccessoryPicker edit={edit} /> : <div />;
   if (!hasThreeColumns)
     return (
       <div className="flex h-full min-h-0 flex-col gap-3">
-        <MascotPreview edit={edit} />
+        <MascotPreview edit={edit} isAlive={hasTiles} />
         <SideTabs
           sides={[
             { label: "Eyes and skin", picker: body },
@@ -73,7 +78,7 @@ export function MascotCustomiser({ edit }: Readonly<{ edit: MascotDraft }>) {
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(17rem,1fr)_minmax(0,1.3fr)_minmax(17rem,1fr)] grid-rows-[minmax(0,1fr)] gap-4">
       {body}
-      <MascotPreview edit={edit} />
+      <MascotPreview edit={edit} isAlive={hasTiles} />
       {accessories}
     </div>
   );

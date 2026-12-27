@@ -1,5 +1,7 @@
 """Search engine waterfall behaviour: failover, budget gating, and selection."""
 
+from unittest.mock import patch
+
 import httpx
 import pytest
 import respx
@@ -8,10 +10,12 @@ from app.config.settings import settings
 from app.constants.providers import CredentialProviderName
 from app.models.web_search_models import SearchResponse, SearchResultItem
 from app.services.providers.provider_credentials_service import resolve
+from app.utils import errors
 from app.utils.search.budget import FreeTierBudget
 from app.utils.search.engine import SearchEngine
 from app.utils.search.providers import default_providers
 from app.utils.search.providers.base import SearchProvider
+from app.utils.search.providers.brave import BraveProvider
 from tests.helpers import InMemoryCredentialStore
 
 
@@ -125,7 +129,7 @@ async def test_records_budget_on_successful_call() -> None:
     assert budget.recorded == ["first"]
 
 
-async def test_returns_empty_response_when_all_exhausted() -> None:
+async def test_a_search_that_ran_and_found_nothing_is_empty() -> None:
     a = FakeProvider("a", raises=True)
     b = FakeProvider("b", response=SearchResponse(provider="b"))
     engine = SearchEngine(providers=[a, b], budget=FakeBudget())
@@ -134,6 +138,58 @@ async def test_returns_empty_response_when_all_exhausted() -> None:
 
     assert response.is_empty
     assert response.provider is None
+
+
+@pytest.mark.regression
+@respx.mock
+async def test_a_failed_providers_log_never_holds_what_was_searched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The HTTP error's text is the request's URL, whose q is the user's query."""
+    monkeypatch.setattr(settings, "BRAVE_API_KEY", "k")
+    respx.get(url__startswith="https://api.search.brave.com/").mock(
+        return_value=httpx.Response(429)
+    )
+    engine = SearchEngine(providers=[BraveProvider(), FakeProvider("b")], budget=FakeBudget())
+
+    with patch("app.utils.search.engine.log") as log:
+        await engine.search("my divorce papers", 5)
+
+    log.warning.assert_called_once_with(
+        "search provider failed", name="brave", error="HTTP 429", error_type="HTTPStatusError"
+    )
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "providers",
+    [
+        [FakeProvider("a", raises=True), FakeProvider("b", raises=True)],
+        [FakeProvider("a", raises=True), FakeProvider("denied")],
+        [FakeProvider("a", configured=False)],
+    ],
+    ids=["every-provider-failed", "failed-or-over-its-limit", "none-set-up"],
+)
+async def test_a_search_no_provider_could_run_is_not_an_empty_one(
+    providers: list[SearchProvider],
+) -> None:
+    """GAIA was told "0 results" and told the user nothing exists, while search was down."""
+    engine = SearchEngine(providers=providers, budget=FakeBudget(denied={"denied"}))
+
+    with (
+        patch("app.utils.search.engine.log") as log,
+        pytest.raises(errors.SearchUnavailableError) as raised,
+    ):
+        await engine.search("my divorce papers", 5)
+
+    assert (raised.value.status_code, str(raised.value)) == (
+        503,
+        "Web search isn't working right now",
+    )
+    # One constant message: the repeated-error alert groups by it, and it never holds the query.
+    log.error.assert_called_once_with("web search is down: no provider could run a search")
+    (reported,) = log.set.call_args_list
+    assert reported.kwargs["search_engine"]["providers_attempted"] == len(providers)
 
 
 @pytest.mark.parametrize(

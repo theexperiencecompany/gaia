@@ -9,6 +9,9 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [master, "gitea-mq/**"]
+  # Sweep PR fast-tier speed periodically without adding a job to every PR push.
+  schedule:
+    - cron: "0 */3 * * *"
   workflow_dispatch:
     inputs:
       run_id:
@@ -26,7 +29,7 @@ concurrency:
 jobs:
   ci-speed:
     name: CI speed
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -45,4 +48,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
           RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
-        run: python3 scripts/ci/speed.py check --run-id "$RUN_ID"
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            python3 scripts/ci/speed.py check --latest-pr
+          else
+            python3 scripts/ci/speed.py check --run-id "$RUN_ID"
+          fi

@@ -17,7 +17,6 @@ import respx
 
 from app.agents.llm import dev_lane
 from app.agents.llm.client import (
-    StructuredCallOptions,
     _build_default_llm,
     ainvoke_structured,
     ainvoke_structured_gemini,
@@ -29,7 +28,6 @@ from app.constants.llm import (
     DEV_CUSTOM_MODEL_OPTION,
     DevLLMApi,
     LLMProviderName,
-    ModelUse,
 )
 
 pytestmark = pytest.mark.integration
@@ -117,21 +115,6 @@ async def test_a_structured_one_shot_runs_on_the_endpoint(endpoint: respx.Route)
 
     assert result == _Answer(text="done")
     assert _sent(endpoint)["model"] == _MODEL
-
-
-async def test_the_hil_judge_runs_on_the_endpoint_not_its_pinned_model(
-    endpoint: respx.Route,
-) -> None:
-    await ainvoke_structured(
-        _Answer,
-        "judge this",
-        label="override_test",
-        options=StructuredCallOptions(use=ModelUse.JUDGE),
-    )
-
-    sent = _sent(endpoint)
-    assert sent["model"] == _MODEL
-    assert "models" not in sent
 
 
 async def test_memory_extraction_runs_on_the_endpoint(endpoint: respx.Route) -> None:

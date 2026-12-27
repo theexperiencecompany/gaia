@@ -13,5 +13,5 @@ export const ALLOWED = [
   { rule: "a shadow", match: /h-auto w-full shadow-object|button--icon-only.*shadow-object/, page: /^\/$/, reason: "the pile of morning letters, and the control that floats over it" },
   { rule: "a shadow", match: /rounded-app-icon bg-sheet shadow-object/, page: /^\/$/, reason: "an app's white tile on a white page, as on a home screen" },
   { rule: "a shadow", match: /rounded-t-3xl bg-card shadow-object/, page: /^\/$/, reason: "a picture of GAIA's own computer window" },
-  { rule: "a shadow", match: /^glass$/, page: /^\/(login|signup|desktop-login)$/, reason: "the blue light round GAIA's sign-in card, as in the desktop app, not a shadow under it" },
+  { rule: "a shadow", match: /^glass$/, page: /^\/(login|signup|desktop-login|redirect)$/, reason: "the blue light round GAIA's sign-in card, as in the desktop app, not a shadow under it" },
 ];

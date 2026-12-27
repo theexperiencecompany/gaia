@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -336,6 +337,30 @@ GROUP BY c.relname, c.oid ORDER BY 1
 """
 
 
+SCHEMA_FP_PREFIX = "gaia_schema_fp="
+
+
+def _schema_fingerprint() -> str:
+    """Hash every migration file and table/role helper that shapes the scratch database."""
+    digest = hashlib.sha256()
+    migrations_dir = API_DIR / "app" / "db" / "migrations"
+    tables_dir = API_DIR / "app" / "db" / "tables"
+    tracked = (
+        sorted(p for p in migrations_dir.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+        + sorted(p for p in tables_dir.rglob("*.py") if "__pycache__" not in p.parts)
+        + [
+            API_DIR / "app" / "db" / "role_timeouts.py",
+            API_DIR / "app" / "db" / "schema_migrations.py",
+        ]
+    )
+    for path in tracked:
+        digest.update(path.relative_to(API_DIR).as_posix().encode())
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()[:24]
+
+
 def _with_database(url: str, database: str) -> str:
     parts = urlsplit(url)
     scheme = parts.scheme.split("+", 1)[0]
@@ -373,7 +398,35 @@ def fresh(server_url: str) -> str:
     with engine.begin() as connection:
         validate_constraints(connection)
     engine.dispose()
+    marker = f"{SCHEMA_FP_PREFIX}{_schema_fingerprint()}"
+    with psycopg.connect(_with_database(server_url, "postgres"), autocommit=True) as conn:
+        conn.execute(
+            sql.SQL("COMMENT ON DATABASE {} IS {}").format(
+                sql.Identifier(name), sql.Literal(marker)
+            )
+        )
     return scratch
+
+
+def ensure(server_url: str) -> str:
+    """Reuse the scratch database if its schema fingerprint still matches; otherwise migrate fresh."""
+    name = scratch_database(server_url)
+    expected = f"{SCHEMA_FP_PREFIX}{_schema_fingerprint()}"
+    with psycopg.connect(_with_database(server_url, "postgres"), autocommit=True) as conn:
+        row = conn.execute(
+            "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = %s",
+            (name,),
+        ).fetchone()
+    if row is not None and row[0] == expected:
+        scratch = _with_database(server_url, name)
+        with psycopg.connect(scratch, autocommit=True) as conn:
+            has_plpgsql = conn.execute(
+                "SELECT 1 FROM pg_namespace WHERE nspname = %s",
+                (PLPGSQL_CHECK_SCHEMA,),
+            ).fetchone()
+        if has_plpgsql is None:
+            return scratch
+    return fresh(server_url)
 
 
 def pg_index_health(conn: psycopg.Connection[TupleRow]) -> list[str]:
@@ -428,21 +481,26 @@ def plpgsql_check(conn: psycopg.Connection[TupleRow]) -> list[str]:
     """Return plpgsql_check's errors and warnings for every PL/pgSQL function, triggers per table."""
     conn.execute(f"CREATE SCHEMA IF NOT EXISTS {PLPGSQL_CHECK_SCHEMA}")
     conn.execute(f"CREATE EXTENSION IF NOT EXISTS plpgsql_check SCHEMA {PLPGSQL_CHECK_SCHEMA}")
-    problems: list[str] = []
-    for function, name, is_trigger, relation, table in conn.execute(PLPGSQL_TARGETS).fetchall():
-        if is_trigger and not relation:
-            problems.append(
-                f"{name}: a trigger function no table fires, so nothing checks its body"
-            )
-            continue
-        target = f"{name} on {table}" if is_trigger else str(name)
-        problems += [
-            f"{target}: {level} at line {lineno}: {message}" + (f" ({detail})" if detail else "")
-            for level, lineno, message, detail in conn.execute(
-                PLPGSQL_CHECK, {"function": function, "relation": relation}
-            ).fetchall()
-        ]
-    return problems
+    try:
+        problems: list[str] = []
+        for function, name, is_trigger, relation, table in conn.execute(PLPGSQL_TARGETS).fetchall():
+            if is_trigger and not relation:
+                problems.append(
+                    f"{name}: a trigger function no table fires, so nothing checks its body"
+                )
+                continue
+            target = f"{name} on {table}" if is_trigger else str(name)
+            problems += [
+                f"{target}: {level} at line {lineno}: {message}"
+                + (f" ({detail})" if detail else "")
+                for level, lineno, message, detail in conn.execute(
+                    PLPGSQL_CHECK, {"function": function, "relation": relation}
+                ).fetchall()
+            ]
+        return problems
+    finally:
+        # Leave the scratch DB spotless so splinter/tbls can reuse it without seeing plpgsql_check.
+        conn.execute(f"DROP SCHEMA IF EXISTS {PLPGSQL_CHECK_SCHEMA} CASCADE")
 
 
 def role_timeout_violations(
@@ -488,11 +546,16 @@ def violations(conn: psycopg.Connection[TupleRow]) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("fresh", "check", "splinter", "plpgsql-check"))
+    parser.add_argument(
+        "command", choices=("fresh", "ensure", "check", "splinter", "plpgsql-check")
+    )
     args = parser.parse_args()
     server_url = os.environ.get("POSTGRES_URL") or LOCAL_SERVER
     if args.command == "fresh":
         print(fresh(server_url))
+        return 0
+    if args.command == "ensure":
+        print(ensure(server_url))
         return 0
     if args.command == "check":
         problems = check(server_url)

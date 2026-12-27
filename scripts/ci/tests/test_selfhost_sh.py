@@ -326,7 +326,7 @@ def test_prebuild_builds_the_images_gaia_up_builds(env: dict[str, str]) -> None:
     while not (calls.exists() and calls.read_text()) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert calls.read_text().split() == [
-        *("buildx", "bake", "-f", "docker-compose.build.yml"),
+        *("buildx", "bake", "-f", "docker-compose.selfhost.yml", "-f", "docker-compose.build.yml"),
         *("--allow", f"fs.read={env['CHECKOUT']}"),
         *("--set", "*.output=type=docker,compression=uncompressed", "--progress", "plain"),
     ]
