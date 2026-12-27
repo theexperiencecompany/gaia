@@ -21,7 +21,18 @@ from app.constants.nurture import WHY_LEFT_PATH
 # The health router also answers on these two; as prefixes they would free every path,
 # so they are compared for equality. The OAuth endpoints run before any session exists,
 # and /authorize carries the API cookie: gated, a free user would get a 402, not consent.
-FREE_EXACT_PATHS: frozenset[str] = frozenset({"/", "/api/v1/"}) | AUTHORIZATION_SERVER_PATHS
+FREE_EXACT_PATHS: frozenset[str] = (
+    frozenset({"/", "/api/v1/"})
+    | AUTHORIZATION_SERVER_PATHS
+    | {
+        # What a signed-out visitor sees of the marketplace; adding an app beside it stays paid.
+        "/api/v1/integrations/config",
+        "/api/v1/integrations/community",
+        "/api/v1/integrations/apps",
+        "/api/v1/integrations/apps/categories",
+        "/api/v1/integrations/public-pages",
+    }
+)
 
 # Ordered roughly by "why is this free": infrastructure, auth, payment, public,
 # self-authenticating callbacks. Each entry carries the reason it must stay open.

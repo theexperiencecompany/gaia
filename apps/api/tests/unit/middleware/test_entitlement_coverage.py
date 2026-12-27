@@ -169,6 +169,14 @@ def test_a_phone_reaches_the_plans_without_a_plan(path: str) -> None:
     assert is_free_path(path)
 
 
+def test_the_marketplace_opens_to_a_signed_in_visitor_and_adding_an_app_stays_paid() -> None:
+    lists = ("config", "community", "apps", "apps/categories", "public-pages")
+
+    assert all(is_free_path(f"/api/v1/integrations/{path}") for path in lists)
+    assert not is_free_path("/api/v1/integrations/public/{integration_id}/add")
+    assert not is_free_path("/api/v1/integrations/me")
+
+
 def test_allowlist_snapshot(gated_app: FastAPI) -> None:
     """A prefix frees a whole subtree; adding a route under /api/v1/payments would quietly ship un-monetised without this."""
     free = sorted({path for _, path in _routes(gated_app) if is_free_path(path)})
@@ -204,8 +212,13 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/device/servers",
         "/api/v1/device/servers/server_key",
         "/api/v1/device/token",
+        "/api/v1/integrations/apps",
+        "/api/v1/integrations/apps/categories",
+        "/api/v1/integrations/community",
+        "/api/v1/integrations/config",
         "/api/v1/integrations/connect-link",
         "/api/v1/integrations/connect-link/preview",
+        "/api/v1/integrations/public-pages",
         "/api/v1/l/slug",
         "/api/v1/l/slug/content-token",
         "/api/v1/l/slug/download",
