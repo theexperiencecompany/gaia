@@ -544,6 +544,10 @@ class TaskAskResponse(ResponseModel):
         description="What a yes allows, each to be allowed or refused by itself",
     )
     choices: list[str]
+    takes_minutes: int | None = Field(
+        default=None,
+        description="How long the thing takes when the answer is a time for it, so any time they are free can be picked",
+    )
     answer_by: datetime | None = Field(
         default=None, description="The answer is no use after this; null when it can wait"
     )
@@ -629,6 +633,10 @@ class TaskListResponse(ResponseModel):
 
     tasks: list[TaskResponse]
     has_more: bool
+    usage_back_at: datetime | None = Field(
+        default=None,
+        description="When GAIA goes on, while its tasks wait because the user's AI usage is used up",
+    )
 
 
 class TaskDetailResponse(TaskResponse):

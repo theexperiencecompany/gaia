@@ -5,12 +5,14 @@ import type {
   AskGroupView,
   AskItem,
   AskingTask,
+  AskNotice,
   AskWords,
   DueWords,
   QuickReplies,
   TextPart,
 } from "@/features/tasks/model/askModel.types";
 import type { Task, TaskWhen } from "@/features/tasks/model/taskModel.types";
+import { onDate } from "@/features/tasks/model/whenModel";
 
 export const isAsking = (task: Task): task is AskingTask =>
   task.ask !== undefined;
@@ -30,10 +32,14 @@ export const groupTitle = ({ ask }: AskingTask): string =>
   GROUPS.find(({ key }) => key === ask.group)?.title ?? "Needs you";
 
 /** The date a task must be done by, whichever of its Whens says so. */
-const dueOf = (task: Task): TaskWhen | undefined =>
-  [task.when, ...task.others].find(
+/** When it must be answered by: until when the answer is of use, else when the task is due. */
+function dueOf(task: Task): TaskWhen | undefined {
+  const until = task.ask?.answer_by && parseISO(task.ask.answer_by);
+  if (until) return onDate(until, format(until, "HH:mm"));
+  return [task.when, ...task.others].find(
     (when) => when.kind === "at" && when.date && !when.triggerId,
   );
+}
 
 const nearestFirst = (a: Task, b: Task) =>
   (dueOf(a)?.order ?? Number.POSITIVE_INFINITY) -
@@ -154,11 +160,24 @@ export function dueWords(task: Task): DueWords | undefined {
   if (away < 0) return { text: "Overdue", isPressing: true };
   if (away === 0)
     return { text: clock ? `Today by ${clock}` : "Today", isPressing: true };
-  if (away === 1) return { text: "By tomorrow", isPressing: false };
+  const on =
+    away === 1 ? "tomorrow" : format(day, away < 7 ? "EEEE" : "MMMM d");
   return {
-    text: `By ${format(day, away < 7 ? "EEEE" : "MMMM d")}`,
+    text: [`By ${on}`, clock].filter(Boolean).join(", "),
     isPressing: false,
   };
+}
+
+/** What is said straight under an ask's title: what went wrong with it before, then when it is due. */
+export function noticesOf(task: AskingTask): AskNotice[] {
+  const { problem } = task.ask;
+  const due = dueWords(task);
+  return [
+    ...(problem
+      ? [{ kind: "problem", text: problem, isPressing: true } as const]
+      : []),
+    ...(due ? [{ kind: "due", ...due } as const] : []),
+  ];
 }
 
 /** Cuts a sentence at the facts in it, so each can show where it comes from. */

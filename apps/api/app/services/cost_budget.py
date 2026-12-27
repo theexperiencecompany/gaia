@@ -307,6 +307,19 @@ async def get_budget_stop_reason(
     return BudgetCheck(None, spent, plan_type, month_spent)
 
 
+async def usage_back_at(user_id: str) -> datetime | None:
+    """Return when a user whose AI usage is used up has some again; None while there is some left."""
+    if not settings.deployment.enforces_usage_limits:
+        return None
+    plan_type, spent, month_spent = await asyncio.gather(
+        payment_service.get_cached_plan_type(user_id),
+        get_cost(user_id, RateLimitPeriod.DAY),
+        get_cost(user_id, RateLimitPeriod.MONTH),
+    )
+    bound = await _bound_wall(user_id, spent, month_spent, None, plan_type)
+    return bound[1] if bound is not None else None
+
+
 async def _bound_wall(
     user_id: str, spent: float, month_spent: float, used: int | None, plan_type: PlanType
 ) -> tuple[BudgetWall, datetime | None] | None:

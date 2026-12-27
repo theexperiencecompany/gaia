@@ -16,6 +16,7 @@ from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.agent_config import AgentConfigurableView
 from app.models.wait_models import WaitDocument
+from app.services.question_service import InShort
 from app.utils.timezone import Timezone
 from tests.helpers import last_await
 
@@ -109,6 +110,21 @@ class TestAskUser:
         seams.ask.assert_not_awaited()
         seams.notify.assert_not_awaited()
 
+    @pytest.mark.parametrize(("has_calendar", "kept"), [(True, 45), (False, None)])
+    async def test_a_time_is_picked_from_a_calendar_only_when_there_is_one(
+        self, seams: SimpleNamespace, has_calendar: bool, kept: int | None
+    ) -> None:
+        with patch.object(ask_user_tool, "has_calendar", AsyncMock(return_value=has_calendar)):
+            asked = await _ask(
+                question="When suits you?",
+                about="the call",
+                happened="Priya wants to talk.",
+                takes_minutes=45,
+            )
+
+        assert asked.status == "success"
+        assert last_await(seams.short).args[1].takes_minutes == kept
+
     async def test_the_question_is_kept_for_the_runs_owner_told_once_and_is_the_result(
         self, seams: SimpleNamespace
     ) -> None:
@@ -147,11 +163,7 @@ class TestAskUser:
         assert last_await(seams.ask).args[2] == worded
         seams.short.assert_awaited_once_with(
             KEPT,
-            happened="Notion has two workspaces called Acme.",
-            question="Which one?",
-            found=None,
-            heard=None,
-            options=(),
+            InShort(question="Which one?", happened="Notion has two workspaces called Acme."),
         )
 
     async def test_what_it_has_who_asked_and_what_tells_the_choices_apart_are_kept_for_its_page(
@@ -176,13 +188,10 @@ class TestAskUser:
             heard=heard,
         )
 
-        kept = last_await(seams.short).kwargs
-        assert (kept["happened"], kept["found"]) == (
-            None,
-            "I'd take the Air.",
-        )
-        assert kept["heard"].model_dump(exclude={"at"}) == heard
-        assert [option.model_dump() for option in kept["options"]] == compare
+        kept = last_await(seams.short).args[1]
+        assert (kept.happened, kept.found) == (None, "I'd take the Air.")
+        assert kept.heard.model_dump(exclude={"at"}) == heard
+        assert [option.model_dump() for option in kept.options] == compare
 
     async def test_what_the_run_already_has_reaches_the_user_before_the_question(
         self, seams: SimpleNamespace

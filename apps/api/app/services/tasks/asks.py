@@ -231,6 +231,7 @@ def _of_question(wait: WaitDocument, kept: KeptAsk | None, now: datetime) -> Tas
             "facts": about.facts,
             "found": about.found,
             "options": about.options,
+            "takes_minutes": about.takes_minutes,
             "files": shown_made(about.files),
         }
     )

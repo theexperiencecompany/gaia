@@ -36,13 +36,14 @@ export function AskItemLine({
         <QuickRepliesCard item={item} onOpenPage={onOpenPage} />
       </AskLine>
     );
-  const { is_missed } = item.ask;
+  const { is_missed, problem } = item.ask;
+  const pressing = is_missed ? missedLine(item) : (problem ?? undefined);
   return (
     <AskLine
       {...line}
       mark={<AskMark task={item} size={MARK_SIZE} />}
       words={wordsOf(item)}
-      line={is_missed && !line.isOpen ? missedLine(item) : undefined}
+      line={line.isOpen ? undefined : pressing}
       due={is_missed ? undefined : dueWords(item)}
       end={is_missed && !line.isOpen && <OnlyButtons task={item} />}
     >

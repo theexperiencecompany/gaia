@@ -1,5 +1,6 @@
 import type { AskField, AskStep } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
+import { useEffect, useRef } from "react";
 
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
 import { ReadText } from "@/features/tasks/components/asks/ReadText";
@@ -27,6 +28,15 @@ export function AskTalk({
   onAsk?: (words: string) => Promise<boolean>;
   isCompact?: boolean;
 }) {
+  const end = useRef<HTMLLIElement>(null);
+  const count = talk.length + (asking ? 1 : 0);
+  const seen = useRef(count);
+  useEffect(() => {
+    // What you just asked, and its answer, can be below what is in sight; what was there before is not news.
+    if (count !== seen.current)
+      end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    seen.current = count;
+  }, [count]);
   const said = (words: string, at?: string | null) => (
     <StoryLine key={`you:${at}`} isCompact={isCompact} mark={DOT}>
       <StoryHeader who="You" at={at} isCompact={isCompact}>
@@ -70,6 +80,7 @@ export function AskTalk({
           <MessageField label={field.label} size="lg" onSend={onAsk} />
         </li>
       )}
+      <li ref={end} aria-hidden className="scroll-mb-24" />
     </>
   );
 }

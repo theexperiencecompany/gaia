@@ -9,6 +9,9 @@ import type {
 /** Where what you picked, or how many you ticked, stands in a label the server wrote. */
 const CHOSEN = "{chosen}";
 
+/** A label longer than this is cut on a phone's button, where what you picked says enough. */
+const SHORT_LABEL_CHARS = 24;
+
 const fill = (label: string, chosen: string | number) =>
   label.replace(CHOSEN, () => `${chosen}`);
 
@@ -29,7 +32,13 @@ function shownNow(
   const isPart = needs === "ticks" && ticked.length < actions.length;
   if (label_chosen && (needs === "pick" || isPart)) {
     const filled = fill(label_chosen, picked ?? ticked.length);
-    return { button, label: filled, short: filled, isReady: true };
+    const isLong = picked && filled.length > SHORT_LABEL_CHARS;
+    return {
+      button,
+      label: filled,
+      short: isLong ? picked : filled,
+      isReady: true,
+    };
   }
   return { button, label, short: short ?? label, isReady: true };
 }

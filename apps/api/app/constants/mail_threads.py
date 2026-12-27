@@ -54,3 +54,5 @@ FREE_TIME_FROM_HOUR: Final[int] = 9
 FREE_TIME_TO_HOUR: Final[int] = 19
 #: A gap shorter than this is no time to offer.
 FREE_TIME_SHORTEST: Final[timedelta] = timedelta(minutes=30)
+#: How long a meeting is taken to be when a mail only offers when it starts.
+MEETING_MINUTES: Final[int] = 30

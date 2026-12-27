@@ -568,6 +568,7 @@
 @source "../../../features/landing/data/personaFaqs.ts";
 @source "../../../features/mail/api/mailApi.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
+@source "../../../features/mascot/api/mascotApi.ts";
 @source "../../../features/mascot/components/EarlyMascotFiles.tsx";
 @source "../../../features/mascot/components/Mascot.tsx";
 @source "../../../features/mascot/components/MascotCanvas.tsx";
@@ -578,6 +579,7 @@
 @source "../../../features/mascot/config/files.ts";
 @source "../../../features/mascot/config/urls.ts";
 @source "../../../features/mascot/hooks/useLivingMascot.ts";
+@source "../../../features/mascot/hooks/useMascot.ts";
 @source "../../../features/mascot/hooks/useThrow.ts";
 @source "../../../features/mascot/lib/drawPicture.ts";
 @source "../../../features/mascot/lib/dresser.ts";
@@ -661,6 +663,7 @@
 @source "../../../features/tasks/components/AppIcon.tsx";
 @source "../../../features/tasks/components/clippedTitle.ts";
 @source "../../../features/tasks/components/FailedRow.tsx";
+@source "../../../features/tasks/components/GaiaMark.tsx";
 @source "../../../features/tasks/components/MetaChip.tsx";
 @source "../../../features/tasks/components/TaskCheckbox.tsx";
 @source "../../../features/tasks/components/TaskGlyph.tsx";
@@ -675,6 +678,7 @@
 @source "../../../features/tasks/icons/taskIconCatalog.data.ts";
 @source "../../../features/tasks/icons/taskIconCatalog.ts";
 @source "../../../features/tasks/icons/taskIconStyle.ts";
+@source "../../../features/tasks/model/categoryLooks.ts";
 @source "../../../features/tasks/model/failureModel.ts";
 @source "../../../features/tasks/model/momentWords.ts";
 @source "../../../features/tasks/model/statusModel.ts";

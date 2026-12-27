@@ -10,6 +10,7 @@ from app.api.v1.dependencies.oauth_dependencies import (
     get_user_timezone_from_preferences,
 )
 from app.decorators import tiered_rate_limit
+from app.schemas.task_templates import TaskTemplateResponse
 from app.schemas.tasks import (
     ChecklistItemCreateRequest,
     ChecklistItemUpdateRequest,
@@ -29,7 +30,15 @@ from app.schemas.tasks import (
 )
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.system_workflows.provisioner import reset_to_default
-from app.services.tasks import ask_cards, making, reading, rewriting, talking, writing
+from app.services.tasks import (
+    ask_cards,
+    making,
+    reading,
+    rewriting,
+    talking,
+    templates,
+    writing,
+)
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.starting import run_now
@@ -100,6 +109,13 @@ async def read_watch_sentence(
         user_task={"operation": "read_watch", "has_url": request.url is not None},
     )
     return await read_sentence(user_id, request, timezone)
+
+
+@router.get("/ideas")
+async def list_task_ideas(user_id: UserId) -> list[TaskTemplateResponse]:
+    """List a few templates to start with, which work with the user's apps; none once they made a task."""
+    log.set(user={"id": user_id}, task_template={"operation": "ideas"})
+    return await templates.ideas_for(user_id)
 
 
 @router.get("/{task_id}")

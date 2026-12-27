@@ -1,5 +1,5 @@
 import type { AskFact } from "@shared/api/generated";
-import { addDays, format } from "date-fns";
+import { addDays, format, set } from "date-fns";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,6 +7,7 @@ import {
   dueWords,
   groupsOf,
   lineOf,
+  noticesOf,
   wordsOf,
 } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
@@ -190,5 +191,46 @@ describe("dueWords", () => {
     );
     expect(dueWords(due(-2))).toEqual({ text: "Overdue", isPressing: true });
     expect(dueWords(asking("none", "reply"))).toBeUndefined();
+  });
+});
+
+describe("a question with a time limit of its own", () => {
+  const until = (id: string, hours: number, days = 0) => {
+    const at = set(addDays(new Date(), days), { hours, minutes: 45 });
+    const task = asking(id, "decide");
+    return { ...task, ask: { ...task.ask, answer_by: at.toISOString() } };
+  };
+
+  it("says until when it can be answered, with the hour", () => {
+    expect(dueWords(until("q", 18))).toEqual({
+      text: "Today by 6:45 PM",
+      isPressing: true,
+    });
+    expect(dueWords(until("q", 9, 1))?.text).toBe("By tomorrow, 9:45 AM");
+  });
+
+  it("stands above what can wait", () => {
+    const [{ items }] = groupsOf([
+      asking("undated", "decide"),
+      asking("friday", "decide", 3),
+      until("tonight", 23),
+    ]);
+    expect(items.map(({ id }) => id)).toEqual(["tonight", "friday", "undated"]);
+  });
+});
+
+describe("noticesOf", () => {
+  it("says what went wrong before when it is due", () => {
+    const task = asking("refused", "reply", 0);
+    const problem = "Gmail refused it: the address doesn't exist.";
+    expect(
+      noticesOf({ ...task, ask: { ...task.ask, problem } }).map(
+        ({ kind, text }) => [kind, text],
+      ),
+    ).toEqual([
+      ["problem", problem],
+      ["due", "Today"],
+    ]);
+    expect(noticesOf(asking("plain", "reply"))).toEqual([]);
   });
 });

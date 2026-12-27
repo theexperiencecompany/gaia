@@ -1,7 +1,13 @@
 "use client";
 
 import { TextArea } from "@heroui/react";
-import { Comment01Icon, PlayIcon, RefreshIcon, Tick02Icon } from "@icons";
+import {
+  ChatQuestion01Icon,
+  Comment01Icon,
+  PlayIcon,
+  RefreshIcon,
+  Tick02Icon,
+} from "@icons";
 import { toneVariants } from "@shared/cards/tone";
 import { type ReactNode, useState } from "react";
 
@@ -80,7 +86,7 @@ function Title({ task, update }: Pick<TaskPageState, "task" | "update">) {
 
 /** The one thing you would most likely do with a task from its page. */
 function MainAction({
-  page: { task, isBusy, update, run, resume },
+  page: { task, isBusy, update, run, resume, askNow },
 }: {
   page: TaskPageState;
 }) {
@@ -103,6 +109,12 @@ function MainAction({
   );
   if (task.failure)
     return button("Try again", run, <RefreshIcon className="size-4.5" />);
+  if (task.asksAgainAt)
+    return button(
+      "Ask me now",
+      askNow,
+      <ChatQuestion01Icon className="size-4.5" />,
+    );
   const play = <PlayIcon className="size-4.5" />;
   if (task.assignee === "you")
     return task.state === "done"

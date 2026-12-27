@@ -5,13 +5,14 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { AskButtons } from "@/features/tasks/components/asks/AskButtons";
 import { AskContent } from "@/features/tasks/components/asks/AskContent";
 import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
+import { AskNotices } from "@/features/tasks/components/asks/AskNotices";
 import { AskTalk } from "@/features/tasks/components/asks/AskTalk";
 import { FullPageButton } from "@/features/tasks/components/asks/FullPageButton";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
 import { Story } from "@/features/tasks/components/asks/Story";
 import { StoryStep } from "@/features/tasks/components/asks/StoryStep";
 import { useAsk } from "@/features/tasks/hooks/useAsk";
-import { wordsOf } from "@/features/tasks/model/askModel";
+import { noticesOf, wordsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { inShort, storyOf } from "@/features/tasks/model/askStory";
 import { isFixedInSettings } from "@/features/tasks/model/askWays";
@@ -50,6 +51,12 @@ export function AskCard({
           <AskHeading words={wordsOf(task)} facts={ask.facts} />
         </p>
       )}
+      <AskNotices
+        // Its line in the list says when it is due.
+        notices={noticesOf(task).filter(
+          ({ kind }) => inChat || kind === "problem",
+        )}
+      />
       <Story steps={began} isCompact>
         {inChat?.steps.map((step) => (
           <StoryStep key={step.did} step={step} isFirst={false} isCompact />

@@ -1,47 +1,35 @@
 "use client";
 
-import { Skeleton } from "@heroui/react";
 import type { TaskCreateRequest } from "@shared/api/generated";
-import { useDeferredValue, useEffect, useState } from "react";
+import { useDeferredValue, useState } from "react";
 
-import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
-import type { AskPlace } from "@/features/tasks/components/asks/AskFrame";
 import { AskList } from "@/features/tasks/components/asks/AskList";
-import { AskPage } from "@/features/tasks/components/asks/AskPage";
-import { QuickRepliesPage } from "@/features/tasks/components/asks/QuickRepliesPage";
 import { BoardHeader } from "@/features/tasks/components/BoardHeader";
+import { BoardSections } from "@/features/tasks/components/BoardSections";
+import { BoardStatus } from "@/features/tasks/components/BoardStatus";
+import { FirstDay } from "@/features/tasks/components/FirstDay";
+import { TasksGuide } from "@/features/tasks/components/guide/TasksGuide";
 import { GoingOut } from "@/features/tasks/components/inbox/GoingOut";
 import { ReplyOffer } from "@/features/tasks/components/inbox/ReplyOffer";
-import { NewTodoRow } from "@/features/tasks/components/NewTask";
 import NewTaskModal from "@/features/tasks/components/NewTaskModal";
-import OwnerSection from "@/features/tasks/components/OwnerSection";
-import { TaskPage } from "@/features/tasks/components/page/TaskPage";
-import TasksMovedBanner from "@/features/tasks/components/TasksMovedBanner";
+import { OpenedPage } from "@/features/tasks/components/OpenedPage";
 import { UndoBar } from "@/features/tasks/components/UndoBar";
+import { UsageHold } from "@/features/tasks/components/UsageHold";
 import { TASKS_PATH } from "@/features/tasks/constants";
+import { useGuide } from "@/features/tasks/hooks/useGuide";
+import { useIdeas } from "@/features/tasks/hooks/useIdeas";
 import { useOpenAsk } from "@/features/tasks/hooks/useOpenAsk";
-import {
-  useTask,
-  useTaskActions,
-  useTasks,
-} from "@/features/tasks/hooks/useTasks";
-import {
-  groupsOf,
-  isAsking,
-  QUICK_REPLIES_ID,
-} from "@/features/tasks/model/askModel";
+import { useTaskActions, useTasks } from "@/features/tasks/hooks/useTasks";
+import { QUICK_REPLIES_ID } from "@/features/tasks/model/askModel";
 import { placeAmong } from "@/features/tasks/model/askPlace";
-import { isListed, isYours } from "@/features/tasks/model/taskModel";
+import { boardOf, rowsAround } from "@/features/tasks/model/boardModel";
 import type { Assignee, Task } from "@/features/tasks/model/taskModel.types";
 import {
   appsIn,
   DEFAULT_VIEW,
-  listed,
-  matchesView,
   type TaskView,
 } from "@/features/tasks/model/viewModel";
-import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 /** Keeps the open task in the address, so a reload or a shared link opens it again. */
@@ -52,48 +40,6 @@ function showInAddress(taskId: string | null) {
     pathname.indexOf(TASKS_PATH) + TASKS_PATH.length,
   );
   window.history.replaceState(null, "", taskId ? `${root}/${taskId}` : root);
-}
-
-/** The task open on its page, which may be one the list doesn't hold. */
-function OpenedTask({
-  id,
-  row,
-  place,
-  onOpen,
-  onClose,
-}: {
-  id: string;
-  row?: Task;
-  place: AskPlace;
-  onOpen: (task: { id: string }) => void;
-  onClose: () => void;
-}) {
-  const { task, error } = useTask(id, row);
-  const isMissing = error !== null && !task;
-  useEffect(() => {
-    if (!isMissing) return;
-    toast.error("That task doesn't exist any more");
-    onClose();
-  }, [isMissing, onClose]);
-  if (!task) return null;
-  return (
-    <TaskPage saved={task} place={place} onOpen={onOpen} onClose={onClose} />
-  );
-}
-
-const LOADING_ROWS = ["w-1/2", "w-2/3", "w-2/5", "w-3/5", "w-1/3"];
-
-function LoadingRows() {
-  return (
-    <div role="status" aria-label="Loading your tasks" className="space-y-4">
-      {LOADING_ROWS.map((width) => (
-        <div key={width} className="flex h-7 items-center gap-3 px-2">
-          <Skeleton className="size-5 rounded-full" />
-          <Skeleton className={`h-4 rounded-md ${width}`} />
-        </div>
-      ))}
-    </div>
-  );
 }
 
 /** The Tasks page: sections of rows, and the page a row opens. */
@@ -108,6 +54,7 @@ export default function TasksBoard({
   const search = useDeferredValue(view.query.trim());
   const {
     tasks,
+    usageBackAt,
     isPending,
     isError,
     refetch,
@@ -148,28 +95,24 @@ export default function TasksBoard({
   };
   const tick = (task: Task) => void toggleDone(task);
 
-  const shown = tasks.filter((task) => matchesView(task, view));
-  const askGroups = groupsOf(shown.filter(isAsking));
+  const { askGroups, needsYou, mine, gaias } = boardOf(tasks, view);
   const goingOut = tasks.flatMap(({ id, goingOut: reply }) =>
     reply ? [<GoingOut key={id} taskId={id} reply={reply} />] : [],
   );
-  const needsYou = askGroups.flatMap((group) => group.items);
-  const topLevel = shown.filter(isListed);
-  const mine = topLevel.filter((task) => isYours(task) && !isAsking(task));
-  const gaias = topLevel.filter((task) => !isYours(task) && !isAsking(task));
-  /** The rows of the section the open one is in, from top to bottom. */
-  const around = [mine, gaias]
-    .map((tasks) => {
-      const { dated, undated, repeating } = listed(tasks, view);
-      return [...dated, ...undated, ...repeating];
-    })
-    .find((rows) => rows.some((task) => task.id === openId));
   const { ask, quick, place } = useOpenAsk(
     openId,
     needsYou,
     dataUpdatedAt,
     open,
   );
+  const hasFailed = isError && tasks.length === 0;
+  const isSettled = !isPending && !isError && view === DEFAULT_VIEW;
+  const guide = useGuide(tasks);
+  const ideas = useIdeas(tasks, isSettled && !isTyping);
+  const isFirstDay = ideas.length > 0;
+  // Two empty sections would only say again that there is nothing.
+  const hasSections =
+    tasks.length > 0 || (!isPending && !isError && !isFirstDay);
   const isOpen = openId !== null && openId !== QUICK_REPLIES_ID;
   const isAskOpen = (ask ?? quick) !== undefined;
   const isTaskOpen = isOpen && !isAskOpen && !isPending;
@@ -177,18 +120,19 @@ export default function TasksBoard({
 
   return (
     <>
-      {ask ? (
-        <AskPage
-          key={`${ask.task.id}:${ask.since}`}
-          task={ask.task}
-          endedAt={ask.endedAt}
-          place={place}
-          onClose={close}
-          onOpen={open}
-        />
-      ) : (
-        quick && <QuickRepliesPage item={quick} place={place} onClose={close} />
-      )}
+      <OpenedPage
+        ask={ask}
+        quick={quick}
+        // An ask opens on its page, which waits for the list to say it is one.
+        taskId={isTaskOpen ? openId : undefined}
+        tasks={tasks}
+        askPlace={place}
+        taskPlace={() =>
+          placeAmong(rowsAround(openId, [mine, gaias], view), openId, open)
+        }
+        onOpen={open}
+        onClose={close}
+      />
       {/* Kept mounted under a task's page, so going back finds the list where it was. */}
       <main
         className={cn(
@@ -198,106 +142,68 @@ export default function TasksBoard({
       >
         <div className="mx-auto w-full max-w-4xl space-y-11 px-5 pb-32 pt-6">
           <h1 className="sr-only">Tasks</h1>
-          <TasksMovedBanner tasks={tasks} />
+          {usageBackAt && <UsageHold backAt={usageBackAt} />}
           <section className="space-y-4">
             <BoardHeader
               waiting={needsYou.length}
-              isSettled={!isPending && !isError && view === DEFAULT_VIEW}
+              isSettled={isSettled && !isFirstDay}
               view={view}
               apps={appsIn(tasks)}
               onView={setView}
               onNew={() => compose()}
               onStart={() => open(needsYou[0])}
+              onHow={guide.open}
             />
             {needsYou.length > 0 && (
               <AskList groups={askGroups} onOpenPage={open} />
             )}
           </section>
 
-          {isPending && <LoadingRows />}
-
-          {isError && tasks.length === 0 && (
-            <div className="flex items-center gap-3 px-2">
-              <p className="text-sm leading-5 text-ink-faint">
-                Your tasks didn't load.
-              </p>
-              <GaiaButton
-                size="sm"
-                variant="default-soft"
-                onPress={() => void refetch()}
-              >
-                Try again
-              </GaiaButton>
-            </div>
-          )}
+          <BoardStatus
+            isLoading={isPending}
+            onRetry={hasFailed ? () => void refetch() : undefined}
+            notFound={
+              isPending || needsYou.length + mine.length + gaias.length > 0
+                ? undefined
+                : search
+            }
+          />
 
           {goingOut.length > 0 && <ul className="space-y-2">{goingOut}</ul>}
 
           <ReplyOffer />
 
-          {search && !isPending && needsYou.length + topLevel.length === 0 && (
-            <p className="px-2 text-sm leading-5 text-ink-faint">
-              No task mentions "{search}".
-            </p>
+          {isFirstDay && (
+            <FirstDay
+              ideas={ideas}
+              onNew={() => compose()}
+              onHow={guide.open}
+            />
           )}
 
-          {!isPending && !(isError && tasks.length === 0) && (
-            <>
-              {view.owner !== "gaia" && (
-                <OwnerSection
-                  id="mine"
-                  category="todos"
-                  view={view}
-                  title="Your to-dos"
-                  repeatingTitle="Repeating tasks"
-                  emptyLine="Nothing to do."
-                  tasks={mine}
-                  onToggleDone={tick}
-                  onOpen={open}
-                  onNew={() => {
-                    close();
-                    setIsTyping(true);
-                  }}
-                  draftRow={
-                    isTyping && (
-                      <NewTodoRow
-                        onCreate={(request) => {
-                          // The API client says why one isn't added.
-                          add(request).catch(() => undefined);
-                        }}
-                        onDone={() => setIsTyping(false)}
-                      />
-                    )
-                  }
-                />
-              )}
-              {view.owner !== "you" && (
-                <OwnerSection
-                  id="gaia"
-                  category="gaia"
-                  view={view}
-                  title="What GAIA is doing"
-                  repeatingTitle="Repeating"
-                  emptyLine="Nothing yet. Hand it anything."
-                  tasks={gaias}
-                  onToggleDone={tick}
-                  onOpen={open}
-                  onNew={() => compose("gaia")}
-                />
-              )}
-              {hasNextPage && (
-                <GaiaButton
-                  size="sm"
-                  variant="quiet"
-                  tone="muted"
-                  isPending={isFetchingNextPage}
-                  onPress={() => void fetchNextPage()}
-                  className="text-sm"
-                >
-                  Show older finished tasks
-                </GaiaButton>
-              )}
-            </>
+          {hasSections && (
+            <BoardSections
+              view={view}
+              mine={mine}
+              gaias={gaias}
+              isTyping={isTyping}
+              onTyping={(isOn) => {
+                if (isOn) close();
+                setIsTyping(isOn);
+              }}
+              onAdd={add}
+              onNew={() => compose("gaia")}
+              onToggleDone={tick}
+              onOpen={open}
+              older={
+                hasNextPage
+                  ? {
+                      isLoading: isFetchingNextPage,
+                      onShow: () => void fetchNextPage(),
+                    }
+                  : undefined
+              }
+            />
           )}
         </div>
         {!isPageOpen && (
@@ -307,23 +213,15 @@ export default function TasksBoard({
         )}
       </main>
 
+      {guide.isOpen && (
+        <TasksGuide hadThemBefore={guide.hadThemBefore} onClose={guide.close} />
+      )}
+
       {composing && (
         <NewTaskModal
           initialAssignee={composing.assignee}
           onClose={() => setComposing(null)}
           onCreate={add}
-        />
-      )}
-
-      {/* An ask opens on its page, which waits for the list to say it is one. */}
-      {isTaskOpen && (
-        <OpenedTask
-          key={openId}
-          id={openId}
-          row={tasks.find((task) => task.id === openId)}
-          place={placeAmong(around ?? [], openId, open)}
-          onOpen={open}
-          onClose={close}
         />
       )}
     </>

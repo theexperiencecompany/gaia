@@ -20,6 +20,14 @@ export const askLinkApi = {
       body,
     }),
 
+  /** The times you are free at that would answer the card. */
+  times: (token: string, taskId: string) =>
+    api.get(`${LINK}/{task_id}/times`, {
+      header: { "x-gaia-ask-link": token },
+      path: { task_id: taskId },
+      silent: true,
+    }),
+
   /** One of the files on a card, whole; it opens while the card waits for an answer. */
   file: (token: string, taskId: string, fileId: string) =>
     api.blob(FILE, {

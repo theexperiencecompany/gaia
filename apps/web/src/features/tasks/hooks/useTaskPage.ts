@@ -37,6 +37,11 @@ export function useTaskPage(saved: Task, onDeleted: () => void) {
     resume: () =>
       update({ state: isRepeating(task.when) ? "standing" : "running" }),
     run: () => void act(async () => keep(await tasksApi.run(task.id))),
+    /** Has GAIA ask now what you put off. */
+    askNow: () =>
+      void act(async () =>
+        keep(await tasksApi.answerAsk(task.id, { answer: "undo" })),
+      ),
     reset: () => void act(async () => keep(await tasksApi.reset(task.id))),
     ask: (text?: string) => void act(() => openChat(task, text)),
     remove: () =>

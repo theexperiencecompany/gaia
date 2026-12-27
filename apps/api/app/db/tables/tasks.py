@@ -546,6 +546,10 @@ class TaskAskRow(Base):
         server_default="[]",
         comment="The answers to pick from with what tells each apart, read whole",
     )
+    takes_minutes: Mapped[int | None] = mapped_column(
+        Integer,
+        comment="How long the thing takes, when the answer is a time for it in the user's calendar",
+    )
     files: Mapped[list[dict[str, JsonValue]]] = mapped_column(
         jsonb(),
         nullable=False,
@@ -583,6 +587,7 @@ class TaskAskRow(Base):
         one_of("reply_kind", members(ReplyKind)),
         CheckConstraint("send_at IS NULL OR draft IS NOT NULL", name="sends_a_draft"),
         CheckConstraint("result IS NULL OR draft IS NULL", name="reads_or_sends"),
+        CheckConstraint("takes_minutes > 0", name="takes_time"),
         Index("ix_task_asks_user_id_task_id", "user_id", "task_id"),
     )
 

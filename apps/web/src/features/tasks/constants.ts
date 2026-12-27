@@ -2,6 +2,9 @@
 export const TASKS_PATH = "/tasks";
 export const taskPath = (id: string) => `${TASKS_PATH}/${id}`;
 
+/** Where the user sees how much AI usage is left. */
+export const USAGE_PATH = "/settings/usage";
+
 /** An answer is held this long, as the server holds it, so you can take it back. */
 export const HOLD_MS = 8_000;
 
