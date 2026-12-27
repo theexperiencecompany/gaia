@@ -132,9 +132,11 @@ def finder_name(code_name: str) -> str:
 
 @dataclass
 class StatementRecorder:
-    """Collects the explainable statements repository methods send through one engine."""
+    """Collects the explainable statements repository methods send through one engine, each SQL once."""
 
     statements: dict[str, IssuedStatement] = field(default_factory=dict)
+    #: Every one of them in order, repeats with their own parameters included.
+    executions: list[IssuedStatement] = field(default_factory=list)
 
     def __call__(
         self,
@@ -148,8 +150,10 @@ class StatementRecorder:
         if executemany or not statement.lstrip().upper().startswith(_EXPLAINABLE):
             return
         finder = _repository_caller()
-        if finder is not None and statement not in self.statements:
-            self.statements[statement] = IssuedStatement(finder, statement, parameters)
+        if finder is not None:
+            issued = IssuedStatement(finder, statement, parameters)
+            self.statements.setdefault(statement, issued)
+            self.executions.append(issued)
 
 
 def _scan_nodes(

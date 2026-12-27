@@ -236,6 +236,9 @@ async def update_custom_integration(
         updated = await integration_repository.update(integration_id, update)
     if updated is not None and updated.is_public:
         await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
+    if updated is not None and request.name is not None:
+        # The roll-up names each app beside its tools.
+        await invalidate_mcp_tools_cache()
 
     # name / description and the connection status all embed into every user's cached
     # catalog item (MyIntegrationItem + connected-list). Bust those users so the

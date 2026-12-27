@@ -42,9 +42,7 @@ async def pages_read(engine: AsyncEngine, call: Callable[[], Awaitable[object]])
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", recorder)
     reads = [
-        issued
-        for issued in recorder.statements.values()
-        if issued.sql.lstrip().upper().startswith(_READS)
+        issued for issued in recorder.executions if issued.sql.lstrip().upper().startswith(_READS)
     ]
     assert reads, "the call sent no read through app/db"
     pages = 0
