@@ -23,7 +23,7 @@ from prometheus_client import Counter
 from pydantic import BaseModel, ValidationError
 
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
-from app.agents.tools.execute.effect import effect_refusal
+from app.agents.tools.execute.effect import app_write_refusal, effect_refusal
 from app.agents.tools.execute.effect_claims import (
     EffectClaim,
     EffectInterrupted,
@@ -148,8 +148,11 @@ class ToolSpace:
     tool_names is a subagent's complete legitimate space (its toolkit, its MCP tools,
     the internals); any resolved tool outside it is refused, so a scoped subagent
     cannot reach another integration on demand. None is the executor's space: the
-    whole registry. exposure is EXTERNAL for an outside app, which reaches only the
-    tools exposed to it (see exposure.py); app names that app, and only its space has one.
+    whole registry. excluded_tool_names are refused whatever tool_names says: an executor's
+    spawn has its space less the executor-only tools. exposure is EXTERNAL for an outside
+    app, which reaches only the tools exposed to it (see exposure.py); app names that app,
+    and only its space has one. apps_read_only is the sandbox route's: in a graph the HIL
+    gate refuses the same writes before dispatch sees them.
     """
 
     effect: AllowedEffect
@@ -157,6 +160,8 @@ class ToolSpace:
     integration_only: bool = False
     tool_names: Container[str] | None = None
     app: ConnectedApp | None = None
+    excluded_tool_names: Container[str] = frozenset()
+    apps_read_only: bool = False
 
     def __post_init__(self) -> None:
         if (self.exposure is Exposure.EXTERNAL) != (self.app is not None):
@@ -202,7 +207,9 @@ async def _refusal(
                 "Notion, MCP, ...). Use internal tools from the conversation instead."
             ),
         )
-    if space.tool_names is not None and resolved.name not in space.tool_names:
+    if resolved.name in space.excluded_tool_names or (
+        space.tool_names is not None and resolved.name not in space.tool_names
+    ):
         log.warning(
             f"{LogTag.TOOL} execute: tool refused outside the calling agent's tool space",
             tool_name=resolved.name,
@@ -215,6 +222,8 @@ async def _refusal(
                 "finish your task here and let the executor handle it."
             ),
         )
+    if space.apps_read_only and (refusal := await app_write_refusal(resolved)) is not None:
+        return refusal
     return await effect_refusal(space.effect, resolved.name, resolved)
 
 
