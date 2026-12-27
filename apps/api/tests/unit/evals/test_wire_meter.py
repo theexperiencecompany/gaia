@@ -147,10 +147,13 @@ class TestCost:
     ) -> None:
         import asyncio
         from collections.abc import AsyncIterator
+        from unittest.mock import patch
+
+        now = [100.0]
 
         class _SlowStream(httpx.AsyncByteStream):
             async def __aiter__(self) -> AsyncIterator[bytes]:
-                await asyncio.sleep(0.03)
+                now[0] += 0.03
                 for ev in (
                     {"type": "response.created", "response": {"usage": None}},
                     {"type": "response.completed", "response": {"usage": USAGE}},
@@ -169,9 +172,10 @@ class TestCost:
                 async for _ in r.aiter_bytes():
                     pass
 
-        async with httpx.AsyncClient(transport=httpx.MockTransport(slow_stream)) as client:
-            with EvalCostTracker({}, 0).case_scope("case-overlap"):
-                await asyncio.gather(_post_stream(client), _post_stream(client))
+        with patch("scripts.evals.core.wire_meter.time.monotonic", side_effect=lambda: now[0]):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(slow_stream)) as client:
+                with EvalCostTracker({}, 0).case_scope("case-overlap"):
+                    await asyncio.gather(_post_stream(client), _post_stream(client))
 
         first, second = meter.of_case("case-overlap")
         assert first.start_ms == 0
