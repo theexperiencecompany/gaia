@@ -2,12 +2,17 @@
 
 import { InputGroup, TextField } from "@heroui/react";
 import { SearchIcon } from "@icons";
-import { ALL_CATEGORIES, categoryOptions } from "@shared/integrations";
+import {
+  ALL_CATEGORIES,
+  categoryOptions,
+  getCategoryLabel,
+} from "@shared/integrations";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { CategoryPanels } from "@/features/integrations/components/CategoryPanels";
+import { CategoryRow } from "@/features/integrations/components/CategoryRow";
 import { PublicIntegrationCard } from "@/features/integrations/components/PublicIntegrationCard";
 import { useCategoryParam } from "@/features/integrations/hooks/useCategoryParam";
 import { categoryPanels } from "@/features/integrations/lib/categoryPanels";
@@ -77,19 +82,23 @@ export function MarketplaceBrowser({
 
       <div
         ref={filterRef}
-        className="mt-10 mb-6 flex scroll-mt-24 flex-wrap justify-center gap-1"
+        className="mt-10 mb-6 flex scroll-mt-24 justify-center"
       >
-        {categories.map(({ key, label }) => (
-          <GaiaButton
-            key={key}
-            size="sm"
-            variant={category === key ? "default-soft" : "ghost"}
-            aria-pressed={category === key}
-            onPress={() => setCategory(key)}
-          >
-            {label}
-          </GaiaButton>
-        ))}
+        <CategoryRow
+          categories={categories.map(({ key }) => key)}
+          selected={category}
+        >
+          {(key) => (
+            <GaiaButton
+              size="sm"
+              variant={category === key ? "default-soft" : "ghost"}
+              aria-pressed={category === key}
+              onPress={() => setCategory(key)}
+            >
+              {getCategoryLabel(key)}
+            </GaiaButton>
+          )}
+        </CategoryRow>
       </div>
 
       {isBrowsing ? (
