@@ -20,7 +20,6 @@ from app.agents.tools.coding._context import (
     safe_emit,
     sh_quote,
 )
-from app.agents.tools.temporary_chat import REMEMBERED_FILES_REFUSAL, memories_off
 from app.agents.workspace.paths import (
     REMEMBERED_DIRNAMES,
     WORKSPACE_ROOT,
@@ -58,6 +57,7 @@ from app.services.agent_lab.sandbox_setup import (
     lab_events_url,
     mint_lab_hooks_token,
 )
+from app.services.remembered_files import REMEMBERED_FILES_REFUSAL, memories_off
 from app.services.sandbox import (
     CodingSandbox,
     SandboxAcquisitionError,

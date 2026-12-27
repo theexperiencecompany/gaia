@@ -1,7 +1,8 @@
 """Run a command that cannot see what GAIA remembers of the user: the memory and tracked-todo folders.
 
 The user's chats share one E2B sandbox, so the folders are hidden from the command alone: it runs
-in a mount namespace of its own with an empty read-only folder over each. A self-host container
+in a mount namespace of its own with an empty read-only folder over each. Its own user namespace
+keeps it from reading them through /proc/<pid>/root of another chat's command. A self-host container
 cannot make one, so there the chat gets MemorylessDockerSandbox instead.
 """
 
@@ -31,6 +32,9 @@ def hide_memories(script: str) -> str:
             f"HOME={SANDBOX_USER_HOME}",
             f"USER={_SANDBOX_USER}",
             f"LOGNAME={_SANDBOX_USER}",
+            "unshare",
+            "--user",
+            "--map-current-user",
             "bash",
             "-l",
             "-c",

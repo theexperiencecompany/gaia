@@ -18,9 +18,7 @@ from typing import cast
 
 from langchain_core.runnables import RunnableConfig
 
-from app.agents.tools.temporary_chat import REMEMBERED_FILES_REFUSAL, memories_off
 from app.agents.workspace.paths import (
-    REMEMBERED_DIRNAMES,
     WORKSPACE_ROOT,
     MountRole,
     classify,
@@ -37,7 +35,6 @@ from app.models.agent_models import (
 )
 from app.services import gaia_task_files
 from app.services.sandbox import CodingSandbox
-from app.services.storage.juicefs import leads_into
 from app.utils.narrowing import is_json_object
 from shared.py.wide_events import log
 
@@ -87,14 +84,6 @@ def canonical_rel(path: str, *, session_id: str | None) -> tuple[str, str]:
     if not rel:
         raise ValueError("path must be a file inside the workspace, not the workspace root")
     return abs_path, rel
-
-
-async def require_open_path(config: RunnableConfig, abs_path: str) -> None:
-    """Raise ValueError when a canonical path leads into a folder the run's chat may not see."""
-    if memories_off(config) and await leads_into(
-        get_user_id(config), posixpath.relpath(abs_path, WORKSPACE_ROOT), REMEMBERED_DIRNAMES
-    ):
-        raise ValueError(REMEMBERED_FILES_REFUSAL)
 
 
 def sh_quote(s: str) -> str:
@@ -159,7 +148,6 @@ __all__ = [
     "detect_content_type",
     "get_session_id",
     "get_user_id",
-    "require_open_path",
     "safe_emit",
     "sh_quote",
 ]

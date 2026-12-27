@@ -37,6 +37,7 @@ from app.services.browser.sandbox_runner import (
     prepare_sandbox,
     run_cell,
 )
+from app.services.sandbox.hidden_memories import hide_memories
 from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from tests.helpers import captured_wide_event
 from tests.unit.services.browser.conftest import host_session
@@ -452,3 +453,19 @@ async def test_a_cell_that_never_answers_is_ended_at_its_budget(
         await run_cell("u1", "c1", host_session(), "1", _no_questions)
 
     assert fake.handles[0][2].killed
+
+
+@pytest.mark.parametrize("ahead", [True, False], ids=["started ahead", "started by a cell"])
+async def test_with_memories_off_the_runner_its_cells_run_in_cannot_see_the_memory_folders(
+    sandbox: Any, ahead: bool
+) -> None:
+    fake = sandbox([[_line(_RESULT)]] if ahead else [[_line({"down": True})], [_line(_RESULT)]])
+
+    if ahead:
+        await sandbox_runner.start_cell_runner("u1", "c1", host_session(), hide_memories=True)
+    await run_cell("u1", "c1", host_session(), "1", _no_questions, hide_memories=True)
+
+    [(command, options)] = [(cmd, kw) for cmd, kw, _ in fake.handles if " serve " in cmd]
+    serve = shlex.split(shlex.split(command)[-1])[-1]
+    assert serve.startswith(f"{SANDBOX_BROWSER_PYTHON} {SANDBOX_BROWSER_RUNNER} serve c1 s1 ")
+    assert (command, options["user"]) == (hide_memories(serve), "root")

@@ -518,3 +518,16 @@ async def test_a_command_whose_memories_cannot_be_hidden_does_not_run() -> None:
     )
     assert "ran" not in out.splitlines()
     assert out.splitlines()[-1] == "exit=1"
+
+
+async def test_a_hidden_command_cannot_read_them_through_another_chats_command() -> None:
+    peek = "cat /proc/[0-9]*/root/workspace/memory/user.md 2>/dev/null; echo peeked"
+    out = await _in_e2b_like_container(
+        "mkdir -p /workspace/memory && echo secret > /workspace/memory/user.md"
+        " && chown -R user /workspace && cd /workspace && setpriv --reuid=user --regid=user"
+        " --init-groups sleep 60 & sleep 1; cd /workspace;"
+        f" setpriv --reuid=user --regid=user --init-groups bash -c '{peek}' | sort -u;"
+        f" ({hide_memories(peek)})"
+    )
+    # An ordinary command can, so the peek itself works.
+    assert out.splitlines() == ["peeked", "secret", "peeked"]

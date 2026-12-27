@@ -279,40 +279,36 @@ def _resolve_user_file_sync(user_id: str, workspace_rel_path: str) -> Path:
 _MAX_LINKS = 20
 
 
-async def leads_into(user_id: str, workspace_rel_path: str, dirnames: Collection[str]) -> bool:
+def leads_into(user_id: str, workspace_rel_path: str, dirnames: Collection[str]) -> bool:
     """Report whether a workspace path is, or links to, something in one of these root folders.
 
     A link made in the sandbox names the sandbox's own paths, which this host does not have, so
     each is mapped back to the user's root. Without the host mount only the path itself is judged.
     """
-
-    def _check() -> bool:
-        rel = posixpath.normpath(workspace_rel_path)
+    rel = posixpath.normpath(workspace_rel_path)
+    if rel.split("/")[0] in dirnames:
+        return True
+    if not _is_mounted():
+        return False
+    root = os.path.realpath(user_workspace_path(user_id))
+    for _ in range(_MAX_LINKS):
+        real = os.path.realpath(Path(root, rel))
+        home = next(
+            (
+                base
+                for base in (root, WORKSPACE_ROOT, SANDBOX_JFS_MOUNT)
+                if real.startswith(f"{base}/")
+            ),
+            None,
+        )
+        if home is None:
+            return False
+        rel = real[len(home) + 1 :]
         if rel.split("/")[0] in dirnames:
             return True
-        if not _is_mounted():
+        if home == root:
             return False
-        root = os.path.realpath(user_workspace_path(user_id))
-        for _ in range(_MAX_LINKS):
-            real = os.path.realpath(Path(root, rel))
-            home = next(
-                (
-                    base
-                    for base in (root, WORKSPACE_ROOT, SANDBOX_JFS_MOUNT)
-                    if real.startswith(f"{base}/")
-                ),
-                None,
-            )
-            if home is None:
-                return False
-            rel = real[len(home) + 1 :]
-            if rel.split("/")[0] in dirnames:
-                return True
-            if home == root:
-                return False
-        return True
-
-    return await asyncio.to_thread(_check)
+    return True
 
 
 async def resolve_user_file(user_id: str, workspace_rel_path: str) -> Path:

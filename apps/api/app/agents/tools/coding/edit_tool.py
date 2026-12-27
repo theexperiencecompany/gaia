@@ -22,13 +22,13 @@ from app.agents.tools.coding._context import (
     get_session_id,
     get_user_id,
     note_writer,
-    require_open_path,
     safe_emit,
 )
 from app.agents.workspace.paths import GAIA_TASKS_DIRNAME, WORKSPACE_ROOT, MountRole
 from app.constants.account import account_mutation_refusal
 from app.decorators import with_doc, with_rate_limiting
 from app.services import gaia_task_files
+from app.services.remembered_files import require_open_path
 from app.services.sandbox import CodingSandbox, SandboxAcquisitionError, acquire_sandbox
 from app.services.storage import FsOps, fs_timer
 from app.templates.docstrings.coding_tools_docs import EDIT_TOOL

@@ -105,6 +105,7 @@ async def test_deleting_a_chat_ends_a_temporary_one_and_deletes_any_other(world:
     with patch.object(temporary, "delete_conversation", AsyncMock()) as delete:
         ended = await temporary.end_or_delete_conversation(CHAT, PERSON)
         world.spawn.call_args.args[1].close()
+        world.repo.end.assert_awaited_once_with(CHAT, user_id=USER)
         assert (ended.message, ended.conversation_id) == ("Temporary chat ended", CHAT)
         delete.assert_not_awaited()
 
@@ -166,3 +167,15 @@ async def test_someone_still_in_a_chat_app_is_told_it_is_over(world: World) -> N
         "image_url": None,
         "links": (),
     }
+
+
+async def test_its_notifications_are_deleted_with_its_row() -> None:
+    with (
+        patch.object(
+            temporary.notification_repository, "delete_for_conversation", AsyncMock()
+        ) as notices,
+        patch.object(temporary.conversation_repository, "delete", AsyncMock()) as row,
+    ):
+        await temporary._delete_rows(CHAT, USER)
+    notices.assert_awaited_once_with(CHAT, user_id=USER)
+    row.assert_awaited_once_with(CHAT, user_id=USER)

@@ -283,13 +283,14 @@ async def test_the_ones_that_are_over_come_longest_untouched_first_up_to_a_limit
     chats: AsyncEngine,
 ) -> None:
     now = datetime.now(UTC)
-    await _set(chats, SECOND, activity_at=now - timedelta(hours=2), temporary_ended_at=now)
-    await _set(chats, TEMP, activity_at=now - timedelta(hours=1), temporary_ended_at=now)
     await _work(chats, _WAITING)
+    await _set(chats, SECOND, activity_at=now - timedelta(hours=1), temporary_ended_at=now)
+    # Written last, so only the ordering puts it first.
+    await _set(chats, TEMP, activity_at=now - timedelta(hours=2), temporary_ended_at=now)
 
     over = await temporary_chat_repository.list_over(5)
     assert over == [
-        OverChat(SECOND, UID, is_working=False, awaits_approval=False),
         OverChat(TEMP, UID, is_working=True, awaits_approval=True),
+        OverChat(SECOND, UID, is_working=False, awaits_approval=False),
     ]
     assert await temporary_chat_repository.list_over(1) == over[:1]

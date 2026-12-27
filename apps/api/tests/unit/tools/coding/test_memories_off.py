@@ -15,9 +15,9 @@ from app.agents.tools.coding.grep_tool import grep
 from app.agents.tools.coding.query_json_tool import query_json
 from app.agents.tools.coding.read_tool import read
 from app.agents.tools.coding.write_tool import write
-from app.agents.tools.temporary_chat import REMEMBERED_FILES_REFUSAL
 from app.agents.workspace.paths import runs_log_dir, session_dir
 from app.constants.chat import TemporaryChat
+from app.services.remembered_files import REMEMBERED_FILES_REFUSAL
 from app.services.sandbox import script_run
 from app.services.sandbox.hidden_memories import hide_memories
 from app.services.sandbox.local_sandbox import MemorylessDockerSandbox
@@ -107,16 +107,20 @@ async def test_a_background_command_is_blind_too_and_logs_into_the_chats_own_fol
     assert f"log_path={logs}/" in text
 
 
-async def test_on_self_host_the_command_runs_as_written_in_the_container_without_them() -> None:
+@pytest.mark.parametrize("background", [True, False])
+async def test_on_self_host_the_command_runs_as_written_in_the_container_without_them(
+    background: bool,
+) -> None:
     sbx = MemorylessDockerSandbox("u1")
     run = AsyncMock(return_value=fake_sandbox().commands.run.return_value)
     with (
         patch.object(MemorylessDockerSandbox, "commands_run", run),
         patch.object(MemorylessDockerSandbox, "files", AsyncMock()),
     ):
-        await _bash(sbx, TemporaryChat.WITHOUT_MEMORY)
+        await _bash(sbx, TemporaryChat.WITHOUT_MEMORY, background=background)
     (script, request) = run.await_args_list[0].args
-    assert (script, request.user) == ("ls memory", None)
+    assert request.user is None
+    assert "unshare" not in script and "ls memory" in script
 
 
 @pytest.mark.parametrize("cwd", ["/workspace/memory", "/workspace/gaia-tasks/trip-1a2b"])

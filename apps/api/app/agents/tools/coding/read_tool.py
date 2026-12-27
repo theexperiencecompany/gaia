@@ -22,7 +22,6 @@ from app.agents.tools.coding._context import (
     canonical_path,
     get_session_id,
     get_user_id,
-    require_open_path,
     safe_emit,
 )
 from app.agents.workspace.paths import WORKSPACE_ROOT
@@ -31,6 +30,7 @@ from app.constants.log_tags import LogTag
 from app.constants.media import MAX_IMAGE_FILE_BYTES
 from app.decorators import with_doc, with_rate_limiting
 from app.services import gaia_task_files
+from app.services.remembered_files import require_open_path
 from app.services.sandbox import CodingSandbox, SandboxAcquisitionError, acquire_sandbox
 from app.services.storage import FsOps, JuiceFSUnavailable, fs_timer, read_user_file
 from app.services.storage.juicefs import (

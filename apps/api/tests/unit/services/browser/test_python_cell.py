@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import time
 
 import pytest
@@ -44,7 +45,7 @@ from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import CarriedApproval, FinalStep, StoppedStep
 from tests.browser_factories import refusal_info
-from tests.unit.services.browser.conftest import FakeHostClient, live_browser
+from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
 
 pytestmark = pytest.mark.unit
 
@@ -83,6 +84,8 @@ class _Cell:
         self.answers: list[Answer] = []
         self.codes: list[str] = []
         self.ran_for: list[tuple[str, str, str]] = []
+        #: Whether each cell was kept from the user's memory folders.
+        self.blind: list[bool] = []
         self.steps: list[dict[str, object]] = []
 
     async def run(
@@ -92,7 +95,10 @@ class _Cell:
         host: BrowserHostSession,
         code: str,
         answer: Answerer,
+        *,
+        hide_memories: bool,
     ) -> CellResult:
+        self.blind.append(hide_memories)
         self.codes.append(code)
         self.ran_for.append((user_id, conversation_id, host.session_id))
         for question in self.questions:
@@ -590,12 +596,25 @@ async def test_gaia_takes_the_browser_back_before_its_cell_runs(
         host: BrowserHostSession,
         code: str,
         answer: Answerer,
+        *,
+        hide_memories: bool,
     ) -> CellResult:
         held_at_run.append(list(leases.holders))
-        return await cell.run(user_id, conversation_id, host, code, answer)
+        return await cell.run(
+            user_id, conversation_id, host, code, answer, hide_memories=hide_memories
+        )
 
     monkeypatch.setattr(python_cell, "run_cell", run)
 
     await python_cell.run_python(_browser(), "print(1)", "Reading the page")
 
     assert held_at_run == [[("s1", BrowserHolder.AGENT)]]
+
+
+@pytest.mark.parametrize("off", [True, False])
+async def test_a_cell_is_kept_from_the_memory_folders_as_its_owner_is(
+    cell: _Cell, off: bool
+) -> None:
+    browser = live_browser(owner=replace(browser_owner(), memories_off=off))
+    await python_cell.run_python(browser, "print(1)", "Reading the page")
+    assert cell.blind == [off]

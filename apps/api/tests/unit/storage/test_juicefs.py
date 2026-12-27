@@ -839,7 +839,7 @@ async def test_without_a_mount_a_skill_uninstall_touches_nothing(mount_root: Pat
         ("sessions/s/link/a.md", "/workspace/sessions/s/link", True),
     ],
 )
-async def test_a_path_leads_into_a_folder_by_name_or_through_a_link_made_in_the_sandbox(
+def test_a_path_leads_into_a_folder_by_name_or_through_a_link_made_in_the_sandbox(
     mount: Path, path: str, target: str | None, leads: bool
 ) -> None:
     session = mount / "users" / USER / "sessions" / "s"
@@ -848,9 +848,9 @@ async def test_a_path_leads_into_a_folder_by_name_or_through_a_link_made_in_the_
     if target is not None:
         (session / "link").symlink_to(target)
 
-    assert await leads_into(USER, path, ("memory",)) is leads
+    assert leads_into(USER, path, ("memory",)) is leads
 
 
-async def test_without_the_mount_a_path_is_judged_by_its_name(mount_root: Path) -> None:
-    assert await leads_into(USER, "memory/user.md", ("memory",)) is True
-    assert await leads_into(USER, "sessions/s/a.md", ("memory",)) is False
+def test_without_the_mount_a_path_is_judged_by_its_name(mount_root: Path) -> None:
+    assert leads_into(USER, "memory/user.md", ("memory",)) is True
+    assert leads_into(USER, "sessions/s/a.md", ("memory",)) is False
