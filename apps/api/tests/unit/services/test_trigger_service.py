@@ -451,7 +451,11 @@ class TestTriggerHandlerBase:
 
         calls = mock_queue_svc.queue_workflow_execution.await_args_list
         assert [call.args[0] for call in calls] == queued
-        drops = [c for c in log.warning.call_args_list if c.args == ("trigger_foreign_workflows_dropped",)]
+        drops = [
+            c
+            for c in log.warning.call_args_list
+            if c.args == ("trigger_foreign_workflows_dropped",)
+        ]
         assert [c.kwargs for c in drops] == (
             []
             if len(queued) == 2
