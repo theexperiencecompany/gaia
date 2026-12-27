@@ -209,10 +209,16 @@ async def extract_memories(
     # Volatile context rides in a TRAILING message so the byte-prefix cache
     # doesn't break; within it, order is by churn rate slowest-first, so one
     # new fact doesn't re-send the whole journal on every extraction.
+    subject_name = context.user_name.strip()
+    if not subject_name or subject_name.lower() in {"the user", "user"}:
+        subject_line = 'No personal name is set for `user:`; write every fact in third person using "The user" as the subject.\n'
+    else:
+        subject_line = (
+            f"The user in this transcript (`user:`) is {subject_name}. "
+            "Write every fact using this real name.\n"
+        )
     volatile_context = (
-        f"The user in this transcript (`user:`) is {context.user_name}. "
-        "Write every fact using this real name.\n"
-        f"Today is {context.current_date:%A, %d %B %Y}.\n"
+        subject_line + f"Today is {context.current_date:%A, %d %B %Y}.\n"
         f"## The user's open agenda\n{agenda_section}\n"
         "## Today's journal so far (do NOT repeat these events, even reworded)\n"
         f"{journal_section}\n"

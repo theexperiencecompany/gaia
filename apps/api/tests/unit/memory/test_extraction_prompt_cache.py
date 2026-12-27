@@ -203,6 +203,8 @@ class TestTheCacheablePrefixSurvivesMemoryGrowth:
 
         assert "None's" not in str(messages[0].content)
         assert "None's" not in str(messages[-1].content)
+        assert "Write every fact using this real name." not in str(messages[-1].content)
+        assert 'using "The user" as the subject.' in str(messages[-1].content)
 
 
 _JOURNAL_HEADING = "## Today's journal so far (do NOT repeat these events, even reworded)\n"

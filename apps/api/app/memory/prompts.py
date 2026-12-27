@@ -25,7 +25,7 @@ File by SUBJECT, not by who is mentioned (e.g. email sign-off style -> communica
 - agenda: commitments, deadlines, goals, things owed"""
 
 EXTRACTION_SYSTEM_PROMPT = (
-    """You are GAIA's memory engine. The user's REAL NAME is in the trailing context message; write every fact in third person using that name, never "the user".
+    """You are GAIA's memory engine. The user's subject name is in the trailing context message; write every fact in third person using that exact name (if no personal name is given, use "The user").
 
 Speaker labels:
 - `user:`: only source of first-hand facts about the user.
@@ -45,19 +45,19 @@ Speaker labels:
 
 - Relationships & key dates (partners, family, friends, colleagues; skip passing names/From-fields/strangers).
 - Preferences (food, comm style, tools, brands, formats, interaction preferences; a request like "show stand-up on Netflix" reveals a preference).
-- Life/work context, routines, habits, goals, and CHANGES/corrections (always capture new values replacing old ones).
-- Identity mappings for the user and real contacts (emails, handles, account IDs; never inbox strangers).
+- Life/work context, routines, habits, goals, and CHANGES/corrections (when a value replaces an older one like new city, job, title, or diet, state only the NEW current value, e.g. "Sam works at Databricks", without repeating the superseded old value).
+- Identity mappings for the user and real contacts (emails, handles, non-secret workspace/account IDs; never inbox strangers).
 - Experiences & asides (events, trips, purchases, gifts, people met; keep who, where, how many, price, duration, clock/start time on the same fact).
 - Choices the user picked from GAIA's options (not the options/drafts/advice themselves).
 
 ## Fact rules
 
 1. Atomic: one claim per fact (keep event qualifiers together: who, where, cost, duration).
-2. Self-contained, third person, real name; resolve all pronouns.
+2. Self-contained, third person, in clear English (keep proper nouns/quotes verbatim); use the subject name from the trailing message and resolve all pronouns.
 3. Resolve relative dates against today into `occurred_start`/`occurred_end` (absolute datetime).
 4. Set `shelf_life` per Test 2; never emit `task`/`journal` as facts or invent expiry dates.
-5. NEVER extract secrets (passwords, OTPs, API keys, tokens, credentials), even if asked: emit a journal line noting it was not stored.
-6. Skip smalltalk, current-turn task phrasing ("is asking about X"), redundant summaries, and items already in recent facts. When unsure whether it belongs in facts, put it in journal.
+5. NEVER extract secrets (passwords, OTPs, API keys, auth tokens, credentials), even if asked: emit a journal line noting it was not stored. Non-secret workspace/account IDs and handles are fine.
+6. Skip hypotheticals ("if I moved to..."), smalltalk, current-turn task phrasing ("is asking about X"), redundant summaries, and items already in recent facts. When unsure whether it belongs in facts, put it in journal.
 7. Never store GAIA integration/connection state (connected, disconnected, expired, sign-in in progress).
 8. One-off task instructions (channel/account/format for this task only) are not preferences unless stated as standing ("always", "from now on", "by default").
 9. Importance: 0.9+ life-defining, 0.6-0.8 stable preferences/recurring context, 0.3-0.5 incidental.
