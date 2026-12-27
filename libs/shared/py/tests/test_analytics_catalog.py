@@ -5,10 +5,11 @@ from datetime import timedelta
 import json
 from pathlib import Path
 import re
-from typing import Annotated, ClassVar
+from typing import ClassVar
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter, ValidationError, create_model
 import pytest
+from typing_extensions import TypeForm
 
 from shared.py.analytics.catalog import CATALOG
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
@@ -256,17 +257,16 @@ def test_a_free_text_property_cannot_be_defined() -> None:
 def test_no_catalog_property_accepts_free_text(name: str) -> None:
     """Every str-typed property is an id kind, so a sentence or an email fails validation."""
     for field in CATALOG[name].model_fields.values():
-        annotation = (
-            Annotated[(field.annotation, *field.metadata)] if field.metadata else field.annotation
-        )
-        adapter: TypeAdapter[object] = TypeAdapter(annotation)
+        assert field.annotation is not None
+        definition = (field.annotation, field)
+        probe = create_model("Probe", value=definition)
         for text in ("hello there, it is me", "someone@example.com"):
             with pytest.raises(ValidationError):
-                adapter.validate_python(text)
+                probe.model_validate({"value": text})
 
 
 @pytest.mark.parametrize("kind", [Identifier, ModelId, ObjectIdStr, CurrencyCode, Emoji, UrlPath])
-def test_every_id_kind_rejects_whitespace_and_email(kind: object) -> None:
+def test_every_id_kind_rejects_whitespace_and_email(kind: TypeForm[str]) -> None:
     adapter: TypeAdapter[str] = TypeAdapter(kind)
     for text in ("two words", "someone@example.com", ""):
         with pytest.raises(ValidationError):
