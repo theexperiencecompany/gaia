@@ -75,7 +75,6 @@ def test_no_test_slice_may_take_longer_than_its_limit() -> None:
         (WORKFLOWS.parents[1] / "scripts" / "ci" / "lib" / "test-slices.json").read_text()
     )["slices"]
 
-    # The browser slice is advisory and drives real pages.
-    over = {s["name"] for s in slices if int(s["timeout_minutes"]) > MAX_MINUTES} - {"browser"}
+    over = {s["name"] for s in slices if int(s["timeout_minutes"]) > MAX_MINUTES}
 
     assert not over, f"{sorted(over)}: {HOW_TO_FIX}"

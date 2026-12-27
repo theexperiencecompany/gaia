@@ -68,11 +68,11 @@ const inventory = JSON.parse(readFileSync(join(OUT, "inventory.json"), "utf8"));
  */
 function shardWeight(target) {
   let weight = 4;
-  if (target.url === "/") weight += 12;
-  if (/^\/(signup|login)/.test(target.url)) weight += 12;
+  if (target.url === "/") weight += 18;
+  if (/^\/(signup|login|desktop-login)/.test(target.url)) weight += 16;
   if (/^\/workflows\/wf_/.test(target.url)) weight += 45;
   else if (/^\/(integrations|workflows)/.test(target.url)) weight += 6;
-  if (/^\/c\/5eed/.test(target.url)) weight += 8;
+  if (/^\/c\/5eed/.test(target.url)) weight += 14;
   weight += openersOf(target.key).length * 3;
   return weight;
 }
