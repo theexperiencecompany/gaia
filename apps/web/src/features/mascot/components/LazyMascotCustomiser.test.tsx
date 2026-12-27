@@ -49,13 +49,14 @@ it("opens on what was loaded ahead, with no loading state in between", async () 
   expect(screen.getByText("The wardrobe")).toBeTruthy();
 });
 
-it("starts the player while its own code is still on its way", async () => {
+it("starts the player and the first tiles while its own code is still on its way", async () => {
   const { Opened } = await freshPage();
   render(<Opened />);
   expect(screen.getByLabelText("Getting GAIA ready")).toBeTruthy();
 
   await screen.findByText("The wardrobe");
   await waitFor(() => expect(startPlayer).toHaveBeenCalled());
+  expect(preloadFirstTiles).toHaveBeenCalled();
 });
 
 it("loads no player for somebody who asks for less motion", async () => {
