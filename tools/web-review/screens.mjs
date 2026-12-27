@@ -60,7 +60,40 @@ const openersOf = (key) => [
 ];
 const seed = JSON.parse(readFileSync(join(OUT, "seed-state.json"), "utf8"));
 const inventory = JSON.parse(readFileSync(join(OUT, "inventory.json"), "utf8"));
-const targets = inventory.targets.filter((t) => !ONLY || ONLY.includes(t.key)).filter((_, n) => n % PARTS === PART - 1);
+/**
+ * Cost-weighted LPT bin-packing across shards so heavy pages (landing, auth
+ * reloads, multi-modal pages, seeded chats) spread evenly instead of clustering
+ * in one shard under blind modulo indexing. Shard 1 gets initial load credit
+ * for the PLANTED bug checks it runs alone.
+ */
+function shardWeight(target) {
+  let weight = 4;
+  if (target.url === "/") weight += 12;
+  if (/^\/(signup|login)/.test(target.url)) weight += 12;
+  if (/^\/workflows\/wf_/.test(target.url)) weight += 45;
+  else if (/^\/(integrations|workflows)/.test(target.url)) weight += 6;
+  if (/^\/c\/5eed/.test(target.url)) weight += 8;
+  weight += openersOf(target.key).length * 3;
+  return weight;
+}
+function pickShard(allTargets) {
+  if (PARTS === 1) return allTargets;
+  const loads = Array.from({ length: PARTS }, (_, idx) => (idx === 0 ? 15 : 0));
+  const buckets = Array.from({ length: PARTS }, () => []);
+  const ranked = allTargets
+    .map((target, index) => ({ target, index, weight: shardWeight(target) }))
+    .sort((a, b) => b.weight - a.weight || a.index - b.index);
+  for (const { target, weight } of ranked) {
+    let best = 0;
+    for (let i = 1; i < PARTS; i += 1) {
+      if (loads[i] < loads[best]) best = i;
+    }
+    buckets[best].push(target);
+    loads[best] += weight;
+  }
+  return buckets[PART - 1];
+}
+const targets = pickShard(inventory.targets.filter((t) => !ONLY || ONLY.includes(t.key)));
 
 const shots = [];
 const failures = [];

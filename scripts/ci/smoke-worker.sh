@@ -101,6 +101,8 @@ for entry in "${ROUTES[@]}"; do
 done
 
 export SMOKE_BASE_URL="$BASE_URL"
+# Run Chrome and Safari sequentially (each uses workers: 2) so two browser engines
+# never compete with the tmpfs build tree for the 16 GB runner's RAM.
 if ! pnpm exec e2e run --config e2e.worker.config.ts --target chrome; then
   echo "::error::the browser check failed on the booted worker"
   fail=1

@@ -181,7 +181,7 @@ COPY libs/artifacts/src ./libs/artifacts/src
 RUN node tools/artifact-validate/build.mjs
 
 # ---- Runtime: minimal production image ----
-FROM python:${PYTHON_VERSION}-slim AS runtime
+FROM python:${PYTHON_VERSION}-slim AS runtime-base
 WORKDIR /app
 
 # Install only runtime system libraries (no build-essential / *-dev)
@@ -354,8 +354,10 @@ EXPOSE 8000
 ENV BROWSER_HOST_BIND_ADDRESS=0.0.0.0
 
 # Stamped onto every wide event as the `commit` field (see shared.py.wide_events
-# env_context) so Loki queries can correlate errors with deploys. Last: it changes on every
-# commit, and every step below it would run again on every build.
+# env_context) so Loki queries can correlate errors with deploys. Kept in the final
+# targets (after runtime-base and after fortress copies /opt/fortress) so a commit
+# SHA change never invalidates the ~400 MB Fortress layer.
+FROM runtime-base AS runtime
 ARG GIT_COMMIT_SHA=""
 ENV GIT_COMMIT_SHA=${GIT_COMMIT_SHA}
 
@@ -393,8 +395,13 @@ RUN case "${TARGETARCH:-amd64}" in \
 # sets up the fonts; its runtime libraries are Chromium's, installed by the runtime
 # stage's playwright install-deps. TILION_LICENSE_KEY (browser_host_settings) is
 # passed through; the pinned release runs its strongest engine with or without it.
-FROM runtime AS fortress
+FROM runtime-base AS fortress
 COPY --from=fortress-dist /opt/fortress /opt/fortress
+ARG GIT_COMMIT_SHA=""
+ENV GIT_COMMIT_SHA=${GIT_COMMIT_SHA}
+
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--proxy-headers", "--forwarded-allow-ips", "*"]
 
 # ---- Browser host alone: what one Cloudflare Container runs ----
 # apps/browser-host-worker builds this target. Only the host's own packages (the browser-host

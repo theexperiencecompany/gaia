@@ -8,13 +8,13 @@ never runs; a check with no gate runs on every change, README included.
 
 from __future__ import annotations
 
+from functools import cache
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 from typing import Any
 
 from doc_shape import job_steps, mapping
@@ -30,17 +30,14 @@ JOB_TASK_GATE = re.compile(r"outputs\.job_tasks\)\['([\w-]+)'\], '([^']+)'\)")
 
 
 def _projects() -> dict[str, set[str]]:
-    with tempfile.TemporaryDirectory() as tmp:
-        graph_file = Path(tmp) / "graph.json"
-        subprocess.run(
-            ["pnpm", "exec", "nx", "graph", f"--file={graph_file}"],
-            cwd=REPO_ROOT,
-            env={**os.environ, "NX_NO_CLOUD": "true", "NX_DAEMON": "false"},
-            capture_output=True,
-            check=True,
-        )
-        nodes = json.loads(graph_file.read_text())["graph"]["nodes"]
+    # Reuse nx_affected's cached project graph instead of spawning a second cold `nx graph`.
+    nodes = nx_affected._graph()
     return {name: set(node["data"].get("targets", {})) for name, node in nodes.items()}
+
+
+@cache
+def _select(path: str) -> nx_affected.Selection:
+    return nx_affected.select([f"--files={path}"])
 
 
 PROJECTS = _projects()
@@ -175,7 +172,7 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
     ],
 )
 def test_detect_selects(path: str, task: str) -> None:
-    assert task in nx_affected.select([f"--files={path}"]).tasks
+    assert task in _select(path).tasks
 
 
 @pytest.mark.parametrize(
@@ -199,7 +196,7 @@ def test_detect_selects(path: str, task: str) -> None:
     ],
 )
 def test_detect_leaves_out(path: str, task: str) -> None:
-    assert task not in nx_affected.select([f"--files={path}"]).tasks
+    assert task not in _select(path).tasks
 
 
 SELFHOST_E2E = "cli:selfhost-e2e"
@@ -218,7 +215,7 @@ SELFHOST_E2E = "cli:selfhost-e2e"
     ],
 )
 def test_the_selfhost_e2e_runs_when_the_change_reaches_the_selfhost_stack(path: str) -> None:
-    assert SELFHOST_E2E in nx_affected.select([f"--files={path}"]).tasks
+    assert SELFHOST_E2E in _select(path).tasks
 
 
 @pytest.mark.parametrize(
@@ -238,7 +235,7 @@ def test_the_selfhost_e2e_runs_when_the_change_reaches_the_selfhost_stack(path: 
     ],
 )
 def test_the_selfhost_e2e_skips_what_never_reaches_the_selfhost_stack(path: str) -> None:
-    assert SELFHOST_E2E not in nx_affected.select([f"--files={path}"]).tasks
+    assert SELFHOST_E2E not in _select(path).tasks
 
 
 SELFHOST_E2E_WORKFLOW = "./.github/workflows/selfhost-e2e.yml"
@@ -267,14 +264,14 @@ def test_the_quality_gate_waits_on_the_selfhost_e2e() -> None:
     ],
 )
 def test_the_selfhost_e2e_runs_only_in_the_full_tier(event: str, runs: bool) -> None:
-    selection = nx_affected.select(["--files=scripts/ci/selfhost.sh"])
+    selection = _select("scripts/ci/selfhost.sh")
     tier = "fast" if event == "pull_request" else "full"
     jobs = json.loads(nx_affected.outputs(selection, event, "master", tier)["jobs"])
     assert ("selfhost-e2e" in jobs) is runs
 
 
 def test_a_verified_master_push_never_runs_the_selfhost_e2e() -> None:
-    selection = nx_affected.select(["--files=scripts/ci/selfhost.sh"])
+    selection = _select("scripts/ci/selfhost.sh")
     outputs = nx_affected.outputs(selection, "push", "master", nx_affected.VERIFIED_TIER)
     assert "selfhost-e2e" not in json.loads(outputs["jobs"])
 
@@ -310,7 +307,7 @@ def test_a_hung_selfhost_e2e_fails_on_its_own_cap_before_the_queue_gives_up() ->
 def test_the_queue_packages_desktop_only_when_the_desktop_app_changed(
     path: str, event: str, packages: bool
 ) -> None:
-    selection = nx_affected.select([f"--files={path}"])
+    selection = _select(path)
     assert ("desktop-build" in nx_affected.job_tasks(selection, event, None)) is packages
 
 
@@ -325,7 +322,7 @@ def test_detect_selects_only_repo_wide_checks_for_prose(path: str, guidance: boo
     expected = {"ci:gitleaks", "ci:bot-handles"}
     if guidance:
         expected.add("ci:guidance-lint")
-    assert set(nx_affected.select([f"--files={path}"]).tasks) == expected
+    assert set(_select(path).tasks) == expected
 
 
 @pytest.mark.parametrize(
@@ -333,7 +330,7 @@ def test_detect_selects_only_repo_wide_checks_for_prose(path: str, guidance: boo
     [("uv.lock", ["apps"]), ("apps/bots/Dockerfile", ["bots"]), ("apps/api/CLAUDE.md", [])],
 )
 def test_release_groups_name_the_images_to_publish(path: str, groups: list[str]) -> None:
-    assert nx_affected.release_groups(nx_affected.select([f"--files={path}"])) == groups
+    assert nx_affected.release_groups(_select(path)) == groups
 
 
 @pytest.mark.parametrize(
@@ -354,7 +351,7 @@ def test_release_groups_name_the_images_to_publish(path: str, groups: list[str])
 def test_a_check_is_handed_the_changed_files_it_reads(
     path: str, task: str, files: str | list[str] | None
 ) -> None:
-    assert nx_affected.task_files(nx_affected.select([f"--files={path}"])).get(task) == files
+    assert nx_affected.task_files(_select(path)).get(task) == files
 
 
 def test_a_list_too_long_to_carry_is_a_full_scan() -> None:

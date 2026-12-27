@@ -43,7 +43,8 @@ export default {
   assertionTimeout: 10_000,
   // Match the Playwright config: a deterministic gate does not retry.
   retries: 0,
-  workers: 1,
+  // Read-only routes against one booted workerd instance; 2 workers fit comfortably beside the tmpfs build.
+  workers: 2,
   output: ".e2e/worker",
   reporters: ["list"],
   trace: "off",

@@ -454,51 +454,10 @@ cmd_regression_proof() {
   echo "regression-proof: ${#changed[@]} changed test file(s):"
   printf '  %s\n' "${changed[@]}"
 
-  # NOT `local`: the EXIT trap below runs when the SHELL exits, by which time a
-  # function-local is out of scope — under `set -u` the trap then dies with
-  # "WT: unbound variable" and fails the job AFTER the verdict has already
-  # printed success, which is how this lane reported a pass as a failure.
-  WT="$(mktemp -d)"
-  LOG="$(mktemp)"
-  # Bare mktemp, no -t template: BSD/macOS appends the random suffix for you, GNU
-  # requires the template to spell out at least three X's and errors otherwise —
-  # which is exactly how this failed on the Linux runner while working locally.
-  JUNIT="$(mktemp)"
-  BASE_COPIES="$(mktemp -d)"
-  RUNS="$(mktemp -d)"
-  trap 'git worktree remove --force "$WT" 2>/dev/null || true; rm -rf "$WT" "$LOG" "$JUNIT" "$BASE_COPIES" "$RUNS"' EXIT
-
-  git worktree add --detach "$WT" "$BASE" >/dev/null
-
-
-  # Overlay the PR's WHOLE test tree and pytest.ini, not just the changed files.
-  # The boundary that makes this meaningful is tests-vs-product: the harness
-  # (conftest fixtures, helpers, registered markers) belongs to the tests, so it
-  # has to come from the PR too. Copying only test files left the base's
-  # pytest.ini in place, and --strict-markers then rejected markers this branch
-  # introduces ('regression', 'stress') — every run aborted during collection.
-  # The base keeps app/, which is the old product code these tests must catch.
-  rm -rf "$WT/apps/api/tests"
-  cp -R "$API_DIR/tests" "$WT/apps/api/tests"
-  cp -f "$API_DIR/pytest.ini" "$WT/apps/api/pytest.ini"
-  # Except offline_env.py: it is the environment the APP needs to boot (export_openapi and
-  # alembic_offline import it too), so it has to match the base's Settings. A PR that
-  # dropped a required setting otherwise fails every base run at conftest import.
-  if git -C "$REPO_ROOT" cat-file -e "$BASE:apps/api/tests/offline_env.py" 2>/dev/null; then
-    git -C "$REPO_ROOT" show "$BASE:apps/api/tests/offline_env.py" > "$WT/apps/api/tests/offline_env.py"
-  fi
-
-  # Run from the worktree ROOT so the repo-root-relative test paths resolve
-  # (pytest is given paths like apps/api/tests/...). PYTHONPATH points at the
-  # BASE app and shared code. Use the MAIN checkout's venv (the
-  # setup-python-test-env action synced deps there; a fresh worktree has no venv
-  # and `uv run --no-sync` would spawn a bare environment with no pytest — which
-  # must NOT read as "tests fail on base"). Fail loud if that python is missing.
-  # Except when the lockfile differs from base: the base app then imports what ITS lock
-  # installs, and the head's venv may lack it (a PR that drops a dependency failed every
-  # base run at conftest import). The base gets its own venv, synced from its own lock.
+  # Resolve the main checkout's python before creating a worktree so we can
+  # select NEW @pytest.mark.regression tests first and skip the base worktree
+  # checkout + test-tree copy entirely when there are none.
   local MAIN_PY="" VENV_PY="" candidate lock_diff
-  lock_diff="$(git -C "$REPO_ROOT" diff --name-only "$BASE" HEAD -- uv.lock)"
   for candidate in "$REPO_ROOT/.venv/bin/python" "$API_DIR/.venv/bin/python"; do
     if [ -x "$candidate" ]; then
       MAIN_PY="$candidate"
@@ -512,41 +471,24 @@ cmd_regression_proof() {
   fi
   VENV_PY="$MAIN_PY"
 
-  # Run from apps/api, the same working directory the real suite uses. Running
-  # from the worktree root instead looks harmless — pytest resolves the
-  # `apps/api/tests/...` paths either way — but app_factory mounts
-  # StaticFiles(directory="app/static") on a CWD-RELATIVE path, so every test that
-  # builds the FastAPI app died with "Directory 'app/static' does not exist".
-  # Those show up as errors rather than failures, and this lane counts an error as
-  # "did not pass" — so the gate was reporting proof it had not actually obtained.
-  cd "$WT/apps/api"
-  # $WT/libs comes first so `shared.*` resolves to the BASE worktree too, not just
-  # `app.*`. The venv is the MAIN checkout's, and gaia-shared is installed there as
-  # an editable pointing at the main checkout's libs/ — so without this entry a PR
-  # that fixes something in libs/shared/ runs BASE app code against its OWN fixed
-  # shared code, the pinned bug is absent, and the test passes on base for a reason
-  # that has nothing to do with the fix being unnecessary. This wins because the
-  # editable install appends its finder to sys.meta_path, i.e. after the sys.path
-  # PathFinder that PYTHONPATH feeds.
-  export ENV=development PYTHONPATH="$WT/libs:$WT/apps/api"
+  # NOT `local`: the EXIT trap below runs when the SHELL exits, by which time a
+  # function-local is out of scope — under `set -u` the trap then dies with
+  # "WT: unbound variable" and fails the job AFTER the verdict has already
+  # printed success, which is how this lane reported a pass as a failure.
+  WT=""
+  LOG=""
+  JUNIT=""
+  BASE_COPIES="$(mktemp -d)"
+  RUNS=""
+  trap '[ -n "$WT" ] && git worktree remove --force "$WT" 2>/dev/null || true; rm -rf "$WT" "$LOG" "$JUNIT" "$BASE_COPIES" "$RUNS"' EXIT
+
   # Scoped to the `@pytest.mark.regression` tests this PR ADDS, not every marked
-  # test in a touched file. "All changed tests must fail on base" is only true of
-  # bug-fix PRs; a gap-fill or restructure branch legitimately adds tests for
-  # behavior the base already gets right, and blanket-checking them is what kept
-  # this lane informational. And a marked test whose fix already merged is green
-  # on base by design — re-proving it here would fail every later PR that edits
-  # the same file. A test claiming to pin a bug opts in by marker, and then must
-  # prove it once: in the PR that introduces it. Paths are repo-root-relative from
-  # git diff; node ids are made relative to apps/api for pytest.
+  # test in a touched file. Selected BEFORE `git worktree add` so PRs that edit
+  # test files without adding new regression marks skip the base checkout and
+  # recursive test-tree copy altogether.
   local select_args=() base_copy base_path renames SELECTED
-  # A moved test file is compared with its old path's base copy, or every mark it
-  # carried would read as new and be proven again on a base that never moved it.
-  # -z keeps each path whole and unquoted.
   renames="$(mktemp -p "$BASE_COPIES")"
   git -C "$REPO_ROOT" diff -z --find-renames="$MOVED_TEST_SIMILARITY" --name-status --diff-filter=R "$BASE"...HEAD > "$renames"
-  # verdict.py parses each changed file for its marked tests (decorator, class,
-  # pytestmark, pytest.param), so only the tests that claim to pin a bug run, and
-  # an unrelated file's collection error cannot abort the lane.
   for f in "${changed[@]}"; do
     base_copy="$(mktemp -p "$BASE_COPIES")"
     base_path="$(_renamed_from "$renames" "$f")"
@@ -575,6 +517,41 @@ cmd_regression_proof() {
   echo "regression-proof: ${#new_regression_ids[@]} new regression test(s) to prove on base:"
   printf '  %s\n' "${new_regression_ids[@]}"
 
+  WT="$(mktemp -d)"
+  LOG="$(mktemp)"
+  # Bare mktemp, no -t template: BSD/macOS appends the random suffix for you, GNU
+  # requires the template to spell out at least three X's and errors otherwise —
+  # which is exactly how this failed on the Linux runner while working locally.
+  JUNIT="$(mktemp)"
+  RUNS="$(mktemp -d)"
+
+  git worktree add --detach "$WT" "$BASE" >/dev/null
+
+  # Overlay the PR's WHOLE test tree and pytest.ini, not just the changed files.
+  # The boundary that makes this meaningful is tests-vs-product: the harness
+  # (conftest fixtures, helpers, registered markers) belongs to the tests, so it
+  # has to come from the PR too. Copying only test files left the base's
+  # pytest.ini in place, and --strict-markers then rejected markers this branch
+  # introduces ('regression', 'stress') — every run aborted during collection.
+  # The base keeps app/, which is the old product code these tests must catch.
+  rm -rf "$WT/apps/api/tests"
+  cp -R "$API_DIR/tests" "$WT/apps/api/tests"
+  cp -f "$API_DIR/pytest.ini" "$WT/apps/api/pytest.ini"
+  # Except offline_env.py: it is the environment the APP needs to boot (export_openapi and
+  # alembic_offline import it too), so it has to match the base's Settings. A PR that
+  # dropped a required setting otherwise fails every base run at conftest import.
+  if git -C "$REPO_ROOT" cat-file -e "$BASE:apps/api/tests/offline_env.py" 2>/dev/null; then
+    git -C "$REPO_ROOT" show "$BASE:apps/api/tests/offline_env.py" > "$WT/apps/api/tests/offline_env.py"
+  fi
+
+  lock_diff="$(git -C "$REPO_ROOT" diff --name-only "$BASE" HEAD -- uv.lock)"
+
+  # Run from apps/api, the same working directory the real suite uses.
+  cd "$WT/apps/api"
+  # $WT/libs comes first so `shared.*` resolves to the BASE worktree too, not just
+  # `app.*`.
+  export ENV=development PYTHONPATH="$WT/libs:$WT/apps/api"
+
   if [ -n "$lock_diff" ]; then
     ci_group "uv.lock differs from base: sync the base revision's own venv"
     (cd "$WT" && uv sync --frozen --package gaia --group backend --group dev)
@@ -586,7 +563,12 @@ cmd_regression_proof() {
     fi
   fi
 
-  regression_proof_install_node "$WT"
+  # Only the services tier runs bridge/Node CLI tests; unit-tier (--services false)
+  # lanes only have `only-nx` installed and would otherwise download all 3,000
+  # workspace packages onto slow runner disk for pure Python unit tests.
+  if [ "$SERVICES" != "false" ]; then
+    regression_proof_install_node "$WT"
+  fi
 
   local rc
   set +e
