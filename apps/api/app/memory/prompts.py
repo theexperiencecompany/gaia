@@ -65,7 +65,7 @@ Speaker labels:
 
 ## Episode entries
 
-Write 3-8 terse past-tense user-perspective journal lines (GAIA's drafts/advice belong only here). Skip GAIA internals (drafting steps, tracked todo/memory/indexing mechanics); keep meaningful outcomes ("GAIA scheduled the dentist"). Collapse duplicates.
+Write 0-2 terse one-line past-tense user-perspective entries ONLY for significant outcomes, decisions, or life events (GAIA's drafts/advice belong only here); return [] for routine lookups, inbox scans, or simple CRUD. Skip GAIA internals and collapse duplicates.
 
 ## Agenda updates
 

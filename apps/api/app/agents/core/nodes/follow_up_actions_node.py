@@ -3,6 +3,7 @@
 From conversation context and tool usage.
 """
 
+import re
 import time
 from typing import cast
 
@@ -184,6 +185,7 @@ async def _follow_up_actions(state: State, config: RunnableConfig) -> State:
         configurable.reports_automation
         or (source is not None and source not in UI_SOURCES)
         or len(messages) < 2
+        or _skip_for_reply_shape(messages)
     ):
         _safe_write_actions(writer, [])
         return state
@@ -206,6 +208,34 @@ async def _follow_up_actions(state: State, config: RunnableConfig) -> State:
     )
     _safe_write_actions(writer, actions)
     return state
+
+
+_ONE_LINE_CONFIRMATION_MAX_CHARS = 120
+_ONE_LINE_CONFIRMATION_RE = re.compile(
+    r"^(?:added|created|deleted|removed|cleared|completed|marked|updated|renamed|paused|resumed|"
+    r"cancelled|canceled|set|saved|done|reminder set|all set|got it|sorry|i can't|i cannot|"
+    r"i don't have)\b",
+    re.IGNORECASE,
+)
+
+
+def _skip_for_reply_shape(messages: list[AnyMessage]) -> bool:
+    """Skip follow-up chips when the assistant ended with a blocking question or a 1-line CRUD confirmation."""
+    last_ai = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
+    if last_ai is None:
+        return False
+    text = extract_text_content(last_ai.content).strip()
+    if not text:
+        return False
+    if text.endswith("?"):
+        return True
+    if (
+        len(text) <= _ONE_LINE_CONFIRMATION_MAX_CHARS
+        and "\n" not in text
+        and _ONE_LINE_CONFIRMATION_RE.search(text)
+    ):
+        return True
+    return False
 
 
 def _safe_write_actions(writer: StreamWriter, actions: list[str]) -> None:

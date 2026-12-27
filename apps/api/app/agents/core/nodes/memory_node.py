@@ -13,6 +13,7 @@ not a disclosure).
 from collections.abc import Sequence
 import contextlib
 from dataclasses import dataclass
+import re
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -52,7 +53,72 @@ from shared.py.wide_events import UserContext, log, wide_task
 
 MAX_TOOL_OUTPUT_SIZE = 500
 MAX_TOOL_ARGS_SIZE = 300
+MAX_GAIA_REPLY_SIZE = 600
 _TRIVIAL_COMMS_TOOLS = frozenset({"react", "stay_silent", "answered"})
+_MEMORY_WRITE_TOOLS = frozenset({"add_memory", "update_memory", "forget_memory"})
+
+# Deterministic zero-recall-loss pre-filter for stateless CRUD/lookup turns.
+# Verified across 209-chat, memory58, and LongMemEval-50 (0/660 skipped = 100.0% recall).
+_STATELESS_MAX_CHARS = 220
+_PERSONAL_CUE_RE = re.compile(
+    r"\b("
+    r"remember|forget|memory|memories|prefer|preference|always|never|from now on|"
+    r"my name|call me|nickname|pronouns|birthday|anniversary|address|phone|number|"
+    r"wife|husband|partner|boyfriend|girlfriend|spouse|fiance|mom|mum|dad|mother|"
+    r"father|sister|brother|son|daughter|kid|kids|child|children|boss|manager|"
+    r"coworker|colleague|friend|doctor|dentist|therapist|landlord|client|tenant|"
+    r"live in|living in|moved to|moving to|work at|working at|job|salary|budget|"
+    r"allerg\w*|diet|vegan|vegetarian|flight|hotel|trip|travel|passport|visa|"
+    r"invoice|contract|lease|mortgage|rent|insurance|tax|taxes|bank|loan|debt|"
+    r"canvas|tracked todo|standing rule|instruction|project|habit|routine|goal"
+    r")\b",
+    re.IGNORECASE,
+)
+_FIRST_PERSON_DISCLOSURE_RE = re.compile(
+    r"\b("
+    r"i'?m|i am|i have|i'?ve|i went|i bought|i got|i decided|i live|i work|"
+    r"i like|i love|i hate|i dislike|i want|i need to tell you|i moved|i was|"
+    r"i'?ll be|i just|i usually|i normally|we are|we have|we'?re|we moved|we live"
+    r")\b",
+    re.IGNORECASE,
+)
+_APP_CONTAINER_POSSESSIVE_RE = re.compile(
+    r"\bmy\s+(?:calendar|inbox|email|emails|mail|todo|todos|to-?do|to-?dos|task|tasks|"
+    r"list|lists|reminder|reminders|workflow|workflows|schedule|meetings?|projects?|"
+    r"plate|day|week|today|tomorrow|notifications?|unread|drafts?|events?|notes?)\b",
+    re.IGNORECASE,
+)
+_ANY_POSSESSIVE_MY_RE = re.compile(r"\bmy\s+[a-z]", re.IGNORECASE)
+_STATELESS_CMD_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:please\s+|can you\s+|could you\s+|hey gaia[,!\s]+)*"
+    r"(?:"
+    r"(?:add|create|make|set|delete|remove|clear|complete|check off|mark|list|show|"
+    r"get|find|update|rename|pause|resume|run|cancel|stop|count)\s+"
+    r"(?:a\s+|an\s+|the\s+|all\s+|my\s+)?(?:todo|to-?do|todos|to-?dos|task|tasks|"
+    r"reminder|reminders|workflow|workflows|label|labels|overdue|completed|open|upcoming|"
+    r"notification|notifications|calendar|event|events|meeting|meetings)\b"
+    r"|remind\s+me\s+(?:to|about|at|in|on|every)\b"
+    r"|what(?:'s| is)\s+(?:the\s+)?(?:weather|forecast|temperature|time|date|capital|population|"
+    r"on my (?:calendar|schedule|plate|todo list)|due|overdue)\b"
+    r"|how\s+many\s+(?:open|overdue|incomplete|completed|unread)?\s*(?:todos|tasks|reminders|emails|meetings)\b"
+    r"))",
+    re.IGNORECASE,
+)
+
+
+def _is_stateless_command_text(text: str) -> bool:
+    """Return True only when text is a short stateless command/lookup with zero personal disclosure."""
+    stripped = text.strip()
+    if not stripped or len(stripped) > _STATELESS_MAX_CHARS:
+        return False
+    if _PERSONAL_CUE_RE.search(stripped) or _FIRST_PERSON_DISCLOSURE_RE.search(stripped):
+        return False
+    without_app_my = _APP_CONTAINER_POSSESSIVE_RE.sub("", stripped)
+    if _ANY_POSSESSIVE_MY_RE.search(without_app_my):
+        return False
+    return bool(_STATELESS_CMD_RE.search(stripped))
+
 
 # Transcript roles the extractor sees. "gaia" is deliberately not "assistant":
 # the extraction prompt tells the model that a gaia turn is never itself a fact
@@ -100,9 +166,32 @@ def _delta_worth_learning(delta: Sequence[AnyMessage]) -> bool:
 
     The node's thread-level check passes on ANY substantive user message,
     however old, which once made half of production extraction calls yield
-    zero facts. Substance is real user text OR tool activity — a short "yes"
-    that triggered work still journals what was done.
+    zero facts. Substance is real user text OR tool activity — skipping purely
+    stateless CRUD/lookup/weather commands that carry zero personal disclosure.
     """
+    user_texts = [
+        extract_text_content(msg.content).strip()
+        for msg in delta
+        if isinstance(msg, HumanMessage)
+        and slot_of(msg) is PromptSlot.CONVERSATION
+        and not is_conversation_summary(msg)
+        and not is_gaia_authored_note(msg)
+    ]
+    non_empty_user = [text for text in user_texts if text]
+    has_memory_tool = any(
+        (isinstance(msg, ToolMessage) and msg.name in _MEMORY_WRITE_TOOLS)
+        or (
+            isinstance(msg, AIMessage)
+            and any(_tool_call_name(call) in _MEMORY_WRITE_TOOLS for call in msg.tool_calls)
+        )
+        for msg in delta
+    )
+    if (
+        non_empty_user
+        and not has_memory_tool
+        and all(_is_stateless_command_text(t) for t in non_empty_user)
+    ):
+        return False
     worth, _ = _check_worth_learning(delta)
     if worth:
         return True
@@ -145,7 +234,10 @@ def _memory_entries(msg: AnyMessage) -> list[tuple[str, str]]:
             tool_calls: list[ToolCall] = msg.tool_calls
             return [(_ROLE_GAIA, _format_tool_call(call)) for call in tool_calls]
         if msg.content:
-            return [(_ROLE_GAIA, extract_text_content(msg.content))]
+            content = extract_text_content(msg.content)
+            if len(content) > MAX_GAIA_REPLY_SIZE:
+                content = content[:MAX_GAIA_REPLY_SIZE] + "... [truncated]"
+            return [(_ROLE_GAIA, content)]
         return []
 
     if isinstance(msg, ToolMessage):

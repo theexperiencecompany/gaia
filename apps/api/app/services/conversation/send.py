@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from app.config.rate_limits import PRIMARY_METERED_FEATURE
-from app.constants.chat import ConversationSource
+from app.constants.chat import UI_SOURCES, ConversationSource
 from app.db.repositories.conversations import conversation_repository
 from app.decorators import enforce_turn_limits
 from app.models.bot_models import BotChatRequest
@@ -205,7 +205,7 @@ async def submit_message(
         created = False
     if sent.duplicate:
         return sent.accepted
-    if created:
+    if created and surface in UI_SOURCES:
         spawn_background_task(
             title_conversation(conversation_id, user, sent.message), name=_TITLE_TASK_NAME
         )
