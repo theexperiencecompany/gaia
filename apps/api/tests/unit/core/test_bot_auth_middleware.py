@@ -126,7 +126,7 @@ async def test_bot_credentials_authenticate_only_on_the_routes_the_bots_call(
 ) -> None:
     """Regression: the bot key signed in as any linked user on every route of the API."""
     mock_settings.GAIA_BOT_API_KEY = "correct-key"
-    mock_get_cache.return_value = AuthenticatedUser(user_id=FAKE_JWT_PAYLOAD.user_id)
+    mock_get_cache.return_value = AuthenticatedUser(user_id=FAKE_USER_DATA.id)
 
     async with AsyncClient(
         transport=ASGITransport(app=_build_app(path)), base_url="https://test"

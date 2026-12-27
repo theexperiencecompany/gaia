@@ -308,7 +308,15 @@ class TestCreateLinkToken:
 
         assert isinstance(refusal, HTTPException)
         assert refusal.status_code == 403
-        assert event["audit"][0]["reason"] == reason
+        assert event["audit"] == [
+            {
+                "msg": "platform link token rejected",
+                "actor": AUDIT_ACTOR_BOT_API,
+                "resource": hash_platform_user_id("user123"),
+                "provider": "discord",
+                "reason": reason,
+            }
+        ]
         redis_client.hset.assert_not_awaited()
 
     async def test_headers_that_match_the_body_mint_the_token(self):

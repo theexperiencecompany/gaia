@@ -185,7 +185,7 @@ async def lookup_pending_by_user_code(user_code: str) -> PendingPairing | None:
 
 async def describe_pending_pairing(user_code: str) -> PendingDeviceResponse:
     """Return what the device behind a pending code said about itself; the code stays usable."""
-    pending = await lookup_pending_by_user_code(user_code)
+    pending: PendingPairing | None = await lookup_pending_by_user_code(user_code)
     if not pending:
         raise PairingError(_UNKNOWN_CODE)
     return PendingDeviceResponse(
