@@ -33,7 +33,9 @@ import {
 import { preferenceKeys } from "@/features/settings/api/queryKeys";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { apiErrorMessage } from "@/lib/api/errorMessage";
+import { openUrl } from "@/lib/open-url";
 import { toast } from "@/lib/toast";
+import { requireSafeUrl } from "@/lib/url-safety";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 import type { PlatformLinks } from "@/types/platform";
 
@@ -64,7 +66,7 @@ function showManualInstructions(
     ...(actionLink && {
       action: {
         label: "Open",
-        onClick: () => window.open(actionLink, "_blank"),
+        onClick: () => openUrl(actionLink, { newTab: true }),
       },
     }),
   });
@@ -130,7 +132,7 @@ export function usePlatformLinks(): UsePlatformLinks {
     const left = window.screen.width / 2 - POPUP_WIDTH / 2;
     const top = window.screen.height / 2 - POPUP_HEIGHT / 2;
     const popup = window.open(
-      authUrl,
+      requireSafeUrl(authUrl),
       `Connect ${platform}`,
       `width=${POPUP_WIDTH},height=${POPUP_HEIGHT},left=${left},top=${top}`,
     );

@@ -19,6 +19,7 @@ import { useModalForm } from "@/hooks/ui/useModalForm";
 import { useModalKeyboardSubmit } from "@/hooks/ui/useModalKeyboardSubmit";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 import { getElectronAPI } from "@/lib/electron/api";
+import { openUrl } from "@/lib/open-url";
 import { toast } from "@/lib/toast";
 import { integrationsApi } from "../api/integrationsApi";
 import { finishInBrowserMessage } from "../constants/connect";
@@ -113,7 +114,7 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
             toast.info(finishInBrowserMessage(result.name));
           } else if (connection.oauthUrl) {
             toast.info("Authorization required - redirecting...");
-            window.location.href = connection.oauthUrl;
+            openUrl(connection.oauthUrl, { newTab: false });
           }
         } else if (connection?.status === "failed") {
           toast.warning(
