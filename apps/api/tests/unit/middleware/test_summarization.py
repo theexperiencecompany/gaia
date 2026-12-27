@@ -157,9 +157,7 @@ async def test_a_summary_is_heard_only_by_its_own_run() -> None:
         ConfigurableField(id=LANE_FIELD_ID), default_key="default"
     )
     with set_config_context({"callbacks": [first], "configurable": {"user_id": "one"}}) as run:
-        mw = run.run(
-            lambda: _middleware(model=model, trigger=("messages", 10), archive=None)
-        )
+        mw = run.run(lambda: _middleware(model=model, trigger=("messages", 10), archive=None))
 
     update = await mw.afold({"messages": _replies(20)}, {"callbacks": [second]})
 
