@@ -1579,7 +1579,9 @@ class TestCreateCustomIntegration:
         new_callable=AsyncMock,
     )
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_a_new_integration_is_private_until_it_is_published(self, mock_repo, mock_add_user):
+    async def test_a_new_integration_is_private_until_it_is_published(
+        self, mock_repo, mock_add_user
+    ):
         mock_repo.create = AsyncMock()
         mock_add_user.return_value = MagicMock()
 
@@ -1858,9 +1860,7 @@ class TestUpdateCustomIntegration:
     @patch("app.services.integrations.custom_crud.integration_repository")
     async def test_update_description(self, mock_repo, mock_user_int_repo):
         mock_repo.get_custom_for_user = AsyncMock(return_value=_make_custom_integration())
-        mock_repo.update = AsyncMock(
-            return_value=_make_custom_integration(name="Custom MCP")
-        )
+        mock_repo.update = AsyncMock(return_value=_make_custom_integration(name="Custom MCP"))
         mock_user_int_repo.user_ids_with_integration = AsyncMock(return_value=[])
 
         request = UpdateCustomIntegrationRequest(description="new desc")

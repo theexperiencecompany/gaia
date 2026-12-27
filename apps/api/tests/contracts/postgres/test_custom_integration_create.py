@@ -149,7 +149,9 @@ async def test_deleting_an_integration_unlinks_every_member_and_clears_their_cac
     assert dropped == [(created.integration_id, sorted([creator, member]))]
 
 
-async def _signed_in_to_a_public_server(engine: AsyncEngine, make_user: MakeUser) -> tuple[str, str, str]:
+async def _signed_in_to_a_public_server(
+    engine: AsyncEngine, make_user: MakeUser
+) -> tuple[str, str, str]:
     """Publish the creator's server and sign the creator and one member in to it."""
     creator, member = await make_user(new_object_id()), await make_user(new_object_id())
     created = await custom_crud.create_custom_integration(
