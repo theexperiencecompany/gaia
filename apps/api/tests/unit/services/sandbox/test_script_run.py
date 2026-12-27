@@ -181,6 +181,7 @@ class TestRunScript:
             last_await(run).kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims
         )
         assert claims.effect is None
+        assert claims.apps_read_only is False
         assert claims.app == AppRun(grant_id=GRANT_ID)
         assert claims.user_id == USER_ID
         assert claims.run_id == "run-1"

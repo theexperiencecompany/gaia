@@ -595,7 +595,9 @@ class TestBuildExecutorGraph:
             own_registry = deps["mocks"][f"{_MOD}.create_agent"].call_args.args[1]
 
         spawn_proxy = set_tools.call_args.kwargs["registry"][EXECUTE_TOOL_NAME]
-        dispatch = AsyncMock(return_value=ToolExecutionResult(ok=True, resolved_name="x", output="done"))
+        dispatch = AsyncMock(
+            return_value=ToolExecutionResult(ok=True, resolved_name="x", output="done")
+        )
         with patch("app.agents.tools.execute.execute_tool.dispatch_tool", dispatch):
             await spawn_proxy.ainvoke(
                 make_tool_call(
