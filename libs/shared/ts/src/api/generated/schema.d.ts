@@ -5970,7 +5970,7 @@ export interface paths {
         };
         /**
          * List Task Ideas
-         * @description List a few templates that work with the apps the user connected, for a page with nothing on it yet.
+         * @description List a few templates to start with, which work with the user's apps; none once they made a task.
          */
         get: operations["tasks_list_task_ideas"];
         put?: never;
@@ -7782,7 +7782,7 @@ export interface components {
             label: string;
             /**
              * Words
-             * @description The answer it stands for: Thu, Dec 17 at 2:30 PM
+             * @description The answer it stands for: Thu, Dec 17, 2:30 PM
              */
             words: string;
         };
