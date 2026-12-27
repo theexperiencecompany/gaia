@@ -786,6 +786,7 @@ async def test_a_cell_saves_what_a_press_downloads_and_no_one_else_hears_of_it(
                 assert button is not None, listed
 
                 pressed = await _cell(runner, f"click({button[1]})\nimport time; time.sleep(1)")
+                lost = await _cell(runner, "save_download('artifacts')")
                 saved = await _cell(runner, f"print(save_download({str(tmp_path)!r}))")
 
             theirs = _Sandbox(http, other["session_id"], other_ws)
@@ -796,6 +797,7 @@ async def test_a_cell_saves_what_a_press_downloads_and_no_one_else_hears_of_it(
         await http.delete(f"/sessions/{other['session_id']}")
 
     assert "[download] invoice.pdf" in pressed["output"], pressed
+    assert "give the full path" in lost["error"]
     assert saved["error"] is None, saved["error"]
     assert (tmp_path / "invoice.pdf").read_bytes() == b"\x07" * 2_500_000
     assert heard[-1]["result"] == {"downloads": []}
