@@ -60,7 +60,8 @@ A form: fill every field you can in one cell, read the list back, then press its
 Autocomplete: fill, read the suggestions that appear, then click one.
 
 Other helpers (one attached tab at a time):
-- goto_url(url), new_tab(url), list_tabs(), switch_tab(target_id), close_tab(target_id).
+- goto_url(url) and new_tab(url) return once the page shows what it holds, and a list waits for it:
+  add no wait of your own. list_tabs(), switch_tab(target_id), close_tab(target_id).
 - js(expression) runs in the page and returns JSON; `return` works. Use it to read data in
   bulk (tables, prices, links). JavaScript that changes the page is checked first, and stops
   when it sends, submits, pays, agrees or deletes: press buttons with click, never in js.
