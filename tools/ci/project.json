@@ -994,7 +994,7 @@
     "harness-tests": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/ci scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; print(min(os.cpu_count() or 1, 8))')\" --dist worksteal"
+        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/ci scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; print(min((os.cpu_count() or 1) * 2, 10))')\" --dist worksteal"
       },
       "inputs": [
         "{workspaceRoot}/**/*",

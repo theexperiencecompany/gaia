@@ -49,22 +49,22 @@ import os, sys
 part = int(sys.argv[1])
 parts = int(sys.argv[2])
 paths = sys.argv[3:]
-# Measured seconds on CI runners (default 15s for unlisted/new scenarios).
+# Measured seconds on CI runners after settleUntilPassed + 8s scheduler delays (default 15s for unlisted/new scenarios).
 WEIGHTS = {
-    "tracked-todo-approval": 80,
-    "burst-during-work": 58,
     "bot-stop-during-work": 55,
-    "approval-yes-no": 50,
-    "bot-restart-during-work": 45,
-    "side-question-during-lookup": 45,
-    "approval-amend": 42,
-    "message-during-reply": 35,
-    "side-question-during-work": 35,
-    "reminder-delivery": 35,
-    "bubble-splitting": 35,
-    "approval-numbered": 30,
+    "approval-yes-no": 35,
+    "burst-during-work": 32,
+    "bot-restart-during-work": 32,
+    "side-question-during-lookup": 30,
+    "side-question-during-work": 30,
+    "approval-amend": 28,
+    "tracked-todo-approval": 26,
+    "approval-numbered": 26,
     "stop-during-subagent": 25,
     "platform-outage": 25,
+    "bubble-splitting": 24,
+    "reminder-delivery": 22,
+    "message-during-reply": 20,
 }
 loads = [0] * parts
 buckets = [[] for _ in range(parts)]
@@ -92,17 +92,5 @@ echo "shard $shard_current/$shard_total: ${#mine[@]} of ${#all[@]} scenarios"
 ((${#mine[@]} > 0)) || exit 0
 
 mkdir -p test-results
-failed=()
-for scenario in "${mine[@]}"; do
-  name="$(basename "$scenario" .yaml)"
-  started=$SECONDS
-  pnpm tsx src/cli.ts run "$scenario" --out "test-results/$name.jsonl" > /dev/null 2> "test-results/$name.log"
-  code=$?
-  echo "$name: $((SECONDS - started))s"
-  grep -E '^(PASS|FAIL|  - |gaia-sim failed)' "test-results/$name.log"
-  ((code == 0)) || failed+=("$name")
-done
-if ((${#failed[@]} > 0)); then
-  echo "failed scenarios: ${failed[*]}" >&2
-  exit 1
-fi
+# Single tsx boot runs every scenario in this shard sequentially, saving ~4s/scenario startup.
+pnpm tsx src/cli.ts run --out-dir test-results "${mine[@]}"

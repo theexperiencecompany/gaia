@@ -89,12 +89,16 @@ cmd_prebuild() {
 
   mkdir -p "$GAIA_CONFIG_DIR/logs"
   # bake, because compose has no output option: the images never leave this machine, and
-  # compressing then unpacking the backend's took 67 s. `gaia up` reuses the layers as they are.
+  # compressing then unpacking the backend's took 67 s. Include docker-compose.selfhost.yml
+  # so bake tags the exact image names `gaia up` expects, and record the pid so `up` joins
+  # instead of racing a second parallel build.
   cd "$REPO_ROOT/packages/cli/selfhost" # bake reads the file's paths from the working directory
-  nohup docker buildx bake -f docker-compose.build.yml --allow "fs.read=$REPO_ROOT" \
+  nohup docker buildx bake -f docker-compose.selfhost.yml -f docker-compose.build.yml \
+    --allow "fs.read=$REPO_ROOT" \
     --set '*.output=type=docker,compression=uncompressed' --progress plain \
     > "$GAIA_CONFIG_DIR/logs/prebuild.log" 2>&1 &
-  ci_ok "selfhost prebuild: building the images in the background"
+  echo "$!" > "$GAIA_CONFIG_DIR/logs/prebuild.pid"
+  ci_ok "selfhost prebuild: building the images in the background (pid $(cat "$GAIA_CONFIG_DIR/logs/prebuild.pid"))"
 }
 
 cmd_stub() {
@@ -146,6 +150,18 @@ cmd_up() {
     export GAIA_VERSION="$IMAGE_TAG"
     echo "Pulling gaia + gaia-web at :$IMAGE_TAG"
   else
+    # Join background prebuild (started before pnpm/uv/CLI build) so compose sees warm
+    # local layers instead of racing a duplicate build for CPU and memory.
+    local prebuild_pid_file="$GAIA_CONFIG_DIR/logs/prebuild.pid"
+    if [[ -f "$prebuild_pid_file" ]]; then
+      local prebuild_pid
+      prebuild_pid="$(cat "$prebuild_pid_file")"
+      if kill -0 "$prebuild_pid" 2>/dev/null; then
+        echo "Waiting for background image prebuild (pid $prebuild_pid)..."
+        while kill -0 "$prebuild_pid" 2>/dev/null; do sleep 2; done
+      fi
+      rm -f "$prebuild_pid_file"
+    fi
     args+=(--build)
     echo "Building gaia + gaia-web from this checkout"
   fi

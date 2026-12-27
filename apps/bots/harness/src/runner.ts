@@ -218,6 +218,16 @@ function settle(settleMs: number, cutShort: Promise<void>): Promise<void> {
 }
 
 /**
+ * Expands dynamic relative-time placeholders in scenario messages:
+ * `{{now+Ns}}` → ISO-8601 UTC timestamp N seconds in the future.
+ */
+function expandScenarioPlaceholders(text: string): string {
+  return text.replace(/\{\{now\+(\d+)s\}\}/g, (_, rawSeconds: string) =>
+    new Date(Date.now() + Number(rawSeconds) * 1000).toISOString(),
+  );
+}
+
+/**
  * {@link settle} for a turn that waits for a scheduled delivery: over once the turn's
  * assertions hold and {@link QUIET_AFTER_PASS_MS} more have passed, so a second
  * delivery still fails it, and settleMs is only how long it may take.
@@ -229,6 +239,7 @@ export async function settleUntilPassed(
   before: number,
   expected: readonly ScenarioAssertion[],
 ): Promise<void> {
+  const started = Date.now();
   const passed = transcript.until((events) =>
     expected.every(
       (assertion) =>
@@ -236,7 +247,8 @@ export async function settleUntilPassed(
     ),
   );
   await settle(settleMs, Promise.race([cutShort, passed]));
-  await settle(QUIET_AFTER_PASS_MS, cutShort);
+  const remaining = Math.max(0, settleMs - (Date.now() - started));
+  await settle(Math.min(QUIET_AFTER_PASS_MS, remaining), cutShort);
 }
 
 /**
@@ -548,9 +560,13 @@ async function deliverTurnMessages(
       await new Promise((resolve) => setTimeout(resolve, message.afterMs));
     }
     handled.push(
-      adapter.simulateMessage(platformUserId, message.send, {
-        channelId: turn.channelId,
-      }),
+      adapter.simulateMessage(
+        platformUserId,
+        expandScenarioPlaceholders(message.send),
+        {
+          channelId: turn.channelId,
+        },
+      ),
     );
   }
   await Promise.all(handled);

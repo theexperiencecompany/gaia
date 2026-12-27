@@ -115,9 +115,6 @@ services:
     environment:
       - API_BASE_URL_INTERNAL=http://gaia-backend:8000/api/v1/
       - INTERNAL_API_TOKEN=${SERVICE_PASSWORD_64_INTERNALAPI}
-    depends_on:
-      gaia-backend:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000"]
       interval: 30s
