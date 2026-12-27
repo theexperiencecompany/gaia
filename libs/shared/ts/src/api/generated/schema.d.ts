@@ -10820,10 +10820,11 @@ export interface components {
             product_id: string;
             /**
              * Quantity
-             * @description Quantity of subscriptions
+             * @description Always 1: a plan covers one person
              * @default 1
+             * @constant
              */
-            quantity?: number;
+            quantity?: 1;
             /** @description Where in the product this checkout was started */
             source?: components["schemas"]["CheckoutSource"] | null;
         };

@@ -8883,8 +8883,9 @@
             "type": "string"
           },
           "quantity": {
+            "const": 1,
             "default": 1,
-            "description": "Quantity of subscriptions",
+            "description": "Always 1: a plan covers one person",
             "title": "Quantity",
             "type": "integer"
           },
