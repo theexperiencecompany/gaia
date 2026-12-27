@@ -1,6 +1,6 @@
 """The MCP servers companies run for their own product, each signed in to with one click.
 
-GAIA's own connect reached each one's sign-in page when it was added (2026-12-27), so GAIA needs
+GAIA's connect, run as the live address, reached each one's sign-in page (2026-12-27), so GAIA needs
 no app of its own with the company. An app GAIA already reaches in one click is left out.
 A server is connected to, and its tools are indexed, only once a user connects it.
 """
@@ -98,13 +98,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "https://mcp2.readwise.io/mcp",
         ),
         McpServer(
-            "raindrop-mcp",
-            "Raindrop.io",
-            "raindrop.io",
-            "Search, save and organise your Raindrop bookmarks",
-            "https://api.raindrop.io/rest/v2/ai/mcp",
-        ),
-        McpServer(
             "egnyte-mcp",
             "Egnyte",
             "egnyte.com",
@@ -154,13 +147,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "https://api.capacities.io/mcp",
         ),
         McpServer(
-            "tldv-mcp",
-            "tl;dv",
-            "tldv.io",
-            "Search meeting recordings and transcripts in tl;dv",
-            "https://mcp.tldv.io/mcp",
-        ),
-        McpServer(
             "circleback-mcp",
             "Circleback",
             "circleback.ai",
@@ -173,13 +159,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "krisp.ai",
             "Search meeting notes and transcripts in Krisp",
             "https://mcp.krisp.ai/mcp",
-        ),
-        McpServer(
-            "read-ai-mcp",
-            "Read AI",
-            "read.ai",
-            "Search meeting reports and transcripts in Read AI",
-            "https://api.read.ai/mcp",
         ),
     ),
     IntegrationCategory.HR: (
@@ -208,13 +187,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
         ),
     ),
     IntegrationCategory.SOCIAL: (
-        McpServer(
-            "buffer-mcp",
-            "Buffer",
-            "buffer.com",
-            "Plan and schedule social posts in Buffer",
-            "https://mcp.buffer.com/mcp",
-        ),
         McpServer(
             "hootsuite-mcp",
             "Hootsuite",
@@ -325,13 +297,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "https://api.tally.so/mcp",
         ),
         McpServer(
-            "dub-mcp",
-            "Dub",
-            "dub.co",
-            "Create short links and read their analytics in Dub",
-            "https://mcp.dub.co/mcp",
-        ),
-        McpServer(
             "wordpress-mcp",
             "WordPress.com",
             "wordpress.com",
@@ -344,13 +309,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "ahrefs.com",
             "Research keywords, backlinks and rankings in Ahrefs",
             "https://api.ahrefs.com/mcp/mcp",
-        ),
-        McpServer(
-            "semrush-mcp",
-            "Semrush",
-            "semrush.com",
-            "Research keywords, competitors and traffic in Semrush",
-            "https://mcp.semrush.com/v1/mcp",
         ),
         McpServer(
             "beehiiv-mcp",
@@ -390,13 +348,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
     ),
     IntegrationCategory.SUPPORT: (
         McpServer(
-            "intercom-mcp",
-            "Intercom",
-            "intercom.com",
-            "Search and read your Intercom conversations and contacts",
-            "https://mcp.intercom.com/mcp",
-        ),
-        McpServer(
             "pylon-mcp",
             "Pylon",
             "usepylon.com",
@@ -420,13 +371,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "https://mcp.paypal.com/mcp",
         ),
         McpServer(
-            "square-mcp",
-            "Square",
-            "squareup.com",
-            "Manage Square orders, items, customers and payments",
-            "https://mcp.squareup.com/mcp",
-        ),
-        McpServer(
             "ramp-mcp",
             "Ramp",
             "ramp.com",
@@ -448,27 +392,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "https://mcp.morningstar.com/mcp",
         ),
         McpServer(
-            "airwallex-mcp",
-            "Airwallex",
-            "airwallex.com",
-            "Work with balances, transfers and payments in Airwallex",
-            "https://mcp.airwallex.com/mcp",
-        ),
-        McpServer(
-            "alphavantage-mcp",
-            "Alpha Vantage",
-            "alphavantage.co",
-            "Get stock, currency and economic data",
-            "https://mcp.alphavantage.co/mcp",
-        ),
-        McpServer(
-            "quartr-mcp",
-            "Quartr",
-            "quartr.com",
-            "Read earnings calls, transcripts and company filings",
-            "https://mcp.quartr.com/mcp",
-        ),
-        McpServer(
             "factset-mcp",
             "FactSet",
             "factset.com",
@@ -477,13 +400,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
         ),
     ),
     IntegrationCategory.DESIGN: (
-        McpServer(
-            "canva-mcp",
-            "Canva",
-            "canva.com",
-            "Create, find and export Canva designs",
-            "https://mcp.canva.com/mcp",
-        ),
         McpServer(
             "webflow-mcp",
             "Webflow",
@@ -704,13 +620,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "https://mcp.launchdarkly.com/mcp/launchdarkly",
         ),
         McpServer(
-            "statsig-mcp",
-            "Statsig",
-            "statsig.com",
-            "Manage Statsig gates, experiments and metrics",
-            "https://api.statsig.com/v1/mcp",
-        ),
-        McpServer(
             "rootly-mcp",
             "Rootly",
             "rootly.com",
@@ -774,13 +683,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "https://mcp.jam.dev/mcp",
         ),
         McpServer(
-            "lovable-mcp",
-            "Lovable",
-            "lovable.dev",
-            "Create and change apps in Lovable",
-            "https://mcp.lovable.dev",
-        ),
-        McpServer(
             "expo-mcp",
             "Expo",
             "expo.dev",
@@ -800,13 +702,6 @@ MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "hostinger.com",
             "Manage domains, DNS and hosting on Hostinger",
             "https://mcp.hostinger.com",
-        ),
-        McpServer(
-            "namecheap-mcp",
-            "Namecheap",
-            "namecheap.com",
-            "Search for and manage domains on Namecheap",
-            "https://mcp.namecheap.com/mcp",
         ),
     ),
     IntegrationCategory.ANALYTICS: (
