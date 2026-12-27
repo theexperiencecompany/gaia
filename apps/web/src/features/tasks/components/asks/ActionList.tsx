@@ -14,7 +14,7 @@ import {
   headingOf,
   writtenOf,
 } from "@/features/tasks/model/actionModel";
-import type { OwnWords, Ticks } from "@/features/tasks/model/askEdits";
+import type { OwnWords, ShownTicks } from "@/features/tasks/model/askEdits";
 import type { Rewrite } from "@/features/tasks/model/askModel.types";
 import { sharedRuns } from "@/features/tasks/model/ownParts";
 import type { SameChange } from "@/features/tasks/model/sameChange";
@@ -34,7 +34,7 @@ export function ActionList({
   shown,
 }: {
   actions: AskAction[];
-  ticks: Ticks;
+  ticks: ShownTicks;
   /** Unset where they can only be read. */
   own?: OwnWords;
   /** Makes one change in all of them. */
@@ -106,7 +106,7 @@ export function ActionList({
             key={action.id}
             label={action.headline}
             isTicked={ticks.isTicked(action.id)}
-            onTick={() => ticks.toggle(action.id)}
+            onTick={ticks.toggle && (() => ticks.toggle?.(action.id))}
             app={isOneApp ? undefined : action.app}
             {...headingOf(action, texts[at], { isShared, isSameSubject })}
             isChanged={own?.of(action.id) !== undefined}

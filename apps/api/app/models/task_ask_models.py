@@ -6,6 +6,7 @@ from typing import Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.constants.chat import ConversationSource
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.mail_groups import ReplyKind
 from app.constants.tasks import MailFate
@@ -283,6 +284,21 @@ class AskDraft(ResponseModel):
     replies: list[AskReply] = Field(default_factory=list)
     #: The user changed the words here, and the mail program does not have them yet.
     is_reworded: bool = False
+
+
+class LastAnswer(ResponseModel):
+    """What the user last answered to what a task asked, and where."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: What it was for: the ask by its id, or each approval by its own.
+    about: list[str]
+    answer: LinkAnswer
+    #: Their answer, or what they changed a text to before they said yes to it.
+    words: str | None = None
+    #: The chat they gave it in; None when it was given anywhere else.
+    given_in: ConversationSource | None = None
+    at: datetime
 
 
 class PutOffAsk(OwnedDocument):

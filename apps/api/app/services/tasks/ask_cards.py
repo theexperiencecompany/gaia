@@ -15,6 +15,7 @@ from app.schemas.tasks import (
     TaskUpdateRequest,
 )
 from app.services.tasks import allowing, reading, talking, writing
+from app.services.tasks.answered import drop_last_answer
 from app.services.tasks.asking_about import ask_about_result, is_answered
 from app.services.tasks.asks import asks_of
 from app.services.tasks.errors import nothing_asked, rule_broken
@@ -43,6 +44,9 @@ async def answer_card(
     if request.answer is LinkAnswer.UNDO:
         await _undo(user_id, task_id, timezone)
         return False
+    if request.answer is LinkAnswer.LATER:
+        await put_off(user_id, task_id, request.at, timezone, now)
+        return False
     ask = (await asks_of(user_id, now)).get(task_id)
     if ask is None:
         if request.answer is LinkAnswer.YES and await task_ask_repository.is_going_out(
@@ -57,8 +61,6 @@ async def answer_card(
             await _say_yes(user_id, ask, request)
         case LinkAnswer.NO:
             await _decide(user_id, ask, request)
-        case LinkAnswer.LATER:
-            await put_off(user_id, task_id, request.at, timezone, now)
         case LinkAnswer.SAY:
             return await _hear(user_id, ask, request, timezone)
         case LinkAnswer.AGAIN:
@@ -103,6 +105,7 @@ async def _about_a_watch(
 async def _undo(user_id: str, task_id: str, timezone: str) -> None:
     """Take back the answer that is held, ask at once what was put off, or go on with the task it switched off."""
     if await put_off_ask_repository.delete(task_id, user_id=user_id):
+        await drop_last_answer(user_id, task_id)
         state_changed(user_id)
     elif (await reading.require_task(user_id, task_id)).paused_at is not None:
         await _switch_on(user_id, task_id, timezone)

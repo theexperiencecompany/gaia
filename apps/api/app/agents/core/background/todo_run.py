@@ -177,9 +177,9 @@ class TodoRunRequest:
 async def run_on_executor(request: TodoRunRequest) -> FinishedTodoRun | None:
     """Run the brief on the executor through to its write-up, and return what it finished as.
 
-    Raises TodoRunFailedError on failure. A run parked on an approval returns None: the run
-    its approval resumes reports it. So does a run past its time slot: the
-    job continuing it reports it.
+    Raises TodoRunFailedError on failure, and TodoRunCancelledError when the user stopped it. A run
+    parked on an approval returns None: the run its approval resumes reports it. So does a run
+    past its time slot: the job continuing it reports it.
     """
     paused = request.continues
     stream_id = str(uuid4())
@@ -206,7 +206,9 @@ async def run_on_executor(request: TodoRunRequest) -> FinishedTodoRun | None:
         # A Stop ended the work while it was paused: nothing runs for it.
         await release_lock_if_owned(conversation_id, stream_id, task_id)
         log.set_ns("tracked_todo", continuation_stopped=True)
-        return None
+        raise TodoRunCancelledError(
+            f"a Stop ended the paused run in conversation {conversation_id}"
+        )
     try:
         woke = paused.woke if paused is not None else await _start_the_run(request, task_id)
     except Exception:

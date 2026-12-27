@@ -47,6 +47,7 @@ from app.services.hil.ledger_decide import decide_ledger
 from app.services.hil.pending import pending_approvals
 from app.services.hil.prompts import INSTANT_DENY_FACT
 from app.services.hil.reply_grammar import PlainDecisions, read_plain_decisions
+from app.services.tasks.answer_place import answering_in
 
 
 class OpenItemKind(StrEnum):
@@ -172,7 +173,10 @@ async def answer_open_item(
         # Only a question that offered choices takes one, and only once the check matched it to them.
         typed = answer.why.user_words
         meant = answer.why.choice if item.choices and answer.why.choice else typed
-        resumed = await question_service.resume_with_answer(question, meant, "reply", typed=typed)
+        with answering_in(said.message.surface):
+            resumed = await question_service.resume_with_answer(
+                question, meant, "reply", typed=typed
+            )
         return Answered(AnswerOutcome.TAKEN if resumed else AnswerOutcome.ALREADY, item.summary)
     if answer.decision is None:
         raise OpenItemRefusedError("An approval is answered with a decision: approve or deny.")
@@ -181,9 +185,10 @@ async def answer_open_item(
             "This one changes what GAIA may do without asking, so only the user's own plain yes "
             "or the card approves it."
         )
-    decided = await decide_ledger(
-        item.id, user_id=user_id, kind=answer.decision, feedback=answer.change, via="chat"
-    )
+    with answering_in(said.message.surface):
+        decided = await decide_ledger(
+            item.id, user_id=user_id, kind=answer.decision, feedback=answer.change, via="chat"
+        )
     return Answered(
         AnswerOutcome.TAKEN if decided.committed else AnswerOutcome.ALREADY, item.summary
     )

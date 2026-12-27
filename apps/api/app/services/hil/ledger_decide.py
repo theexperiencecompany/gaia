@@ -51,6 +51,7 @@ from app.models.execute_models import AllowedEffect, DispatchErrorKind, Exposure
 from app.models.hil_models import ApprovalLedgerDocument, MailEnd
 from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.outbox_models import TaskAsksWithdrawal
+from app.models.task_ask_models import LinkAnswer
 from app.models.user_models import AuthenticatedUser
 from app.schemas.hil_schemas import (
     ApprovalDecisionRequest,
@@ -93,6 +94,7 @@ from app.services.hil.stamps import stamped
 from app.services.hil.ticket import amend_instruction, approval_ticket
 from app.services.mail.draft_reader import read_gmail_draft
 from app.services.mail.trouble import refused, went_out
+from app.services.tasks.answered import keep_last_answer
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import (
     ApprovalDecided as ApprovalDecidedEvent,
@@ -229,6 +231,11 @@ async def _commit_decision(
             action=taken.stands.action,
         )
     log.set(hil={"approval_id": approval_id, "decision": kind, "tool": row.tool_name})
+    if row.owner_run_type == "task" and row.owner_id is not None and row.answer_at is None:
+        # One held for a moment was kept as it was given.
+        said = LinkAnswer.YES if target is ApprovalOutcome.APPROVED else LinkAnswer.NO
+        answer = said if feedback is None else LinkAnswer.SAY
+        await keep_last_answer(user_id, row.owner_id, answer, [approval_id], feedback)
     # Server-owned funnel event: exactly once per committed decision (stale-v
     # and lost-CAS returns above emit nothing). Explicit user_id: the decide
     # path resolves its user from the row, not a session.

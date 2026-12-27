@@ -8,9 +8,11 @@ from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.outbox_models import Owed, QuestionAnswer
+from app.models.task_ask_models import LinkAnswer
 from app.models.wait_models import WaitDocument
 from app.services import question_service
 from app.services.conversation_service import get_or_create_task_conversation
+from app.services.tasks.answered import drop_last_answer, keep_last_answer
 from app.services.tasks.errors import nothing_asked, still_replying
 from app.services.tasks.judging import asks_back
 from app.services.tasks.keeping_up import state_changed
@@ -67,6 +69,9 @@ async def _hold(question: WaitDocument, text: str) -> None:
         ],
         user_id=question.user_id,
     )
+    await keep_last_answer(
+        question.user_id, question.waiter_id, LinkAnswer.SAY, [question.id], text
+    )
     state_changed(question.user_id)
 
 
@@ -87,6 +92,7 @@ async def take_back(user_id: str, task_id: str) -> bool:
     """Undo an answer to a question that is still held; False when none is."""
     is_undone = await wait_repository.take_back_answer(user_id, task_id)
     if is_undone:
+        await drop_last_answer(user_id, task_id)
         state_changed(user_id)
     return is_undone
 

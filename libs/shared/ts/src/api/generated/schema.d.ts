@@ -13688,6 +13688,23 @@ export interface components {
             run_id: string;
         };
         /**
+         * LastAnswer
+         * @description What the user last answered to what a task asked, and where.
+         */
+        LastAnswer: {
+            /** About */
+            about: string[];
+            answer: components["schemas"]["LinkAnswer"];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            given_in: components["schemas"]["ConversationSource"] | null;
+            /** Words */
+            words: string | null;
+        };
+        /**
          * LinkAccess
          * @description Who a link opens for.
          * @enum {string}
@@ -20122,6 +20139,11 @@ export interface components {
              */
             app: string | null;
             /**
+             * Asked At
+             * @description When GAIA asked; null for what only has to be put right
+             */
+            asked_at: string | null;
+            /**
              * Asked Back
              * @description What they asked back, while GAIA looks into it
              */
@@ -20393,6 +20415,8 @@ export interface components {
             is_reminder: boolean;
             /** Is Repeating */
             is_repeating: boolean;
+            /** @description What they last answered it, whatever that was for; null once taken back */
+            last_answer: components["schemas"]["LastAnswer"] | null;
             latest_run: components["schemas"]["TaskLatestRun"] | null;
             needs: components["schemas"]["TaskNeed"] | null;
             /** Notes */
@@ -23896,6 +23920,7 @@ export type ItemChange = components['schemas']['ItemChange'];
 export type ItemState = components['schemas']['ItemState'];
 export type JsonValue = components['schemas']['JsonValue'];
 export type LabEventResponse = components['schemas']['LabEventResponse'];
+export type LastAnswer = components['schemas']['LastAnswer'];
 export type LinkAccess = components['schemas']['LinkAccess'];
 export type LinkAnswer = components['schemas']['LinkAnswer'];
 export type LinkAnswerRequest = components['schemas']['LinkAnswerRequest'];

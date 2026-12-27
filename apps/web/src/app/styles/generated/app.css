@@ -722,6 +722,7 @@
 @source "../../../features/chat/gaia/useMovingHost.ts";
 @source "../../../features/chat/gaia/useNewChatOpening.ts";
 @source "../../../features/chat/gaia/useSuggestionDeck.ts";
+@source "../../../features/chat/gaia/WorkingLine.tsx";
 @source "../../../features/chat/gaia/WorkingRow.tsx";
 @source "../../../features/chat/hooks/useAutosizeTextarea.ts";
 @source "../../../features/chat/hooks/useCalendarEventSelection.ts";
@@ -755,6 +756,7 @@
 @source "../../../features/chat/live/connection.ts";
 @source "../../../features/chat/live/liveConversationStore.ts";
 @source "../../../features/chat/live/sendMessage.ts";
+@source "../../../features/chat/live/stopConversation.ts";
 @source "../../../features/chat/live/useLiveChat.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/callToolResult.ts";
@@ -1245,6 +1247,7 @@
 @source "../../../features/tasks/hooks/useAsk.ts";
 @source "../../../features/tasks/hooks/useAskAnswer.ts";
 @source "../../../features/tasks/hooks/useAskEdits.ts";
+@source "../../../features/tasks/hooks/useAskEnding.ts";
 @source "../../../features/tasks/hooks/useAskFiles.ts";
 @source "../../../features/tasks/hooks/useAskKeys.ts";
 @source "../../../features/tasks/hooks/useAskToken.ts";
@@ -1257,6 +1260,8 @@
 @source "../../../features/tasks/hooks/useGivenAnswer.ts";
 @source "../../../features/tasks/hooks/useInboxMail.ts";
 @source "../../../features/tasks/hooks/useKeptEdits.ts";
+@source "../../../features/tasks/hooks/useLiveRun.ts";
+@source "../../../features/tasks/hooks/useOpenAsk.ts";
 @source "../../../features/tasks/hooks/useQuickAnswer.ts";
 @source "../../../features/tasks/hooks/useReplyHabits.ts";
 @source "../../../features/tasks/hooks/useSeenFailure.ts";
@@ -1274,8 +1279,10 @@
 @source "../../../features/tasks/icons/taskIconStyle.ts";
 @source "../../../features/tasks/model/actionModel.ts";
 @source "../../../features/tasks/model/askEdits.ts";
+@source "../../../features/tasks/model/askEnding.ts";
 @source "../../../features/tasks/model/askFiles.ts";
 @source "../../../features/tasks/model/askModel.ts";
+@source "../../../features/tasks/model/askPlace.ts";
 @source "../../../features/tasks/model/askStory.ts";
 @source "../../../features/tasks/model/askTime.ts";
 @source "../../../features/tasks/model/askWays.ts";
@@ -1530,6 +1537,7 @@
 @source "../../../features/tasks/components/asks/AskContent.tsx";
 @source "../../../features/tasks/components/asks/AskDock.tsx";
 @source "../../../features/tasks/components/asks/AskDue.tsx";
+@source "../../../features/tasks/components/asks/AskEnded.tsx";
 @source "../../../features/tasks/components/asks/AskFrame.tsx";
 @source "../../../features/tasks/components/asks/AskHeading.tsx";
 @source "../../../features/tasks/components/asks/AskItemLine.tsx";
@@ -1589,6 +1597,7 @@
 @source "../../../features/tasks/components/inbox/ReplyOffer.tsx";
 @source "../../../features/tasks/components/inbox/ReplySwitches.tsx";
 @source "../../../features/tasks/components/page/Dock.tsx";
+@source "../../../features/tasks/components/page/LiveRun.tsx";
 @source "../../../features/tasks/components/page/RunStep.tsx";
 @source "../../../features/tasks/components/page/TaskMenu.tsx";
 @source "../../../features/tasks/components/page/TaskPage.tsx";

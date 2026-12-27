@@ -53,6 +53,8 @@ export function useAsk(
   const { main, other } = buttonsOf(task, made);
   return {
     isBusy,
+    /** GAIA is changing a text of it the way you said. */
+    isChanging: made.isChanging,
     main: pressable(main),
     other: pressable(other),
     later:

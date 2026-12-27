@@ -11,9 +11,11 @@ from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.hil_models import ApprovalLedgerDocument
+from app.models.task_ask_models import LinkAnswer
 from app.models.task_models import TaskAnswer
 from app.models.typed_answer import TypedAnswer
 from app.services.hil.prompts import MAIL_AGAIN_ASK, MAIL_AGAIN_NOTE
+from app.services.tasks.answered import keep_last_answer
 from app.services.tasks.engine.closing import close
 from app.services.tasks.errors import nothing_asked
 from app.services.tasks.keeping_up import count, state_changed
@@ -40,6 +42,7 @@ async def go_on_as_they_say(user_id: str, task_id: str, words: str) -> None:
         ),
         now,
     )
+    await keep_last_answer(user_id, task_id, LinkAnswer.SAY, [task_id], words)
     await _settle(user_id, rows, is_left_out=False)
 
 
@@ -50,6 +53,7 @@ async def leave_out(user_id: str, task_id: str) -> None:
     rows = await approval_ledger_repository.undelivered_of_task(user_id, task_id)
     if task is None or not rows:
         raise nothing_asked()
+    await keep_last_answer(user_id, task_id, LinkAnswer.NO, [task_id])
     await _settle(user_id, rows, is_left_out=True)
     triggers = (await task_trigger_repository.for_tasks(user_id, [task_id])).get(task_id, [])
     is_idle = await task_run_repository.live(task_id) is None

@@ -73,6 +73,7 @@ def _shown(ask: TaskAsk) -> dict[str, str]:
             [
                 action.headline,
                 *(f"{each.label}: {each.written or each.value}" for each in action.details),
+                *(f"File with it: {file.name}" for file in action.files),
             ]
         )
         for action in ask.actions

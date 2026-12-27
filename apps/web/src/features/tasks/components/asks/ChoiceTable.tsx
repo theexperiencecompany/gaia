@@ -20,10 +20,11 @@ export function ChoiceTable({
 }: {
   options: AskOption[];
   picked?: string;
-  onPick: (name: string) => void;
+  /** Unset once they are only there to be read, with what was picked. */
+  onPick?: (name: string) => void;
   /** Among the smaller words of a card in the list. */
   isSmall: boolean;
-  /** To be read, not picked from. */
+  /** Not to be picked from for now. */
   isDisabled?: boolean;
 }) {
   const labels = [
@@ -55,6 +56,7 @@ export function ChoiceTable({
         value={picked ?? null}
         onChange={onPick}
         isDisabled={isDisabled}
+        isReadOnly={!onPick}
         className={cn(
           "gap-0",
           isInColumns && "grid grid-cols-2 gap-x-6 @max-md:grid-cols-1",
@@ -68,7 +70,12 @@ export function ChoiceTable({
                 isSmall ? "text-sm" : "text-base",
               )}
             >
-              <span className="-mx-2 flex min-w-0 flex-1 items-start gap-3 rounded-lg px-2 py-2 transition-colors group-hover:bg-tint group-data-[selected=true]:bg-tint">
+              <span
+                className={cn(
+                  "-mx-2 flex min-w-0 flex-1 items-start gap-3 rounded-lg px-2 py-2 transition-colors group-data-[selected=true]:bg-tint",
+                  onPick && "group-hover:bg-tint",
+                )}
+              >
                 <Radio.Control
                   className={hairlineVariants({
                     tone: "strong",

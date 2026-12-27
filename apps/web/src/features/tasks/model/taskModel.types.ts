@@ -5,6 +5,7 @@ import type {
   BlindReason,
   ChecklistItem,
   EventTriggerInput,
+  LastAnswer,
   NotificationChannel,
   Priority,
   TaskAskResponse,
@@ -232,6 +233,10 @@ export interface Task {
   isDoneToday: boolean;
   /** The Inbox desk, which also shows the rest of your mail. */
   isInbox: boolean;
+  /** The chat its runs happen in; unset before the first one. */
+  chatId?: string;
+  /** What you last answered it, whatever that was for. */
+  lastAnswer?: LastAnswer;
 }
 
 /** What the list was asked for beyond the open tasks. */

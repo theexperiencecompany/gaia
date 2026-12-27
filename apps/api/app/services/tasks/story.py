@@ -6,7 +6,7 @@ of it is a model's to make up.
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from itertools import groupby
 from typing import Final
 
@@ -20,6 +20,7 @@ from app.db.repositories.task_runs import task_run_repository
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.task_ask_models import AskMail, AskStep, StepBy
 from app.models.task_models import TaskAsk, TaskDocument, TaskPast, TaskRunDocument
+from app.services.tasks.answered import ONE_PRESS
 from app.utils.general_utils import clip_text
 from shared.py.approvals import ApprovalOutcome
 
@@ -27,8 +28,6 @@ from shared.py.approvals import ApprovalOutcome
 STEPS_BEFORE: Final = 3
 #: A run's own first sentence, as the line of its step.
 _LINE_MAX_CHARS: Final = 110
-#: Answers given within this of each other were one press.
-_ONE_PRESS: Final = timedelta(minutes=1)
 _STARTED: Final = {
     TaskOrigin.CHAT: "asked GAIA",
     TaskOrigin.APP: "set this up",
@@ -135,7 +134,7 @@ def _answer_steps(decided: Iterable[ApprovalLedgerDocument]) -> list[AskStep]:
         press: list[ApprovalLedgerDocument] = []
         last: datetime | None = None
         for at, row in same:
-            if last is not None and at - last > _ONE_PRESS:
+            if last is not None and at - last > ONE_PRESS:
                 steps.append(_answer_step(press, last, is_yes=is_yes))
                 press = []
             press.append(row)

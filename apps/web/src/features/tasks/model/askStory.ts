@@ -44,6 +44,20 @@ function didOf({ ask: { kind, actions } }: AskingTask): string {
   return actions.length > 1 ? "is ready to do these" : "is ready to do this";
 }
 
+/** What GAIA made stays that once you answered; anything else was only asked. */
+const isMade = ({ ask: { kind, actions } }: AskingTask) =>
+  kind === "draft" ||
+  kind === "read" ||
+  kind === "undelivered" ||
+  (kind === "approval" && areMessages(actions));
+
+/** GAIA's part of an ask nobody has to answer any more. */
+export const pastPart = (part: GaiaPart, task: AskingTask): GaiaPart => ({
+  ...part,
+  did: isMade(task) ? part.did : "asked you this",
+  isBusy: false,
+});
+
 /** The first line of what GAIA told you, whole, and the rest of it. */
 function toldIn({ did, text }: AskStep): { line: string; more?: string } {
   const [line = did, ...rest] = (text ?? did).split("\n");

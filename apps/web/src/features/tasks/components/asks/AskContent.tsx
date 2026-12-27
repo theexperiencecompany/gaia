@@ -17,7 +17,7 @@ import { AskFilesContext } from "@/features/tasks/hooks/useAskFiles";
 import type {
   FileEdits,
   OwnWords,
-  Ticks,
+  ShownTicks,
 } from "@/features/tasks/model/askEdits";
 import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
 import type {
@@ -48,20 +48,21 @@ export function AskContent({
   onSay,
 }: {
   task: AskingTask;
-  ticks: Ticks;
+  ticks: ShownTicks;
   /** What GAIA has to show for itself, when it takes more than a line. */
   found?: string;
   /** A page of its own, a card in the list, or a card for a thumb. */
   size?: keyof typeof SHOWN;
   /** What the mail says once you changed it. */
   words?: string;
-  onWords: (words: string | undefined) => void;
+  /** Unset, as every way to change or answer it is, once it can only be read. */
+  onWords?: (words: string | undefined) => void;
   own?: OwnWords;
   /** Which files stay behind; unset where they can only be looked at. */
   files?: FileEdits;
   same?: SameChange;
   picked?: string;
-  onPick: (choice: string) => void;
+  onPick?: (choice: string) => void;
   /** Unset where GAIA is told what to change in another way. */
   onRewrite?: Rewrite;
   /** Tells GAIA in your own words, about one of several actions when its id is given; unset where that has a place of its own. */
@@ -71,10 +72,11 @@ export function AskContent({
   const { draft, result, actions, mails } = ask;
   const { field, buttons } = ask.ways;
   const isWaiting = !ask.asked_back;
-  // What a button says is no choice to pick; while GAIA replies there are no buttons to tell by.
-  const isPicked = isWaiting
-    ? buttons.some(({ needs }) => needs === "pick")
-    : !isYesNo(task);
+  // What a button says is no choice to pick; while there are none, only the words tell.
+  const isPicked =
+    onPick && isWaiting
+      ? buttons.some(({ needs }) => needs === "pick")
+      : !isYesNo(task);
   const options = isPicked ? optionsOf(task) : [];
   const say = field && onSay && (
     <MessageField

@@ -138,3 +138,15 @@ async def test_what_asks_nothing_cannot_be_put_off(world: World) -> None:
     now = datetime.now(UTC)
     with pytest.raises(AppError, match="isn't waiting"):
         await put_off(ME, await world.make(), now + HOUR, "UTC", now)
+
+
+async def test_a_sign_in_can_wait_too_and_the_task_still_says_what_it_needs(world: World) -> None:
+    """Regression: Later on a card that needs a sign-in was refused."""
+    task = await world.make(app_ids=["gmail"])
+    assert present((await reading.get_task(ME, task)).ask).kind is TaskNeed.CONNECT
+    await answer_card(ME, task, LATER, "UTC")
+    hidden = await reading.get_task(ME, task)
+    assert (hidden.ask, hidden.needs) == (None, TaskNeed.CONNECT)
+    assert hidden.asks_again_at is not None
+    assert await bring_back(hidden.asks_again_at) == 1
+    assert (await reading.get_task(ME, task)).ask is not None

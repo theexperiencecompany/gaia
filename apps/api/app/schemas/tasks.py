@@ -50,6 +50,7 @@ from app.models.task_ask_models import (
     AskSentMail,
     AskStep,
     AskWays,
+    LastAnswer,
     LinkAnswer,
 )
 from app.models.task_models import (
@@ -496,6 +497,9 @@ class TaskAskResponse(ResponseModel):
         default=None, description="One sentence on what it is about; null when only prompt is known"
     )
     prompt: str = Field(description="The question they are asked")
+    asked_at: datetime | None = Field(
+        default=None, description="When GAIA asked; null for what only has to be put right"
+    )
     because: str | None = Field(default=None, description="Why GAIA wrote or asks it this way")
     mail: AskMail | None = Field(default=None, description="The mail it is about, as it came in")
     app: str | None = Field(
@@ -641,6 +645,10 @@ class TaskDetailResponse(TaskResponse):
     source_url: str | None = Field(default=None, description="The email thread it is about")
     conversation_id: str | None = Field(
         default=None, description="The chat its runs happen in; null before the first one"
+    )
+    last_answer: LastAnswer | None = Field(
+        default=None,
+        description="What they last answered it, whatever that was for; null once taken back",
     )
     is_published: bool = Field(description="Whether a copy of it is on Explore")
     is_inbox: bool = Field(description="It is the Inbox desk, which shows the rest of the mail")

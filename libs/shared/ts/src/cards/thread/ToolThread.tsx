@@ -6,7 +6,7 @@ import {
   PopIn,
   Text,
 } from "@card-kit";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import type { ToolTimeline } from "../../api/generated";
 import type { ToolCallEntry } from "../../chat";
 import {
@@ -110,6 +110,8 @@ interface ToolThreadProps {
   progress?: "running" | "finished";
   /** Held by its screen when set: then the icons are on the pile only while the list is closed. */
   expansion?: { isExpanded: boolean; onChange: (isExpanded: boolean) => void };
+  /** Said in place of "Used N tools", for a screen where this row is all there is of the work. */
+  label?: ReactNode;
 }
 
 function threadLabel(
@@ -130,6 +132,7 @@ export function ToolThread({
   isStreaming,
   progress,
   expansion,
+  label,
 }: Readonly<ToolThreadProps>) {
   const steps = timeline.steps as readonly TimelineItem[];
   const approvals = useMemo(() => approvalsByCall(timeline), [timeline]);
@@ -213,10 +216,10 @@ export function ToolThread({
                 <Text
                   className={`text-xs font-medium transition-colors duration-200 ${hasIcons ? "ml-2" : ""}`}
                 >
-                  {threadLabel(totalToolCount, progress)}
+                  {label ?? threadLabel(totalToolCount, progress)}
                 </Text>
                 <ChevronDown
-                  className={`${isExpanded ? "rotate-180" : ""} ml-2 transition-transform duration-200`}
+                  className={`${isExpanded ? "rotate-180" : ""} ml-2 shrink-0 transition-transform duration-200`}
                   width={18}
                   height={18}
                 />

@@ -55,8 +55,8 @@ export interface LiveLoading {
   progress?: ToolProgress;
 }
 
-/** The loading row: shown whenever GAIA owes the user something. */
-function useLiveLoading(conversationId: string | null): LiveLoading {
+/** The loading row of a conversation: shown whenever GAIA owes the user something. */
+export function useLiveLoading(conversationId: string | null): LiveLoading {
   const { view, sends } = useLiveConversation(conversationId);
   const row = withoutFinishedCall(sendingLoadingRow(view, sends), view);
   const { status } = row;

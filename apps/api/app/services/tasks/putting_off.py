@@ -17,8 +17,9 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.outbox_models import Owed, TellOwed
-from app.models.task_ask_models import PutOffAsk
+from app.models.task_ask_models import LinkAnswer, PutOffAsk
 from app.models.tell_models import AskedAgain, Tell
+from app.services.tasks.answered import keep_last_answer
 from app.services.tasks.ask_link import ask_link
 from app.services.tasks.ask_ways import morning_after
 from app.services.tasks.asks import digest_of
@@ -46,6 +47,7 @@ async def put_off(
         PutOffAsk(user_id=user_id, task_id=task_id, asked=digest_of(ask), until=until)
     )
     count(user_id, TaskAskPutOff(hours=round((until - now).total_seconds() / 3600)))
+    await keep_last_answer(user_id, task_id, LinkAnswer.LATER, [task_id])
     state_changed(user_id)
 
 

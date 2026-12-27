@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.conftest import FAKE_USER
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.mail_world import SEND, UPDATE, Mailbox, decision
+from tests.helpers import present
 from tests.integration_account_factories import make_integration_account, make_integration_record
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_timezone_from_preferences
@@ -123,6 +124,9 @@ class Page:
         assert (await self._call("GET", f"/{self.task_id}", 200))["ask"] == row["ask"]
         shown = row["ask"]
         return dict(shown) if shown is not None else None
+
+    async def opened(self) -> Json:
+        return await self._call("GET", f"/{self.task_id}", 200)
 
     async def send(self, status: int = 200, words: str | None = None) -> Json:
         return await self._answer(status, answer="yes", words=words)
@@ -256,6 +260,28 @@ async def test_a_yes_taken_back_sends_nothing_and_shows_the_ask_again(
     await page.send()
     await _the_hold_is_over(pg_engine)
     assert gmail.tools_used.count(SEND) == 1
+
+
+async def test_a_yes_stays_as_the_last_answer_until_it_is_taken_back_or_comes_to_nothing(
+    pg_engine: AsyncEngine, gmail: Mailbox, page: Page
+) -> None:
+    """Its page may still be open on another device, which shows what was answered."""
+    asked_at = datetime.fromisoformat(present(await page.ask())["asked_at"])
+    given = (await page.send(words="Hi Dana, $80,000."))["last_answer"]
+    assert (given["answer"], given["words"], given["about"]) == (
+        "yes",
+        "Hi Dana, $80,000.",
+        [page.task_id],
+    )
+    assert datetime.fromisoformat(given["at"]) >= asked_at
+    assert (await page.undo())["last_answer"] is None
+
+    # The draft keeps their words, so a second yes is to those.
+    assert present((await page.send())["last_answer"])["words"] == "Hi Dana, $80,000."
+    gmail.fails_with = DispatchErrorKind.ACCOUNT_EXPIRED
+    await _the_hold_is_over(pg_engine)
+    assert present(await page.ask())["problem"] is not None
+    assert (await page.opened())["last_answer"] is None
 
 
 async def test_an_earlier_yes_that_was_taken_back_never_sends(gmail: Mailbox, page: Page) -> None:

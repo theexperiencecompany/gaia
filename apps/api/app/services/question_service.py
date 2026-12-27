@@ -38,6 +38,7 @@ from app.models.task_ask_models import (
     AskStep,
     KeptAsk,
     KeptAskUpdate,
+    LinkAnswer,
     StepBy,
 )
 from app.models.task_models import TaskAnswer, TaskDocument
@@ -46,6 +47,7 @@ from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.services.analytics_service import capture
 from app.services.hil.utils import untrusted_fence
+from app.services.tasks.answered import keep_last_answer
 from app.services.wait_service import waiter_of
 from app.utils.general_utils import clip_text
 from app.utils.timezone import age_since
@@ -345,6 +347,11 @@ async def _answer_task(
         return False
     now = datetime.now(UTC)
     await _remember(question, _answered(question.subject_name, typed or answer, now))
+    if via == "reply" and question.answer_at is None:
+        # One held for a moment was kept as it was given.
+        await keep_last_answer(
+            question.user_id, question.waiter_id, LinkAnswer.SAY, [question.id], answer
+        )
     about = kept if kept is not None and kept.question in question.subject_name else None
     return await task_event_repository.answer(
         question.user_id,

@@ -15,6 +15,7 @@ from app.db.unit_of_work import unit_of_work
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.outbox_models import ApprovalAnswer, Owed
+from app.models.task_ask_models import LinkAnswer
 from app.schemas.hil_schemas import BatchDecisionItem, DecisionRefusal
 from app.schemas.tasks import TaskDecideRequest
 from app.services.analytics_service import capture
@@ -24,6 +25,7 @@ from app.services.hil.draft_send import draft_digest
 from app.services.hil.ledger_decide import decide_ledger, decide_ledger_batch
 from app.services.mail.draft_reader import read_gmail_draft
 from app.services.mail.draft_writer import rewrite_draft
+from app.services.tasks.answered import drop_last_answer, keep_last_answer
 from app.services.tasks.ask_files import can_leave_out, files_asked, left_out_of
 from app.services.tasks.errors import nothing_asked
 from app.services.tasks.keeping_up import state_changed
@@ -67,6 +69,11 @@ async def answer_soon(user_id: str, task_id: str, request: TaskDecideRequest) ->
         ],
         user_id=user_id,
     )
+    answer = LinkAnswer.YES if request.decision == "approve" else LinkAnswer.NO
+    changed = [request.words, *request.words_for.values()]
+    await keep_last_answer(
+        user_id, task_id, answer, asked, "\n\n".join(filter(None, changed)) or None
+    )
     state_changed(user_id)
 
 
@@ -75,6 +82,7 @@ async def take_back(user_id: str, task_id: str) -> None:
     """Undo an answer that is still held; refused once it counts."""
     if not await approval_ledger_repository.take_back_answer(user_id, task_id):
         raise nothing_asked()
+    await drop_last_answer(user_id, task_id)
     state_changed(user_id)
 
 

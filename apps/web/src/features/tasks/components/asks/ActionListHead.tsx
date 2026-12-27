@@ -4,7 +4,7 @@ import { Spinner } from "@heroui/react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import TaskCheckbox from "@/features/tasks/components/TaskCheckbox";
-import type { OwnWords, Ticks } from "@/features/tasks/model/askEdits";
+import type { OwnWords, ShownTicks } from "@/features/tasks/model/askEdits";
 import type { SameChange } from "@/features/tasks/model/sameChange";
 
 /** From here on, ticking them one by one is work. */
@@ -19,7 +19,7 @@ export function ActionListHead({
   hasMarks,
 }: {
   count: number;
-  ticks: Ticks;
+  ticks: ShownTicks;
   own?: OwnWords;
   same?: SameChange;
   /** An open one shows which of its words are its own. */
@@ -28,17 +28,21 @@ export function ActionListHead({
   if (count < HEADED_FROM) return null;
   const ticked = ticks.ticked.length;
   const isAll = ticked === count;
+  /** Nobody chose among them, and nobody can any more. */
+  const isChosen = ticked > 0 || ticks.setAll !== undefined;
   const progress = same?.progress;
   const changed = Object.keys(own?.all ?? {}).length;
   return (
     <div className="space-y-2 pb-1">
       <div className="flex min-h-8 items-center gap-3 px-4">
-        <TaskCheckbox
-          label={isAll ? "Untick all of them" : "Tick all of them"}
-          isSelected={isAll}
-          onChange={() => ticks.setAll(!isAll)}
-          isSubtask
-        />
+        {ticks.setAll && (
+          <TaskCheckbox
+            label={isAll ? "Untick all of them" : "Tick all of them"}
+            isSelected={isAll}
+            onChange={() => ticks.setAll?.(!isAll)}
+            isSubtask
+          />
+        )}
         {progress ? (
           <p
             role="status"
@@ -50,7 +54,7 @@ export function ActionListHead({
         ) : (
           <p className="min-w-0 flex-1 text-ink-body">
             <span className="mr-1.5">
-              {isAll ? `All ${count}` : `${ticked} of ${count}`}
+              {isAll || !isChosen ? `All ${count}` : `${ticked} of ${count}`}
             </span>
             {hasMarks && (
               <span className="text-ink-muted">
