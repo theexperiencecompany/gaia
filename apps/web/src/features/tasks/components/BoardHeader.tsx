@@ -17,6 +17,7 @@ export function BoardHeader({
   onView,
   onNew,
   onStart,
+  onHow,
 }: {
   /** How many things need you. */
   waiting: number;
@@ -28,6 +29,8 @@ export function BoardHeader({
   onNew: () => void;
   /** Opens the first of them on a page of its own. */
   onStart: () => void;
+  /** Plays how the page works. */
+  onHow: () => void;
 }) {
   return (
     // By its own width, not the window's: an open task's panel leaves it half of a wide one.
@@ -41,7 +44,7 @@ export function BoardHeader({
           />
         )}
         <div className="ml-auto flex items-center gap-1">
-          <ViewMenu view={view} apps={apps} onChange={onView} />
+          <ViewMenu view={view} apps={apps} onChange={onView} onHow={onHow} />
           <GaiaButton
             size="sm"
             variant="default-soft"

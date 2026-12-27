@@ -71,7 +71,7 @@ export function TickRow({
               dir="auto"
               title={title}
               className={cn(
-                "max-w-full truncate font-medium text-ink",
+                "max-w-full truncate font-medium text-ink @max-md:line-clamp-3 @max-md:whitespace-normal",
                 // With nothing beside it, it has the whole row.
                 about && "shrink-0 @md:max-w-1/2",
               )}
@@ -82,15 +82,23 @@ export function TickRow({
               <span
                 dir="auto"
                 title={about}
-                className="max-w-full truncate text-ink-muted"
+                className="max-w-full truncate text-ink-muted @max-md:line-clamp-2 @max-md:whitespace-normal"
               >
                 {about}
+              </span>
+            )}
+            {aside && isOpen && (
+              <span className="text-sm wrap-anywhere text-ink-faint @md:hidden">
+                {aside}
               </span>
             )}
           </span>
           <span className="ml-auto flex max-w-1/2 shrink-0 items-center gap-2 pl-2">
             {aside && (
-              <span title={aside} className="truncate text-sm text-ink-faint">
+              <span
+                title={aside}
+                className="truncate text-sm text-ink-faint @max-md:hidden"
+              >
                 {aside}
               </span>
             )}

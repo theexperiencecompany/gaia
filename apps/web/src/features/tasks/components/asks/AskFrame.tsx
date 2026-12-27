@@ -5,10 +5,10 @@ import { type ReactNode, useEffect, useRef } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronLeft, ChevronRight } from "@/components/shared/icons";
-import { AskDue } from "@/features/tasks/components/asks/AskDue";
+import { AskNotices } from "@/features/tasks/components/asks/AskNotices";
 import { StepButton } from "@/features/tasks/components/asks/StepButton";
 import { UndoBar } from "@/features/tasks/components/UndoBar";
-import type { DueWords } from "@/features/tasks/model/askModel.types";
+import type { AskNotice } from "@/features/tasks/model/askModel.types";
 
 /** Where this task stands among those listed with it. */
 export interface AskPlace {
@@ -22,7 +22,7 @@ export interface AskPlace {
 export function AskFrame({
   place,
   heading,
-  due,
+  notices = [],
   counts,
   settings,
   onClose,
@@ -32,7 +32,7 @@ export function AskFrame({
 }: {
   place: AskPlace;
   heading: ReactNode;
-  due?: DueWords;
+  notices?: AskNotice[];
   /** What there is of it so far, as chips. */
   counts?: ReactNode;
   /** How the task is set, straight under its title. */
@@ -112,9 +112,9 @@ export function AskFrame({
             >
               {heading}
             </h1>
-            {due && (
-              <div className="pt-3">
-                <AskDue due={due} />
+            {notices.length > 0 && (
+              <div className="space-y-1.5 pt-3">
+                <AskNotices notices={notices} />
               </div>
             )}
             {counts && <div className="flex gap-1.5 pt-3">{counts}</div>}

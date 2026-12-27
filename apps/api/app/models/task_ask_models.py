@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PositiveInt, model_validator
 
 from app.constants.chat import ConversationSource
 from app.constants.integrations import GMAIL_INTEGRATION_ID
@@ -237,6 +237,34 @@ class AskTime(ResponseModel):
     said: str = Field(description="What confirms it once it is chosen")
 
 
+class AskSlot(ResponseModel):
+    """A time the user is free at, to be picked as the answer."""
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str = Field(description="The time by itself: 2:30 PM")
+    words: str = Field(description="The answer it stands for: Thu, Dec 17, 2:30 PM")
+
+
+class AskDay(ResponseModel):
+    """A day with the times the user is free at on it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    weekday: str
+    day: str = Field(description="Dec 17")
+    slots: list[AskSlot]
+
+
+class AskFreeTimes(ResponseModel):
+    """When the user is free for what a question is about, in the days ahead."""
+
+    days: list[AskDay]
+    is_calendar_read: bool = Field(
+        description="False when their calendar could not say, so no days means nothing"
+    )
+
+
 class AskWays(ResponseModel):
     """Every way to answer an ask, in the order they are offered; none while GAIA looks into what was asked back.
 
@@ -337,6 +365,8 @@ class KeptAsk(OwnedDocument):
     found: str | None = None
     #: The answers to pick from side by side, when facts tell them apart.
     options: list[AskOption] = Field(default_factory=list)
+    #: How long the thing takes, when the answer is a time for it in the user's calendar.
+    takes_minutes: PositiveInt | None = None
     #: The files, artifacts and images GAIA made that are to be looked at with it.
     files: list[MadeFile] = Field(default_factory=list)
     #: What the user answered to earlier questions of the task; the next ask of it takes them over.
@@ -345,7 +375,6 @@ class KeptAsk(OwnedDocument):
     commits: bool = False
     #: What a reply does, so yeses to the same kind can be counted; None for what is no reply.
     reply_kind: ReplyKind | None = None
-    #: Put off by the user until then.
     #: The user said yes: it goes out then, unless they take it back before.
     send_at: datetime | None = None
     #: Why the last yes did not go out, as the user reads it.

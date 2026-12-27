@@ -83,6 +83,13 @@ export const tasksApi = {
       silent: true,
     }),
 
+  /** The times you are free at that would answer what a task asks. */
+  askTimes: (taskId: string) =>
+    api.get(`${TASK}/ask/times`, { path: { task_id: taskId }, silent: true }),
+
+  /** A few templates that fit the apps you connected, for a page with nothing on it. */
+  ideas: () => api.get("/api/v1/tasks/ideas", { silent: true }),
+
   /** One of the files on what a task asks, whole; it opens while the task waits for an answer. */
   askFile: (taskId: string, fileId: string) =>
     api.blob(ASK_FILE, {

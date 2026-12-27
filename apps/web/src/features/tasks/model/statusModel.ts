@@ -33,7 +33,8 @@ const PAUSED: Partial<Record<PauseReason, string>> = {
   subscription_lapsed: "Paused until you renew",
 };
 
-const asksAgain = (at: string) => `Asks you again ${atMoment(parseISO(at))}`;
+const again = (at: string) => `you again ${atMoment(parseISO(at))}`;
+const asksAgain = (at: string) => `Asks ${again(at)}`;
 
 /** Says what the icon beside it means; nothing when a card or a banner below already does. */
 function nowOf(task: Task): Now | undefined {
@@ -102,6 +103,7 @@ export function standingOf(task: Task): Now {
       detail: nowOf(task)?.text,
     };
   if (state === "running") return { text: "is working on it" };
+  if (task.asksAgainAt) return { text: `asks ${again(task.asksAgainAt)}` };
   if (when.watch) {
     const { reading } = when.watch;
     return reading

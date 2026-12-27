@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -133,3 +134,13 @@ async def test_nobody_reads_away_another_users_result(world: World, make_user: M
     with pytest.raises(AppError, match="exist"):
         await writing.mark_read(other, task_id)
     assert (await _listed(world))[task_id].needs is TaskNeed.READ
+
+
+async def test_the_page_says_when_gaia_goes_on_once_usage_is_used_up(world: World) -> None:
+    back = world.now + timedelta(hours=5)
+    held = AsyncMock(return_value=back)
+    with patch.object(reading, "usage_back_at", held):
+        assert (await reading.list_tasks(ME, "UTC")).usage_back_at == back
+        older = await reading.list_tasks(ME, "UTC", done_before=world.now)
+    assert older.usage_back_at is None
+    held.assert_awaited_once_with(ME)

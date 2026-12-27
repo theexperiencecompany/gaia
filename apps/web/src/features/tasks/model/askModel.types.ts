@@ -51,6 +51,11 @@ export interface DueWords {
   isPressing: boolean;
 }
 
+/** One thing said under an ask's title. */
+export interface AskNotice extends DueWords {
+  kind: "problem" | "due";
+}
+
 export interface TextPart {
   text: string;
   /** Where these words were read; unset for the rest of the sentence. */

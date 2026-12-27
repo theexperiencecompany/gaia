@@ -1,6 +1,8 @@
 """The buttons an ask comes with, and what words are for on it, the same wherever it is shown."""
 
 from datetime import UTC, datetime, timedelta
+import json
+import os
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -22,6 +24,7 @@ from app.models.task_ask_models import (
 from app.models.task_models import AskElsewhere
 from app.schemas.tasks import TaskAskResponse
 from app.services.tasks.ask_ways import times_from, ways_of as all_ways_of
+from tests.helpers import REPO_ROOT
 
 pytestmark = pytest.mark.unit
 
@@ -187,6 +190,8 @@ def test_a_lost_watch_takes_the_place_found_or_another_or_stops() -> None:
         ("Watch LinkedIn", LinkAnswer.YES),
         ("Stop watching", LinkAnswer.DROP),
     ]
+    # A site's name can be longer than a phone's button is wide.
+    assert found.buttons[0].short == "Watch it there"
     assert found.field is not None
     signed_out = ways_of(_ask(TaskNeed.BLIND, connects="slack"), is_repeating=True)
     assert [each.label for each in signed_out.buttons] == ["Sign in", "Stop watching"]
@@ -259,3 +264,59 @@ def test_a_payment_says_what_it_takes_on_its_button() -> None:
     buy = BOOK.model_copy(update={"cost": AskCost(total="$23.40")})
     yes, no = ways_of(_ask(TaskNeed.APPROVAL, actions=[buy]), is_repeating=False).buttons
     assert (yes.label, no.label) == ("Pay $23.40", "No")
+
+
+# ---- the samples the web draws its made-up asks with ----
+
+_SAMPLES = REPO_ROOT / "apps/web/src/features/tasks/dev/flows/ways.fixture.json"
+#: Set to write the samples from here instead of comparing against them.
+_REWRITE = "REWRITE_WAYS_FIXTURE"
+_PLACE = AskElsewhere(site="LinkedIn", url="https://linkedin.example", reads="3 there now")
+_PAID = BOOK.model_copy(update={"cost": AskCost(total="$23.40")})
+_EVERY_WAY: dict[str, TaskAskResponse] = {
+    "a reply": _ask(TaskNeed.DRAFT, draft=DRAFT),
+    "one mail": _ask(TaskNeed.APPROVAL, actions=[_mail("ana")]),
+    "several mails": _ask(TaskNeed.APPROVAL, actions=[_mail("ana"), _mail("ben")]),
+    "one thing": _ask(TaskNeed.APPROVAL, actions=[BOOK]),
+    "several things": _ask(TaskNeed.APPROVAL, actions=[BOOK, _mail("ana")]),
+    "a payment": _ask(TaskNeed.APPROVAL, actions=[_PAID]),
+    "a mail to send again": _ask(
+        TaskNeed.APPROVAL, actions=[_mail("ana")], mails=[_lost("Ana", MailFate.RETURNED)]
+    ),
+    "a choice": _ask(TaskNeed.QUESTION, choices=["Matte", "Glossy"]),
+    "a comparison": _ask(TaskNeed.QUESTION, options=[AskOption(name="TP 0439", facts=[])]),
+    "a time": _ask(TaskNeed.QUESTION, takes_minutes=30),
+    "a yes or no": _ask(TaskNeed.QUESTION, choices=["No", "Yes"]),
+    "a question in words": _ask(TaskNeed.QUESTION),
+    "a question asked back": _ask(TaskNeed.QUESTION, asked_back="Why?"),
+    "a missed choice": _ask(TaskNeed.QUESTION, is_missed=True, choices=["Matte", "Glossy"]),
+    "a missed question": _ask(TaskNeed.QUESTION, is_missed=True),
+    "a mail with no address": _ask(TaskNeed.UNDELIVERED, mails=[_lost("Ana")]),
+    "two mails with no address": _ask(
+        TaskNeed.UNDELIVERED, mails=[_lost("Ana"), _lost("Ben"), _lost("Cy", MailFate.WENT_OUT)]
+    ),
+    "a full inbox": _ask(TaskNeed.UNDELIVERED, choices=["Send again"], mails=[_lost(None)]),
+    "a result": _ask(TaskNeed.READ, result="Done"),
+    "an app to connect": _ask(TaskNeed.CONNECT, connects="slack"),
+    "an app to sign in to": _ask(TaskNeed.RECONNECT, connects="slack"),
+    "an app nobody knows": _ask(TaskNeed.RECONNECT),
+    "a lost watch": _ask(TaskNeed.BLIND),
+    "a lost watch with another place": _ask(TaskNeed.BLIND, elsewhere=_PLACE),
+    "a lost watch behind a sign-in": _ask(TaskNeed.BLIND, connects="slack"),
+    "a lost start": _ask(TaskNeed.BROKEN_LINK),
+}
+
+
+def test_the_web_draws_made_up_asks_with_the_ways_given_here() -> None:
+    samples = [
+        {
+            "name": name,
+            "ask": ask.model_dump(mode="json", exclude={"ways"}),
+            "ways": ways_of(ask, is_repeating=False).model_dump(mode="json", exclude={"later"}),
+        }
+        for name, ask in _EVERY_WAY.items()
+    ]
+    if os.environ.get(_REWRITE):
+        _SAMPLES.write_text(json.dumps(samples, indent=2, ensure_ascii=False) + "\n")
+    assert json.loads(_SAMPLES.read_text()) == samples
+    assert {ask.kind for ask in _EVERY_WAY.values()} == set(TaskNeed)

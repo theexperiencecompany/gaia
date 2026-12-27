@@ -24,7 +24,7 @@ import { useAsk } from "@/features/tasks/hooks/useAsk";
 import { useAskEnding } from "@/features/tasks/hooks/useAskEnding";
 import { useAskKeys } from "@/features/tasks/hooks/useAskKeys";
 import { useTaskPage } from "@/features/tasks/hooks/useTaskPage";
-import { dueWords, wordsOf } from "@/features/tasks/model/askModel";
+import { noticesOf, wordsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { pastPart, storyOf } from "@/features/tasks/model/askStory";
 
@@ -78,7 +78,7 @@ export function AskPage({
     <AskFrame
       place={place}
       heading={<AskHeading words={headingWords(task)} facts={ask.facts} />}
-      due={ending ? undefined : dueWords(task)}
+      notices={ending ? [] : noticesOf(task)}
       counts={
         (ending || ask.mails.length > 0) && (
           <>

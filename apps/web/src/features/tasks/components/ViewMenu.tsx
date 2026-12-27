@@ -72,11 +72,14 @@ export default function ViewMenu({
   view,
   apps,
   onChange,
+  onHow,
 }: {
   view: TaskView;
   /** The apps the tasks on the page use. */
   apps: TaskAppRef[];
   onChange: (view: TaskView) => void;
+  /** Plays how the page works. */
+  onHow: () => void;
 }) {
   const isDefault = isDefaultView(view);
   const set = (patch: Partial<TaskView>) => onChange({ ...view, ...patch });
@@ -164,19 +167,32 @@ export default function ViewMenu({
             isOn={view.showOff}
             onChange={(showOff) => set({ showOff })}
           />
-          {!isDefault && (
+          <div className="flex items-center justify-between">
             <GaiaButton
               size="sm"
               variant="text"
               inset="none"
               tone="faint"
               hoverTone="ink"
-              onPress={() => onChange(DEFAULT_VIEW)}
+              onPress={onHow}
               className="h-8 min-w-0 text-sm"
             >
-              Reset
+              How Tasks works
             </GaiaButton>
-          )}
+            {!isDefault && (
+              <GaiaButton
+                size="sm"
+                variant="text"
+                inset="none"
+                tone="faint"
+                hoverTone="ink"
+                onPress={() => onChange(DEFAULT_VIEW)}
+                className="h-8 min-w-0 text-sm"
+              >
+                Reset
+              </GaiaButton>
+            )}
+          </div>
         </div>
       </Popover.Content>
     </Popover>

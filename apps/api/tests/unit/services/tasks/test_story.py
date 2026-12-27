@@ -98,10 +98,10 @@ def test_what_somebody_wrote_begins_it_whoever_made_the_task(app: str, did: str)
 
 
 @pytest.mark.parametrize(
-    ("count", "did"),
-    [(2, "and 1 other emailed you"), (36, "and 35 others emailed you"), (1, "emailed you")],
+    ("count", "who"),
+    [(2, "Ada and 1 other"), (36, "Ada and 35 others"), (1, "Ada")],
 )
-def test_one_mail_of_many_says_how_many_wrote(count: int, did: str) -> None:
+def test_one_mail_of_many_says_how_many_wrote(count: int, who: str) -> None:
     mail = AskMail(from_name="Ada", said="Is it broken?", body="Is it broken?", at=NOW)
     draft = AskDraft(
         to_name="",
@@ -113,7 +113,7 @@ def test_one_mail_of_many_says_how_many_wrote(count: int, did: str) -> None:
     )
     ask = _ask(mail).model_copy(update={"draft": draft})
     (began,) = story_of(_task(), ask, TaskPast())
-    assert (began.name, began.did) == ("Ada", did)
+    assert (began.name, began.did) == (who, "emailed you")
 
 
 def test_runs_and_answers_follow_in_the_order_they_happened() -> None:

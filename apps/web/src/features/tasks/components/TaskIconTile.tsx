@@ -1,30 +1,16 @@
 "use client";
 
-import Image from "next/image";
-
+import { GaiaMark } from "@/features/tasks/components/GaiaMark";
 import { TASK_ICON_MAP } from "@/features/tasks/icons/taskIconCatalog";
 import type { Task } from "@/features/tasks/model/taskModel.types";
 import { cn } from "@/lib/utils";
-
-export function GaiaMark({ size = 20 }: { size?: number }) {
-  return (
-    <Image
-      src="/brand/gaia_logo.svg"
-      alt="GAIA"
-      width={size}
-      height={size}
-      className="shrink-0 select-none"
-      draggable={false}
-    />
-  );
-}
 
 const TILE =
   "flex shrink-0 translate-y-0.5 items-center justify-center rounded-lg";
 
 /**
  * The square every GAIA task leads with: its own icon on a tint of its colour,
- * or the GAIA mark on a tint of the brand colour when it has none.
+ * or the user's own GAIA when it has none.
  */
 export function TaskIconTile({
   icon,
@@ -34,16 +20,7 @@ export function TaskIconTile({
   size?: number;
 }) {
   const def = icon?.name ? TASK_ICON_MAP.get(icon.name) : undefined;
-  if (!icon || !def) {
-    return (
-      <span
-        className={cn(TILE, "bg-accent-soft")}
-        style={{ width: size, height: size }}
-      >
-        <GaiaMark size={Math.round(size * 0.57)} />
-      </span>
-    );
-  }
+  if (!icon || !def) return <GaiaMark size={size} />;
   return (
     <span
       className={cn(TILE, "bg-picked-soft")}

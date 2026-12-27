@@ -14,10 +14,10 @@ import {
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { AppIcon } from "@/features/tasks/components/AppIcon";
+import { GaiaMark } from "@/features/tasks/components/GaiaMark";
 import { PropertyRow } from "@/features/tasks/components/PropertyRow";
 import Segmented from "@/features/tasks/components/Segmented";
 import { SentenceField } from "@/features/tasks/components/SentenceField";
-import { GaiaMark } from "@/features/tasks/components/TaskIconTile";
 import { TemplateMatch } from "@/features/tasks/components/TemplateMatch";
 import WhenField from "@/features/tasks/components/WhenField";
 import { useAppName } from "@/features/tasks/hooks/useAppName";
@@ -48,7 +48,7 @@ const deliveryLabel = (key: Delivery, forGaia: boolean) =>
 
 const WHO: { key: Assignee; label: string; icon: React.ReactNode }[] = [
   { key: "you", label: "Me", icon: <UserIcon className="size-4" /> },
-  { key: "gaia", label: "GAIA", icon: <GaiaMark size={14} /> },
+  { key: "gaia", label: "GAIA", icon: <GaiaMark size={20} /> },
 ];
 
 /** One of each shape a task can take: a repeat, a date, an app event, a watch. */

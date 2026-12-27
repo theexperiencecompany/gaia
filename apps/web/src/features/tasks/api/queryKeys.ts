@@ -11,6 +11,8 @@ export const taskKeys = {
     ["ask-file", taskId, fileId] as const,
   askFilePages: (taskId: string, fileId: string, most?: number) =>
     ["ask-file", taskId, fileId, "pages", most] as const,
+  askTimes: (taskId: string) => ["ask-times", taskId] as const,
+  ideas: ["task-ideas"] as const,
   askLink: (token: string) => ["ask-link", token] as const,
   inboxMail: ["inbox", "mail"] as const,
   replyHabits: ["inbox", "reply-habits"] as const,

@@ -2,7 +2,7 @@
 
 from typing import ClassVar, Literal
 
-from shared.py.analytics.catalog.base import ServerEvent
+from shared.py.analytics.catalog.base import ServerEvent, WebEvent
 from shared.py.analytics.catalog.delivery import ProactiveDestinationBasis, ProactiveDestinationKind
 from shared.py.analytics.catalog.properties import Identifier, ObjectIdStr
 
@@ -15,6 +15,7 @@ __all__ = [
     "TaskDeleted",
     "TaskFilesLeftOut",
     "TaskFinished",
+    "TaskGuideClosed",
     "TaskInboxDeskProvisioned",
     "TaskMailReturned",
     "TaskPublished",
@@ -52,6 +53,18 @@ class TaskCreated(ServerEvent):
     is_subtask: bool
     #: What starts it, each kind once.
     trigger_kinds: list[Identifier]
+
+
+class TaskGuideClosed(WebEvent):
+    """The short film on how Tasks works was closed, on its own at the first visit or after it was asked for."""
+
+    event: ClassVar[str] = "task:guide_closed"
+    budget_per_user_day: ClassVar[int] = 10
+
+    parts_seen: int
+    parts: int
+    #: They knew Todos and Workflows, so it began with where those went.
+    had_them_before: bool
 
 
 class TaskUpdated(ServerEvent):

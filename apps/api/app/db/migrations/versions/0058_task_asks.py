@@ -104,6 +104,12 @@ def upgrade() -> None:
             comment="The answers to pick from with what tells each apart, read whole",
         ),
         sa.Column(
+            "takes_minutes",
+            sa.Integer(),
+            nullable=True,
+            comment="How long the thing takes, when the answer is a time for it in the user's calendar",
+        ),
+        sa.Column(
             "files",
             postgresql.JSONB(astext_type=sa.Text()),
             server_default="[]",
@@ -150,6 +156,7 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "result IS NULL OR draft IS NULL", name=op.f("task_asks_reads_or_sends_check")
         ),
+        sa.CheckConstraint("takes_minutes > 0", name=op.f("task_asks_takes_time_check")),
         sa.ForeignKeyConstraint(
             ["task_id", "user_id"],
             ["tasks.id", "tasks.user_id"],

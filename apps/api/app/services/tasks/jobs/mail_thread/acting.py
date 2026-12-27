@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.agents.prompts.mail_thread_prompts import MAIL_THREAD_LEFT_OVER
-from app.constants.mail_threads import BRIEF_IS_NEAR
+from app.constants.mail_threads import BRIEF_IS_NEAR, MEETING_MINUTES
 from app.constants.task_work import TaskCompleter, WaitingOn
 from app.constants.tasks import TaskDelivery
 from app.constants.waits import WaiterKind
@@ -176,6 +176,10 @@ async def _ask(task: TaskDocument, look: _Look, now: datetime, *, is_told_now: b
     return ""
 
 
+def _can_pick_a_time(look: _Look, mail: AskDraft | None) -> bool:
+    return mail is None and bool(look.decision.times_offered) and look.facts.free is not None
+
+
 @unit_of_work
 async def _keep_ask(task: TaskDocument, look: _Look, asked: str) -> None:
     """Keep what the user is shown of the thread while something on it waits for them, and drop it once nothing does."""
@@ -206,6 +210,8 @@ async def _keep_ask(task: TaskDocument, look: _Look, asked: str) -> None:
             mail=mail_that_came_in(decision, look.facts),
             facts=proven_facts(decision, look.facts, mail=mail.body if mail else None),
             draft=mail,
+            # Somebody waits for a time, so any that the user is free at can be the answer.
+            takes_minutes=MEETING_MINUTES if _can_pick_a_time(look, mail) else None,
             commits=mail is not None and decision.commits,
             reply_kind=decision.reply_kind if mail is not None else None,
             problem=_REWRITTEN if mail and is_overtaken else None,

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, patch
+
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import captured_wide_event
@@ -10,10 +13,11 @@ from tests.helpers import captured_wide_event
 from app.agents.tools.template_tools import search_task_templates
 from app.config.settings import settings
 from app.schemas.tasks import TaskCreateRequest
-from app.services.tasks import writing
+from app.services.tasks import templates, writing
 from app.services.tasks.templates import publish
 
 ME = "6812f0b3c9a14e2b7d5a9b01"
+NEW = "6812f0b3c9a14e2b7d5a9b0f"
 SITE = "https://gaia.example"
 
 
@@ -75,3 +79,37 @@ async def test_when_nothing_fits_there_is_still_the_page_of_all_of_them() -> Non
     found = await search_task_templates.ainvoke({"query": "water my plants"})
 
     assert found == {"templates": [], "explore_url": f"{SITE}/workflows"}
+
+
+async def test_an_empty_page_starts_with_what_works_with_the_users_own_apps(
+    pg_engine: AsyncEngine, make_user: MakeUser
+) -> None:
+    for title, apps in {
+        "Water the plants": [],
+        "Sort my mail": ["gmail"],
+        "Chase replies": ["gmail"],
+        "Close old issues": ["github"],
+        "Standup from Slack": ["slack"],
+        "Mail to Slack": ["gmail", "slack"],
+    }.items():
+        slug = await _publish(title, "Do it", *apps)
+        async with pg_engine.begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE task_templates SET is_featured = true, user_id = NULL WHERE slug = :slug"
+                ),
+                {"slug": slug},
+            )
+    await _publish("Somebody's own", "Do it", "gmail")
+
+    async def ideas_of(user_id: str) -> list[str]:
+        with patch.object(
+            templates, "get_connected_integration_ids", AsyncMock(return_value={"gmail", "github"})
+        ):
+            return [idea.title for idea in await templates.ideas_for(user_id)]
+
+    # One for each app first, then one that needs none; never one for an app that is not there.
+    await make_user(NEW)
+    assert await ideas_of(NEW) == ["Close old issues", "Chase replies", "Water the plants"]
+    # Whoever gave GAIA something to do before knows how it goes.
+    assert await ideas_of(ME) == []

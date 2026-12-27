@@ -44,6 +44,7 @@ from app.services.cost_budget import (
     is_daily_budget_exhausted,
     is_monthly_heads_up_due,
     record_model_call_usage,
+    usage_back_at,
 )
 from app.services.payments.payment_service import payment_service
 from shared.py.wide_events import log
@@ -409,6 +410,41 @@ class TestWrapupThreshold:
 
         assert is_budget_wrapup_threshold(spent, plan) is True
         assert is_daily_budget_exhausted(spent, plan) is True
+
+
+@pytest.mark.unit
+class TestWhenUsageIsBack:
+    """What the Tasks page says is the very wall a run is refused at."""
+
+    @pytest.fixture(autouse=True)
+    def _on_pro(self) -> Iterator[None]:
+        plan = AsyncMock(return_value=PlanType.PRO)
+        day = AsyncMock(return_value=1)
+        with (
+            patch.object(payment_service, "get_cached_plan_type", plan),
+            patch.object(payment_service, "get_cached_billing_day", day),
+        ):
+            yield
+
+    async def test_nothing_is_said_while_there_is_some_left(self) -> None:
+        await _spend(get_daily_cost_budget_usd(PlanType.PRO) - 0.01)
+        assert await usage_back_at(USER) is None
+
+    async def test_a_spent_day_is_back_tomorrow(self) -> None:
+        await _spend(get_daily_cost_budget_usd(PlanType.PRO))
+        assert await usage_back_at(USER) == get_reset_time(RateLimitPeriod.DAY)
+
+    async def test_a_spent_month_is_back_on_the_billing_day(self) -> None:
+        await _spend_earlier_this_month(PRO_MONTHLY_COST_BUDGET_USD)
+        _, reset = await cost_budget.monthly_allowance_window(USER)
+        assert await usage_back_at(USER) == reset
+        assert reset != get_reset_time(RateLimitPeriod.DAY)
+
+    async def test_nothing_is_held_where_usage_has_no_limit(self) -> None:
+        await _spend(get_daily_cost_budget_usd(PlanType.PRO))
+        with patch.object(cost_budget, "settings") as own:
+            own.deployment.enforces_usage_limits = False
+            assert await usage_back_at(USER) is None
 
 
 @pytest.mark.unit

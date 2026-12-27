@@ -24,6 +24,7 @@ from app.models.wait_models import WaitDocument
 from app.models.workflow_execution_models import RunEndReason
 from app.schemas.tasks import LinkAnswerRequest, TaskAskResponse
 from app.services.question_service import (
+    InShort,
     ask_question,
     give_until,
     keep_reply,
@@ -69,7 +70,7 @@ async def _asks(
     asked = present(await ask_question(run, ME, QUESTION, about="the flight"))
     if answer_by is not None:
         await give_until(asked, answer_by)
-    await list_in_short(asked, happened=None, question=QUESTION)
+    await list_in_short(asked, InShort(question=QUESTION))
     if reply is not None:
         await keep_reply(asked, reply)
     return present(await open_question_of(ME, WaiterKind.TASK, task))

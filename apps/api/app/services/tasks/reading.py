@@ -46,6 +46,7 @@ from app.schemas.tasks import (
     TaskRunResponse,
     TaskTriggerResponse,
 )
+from app.services.cost_budget import usage_back_at
 from app.services.tasks.ask_ways import times_from, ways_of
 from app.services.tasks.asks import asks_of, is_put_off, shown_ask, shown_fix
 from app.services.tasks.errors import task_not_found
@@ -105,7 +106,12 @@ async def list_tasks(
     if search is not None and (words := search.strip().lower()):
         in_checklist = await task_repository.whose_checklist_says([t.id for t in tasks], words)
         tasks = [t for t in tasks if words in t.title.lower() or t.id in in_checklist]
-    return TaskListResponse(tasks=await rows_of(user_id, tasks, now), has_more=has_more)
+    return TaskListResponse(
+        tasks=await rows_of(user_id, tasks, now),
+        has_more=has_more,
+        # Said once, on top of the page.
+        usage_back_at=await usage_back_at(user_id) if done_before is None else None,
+    )
 
 
 @unit_of_work

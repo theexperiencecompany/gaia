@@ -10,7 +10,7 @@ const wayTo = (item: Listed | undefined, open: (item: Listed) => void) =>
 /** Where the open one stands among those listed with it, and the way to its neighbours. */
 export function placeAmong(
   items: Listed[],
-  id: string | undefined,
+  id: string | null | undefined,
   open: (item: Listed) => void,
 ): AskPlace {
   const at = items.findIndex((item) => item.id === id);

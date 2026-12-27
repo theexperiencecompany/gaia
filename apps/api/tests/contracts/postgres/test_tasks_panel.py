@@ -18,7 +18,7 @@ from app.models.task_models import RunResult, TaskAnswer
 from app.models.typed_answer import TypedAnswer
 from app.models.wait_models import WaitDocument
 from app.schemas.tasks import TaskCreateRequest, TaskDetailResponse
-from app.services.question_service import ask_question, list_in_short
+from app.services.question_service import InShort, ask_question, list_in_short
 from app.services.tasks import reading, talking, templates, writing
 from app.services.tasks.engine.finishing import finish
 from app.services.tasks.engine.starting import run_now, start_due
@@ -101,7 +101,7 @@ async def test_a_runs_question_is_listed_as_what_came_up_and_what_is_asked(
 ) -> None:
     task = await _make()
     asked = await _ask(task.id, None, "Only two seats are left. Which one? Window or Aisle?")
-    await list_in_short(asked, happened="Only two seats are left.", question="Which one?")
+    await list_in_short(asked, InShort(question="Which one?", happened="Only two seats are left."))
     ask = (await reading.get_task(ME, task.id)).ask
     assert ask is not None
     assert (ask.happened, ask.prompt, ask.choices) == (
