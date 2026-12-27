@@ -12,6 +12,7 @@ import axios, { AxiosError } from "axios";
 import { track } from "@/lib/analytics";
 import {
   API_ERROR_CODES,
+  HTTP_PAYMENT_REQUIRED,
   HTTP_UNAUTHORIZED,
   isMaintenanceResponse,
 } from "@/lib/api/errorCodes";
@@ -41,8 +42,6 @@ const DEFAULT_ERROR_MESSAGES: Record<HttpMethod, string> = {
 
 /** No response arrived at all — a network failure, a timeout, an abort. */
 export const TRANSPORT_FAILURE_STATUS = 0;
-
-const HTTP_PAYMENT_REQUIRED = 402;
 
 /** One api:request_failed per method, url, status and code per tab in this window: a retry loop is a rate, not a flood. */
 const REQUEST_FAILED_DEDUPE_WINDOW_MS = 10 * 60 * 1000;
@@ -94,7 +93,7 @@ export function toApiError(error: unknown): ApiError {
  * paywall's 402, which the server already records as paywall:blocked, and the
  * maintenance 503, which the maintenance screen answers.
  */
-const isExpectedState = (error: ApiError): boolean =>
+export const isExpectedState = (error: ApiError): boolean =>
   (error.status === HTTP_UNAUTHORIZED &&
     error.code === API_ERROR_CODES.NOT_AUTHENTICATED) ||
   (error.status === HTTP_PAYMENT_REQUIRED &&
@@ -152,9 +151,8 @@ export function announceSuccess(options: ApiOptions): void {
 /**
  * Log, track and toast a failed request, then hand back the error to throw.
  *
- * A 401 is an expected state for anonymous visitors on public pages (which
- * never mount the error handler) — the app shell surfaces it with the login
- * modal, so it is never toasted as a generic failure.
+ * A 401 is an expected state for a visitor on a public page, and so is the paywall's
+ * 402 on something the page read by itself: neither is toasted as a generic failure.
  */
 export function reportFailure(
   method: HttpMethod,
@@ -170,7 +168,12 @@ export function reportFailure(
     trackRequestFailure(method, url, error);
   }
 
-  if (!options.silent && !handled && error.status !== HTTP_UNAUTHORIZED) {
+  if (
+    !options.silent &&
+    !handled &&
+    error.status !== HTTP_UNAUTHORIZED &&
+    !(method === "GET" && isExpectedState(error))
+  ) {
     toast?.error?.(
       options.errorMessage ||
         error.envelope?.message ||

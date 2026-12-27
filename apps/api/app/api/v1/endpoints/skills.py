@@ -136,7 +136,7 @@ async def list_builtin_skills_endpoint(
     return BuiltinSkillsResponse(skills=skills, total=len(skills))
 
 
-@router.get("/discover")
+@router.get("/discover", dependencies=[Depends(_get_user_id)])
 async def discover_skills_from_github(
     repo: Annotated[str, Query(description="GitHub repo (owner/repo or full URL)")],
     branch: Annotated[str, Query(description="Branch to search")] = "main",

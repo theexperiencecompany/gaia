@@ -1,3 +1,4 @@
+import { ApiError } from "@shared/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -10,6 +11,7 @@ import {
 } from "@/features/integrations/constants/connect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
+import { isExpectedState } from "@/lib/api/outcome";
 import { toast } from "@/lib/toast";
 
 export function useAddIntegration(integration: PublicIntegrationResponse) {
@@ -108,9 +110,11 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
       toast.success(`Successfully added ${result.name}!`);
       setIsAdded(true);
       goToIntegration();
-    } catch {
+    } catch (error) {
       toast.dismiss(loadingToast);
-      toast.error("Failed to add integration.");
+      // Sign-in or the plans already answered those refusals.
+      if (!(error instanceof ApiError && isExpectedState(error)))
+        toast.error("Failed to add integration.");
       setIsAdding(false);
     }
   };
