@@ -1150,8 +1150,8 @@ class _ExecutorThreadPrep(NamedTuple):
 _TRACKED_TODO_SIGNAL = re.compile(
     r"\b("
     r"tracked todo|tracker|follow[\s-]?up|keep an eye|watch for|check back|monitor|"
-    r"ongoing|deadline|canvas|canvas\.md|activity\.md|claude code|opencode|run_todo_id|"
-    r"time horizon:\s*(ongoing|deadline)"
+    r"ongoing|canvas|canvas\.md|activity\.md|claude code|opencode|run_todo_id|"
+    r"time horizon:\s*ongoing"
     r")\b",
     re.IGNORECASE,
 )

@@ -213,8 +213,8 @@ async def _follow_up_actions(state: State, config: RunnableConfig) -> State:
 _ONE_LINE_CONFIRMATION_MAX_CHARS = 120
 _ONE_LINE_CONFIRMATION_RE = re.compile(
     r"^(?:added|created|deleted|removed|cleared|completed|marked|updated|renamed|paused|resumed|"
-    r"cancelled|canceled|set|saved|done|reminder set|all set|got it|sorry|i can't|i cannot|"
-    r"i don't have)\b",
+    r"cancelled|canceled|set|saved|done|reminder|scheduled|archived|moved|logged|noted|booked|"
+    r"drafted|all set|got it|sorry|i can't|i cannot|i don't have)\b",
     re.IGNORECASE,
 )
 

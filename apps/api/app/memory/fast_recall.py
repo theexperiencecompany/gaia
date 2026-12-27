@@ -153,6 +153,8 @@ async def precompute_next_turn(
     user_id: str, conversation_id: str, messages: Sequence[AnyMessage]
 ) -> None:
     """Run the deep recall on the exchange that just ended and pin it for the next turn."""
+    if not await user_has_live_memories(user_id):
+        return
     exchange = "\n".join(
         text
         for text in (_last_text(messages, HumanMessage), _last_text(messages, AIMessage))

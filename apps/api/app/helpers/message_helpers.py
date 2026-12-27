@@ -50,14 +50,17 @@ def create_system_message(
     return SystemMessage(content=get_comms_static_prompt(source))
 
 
-def _upcoming_calendar_line(anchor: datetime, days: int = 7) -> str:
-    """Return a compact 7-day weekday lookup so agents never boot bash/date to map dates."""
-    entries = [
+def _upcoming_calendar_line(anchor: datetime, days: int = 6) -> str:
+    """Return a compact weekday map (today, tomorrow, next 5d) so agents never boot bash/date."""
+    today = f"{anchor.strftime('%a')} {anchor.month}/{anchor.day}"
+    tmrw_dt = anchor + timedelta(days=1)
+    tmrw = f"{tmrw_dt.strftime('%a')} {tmrw_dt.month}/{tmrw_dt.day}"
+    rest = [
         f"{(anchor + timedelta(days=offset)).strftime('%a')} "
         f"{(anchor + timedelta(days=offset)).month}/{(anchor + timedelta(days=offset)).day}"
-        for offset in range(1, days + 1)
+        for offset in range(2, days + 1)
     ]
-    return f"[Next {days}d: {', '.join(entries)}]"
+    return f"[Today: {today} | Tomorrow: {tmrw} | Next: {', '.join(rest)}]"
 
 
 def build_current_time_message(

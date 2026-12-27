@@ -107,9 +107,12 @@ _STATELESS_CMD_RE = re.compile(
 )
 
 
+_MSG_HANDLE_PREFIX_RE = re.compile(r"^(?:\[#\d+\]\s*)+")
+
+
 def _is_stateless_command_text(text: str) -> bool:
     """Return True only when text is a short stateless command/lookup with zero personal disclosure."""
-    stripped = text.strip()
+    stripped = _MSG_HANDLE_PREFIX_RE.sub("", text.strip()).strip()
     if not stripped or len(stripped) > _STATELESS_MAX_CHARS:
         return False
     if _PERSONAL_CUE_RE.search(stripped) or _FIRST_PERSON_DISCLOSURE_RE.search(stripped):
