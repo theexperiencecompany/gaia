@@ -198,6 +198,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/asks/link/{task_id}/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Link File
+         * @description Return one of the files on a card opened from a message, whole, while it waits for an answer.
+         */
+        get: operations["tasks_get_link_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asks/link/{task_id}/files/{file_id}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Link File Pages
+         * @description Return one of those files as pictures of its first pages; none for a type nobody draws.
+         */
+        get: operations["tasks_get_link_file_pages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/asks/link/{task_id}/rewrite": {
         parameters: {
             query?: never;
@@ -5625,6 +5665,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/ask/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ask File
+         * @description Return one of the files on what a task asks, whole, while it waits for an answer.
+         */
+        get: operations["tasks_get_ask_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/ask/files/{file_id}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ask File Pages
+         * @description Return one of those files as pictures of its first pages; none for a type nobody draws.
+         */
+        get: operations["tasks_get_ask_file_pages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/ask/rewrite": {
         parameters: {
             query?: never;
@@ -6884,6 +6964,8 @@ export interface components {
             changes?: components["schemas"]["ApprovalDetail"][];
             /** Details */
             details: components["schemas"]["ApprovalDetail"][];
+            /** Files */
+            files?: components["schemas"]["AskedFile"][];
             /** Headline */
             headline: string;
             /** To */
@@ -7315,6 +7397,8 @@ export interface components {
             cost: components["schemas"]["AskCost"] | null;
             /** Details */
             details: components["schemas"]["ApprovalDetail"][];
+            /** Files */
+            files: components["schemas"]["AskFile"][];
             /** Headline */
             headline: string;
             /** Id */
@@ -7414,6 +7498,28 @@ export interface components {
             to_name: string;
         };
         /**
+         * AskedFile
+         * @description A file a gated call sends, as it was when the user was asked about the call.
+         */
+        AskedFile: {
+            /** Digest */
+            digest: string | null;
+            /** Glance */
+            glance: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Pages */
+            pages: number | null;
+            /** @default download */
+            render: components["schemas"]["RenderMode"];
+            /** Size Bytes */
+            size_bytes: number | null;
+            /** Type */
+            type: string;
+        };
+        /**
          * AskElsewhere
          * @description Where a watch could look instead of the page it can't see.
          */
@@ -7467,6 +7573,42 @@ export interface components {
              * @description The label of the button that sends them
              */
             send: string;
+        };
+        /**
+         * AskFile
+         * @description A file on an ask, as its card shows it.
+         */
+        AskFile: {
+            artifact: components["schemas"]["ArtifactKind"] | null;
+            /**
+             * Can Leave Out
+             * @default false
+             */
+            can_leave_out: boolean;
+            /** Can Open */
+            can_open: boolean;
+            /** Glance */
+            glance: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Pages */
+            pages: number | null;
+            /** @default download */
+            render: components["schemas"]["RenderMode"];
+            /** Size Bytes */
+            size_bytes: number | null;
+            /** Type */
+            type: string;
+        };
+        /**
+         * AskFilePages
+         * @description A file as pictures of its pages, or of the one image it is.
+         */
+        AskFilePages: {
+            /** Pictures */
+            pictures: string[];
         };
         /**
          * AskGroup
@@ -13573,6 +13715,11 @@ export interface components {
              * @description With later, when to ask again; null is tomorrow morning
              */
             at?: string | null;
+            /**
+             * Without Files
+             * @description With a yes, the files it goes without, by their ids on the ask
+             */
+            without_files?: string[];
             /**
              * Words
              * @description With a yes, the text in their own words; with say, what they tell GAIA
@@ -20007,6 +20154,11 @@ export interface components {
              */
             facts: components["schemas"]["AskFact"][];
             /**
+             * Files
+             * @description What GAIA made to look at with it; what an action sends is on that action
+             */
+            files: components["schemas"]["AskFile"][];
+            /**
              * Found
              * @description What GAIA has or did before it asked, as markdown
              */
@@ -23376,9 +23528,12 @@ export type AskAction = components['schemas']['AskAction'];
 export type AskButton = components['schemas']['AskButton'];
 export type AskCost = components['schemas']['AskCost'];
 export type AskDraft = components['schemas']['AskDraft'];
+export type AskedFile = components['schemas']['AskedFile'];
 export type AskElsewhere = components['schemas']['AskElsewhere'];
 export type AskFact = components['schemas']['AskFact'];
 export type AskField = components['schemas']['AskField'];
+export type AskFile = components['schemas']['AskFile'];
+export type AskFilePages = components['schemas']['AskFilePages'];
 export type AskGroup = components['schemas']['AskGroup'];
 export type AskMail = components['schemas']['AskMail'];
 export type AskOption = components['schemas']['AskOption'];
@@ -24828,6 +24983,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkAnswerResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_get_link_file: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The token after the # of the link */
+                "x-gaia-ask-link": string;
+            };
+            path: {
+                file_id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing that waits for an answer has that file on it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_get_link_file_pages: {
+        parameters: {
+            query?: {
+                /** @description The pages to draw at most */
+                most?: number;
+            };
+            header: {
+                /** @description The token after the # of the link */
+                "x-gaia-ask-link": string;
+            };
+            path: {
+                file_id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskFilePages"];
+                };
+            };
+            /** @description Nothing that waits for an answer has that file on it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -41082,6 +41362,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_get_ask_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing that waits for an answer has that file on it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_get_ask_file_pages: {
+        parameters: {
+            query?: {
+                /** @description The pages to draw at most */
+                most?: number;
+            };
+            header?: never;
+            path: {
+                file_id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskFilePages"];
+                };
+            };
+            /** @description Nothing that waits for an answer has that file on it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */

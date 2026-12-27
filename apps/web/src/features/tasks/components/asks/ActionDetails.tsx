@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { CostFacts } from "@/features/tasks/components/asks/CostFacts";
 import { FactList } from "@/features/tasks/components/asks/FactList";
+import { AskFiles } from "@/features/tasks/components/asks/files/AskFiles";
 import { OwnText } from "@/features/tasks/components/asks/OwnText";
 import { factsOf, writtenOf } from "@/features/tasks/model/actionModel";
 import type { Rewrite } from "@/features/tasks/model/askModel.types";
@@ -33,6 +34,7 @@ export function ActionDetails({
 }) {
   const { to, about, cost } = action;
   const written = writtenOf(action);
+  const files = <AskFiles files={action.files} />;
   const facts = [
     ...(to && !hasHeading ? [{ label: "To", value: to }] : []),
     ...(to && about && !hasHeading ? [{ label: "About", value: about }] : []),
@@ -60,10 +62,14 @@ export function ActionDetails({
             }
             isShared={isShared}
             afterChange={afterChange}
+            files={files}
           />
         </div>
       ) : (
-        instead
+        <>
+          {files}
+          {instead}
+        </>
       )}
     </div>
   );

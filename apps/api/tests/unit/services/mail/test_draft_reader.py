@@ -117,9 +117,13 @@ async def test_the_draft_reads_as_its_recipients_subject_attachments_and_body(
         cc=["aryan@heygaia.io"],
         bcc=["board@heygaia.io"],
         subject="Re: GAIA pitch deck",
-        attachments=["GAIA deck.pdf"],
+        files=draft.files,
         body="Hi Vee,\n\nThe deck is attached.",
+        thread_id="t1",
     )
+    assert [(file.name, file.type) for file in draft.files] == [
+        ("GAIA deck.pdf", "application/pdf")
+    ]
 
 
 async def test_it_reads_the_draft_from_the_account_the_send_acts_as(

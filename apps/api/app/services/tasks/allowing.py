@@ -1,28 +1,34 @@
 """The user's yes or no to the calls a task stopped at, held for a moment so it can be taken back.
 
-A yes may come with the user's own words for the one text a call puts in front of somebody. They
-go into the stored call before it is allowed, so what runs is what they wrote.
+A yes may come with the user's own words for the one text a call puts in front of somebody, and
+without some of its files. Both go into the stored call before it is allowed, so what runs is what
+they said yes to.
 """
 
-from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
-from app.constants.hil import GMAIL_SEND_DRAFT_TOOL, OWN_WORDS_CHANGE
-from app.constants.mail_threads import GMAIL_UPDATE_DRAFT_TOOL
+from collections.abc import Sequence
+
+from app.constants.hil import GMAIL_SEND_DRAFT_TOOL, OWN_WORDS_CHANGE, WITHOUT_FILES
 from app.constants.tasks import SEND_HOLD
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.outbox import outbox_repository
 from app.db.unit_of_work import unit_of_work
-from app.models.execute_models import AllowedEffect, Exposure
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.outbox_models import ApprovalAnswer, Owed
 from app.schemas.hil_schemas import BatchDecisionItem, DecisionRefusal
 from app.schemas.tasks import TaskDecideRequest
+from app.services.analytics_service import capture
+from app.services.hil.call_files import without_files
 from app.services.hil.describe import words_key
 from app.services.hil.draft_send import draft_digest
 from app.services.hil.ledger_decide import decide_ledger, decide_ledger_batch
 from app.services.mail.draft_reader import read_gmail_draft
+from app.services.mail.draft_writer import rewrite_draft
+from app.services.tasks.ask_files import can_leave_out, files_asked, left_out_of
 from app.services.tasks.errors import nothing_asked
 from app.services.tasks.keeping_up import state_changed
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.tasks import TaskFilesLeftOut
 from shared.py.analytics.context import analytics_context, current_analytics_context
 
 
@@ -34,7 +40,10 @@ class AnswerNotGivenError(Exception):
 async def answer_soon(user_id: str, task_id: str, request: TaskDecideRequest) -> None:
     """Have the user's answer to a task's approvals count in a moment; raise when none of them waits."""
     waiting = (await approval_ledger_repository.pending_by_task(user_id)).get(task_id, [])
-    asked = [row.approval_id for row in waiting if row.approval_id in request.approval_ids]
+    rows = [row for row in waiting if row.approval_id in request.approval_ids]
+    if request.without_files and not set(request.without_files) <= await can_leave_out(rows):
+        raise nothing_asked()
+    asked = [row.approval_id for row in rows]
     answer_at = await approval_ledger_repository.hold_answer(asked) if asked else None
     if answer_at is None:
         raise nothing_asked()
@@ -48,6 +57,7 @@ async def answer_soon(user_id: str, task_id: str, request: TaskDecideRequest) ->
                     decision=request.decision,
                     words=request.words,
                     words_for=request.words_for,
+                    without_files=request.without_files,
                     answer_at=answer_at,
                     given_in=current_analytics_context(),
                 ),
@@ -75,7 +85,7 @@ async def give_held_answer(owed: ApprovalAnswer) -> None:
         return
     with analytics_context(owed.given_in):
         if len(rows) == 1:
-            change = await _put_in_their_words(rows[0], owed.words) if owed.words else None
+            change = await _made_theirs(rows[0], owed)
             await decide_ledger(
                 rows[0].approval_id,
                 user_id=owed.user_id,
@@ -90,11 +100,7 @@ async def give_held_answer(owed: ApprovalAnswer) -> None:
                 BatchDecisionItem(
                     approval_id=row.approval_id,
                     decision=owed.decision,
-                    feedback=(
-                        await _put_in_their_words(row, own)
-                        if (own := owed.words_for.get(row.approval_id)) is not None
-                        else None
-                    ),
+                    feedback=await _made_theirs(row, owed),
                 )
                 for row in rows
             ],
@@ -104,48 +110,69 @@ async def give_held_answer(owed: ApprovalAnswer) -> None:
         raise AnswerNotGivenError(", ".join(failed))
 
 
-async def _put_in_their_words(row: ApprovalLedgerDocument, words: str) -> str | None:
-    """Put the user's words into the stored call; return the change GAIA has to make itself when that cannot be done."""
+async def _made_theirs(row: ApprovalLedgerDocument, owed: ApprovalAnswer) -> str | None:
+    """Put the user's words into the stored call and take out the files they left out, before it is allowed.
+
+    Returns the change GAIA has to make itself, for words a call has no place for. Files are never
+    left to GAIA: when one cannot be taken out this raises, and nothing is sent.
+    """
+    words = owed.words_for.get(row.approval_id, owed.words)
+    gone = left_out_of(row.approval_id, owed.without_files)
+    if words is None and not gone:
+        return None
+    if row.tool_name == GMAIL_SEND_DRAFT_TOOL:
+        await _change_draft(row, words, gone)
+        return None
+    args = without_files(row.tool_name, row.args, gone)
     key = words_key(row.tool_name, row.args)
-    if key is not None:
-        await approval_ledger_repository.reword(
-            row.approval_id, args={**row.args, key: words}, draft_digest=row.approved_draft_digest
+    if key is not None and words is not None:
+        args[key] = words
+    if args != row.args:
+        await approval_ledger_repository.change_call(
+            row.approval_id,
+            args=args,
+            summary=await _said_without(row, gone),
+            draft_digest=row.approved_draft_digest,
         )
-        return None
-    if row.tool_name == GMAIL_SEND_DRAFT_TOOL and await _reword_draft(row, words):
-        return None
-    return OWN_WORDS_CHANGE.format(words=words)
+        _count_left_out(row, gone)
+    return OWN_WORDS_CHANGE.format(words=words) if words is not None and key is None else None
 
 
-async def _reword_draft(row: ApprovalLedgerDocument, words: str) -> bool:
-    """Put the user's words into the saved draft a call sends; False when Gmail or its attachments are in the way."""
+async def _change_draft(
+    row: ApprovalLedgerDocument, words: str | None, gone: Sequence[str]
+) -> None:
+    """Make the same changes in the saved draft a call sends, and have the yes be for what it is then.
+
+    One that is no longer what the user was shown is left alone: it is refused when it is to be sent.
+    """
     draft_id = GmailSendDraftArguments.model_validate(row.args).draft_id
     draft = await read_gmail_draft(row.user_id, draft_id, account=row.account)
-    if draft.attachments or not draft.to:
-        # Gmail replaces a draft whole, and its files are not ours to put back.
-        return False
-    written = await dispatch_tool(
-        user_id=row.user_id,
-        tool_name=GMAIL_UPDATE_DRAFT_TOOL,
-        data={
-            "draft_id": draft_id,
-            "body": words,
-            "is_html": False,
-            "subject": draft.subject,
-            "recipient_email": draft.to[0],
-            "extra_recipients": draft.to[1:],
-            "cc": draft.cc,
-            "bcc": draft.bcc,
-            **({"thread_id": draft.thread_id} if draft.thread_id else {}),
-        },
-        config=await dispatch_config_for(row.user_id),
-        account=row.account,
-        space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
-    )
-    if not written.ok:
-        return False
+    if draft_digest(draft) != row.approved_draft_digest:
+        return
+    # A try that broke off after this did it already.
+    gone = [file.id for file in draft.files if file.id in gone]
+    if words is None and not gone:
+        return
+    summary = await _said_without(row, gone)
+    await rewrite_draft(row.user_id, draft_id, account=row.account, words=words, without=gone)
     now = await read_gmail_draft(row.user_id, draft_id, account=row.account)
-    await approval_ledger_repository.reword(
-        row.approval_id, args=row.args, draft_digest=draft_digest(now)
+    kept = [file.name for file in draft.files if file.id not in gone]
+    if [file.name for file in now.files] != kept:
+        raise AnswerNotGivenError(f"{row.approval_id}: Gmail did not leave the files out")
+    await approval_ledger_repository.change_call(
+        row.approval_id, args=row.args, summary=summary, draft_digest=draft_digest(now)
     )
-    return True
+    _count_left_out(row, gone)
+
+
+def _count_left_out(row: ApprovalLedgerDocument, gone: Sequence[str]) -> None:
+    if gone:
+        capture(UserId(row.user_id), TaskFilesLeftOut(count=len(gone)))
+
+
+async def _said_without(row: ApprovalLedgerDocument, gone: Sequence[str]) -> str:
+    """Return what a call does, with the files it now goes without."""
+    names = [file.name for file in await files_asked(row) if file.id in gone]
+    if not names:
+        return row.summary
+    return WITHOUT_FILES.format(summary=row.summary, names=" and ".join(names))

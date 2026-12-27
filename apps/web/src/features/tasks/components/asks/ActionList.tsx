@@ -6,6 +6,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ActionDetails } from "@/features/tasks/components/asks/ActionDetails";
 import { ActionListHead } from "@/features/tasks/components/asks/ActionListHead";
+import { FileNames } from "@/features/tasks/components/asks/files/FileNames";
 import { TickRow } from "@/features/tasks/components/asks/TickRow";
 import {
   areMessages,
@@ -109,6 +110,9 @@ export function ActionList({
             app={isOneApp ? undefined : action.app}
             {...headingOf(action, texts[at], { isShared, isSameSubject })}
             isChanged={own?.of(action.id) !== undefined}
+            glance={
+              action.files.length > 0 && <FileNames files={action.files} />
+            }
             isOpen={action.id === openId}
             onOpen={() =>
               setOpenId(action.id === openId ? undefined : action.id)

@@ -8,6 +8,7 @@ not the name: a declared type the magic bytes disagree with is a download.
 
 import asyncio
 import base64
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import hashlib
@@ -15,10 +16,11 @@ import hmac
 import io
 import re
 import secrets
+from typing import cast
 from urllib.parse import urlsplit
 
 import filetype
-from PIL import Image
+from PIL import Image, ImageOps
 import pymupdf
 
 from app.agents.llm.image_codec import ImageCodec
@@ -208,30 +210,31 @@ def _jpeg(image: Image.Image) -> bytes | None:
     return None
 
 
-def _thumbnail(render: RenderMode, data: bytes) -> bytes | None:
-    """Render the preview image of a raster or a PDF's first page; other types get the generated card."""
+def pictures_of(render: RenderMode, data: bytes, box: tuple[int, int]) -> Iterator[Image.Image]:
+    """Draw a raster image, or a PDF page by page, each no larger than box; other types and broken files yield none."""
     try:
         if render is RenderMode.IMAGE:
             ImageCodec.probe(data)
             with Image.open(io.BytesIO(data)) as image:
-                return _jpeg(image)
+                drawn = ImageOps.exif_transpose(image)
+                drawn.thumbnail(box)
+                yield drawn
         if render is RenderMode.PDF:
             with pymupdf.open(stream=data) as document:
-                if document.page_count == 0:
-                    return None
-                page = document[0]
-                # Render at the card's size: a huge page at a fixed dpi would allocate its full bitmap.
-                scale = min(
-                    THUMBNAIL_SIZE[0] / page.rect.width, THUMBNAIL_SIZE[1] / page.rect.height
-                )
-                pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale))
-                return _jpeg(pixmap.pil_image())
+                for page in document:
+                    # Render at the box's size: a huge page at a fixed dpi would allocate its full bitmap.
+                    scale = min(box[0] / page.rect.width, box[1] / page.rect.height)
+                    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale))
+                    yield cast("Image.Image", pixmap.pil_image())
     except (pymupdf.FileDataError, OSError, ValueError) as exc:
-        # A broken file still shares; only its preview image is lost.
-        log.warning(
-            "short_link.thumbnail_failed", render=render.value, error_type=type(exc).__name__
-        )
-    return None
+        # A broken file is still shared and still sent; only its picture is lost.
+        log.warning("file.picture_failed", render=render.value, error_type=type(exc).__name__)
+
+
+def _thumbnail(render: RenderMode, data: bytes) -> bytes | None:
+    """Render the preview image of a raster or a PDF's first page; other types get the generated card."""
+    picture = next(pictures_of(render, data, THUMBNAIL_SIZE), None)
+    return _jpeg(picture) if picture is not None else None
 
 
 def _size_bucket(size: int) -> ShortLinkSizeBucket:

@@ -13,6 +13,7 @@ __all__ = [
     "TaskAskRewritten",
     "TaskCreated",
     "TaskDeleted",
+    "TaskFilesLeftOut",
     "TaskFinished",
     "TaskInboxDeskProvisioned",
     "TaskMailReturned",
@@ -163,6 +164,15 @@ class TaskAskAnswered(ServerEvent):
 
     #: They changed the words before they sent it.
     is_reworded: bool
+
+
+class TaskFilesLeftOut(ServerEvent):
+    """A user said yes to a mail on a task without some of its files."""
+
+    event: ClassVar[str] = "task:files_left_out"
+    budget_per_user_day: ClassVar[int] = 300
+
+    count: int
 
 
 class TaskAskPutOff(ServerEvent):

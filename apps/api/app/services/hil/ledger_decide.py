@@ -68,11 +68,13 @@ from app.services.conversation.screen import decided_status
 from app.services.conversation.work_log import (
     DecisionTaken,
     logged_decision,
+    logged_request,
     logged_status,
     record_approval_decided,
     record_approved_action_ended,
     stopped_since_decided,
 )
+from app.services.hil.call_files import are_as_asked, call_of, named_in
 from app.services.hil.draft_send import draft_digest
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
@@ -558,8 +560,10 @@ async def redeem_approved(
         )
     if isinstance(row.approved_draft_digest, str):
         mismatch = await _verify_approved_draft(approval_id, row)
-        if mismatch is not None:
-            return mismatch
+    else:
+        mismatch = await _verify_approved_files(row)
+    if mismatch is not None:
+        return mismatch
     return await _dispatch_and_finish(approval_id, row, config)
 
 
@@ -700,6 +704,27 @@ async def _verify_approved_draft(
         ok=False,
         detail=reason,
         mail=MailEnd(is_undelivered=True, why=why),
+    )
+
+
+async def _verify_approved_files(row: ApprovalLedgerDocument) -> RedeemResult | None:
+    """Refuse a call that would send another file than the user said yes to, under the same name."""
+    call = call_of(row)
+    if not named_in(call.name, call.args):
+        return None
+    asked = await logged_request(row.conversation_id, row.user_id, row.approval_id)
+    if asked is None or await are_as_asked(row.user_id, call, asked.description.files):
+        return None
+    log.warning(
+        f"{LogTag.HIL} Refused a file changed after its approval", approval_id=row.approval_id
+    )
+    is_mail = row.tool_name in GMAIL_SENDING_TOOLS
+    return await _finish_and_settle(
+        row,
+        ActionResult.FAILED,
+        ok=False,
+        detail="A file changed after it was approved; ask for approval again before sending it.",
+        mail=MailEnd(is_undelivered=True, why=MailTrouble.CHANGED) if is_mail else None,
     )
 
 

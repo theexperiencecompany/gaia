@@ -473,13 +473,23 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         )
         return undone > 0
 
-    async def reword(
-        self, approval_id: str, *, args: Mapping[str, object], draft_digest: str | None
+    async def change_call(
+        self,
+        approval_id: str,
+        *,
+        args: Mapping[str, object],
+        summary: str,
+        draft_digest: str | None,
     ) -> None:
-        """Have an undecided call say what the user wrote in its place."""
+        """Have an undecided call do what the user made of it: their words, or without a file they left out."""
         await self._transition(
             approval_id,
-            {"args": dict(args), "approved_draft_digest": draft_digest, **_BUMP_VERSION},
+            {
+                "args": dict(args),
+                "summary": summary,
+                "approved_draft_digest": draft_digest,
+                **_BUMP_VERSION,
+            },
             ApprovalLedgerRow.outcome.is_(None),
         )
 

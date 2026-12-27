@@ -219,6 +219,7 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
         patch(f"{MODULE}.redeem_approved", AsyncMock()) as redeem,
         patch(f"{GATE}.new_approval_id", side_effect=lambda: f"ap_{next(ids):010d}"),
         patch(f"{GATE}.announce_approval", autospec=True) as announced,
+        patch(f"{GATE}.get_account_record", AsyncMock(return_value=None)),
         patch(f"{GATE}.record_approval_decided", AsyncMock()) as withdrawn,
         patch.object(approval_ledger_repository, "find_live", ledger.find_live),
         patch.object(approval_ledger_repository, "find_latest_ended", ledger.find_latest_ended),

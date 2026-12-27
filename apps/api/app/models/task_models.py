@@ -27,6 +27,7 @@ from app.constants.tasks import (
     WatchTemplate,
     WebhookSigning,
 )
+from app.models.ask_file_models import AskFile, MadeFile
 from app.models.document_models import OwnedDocument
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.field_types import HexColor, Int32, NonBlankStr
@@ -664,6 +665,8 @@ class RunResult(BaseModel):
     delivery: TaskDelivery | None = None
     #: What it told them, as they read it; None when there was nothing to tell.
     told: str | None = None
+    #: The files, artifacts and images it made.
+    made: list[MadeFile] = Field(default_factory=list)
     #: What carried it; None leaves what the run already says.
     run_mode: RunMode | None = None
     #: It stopped to wait for the user, so nothing that follows the task starts yet.
@@ -736,6 +739,8 @@ class TaskAsk(BaseModel):
     #: What GAIA has or did so far, when it stopped to ask.
     found: str | None = None
     options: list[AskOption] = Field(default_factory=list)
+    #: What GAIA made that is to be looked at with it; what an action sends is on that action.
+    files: list[AskFile] = Field(default_factory=list)
     #: A yes binds the user to something.
     commits: bool = False
     #: The app whose sign-in answers it.

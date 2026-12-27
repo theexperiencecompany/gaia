@@ -174,6 +174,12 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
     free = sorted({path for _, path in _routes(gated_app) if is_free_path(path)})
 
     assert free == [
+        # No session goes with a link from a message: its owner's plan is checked by get_link_owner.
+        "/api/v1/asks/link",
+        "/api/v1/asks/link/task_id",
+        "/api/v1/asks/link/task_id/files/file_id",
+        "/api/v1/asks/link/task_id/files/file_id/pages",
+        "/api/v1/asks/link/task_id/rewrite",
         "/api/v1/bot/auth-status/platform/platform_user_id",
         "/api/v1/bot/card-action",
         "/api/v1/bot/cards/prepare",

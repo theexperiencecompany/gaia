@@ -1020,7 +1020,7 @@ class TestLedgerAutoMode:
             to=["vee@fund.com"],
             cc=["sam@gaia.example"],
             subject="Re: GAIA pitch deck",
-            attachments=["deck.pdf"],
+            files=[mail_models.DraftFile(id="f1", name="deck.pdf", type="application/pdf")],
             body="Hi Vee, the deck is attached.",
             thread_participants=["vee@fund.com", "work@acme.com"],
         )

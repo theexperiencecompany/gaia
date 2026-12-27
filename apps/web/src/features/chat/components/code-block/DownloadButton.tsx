@@ -1,6 +1,7 @@
 import { Download01Icon } from "@icons";
 import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { saveBlob } from "@/lib/saveBlob";
 
 interface DownloadButtonProps {
   content: string;
@@ -53,15 +54,7 @@ const DownloadButton: React.FC<DownloadButtonProps> = ({
 }) => {
   const handleDownload = () => {
     const extension = getFileExtension(language);
-    const blob = new Blob([content], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `code.${extension}`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    saveBlob(new Blob([content], { type: "text/plain" }), `code.${extension}`);
   };
 
   return (

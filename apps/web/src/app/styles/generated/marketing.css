@@ -86,6 +86,7 @@
 @source "../../../lib/page-faqs.ts";
 @source "../../../lib/privateBlob.ts";
 @source "../../../lib/queryClient.ts";
+@source "../../../lib/saveBlob.ts";
 @source "../../../lib/selfhost.ts";
 @source "../../../lib/seo.ts";
 @source "../../../lib/serverApiBaseUrl.ts";
@@ -771,6 +772,8 @@
 @source "../../../features/chat/components/code-block/MermaidTabs.tsx";
 @source "../../../features/chat/components/code-block/StandardCodeBlock.tsx";
 @source "../../../features/chat/components/files/FileCard.tsx";
+@source "../../../features/chat/components/files/FileCornerButton.tsx";
+@source "../../../features/chat/components/files/FileLine.tsx";
 @source "../../../features/chat/components/files/FileTypeIcon.tsx";
 @source "../../../features/chat/components/interface/MarkdownRenderer.tsx";
 @source "../../../features/chat/components/tools/MCPAppLoading.tsx";

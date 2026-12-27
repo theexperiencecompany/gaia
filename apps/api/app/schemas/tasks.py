@@ -39,6 +39,7 @@ from app.constants.tasks import (
     WatchTemplate,
     WebhookSigning,
 )
+from app.models.ask_file_models import AskFile
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_ask_models import (
     AskAction,
@@ -82,6 +83,13 @@ _Body = Annotated[str, StringConstraints(max_length=TASK_BODY_MAX_CHARS)]
 _OwnWords = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=TASK_BODY_MAX_CHARS),
+]
+_LeftOutFiles = Annotated[
+    list[str],
+    Field(
+        max_length=TASK_APPROVALS_AT_ONCE,
+        description="With a yes, the files it goes without, by their ids on the ask",
+    ),
 ]
 _Color = Annotated[str, StringConstraints(to_lower=True, pattern=r"^#[0-9a-fA-F]{6}$")]
 
@@ -300,13 +308,16 @@ class TaskDecideRequest(BaseModel):
         default_factory=dict,
         description="The same for several: the words of each approval they changed, by its id",
     )
+    without_files: _LeftOutFiles = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _words_are_for_a_yes(self) -> Self:
         if self.words is not None and len(self.approval_ids) > 1:
             raise ValueError("words are for one approval; words_for says which of several")
-        if self.decision == "deny" and (self.words is not None or self.words_for):
-            raise ValueError("own words go with a yes")
+        if self.decision == "deny" and (
+            self.words is not None or self.words_for or self.without_files
+        ):
+            raise ValueError("own words and files left out go with a yes")
         if not self.words_for.keys() <= set(self.approval_ids):
             raise ValueError("words_for names an approval that is not decided here")
         return self
@@ -367,6 +378,7 @@ class LinkAnswerRequest(BaseModel):
         default_factory=dict,
         description="With a yes to several, the words of each approval they changed, by its id",
     )
+    without_files: _LeftOutFiles = Field(default_factory=list)
     at: AwareDatetime | None = Field(
         default=None,
         description="With later, when to ask again; null is tomorrow morning",
@@ -378,8 +390,8 @@ class LinkAnswerRequest(BaseModel):
             raise ValueError("a time goes with later")
         if self.answer is LinkAnswer.SAY and self.words is None:
             raise ValueError("say needs words")
-        if self.answer is not LinkAnswer.YES and self.words_for:
-            raise ValueError("own words go with a yes")
+        if self.answer is not LinkAnswer.YES and (self.words_for or self.without_files):
+            raise ValueError("own words and files left out go with a yes")
         if self.answer is LinkAnswer.YES and self.words and len(self.approval_ids) > 1:
             raise ValueError("words are for one approval; words_for says which of several")
         if not self.words_for.keys() <= set(self.approval_ids):
@@ -510,6 +522,10 @@ class TaskAskResponse(ResponseModel):
     )
     result: str | None = Field(
         default=None, description="What GAIA made for them to read, as markdown"
+    )
+    files: list[AskFile] = Field(
+        default_factory=list,
+        description="What GAIA made to look at with it; what an action sends is on that action",
     )
     commits: bool = Field(
         default=False, description="Whether a yes agrees to or promises something in their name"

@@ -29,7 +29,7 @@ export function useFileText(
 ): FileText {
   const isArtifact = source.kind === "artifact";
   const conversationId = isArtifact ? source.conversationId : "";
-  const location = isArtifact ? source.path : source.url;
+  const location = isArtifact ? source.path : (source.url ?? "");
   const inlineBody = isArtifact ? source.inlineBody : undefined;
   const hasInline = typeof inlineBody === "string";
   const { data, isLoading, isError } = useQuery({
@@ -38,7 +38,7 @@ export function useFileText(
       isArtifact
         ? sessionFilesApi.fetchArtifact(conversationId, location)
         : fetchUrlText(location),
-    enabled: enabled && !hasInline,
+    enabled: enabled && !hasInline && location !== "",
     retry: false,
   });
 

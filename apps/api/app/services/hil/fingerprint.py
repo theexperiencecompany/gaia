@@ -1,8 +1,11 @@
 """Canonical fingerprints for approval dedup (exact bytes, never fuzzy)."""
 
+from collections import Counter
+from collections.abc import Iterable, Sequence
 import hashlib
 import json
 
+from app.constants.ask_files import FILE_ID_CHARS
 from app.constants.hil import APPROVAL_WORDING_ARGUMENTS
 
 
@@ -12,12 +15,24 @@ def canonical_digest(payload: object) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()[:32]
 
 
+def file_ids(files: Iterable[object]) -> list[str]:
+    """Return a short id for each of several files by what is known of it, two that are alike told apart."""
+    seen: Counter[str] = Counter()
+    ids: list[str] = []
+    for file in files:
+        alike = canonical_digest(file)
+        ids.append(canonical_digest([alike, seen[alike]])[:FILE_ID_CHARS])
+        seen[alike] += 1
+    return ids
+
+
 def approval_fingerprint(
     tool_name: str,
     args: dict[str, object] | None,
     account: str | None = None,
     *,
     draft_hash: str | None = None,
+    file_hashes: Sequence[str] = (),
     grant: str | None = None,
 ) -> str:
     """Stable id for one exact call: same bytes in, same id out.
@@ -35,6 +50,9 @@ def approval_fingerprint(
         call["account"] = account
     if draft_hash:
         call["draft"] = draft_hash
+    # The same path with other bytes in it is another call.
+    if file_hashes:
+        call["files"] = list(file_hashes)
     # An outside app's call is its grant's: one app's approval never answers another's.
     if grant:
         call["grant"] = grant

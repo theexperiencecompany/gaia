@@ -9289,6 +9289,32 @@
       }
     },
     {
+      "event": "task:files_left_out",
+      "class": "TaskFilesLeftOut",
+      "owner": "server",
+      "domain": "task",
+      "description": "A user said yes to a mail on a task without some of its files.",
+      "previous_names": [],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user said yes to a mail on a task without some of its files.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "TaskFilesLeftOut",
+        "type": "object"
+      }
+    },
+    {
       "event": "task:finished",
       "class": "TaskFinished",
       "owner": "server",

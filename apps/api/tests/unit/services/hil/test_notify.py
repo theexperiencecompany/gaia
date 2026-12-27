@@ -27,6 +27,7 @@ from app.constants.notifications import (
     ProactiveMessageClass,
 )
 from app.constants.waits import WaitCondition, WaiterKind
+from app.models.ask_file_models import AskedFile
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import ChannelConfig, NotificationSourceEnum
@@ -54,6 +55,8 @@ UNWATCHED = "app.services.delivery.unwatched"
 TELEGRAM = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
 QUESTION_ID = stable_object_id("q1")
 
+FILES = ("deck.pdf", "terms.pdf")
+
 APPROVAL = GatedApproval(
     approval_id="ap_1",
     stream_id="stream-1",
@@ -66,6 +69,7 @@ APPROVAL = GatedApproval(
         headline="Email bob@x.com",
         details=[ApprovalDetail(label="Message", value="“The deck”", expandable=True)],
         changes=[ApprovalDetail(label="To", value="bob@x.com")],
+        files=[AskedFile(id=name, name=name, type="application/pdf") for name in FILES],
     ),
     integration_name="Gmail",
 )
@@ -83,7 +87,10 @@ def _tell(
         facts=(
             ApprovalAsk(
                 action="Email bob@x.com",
-                details=(ApprovalDetail(label="Message", value="“The deck”", expandable=True),),
+                details=(
+                    ApprovalDetail(label="Message", value="“The deck”", expandable=True),
+                    ApprovalDetail(label="Files", value="deck.pdf, terms.pdf"),
+                ),
                 changes=(ApprovalDetail(label="To", value="bob@x.com"),),
                 integration="Gmail",
                 answered=answered,

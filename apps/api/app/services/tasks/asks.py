@@ -32,6 +32,7 @@ from app.services.browser.step_cost import over, stands_in
 from app.services.conversation.work_log import logged_requests
 from app.services.hil.fingerprint import canonical_digest
 from app.services.hil.second_try import name_on
+from app.services.tasks.ask_files import shown_files, shown_made
 from app.services.tasks.jobs.mail_thread.timing import nudge_at
 from app.services.tasks.state import longest_blind
 from app.services.tasks.undelivered import asks_about_mails, sent_again
@@ -134,6 +135,7 @@ def _action(row: ApprovalLedgerDocument, asked: ApprovalRequested | None) -> Ask
         about=said.about,
         details=[each for each in said.details if cost is None or each.label not in COST_LABELS],
         cost=cost,
+        files=shown_files(row, said.files),
     )
 
 
@@ -186,6 +188,7 @@ def _of_result(ask: KeptAsk) -> TaskAsk:
         asked_at=ask.created_at,
         happened=ask.happened,
         result=ask.result,
+        files=shown_made(ask.files),
     )
 
 
@@ -230,6 +233,7 @@ def _of_question(wait: WaitDocument, kept: KeptAsk | None, now: datetime) -> Tas
             "facts": about.facts,
             "found": about.found,
             "options": about.options,
+            "files": shown_made(about.files),
         }
     )
 

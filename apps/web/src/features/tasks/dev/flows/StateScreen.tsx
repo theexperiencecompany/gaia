@@ -5,12 +5,27 @@ import { type ReactNode, useState } from "react";
 
 import { taskKeys } from "@/features/tasks/api/queryKeys";
 import { UndoPill } from "@/features/tasks/components/UndoBar";
-import type { Shown } from "@/features/tasks/dev/flows/flow.types";
+import type { Forced, Shown } from "@/features/tasks/dev/flows/flow.types";
 import { Screen } from "@/features/tasks/dev/flows/Screen";
 import { keyOf } from "@/features/tasks/model/askEdits";
 import { isAsking } from "@/features/tasks/model/askModel";
 import { toTask } from "@/features/tasks/model/toTask";
 import { useAskEditsStore } from "@/features/tasks/stores/askEditsStore";
+
+/** Hands a client the files of an ask, so that they can be looked at and opened. */
+export function seedFiles(
+  client: QueryClient,
+  taskId: string,
+  { pictures = {}, whole = {} }: Pick<Forced, "pictures" | "whole">,
+) {
+  for (const [id, pages] of Object.entries(pictures)) {
+    const shown = { pictures: pages };
+    client.setQueryData(taskKeys.askFilePages(taskId, id, 1), shown);
+    client.setQueryData(taskKeys.askFilePages(taskId, id), shown);
+  }
+  for (const [id, text] of Object.entries(whole))
+    client.setQueryData(taskKeys.askFile(taskId, id), new Blob([text]));
+}
 
 /** A client that asks no server anything: it only knows what a state is given. */
 function useSeeded(shows: Shown) {
@@ -20,6 +35,7 @@ function useSeeded(shows: Shown) {
     });
     if (shows.on === "message") return made;
     const { task, runs, edits } = shows;
+    seedFiles(made, task.id, shows);
     if (runs)
       made.setQueryData(taskKeys.runs(task.id), {
         pages: [{ runs, next_before: null }],

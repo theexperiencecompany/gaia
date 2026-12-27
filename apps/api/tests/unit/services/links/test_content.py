@@ -369,7 +369,7 @@ class TestPublish:
         assert not snapshot.has_thumbnail
         assert event["warnings"] == [
             {
-                "msg": "short_link.thumbnail_failed",
+                "msg": "file.picture_failed",
                 "render": "image",
                 "error_type": "InvalidImageError",
             }
@@ -511,7 +511,7 @@ class TestPublish:
         assert snapshot.content_id is not None
         assert not snapshot.has_thumbnail
         assert event["warnings"] == [
-            {"msg": "short_link.thumbnail_failed", "render": render, "error_type": error_type}
+            {"msg": "file.picture_failed", "render": render, "error_type": error_type}
         ]
 
 

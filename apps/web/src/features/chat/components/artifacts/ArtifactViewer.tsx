@@ -17,14 +17,46 @@ interface ArtifactViewerProps {
   title: string;
 }
 
+/** The frame an artifact opens in: its title, what can be done with it, and the way out. */
+export function ArtifactFrame({
+  title,
+  actions,
+  children,
+}: Readonly<{ title: string; actions?: ReactNode; children: ReactNode }>) {
+  const closeSidebar = useCloseRightSidebar();
+  const drawsClose = usePanelDrawsClose();
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-inset">
+      <div className="flex min-h-12 shrink-0 items-center gap-2 bg-raised px-3">
+        <p title={title} className="min-w-0 flex-1 truncate text-sm text-ink">
+          {title}
+        </p>
+        {actions}
+        {drawsClose && (
+          <GaiaButton
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            onPress={closeSidebar}
+            aria-label="Close artifact"
+          >
+            <Cancel01Icon size={16} />
+          </GaiaButton>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** A stored artifact in the right-sidebar viewer. */
 export function ArtifactViewer({
   artifactId,
   title,
 }: Readonly<ArtifactViewerProps>) {
   const { data, isPending, error } = useArtifact(artifactId);
-  const closeSidebar = useCloseRightSidebar();
-  const drawsClose = usePanelDrawsClose();
 
   let artifactBody: ReactNode;
   if (isPending) {
@@ -40,38 +72,28 @@ export function ArtifactViewer({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-inset">
-      <div className="flex min-h-12 shrink-0 items-center gap-2 bg-raised px-3">
-        <p className="min-w-0 flex-1 truncate text-sm text-ink">{title}</p>
-        <LinkButton
-          isIconOnly
-          size="sm"
-          variant="ghost"
-          href={artifactPdfDownloadUrl(artifactId)}
-          download
-          aria-label="Download PDF"
-        >
-          <Download02Icon size={16} />
-        </LinkButton>
-        <ShareLinkControls
-          iconOnly
-          target={{ type: "openui_artifact", id: artifactId }}
-        />
-        {drawsClose && (
-          <GaiaButton
+    <ArtifactFrame
+      title={title}
+      actions={
+        <>
+          <LinkButton
             isIconOnly
             size="sm"
             variant="ghost"
-            onPress={closeSidebar}
-            aria-label="Close artifact"
+            href={artifactPdfDownloadUrl(artifactId)}
+            download
+            aria-label="Download PDF"
           >
-            <Cancel01Icon size={16} />
-          </GaiaButton>
-        )}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {artifactBody}
-      </div>
-    </div>
+            <Download02Icon size={16} />
+          </LinkButton>
+          <ShareLinkControls
+            iconOnly
+            target={{ type: "openui_artifact", id: artifactId }}
+          />
+        </>
+      }
+    >
+      {artifactBody}
+    </ArtifactFrame>
   );
 }

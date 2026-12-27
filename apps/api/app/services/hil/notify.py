@@ -33,6 +33,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
+from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import (
     ChannelConfig,
@@ -54,6 +55,8 @@ from app.services.hil.utils import GatedApproval
 from app.services.tasks.ask_link import ask_link
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
+
+_FILES = "Files"
 
 
 class PendingHandoffAsk(BaseModel):
@@ -91,7 +94,7 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
         facts=(
             ApprovalAsk(
                 action=description.headline,
-                details=tuple(description.details),
+                details=(*description.details, *_files_named(description)),
                 changes=tuple(description.changes),
                 integration=approval.integration_name,
                 answered=AskedWhere.IN_GAIA if chat is None else AskedWhere.REPLY_HERE,
@@ -116,6 +119,12 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
         await ring_for_approval(approval.conversation_id, approval.approval_id, tell)
     else:
         await tell_user(tell)
+
+
+def _files_named(description: ApprovalDescription) -> list[ApprovalDetail]:
+    """Return the files a call sends as one more fact, for a message that can only name them."""
+    names = ", ".join(file.name for file in description.files)
+    return [ApprovalDetail(label=_FILES, value=names)] if names else []
 
 
 async def notify_question_pending(

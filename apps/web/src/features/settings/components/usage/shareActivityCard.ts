@@ -1,6 +1,7 @@
 import { activityShareText } from "@shared/settings";
 import type { UsageActivity } from "@shared/types";
 import { formatCompactNumber } from "@shared/utils";
+import { saveBlob } from "@/lib/saveBlob";
 import { openTweetIntent } from "./shareTweet";
 
 /** Everything the card needs from the badge tier (see TIERS in UsageHeatmap). */
@@ -103,11 +104,6 @@ export async function shareActivityCard(
 
   // Fallback: save the image locally, then open the X intent so the user can
   // attach it — the tweet intent API itself cannot carry an image.
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "gaia-activity.png";
-  anchor.click();
-  URL.revokeObjectURL(url);
+  saveBlob(blob, "gaia-activity.png");
   openTweetIntent(text);
 }

@@ -69,6 +69,11 @@ def changed_in_gmail() -> AppError:
     )
 
 
+def file_not_there() -> AppError:
+    """Say an ask has no such file, or no longer waits; the same for a file of somebody else's."""
+    return create_error("That file isn't here any more", status_code=404, code=TASK_NOT_FOUND)
+
+
 def link_not_found() -> AppError:
     """Say nothing listens on a link, whether it never did or its task is gone."""
     return create_error("Nothing listens here", status_code=404, code=TASK_NOT_FOUND)

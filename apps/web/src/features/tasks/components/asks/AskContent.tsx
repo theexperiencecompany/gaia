@@ -9,10 +9,16 @@ import { AskMails } from "@/features/tasks/components/asks/AskMails";
 import { ChoiceTable } from "@/features/tasks/components/asks/ChoiceTable";
 import { DraftMail } from "@/features/tasks/components/asks/DraftMail";
 import { Folded } from "@/features/tasks/components/asks/Folded";
+import { AskFiles } from "@/features/tasks/components/asks/files/AskFiles";
 import { ReadText } from "@/features/tasks/components/asks/ReadText";
 import { WatchFacts } from "@/features/tasks/components/asks/WatchFacts";
 import { MessageField } from "@/features/tasks/components/MessageField";
-import type { OwnWords, Ticks } from "@/features/tasks/model/askEdits";
+import { AskFilesContext } from "@/features/tasks/hooks/useAskFiles";
+import type {
+  FileEdits,
+  OwnWords,
+  Ticks,
+} from "@/features/tasks/model/askEdits";
 import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
 import type {
   AskingTask,
@@ -34,6 +40,7 @@ export function AskContent({
   words,
   onWords,
   own,
+  files,
   same,
   picked,
   onPick,
@@ -50,6 +57,8 @@ export function AskContent({
   words?: string;
   onWords: (words: string | undefined) => void;
   own?: OwnWords;
+  /** Which files stay behind; unset where they can only be looked at. */
+  files?: FileEdits;
   same?: SameChange;
   picked?: string;
   onPick: (choice: string) => void;
@@ -85,12 +94,17 @@ export function AskContent({
       />
     );
   return (
-    <>
+    <AskFilesContext value={{ taskId: task.id, edits: files }}>
       {found && (
         <div className={CARD}>
           <Folded text={found}>
             <RichContentRenderer content={found} />
           </Folded>
+        </div>
+      )}
+      {!result && ask.files.length > 0 && (
+        <div className={CARD}>
+          <AskFiles files={ask.files} />
         </div>
       )}
       {options.length > 0 && (
@@ -118,8 +132,9 @@ export function AskContent({
         </div>
       )}
       {result && (
-        <div className={CARD}>
+        <div className={surfaceVariants({ className: "space-y-4" })}>
           <ReadText content={result} />
+          <AskFiles files={ask.files} />
         </div>
       )}
       {mails.length > 0 && (
@@ -166,6 +181,6 @@ export function AskContent({
           {ask.problem}
         </p>
       )}
-    </>
+    </AskFilesContext>
   );
 }

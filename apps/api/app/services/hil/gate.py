@@ -66,6 +66,7 @@ from app.services.conversation.work_log import (
 from app.services.hil.bridge import (
     announce_approval,
 )
+from app.services.hil.call_files import asked_files, with_files_kept, without_files
 from app.services.hil.containment import can_be_contained, only_tells_them
 from app.services.hil.describe import describe_call
 from app.services.hil.draft_send import (
@@ -1013,16 +1014,18 @@ async def ask_once(
     A live ask of the same call answers it; the newest ended one answers when refuses says so.
     Otherwise work(headline) names the logged work the ask holds, and the call is asked.
     """
-    call, conversation_id = ledger_call.call, ledger_call.conversation_id
+    user_id, conversation_id = ledger_call.user_id, ledger_call.conversation_id
+    call = await with_files_kept(user_id, conversation_id, ledger_call.call)
     sent = ledger_call.sent
-    approved_draft_digest = (
-        draft_digest(sent.draft) if sent is not None and sent.draft is not None else None
-    )
+    draft = sent.draft if sent is not None else None
+    files = await asked_files(user_id, call, draft)
+    approved_draft_digest = draft_digest(draft) if draft is not None else None
     fingerprint = approval_fingerprint(
         call.name,
         call.args,
         call.account,
         draft_hash=approved_draft_digest,
+        file_hashes=[] if draft is not None else [file.digest for file in files if file.digest],
         grant=ledger_call.grant,
     )
     live = await approval_ledger_repository.find_live(fingerprint, conversation_id)
@@ -1047,12 +1050,12 @@ async def ask_once(
     )
     description = describe_call(
         call.name,
-        shown_args(call, sent),
+        without_files(call.name, shown_args(call, sent), [file.id for file in files]),
         integration_name,
-        await _account_to_name(ledger_call.user_id, call),
+        await _account_to_name(user_id, call),
         amended_args=amended_args,
         clock=ledger_call.clock,
-    )
+    ).model_copy(update={"files": files})
     task_id = await work(description.headline)
     asked = await ask_on_ledger(
         Ask(

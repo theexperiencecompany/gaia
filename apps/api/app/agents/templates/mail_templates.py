@@ -26,7 +26,8 @@ from app.models.integrations.gmail import (
     GmailThreadView,
 )
 from app.models.integrations.gmail_messages import RelayedGmailMessage
-from app.models.mail_models import DraftEmail
+from app.models.mail_models import DraftEmail, DraftFile
+from app.services.hil.fingerprint import file_ids
 from app.utils.email_body_normalizer import html_to_text, normalize_email_body
 from shared.py.wide_events import log
 
@@ -37,6 +38,7 @@ from shared.py.wide_events import log
 # Gmail omits ``mimeType`` on some parts; RFC 2045 makes text/plain the default.
 _DEFAULT_MIME_TYPE = "text/plain"
 _HTML_MIME_TYPE = "text/html"
+_UNKNOWN_FILE_TYPE = "application/octet-stream"
 
 
 # The synthesized EmailMessage stores already-DECODED content, so the
@@ -449,14 +451,28 @@ def draft_email(message: RelayedGmailMessage, thread_participants: list[str]) ->
         cc=_addresses(parser.cc),
         bcc=_addresses(parser.bcc),
         subject=parser.subject,
-        attachments=[
-            part.filename
-            for part in _attachment_parts(message.payload or GmailMessagePart())
-            if part.filename
-        ],
+        files=[file for file, _ in draft_files(message)],
         body=parser.text_content.strip(),
         thread_participants=thread_participants,
     )
+
+
+def draft_files(message: RelayedGmailMessage) -> list[tuple[DraftFile, GmailMessagePart]]:
+    """Return each file on a draft with the part of its message that holds it, in the order they stand there."""
+    parts = list(_attachment_parts(message.payload or GmailMessagePart()))
+    facts = [
+        (
+            part.filename or "",
+            part.mime_type or _UNKNOWN_FILE_TYPE,
+            part.body.size if part.body else None,
+        )
+        for part in parts
+    ]
+    # Gmail numbers attachments anew on every read, so one is known by what it is.
+    return [
+        (DraftFile(id=id_, name=name, type=type_, size_bytes=size), part)
+        for id_, (name, type_, size), part in zip(file_ids(facts), facts, parts, strict=True)
+    ]
 
 
 def _draft_view(draft: GmailDraftDetailData) -> GmailDraftView:

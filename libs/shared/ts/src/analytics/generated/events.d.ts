@@ -159,6 +159,7 @@ export type ServerEventName =
   | "task:asked_about"
   | "task:created"
   | "task:deleted"
+  | "task:files_left_out"
   | "task:finished"
   | "task:inbox_desk_provisioned"
   | "task:mail_returned"
@@ -1699,6 +1700,12 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "task:files_left_out": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "count": number;
   };
   "task:finished": {
     "actor": "user" | "staff" | "agent";

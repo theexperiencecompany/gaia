@@ -108,6 +108,37 @@ export function FileContentRenderer({
   );
 }
 
+/** A document read page by page, each as wide as there is room for. */
+function FilePages({
+  pages,
+  pageCount = pages.length,
+  filename,
+}: Readonly<{ pages: string[]; pageCount?: number; filename: string }>) {
+  const numbered = pages.map((picture, at) => ({ picture, number: at + 1 }));
+  return (
+    <ol className="space-y-3 bg-sunken p-3">
+      {numbered.map(({ picture, number }) => (
+        <li key={number}>
+          <Image
+            src={picture}
+            alt={`${filename}, page ${number}`}
+            width={1100}
+            height={1600}
+            className="h-auto w-full rounded-xl bg-sheet"
+            unoptimized
+          />
+        </li>
+      ))}
+      {pageCount > pages.length && (
+        <li className="py-4 text-center text-sm text-ink-body">
+          These are the first {pages.length} of {pageCount} pages. Download it
+          to read the rest.
+        </li>
+      )}
+    </ol>
+  );
+}
+
 interface FileViewerBodyProps {
   isImage: boolean;
   isPdf: boolean;
@@ -118,6 +149,9 @@ interface FileViewerBodyProps {
   filename: string;
   /** URL the browser loads images and PDFs from directly. */
   fileUrl: string;
+  /** A document's pages as pictures, where the browser's own viewer is no use. */
+  pages?: string[];
+  pageCount?: number;
   viewMode: ViewMode;
 }
 
@@ -130,8 +164,28 @@ export function FileViewerBody({
   contentType,
   filename,
   fileUrl,
+  pages,
+  pageCount,
   viewMode,
 }: Readonly<FileViewerBodyProps>) {
+  if (error) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <p className="text-sm text-danger">Failed to load file</p>
+      </div>
+    );
+  }
+  if (pages)
+    return (
+      <FilePages pages={pages} pageCount={pageCount} filename={filename} />
+    );
+  if (loading) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <MascotSpinner />
+      </div>
+    );
+  }
   if (isImage) {
     return (
       <div className="flex h-full items-center justify-center bg-sunken p-4">
@@ -157,20 +211,6 @@ export function FileViewerBody({
         className="h-full w-full bg-sheet"
         sandbox=""
       />
-    );
-  }
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <MascotSpinner />
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <p className="text-sm text-danger">Failed to load file</p>
-      </div>
     );
   }
   if (content === null) {

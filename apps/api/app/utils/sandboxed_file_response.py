@@ -9,7 +9,7 @@ content origin.
 
 from pathlib import Path
 
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from app.agents.workspace.paths import detect_content_type
 
@@ -61,4 +61,18 @@ def sandboxed_file_response(host_path: Path, *, cache_control: str) -> FileRespo
         inline=content_type in _SAFE_INLINE_TYPES,
         cache_control=cache_control,
         headers=_SANDBOX_CSP if content_type in _ACTIVE_CONTENT_TYPES else {},
+    )
+
+
+def private_file_response(data: bytes, content_type: str) -> Response:
+    """Serve bytes a page asked for itself and shows in its own way: opened as an address, they only download."""
+    return Response(
+        data,
+        media_type=content_type,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+            "Content-Disposition": "attachment",
+            **_SANDBOX_CSP,
+        },
     )

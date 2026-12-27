@@ -104,6 +104,13 @@ def upgrade() -> None:
             comment="The answers to pick from with what tells each apart, read whole",
         ),
         sa.Column(
+            "files",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default="[]",
+            nullable=False,
+            comment="What GAIA made that is looked at with it, each with where it is kept, read whole",
+        ),
+        sa.Column(
             "answered",
             postgresql.JSONB(astext_type=sa.Text()),
             server_default="[]",

@@ -27,6 +27,8 @@ export interface KeptEdits {
   own: Readonly<Record<string, string>>;
   /** The ones you unticked. */
   leftOut: readonly string[];
+  /** The files that stay behind when you say yes. */
+  filesOut?: readonly string[];
   /** How many texts GAIA is changing right now: until it is none, a yes would send them half changed. */
   underWay: number;
   shared?: SharedChange;

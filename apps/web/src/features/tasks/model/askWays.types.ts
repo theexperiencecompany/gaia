@@ -3,7 +3,8 @@ import type { AskButton, AskTime } from "@shared/api/generated";
 import type { KeptEdits } from "@/features/tasks/stores/askEditsStore";
 
 /** What you did on an ask before you answer it. */
-export interface AskEdits extends Pick<KeptEdits, "words" | "picked" | "own"> {
+export interface AskEdits
+  extends Pick<KeptEdits, "words" | "picked" | "own" | "filesOut"> {
   /** The actions still ticked. */
   ticked: string[];
   /** GAIA is changing a text of it. */

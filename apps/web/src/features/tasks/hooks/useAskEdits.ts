@@ -1,7 +1,12 @@
 "use client";
 
 import type { Kept } from "@/features/tasks/hooks/useKeptEdits";
-import { during, ownWordsOf, ticksOf } from "@/features/tasks/model/askEdits";
+import {
+  during,
+  filesOf,
+  ownWordsOf,
+  ticksOf,
+} from "@/features/tasks/model/askEdits";
 import type {
   AskingTask,
   Rewrite,
@@ -15,7 +20,7 @@ export function useAskEdits(
   kept: Kept,
   rewrite: Rewrite,
 ) {
-  const { words, picked } = kept.edits;
+  const { words, picked, filesOut } = kept.edits;
   const own = ownWordsOf(kept);
   const ticks = ticksOf(
     actions.map(({ id }) => id),
@@ -27,6 +32,7 @@ export function useAskEdits(
     picked,
     own: own.all,
     ticked: ticks.ticked,
+    filesOut,
     isChanging: kept.edits.underWay > 0,
   };
   return {
@@ -37,6 +43,7 @@ export function useAskEdits(
       words,
       onWords: (changed?: string) => kept.change(() => ({ words: changed })),
       own,
+      files: filesOf(kept),
       picked,
       onPick: (choice: string) => kept.change(() => ({ picked: choice })),
       onRewrite,

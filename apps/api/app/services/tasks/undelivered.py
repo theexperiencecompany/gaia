@@ -26,7 +26,7 @@ _BESIDE: Final[dict[MailTrouble, str]] = {
     MailTrouble.TOO_LARGE: "It's too large to send",
     MailTrouble.LIMIT: "Gmail sends no more for you today",
     MailTrouble.SIGNED_OUT: "Gmail is signed out",
-    MailTrouble.CHANGED: "The draft changed after you said yes",
+    MailTrouble.CHANGED: "It changed after you said yes",
     MailTrouble.UNSURE: "Gmail never said if it went out, so look in Sent first",
 }
 _SAID: Final[dict[MailTrouble, str]] = {

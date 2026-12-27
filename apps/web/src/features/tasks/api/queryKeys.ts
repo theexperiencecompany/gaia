@@ -7,6 +7,10 @@ export const taskKeys = {
   list: (query: TaskListQuery) => ["tasks", "list", query] as const,
   detail: (taskId: string) => ["tasks", "detail", taskId] as const,
   /** Not under the prefix: whoever holds a link has no other task to refresh with it. */
+  askFile: (taskId: string, fileId: string) =>
+    ["ask-file", taskId, fileId] as const,
+  askFilePages: (taskId: string, fileId: string, most?: number) =>
+    ["ask-file", taskId, fileId, "pages", most] as const,
   askLink: (token: string) => ["ask-link", token] as const,
   inboxMail: ["inbox", "mail"] as const,
   replyHabits: ["inbox", "reply-habits"] as const,

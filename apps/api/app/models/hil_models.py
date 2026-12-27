@@ -11,6 +11,7 @@ from app.constants.hil import (
     PermissionScope,
 )
 from app.constants.tasks import MailTrouble
+from app.models.ask_file_models import AskedFile
 from app.models.document_models import Document, StoredDocument
 from app.models.field_types import ClassifierFingerprint, Int32, NonBlankStr
 from app.models.typed_answer import TypedAnswer
@@ -148,6 +149,7 @@ class ApprovalDescription(BaseModel):
     details: list[ApprovalDetail]
     # On a re-ask after "yes, but change X": the facts that differ from the call the user changed.
     changes: list[ApprovalDetail] = Field(default_factory=list)
+    files: list[AskedFile] = Field(default_factory=list)
 
 
 class ApprovalProposal(BaseModel):
@@ -177,8 +179,8 @@ class ApprovalProposal(BaseModel):
     # resumes goes on with it, and no other run does.
     answered: TypedAnswer | None = None
     proposing_run_id: str | None = None
-    # Hash of the shown draft fields when GMAIL_SEND_DRAFT was read at ask time;
-    # verified again at redeem so edits after approval cannot slip through.
+    # Hash of the shown draft, its files included, when GMAIL_SEND_DRAFT was read at ask
+    # time; verified again at redeem so edits after approval cannot slip through.
     approved_draft_digest: str | None = None
     #: The approval whose mail reached nobody, which this call sends again.
     replaces_id: str | None = None

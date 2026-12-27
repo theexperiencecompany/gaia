@@ -58,12 +58,25 @@ function ownWords(
   return { words_for: Object.fromEntries(changed.map((id) => [id, own[id]])) };
 }
 
+/** The files that stay behind, of those on the ticked actions. */
+function leftOut(
+  { actions }: AskingTask["ask"],
+  { ticked, filesOut = [] }: AskEdits,
+): Pick<LinkAnswerRequest, "without_files"> {
+  const out = actions
+    .filter(({ id }) => ticked.includes(id))
+    .flatMap(({ files }) => files.map(({ id }) => id))
+    .filter((id) => filesOut.includes(id));
+  return out.length > 0 ? { without_files: out } : {};
+}
+
 /** What pressing a button tells GAIA; unset when it opens something instead. */
 export function requestOf(
   { ask }: AskingTask,
   { answer, needs, words }: AskButton,
-  { words: draft, own, picked, ticked }: AskEdits,
+  edits: AskEdits,
 ): LinkAnswerRequest | undefined {
+  const { words: draft, own, picked, ticked } = edits;
   if (!answer) return undefined;
   if (answer === "say")
     return { answer, words: needs === "pick" ? picked : words };
@@ -72,7 +85,10 @@ export function requestOf(
   return {
     answer,
     approval_ids: ticked,
-    ...(answer === "yes" && ownWords(ticked, own)),
+    ...(answer === "yes" && {
+      ...ownWords(ticked, own),
+      ...leftOut(ask, edits),
+    }),
   };
 }
 

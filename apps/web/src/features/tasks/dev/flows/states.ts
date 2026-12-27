@@ -1,6 +1,14 @@
 import type { TaskRunResponse } from "@shared/api/generated";
 
 import { MONDAY_NUMBERS, RETURNED } from "@/features/tasks/dev/flows/failures";
+import {
+  DECK,
+  LEFT_OUT,
+  MADE_FILES,
+  PICTURES,
+  WHOLE,
+  WITH_FILES,
+} from "@/features/tasks/dev/flows/files";
 import type { Round, StateCell } from "@/features/tasks/dev/flows/flow.types";
 import {
   action,
@@ -149,6 +157,7 @@ const LETTERS = ["Rohan", "Ana", "Mei", "Jonas", "Priya"].map((name) =>
     `${name.toLowerCase()}@fund.example`,
     "Seed round",
     `Hi ${name},\n\nwe're raising a $1.5M seed round and I thought of you. Would 20 minutes next week work?\n\nLena`,
+    [DECK()],
   ),
 );
 const ROUND = asks("Seed round outreach", {
@@ -350,12 +359,14 @@ export const CELLS: StateCell[] = [
   {
     kind: "draft",
     state: "answered",
-    verdict: "missing",
-    round: "next",
-    problem:
-      "Files can't be shown. If the email has an attachment, you don't see it before you say yes.",
-    fix: "Each file as a small card under the text: name, first page, and a cross to leave it out.",
-    shows: { on: "phone", task: REMINDER },
+    verdict: "good",
+    shows: {
+      on: "phone",
+      task: WITH_FILES,
+      pictures: PICTURES,
+      whole: WHOLE,
+      edits: { filesOut: [LEFT_OUT] },
+    },
   },
   {
     kind: "draft",
@@ -449,6 +460,12 @@ export const CELLS: StateCell[] = [
     state: "new",
     verdict: "good",
     shows: { on: "page", task: REPORT },
+  },
+  {
+    kind: "read",
+    state: "worked",
+    verdict: "good",
+    shows: { on: "page", task: MADE_FILES, pictures: PICTURES, whole: WHOLE },
   },
   {
     kind: "read",
