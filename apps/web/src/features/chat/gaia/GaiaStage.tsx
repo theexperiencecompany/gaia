@@ -7,6 +7,7 @@ import { useChatActivity } from "@shared/mascot/useChatActivity";
 import { type ReactNode, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLiveConversation } from "@/features/chat/live/liveConversationStore";
+import { useGaiaPart } from "@/features/chat/voice/useGaiaPart";
 import {
   MascotMenu,
   MascotMenuProvider,
@@ -29,8 +30,12 @@ function useStage() {
   const [last, setLast] = useState<Slot>();
   const slot = chosenSlot(slots) ?? last;
   if (slot !== last) setLast(slot);
-  const { host, remember } = useMovingHost(slot?.element);
-  const places = useMemo<Slots>(
+  const { host, remember } = useMovingHost(
+    slot?.element,
+    slot?.name === "voice",
+  );
+  const holder = slot?.name;
+  const doors = useMemo<Omit<Slots, "holder">>(
     () => ({
       open: (opened) => {
         setSlots((now) => [...now, opened]);
@@ -50,6 +55,7 @@ function useStage() {
     }),
     [remember],
   );
+  const places = useMemo<Slots>(() => ({ ...doors, holder }), [doors, holder]);
   return { slot, host, places };
 }
 
@@ -58,6 +64,7 @@ const EMPTY_HANDED: MascotActivity = { state: "idle" };
 /** Everything of a chat that has a place for GAIA goes in here. */
 export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
   const look = useMascot();
+  const callPart = useGaiaPart();
   const conversationId = useChatStore((state) => state.activeConversationId);
   const { view, sends } = useLiveConversation(conversationId);
   const activity = useChatActivity(
@@ -95,7 +102,9 @@ export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
                 look={look}
                 size={slot.size}
                 isAlive
-                activity={isPutAway ? EMPTY_HANDED : (own ?? activity)}
+                activity={
+                  callPart ?? (isPutAway ? EMPTY_HANDED : (own ?? activity))
+                }
                 gaze={slot.act?.gaze}
                 // Beside a line it works, and is not to be played with.
                 pokeLabel={

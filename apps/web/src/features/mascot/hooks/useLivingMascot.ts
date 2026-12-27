@@ -12,6 +12,7 @@ import { createDresser } from "@/features/mascot/lib/dresser";
 import { createHands, showable } from "@/features/mascot/lib/hands";
 import { followPointer } from "@/features/mascot/lib/pointer";
 import { createTurns } from "@/features/mascot/lib/turns";
+import { heardVoice } from "@/features/mascot/lib/voice";
 
 const takeTurn = createTurns();
 
@@ -159,6 +160,21 @@ export function useLivingMascot(
         console.error("[mascot] a picture did not load", error),
       );
   }, [living, activity]);
+
+  const isListening = activity.state === "listening";
+  useEffect(() => {
+    if (!mascot || !isListening) return;
+    let frame = 0;
+    const listen = () => {
+      mascot.hear(heardVoice.level);
+      frame = requestAnimationFrame(listen);
+    };
+    listen();
+    return () => {
+      cancelAnimationFrame(frame);
+      mascot.hear(0);
+    };
+  }, [mascot, isListening]);
 
   return { isReady, mascot };
 }

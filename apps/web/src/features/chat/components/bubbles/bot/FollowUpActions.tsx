@@ -1,8 +1,8 @@
 import * as m from "motion/react-m";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { useVoiceSession } from "@/features/chat/components/voice-agent/VoiceSessionContext";
 import { useAppendToInput } from "@/stores/composerStore";
+import { useCallControls } from "@/stores/voiceModeStore";
 
 interface FollowUpActionsProps {
   actions: string[];
@@ -14,17 +14,17 @@ export default function FollowUpActions({
   loading,
 }: Readonly<FollowUpActionsProps>) {
   const appendToInput = useAppendToInput();
-  const voiceSession = useVoiceSession();
+  const call = useCallControls();
 
   const handleActionClick = async (action: string) => {
     if (loading) return;
 
     try {
-      if (voiceSession) {
+      if (call) {
         // No composer in voice mode — send the suggestion to the agent as a
         // new user turn (renders the user bubble + streams/speaks the reply
         // exactly like a spoken message).
-        await voiceSession.sendUserTurn(action);
+        await call.say(action);
       } else {
         appendToInput(action);
       }

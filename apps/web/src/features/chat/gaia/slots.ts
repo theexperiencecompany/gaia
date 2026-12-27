@@ -8,7 +8,12 @@ import {
 import type { Slot, SlotAct, SlotName, Slots } from "./slots.types";
 
 /** Every place GAIA can be in the chat, with how wide its ball is there: beside words, as tall as a one-line bubble. */
-export const SLOT_SIZES = { work: 40, hero: 132, reply: 40 } as const;
+export const SLOT_SIZES = {
+  voice: 72,
+  work: 40,
+  hero: 132,
+  reply: 40,
+} as const;
 
 /** The first of these that is on screen is where GAIA goes; of two alike, the newest. */
 const FIRST_TO_LAST = Object.keys(SLOT_SIZES) as SlotName[];
@@ -27,18 +32,25 @@ export function useSlot(
   name: SlotName,
   size: number,
   act: SlotAct | undefined,
-): boolean {
+): { isInChat: boolean; isElsewhere: boolean } {
   const slots = useContext(SlotsContext);
+  const open = slots?.open;
+  const update = slots?.update;
   const actRef = useRef(act);
   // Before the first paint, so GAIA is never seen missing between two places.
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!slots || !element) return;
-    return slots.open({ name, size, element, act: actRef.current });
-  }, [slots, name, size, ref]);
+    if (!open || !element) return;
+    return open({ name, size, element, act: actRef.current });
+  }, [open, name, size, ref]);
   useLayoutEffect(() => {
     actRef.current = act;
-    if (ref.current) slots?.update(ref.current, act);
-  }, [slots, ref, act]);
-  return slots !== null;
+    if (ref.current) update?.(ref.current, act);
+  }, [update, ref, act]);
+  return {
+    isInChat: slots !== null,
+    // Beside what it said it leaves a picture; in the middle of a new chat it would be there twice.
+    isElsewhere:
+      slots?.holder === "voice" && (name === "reply" || name === "work"),
+  };
 }

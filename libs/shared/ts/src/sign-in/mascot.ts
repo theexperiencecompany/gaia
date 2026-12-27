@@ -145,6 +145,7 @@ export async function wakeMascot(
       setNumber("rush", rush);
       setNumber("tumble", tumble);
     },
+    hear: (level) => setNumber("voice", level),
     tellTime: (hour) => setNumber("hour", hour),
     onFeeling: (listener) => {
       const feeling = settings.string("feeling");

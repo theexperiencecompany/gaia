@@ -100,24 +100,8 @@ vi.mock("@/features/chat/components/interface/layouts/NewChatLayout", () => ({
   },
 }));
 
-vi.mock(
-  "@/features/chat/components/voice-agent/hooks/useConnectionDetails",
-  () => ({
-    usePrefetchConnectionDetails: () => prefetchConnectionDetails,
-  }),
-);
-
-vi.mock(
-  "@/features/chat/components/voice-agent/VoiceControlBarContainer",
-  () => ({
-    VoiceControlBarContainer: ({ children }: { children: React.ReactNode }) =>
-      children,
-    VoiceControlBarSlot: () => null,
-  }),
-);
-
-vi.mock("@/features/chat/components/voice-agent/VoiceModeBackground", () => ({
-  VoiceModeBackground: () => null,
+vi.mock("@/features/chat/voice/hooks/useConnectionDetails", () => ({
+  usePrefetchConnectionDetails: () => prefetchConnectionDetails,
 }));
 
 vi.mock("@/features/chat/hooks/useConversationSync", () => ({

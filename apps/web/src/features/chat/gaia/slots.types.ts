@@ -16,6 +16,8 @@ export interface Slot {
 }
 
 export interface Slots {
+  /** The place GAIA is in now. */
+  holder: SlotName | undefined;
   open: (slot: Slot) => () => void;
   update: (element: HTMLElement, act: SlotAct | undefined) => void;
 }

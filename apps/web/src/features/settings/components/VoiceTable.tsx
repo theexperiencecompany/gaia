@@ -32,7 +32,6 @@ import {
   ALL_FILTER,
   flagUrl,
 } from "@/features/settings/utils/voiceFiltersData";
-import { cn } from "@/lib/utils";
 
 interface VoiceTableProps {
   /** Substring filter on name/description (deferred so typing stays smooth). */
@@ -41,28 +40,6 @@ interface VoiceTableProps {
   genderFilter?: string;
   /** Accent/country value to filter on, or {@link ALL_FILTER} for no filter. */
   countryFilter?: string;
-  /** Show the Language column + multi-language chip. */
-  showLanguage?: boolean;
-  /** Show the trailing Preview play/pause column. */
-  showPreview?: boolean;
-  /**
-   * Drop the Gender column and render the gender icon (no label) inline
-   * beside the voice name instead — for the compact in-session picker.
-   */
-  inlineGender?: boolean;
-  /** Wrap the description instead of truncating — keeps narrow layouts from
-   * overflowing horizontally. */
-  wrapText?: boolean;
-  /** Play the sample when a row is selected. */
-  previewOnSelect?: boolean;
-  /** Fired (after persisting) when the selection changes — lets the live
-   * session re-point the agent's voice. */
-  onSelect?: (voiceId: string) => void;
-  /** card is the settings page's padded card; plain sits flush inside another surface. */
-  surface?: "card" | "plain";
-  /** Layout classes for the table root, e.g. a scroll height. */
-  className?: string;
-  "aria-label"?: string;
 }
 
 type VoiceRow = VoiceOption & { isSelected: boolean; isPlaying: boolean };
@@ -73,16 +50,17 @@ interface Column {
   align?: "end";
 }
 
-/**
- * The voice picker table shared by the settings page and the in-session
- * "Customise voice" popover. Owns its own data/selection/star/preview state;
- * callers only choose which columns to show and supply filter values.
- */
+const COLUMNS: Column[] = [
+  { key: "voice", label: "Voice" },
+  { key: "gender", label: "Gender" },
+  { key: "language", label: "Language" },
+  { key: "country", label: "Country" },
+  { key: "preview", label: "Preview", align: "end" },
+];
+
 interface VoiceCellProps {
   voice: VoiceRow;
   columnKey: string;
-  inlineGender: boolean;
-  wrapText: boolean;
   onToggleStar: (voice: VoiceRow) => void;
   onTogglePreview: (voice: VoiceRow) => void;
 }
@@ -91,22 +69,13 @@ interface VoiceCellProps {
 function VoiceCell({
   voice,
   columnKey,
-  inlineGender,
-  wrapText,
   onToggleStar,
   onTogglePreview,
 }: Readonly<VoiceCellProps>) {
   switch (columnKey) {
     case "voice":
       return (
-        <div
-          className={cn(
-            "flex min-w-0 items-center gap-2",
-            // Keep the voice column narrow in the compact picker so the
-            // description wraps early and country gets room.
-            wrapText && "max-w-[16rem]",
-          )}
-        >
+        <div className="flex min-w-0 items-center gap-2">
           {/* Star toggle — propagation stopped so starring never doubles
                 as selecting the row. */}
           <div // NOSONAR S6848: propagation guard around the interactive Button below, not a control itself
@@ -132,17 +101,11 @@ function VoiceCell({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <p className="truncate text-sm text-ink-strong">{voice.name}</p>
-              {inlineGender && <GenderIcon gender={voice.gender} />}
               {voice.isSelected && (
                 <CheckmarkCircle02Icon className="h-4 w-4 shrink-0 text-accent" />
               )}
             </div>
-            <p
-              className={cn(
-                "mt-0.5 text-xs text-ink-faint",
-                wrapText ? "whitespace-normal break-words" : "truncate",
-              )}
-            >
+            <p className="mt-0.5 truncate text-xs text-ink-faint">
               {voice.description}
             </p>
           </div>
@@ -234,19 +197,11 @@ function VoiceCell({
   }
 }
 
+/** The voices to choose from. It owns its data, choice, stars and samples; the page only supplies the filters. */
 export function VoiceTable({
   search = "",
   genderFilter = ALL_FILTER,
   countryFilter = ALL_FILTER,
-  showLanguage = true,
-  showPreview = true,
-  inlineGender = false,
-  wrapText = false,
-  previewOnSelect = true,
-  onSelect,
-  surface = "card",
-  className,
-  "aria-label": ariaLabel = "Available voices",
 }: Readonly<VoiceTableProps>) {
   const { data, isLoading } = useVoices();
   const selectVoice = useSelectVoice();
@@ -268,20 +223,6 @@ export function VoiceTable({
         : new Set<string>(),
     [data?.selected_voice_id],
   );
-
-  // Variable columns: language/preview drop out in the compact in-session
-  // picker. Built dynamically so react-aria's collection stays valid (it
-  // rejects conditionally-null static children).
-  const columns = useMemo<Column[]>(() => {
-    const cols: Column[] = [{ key: "voice", label: "Voice" }];
-    // Compact mode folds gender into the voice cell as an inline icon.
-    if (!inlineGender) cols.push({ key: "gender", label: "Gender" });
-    if (showLanguage) cols.push({ key: "language", label: "Language" });
-    cols.push({ key: "country", label: "Country" });
-    if (showPreview)
-      cols.push({ key: "preview", label: "Preview", align: "end" });
-    return cols;
-  }, [showLanguage, showPreview, inlineGender]);
 
   // Selection and playback are baked into the items so the table's cached
   // row nodes rebuild the instant either changes (optimistic select included)
@@ -327,35 +268,24 @@ export function VoiceTable({
       const voiceId = Array.from(keys)[0];
       if (typeof voiceId === "string" && voiceId !== data?.selected_voice_id) {
         selectVoice.mutate(voiceId);
-        // Re-point the live agent (no-op outside a session).
-        onSelect?.(voiceId);
         // Hearing the choice confirms it — selecting also plays the sample.
-        if (previewOnSelect) {
-          const voice = data?.voices.find((v) => v.voice_id === voiceId);
-          if (voice) playPreview(voice);
-        }
+        const voice = data?.voices.find((v) => v.voice_id === voiceId);
+        if (voice) playPreview(voice);
       }
     },
-    [
-      data?.selected_voice_id,
-      data?.voices,
-      selectVoice,
-      playPreview,
-      previewOnSelect,
-      onSelect,
-    ],
+    [data?.selected_voice_id, data?.voices, selectVoice, playPreview],
   );
 
   return (
-    <Table className={tableVariants({ surface, className })}>
+    <Table className={tableVariants()}>
       <Table.Content
-        aria-label={ariaLabel}
+        aria-label="Available voices"
         selectionMode="single"
         disallowEmptySelection
         selectedKeys={selectedKeys}
         onSelectionChange={handleSelectionChange}
       >
-        <Table.Header columns={columns}>
+        <Table.Header columns={COLUMNS}>
           {(column) => (
             <Table.Column
               key={column.key}
@@ -387,15 +317,13 @@ export function VoiceTable({
               key={voice.voice_id}
               id={voice.voice_id}
               textValue={voice.name}
-              columns={columns}
+              columns={COLUMNS}
             >
               {(column) => (
                 <Table.Cell>
                   <VoiceCell
                     voice={voice}
                     columnKey={column.key}
-                    inlineGender={inlineGender}
-                    wrapText={wrapText}
                     onToggleStar={toggleStar}
                     onTogglePreview={togglePreview}
                   />
