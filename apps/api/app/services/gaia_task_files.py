@@ -55,7 +55,7 @@ _KEPT_SECTIONS = (
 )
 _HOW_NOTES_ARE_KEPT = (
     "GAIA writes them from what you record: a run of the task ends with finish_task's record, "
-    "and a chat uses update_task's record, add_rule and drop_rule."
+    "and a chat uses update_tasks's record, add_rule and drop_rule."
 )
 # Refuses a write the router does not own, from every file tool; {rel} is the path tried.
 NOT_A_NOTES_FILE = (
@@ -67,7 +67,7 @@ NOT_A_NOTES_FILE = (
 
 OWN_TASKS_NOTE = (
     "the user's own task keeps its note in its details, where they see it: read those with "
-    "get_task and change them with update_task"
+    "get_task and change them with update_tasks"
 )
 
 

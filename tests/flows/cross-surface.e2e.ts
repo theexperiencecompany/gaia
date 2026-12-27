@@ -26,7 +26,7 @@ test.describe("cross-surface", {
     await app.open("/c");
     await sendMessage(
       view,
-      `[[tool:create_task {"title":"${title}","who":"user"}]] [[say:To-do made.]]`,
+      `[[tool:create_tasks {"tasks":[{"title":"${title}","who":"user"}]}]] [[say:To-do made.]]`,
     );
     await expect(browser).toHaveURL(CONVERSATION_URL, { timeout: TURN_MS });
     await screen

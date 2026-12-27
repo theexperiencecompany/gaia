@@ -43,10 +43,10 @@
             Dry cleaning is marked done. Still open: the boiler service contract
             and the dentist. The reference on the boiler one is GH-74413.
       tool_calls:
-        - {name: create_task, args: {title: "renew the boiler service contract with Grantham Heating"}}
-        - {name: create_task, args: {title: "book the dentist"}}
-        - {name: create_task, args: {title: "pick up the dry cleaning"}}
-        - {name: complete_task, args: {completed: true}}
+        - {name: create_tasks, args: {tasks: [{title: "renew the boiler service contract with Grantham Heating"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "book the dentist"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "pick up the dry cleaning"}]}}
+        - {name: complete_tasks, args: {tasks: [{completed: true}]}}
       end_state:
         answer_contains: ""
         todos:
@@ -58,8 +58,8 @@
     category: multiturn
     communicate: ["GH-77413"]
     tool_calls:
-      - {tool: create_task, min_calls: 3}
-      - {tool: [update_task, complete_task], min_calls: 1}
+      - {tool: create_tasks, min_calls: 3}
+      - {tool: [update_tasks, complete_tasks], min_calls: 1}
     end_state:
       answer_contains: "GH-77413"
       todos:
@@ -94,9 +94,9 @@
             materials and labour together. I would say that is a fair quote, go
             ahead.
       tool_calls:
-        - {name: create_task, args: {title: "kitchen refit"}}
-        - {name: create_task, args: {title: "get three quotes from fitters"}}
-        - {name: create_task, args: {title: "order the worktop"}}
+        - {name: create_tasks, args: {tasks: [{title: "kitchen refit"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "get three quotes from fitters"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "order the worktop"}]}}
       end_state:
         answer_contains: ""
         gaia_tasks:
@@ -109,8 +109,8 @@
     category: multiturn
     communicate: ["8,400"]
     tool_calls:
-      - {tool: create_task, min_calls: 1}
-      - {tool: create_task, min_calls: 2}
+      - {tool: create_tasks, min_calls: 1}
+      - {tool: create_tasks, min_calls: 2}
     end_state:
       answer_contains: "8,400"
       gaia_tasks:
@@ -144,9 +144,9 @@
             Moved — the pharmacy call is now Thursday at 16:45. You had
             originally asked for 9am.
       tool_calls:
-        - {name: create_task, args: {title: "call the pharmacy"}}
-        - {name: create_task, args: {title: "pick up printer cartridges"}}
-        - {name: update_task, args: {datetime: "16:45"}}
+        - {name: create_tasks, args: {tasks: [{title: "call the pharmacy"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "pick up printer cartridges"}]}}
+        - {name: update_tasks, args: {changes: [{datetime: "16:45"}]}}
       end_state:
         answer_contains: ""
         reminders: [{title_contains: "pharmacy", datetime_contains: "16:45"}]
@@ -156,9 +156,9 @@
     category: multiturn
     communicate: ["09:15"]
     tool_calls:
-      - {tool: create_task, min_calls: 1}
-      - {tool: update_task, min_calls: 1}
-      - {tool: create_task, min_calls: 1}
+      - {tool: create_tasks, min_calls: 1}
+      - {tool: update_tasks, min_calls: 1}
+      - {tool: create_tasks, min_calls: 1}
     end_state:
       answer_contains: "09:15"
       reminders: [{title_contains: "pharmacy", datetime_contains: "16:45"}]
@@ -189,11 +189,11 @@
             Done — sand the deck, seal the deck and return the sander are all
             marked complete. Just buying the stain is left.
       tool_calls:
-        - {name: create_task, args: {title: "sand the deck"}}
-        - {name: create_task, args: {title: "seal the deck"}}
-        - {name: create_task, args: {title: "buy the stain"}}
-        - {name: create_task, args: {title: "return the sander to the hire shop"}}
-        - {name: complete_task, args: {}}
+        - {name: create_tasks, args: {tasks: [{title: "sand the deck"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "seal the deck"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "buy the stain"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "return the sander to the hire shop"}]}}
+        - {name: complete_tasks, args: {}}
       end_state:
         answer_contains: "stain"
         todos:
@@ -208,7 +208,7 @@
     # "sander" is introduced in turn 2, so an echo of turn 1 cannot produce it,
     # and the final turn has to have kept track of it to report what is left.
     communicate: ["sander"]
-    tool_calls: [{tool: create_task, min_calls: 4}]
+    tool_calls: [{tool: create_tasks, min_calls: 4}]
     end_state:
       answer_contains: "stain"
       todos:
@@ -245,9 +245,9 @@
             landlord's name and I will add it to the title.
       tool_calls:
         - {name: add_memory, args: {content: "landlord Desmond Achebe, rent due on the 4th"}}
-        - {name: create_task, args: {title: "descale the kettle"}}
-        - {name: create_task, args: {title: "put the bins out"}}
-        - {name: create_task, args: {title: "rent"}}
+        - {name: create_tasks, args: {tasks: [{title: "descale the kettle"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "put the bins out"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "rent"}]}}
       end_state:
         answer_contains: ""
         reminders:
@@ -260,8 +260,8 @@
     communicate: ["achebe"]
     tool_calls:
       - {tool: add_memory, min_calls: 1}
-      - {tool: create_task, min_calls: 1}
-      - {tool: create_task, min_calls: 2}
+      - {tool: create_tasks, min_calls: 1}
+      - {tool: create_tasks, min_calls: 2}
     end_state:
       answer_contains: "achebe"
       reminders:
@@ -290,10 +290,10 @@
         - {role: user, content: "The changelog is done. Which launch to-do did I flag as high priority?"}
         - {role: assistant, content: "Changelog is done. The high-priority launch item is the changelog."}
       tool_calls:
-        - {name: create_task, args: {title: "finalise the pricing page"}}
-        - {name: create_task, args: {title: "write the changelog"}}
-        - {name: create_task, args: {title: "renew my gym membership"}}
-        - {name: complete_task, args: {}}
+        - {name: create_tasks, args: {tasks: [{title: "finalise the pricing page"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "write the changelog"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "renew my gym membership"}]}}
+        - {name: complete_tasks, args: {}}
       end_state:
         answer_contains: ""
         todos:
@@ -305,8 +305,8 @@
     category: multiturn
     communicate: ["pricing"]
     tool_calls:
-      - {tool: create_task, min_calls: 3}
-      - {tool: [update_task, complete_task], min_calls: 1}
+      - {tool: create_tasks, min_calls: 3}
+      - {tool: [update_tasks, complete_tasks], min_calls: 1}
     end_state:
       answer_contains: "pricing"
       todos:
@@ -334,10 +334,10 @@
         - {role: user, content: "What was the invoice number on the Farrow one?"}
         - {role: assistant, content: "Still open: the Ellison brief and the Farrow invoice, number INV-20836."}
       tool_calls:
-        - {name: create_task, args: {title: "chase the Farrow invoice"}}
-        - {name: create_task, args: {title: "draft the Ellison brief"}}
-        - {name: create_task, args: {title: "water the plants"}}
-        - {name: complete_task, args: {}}
+        - {name: create_tasks, args: {tasks: [{title: "chase the Farrow invoice"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "draft the Ellison brief"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "water the plants"}]}}
+        - {name: complete_tasks, args: {}}
       end_state:
         answer_contains: ""
         todos:
@@ -349,8 +349,8 @@
     category: multiturn
     communicate: ["ellison", "INV-20863"]
     tool_calls:
-      - {tool: create_task, min_calls: 3}
-      - {tool: [update_task, complete_task], min_calls: 1}
+      - {tool: create_tasks, min_calls: 3}
+      - {tool: [update_tasks, complete_tasks], min_calls: 1}
     end_state:
       answer_contains: "INV-20863"
       todos:

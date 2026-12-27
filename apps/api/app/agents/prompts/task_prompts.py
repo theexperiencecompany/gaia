@@ -7,7 +7,7 @@ BOUND_TASK_BANNER = """THE TASK THIS IS ABOUT
 
    - canvas.md holds what is true now, activity.md what happened. A run's brief carries both already; in a chat, read canvas.md before you act.
    - Its Standing rules are the user's instructions for this task: obey every one over your own defaults.
-   - GAIA writes both files from what you record: a run of this task ends with finish_task's record; a chat uses update_task's record, add_rule and drop_rule.
+   - GAIA writes both files from what you record: a run of this task ends with finish_task's record; a chat uses update_tasks' record, add_rule and drop_rule.
    - Use `add_memory(...)` ONLY for durable facts that have nothing to do with this task (rare).
    - To work on another task, name it by its id."""
 

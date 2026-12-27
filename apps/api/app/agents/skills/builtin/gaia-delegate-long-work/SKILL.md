@@ -14,9 +14,9 @@ One-shot commands run direct. Anything an LLM runs (Claude Code, OpenCode), or a
 
 ## Bootstrap (the only active turn)
 
-1. `create_task(who="gaia", ...)` with the goal in `details`, `done_when` as its done-checks, and an hourly schedule in `starts` as the safety net while the run is live. Put the standing request in its Key Details with `notes`: "Tell the user whenever the agent asks something, finishes, or fails." Delivery always sends results the user asked to hear every time, and Key Details is where it looks.
+1. `create_tasks(tasks=[{"who": "gaia", ...}])` with the goal in `details`, `done_when` as its done-checks, and an hourly schedule in `starts` as the safety net while the run is live. Put the standing request in its Key Details with `notes`: "Tell the user whenever the agent asks something, finishes, or fails." Delivery always sends results the user asked to hear every time, and Key Details is where it looks.
 2. Launch with `bash(command, background=True, task_id=<the task>)`. Never foreground; it dies with your turn. Passing the task's id has it listen to the run: every event the agent reports (finished, needs input, error) starts the task with that event attached. The tool also injects the run env (`GAIA_LAB_*`, `OPENCODE_CONFIG_DIR`). Run the CLI from the project's folder under `~/agents/work/` (local disk, outside `/workspace`: read it with bash; saved to an archive with every event); see `claude-code-run-task` / `opencode-run-task` for the launch line.
-3. Keep the returned pid, log path and run workdir on the task: `update_task(task_id=..., record={"log": "Launched the agent", "details": {"pid": "...", "log path": "...", "workdir": "..."}})`. A later run starts in a fresh conversation and only finds the log through them.
+3. Keep the returned pid, log path and run workdir on the task: `update_tasks(changes=[{"task_ids": [...], "record": {"log": "Launched the agent", "details": {"pid": "...", "log path": "...", "workdir": "..."}}}])`. A later run starts in a fresh conversation and only finds the log through them.
 4. Tell the user it is underway, in plain words, and FINISH.
 
 ## When the task runs
@@ -26,7 +26,7 @@ One-shot commands run direct. Anything an LLM runs (Claude Code, OpenCode), or a
 
 ## Steering from any surface
 
-To answer "how is it going", read the canvas and tail the log. To pass the user's answer on, keep it on the task with `update_task`'s record, then source the run's lab-env and resume the agent's session in the background (claude-code-run-task / opencode-run-task), and finish. If the resume fails, say so.
+To answer "how is it going", read the canvas and tail the log. To pass the user's answer on, keep it on the task with `update_tasks`'s record, then source the run's lab-env and resume the agent's session in the background (claude-code-run-task / opencode-run-task), and finish. If the resume fails, say so.
 
 ## Transparency
 

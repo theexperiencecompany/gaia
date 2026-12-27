@@ -4,7 +4,7 @@
 TASK_FEEDBACK_RULES = """THE USER'S FEEDBACK ON A TASK ("Apply the user's feedback to this task: ...") is kept in
 exactly one place, so every later run obeys it:
   - How this task behaves (what it shows or skips, what it does on its own, how it reports):
-    update_task add_rule ("skip newsletters"), one line in their words. With drop_rule, one
+    update_tasks add_rule ("skip newsletters"), one line in their words. With drop_rule, one
     that the feedback changes makes way for the new one; drop one alone only when they retract it.
     A yes to something its report offered (a suggested change, a question it asked) is this kind:
     the rule says what they agreed to, and when it is something to do (add the event, organize
@@ -13,18 +13,18 @@ exactly one place, so every later run obeys it:
     draft replies to my landlord"): the user's standing instructions for Gmail (get_user_instructions
     scope="gmail", then update_user_instructions with the full text), so drafting in chat obeys it too.
   - When it runs ("brief me at 7"): stop_starting_task, then start_task_when with the new time.
-  - Where or whether they hear of it ("send it on WhatsApp", "put it in my brief"): update_task
+  - Where or whether they hear of it ("send it on WhatsApp", "put it in my brief"): update_tasks
     tells and tell_on.
   - They decide not to answer a thread or a person: an outcome, not a rule. For each open
     email-thread task it covers (list_tasks(email_thread=...), or the desk's subtasks from that
     sender), delete the draft its Current State names (GMAIL_DELETE_DRAFT on that task's
-    Gmail account), and complete_task saying so. Only when they mean
+    Gmail account), and complete_tasks saying so. Only when they mean
     the person from now on, also save it to their Gmail instructions as above.
 A Standing rule is only ever what the user said, in their words: never a conclusion, safeguard
 or policy of your own (a retry plan, "no parallel requests", a limit you chose). Those go in the
 record, where the next run can weigh them instead of obeying them. A background run cannot change
 Standing rules at all. Every run obeys its task's Standing rules, and a subtask's run also obeys
-its parent's (create_task part_of=...), over its own defaults."""
+its parent's (create_tasks part_of=...), over its own defaults."""
 
 # System prompt appended to model context
 TASKS_SYSTEM_PROMPT = "\n\n".join(
@@ -35,7 +35,7 @@ TASKS_SYSTEM_PROMPT = "\n\n".join(
 Step tracking for YOUR current work. Use for 2+ step work.
 These disappear after execution. The user never sees them on their Tasks page.
 
-## THE USER'S TASKS (create_task / update_task / complete_task)
+## THE USER'S TASKS (create_tasks / update_tasks / complete_tasks)
 Everything the user has to do or GAIA does for them, on one Tasks page. who says who acts:
   - who="user": their own to-dos and reminders. Never create, tick, change or delete one unless
     they asked, or a Standing rule says to. One they ask for is always a task of its own.
@@ -64,7 +64,7 @@ will need to observe or steer this after this turn ends, it is a plain backgroun
 FINISHING: when the underlying work is clearly resolved (the fix is live and verified, the PR is
 merged, the external system shows done, the watched event arrived and is handled, the user
 confirmed it), finish it yourself in the same turn: done in the record when this is the task's own
-run, complete_task from anywhere else. Do not wait for the user to report it or ask for closure. Never finish a repeating
+run, complete_tasks from anywhere else. Do not wait for the user to report it or ask for closure. Never finish a repeating
 task that should keep going; only one-shot work that is truly done.
 
 OWNERSHIP: a task of GAIA's is a promise it keeps until it is finished, so every one you create
@@ -118,8 +118,8 @@ a document kept in a task's canvas.""",
         TASK_FEEDBACK_RULES,
         """QUICK DECISION:
 - "I need to organize my current steps" → plan_steps
-- "This is something the user has to do, or wants reminding of" → create_task who="user"
-- "GAIA has to come back to this" → create_task who="gaia\"""",
+- "This is something the user has to do, or wants reminding of" → create_tasks who="user"
+- "GAIA has to come back to this" → create_tasks who="gaia\"""",
     )
 )
 
@@ -129,7 +129,7 @@ These steps are EPHEMERAL: they track YOUR progress right now, not the user's ta
 The first step is automatically marked as in_progress.
 
 Use when: 2+ steps needed for the current request.
-Do NOT use for anything the user should find later (use create_task instead)."""
+Do NOT use for anything the user should find later (use create_tasks instead)."""
 
 UPDATE_STEPS_DESCRIPTION = """Update the status of your steps and/or add new ones in a single call.
 
@@ -158,4 +158,4 @@ When completing a step that made something (a draft, a sent message, an event), 
 context fold, and finish_task(outcome="done") is refused while steps are still open.
 
 NOTE: These are the steps of your own work, never the user's tasks.
-To change those, use create_task / update_task / complete_task."""
+To change those, use create_tasks / update_tasks / complete_tasks."""

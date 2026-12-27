@@ -9,10 +9,10 @@
 name: approvals by number
 emulate: telegram
 user: bot-approval-pair-scenario@gaia.local
-askBefore: [create_task]
+askBefore: [create_tasks]
 settleMs: 8000
 turns:
-  - send: 'two to-dos [[tool:create_task {"who":"user","title":"pair-a"}]] [[tool:create_task {"who":"user","title":"pair-b"}]] [[say:Handled both.]]'
+  - send: 'two to-dos [[tool:create_tasks {"tasks":[{"who":"user","title":"pair-a"}]}]] [[tool:create_tasks {"tasks":[{"who":"user","title":"pair-b"}]}]] [[say:Handled both.]]'
     expect:
       - bubbles: ["Add “pair-a” to your tasks", "Add “pair-b” to your tasks"]
       - excludes: ["things need your OK"]

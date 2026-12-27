@@ -471,8 +471,8 @@ async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
         ApprovalProposal(
             conversation_id=conversation_id,
             user_id=user_id,
-            fingerprint="create_task:renew-passport",
-            tool_name="create_task",
+            fingerprint="create_tasks:renew-passport",
+            tool_name="create_tasks",
         ),
         new_approval_id(),
     )
@@ -481,7 +481,9 @@ async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
         stream_id="stream-1",
         user_id=user_id,
         conversation_id=conversation_id,
-        tool_call=GatedCall(name="create_task", id="call-1", args={"title": "Renew passport"}),
+        tool_call=GatedCall(
+            name="create_tasks", id="call-1", args={"tasks": [{"title": "Renew passport"}]}
+        ),
         summary="Add “Renew passport” to your list",
         description=ApprovalDescription(
             action="Add a task", headline="Add “Renew passport” to your list", details=[]

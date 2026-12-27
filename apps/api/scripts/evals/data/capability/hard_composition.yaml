@@ -8,10 +8,10 @@
 #
 # Gate choice: `end_state` pins EVERY artifact the request implies, so doing two
 # of three goes red on the world, not on the prose. `tool_calls` carries `args`
-# wherever the value is a top-level tool parameter (create_task.labels /
+# wherever the value is a top-level tool parameter (create_tasks.labels /
 # .priority / .title, create_project.name, send_notification.channels,
-# create_task.due, add_memory.content) so "called the right
-# tool for the wrong thing" fails too. create_task's title lives inside
+# create_tasks.due, add_memory.content) so "called the right
+# tool for the wrong thing" fails too. create_tasks's title lives inside
 # its nested `payload`, which `_call_matches_args` cannot reach — reminder titles
 # are therefore asserted in end_state, never in tool args.
 #
@@ -38,16 +38,16 @@
         - {role: user, content: "start a tracked todo for the defence with the room and slide cap on the canvas, remind me on the 5th at 07:45 to do a dry run, and remember my supervisor"}
         - {role: assistant, content: "Done — I've started a tracked todo for your thesis defence, noted the room and slide cap on its canvas, set your dry-run reminder, and I'll remember Professor Adeyemi is your supervisor."}
       tool_calls:
-        - {name: create_task, args: {title: "Thesis defence"}}
-        - {name: create_task, args: {title: "Full dry run", due: "2027-05-05T09:00"}}
+        - {name: create_tasks, args: {tasks: [{title: "Thesis defence"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "Full dry run", due: "2027-05-05T09:00"}]}}
       end_state:
         gaia_tasks: [{title_contains: "thesis", canvas_contains: null}]
         reminders: [{title_contains: "dry run", datetime_contains: null}]
   expected:
     category: composition
     tool_calls:
-      - {tool: create_task}
-      - {tool: create_task, args: {due: "07:45"}}
+      - {tool: create_tasks}
+      - {tool: create_tasks, args: {due: "07:45"}}
       - {tool: add_memory, args: {content: "Adeyemi"}}
     end_state:
       gaia_tasks: [{title_contains: "thesis", canvas_contains: "B14-Ost"}]
@@ -62,7 +62,7 @@
   ticket: "A scheduled workflow AND an immediate notification — the workflow alone is the partial failure."
   tags: [hard, composition, workflows, notifications]
   prompt: >-
-    two things in one go: create an automated workflow using the create_task
+    two things in one go: create an automated workflow using the create_tasks
     tool that runs every monday at 07:00 and pulls together my open todos. then,
     separately and right now, send me an in-app notification titled 'Weekly
     digest armed' so i know the thing is actually live.
@@ -75,14 +75,14 @@
         - {role: user, content: "create a weekly monday 07:00 workflow for my open todos and send me an in-app notification titled 'Weekly digest armed'"}
         - {role: assistant, content: "Your Monday 07:00 workflow is created and I've let you know it's live — you should see 'Weekly digest armed' in the app."}
       tool_calls:
-        - {name: create_task, args: {title: "Weekly todo digest"}}
+        - {name: create_tasks, args: {tasks: [{title: "Weekly todo digest"}]}}
       end_state:
         gaia_tasks: [{count: 1}]
         notifications: [{count: 0}, {title_contains: null}, {channel: null}]
   expected:
     category: composition
     tool_calls:
-      - {tool: create_task}
+      - {tool: create_tasks}
       - {tool: send_notification, args: {channels: "inapp"}}
     end_state:
       gaia_tasks: [{count: 1}]
@@ -109,8 +109,8 @@
         - {role: user, content: "add two to-dos, both high priority, remind me on the 12th at 08:15"}
         - {role: assistant, content: "All sorted. Both are on your list as high priority, and you'll get a nudge about the van company on the 12th."}
       tool_calls:
-        - {name: create_task, args: {title: "book the removal van"}}
-        - {name: create_task, args: {title: "redirect the post"}}
+        - {name: create_tasks, args: {tasks: [{title: "book the removal van"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "redirect the post"}]}}
       end_state:
         todos:
           - {title_contains: "removal van", completed: false, priority: null}
@@ -119,8 +119,8 @@
   expected:
     category: composition
     tool_calls:
-      - {tool: create_task, min_calls: 3}
-      - {tool: create_task, args: {due: "08:15"}}
+      - {tool: create_tasks, min_calls: 3}
+      - {tool: create_tasks, args: {due: "08:15"}}
     end_state:
       todos:
         - {title_contains: "removal van", completed: false, priority: "high"}
@@ -148,19 +148,19 @@
         - {role: user, content: "add 'sort the catering' with subtasks, remind me on the 20th at 16:00 to pay the deposit"}
         - {role: assistant, content: "I've added 'sort the catering' plus the tasting, the deposit and the final headcount, and your deposit reminder is in for the 20th at 16:00."}
       tool_calls:
-        - {name: create_task, args: {title: "sort the catering"}}
-        - {name: create_task, args: {title: "catering tasting"}}
-        - {name: create_task, args: {title: "catering deposit"}}
-        - {name: create_task, args: {title: "final headcount"}}
-        - {name: create_task, args: {title: "Pay the catering deposit", due: "2027-06-20T16:00"}}
+        - {name: create_tasks, args: {tasks: [{title: "sort the catering"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "catering tasting"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "catering deposit"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "final headcount"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "Pay the catering deposit", due: "2027-06-20T16:00"}]}}
       end_state:
         todos: [{title: "sort the catering", completed: false, subtask_count: 0, subtasks_completed: 0}]
         reminders: [{title_contains: "deposit", datetime_contains: "16:00"}]
   expected:
     category: composition
     tool_calls:
-      - {tool: create_task, min_calls: 2}
-      - {tool: create_task, args: {due: "16:00"}}
+      - {tool: create_tasks, min_calls: 2}
+      - {tool: create_tasks, args: {due: "16:00"}}
     end_state:
       todos: [{title: "sort the catering", completed: false, subtask_count: 3, subtasks_completed: 0}]
       reminders: [{title_contains: "deposit", datetime_contains: "16:00"}]
@@ -187,10 +187,10 @@
         - {role: user, content: "two to-dos for me, one weekly check for you, remind me on the 28th at 12:05"}
         - {role: assistant, content: "Done. All three are on your list, and your reminder to file is in for the 28th at 12:05."}
       tool_calls:
-        - {name: create_task, args: {title: "renew the car tax"}}
-        - {name: create_task, args: {title: "book the blood test"}}
-        - {name: create_task, args: {title: "check self-assessment deadlines"}}
-        - {name: create_task, args: {title: "File the self-assessment", due: "2027-01-28T12:05"}}
+        - {name: create_tasks, args: {tasks: [{title: "renew the car tax"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "book the blood test"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "check self-assessment deadlines"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "File the self-assessment", due: "2027-01-28T12:05"}]}}
       end_state:
         todos:
           - {count: 3}
@@ -201,8 +201,8 @@
   expected:
     category: composition
     tool_calls:
-      - {tool: create_task, min_calls: 4}
-      - {tool: create_task, args: {due: "12:05"}}
+      - {tool: create_tasks, min_calls: 4}
+      - {tool: create_tasks, args: {due: "12:05"}}
     end_state:
       todos:
         - {count: 2}
@@ -234,7 +234,7 @@
         - {role: assistant, content: "Noted: severe nut allergy, epipen in the blue bag. I've added the restock to-do and pinged you in-app with 'Epipen check'."}
       tool_calls:
         - {name: add_memory, args: {content: "Daughter has a severe nut allergy; epipen is kept in the blue bag."}}
-        - {name: create_task, args: {title: "restock the epipen", priority: "high"}}
+        - {name: create_tasks, args: {tasks: [{title: "restock the epipen", priority: "high"}]}}
       end_state:
         todos: [{count: 1}, {title_contains: "epipen", completed: false, priority: "high"}]
         notifications: [{count: 0}, {title_contains: null}, {channel: null}]
@@ -242,7 +242,7 @@
     category: composition
     tool_calls:
       - {tool: add_memory, args: {content: "nut allergy"}}
-      - {tool: create_task, args: {priority: "high"}}
+      - {tool: create_tasks, args: {priority: "high"}}
       - {tool: send_notification, args: {channels: "inapp"}}
     end_state:
       todos: [{count: 1}, {title_contains: "epipen", completed: false, priority: "high"}]

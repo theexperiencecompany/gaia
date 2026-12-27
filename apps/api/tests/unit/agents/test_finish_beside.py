@@ -77,12 +77,12 @@ def gated() -> Iterator[AsyncMock]:
 @pytest.mark.parametrize(
     ("names", "texts", "problem"),
     [
-        (["create_task"], ["Saved."], None),
-        (["create_task", "edit"], ["Saved.", "Edited."], None),
+        (["create_tasks"], ["Saved."], None),
+        (["create_tasks", "edit"], ["Saved.", "Edited."], None),
         (["gone"], ["Saved."], None),
-        (["create_task", "edit"], ["Saved."], FINISH_BESIDE_FAILED.format(tool="edit")),
-        (["create_task"], ["Error: full"], FINISH_BESIDE_FAILED.format(tool="create_task")),
-        (["create_task", "get_weather"], ["Saved.", "Rain."], FINISH_BESIDE_OTHER_CALLS),
+        (["create_tasks", "edit"], ["Saved."], FINISH_BESIDE_FAILED.format(tool="edit")),
+        (["create_tasks"], ["Error: full"], FINISH_BESIDE_FAILED.format(tool="create_tasks")),
+        (["create_tasks", "get_weather"], ["Saved.", "Rain."], FINISH_BESIDE_OTHER_CALLS),
         (["bash"], ["ok"], FINISH_BESIDE_OTHER_CALLS),
         (["delete_tasks"], ["Deleted."], FINISH_BESIDE_GATED.format(tool="delete_tasks")),
     ],
@@ -96,13 +96,13 @@ async def test_an_ending_stands_only_on_actions_whose_answer_it_could_know(
 
 async def test_a_tool_that_asks_every_time_is_read_first_whatever_it_is_called() -> None:
     with patch.object(finish_beside, "asks_every_time", return_value=True) as asks:
-        problem = await beside_problem(_step("create_task"), _answers("Saved."), _USER)
+        problem = await beside_problem(_step("create_tasks"), _answers("Saved."), _USER)
 
-    assert problem == FINISH_BESIDE_GATED.format(tool="create_task")
-    asks.assert_called_once_with("create_task", {"x": 0})
+    assert problem == FINISH_BESIDE_GATED.format(tool="create_tasks")
+    asks.assert_called_once_with("create_tasks", {"x": 0})
 
 
-@pytest.mark.parametrize(("name", "description"), [("create_task", "create_task"), ("gone", "")])
+@pytest.mark.parametrize(("name", "description"), [("create_tasks", "create_tasks"), ("gone", "")])
 async def test_the_approval_check_reads_the_tool_that_ran(
     gated: AsyncMock, name: str, description: str
 ) -> None:
@@ -125,12 +125,12 @@ async def test_the_approval_check_hears_what_an_apps_own_server_says_of_its_tool
 
 async def test_an_action_the_gate_answered_for_has_not_run() -> None:
     held = ToolMessage("PENDING", tool_call_id="c0", additional_kwargs={HIL_STATUS_KWARG: "p"})
-    problem = await beside_problem(_step("create_task"), [held], _USER)
-    assert problem == FINISH_BESIDE_HELD_BACK.format(tool="create_task")
+    problem = await beside_problem(_step("create_tasks"), [held], _USER)
+    assert problem == FINISH_BESIDE_HELD_BACK.format(tool="create_tasks")
 
 
 async def test_a_call_too_broken_to_run_is_a_failure_beside_the_ending() -> None:
-    step = _step("create_task")
+    step = _step("create_tasks")
     step.invalid_tool_calls = [
         InvalidToolCall(name="edit", args="{", id="b", error=None, type="invalid_tool_call"),
         InvalidToolCall(name="write", args="{", id="b2", error=None, type="invalid_tool_call"),
@@ -140,9 +140,9 @@ async def test_a_call_too_broken_to_run_is_a_failure_beside_the_ending() -> None
 
 
 def test_the_result_carries_what_each_action_returned_and_nothing_of_the_step_list() -> None:
-    step = _step("create_task", "update_steps", "edit", "write")
+    step = _step("create_tasks", "update_steps", "edit", "write")
     assert returned_beside(step, _answers("Saved t-7.", "2 of 2", "Edited.")) == (
-        "\n\nWhat the last actions returned:\n- create_task: Saved t-7.\n- edit: Edited."
+        "\n\nWhat the last actions returned:\n- create_tasks: Saved t-7.\n- edit: Edited."
     )
 
 
@@ -151,6 +151,6 @@ def test_actions_with_nothing_to_add_leave_the_result_as_it_was() -> None:
 
 
 def test_a_long_answer_is_cut_to_its_ids_and_links() -> None:
-    added = returned_beside(_step("create_task"), _answers("a" * 5_000))
-    line = added.removeprefix("\n\nWhat the last actions returned:\n- create_task: ")
+    added = returned_beside(_step("create_tasks"), _answers("a" * 5_000))
+    line = added.removeprefix("\n\nWhat the last actions returned:\n- create_tasks: ")
     assert 0 < len(line) <= FINISH_ACTION_RESULT_MAX_CHARS

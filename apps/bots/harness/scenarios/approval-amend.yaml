@@ -12,14 +12,14 @@
 name: approval amend
 emulate: telegram
 user: bot-approval-amend-scenario@gaia.local
-askBefore: [create_task]
+askBefore: [create_tasks]
 settleMs: 5000
 turns:
-  - send: 'add it [[tool:create_task {"who":"user","title":"am-plain"}]] [[say:Added am-plain.]]'
+  - send: 'add it [[tool:create_tasks {"tasks":[{"who":"user","title":"am-plain"}]}]] [[say:Added am-plain.]]'
     expect:
       - eventTypes: [awaiting-approval]
       - bubbles: ["Add “am-plain” to your tasks"]
-  - send: 'yes but call it am-changed [[tool:create_task {"who":"user","title":"am-changed"}]] [[say:Added am-changed.]]'
+  - send: 'yes but call it am-changed [[tool:create_tasks {"tasks":[{"who":"user","title":"am-changed"}]}]] [[say:Added am-changed.]]'
     settleMs: 15000
     expect:
       - eventTypes: [awaiting-approval]

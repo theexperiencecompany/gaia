@@ -46,7 +46,7 @@ GATE = "app.services.hil.gate"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CHAT_ID = "conv-connected-apps"
 CLAUDE = ConnectedApp(grant_id="grant-claude", name="Claude")
-ARGS: dict[str, object] = {"title": "Buy milk"}
+ARGS: dict[str, object] = {"tasks": [{"title": "Buy milk"}]}
 HEADLINE = "Add “Buy milk” to your tasks"
 CHAT_URL = FILE_LINKS.conversation_page(CHAT_ID)
 DRAFT = DraftEmail(to=["dana@example.com"], subject="Q3 plan", body="Numbers attached.")
@@ -54,7 +54,15 @@ DRAFT_ARGS: dict[str, object] = {"draft_id": "r-42"}
 WORK_ACCOUNT = "work@example.com"
 
 
+class _NewTask(BaseModel):
+    title: str
+
+
 class _TaskArgs(BaseModel):
+    tasks: list[_NewTask]
+
+
+class _IssueArgs(BaseModel):
     title: str
 
 
@@ -62,7 +70,11 @@ class _DraftArgs(BaseModel):
     draft_id: str
 
 
-async def _create_task(title: str) -> dict[str, str]:
+async def _create_task(tasks: list[_NewTask]) -> dict[str, str]:
+    return {"title": tasks[0].title}
+
+
+async def _create_issue(title: str) -> dict[str, str]:
     return {"title": title}
 
 
@@ -71,7 +83,7 @@ async def _send_draft(draft_id: str) -> dict[str, str]:
 
 
 TASK_TOOL = StructuredTool.from_function(
-    coroutine=_create_task, name="create_task", description="Add a task.", args_schema=_TaskArgs
+    coroutine=_create_task, name="create_tasks", description="Add a task.", args_schema=_TaskArgs
 )
 DRAFT_TOOL = StructuredTool.from_function(
     coroutine=_send_draft,
@@ -80,14 +92,18 @@ DRAFT_TOOL = StructuredTool.from_function(
     args_schema=_DraftArgs,
 )
 LINEAR_TOOL = StructuredTool.from_function(
-    coroutine=_create_task,
+    coroutine=_create_issue,
     name="LINEAR_CREATE_ISSUE",
     description="Create an issue.",
-    args_schema=_TaskArgs,
+    args_schema=_IssueArgs,
     metadata={MCP_INTEGRATION_ID_METADATA_KEY: "linear", MCP_SERVER_NAME_METADATA_KEY: "Linear"},
 )
-INTEGRATIONS = {"create_task": "Tasks", GMAIL_SEND_DRAFT_TOOL: "Gmail", LINEAR_TOOL.name: "Linear"}
-TOOLS = {"create_task": TASK_TOOL, GMAIL_SEND_DRAFT_TOOL: DRAFT_TOOL, LINEAR_TOOL.name: LINEAR_TOOL}
+INTEGRATIONS = {"create_tasks": "Tasks", GMAIL_SEND_DRAFT_TOOL: "Gmail", LINEAR_TOOL.name: "Linear"}
+TOOLS = {
+    "create_tasks": TASK_TOOL,
+    GMAIL_SEND_DRAFT_TOOL: DRAFT_TOOL,
+    LINEAR_TOOL.name: LINEAR_TOOL,
+}
 
 
 @dataclass
@@ -243,7 +259,7 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
 
 
 def _app_call(
-    name: str = "create_task",
+    name: str = "create_tasks",
     args: dict[str, object] | None = None,
     account: str | None = None,
     app: ConnectedApp = CLAUDE,
@@ -270,7 +286,7 @@ async def _pending(call: AppCall | None = None) -> AppPending:
 @pytest.mark.unit
 class TestAnAsk:
     async def test_a_call_the_user_allows_runs_now_and_asks_nothing(self, world: World) -> None:
-        world.allowed.add((USER_ID, "create_task"))
+        world.allowed.add((USER_ID, "create_tasks"))
 
         verdict = await app_call_verdict(_app_call())
 
@@ -292,14 +308,14 @@ class TestAnAsk:
                 conversation_id=CHAT_ID,
                 user_id=USER_ID,
                 fingerprint=approval_fingerprint(
-                    "create_task", ARGS, WORK_ACCOUNT, grant=CLAUDE.grant_id
+                    "create_tasks", ARGS, WORK_ACCOUNT, grant=CLAUDE.grant_id
                 ),
-                tool_name="create_task",
-                tool_key="create_task",
+                tool_name="create_tasks",
+                tool_key="create_tasks",
                 args=ARGS,
                 account=WORK_ACCOUNT,
                 summary=f"{HEADLINE} as {WORK_ACCOUNT}",
-                preview='{"title": "Buy milk"}',
+                preview='{"tasks": [{"title": "Buy milk"}]}',
                 about="Tasks",
                 owner_agent=CLAUDE.grant_id,
                 proposing_run_id=task_id,
@@ -335,7 +351,7 @@ class TestAnAsk:
             user_id=USER_ID,
             conversation_id=CHAT_ID,
             tool_call=GatedCall(
-                name="create_task", id=str(row.task_id), args=ARGS, account=WORK_ACCOUNT
+                name="create_tasks", id=str(row.task_id), args=ARGS, account=WORK_ACCOUNT
             ),
             summary=f"{HEADLINE} as {WORK_ACCOUNT}",
             description=announced.description,
@@ -350,7 +366,7 @@ class TestAnAsk:
             row.approval_id,
         )
         assert (logged.gated_tool_name, logged.integration_name, logged.args_preview) == (
-            "create_task",
+            "create_tasks",
             "Tasks",
             ARGS,
         )
@@ -378,7 +394,7 @@ class TestAnAsk:
         assert verdict.link == ApprovalLink(approval_id=row.approval_id, url=CHAT_URL)
         assert verdict.error.kind is DispatchErrorKind.APPROVAL_PENDING
         assert HEADLINE in verdict.error.detail
-        assert "'create_task'" in verdict.error.detail
+        assert "'create_tasks'" in verdict.error.detail
         assert CHAT_URL in verdict.error.hint
         assert (
             f"Calling again before they decide returns this same request ({row.approval_id})."
@@ -427,7 +443,7 @@ class TestAnAsk:
     async def test_an_mcp_tools_ask_names_its_integration_and_keys_its_rules_by_server(
         self, world: World
     ) -> None:
-        await _pending(_app_call(LINEAR_TOOL.name))
+        await _pending(_app_call(LINEAR_TOOL.name, args={"title": "Buy milk"}))
 
         row = world.ledger.only()
         assert row.summary == "Create issue “Buy milk” in Linear"
@@ -435,7 +451,7 @@ class TestAnAsk:
 
     @time_machine.travel(datetime(2026, 12, 8, 12, 0, tzinfo=UTC), tick=False)
     async def test_a_date_in_the_ask_reads_on_the_users_own_calendar(self, world: World) -> None:
-        due: dict[str, object] = {"title": "Buy milk", "due": "2026-12-09"}
+        due: dict[str, object] = {"tasks": [{"title": "Buy milk", "due": "2026-12-09"}]}
 
         await _pending(_app_call(args=due, timezone="Pacific/Kiritimati"))
 
@@ -466,7 +482,7 @@ class TestCallingAgain:
         assert other.link.approval_id != first.link.approval_id
         assert [row.owner_id for row in world.ledger.rows] == ["grant-claude", "grant-cursor"]
         assert [looked_up.args for looked_up in world.ledger.find_live.await_args_list] == [
-            (approval_fingerprint("create_task", ARGS, None, grant=app.grant_id), CHAT_ID)
+            (approval_fingerprint("create_tasks", ARGS, None, grant=app.grant_id), CHAT_ID)
             for app in (CLAUDE, cursor)
         ]
 
@@ -476,7 +492,7 @@ class TestCallingAgain:
         await _pending()
         row = world.ledger.live = world.ledger.only()
         world.decide(row, ApprovalOutcome.APPROVED)
-        ran = ToolExecutionResult(ok=True, resolved_name="create_task", output={"id": "t-1"})
+        ran = ToolExecutionResult(ok=True, resolved_name="create_tasks", output={"id": "t-1"})
         world.redeem.return_value = RedeemResult(
             ok=True, approval_id=row.approval_id, action=None, detail="", result=ran
         )
@@ -543,7 +559,7 @@ class TestCallingAgain:
 
         [looked_up] = world.ledger.find_latest_ended.await_args_list
         assert looked_up.args == (
-            approval_fingerprint("create_task", ARGS, None, grant=CLAUDE.grant_id),
+            approval_fingerprint("create_tasks", ARGS, None, grant=CLAUDE.grant_id),
             CHAT_ID,
             frozenset({ApprovalOutcome.DENIED, ApprovalOutcome.EXPIRED}),
         )
@@ -567,7 +583,7 @@ class TestARefusal:
         asks_again = (decided_at + CONNECTED_APP_REFUSAL_WINDOW).strftime("%Y-%m-%d %H:%M UTC")
         assert isinstance(refused, DispatchError), refused
         assert refused.kind is DispatchErrorKind.APPROVAL_DENIED
-        assert "'create_task'" in refused.detail
+        assert "'create_tasks'" in refused.detail
         assert "'not today'" in refused.detail
         assert refused.hint.startswith("Nothing was run. Do not call it again")
         assert refused.hint.endswith(f"after {asks_again}.")
@@ -663,8 +679,8 @@ class TestARaceForTheSameCall:
             approval_id="ap_twin000001",
             conversation_id=CHAT_ID,
             user_id=USER_ID,
-            fingerprint=approval_fingerprint("create_task", ARGS, None, grant=CLAUDE.grant_id),
-            tool_name="create_task",
+            fingerprint=approval_fingerprint("create_tasks", ARGS, None, grant=CLAUDE.grant_id),
+            tool_name="create_tasks",
             summary="the twin's ask",
             outcome=outcome,
             created_at=created_at or datetime.now(UTC),
@@ -690,13 +706,13 @@ class TestARaceForTheSameCall:
 
         assert isinstance(verdict, AppPending)
         assert verdict.link == ApprovalLink(approval_id="ap_twin000001", url=CHAT_URL)
-        assert "'create_task'" in verdict.error.detail
+        assert "'create_tasks'" in verdict.error.detail
         assert "the twin's ask" in verdict.error.detail
 
     async def test_an_approved_twin_runs_through_its_approval(self, world: World) -> None:
         twin = self._twin(outcome=ApprovalOutcome.APPROVED)
         world.decide(twin, ApprovalOutcome.APPROVED)
-        ran = ToolExecutionResult(ok=True, resolved_name="create_task", output={"id": "t-1"})
+        ran = ToolExecutionResult(ok=True, resolved_name="create_tasks", output={"id": "t-1"})
         world.redeem.return_value = RedeemResult(
             ok=True, approval_id=twin.approval_id, action=None, detail="", result=ran
         )

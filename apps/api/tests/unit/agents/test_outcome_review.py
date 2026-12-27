@@ -134,20 +134,20 @@ class TestWorkCalls:
 
 class TestReviewOutcome:
     def test_no_declared_outcome_is_never_verified(self) -> None:
-        review = review_outcome([_task(), *_call("create_task", {}, "c1"), *_finish(None)])
+        review = review_outcome([_task(), *_call("create_tasks", {}, "c1"), *_finish(None)])
 
         assert review.declared is None
         assert not review.verified
 
     def test_done_backed_by_a_successful_call_is_verified(self) -> None:
-        review = review_outcome([_task(), *_call("create_task", {}, "c1"), *_finish("done")])
+        review = review_outcome([_task(), *_call("create_tasks", {}, "c1"), *_finish("done")])
 
         assert review.declared is OutcomeState.DONE
         assert review.verified
 
     def test_done_with_only_a_failed_call_is_not_verified(self) -> None:
         review = review_outcome(
-            [_task(), *_call("create_task", {}, "c1", error=True), *_finish("done")]
+            [_task(), *_call("create_tasks", {}, "c1", error=True), *_finish("done")]
         )
 
         assert review == OutcomeReview(
@@ -183,7 +183,11 @@ class TestReviewOutcome:
         review = review_outcome(
             [
                 _task(),
-                *_call("create_task", {"title": "visa", "check_again": "2026-10-30"}, "c1"),
+                *_call(
+                    "create_tasks",
+                    {"tasks": [{"title": "visa", "check_again": "2026-10-30"}]},
+                    "c1",
+                ),
                 *_finish("schedule"),
             ]
         )
@@ -195,7 +199,7 @@ class TestReviewOutcome:
         review = review_outcome(
             [
                 _task(),
-                *_call("create_task", {"title": "tax", "due": "2026-11-20"}, "c1"),
+                *_call("create_tasks", {"tasks": [{"title": "tax", "due": "2026-11-20"}]}, "c1"),
                 *_finish("schedule"),
             ]
         )
@@ -203,10 +207,17 @@ class TestReviewOutcome:
         assert review.problem is not None
 
     def test_a_task_for_the_user_wakes_nobody(self) -> None:
-        mine = {"title": "visa", "who": "user", "starts": [{"every": "weekly"}]}
-        review = review_outcome([_task(), *_call("create_task", mine, "c1"), *_finish("schedule")])
+        mine = {"tasks": [{"title": "visa", "who": "user", "starts": [{"every": "weekly"}]}]}
+        review = review_outcome([_task(), *_call("create_tasks", mine, "c1"), *_finish("schedule")])
 
         assert review.problem is not None
+
+    def test_one_task_of_a_call_that_wakes_gaia_backs_a_schedule(self) -> None:
+        mine = {"title": "tax", "who": "user", "starts": [{"every": "weekly"}]}
+        gaias = {"title": "visa", "who": "gaia", "check_again": "3d"}
+        calls = _call("create_tasks", {"tasks": [mine, gaias]}, "c1")
+
+        assert review_outcome([_task(), *calls, *_finish("schedule")]).verified
 
     def test_schedule_through_the_execute_proxy_is_seen(self) -> None:
         review = review_outcome(
@@ -214,7 +225,10 @@ class TestReviewOutcome:
                 _task(),
                 *_call(
                     "execute",
-                    {"tool_name": "create_task", "data": {"starts": [{"every": "weekly"}]}},
+                    {
+                        "tool_name": "create_tasks",
+                        "data": {"tasks": [{"starts": [{"every": "weekly"}]}]},
+                    },
                     "c1",
                 ),
                 *_finish("schedule"),
@@ -230,7 +244,10 @@ class TestReviewOutcome:
                 _task(),
                 *_call(
                     "execute",
-                    {"tool_name": "create_task", "data": '{"starts": [{"every": "weekly"}]}'},
+                    {
+                        "tool_name": "create_tasks",
+                        "data": '{"tasks": [{"starts": [{"every": "weekly"}]}]}',
+                    },
                     "c1",
                 ),
                 *_finish("schedule"),
@@ -292,7 +309,9 @@ class TestReviewOutcome:
             assert review_outcome([_task(), *before, beside, read, refused]).declared is None
 
     def test_subscribe_needs_a_trigger_watch(self) -> None:
-        unbacked = review_outcome([_task(), *_call("create_task", {}, "c1"), *_finish("subscribe")])
+        unbacked = review_outcome(
+            [_task(), *_call("create_tasks", {}, "c1"), *_finish("subscribe")]
+        )
         backed = review_outcome(
             [
                 _task(),
@@ -400,7 +419,7 @@ class TestReviewRun:
     def test_a_previous_delegation_s_work_does_not_back_this_one(self) -> None:
         thread: list[AnyMessage] = [
             HumanMessage(content="first task"),
-            *_call("create_task", {"check_again": "2026-10-30"}, "c1"),
+            *_call("create_tasks", {"tasks": [{"check_again": "2026-10-30"}]}, "c1"),
             AIMessage(content="first done"),
             HumanMessage(content="second task"),
             *_finish("schedule"),
@@ -417,7 +436,7 @@ class TestAFoldKeepsTheWorkItRemoves:
         request = HumanMessage(content="remind me friday", id="request-1")
         older = HumanMessage(content="an older request", id="request-0")
         steps = [
-            *_call("create_task", {"check_again": "2026-10-30"}, "c1"),
+            *_call("create_tasks", {"tasks": [{"check_again": "2026-10-30"}]}, "c1"),
             *_call("read", {"path": "notes.md"}, "c2", error=True),
         ]
         for index, message in enumerate(steps):
@@ -433,8 +452,8 @@ class TestAFoldKeepsTheWorkItRemoves:
             WorkRecord(
                 request_id="request-1",
                 call={
-                    "name": "create_task",
-                    "args": {"check_again": "2026-10-30"},
+                    "name": "create_tasks",
+                    "args": {"tasks": [{"check_again": "2026-10-30"}]},
                     "id": "c1",
                     "type": "tool_call",
                 },
@@ -462,7 +481,7 @@ class TestAFoldKeepsTheWorkItRemoves:
 
     def test_an_older_requests_folded_calls_are_never_recorded_for_this_one(self) -> None:
         request, thread = self._thread()
-        before = _call("create_task", {"check_again": "2026-10-01"}, "c0")
+        before = _call("create_tasks", {"tasks": [{"check_again": "2026-10-01"}]}, "c0")
         for index, message in enumerate(before):
             message.id = f"before-{index}"
         thread = [thread[0], *before, *thread[1:]]
@@ -527,7 +546,7 @@ class TestAFoldKeepsTheWorkItRemoves:
         request = HumanMessage(
             content=f"Execute the scheduled task: ship it\n\n{TASK_REARM_BRIEF}", id="request-1"
         )
-        steps = _call("update_task", {"check_again": "3d"}, "c1")
+        steps = _call("update_tasks", {"changes": [{"check_again": "3d"}]}, "c1")
         for index, message in enumerate(steps):
             message.id = f"step-{index}"
         folded = record_folded_work([request, *steps], steps, kept=[])
@@ -738,9 +757,12 @@ class TestATaskIsNeverLeftAsleep:
     @pytest.mark.parametrize(
         ("name", "args"),
         [
-            ("update_task", {"task_id": "t", "check_again": "3d", "waits_on": "time"}),
+            (
+                "update_tasks",
+                {"changes": [{"task_ids": ["t"], "check_again": "3d", "waits_on": "time"}]},
+            ),
             ("start_task_when", {"task_id": "t", "start": {"every": "daily"}}),
-            ("complete_task", {"task_id": "t", "outcome": "done"}),
+            ("complete_tasks", {"tasks": [{"task_id": "t", "outcome": "done"}]}),
         ],
     )
     def test_so_does_a_call_that_wakes_or_finishes_it(
@@ -753,14 +775,19 @@ class TestATaskIsNeverLeftAsleep:
         [
             ("start_task_when", {"task_id": "t"}),
             ("bash", {"command": "run", "task_id": "t"}),
-            ("update_task", {"task_id": "t", "priority": "high"}),
+            ("update_tasks", {"changes": [{"task_ids": ["t"], "priority": "high"}]}),
         ],
     )
     def test_an_unrelated_edit_is_not_a_next_check(self, name: str, args: dict[str, Any]) -> None:
         assert self._ended(*_call(name, args, "c2")) == LEFT_ASLEEP
 
     def test_a_failed_next_check_does_not_count(self) -> None:
-        failed = _call("update_task", {"task_id": "t", "check_again": "3d"}, "c2", error=True)
+        failed = _call(
+            "update_tasks",
+            {"changes": [{"task_ids": ["t"], "check_again": "3d"}]},
+            "c2",
+            error=True,
+        )
 
         assert self._ended(*failed) == LEFT_ASLEEP
 
@@ -938,7 +965,7 @@ class TestAReplyThatSaysNothing:
 
     @staticmethod
     def _stopped_on(content: str | list[str | dict[str, object]]) -> State:
-        return State(messages=[_task(), *_call("create_task", {}, "c1"), AIMessage(content)])
+        return State(messages=[_task(), *_call("create_tasks", {}, "c1"), AIMessage(content)])
 
     @pytest.mark.parametrize(
         "content", ["", "  ", "Empty response from model.", [{"type": "reasoning", "summary": []}]]

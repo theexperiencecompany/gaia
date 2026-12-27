@@ -83,7 +83,7 @@ class EventInput(BaseModel):
     then: SubscriptionAction = SubscriptionAction.EXECUTE
 
 
-def _without_noise(schema: JsonDict) -> None:
+def without_noise(schema: JsonDict) -> None:
     """Drop what says nothing to the model, and is paid for each time: a title made of the name, an empty default."""
     schema.pop("title", None)
     schema.pop("additionalProperties", None)
@@ -103,7 +103,7 @@ def _without_noise(schema: JsonDict) -> None:
 class StartInput(BaseModel):
     """Set kind, and only the fields that kind reads."""
 
-    model_config = ConfigDict(extra="forbid", json_schema_extra=_without_noise)
+    model_config = ConfigDict(extra="forbid", json_schema_extra=without_noise)
 
     kind: Annotated[TriggerKind, words_of(TriggerKind)] = Field(
         description="at: once. schedule: repeats, for work to do each time. event: something happens "
@@ -152,12 +152,6 @@ class StartInput(BaseModel):
         Annotated[int, Field(ge=1)] | None, WithJsonSchema({"type": "integer", "minimum": 1})
     ] = Field(default=None, description="1 for 'the next time'")
     until: MaybeText = Field(default=None, description="Only when they gave an end: ISO or '2w'")
-
-
-Starts = Annotated[
-    list[StartInput] | None,
-    "For gaia: what starts it; any one does. Leave out for work you do now",
-]
 
 
 def read_time(value: str, field: str, timezone: str) -> datetime:

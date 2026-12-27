@@ -57,7 +57,7 @@ class SmokeTransport:
         return CaseRun(
             case_id=case.id,
             messages=messages,
-            tool_calls=[{"name": "create_task", "args": {"title": SAMPLE_TASK}}]
+            tool_calls=[{"name": "create_tasks", "args": {"tasks": [{"title": SAMPLE_TASK}]}}]
             if case.written_as == "smoke-2"
             else [],
             text=text,
@@ -103,7 +103,7 @@ class SmokeSuite(Suite):
                 prompt="Create a todo for buying milk.",
                 expected={
                     "category": "TOOL_USE",
-                    "tool_calls": [{"tool": "create_task"}],
+                    "tool_calls": [{"tool": "create_tasks"}],
                     "end_state": {"todos": [{"title": SAMPLE_TASK}]},
                     "communicate": ["milk"],
                     # tool_call_correctness was computed but not gated, so a run

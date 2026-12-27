@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -15,9 +16,12 @@ from tests.contracts.postgres.task_chat import (
     as_me,
     cards_shown,
     chat_world,
+    completes,
+    completes_by_default,
     says,
-    says_by_default,
     shown_in,
+    updates,
+    updates_by_default,
 )
 from tests.contracts.postgres.task_world import ME, World
 from tests.helpers import at, connect_postgres_app, present
@@ -25,13 +29,11 @@ import time_machine
 
 from app.agents.tools import task_tools
 from app.agents.tools.task_tools import (
-    complete_task,
     delete_tasks,
     get_task,
     run_task,
     start_task_when,
     stop_starting_task,
-    update_task,
 )
 from app.constants.task_work import CANVAS_STANDING_RULES_SECTION
 from app.constants.tasks import TaskDocumentKind
@@ -91,9 +93,8 @@ async def test_everything_asked_to_change_is_changed(
     before = await _task(await world.make(title="Hotel", checklist=["Compare", "Book"]))
     compare, book = await task_repository.checklist(before.id)
 
-    said = await says(
-        update_task,
-        task_id=before.id,
+    said = await updates(
+        before.id,
         title="Find a hotel",
         details="In Alfama",
         due="2027-01-20T18:00",
@@ -165,7 +166,7 @@ async def test_one_change_changes_one_thing(world: World) -> None:
         ),
         ({"worth_until": ""}, {"delivery": "silent", "reads_only_from_apps": False}),
     ):
-        assert (await says(update_task, task_id=before.id, **asked))["result"] == "Saved."
+        assert (await updates(before.id, **asked))["result"] == "Saved."
         assert await _changed(before) == changed
 
 
@@ -173,31 +174,31 @@ async def test_a_task_is_opened_again_only_when_asked(world: World) -> None:
     task_id = await world.make(title="Chase the rent")
     await world.change(task_id, is_done=True)
 
-    await says_by_default(update_task, task_id=task_id, priority="low")
+    await updates_by_default(task_id, priority="low")
     assert (await _task(task_id)).completed_at is not None
-    await says(update_task, task_id=task_id, reopen=True)
+    await updates(task_id, reopen=True)
     assert (await _task(task_id)).completed_at is None
 
 
 async def test_a_to_do_becomes_a_reminder_and_then_gaias(world: World) -> None:
     task_id = await world.make(title="Call mum", assignee="user")
 
-    await says(update_task, task_id=task_id, due="2h", remind=True)
+    await updates(task_id, due="2h", remind=True)
     ringing = await _task(task_id)
     # Two hours after six in the morning where they are.
     assert (ringing.is_reminder, ringing.due_time) == (True, time(8))
     outside = as_me(connected_app_grant_id="g")
-    refused = await says(update_task, outside, task_id=task_id, who="gaia")
+    refused = await updates(task_id, outside, who="gaia")
     assert str(refused["error"]).startswith("A connected app can add the user's own to-dos")
     assert (await _task(task_id)).assignee == "user"
-    await says(update_task, task_id=task_id, who="gaia")
+    await updates(task_id, who="gaia")
     assert (await _task(task_id)).assignee == "gaia"
 
 
 async def test_a_time_that_cannot_be_read_is_refused_by_its_name(world: World) -> None:
     task_id = await world.make(title="Chase the rent")
 
-    said = await says(update_task, task_id=task_id, worth_until="2027-01-01T09:00")
+    said = await updates(task_id, worth_until="2027-01-01T09:00")
 
     assert said == {
         "error": "worth_until has already passed; give a time in the future. Nothing was saved."
@@ -209,7 +210,7 @@ async def test_a_rule_is_dated_by_the_day_it_is_where_they_are(world: World) -> 
 
     with time_machine.travel(datetime(2027, 1, 4, 20, tzinfo=UTC), tick=False):
         record = {"log": "They want fewer mails"}
-        await says(update_task, task_id=task_id, add_rule="skip newsletters", record=record)
+        await updates(task_id, add_rule="skip newsletters", record=record)
 
     canvas = present(await note_of(task_id, TaskDocumentKind.CANVAS)).body
     assert section_body(canvas, CANVAS_STANDING_RULES_SECTION) == "- 2027-01-05: skip newsletters"
@@ -222,7 +223,7 @@ async def test_the_users_own_keeps_no_rules_and_is_told_where_to_write_instead(
 ) -> None:
     task_id = await world.make(title="Buy milk", assignee="user")
 
-    assert await says(update_task, task_id=task_id, add_rule="organic only") == {
+    assert await updates(task_id, add_rule="organic only") == {
         "error": "Only a task GAIA does has notes and rules; for the user's own, use details. "
         "Nothing was saved."
     }
@@ -294,7 +295,7 @@ async def test_finishing_work_hands_over_its_link_and_says_what_was_achieved(
 ) -> None:
     task_id = await world.make(title="Sign the lease")
 
-    said = await says(complete_task, task_id=task_id, outcome="It is signed")
+    said = await completes(task_id, outcome="It is signed")
 
     link = link_placeholder(RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=task_id))
     assert said == {"result": f"Finished. {LINK_NOTE} Link to the result: {link}"}
@@ -309,7 +310,7 @@ async def test_finishing_work_whose_link_cannot_be_made_is_still_said(world: Wor
     task_id = await world.make(title="Sign the lease")
 
     with patch.object(task_tools, "attach_link", AsyncMock(return_value=None)) as asked:
-        said = await says(complete_task, task_id=task_id, outcome="It is signed")
+        said = await completes(task_id, outcome="It is signed")
 
     assert said == {"result": "Finished."}
     asked.assert_awaited_once_with(
@@ -321,8 +322,8 @@ async def test_work_that_repeats_ends_only_when_it_is_over_for_good(world: World
     task_id = await world.make(EVERY_DAY, title="Sum up the news")
 
     for said in (
-        await says(complete_task, task_id=task_id, outcome="Sent today's"),
-        await says_by_default(complete_task, task_id=task_id, outcome="Sent today's"),
+        await completes(task_id, outcome="Sent today's"),
+        await completes_by_default(task_id, outcome="Sent today's"),
     ):
         assert said == {
             "error": "This one repeats, and one finished run doesn't end it: leave it. If the user "
@@ -330,14 +331,14 @@ async def test_work_that_repeats_ends_only_when_it_is_over_for_good(world: World
         }
     assert (await _task(task_id)).completed_at is None
 
-    await says(complete_task, task_id=task_id, outcome="They stopped it", stop_repeating=True)
+    await completes(task_id, outcome="They stopped it", stop_repeating=True)
     assert (await _task(task_id)).completed_at == world.now
 
 
 async def test_their_own_that_repeats_is_ticked_until_its_next_day_begins(world: World) -> None:
     task_id = await world.make(EVERY_DAY, title="Stretch", assignee="user")
 
-    assert await says(complete_task, task_id=task_id, outcome="x") == {"result": "Ticked."}
+    assert await completes(task_id, outcome="x") == {"result": "Ticked."}
 
     task = await _task(task_id)
     # Tomorrow's nine in the morning where they are; it is still on.
@@ -377,16 +378,25 @@ async def test_a_task_started_by_hand_is_handed_to_a_worker(
     assert shown_in(cards) == [("started", ["Sum up the news"])]
 
 
+def _at(tool: BaseTool) -> Callable[..., Awaitable[dict[str, object]]]:
+    """Call a tool that takes one task's id, the way updates and completes are called."""
+
+    async def called(task_id: str, config: RunnableConfig, **asked: object) -> dict[str, object]:
+        return await says(tool, config, task_id=task_id, **asked)
+
+    return called
+
+
 @pytest.mark.parametrize(
-    ("tool", "asked"),
+    ("call", "asked"),
     [
-        (update_task, {"title": "Mine now"}),
-        (update_task, {"add_rule": "tell me too"}),
-        (start_task_when, {"start": EVERY_DAY, "asked_by_user": True}),
-        (stop_starting_task, {"start_id": "any"}),
-        (complete_task, {"outcome": "x"}),
-        (run_task, {}),
-        (get_task, {}),
+        (updates, {"title": "Mine now"}),
+        (updates, {"add_rule": "tell me too"}),
+        (_at(start_task_when), {"start": EVERY_DAY, "asked_by_user": True}),
+        (_at(stop_starting_task), {"start_id": "any"}),
+        (completes, {"outcome": "x"}),
+        (_at(run_task), {}),
+        (_at(get_task), {}),
     ],
     ids=["change", "rule", "start", "stop", "finish", "run", "read"],
 )
@@ -394,14 +404,14 @@ async def test_nobody_reaches_another_persons_task(
     world: World,
     make_user: MakeUser,
     cards: list[Mapping[str, object]],
-    tool: BaseTool,
+    call: Callable[..., Awaitable[dict[str, object]]],
     asked: dict[str, object],
 ) -> None:
     task_id = await world.make(title="Sum up the news")
     before = await _task(task_id)
     stranger = as_me(user_id=await make_user("6812f0b3c9a14e2b7d5a9b02"))
 
-    assert await says(tool, stranger, task_id=task_id, **asked) == NOT_THEIRS
+    assert await call(task_id, stranger, **asked) == NOT_THEIRS
 
     assert (await _task(task_id), await _starts(task_id), cards) == (before, [], [])
     assert await task_repository.notes(task_id) == []

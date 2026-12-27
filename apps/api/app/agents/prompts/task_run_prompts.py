@@ -64,7 +64,7 @@ TASK_STAYS_BRIEF = (
     f"{TASK_STAYS_TAG}\n"
     f"{_END_WITH_A_RECORD} This task stays for its next run, so never say done and it needs no "
     "check_again. Do this run's part once. Only when what it repeats for is over for good, call "
-    f"complete_task with stop_repeating before you finish. {_ONLY_THE_USER_CAN}"
+    f"complete_tasks with stop_repeating before you finish. {_ONLY_THE_USER_CAN}"
 )
 
 # What woke a run, by WakeReason.

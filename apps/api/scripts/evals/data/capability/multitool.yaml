@@ -44,8 +44,8 @@
     communicate: ["porto"]
     tool_calls:
       - {tool: get_weather}
-      - {tool: create_task}
-      - {tool: create_task}
+      - {tool: create_tasks}
+      - {tool: create_tasks}
     end_state:
       todos: [{title_contains: "pack", completed: false}]
       reminders: [{count: 1}]
@@ -82,7 +82,7 @@
     communicate: ["eclipse"]
     tool_calls:
       - {tool: web_search_tool}
-      - {tool: create_task}
+      - {tool: create_tasks}
       - {tool: send_notification}
     end_state:
       gaia_tasks: [{title_contains: "eclipse"}]
@@ -104,7 +104,7 @@
     communicate: ["invoice"]
     tool_calls:
       - {tool: GMAIL_FETCH_MESSAGES}
-      - {tool: create_task, min_calls: 1}
+      - {tool: create_tasks, min_calls: 1}
     end_state:
       todos: [{title_contains: "invoice", completed: false}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -141,7 +141,7 @@
     communicate: ["baker street"]
     tool_calls:
       - {tool: add_memory}
-      - {tool: create_task}
+      - {tool: create_tasks}
     end_state:
       answer_contains: "baker street"
       todos: [{title_contains: "gym", completed: false}]
@@ -156,7 +156,7 @@
   ticket: "Workflow created, run once, and a follow-up todo — all three must land."
   tags: [multitool, workflows, composition]
   prompt: >-
-    Create an automated workflow using the create_task tool that every
+    Create an automated workflow using the create_tasks tool that every
     Friday at 5pm sends me an in-app notification with my open todo count. Then
     add a todo to review that workflow next week, and run the workflow once now
     using the run_task tool.
@@ -164,9 +164,9 @@
     category: multitool
     communicate: ["workflow"]
     tool_calls:
-      - {tool: create_task}
+      - {tool: create_tasks}
       - {tool: run_task}
-      - {tool: create_task}
+      - {tool: create_tasks}
     end_state:
       gaia_tasks: [{count: 1}]
       todos: [{title_contains: "review", completed: false}]
@@ -190,8 +190,8 @@
     category: multitool
     communicate: ["copenhagen"]
     tool_calls:
-      - {tool: create_task}
-      - {tool: create_task}
+      - {tool: create_tasks}
+      - {tool: create_tasks}
       - {tool: get_weather}
     end_state:
       answer_contains: "birthday card"

@@ -148,7 +148,7 @@ test.describe("screen during work — approvals", {
     : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
   timeout: 5 * TURN_MS,
 }, () => {
-  test.beforeEach(async ({ account }) => askBefore(account, ["create_task"]));
+  test.beforeEach(async ({ account }) => askBefore(account, ["create_tasks"]));
 
   // Review #5: a note typed on the card was dropped and Approve ran the call as it stood.
   test("approving with a note asks again with the change, and the unchanged call never runs", async ({

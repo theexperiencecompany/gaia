@@ -9,7 +9,7 @@
   expected:
     category: tracked_todos
     communicate: ["bathroom"]
-    tool_calls: [{tool: create_task}]
+    tool_calls: [{tool: create_tasks}]
     end_state: {gaia_tasks: [{title_contains: "bathroom"}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -24,7 +24,7 @@
   expected:
     category: tracked_todos
     communicate: ["lease"]
-    tool_calls: [{tool: create_task}]
+    tool_calls: [{tool: create_tasks}]
     end_state: {gaia_tasks: [{title_contains: "lease"}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -44,7 +44,7 @@
     # Matching on the subject fixes that. A file edit is also not demanded:
     # writing the note in `initial_canvas` at creation puts it in the same
     # place, and `canvas_contains` reads the stored notes either way.
-    tool_calls: [{tool: create_task}]
+    tool_calls: [{tool: create_tasks}]
     end_state: {gaia_tasks: [{title_contains: "vacation", canvas_contains: "budget"}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -62,7 +62,7 @@
   expected:
     category: tracked_todos
     communicate: ["tax documents"]
-    tool_calls: [{tool: create_task}, {tool: [list_tasks, search_tasks, get_task]}]
+    tool_calls: [{tool: create_tasks}, {tool: [list_tasks, search_tasks, get_task]}]
     end_state: {gaia_tasks: [{title: "prepare tax documents", canvas_contains: null}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:

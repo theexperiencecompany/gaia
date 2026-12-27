@@ -317,7 +317,7 @@ test.describe("screen surfaces", {
     const result = marker("result");
     await chatTurn(
       view,
-      `[[tool:create_task {"title":"${title}","who":"gaia","details":"[[tool:list_tasks {}]] [[say:${result}]]","starts":[{"kind":"schedule","cron":"0 8 1 1 *"}]}]] [[say:On it.]]`,
+      `[[tool:create_tasks {"tasks":[{"title":"${title}","who":"gaia","details":"[[tool:list_tasks {}]] [[say:${result}]]","starts":[{"kind":"schedule","cron":"0 8 1 1 *"}]}]}]] [[say:On it.]]`,
       "On it.",
     );
     await app.open("/tasks");

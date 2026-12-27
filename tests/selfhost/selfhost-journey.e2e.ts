@@ -178,7 +178,7 @@ test.describe("self-host journey", { serial: true, session: "admin" }, () => {
       app,
       browser,
       screen,
-      `[[tool:create_task {"title":"${title}","who":"user"}]] [[say:To-do added.]]`,
+      `[[tool:create_tasks {"tasks":[{"title":"${title}","who":"user"}]}]] [[say:To-do added.]]`,
     );
     await expect(
       screen.getByText("To-do added.", { exact: true, visible: true }).first(),

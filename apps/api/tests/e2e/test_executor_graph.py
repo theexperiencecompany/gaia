@@ -37,6 +37,7 @@ from app.agents.middleware import hil_approval
 from app.agents.prompts import task_run_prompts
 from app.agents.tools import manual_tool
 from app.agents.tools.core.registry import get_tool_registry, init_tool_registry
+from app.agents.tools.task_items import NewTask
 from app.constants.general import ASK_USER_TOOL_NAME, EXECUTOR_INTEGRATION_ID
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import (
@@ -78,8 +79,8 @@ def plan(*contents: str, plan_id: str = "p1") -> ToolCall:
     return call("plan_steps", {"steps": [{"content": c} for c in contents]}, plan_id)
 
 
-async def _saves(**given: object) -> str:
-    return f"Saved to-do t-7: {given['title']}"
+async def _saves(**given: list[NewTask]) -> str:
+    return f"Saved to-do t-7: {given['tasks'][0].title}"
 
 
 async def _is_full(**_given: object) -> str:
@@ -87,12 +88,12 @@ async def _is_full(**_given: object) -> str:
 
 
 def _save(title: str, call_id: str, **more: object) -> ToolCall:
-    return call("create_task", {"title": title, "who": "user", **more}, call_id)
+    return call("create_tasks", {"tasks": [{"title": title, "who": "user"}], **more}, call_id)
 
 
 @asynccontextmanager
 async def acting(
-    does: Callable[..., Awaitable[str]], name: str = "create_task"
+    does: Callable[..., Awaitable[str]], name: str = "create_tasks"
 ) -> AsyncGenerator[None]:
     """Make a to-do tool do this instead of writing to a database."""
     if not providers.is_initialized("tool_registry"):
@@ -128,7 +129,7 @@ class TestARunEndsWithItsLastActions:
 
         assert run.results_from(FINISH_AFTER_ACTIONS_NODE) == [
             "Added.\n\nWhat the last actions returned:\n"
-            "- create_task: Saved to-do t-7: milk\n- create_task: Saved to-do t-7: eggs"
+            "- create_tasks: Saved to-do t-7: milk\n- create_tasks: Saved to-do t-7: eggs"
         ]
         assert run.nodes().count(AGENT_NODE) == 1
 
@@ -142,7 +143,7 @@ class TestARunEndsWithItsLastActions:
             run = await run_graph(graph, "add milk to my list")
 
         assert run.results_from(FINISH_AFTER_ACTIONS_NODE) == [
-            "Added milk.\n\nWhat the last actions returned:\n- create_task: Saved to-do t-7: milk"
+            "Added milk.\n\nWhat the last actions returned:\n- create_tasks: Saved to-do t-7: milk"
         ]
         assert run.nodes().count(AGENT_NODE) == 1
         assert run.final_text() == ""
@@ -151,7 +152,7 @@ class TestARunEndsWithItsLastActions:
         run = await self._run(_is_full, "milk")
 
         (refused,) = run.results_from(FINISH_AFTER_ACTIONS_NODE)
-        assert "create_task, called beside finish_task, failed" in refused
+        assert "create_tasks, called beside finish_task, failed" in refused
         assert run.nodes().count(AGENT_NODE) == 2
 
     async def test_an_action_the_approval_gate_answered_for_never_counts_as_done(self):
@@ -160,7 +161,7 @@ class TestARunEndsWithItsLastActions:
             run = await self._run(_saves, "milk")
 
         (refused,) = run.results_from(FINISH_AFTER_ACTIONS_NODE)
-        assert "create_task, called beside finish_task, has not run" in refused
+        assert "create_tasks, called beside finish_task, has not run" in refused
         assert run.nodes().count(AGENT_NODE) == 2
 
     async def test_an_action_that_can_need_approval_is_read_before_the_run_reports_it(self) -> None:
@@ -203,7 +204,7 @@ class TestATasksRunEndsWithItsRecord:
     @staticmethod
     async def _run(
         script: list[ToolCall | list[ToolCall]],
-        name: str = "create_task",
+        name: str = "create_tasks",
         task_run_id: str | None = "run-1",
     ) -> GraphRun:
         async def acts(**_given: object) -> str:
@@ -220,13 +221,13 @@ class TestATasksRunEndsWithItsRecord:
     ) -> None:
         ran = await self._run([_recorded("Reminded.")], task_run_id=task_run_id)
         # An action that is asked is bound as its schema, which has no name of its own.
-        assert ("create_task" in ran.bound[0]) is is_plain
+        assert ("create_tasks" in ran.bound[0]) is is_plain
 
     async def test_its_record_may_come_beside_its_last_action(self) -> None:
         ran = await self._run([[_save("milk", "s1"), _recorded("Added.")]])
 
         assert ran.results_from(FINISH_AFTER_ACTIONS_NODE) == [
-            "Added.\n\nWhat the last actions returned:\n- create_task: Done: t-7"
+            "Added.\n\nWhat the last actions returned:\n- create_tasks: Done: t-7"
         ]
         assert ran.nodes().count(AGENT_NODE) == 1
 

@@ -454,10 +454,17 @@ async def update_extras(user_id: str, task_id: str, changes: TaskExtrasUpdate) -
 async def build_on(user_id: str, task_id: str, related_ids: Sequence[str]) -> None:
     """Link a task to earlier ones whose lessons its runs read."""
     await _lock(user_id, task_id)
-    known = await task_repository.titles(user_id, related_ids)
-    if unknown := [each for each in related_ids if each not in known or each == task_id]:
-        raise rule_broken(f"No other task has the id {', '.join(unknown)}")
+    await refuse_unknown_tasks(user_id, related_ids, itself=task_id)
     await task_repository.add_links(user_id, task_id, related_ids)
+
+
+async def refuse_unknown_tasks(
+    user_id: str, task_ids: Sequence[str], *, itself: str | None = None
+) -> None:
+    """Refuse ids that are no task of the user's, or the task they are being linked to."""
+    known = await task_repository.titles(user_id, task_ids)
+    if unknown := [each for each in task_ids if each not in known or each == itself]:
+        raise rule_broken(f"No other task has the id {', '.join(unknown)}")
 
 
 @unit_of_work

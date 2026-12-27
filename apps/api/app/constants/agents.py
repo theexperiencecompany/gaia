@@ -207,18 +207,24 @@ OUTCOMES_EXPLAINED = " ".join(f"{outcome}: {means}." for outcome, means in OUTCO
 #: The calls whose success backs a declared outcome (outcome_review.review_outcome), each with the
 #: arguments that leave something to wake GAIA again; the user's own to-do or reminder wakes nobody.
 OUTCOME_WAKING_ARGS: Final[Mapping[str, tuple[str, ...]]] = {
-    "create_task": ("starts", "check_again", "email_thread"),
-    "update_task": ("check_again",),
+    "create_tasks": ("starts", "check_again", "email_thread"),
+    "update_tasks": ("check_again",),
     "start_task_when": ("start",),
 }
 #: Of those, the ones that listen for something rather than look again at a time.
 OUTCOME_LISTENING_ARGS: Final[Mapping[str, tuple[str, ...]]] = {
-    "create_task": ("starts", "email_thread"),
+    "create_tasks": ("starts", "email_thread"),
     "start_task_when": ("start",),
 }
 #: The argument saying whose task it is: one for the user wakes nobody.
 OUTCOME_OWNER_ARG = "who"
-OUTCOME_COMPLETE_TOOL = "complete_task"
+#: The task tools that take several at once, by the argument listing them: each item stands alone.
+TASK_ITEMS_ARGS: Final[Mapping[str, str]] = {
+    "create_tasks": "tasks",
+    "update_tasks": "changes",
+    "complete_tasks": "tasks",
+}
+OUTCOME_COMPLETE_TOOL = "complete_tasks"
 
 #: Every run of a task is briefed with one of these, on how it may leave the task, and must end
 #: with a record. outcome_review reads it off the brief, so the two cannot drift apart.

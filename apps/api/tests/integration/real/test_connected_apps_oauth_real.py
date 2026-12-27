@@ -410,7 +410,10 @@ class TestDynamicRegistrationJourney:
         async with _mcp_session(transport, tokens["access_token"]) as session:
             refused = await session.call_tool(
                 "execute",
-                {"tool_name": "create_task", "data": {"title": TODO_TITLE, "who": "user"}},
+                {
+                    "tool_name": "create_tasks",
+                    "data": {"tasks": [{"title": TODO_TITLE, "who": "user"}]},
+                },
             )
             listed = await _listed_titles(session)
         assert refused.isError
@@ -491,7 +494,7 @@ class TestDynamicRegistrationJourney:
 def _catalog_answer(op: SearchOp) -> list[SearchItem]:
     """Rank list_tasks first in the general space, as the real index does for "list my tasks"."""
     now = datetime.now(UTC)
-    hits = {"general": [("list_tasks", 0.9), ("create_task", 0.6)]}.get(op.namespace_prefix[0], [])
+    hits = {"general": [("list_tasks", 0.9), ("create_tasks", 0.6)]}.get(op.namespace_prefix[0], [])
     return [
         SearchItem(
             namespace=op.namespace_prefix,
@@ -522,7 +525,10 @@ class TestTheMcpResource:
                 schema = await session.call_tool("get_tool_schema", {"tool_name": "list_tasks"})
                 refused = await session.call_tool(
                     "execute",
-                    {"tool_name": "create_task", "data": {"title": TODO_TITLE, "who": "user"}},
+                    {
+                        "tool_name": "create_tasks",
+                        "data": {"tasks": [{"title": TODO_TITLE, "who": "user"}]},
+                    },
                 )
                 listed = await _listed_titles(session)
 
@@ -554,8 +560,8 @@ class TestTheMcpResource:
             wrote = await session.call_tool(
                 "execute",
                 {
-                    "tool_name": "create_task",
-                    "data": {"title": TODO_TITLE, "who": "user"},
+                    "tool_name": "create_tasks",
+                    "data": {"tasks": [{"title": TODO_TITLE, "who": "user"}]},
                     "idempotency_key": "create-milk",
                 },
             )
@@ -569,7 +575,7 @@ class TestTheMcpResource:
         self, api: httpx.AsyncClient, transport: httpx.ASGITransport, pro_user: str
     ) -> None:
         tokens = await _connect(api, await _register(api), pro_user, access="read_write")
-        await set_tool_override(pro_user, "create_task", True)
+        await set_tool_override(pro_user, "create_tasks", True)
 
         with (
             patch("app.services.hil.bridge.notify_approval_pending", AsyncMock()) as pushed,
@@ -579,7 +585,10 @@ class TestTheMcpResource:
             async with _mcp_session(transport, tokens["access_token"]) as session:
                 asked = await session.call_tool(
                     "execute",
-                    {"tool_name": "create_task", "data": {"title": TODO_TITLE, "who": "user"}},
+                    {
+                        "tool_name": "create_tasks",
+                        "data": {"tasks": [{"title": TODO_TITLE, "who": "user"}]},
+                    },
                 )
                 listed = await _listed_titles(session)
 

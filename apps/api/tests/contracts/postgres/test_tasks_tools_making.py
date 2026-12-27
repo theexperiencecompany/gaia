@@ -17,15 +17,14 @@ from tests.contracts.postgres.task_chat import (
     as_me,
     cards_shown,
     chat_world,
-    says,
-    says_by_default,
+    creates,
+    creates_by_default,
     shown_in,
 )
 from tests.contracts.postgres.task_world import ME, World
 from tests.helpers import at, connect_postgres_app, present
 import time_machine
 
-from app.agents.tools.task_tools import create_task
 from app.constants.tasks import TaskDocumentKind
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.task_triggers import task_trigger_repository
@@ -66,7 +65,7 @@ def gmail() -> Iterator[Mailbox]:
 
 async def _made(**asked: object) -> TaskDocument:
     """Have the tool make a task and return it as it is stored."""
-    return await _stored(await says(create_task, **asked))
+    return await _stored(await creates(**asked))
 
 
 async def _stored(said: dict[str, object]) -> TaskDocument:
@@ -134,8 +133,7 @@ async def test_all_that_was_said_of_gaias_work_is_kept(
     await make_integration("gmail")
     earlier = await world.make(title="Last year's visa")
 
-    said = await says(
-        create_task,
+    said = await creates(
         who="gaia",
         title="Chase the visa",
         details="Ask the office where it stands",
@@ -205,14 +203,12 @@ async def test_what_was_not_said_is_not_made_up() -> None:
 
 @pytest.mark.usefixtures("world")
 async def test_a_call_that_leaves_every_choice_out_chooses_none() -> None:
-    theirs = await _stored(await says_by_default(create_task, title="Buy milk", who="user"))
-    on_request = await says_by_default(
-        create_task, title="Plan the trip", who="gaia", only_when_asked=True
-    )
+    theirs = await _stored(await creates_by_default(title="Buy milk", who="user"))
+    on_request = await creates_by_default(title="Plan the trip", who="gaia", only_when_asked=True)
 
     assert not theirs.is_reminder
     assert not (await _stored(on_request)).reads_only_from_apps
-    forgotten = await says_by_default(create_task, title="Chase the rent", who="gaia")
+    forgotten = await creates_by_default(title="Chase the rent", who="gaia")
     assert "needs a next step" in str(forgotten["error"])
 
 
@@ -302,7 +298,7 @@ async def test_a_start_listens_to_the_account_that_was_named(
 async def test_what_cannot_be_is_refused_with_what_to_do_instead(
     asked: dict[str, object], why: str
 ) -> None:
-    said = await says(create_task, title="Chase the rent", **asked)
+    said = await creates(title="Chase the rent", **asked)
 
     assert said == {"error": why + SAVED_NOTHING}
     assert await _titles() == []
@@ -315,8 +311,8 @@ async def test_what_cannot_be_is_refused_with_what_to_do_instead(
 )
 @pytest.mark.usefixtures("world")
 async def test_only_a_chat_with_gaia_gives_it_work(config: RunnableConfig) -> None:
-    refused = await says(create_task, config, who="gaia", title="Mail Rahul", only_when_asked=True)
-    theirs = await says(create_task, config, who="user", title="Buy milk")
+    refused = await creates(config, who="gaia", title="Mail Rahul", only_when_asked=True)
+    theirs = await creates(config, who="user", title="Buy milk")
 
     assert refused == {
         "error": "A connected app can add the user's own to-dos and reminders. Work for GAIA has "
@@ -340,8 +336,7 @@ async def test_a_run_nobody_is_in_gives_a_piece_of_its_task_no_rules(
 ) -> None:
     part_of = {"part_of": await world.make(title="Move to Lisbon")} if is_a_piece else {}
 
-    said = await says(
-        create_task,
+    said = await creates(
         config,
         who="gaia",
         title="Visa",
@@ -362,8 +357,8 @@ async def test_a_run_nobody_is_in_gives_a_piece_of_its_task_no_rules(
 @pytest.mark.usefixtures("world")
 async def test_a_run_that_may_only_read_hands_on_no_more_than_that() -> None:
     reading = as_me(apps_read_only=True)
-    work = await says(create_task, reading, who="gaia", title="Read mail", only_when_asked=True)
-    theirs = await says(create_task, reading, who="user", title="Buy milk")
+    work = await creates(reading, who="gaia", title="Read mail", only_when_asked=True)
+    theirs = await creates(reading, who="user", title="Buy milk")
 
     assert (await _stored(work)).reads_only_from_apps
     assert not (await _stored(theirs)).reads_only_from_apps
@@ -379,7 +374,7 @@ async def test_results_go_to_the_daily_brief_only_when_there_is_one() -> None:
     with patch.object(
         briefing_state_repository, "state_for", AsyncMock(side_effect={ME: off}.__getitem__)
     ):
-        refused = await says(create_task, **asked)
+        refused = await creates(**asked)
 
     assert has_one.delivery == "brief"
     assert refused == {
@@ -391,8 +386,8 @@ async def test_results_go_to_the_daily_brief_only_when_there_is_one() -> None:
 async def test_only_the_very_same_to_do_is_the_one_they_already_have(world: World) -> None:
     await world.make(title="Stretch")
     stretch = {"who": "user", "title": "Stretch", "remind": True, "starts": [EVERY_MONDAY]}
-    first = await says(create_task, **stretch)
-    again = await says(create_task, **stretch)
+    first = await creates(**stretch)
+    again = await creates(**stretch)
 
     assert again["result"] == "They already have this one; nothing was added."
     assert at(again, "task", "id") == at(first, "task", "id")
@@ -403,9 +398,9 @@ async def test_only_the_very_same_to_do_is_the_one_they_already_have(world: Worl
         {**stretch, "starts": [{**EVERY_MONDAY, "cron": "0 9 * * 2"}]},
         {"who": "user", "title": "Stretch"},
     ):
-        assert at(await says(create_task, **other), "result") == "Created."
+        assert at(await creates(**other), "result") == "Created."
     # A start only GAIA's work can have is refused, never taken for the to-do without one.
-    refused = await says(create_task, who="user", title="Stretch", starts=[{"kind": "webhook"}])
+    refused = await creates(who="user", title="Stretch", starts=[{"kind": "webhook"}])
     assert refused == {
         "error": "Your own task can repeat; anything else needs GAIA to do it." + SAVED_NOTHING
     }
@@ -413,12 +408,12 @@ async def test_only_the_very_same_to_do_is_the_one_they_already_have(world: Worl
 
 @pytest.mark.usefixtures("world")
 async def test_a_note_with_a_to_do_they_have_is_said_to_be_left_out() -> None:
-    await says(create_task, who="user", title="Thesis defence")
-    again = await says(create_task, who="user", title="Thesis defence", notes="Room B14")
+    await creates(who="user", title="Thesis defence")
+    again = await creates(who="user", title="Thesis defence", notes="Room B14")
 
     assert again["result"] == (
         "They already have this one; nothing was added. Its note was not kept: add it to its "
-        "details with update_task."
+        "details with update_tasks."
     )
 
 
@@ -431,26 +426,24 @@ async def test_a_mail_thread_has_one_task_that_comes_back_when_it_was_finished(
     asked = {"who": "gaia", "title": "Priya · plan", "email_thread": "t-1"}
 
     task = await _made(**asked)
-    open_already = await says(create_task, **asked)
+    open_already = await creates(**asked)
     await world.change(task.id, is_done=True)
-    came_back = await says(create_task, **asked)
+    came_back = await creates(**asked)
 
     assert task.external_ref_account == "work"
     assert open_already["result"] == (
-        "Nothing was made: this thread has an open task already. Change that one with update_task."
+        "Nothing was made: this thread has an open task already. Change that one with update_tasks."
     )
     assert came_back["result"] == (
         "This thread's finished task is open again, with its history. Your notes were not written: "
-        "say where it stands now with update_task's record."
+        "say where it stands now with update_tasks' record."
     )
     assert at(open_already, "task", "id") == at(came_back, "task", "id") == task.id
 
 
 @pytest.mark.usefixtures("world", "gmail")
 async def test_an_account_they_do_not_have_is_named_in_the_refusal() -> None:
-    said = await says(
-        create_task, who="gaia", title="Priya", email_thread="t-1", email_account="work"
-    )
+    said = await creates(who="gaia", title="Priya", email_thread="t-1", email_account="work")
 
     assert said == {
         "error": "Error: no Gmail account is named 'work'. Its accounts: ." + SAVED_NOTHING

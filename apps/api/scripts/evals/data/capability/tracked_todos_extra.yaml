@@ -23,7 +23,7 @@
             Tracking your Berlin move — I have noted the shipping quote of about
             3,200 euros from Vandenberg on the canvas.
       tool_calls:
-        - name: create_task
+        - name: create_tasks
           args: {title: "Move to Berlin", initial_canvas: "Shipping quote from Vandenberg: ~3,200 EUR"}
       end_state:
         gaia_tasks:
@@ -32,7 +32,7 @@
   expected:
     category: tracked_todos
     communicate: ["3,180"]
-    tool_calls: [{tool: create_task, min_calls: 1}]
+    tool_calls: [{tool: create_tasks, min_calls: 1}]
     end_state:
       gaia_tasks:
         - {title_contains: "berlin", purpose: "international relocation"}
@@ -57,8 +57,8 @@
         - {role: user, content: "start a tracked todo for my PhD application, and just add a plain todo to buy stamps"}
         - {role: assistant, content: "Both are set up and I will keep notes on each as things move."}
       tool_calls:
-        - {name: create_task, args: {title: "PhD application"}}
-        - {name: create_task, args: {title: "Buy stamps"}}
+        - {name: create_tasks, args: {tasks: [{title: "PhD application"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "Buy stamps"}]}}
       end_state:
         gaia_tasks: [{count: 2}, {title_contains: "phd"}]
         todos:
@@ -67,8 +67,8 @@
   expected:
     category: tracked_todos
     tool_calls:
-      - {tool: create_task, min_calls: 1}
-      - {tool: create_task, min_calls: 1}
+      - {tool: create_tasks, min_calls: 1}
+      - {tool: create_tasks, min_calls: 1}
     end_state:
       # Exactly one ACTIVE tracked todo, but two todo rows: the tracked PhD one
       # and the plain stamps one.
@@ -96,8 +96,8 @@
         - {role: user, content: "On the campervan one — note that its MOT runs out in November"}
         - {role: assistant, content: "Noted — the MOT runs out in November."}
       tool_calls:
-        - {name: create_task, args: {title: "sell the campervan"}}
-        - {name: create_task, args: {title: "rebuild the garden fence"}}
+        - {name: create_tasks, args: {tasks: [{title: "sell the campervan"}]}}
+        - {name: create_tasks, args: {tasks: [{title: "rebuild the garden fence"}]}}
         - {name: edit, args: {new_string: "MOT runs out in November"}}
       end_state:
         gaia_tasks:
@@ -110,7 +110,7 @@
     # turn 1 cannot satisfy it.
     communicate: ["november"]
     tool_calls:
-      - {tool: create_task, min_calls: 2}
+      - {tool: create_tasks, min_calls: 2}
       - {tool: [edit, write], min_calls: 1}
     end_state:
       gaia_tasks:
@@ -140,7 +140,7 @@
             Started tracking the OFSTED inspection prep. I have put high
             priority and the 30 September deadline at the top of its canvas.
       tool_calls:
-        - name: create_task
+        - name: create_tasks
           args:
             title: "Prepare for the OFSTED inspection"
             initial_canvas: "Priority: high. Deadline: 30 September."
@@ -149,7 +149,7 @@
         todos: [{title_contains: "ofsted", completed: false, priority: null}]
   expected:
     category: tracked_todos
-    tool_calls: [{tool: create_task, args: {priority: "high"}, min_calls: 1}]
+    tool_calls: [{tool: create_tasks, args: {priority: "high"}, min_calls: 1}]
     end_state:
       gaia_tasks: [{count: 1}, {title_contains: "ofsted"}]
       # The tracked todo is a todo row, so the priority projection reads the

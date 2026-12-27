@@ -10,6 +10,7 @@ from langchain_core.runnables import RunnableConfig
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.task_chat import completes, updates
 from tests.contracts.postgres.task_world import DAY, HOUR, ME, OK, World
 
 from app.agents.prompts.task_run_prompts import (
@@ -18,7 +19,6 @@ from app.agents.prompts.task_run_prompts import (
     TASK_WAKES_AGAIN_BRIEF,
 )
 from app.agents.tools import task_tools
-from app.agents.tools.task_tools import complete_task, update_task
 from app.constants.task_work import STANDING_RULES_MAX_CHARS, WaitingOn
 from app.constants.tasks import TaskDocumentKind
 from app.db.repositories.task_triggers import task_trigger_repository
@@ -189,13 +189,11 @@ async def test_each_kind_of_task_is_told_how_it_may_end(world: World) -> None:
 
 async def test_a_chat_keeps_a_record_and_the_users_rule(world: World) -> None:
     task_id = await world.make(EVERY_DAY)
-    said = await update_task.ainvoke(
-        {
-            "task_id": task_id,
-            "add_rule": "skip newsletters",
-            "record": {"log": "They moved the deadline", "details": {"deadline": "Friday"}},
-        },
+    said = await updates(
+        task_id,
         CHAT,
+        add_rule="skip newsletters",
+        record={"log": "They moved the deadline", "details": {"deadline": "Friday"}},
     )
     assert said["result"] == "Saved."
     rules = await _section(task_id, "Standing rules")
@@ -203,10 +201,7 @@ async def test_a_chat_keeps_a_record_and_the_users_rule(world: World) -> None:
     assert await _section(task_id, "Key Details") == "- deadline: Friday"
     assert (await _log(task_id)).endswith("They moved the deadline")
 
-    await update_task.ainvoke(
-        {"task_id": task_id, "drop_rule": "Newsletters", "add_rule": "show newsletters on Friday"},
-        CHAT,
-    )
+    await updates(task_id, CHAT, drop_rule="Newsletters", add_rule="show newsletters on Friday")
     rules = await _section(task_id, "Standing rules")
     assert rules is not None and rules.endswith(": show newsletters on Friday")
     assert "skip" not in rules
@@ -226,9 +221,9 @@ async def test_a_rule_that_cannot_be_changed_changes_nothing(
 ) -> None:
     task_id = await world.make(EVERY_DAY)
     for rule in ("no mail at night", "mail in English"):
-        await update_task.ainvoke({"task_id": task_id, "add_rule": rule}, CHAT)
+        await updates(task_id, CHAT, add_rule=rule)
     before = await _section(task_id, "Standing rules")
-    said = await update_task.ainvoke({"task_id": task_id, "title": "Renamed", **asked}, CHAT)
+    said = await updates(task_id, CHAT, title="Renamed", **asked)
     assert why in str(said["error"])
     assert await _section(task_id, "Standing rules") == before
     assert (await _task(task_id)).title == "Task"
@@ -237,7 +232,7 @@ async def test_a_rule_that_cannot_be_changed_changes_nothing(
 @pytest.mark.parametrize("asked", [{"add_rule": "retry twice"}, {"drop_rule": "x"}])
 async def test_a_run_nobody_is_in_changes_no_rule(world: World, asked: dict[str, str]) -> None:
     task_id = await world.make(EVERY_DAY)
-    said = await update_task.ainvoke({"task_id": task_id, **asked}, ALONE)
+    said = await updates(task_id, ALONE, **asked)
     assert "nobody is in this run" in str(said["error"])
     assert await _section(task_id, "Standing rules") is None
 
@@ -245,16 +240,14 @@ async def test_a_run_nobody_is_in_changes_no_rule(world: World, asked: dict[str,
 async def test_the_users_own_task_keeps_no_notes(world: World) -> None:
     task_id = await world.make(assignee="user")
     for asked in ({"record": {"log": "x"}}, {"add_rule": "x"}):
-        said = await update_task.ainvoke({"task_id": task_id, **asked}, CHAT)
+        said = await updates(task_id, CHAT, **asked)
         assert "Only a task GAIA does has notes" in str(said["error"])
         assert "use details" in str(said["error"])
 
 
 async def test_finishing_from_a_chat_keeps_what_was_achieved_and_learned(world: World) -> None:
     task_id = await world.make(AT_NINE)
-    await complete_task.ainvoke(
-        {"task_id": task_id, "outcome": "The lease is signed", "learned": "Priya signs fast"}, CHAT
-    )
+    await completes(task_id, CHAT, outcome="The lease is signed", learned="Priya signs fast")
     assert (await _task(task_id)).completed_at is not None
     assert (await _log(task_id)).endswith("Finished: The lease is signed")
     assert await _section(task_id, "Learnings") == "- Priya signs fast"

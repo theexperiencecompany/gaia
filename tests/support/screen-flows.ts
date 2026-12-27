@@ -30,7 +30,7 @@ export const HOLD_MS = 15_000;
 
 export const roles = (items: RenderedItem[]) => items.map((i) => i.role);
 export const todo = (title: string) =>
-  `[[tool:create_task {"title":"${title}","who":"user"}]]`;
+  `[[tool:create_tasks {"tasks":[{"title":"${title}","who":"user"}]}]]`;
 /** Work that holds the executor between its two to-dos: the window a mid-work action lands in. */
 export const heldWork = (prefix: string, reply: string) =>
   `work ${todo(`${prefix}-1`)} [[wait:${HOLD_MS}]] ${todo(`${prefix}-2`)} [[say:${reply}]]`;

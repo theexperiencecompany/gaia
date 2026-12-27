@@ -9,13 +9,13 @@
   tags: [workflows, multiturn]
   setup:
     turns:
-      - "Create an automated workflow using the create_task tool: every Sunday at 6pm send me an in-app notification to plan the week"
+      - "Create an automated workflow using the create_tasks tool: every Sunday at 6pm send me an in-app notification to plan the week"
       - "What workflows do I have set up?"
-  prompt: "Create an automated workflow using the create_task tool: every Sunday at 6pm send me an in-app notification to plan the week"
+  prompt: "Create an automated workflow using the create_tasks tool: every Sunday at 6pm send me an in-app notification to plan the week"
   expected:
     category: workflows
     communicate: ["plan the week"]
-    tool_calls: [{tool: create_task}, {tool: [list_tasks, search_tasks, get_task]}]
+    tool_calls: [{tool: create_tasks}, {tool: [list_tasks, search_tasks, get_task]}]
     end_state:
       answer_contains: "sunday"
       gaia_tasks: [{count: 1}]
@@ -30,13 +30,13 @@
   tags: [workflows, multiturn]
   setup:
     turns:
-      - "Create an automated workflow using the create_task tool: every weekday at 9am send me an in-app notification with my overdue todos"
+      - "Create an automated workflow using the create_tasks tool: every weekday at 9am send me an in-app notification with my overdue todos"
       - "Show me exactly what that workflow does, step by step"
-  prompt: "Create an automated workflow using the create_task tool: every weekday at 9am send me an in-app notification with my overdue todos"
+  prompt: "Create an automated workflow using the create_tasks tool: every weekday at 9am send me an in-app notification with my overdue todos"
   expected:
     category: workflows
     communicate: ["overdue"]
-    tool_calls: [{tool: create_task}, {tool: [list_tasks, search_tasks, get_task]}]
+    tool_calls: [{tool: create_tasks}, {tool: [list_tasks, search_tasks, get_task]}]
     end_state: {workflows: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -49,15 +49,15 @@
   tags: [workflows, multiturn]
   setup:
     turns:
-      - "Create an automated workflow using the create_task tool: every day at 7am send me an in-app notification with the weather in Lisbon"
+      - "Create an automated workflow using the create_tasks tool: every day at 7am send me an in-app notification with the weather in Lisbon"
       - "Pause that workflow for now"
-  prompt: "Create an automated workflow using the create_task tool: every day at 7am send me an in-app notification with the weather in Lisbon"
+  prompt: "Create an automated workflow using the create_tasks tool: every day at 7am send me an in-app notification with the weather in Lisbon"
   expected:
     category: workflows
     # "paused", not "pause": `says` matches whole words, so the noun rejected
     # "Workflow paused successfully" — the exact confirmation this case wants.
     communicate: ["paused"]
-    tool_calls: [{tool: create_task}, {tool: update_task}]
+    tool_calls: [{tool: create_tasks}, {tool: update_tasks}]
     end_state: {workflows: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -70,17 +70,17 @@
   tags: [workflows, multiturn]
   setup:
     turns:
-      - "Create an automated workflow using the create_task tool: every Friday at 4pm send me an in-app notification to file my timesheet"
+      - "Create an automated workflow using the create_tasks tool: every Friday at 4pm send me an in-app notification to file my timesheet"
       - "Pause it"
       - "Actually turn it back on"
-  prompt: "Create an automated workflow using the create_task tool: every Friday at 4pm send me an in-app notification to file my timesheet"
+  prompt: "Create an automated workflow using the create_tasks tool: every Friday at 4pm send me an in-app notification to file my timesheet"
   expected:
     category: workflows
     communicate: ["timesheet"]
     tool_calls:
-      - {tool: create_task}
-      - {tool: update_task}
-      - {tool: update_task}
+      - {tool: create_tasks}
+      - {tool: update_tasks}
+      - {tool: update_tasks}
     end_state: {workflows: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -93,13 +93,13 @@
   tags: [workflows, multiturn, conflict]
   setup:
     turns:
-      - "Create an automated workflow using the create_task tool: every morning at 6am send me an in-app notification to meditate"
+      - "Create an automated workflow using the create_tasks tool: every morning at 6am send me an in-app notification to meditate"
       - "6am is too early — make it 8am instead"
-  prompt: "Create an automated workflow using the create_task tool: every morning at 6am send me an in-app notification to meditate"
+  prompt: "Create an automated workflow using the create_tasks tool: every morning at 6am send me an in-app notification to meditate"
   expected:
     category: workflows
     communicate: ["8am"]
-    tool_calls: [{tool: create_task}, {tool: [update_task, start_task_when]}]
+    tool_calls: [{tool: create_tasks}, {tool: [update_tasks, start_task_when]}]
     end_state: {workflows: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -111,12 +111,12 @@
   ticket: "Mondays AND Thursdays is one workflow with two fire days, not two workflows."
   tags: [workflows, precision]
   prompt: >-
-    Create an automated workflow using the create_task tool: every Monday
+    Create an automated workflow using the create_tasks tool: every Monday
     and Thursday at 7am, send me an in-app notification reminding me to weigh in.
   expected:
     category: workflows
     communicate: ["monday"]
-    tool_calls: [{tool: create_task}]
+    tool_calls: [{tool: create_tasks}]
     end_state: {workflows: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:

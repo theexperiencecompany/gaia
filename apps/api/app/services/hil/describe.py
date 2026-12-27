@@ -9,6 +9,7 @@ user's zone, relative to now.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from string import Formatter
+from typing import cast
 
 from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
@@ -102,16 +103,39 @@ def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
     )
 
 
-def words_key(tool_name: str, args: Mapping[str, object]) -> str | None:
-    """Return the argument that holds the one text a call puts in front of somebody; None when it has none."""
-    keys = [
-        key
+def with_words(tool_name: str, args: Mapping[str, object], words: str) -> dict[str, object] | None:
+    """Return the call with words as the one text it puts in front of somebody; None when it has no one such text."""
+    texts = [
+        (key, row)
         for field in _spec(tool_name, args, None).fields
         if field.role is DetailRole.CONTENT
         for key in field.keys
-        if isinstance(args.get(key), str)
+        for row in _texts(args, key)
     ]
-    return keys[0] if len(keys) == 1 else None
+    if len(texts) != 1:
+        return None
+    [(key, row)] = texts
+    if row is None:
+        return {**args, key: words}
+    list_key, sub_key = key.split(_EACH, 1)  # pragma: no mutate
+    rows = list(cast("list[Mapping[str, object]]", args[list_key]))
+    rows[row] = {**rows[row], sub_key: words}
+    return {**args, list_key: rows}
+
+
+def _texts(args: Mapping[str, object], key: str) -> list[int | None]:
+    """Say where a key holds text: None for the argument itself, else each list item that has it."""
+    if _EACH not in key:
+        return [None] if isinstance(args.get(key), str) else []
+    list_key, sub_key = key.split(_EACH, 1)  # pragma: no mutate
+    rows = args.get(list_key)
+    if not isinstance(rows, list):
+        return []
+    return [
+        index
+        for index, row in enumerate(rows)
+        if isinstance(row, Mapping) and isinstance(row.get(sub_key), str)
+    ]
 
 
 def describe_action(tool_name: str, integration_name: str | None) -> str:

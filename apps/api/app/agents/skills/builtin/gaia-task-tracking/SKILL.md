@@ -6,13 +6,13 @@ target: executor
 
 # Keeping GAIA's Own Tasks
 
-This is about tasks with `who="gaia"`: work GAIA comes back to. For the user's own to-dos and reminders, the `create_task` description is all you need.
+This is about tasks with `who="gaia"`: work GAIA comes back to. For the user's own to-dos and reminders, the `create_tasks` description is all you need.
 
 A task records what GAIA did, when, how and why, so a later conversation can find it and build on it. When the user says "email Rahul about the contract" and months later asks "what happened with Rahul's contract?", the task and its notes answer.
 
 **One task of GAIA's per effort.** "Email Rahul, create a Linear issue, follow up Friday" is ONE task ("Contract with Rahul") whose notes hold the thread id, the issue link and the plan.
 
-**One task per email thread.** Pass `email_thread`: the task then starts on every message in the thread, theirs and the user's own. A thread has one task: creating another returns the one it has, so update that. When it was finished, creating opens it again with its notes and history; say where it stands now with `update_task`'s record.
+**One task per email thread.** Pass `email_thread`: the task then starts on every message in the thread, theirs and the user's own. A thread has one task: creating another returns the one it has, so update that. When it was finished, creating opens it again with its notes and history; say where it stands now with `update_tasks`'s record.
 
 ## Search first, create last
 
@@ -48,17 +48,17 @@ Size it to urgency: hours when urgent, days for normal work, up to two weeks for
 
 ## Its notes: one record at a time
 
-GAIA keeps a task's notes in two files you read and it writes: `canvas.md` (what is true now) and `activity.md` (one dated line per thing that happened). You say what goes in them with a record. A run of the task gives it in `finish_task`; a chat in `update_task`:
+GAIA keeps a task's notes in two files you read and it writes: `canvas.md` (what is true now) and `activity.md` (one dated line per thing that happened). You say what goes in them with a record. A run of the task gives it in `finish_task`; a chat in `update_tasks`:
 
 ```python
-update_task(
-    task_id=<id>,
-    record={
+update_tasks(changes=[{
+    "task_ids": [<id>],
+    "record": {
         "log": "Sent the renewal email to rahul@example.com",
         "now_true": "First email sent on 26 March. Waiting for Rahul's answer; the offer ends 10 April.",
         "details": {"thread id": "18f3a2b", "linear issue": "LIN-423"},
     },
-)
+}])
 ```
 
 - `log`: what was done or heard just now, with its ids. One line, for the activity log.
@@ -66,7 +66,7 @@ update_task(
 - `details`: addresses, ids and links by name, in `Key Details`. The same name again replaces the value, `""` drops it.
 - `learned`: what would make such work go better, in `Learnings`. Good: "Sarah answers in 2-3 days", "approval takes a week". Bad: "went well", the timeline again, the obvious.
 
-`Standing rules` are the user's instructions for how this task behaves: `add_rule` and `drop_rule` on `update_task`, only for what they said, in their words. Every run obeys them over its defaults. See "THE USER'S FEEDBACK ON A TASK" in your system prompt.
+`Standing rules` are the user's instructions for how this task behaves: `add_rule` and `drop_rule` on `update_tasks`, only for what they said, in their words. Every run obeys them over its defaults. See "THE USER'S FEEDBACK ON A TASK" in your system prompt.
 
 `Done when` and `Evidence` say what must be true and where the proof shows up (`done_when` and `evidence` when creating).
 
@@ -92,8 +92,8 @@ GAIA reads the run's final report and tells the user only what is worth telling,
 Work made of many pieces of the same kind (the inbox desk and one task per email thread) is one parent with a subtask per piece:
 
 ```python
-create_task(who="gaia", title="Reply to Sam about the lease", email_thread="18f3a2b", part_of=<the desk's id>, ...)
-update_task(task_id=<id>, part_of=<the desk's id>)
+create_tasks(tasks=[{"who": "gaia", "title": "Reply to Sam about the lease", "email_thread": "18f3a2b", "part_of": <the desk's id>, ...}])
+update_tasks(changes=[{"task_ids": [<id>], "part_of": <the desk's id>}])
 list_tasks(part_of=<the desk's id>)
 ```
 
@@ -109,37 +109,40 @@ A checklist (`checklist`, `add_steps`, `tick_steps`) is different: lines to tick
 
 ## Finishing
 
-A run of the task says `done`, with the proof, in its record. From anywhere else: `complete_task(task_id=..., outcome="...", learned="...")`.
+A run of the task says `done`, with the proof, in its record. From anywhere else: `complete_tasks(tasks=[{"task_id": ..., "outcome": "...", "learned": "..."}])`.
 
 Do it as soon as the goal is met: the fix is live and verified, the pull request is merged, the reply came and is handled, the user confirmed. Do not wait to be told. One finished run never finishes a task that repeats; `stop_repeating=True` only when the user wants it to end for good.
 
 ## Examples
 
+`create_tasks` and `update_tasks` take a list, so make or change everything in one call.
+
 ```python
 # Follow up if there is no answer
-create_task(
-    who="gaia",
-    title="Contract with Rahul",
-    details="Get Rahul's answer on the Q2 contract. If he has not replied, send one polite follow-up.",
-    email_thread="18f3a2b",
-    waits_on="event",
-    waiting_for="Rahul to reply about the contract",
-    check_again="3d",
-    done_when=["Rahul agreed or said no in writing"],
-    evidence="the Gmail thread",
-)
+create_tasks(tasks=[{
+    "who": "gaia",
+    "title": "Contract with Rahul",
+    "details": "Get Rahul's answer on the Q2 contract. If he has not replied, send one polite follow-up.",
+    "email_thread": "18f3a2b",
+    "waits_on": "event",
+    "waiting_for": "Rahul to reply about the contract",
+    "check_again": "3d",
+    "done_when": ["Rahul agreed or said no in writing"],
+    "evidence": "the Gmail thread",
+}])
 
 # Captured, no plan yet
-create_task(who="gaia", title="Rework the inbox desk rules", waits_on="unplanned", check_again="3d")
+create_tasks(tasks=[{"who": "gaia", "title": "Rework the inbox desk rules", "waits_on": "unplanned", "check_again": "3d"}])
 
 # Repeats
-create_task(
-    who="gaia",
-    title="Standup notes",
-    details="Collect what I finished yesterday from Linear and GitHub and write my standup update.",
-    starts=[{"kind": "schedule", "cron": "0 9 * * 1-5"}],
-    apps=["linear", "github"],
-)
+create_tasks(tasks=[{
+    "who": "gaia",
+    "title": "Standup notes",
+    "details": "Collect what I finished yesterday from Linear and GitHub and write my standup update.",
+    "starts": [{"kind": "schedule", "cron": "0 9 * * 1-5"}],
+    "apps": ["linear", "github"],
+}])
+
 ```
 
 ## Do not

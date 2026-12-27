@@ -19,7 +19,7 @@ def _tool(name: str) -> BaseTool:
     return tool(name)(body)
 
 
-@pytest.mark.parametrize("name", ["create_task", "edit", "execute", "delete_tasks"])
+@pytest.mark.parametrize("name", ["create_tasks", "edit", "execute", "delete_tasks"])
 def test_an_action_must_say_what_comes_after_it(name: str) -> None:
     (offered,) = offer_last_action([_tool(name)])
 
@@ -69,7 +69,9 @@ def test_an_apps_tool_whose_server_lists_no_arguments_is_offered_too() -> None:
 def test_the_ending_is_a_whole_call_named_after_the_first_action_that_asked_for_it() -> None:
     last = {"title": "milk", "then": "finish", "ends_run_with": "Added."}
     reply = settle_last_action(
-        AIMessage("", tool_calls=[_call("edit", "a", title="x"), _call("create_task", "b", **last)])
+        AIMessage(
+            "", tool_calls=[_call("edit", "a", title="x"), _call("create_tasks", "b", **last)]
+        )
     )
     assert reply.tool_calls[-1] == {
         "name": FINISH_TASK_NAME,
@@ -80,7 +82,7 @@ def test_the_ending_is_a_whole_call_named_after_the_first_action_that_asked_for_
 
 
 def test_a_tool_offered_as_an_action_keeps_its_own_schema() -> None:
-    action = _tool("create_task")
+    action = _tool("create_tasks")
     offer_last_action([action])
     assert list(action.args) == ["title"]
 
@@ -96,9 +98,9 @@ def _settled(*calls: ToolCall) -> list[tuple[str, dict[str, Any]]]:
 
 def test_finish_becomes_an_ending_beside_the_action_and_neither_argument_reaches_the_tool() -> None:
     assert _settled(
-        _call("create_task", title="milk", then="finish", ends_run_with=" Added. ")
+        _call("create_tasks", title="milk", then="finish", ends_run_with=" Added. ")
     ) == [
-        ("create_task", {"title": "milk"}),
+        ("create_tasks", {"title": "milk"}),
         (FINISH_TASK_NAME, {"result": "Added.", "outcome": "done"}),
     ]
 
@@ -114,29 +116,29 @@ def test_finish_becomes_an_ending_beside_the_action_and_neither_argument_reaches
     ],
 )
 def test_without_both_a_finish_and_a_report_the_run_goes_on(said: dict[str, object]) -> None:
-    assert _settled(_call("create_task", title="milk", **said)) == [
-        ("create_task", {"title": "milk"})
+    assert _settled(_call("create_tasks", title="milk", **said)) == [
+        ("create_tasks", {"title": "milk"})
     ]
 
 
 def test_a_call_too_broken_to_run_beside_the_last_action_keeps_the_run_going() -> None:
     """The run ended as done, and nobody learned that the second to-do was never added."""
-    last = _call("create_task", title="milk", then="finish", ends_run_with="Both added.")
+    last = _call("create_tasks", title="milk", then="finish", ends_run_with="Both added.")
     broken = InvalidToolCall(
-        name="create_task", args='{"title": "eg', id="c2", error=None, type="invalid_tool_call"
+        name="create_tasks", args='{"title": "eg', id="c2", error=None, type="invalid_tool_call"
     )
 
     reply = settle_last_action(AIMessage("", tool_calls=[last], invalid_tool_calls=[broken]))
 
     assert [(call["name"], call["args"]) for call in reply.tool_calls] == [
-        ("create_task", {"title": "milk"})
+        ("create_tasks", {"title": "milk"})
     ]
 
 
 def test_the_last_of_several_actions_ends_the_run_for_all_of_them() -> None:
     settled = _settled(
-        _call("create_task", "a", title="milk", then="continue"),
-        _call("create_task", "b", title="eggs", then="finish", ends_run_with="Both added."),
+        _call("create_tasks", "a", title="milk", then="continue"),
+        _call("create_tasks", "b", title="eggs", then="finish", ends_run_with="Both added."),
     )
     assert settled[-1] == (FINISH_TASK_NAME, {"result": "Both added.", "outcome": "done"})
 
@@ -145,9 +147,9 @@ def test_several_last_actions_share_one_ending() -> None:
     done = {"then": "finish", "ends_run_with": "Both added."}
     more = {"then": "finish", "ends_run_with": "Milk added."}
     settled = _settled(
-        _call("create_task", "a", title="milk", **more),
-        _call("create_task", "b", title="eggs", **done),
-        _call("create_task", "c", title="tea", **done),
+        _call("create_tasks", "a", title="milk", **more),
+        _call("create_tasks", "b", title="eggs", **done),
+        _call("create_tasks", "c", title="tea", **done),
     )
     assert settled[-1] == (
         FINISH_TASK_NAME,
@@ -159,17 +161,17 @@ def test_several_last_actions_share_one_ending() -> None:
 @pytest.mark.parametrize("ending", [FINISH_TASK_NAME, ASK_USER_TOOL_NAME])
 def test_an_ending_the_reply_already_makes_is_the_only_one(ending: str) -> None:
     settled = _settled(
-        _call("create_task", title="milk", then="finish", ends_run_with="Added."), _call(ending)
+        _call("create_tasks", title="milk", then="finish", ends_run_with="Added."), _call(ending)
     )
-    assert [name for name, _ in settled] == ["create_task", ending]
+    assert [name for name, _ in settled] == ["create_tasks", ending]
 
 
 @pytest.mark.parametrize(
     ("name", "args", "outcome"),
     [
-        ("create_task", {"who": "gaia", "check_again": "3d"}, "schedule"),
+        ("create_tasks", {"tasks": [{"who": "gaia", "check_again": "3d"}]}, "schedule"),
         ("start_task_when", {"start": {"kind": "watch", "watch": "a new phone"}}, "schedule"),
-        ("create_task", {"who": "user", "starts": [{"kind": "schedule"}]}, "done"),
+        ("create_tasks", {"tasks": [{"who": "user", "starts": [{"kind": "schedule"}]}]}, "done"),
     ],
 )
 def test_the_outcome_is_what_the_actions_leave_behind(
