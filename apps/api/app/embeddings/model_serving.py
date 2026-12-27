@@ -1,10 +1,9 @@
 """The model process's side of the pipe: one JSON request a line in, one reply a line out, as each finishes.
 
-Standard library only: whatever this imports, every model process holds.
+Keep the imports light: whatever this imports, every model process holds.
 """
 
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import json
 import platform
@@ -14,6 +13,7 @@ import time
 from typing import TypedDict
 
 from app.constants.memory import MODEL_PROCESS_THREADS
+from app.utils.concurrency import ContextThreadPoolExecutor
 
 
 class ModelRequest(TypedDict):
@@ -52,7 +52,7 @@ def serve(load: Callable[[], Callable[[object], object]]) -> None:
     started = time.perf_counter()
     answer = load()
     return_freed_memory()
-    reply({"loaded_s": round(time.perf_counter() - started, 2)})
+    reply({"loaded_s": time.perf_counter() - started})
 
     def handle(request: ModelRequest) -> None:
         try:
@@ -62,6 +62,6 @@ def serve(load: Callable[[], Callable[[object], object]]) -> None:
         ) as exc:  # the API raises it for the one caller; the others keep their model
             reply({"id": request["id"], "error": f"{type(exc).__name__}: {exc}"})
 
-    with ThreadPoolExecutor(MODEL_PROCESS_THREADS) as pool:
+    with ContextThreadPoolExecutor(MODEL_PROCESS_THREADS) as pool:
         for line in sys.stdin:
             pool.submit(handle, json.loads(line))

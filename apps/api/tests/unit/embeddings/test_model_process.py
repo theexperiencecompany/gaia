@@ -8,12 +8,15 @@ import json
 from pathlib import Path
 import platform
 import sys
+from unittest.mock import MagicMock
 
 import psutil
 import pytest
 
-from app.embeddings import model_serving
+from app.constants.memory import MODEL_PROCESS_THREADS
+from app.embeddings import model_process, model_serving
 from app.embeddings.model_process import ModelProcess, ModelProcessError
+from app.utils.concurrency import ContextThreadPoolExecutor
 from tests.unit.embeddings import scripted_model
 
 MODEL = [sys.executable, scripted_model.__file__]
@@ -22,7 +25,7 @@ MODEL = [sys.executable, scripted_model.__file__]
 @pytest.fixture
 def model(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModelProcess]:
     # As the image sets it: the script runs by path, so the app is not found beside it.
-    monkeypatch.setenv("PYTHONPATH", str(Path.cwd()))
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[3]))
     process = ModelProcess("test", lambda: MODEL)
     yield process
     running = process._running
@@ -31,6 +34,7 @@ def model(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModelProcess]:
 
 
 @pytest.mark.unit
+@pytest.mark.timeout(15)
 class TestAModelProcess:
     def test_each_caller_gets_its_own_answer_from_one_process(self, model: ModelProcess) -> None:
         payloads = [{"text": f"é line\n{number}"} for number in range(50)]
@@ -52,6 +56,19 @@ class TestAModelProcess:
             model.call("refuse")
 
         assert model.call("still here") == "still here"
+
+    def test_its_start_and_its_end_are_logged(
+        self, model: ModelProcess, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        log = MagicMock()
+        monkeypatch.setattr(model_process, "log", log)
+        with pytest.raises(ModelProcessError):
+            model.call("die")
+
+        ready, ended = log.info.call_args.kwargs, log.error.call_args.kwargs
+        assert ready["model_process"] == "test"
+        assert 0 <= ready["duration_s"] < 5
+        assert ended == {"model_process": "test", "exit_code": 3, "unanswered": 1}
 
     def test_a_dead_process_fails_its_calls_and_the_next_call_starts_another(
         self, model: ModelProcess
@@ -86,6 +103,13 @@ def test_what_a_model_process_says_on_the_wire(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(sys, "stdin", io.StringIO("".join(json.dumps(c) + "\n" for c in calls)))
     monkeypatch.setattr(sys, "stdout", wire)
     monkeypatch.setattr(model_serving, "return_freed_memory", lambda: did.append("returned"))
+    pools: list[int] = []
+
+    def pool(workers: int) -> ContextThreadPoolExecutor:
+        pools.append(workers)
+        return ContextThreadPoolExecutor(workers)
+
+    monkeypatch.setattr(model_serving, "ContextThreadPoolExecutor", pool)
 
     def load() -> Callable[[object], object]:
         did.append("loaded")
@@ -100,6 +124,7 @@ def test_what_a_model_process_says_on_the_wire(monkeypatch: pytest.MonkeyPatch) 
 
     ready, *replies = [json.loads(line) for line in wire.getvalue().splitlines()]
     assert did == ["loaded", "returned"]
+    assert pools == [MODEL_PROCESS_THREADS]
     assert list(ready) == ["loaded_s"]
     assert 0 <= ready["loaded_s"] < 5
     assert sorted(replies, key=lambda reply: reply["id"]) == [

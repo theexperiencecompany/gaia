@@ -85,7 +85,7 @@ class _Running:
             log.info(
                 f"{LogTag.MEMORY} Model process ready",
                 model_process=self._name,
-                duration_s=reply["loaded_s"],
+                duration_s=round(reply["loaded_s"], 2),
             )
             return
         with self._changing:
