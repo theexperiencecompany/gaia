@@ -59,7 +59,8 @@ class TestStoreMcpTools:
             await mcp_tools_service.store_mcp_tools("int1", [{"name": "t1", "description": "d"}])
 
         mock_repo.store_tools.assert_awaited_once()
-        stored = mock_repo.store_tools.call_args[0][1]
+        integration_id, stored = last_await(mock_repo.store_tools).args
+        assert integration_id == "int1"
         assert [t.name for t in stored] == ["t1"]
         mock_del.assert_awaited_once_with(MCP_TOOLS_CACHE_KEY)
 
