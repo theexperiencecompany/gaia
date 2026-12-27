@@ -125,6 +125,7 @@ from app.services.providers.provider_credentials_service import (
 )
 from app.services.providers.provider_registry import PROVIDER_SPECS
 from app.utils.configured import configured
+from app.utils.openai_http import openai_http_client
 from shared.py.wide_events import log
 
 _StructuredT = TypeVar("_StructuredT", bound=BaseModel)
@@ -619,6 +620,7 @@ def init_openai_llm() -> LanguageModelLike:
             max_completion_tokens=OPENAI_MAX_OUTPUT_TOKENS,
             max_retries=0,
             api_key=SecretStr(str(config.api_key)),
+            http_async_client=openai_http_client(),
         )
     )
     llm.profile = {"max_input_tokens": DEFAULT_MAX_TOKENS}

@@ -175,7 +175,11 @@ def _sent_to(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
     transport = httpx.MockTransport(respond)
     real_client = httpx.AsyncClient
     monkeypatch.setattr(
-        httpx, "AsyncClient", lambda **kwargs: real_client(transport=transport, **kwargs)
+        httpx,
+        "AsyncClient",
+        lambda *, headers, timeout, **_: real_client(
+            transport=transport, headers=headers, timeout=timeout
+        ),
     )
     monkeypatch.setattr(hosted, "_clients", {})
     return sent
