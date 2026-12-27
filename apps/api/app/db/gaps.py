@@ -13,4 +13,4 @@ def found_first(keys: Select[tuple[K]]) -> CTE:
     With ORDER BY id LIMIT over the anti-join, Postgres expects a page of gaps early and walks the
     table in id order, one random page a row; with no gaps it walks it all.
     """
-    return keys.cte("gaps").prefix_with("MATERIALIZED", dialect="postgresql")
+    return keys.cte("gaps").prefix_with("MATERIALIZED")
