@@ -73,7 +73,12 @@ async def ring_for_reply(_ctx: ArqJobContext, ring: ReplyRing) -> str:
 
 
 async def _words_of(ring: ReplyRing) -> str:
-    """Return the reply's first words; a reply of cards alone has none, so a line says to open the chat."""
+    """Return the reply's first words; a reply of cards alone has none, so a line says to open the chat.
+
+    A temporary chat's words never leave it for a lock screen, so it gets that line too.
+    """
+    if await conversation_repository.temporary_kind(ring.conversation_id, user_id=ring.user_id):
+        return REPLY_WITHOUT_WORDS
     entries = await conversation_log_repository.read_log(
         ring.conversation_id, user_id=ring.user_id, reply_ids=[ring.reply_id]
     )

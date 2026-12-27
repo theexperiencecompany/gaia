@@ -2,7 +2,10 @@ import type { PushData } from "@gaia/shared/api/generated";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { toast } from "sonner-native";
-import { useConversationListStore } from "@/features/chat/chat-stores";
+import {
+  useConversationListStore,
+  useTemporaryChatStore,
+} from "@/features/chat/chat-stores";
 import {
   conversationActions,
   conversationSync,
@@ -15,6 +18,8 @@ const isKnown = (conversationId: string) =>
 
 /** Show a chat this phone may not have yet; false, and a toast, for one that is gone or cannot be read. */
 async function openChat(conversationId: string): Promise<boolean> {
+  // Never on the list: it is on the screen, or it is gone.
+  if (useTemporaryChatStore.getState().chat?.id === conversationId) return true;
   try {
     await conversationSync.syncPushed([conversationId]);
   } catch (error) {

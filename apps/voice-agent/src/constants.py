@@ -103,3 +103,6 @@ VOICE_SESSION_ANALYTICS: Final = AnalyticsContext(
         actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.VOICE
     )
 )
+
+#: What a turn says once its temporary chat is open (the API's TemporarySend.CONTINUE).
+CONTINUE_TEMPORARY = "continue"

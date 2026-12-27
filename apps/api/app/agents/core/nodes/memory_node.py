@@ -364,6 +364,10 @@ async def memory_node(
 
     extraction_prompt = get_memory_extraction_prompt(subagent_id) if subagent_id else None
 
+    if configurable.get("temporary"):
+        log.debug(f"{LogTag.AGENT} Memory learning skipped", reason="temporary_chat")
+        return state
+
     # Ahead of the learning gate: the next turn needs its memories whether or
     # not this one taught anything new.
     if user_id and conversation_id:

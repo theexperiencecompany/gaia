@@ -1,7 +1,8 @@
-import type { VoiceTokenResponse } from "@shared/api/generated";
+import type { TemporarySend, VoiceTokenResponse } from "@shared/api/generated";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
+import { useTemporaryChatStore } from "@/features/chat/live/temporaryChat";
 import { api } from "@/lib/api/typed";
 
 function decodeJwtPayload(token: string) {
@@ -40,17 +41,31 @@ export type ConnectionDetails = VoiceTokenResponse;
 
 const fetchDetails = async (
   conversationId?: string,
+  temporary?: TemporarySend,
   // Hover-intent prefetch is best-effort background work — suppress its toast so
   // a failed prefetch never surfaces a user-facing error (the foreground session
   // start still toasts on failure).
   silent = false,
 ): Promise<ConnectionDetails> => {
   return api.get("/api/v1/token", {
-    query: { conversationId },
+    query: { conversationId, temporary },
     errorMessage: "Failed to initiate livekit room",
     silent,
   });
 };
+
+const detailsKey = (conversationId?: string, temporary?: TemporarySend) =>
+  [
+    "connectionDetails",
+    conversationId ?? "default",
+    temporary ?? "ordinary",
+  ] as const;
+
+/** What the call's turns say of the temporary chat it starts or goes on in; undefined in an ordinary one. */
+const useTemporaryCall = (): TemporarySend | undefined =>
+  useTemporaryChatStore(
+    ({ next, chat }) => next ?? (chat ? "continue" : undefined),
+  );
 
 /**
  * Prefetch the session token on intent (voice-button hover) so the actual
@@ -60,31 +75,34 @@ const fetchDetails = async (
  */
 export function usePrefetchConnectionDetails(conversationId?: string) {
   const queryClient = useQueryClient();
+  const temporary = useTemporaryCall();
   return useCallback(() => {
     queryClient
       .prefetchQuery({
-        queryKey: ["connectionDetails", conversationId ?? "default"],
-        queryFn: () => fetchDetails(conversationId, true),
+        queryKey: detailsKey(conversationId, temporary),
+        queryFn: () => fetchDetails(conversationId, temporary, true),
         staleTime: CONNECTION_DETAILS_STALE_TIME_MS,
       })
       .catch(() => {
         /* prefetch is best-effort: failures surface via the real useQuery at session start */
       });
-  }, [queryClient, conversationId]);
+  }, [queryClient, conversationId, temporary]);
 }
 
 export default function useConnectionDetails(
   conversationId?: string | undefined,
 ) {
   const queryClient = useQueryClient();
+  // Frozen for the call, as the conversation is: the chat opens as it was when the call began.
+  const [temporary] = useState(useTemporaryCall());
   const queryKey = useMemo(
-    () => ["connectionDetails", conversationId ?? "default"] as const,
-    [conversationId],
+    () => detailsKey(conversationId, temporary),
+    [conversationId, temporary],
   );
 
   const { data: connectionDetails = null } = useQuery({
     queryKey,
-    queryFn: () => fetchDetails(conversationId),
+    queryFn: () => fetchDetails(conversationId, temporary),
     staleTime: CONNECTION_DETAILS_STALE_TIME_MS,
     gcTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -94,11 +112,11 @@ export default function useConnectionDetails(
   const refreshConnectionDetails = useCallback(async () => {
     const result = await queryClient.fetchQuery({
       queryKey,
-      queryFn: () => fetchDetails(conversationId),
+      queryFn: () => fetchDetails(conversationId, temporary),
       staleTime: 0,
     });
     return result;
-  }, [queryClient, queryKey, conversationId]);
+  }, [queryClient, queryKey, conversationId, temporary]);
 
   const isConnectionDetailsExpired = useCallback(() => {
     const token = connectionDetails?.participantToken;

@@ -340,6 +340,7 @@
 @source "../../../../../../libs/shared/ts/src/conversation/sections.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/selectors.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/sync.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/temporary.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/view.ts";
 @source "../../../../../../libs/shared/ts/src/desktop-tools/index.ts";
 @source "../../../../../../libs/shared/ts/src/desktop-tools/types.ts";
@@ -564,6 +565,7 @@
 @source "../../../features/chat/live/connection.ts";
 @source "../../../features/chat/live/liveConversationStore.ts";
 @source "../../../features/chat/live/sendMessage.ts";
+@source "../../../features/chat/live/temporaryChat.ts";
 @source "../../../features/chat/live/useLiveChat.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/callToolResult.ts";

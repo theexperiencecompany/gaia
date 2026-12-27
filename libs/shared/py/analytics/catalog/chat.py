@@ -149,6 +149,9 @@ class ChatConversationCreated(ServerEvent):
     is_system_generated: bool
     is_onboarding_demo: bool | None = None
     system_purpose: Identifier | None = None
+    is_temporary: bool = False
+    #: Whether a temporary chat may read the user's memories; None for an ordinary one.
+    uses_memory: bool | None = None
 
 
 class ChatConversationRenamed(ServerEvent):

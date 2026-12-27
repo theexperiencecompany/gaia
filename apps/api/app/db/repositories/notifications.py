@@ -20,6 +20,7 @@ from sqlalchemy import (
     inspect,
     literal_column,
     null,
+    or_,
     select,
     update as sql_update,
 )
@@ -343,6 +344,16 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
             sql_update(NotificationRow)
             .where(*_user_filter(user_id, NotificationStatus.DELIVERED, channel_type, None, None))
             .values(status=NotificationStatus.READ.value, read_at=now)
+        )
+
+    async def delete_for_conversation(self, conversation_id: str, *, user_id: str) -> int:
+        """Drop the user's notifications about one conversation, with their channel rows; returns the count."""
+        return await self._delete_where(
+            NotificationRow.user_id == user_id,
+            or_(
+                NotificationRow.request_conversation_id == conversation_id,
+                NotificationRow.request_details_conversation_id == conversation_id,
+            ),
         )
 
     async def delete_all_for_user(self, user_id: str) -> int:

@@ -12,6 +12,8 @@ import { useFollowEnd } from "@/features/chat/hooks/useFollowEnd";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
 import { NewChatPage } from "@/features/chat/new-chat/NewChatPage";
 import type { NewChat } from "@/features/chat/new-chat/useNewChat";
+import { TemporaryChatOver } from "@/features/chat/temporary/TemporaryChatOver";
+import type { TemporaryStage } from "@/features/chat/temporary/useTemporaryStage";
 import { GaiaNote } from "@/features/mascot/notes/GaiaNote";
 import { failureNote } from "@/features/mascot/notes/notes";
 import {
@@ -67,7 +69,14 @@ export function ChatThread({
   onDecide,
   footerSpace,
   newChat,
-}: ChatThreadProps & { footerSpace: FooterSpace; newChat: NewChat }) {
+  temporary,
+  onNewChat,
+}: ChatThreadProps & {
+  footerSpace: FooterSpace;
+  newChat: NewChat;
+  temporary?: TemporaryStage;
+  onNewChat: () => void;
+}) {
   const colors = useColors();
   const styles = useStyles();
   const focusComposer = () => inputRef.current?.focus();
@@ -220,6 +229,7 @@ export function ChatThread({
           chat={newChat}
           footerSpace={footerSpace}
           onSuggestion={handleSuggestion}
+          temporary={temporary}
         />
       )}
 
@@ -236,18 +246,24 @@ export function ChatThread({
             />
           </View>
         ) : null}
-        <PlanNotice />
-        <Composer
-          value={draft}
-          onChangeText={onChangeDraft}
-          onSend={handleSend}
-          onStop={onStop}
-          busy={busy}
-          inputRef={inputRef}
-          onCaretAt={hasRows ? undefined : newChat.onCaretAt}
-          asks={asks}
-          onDecide={onDecide}
-        />
+        {temporary?.isOver ? (
+          <TemporaryChatOver onNewChat={onNewChat} />
+        ) : (
+          <>
+            <PlanNotice />
+            <Composer
+              value={draft}
+              onChangeText={onChangeDraft}
+              onSend={handleSend}
+              onStop={onStop}
+              busy={busy}
+              inputRef={inputRef}
+              onCaretAt={hasRows ? undefined : newChat.onCaretAt}
+              asks={asks}
+              onDecide={onDecide}
+            />
+          </>
+        )}
       </FloatingFooter>
     </View>
   );

@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.constants.chat import CHAT_MESSAGE_MAX_CHARS, ConversationSource
+from app.constants.chat import CHAT_MESSAGE_MAX_CHARS, ConversationSource, TemporarySend
 from app.models.bot_models import BotDelivery, BotSessionDocument, MessageReaction, PartialReply
 from app.models.conversation_screen_models import ScreenStreamFrame
 from app.models.execute_models import ApprovalLink
@@ -23,6 +23,9 @@ class SendMessageRequest(BaseModel):
     reply_to: str | None = None
     file_ids: list[str] = Field(default_factory=list)
     voice: bool = False
+    # Every message of a temporary chat says so: the first opens it, the rest only continue it, so
+    # one sent after the chat ended is refused instead of opening an ordinary chat.
+    temporary: TemporarySend | None = None
     selected_tool: Identifier | None = None
     tool_category: Identifier | None = None
     selected_workflow: SelectedWorkflowData | None = None

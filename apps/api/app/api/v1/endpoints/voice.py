@@ -13,6 +13,7 @@ from app.api.v1.dependencies.oauth_dependencies import (
 )
 from app.api.v1.middleware.agent_auth import create_agent_token
 from app.config.settings import settings
+from app.constants.chat import TemporarySend
 from app.constants.providers import VOICE_SELF_HOST_GAP
 from app.decorators import tiered_rate_limit
 from app.models.user_models import AuthenticatedUser
@@ -59,6 +60,7 @@ CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
 async def get_token(
     user: CurrentUser,
     conversation_id: Annotated[str | None, Query(alias="conversationId")] = None,
+    temporary: Annotated[TemporarySend | None, Query()] = None,
 ) -> VoiceTokenResponse:
     """Mint a LiveKit room token (and agent credentials) for a voice session."""
     user_id = user.user_id
@@ -92,6 +94,8 @@ async def get_token(
     }
     if conversation_id:
         metadata["conversationId"] = conversation_id
+    if temporary:
+        metadata["temporary"] = temporary.value
     # The agent reads the user's chosen voice from participant metadata —
     # no extra backend round trip from the worker.
     selected_voice = await get_user_voice(user_id)

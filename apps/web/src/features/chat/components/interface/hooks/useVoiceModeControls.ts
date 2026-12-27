@@ -3,6 +3,10 @@
 import { useRouter } from "next/navigation";
 
 import { usePrefetchConnectionDetails } from "@/features/chat/components/voice-agent/hooks/useConnectionDetails";
+import {
+  temporaryChats,
+  useTemporaryChatStore,
+} from "@/features/chat/live/temporaryChat";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
 import { track } from "@/lib/analytics";
 import { syncSingleConversation } from "@/services/syncService";
@@ -31,9 +35,9 @@ export const useVoiceModeControls = (
   const { enterVoiceMode, exitVoiceMode } = useVoiceModeActions();
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
   const { isPaid, isUnknown: isSubscriptionStatusUnknown } = useIsPaid();
-  const prefetchConnectionDetails = usePrefetchConnectionDetails(
-    convoIdParam || undefined,
-  );
+  const temporaryId = useTemporaryChatStore((state) => state.chat?.id);
+  const callsInto = convoIdParam || temporaryId;
+  const prefetchConnectionDetails = usePrefetchConnectionDetails(callsInto);
 
   // Gated on subscription — /token is plan-limited, free users get the
   // modal. Only warms when we positively know paid; skipping while unknown
@@ -59,7 +63,7 @@ export const useVoiceModeControls = (
       voice_mode_enabled: true,
       conversation_id: convoIdParam || undefined,
     });
-    enterVoiceMode(convoIdParam || undefined);
+    enterVoiceMode(callsInto);
   };
 
   const endVoiceCall = () => {
@@ -70,7 +74,8 @@ export const useVoiceModeControls = (
     // Capture the active id BEFORE exiting (exitVoiceMode clears the store id).
     const activeId = useChatStore.getState().activeConversationId;
     exitVoiceMode();
-    if (activeId) {
+    // A temporary chat has no address and no saved copy to bring up to date.
+    if (activeId && !temporaryChats.isTemporary(activeId)) {
       // During voice the URL updated in-place via history.replaceState, so
       // the App Router segment is still /c (convoIdParam undefined for a
       // new chat) — a real navigation resolves the route so the finished chat renders without a reload.

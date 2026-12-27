@@ -5,6 +5,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from app.config.rate_limits import PRIMARY_METERED_FEATURE
+from app.constants.chat import TemporaryChat
 from app.db.redis import redis_cache
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversations import conversation_repository
@@ -117,10 +118,11 @@ class BotService:
         user: AuthenticatedUser,
         *,
         is_dm: bool = False,
+        temporary: TemporaryChat | None = None,
     ) -> str:
         """Return the conversation id for this bot session, creating one if needed.
 
-        channel_id=None means the session is a DM.
+        channel_id=None means the session is a DM. temporary is the kind a created one is.
         """
         if is_dm:
             await BotService._absorb_channel_keyed_dm(platform, platform_user_id, channel_id)
@@ -149,6 +151,7 @@ class BotService:
                         source=ConversationSource(platform),
                     ),
                     user,
+                    temporary=temporary,
                 )
             session = await bot_session_repository.claim_session(
                 session_key=session_key,
@@ -181,6 +184,7 @@ class BotService:
         user: AuthenticatedUser,
         *,
         is_dm: bool = False,
+        temporary: TemporaryChat | None = None,
     ) -> str:
         """Delete the session and return a freshly created conversation id."""
 
@@ -197,5 +201,5 @@ class BotService:
             return kept_channel
 
         return await BotService.get_or_create_session(
-            platform, platform_user_id, await forget(), user
+            platform, platform_user_id, await forget(), user, temporary=temporary
         )

@@ -692,6 +692,19 @@ async def delete_owner_blobs(owner_id: str, urls: Collection[str]) -> None:
         await _r2_link_content_store().delete_owner(owner_id)
 
 
+async def delete_blobs_at(owner_id: str, urls: Collection[str]) -> None:
+    """Delete an owner's files stored at these URLs."""
+    served = _served_blob_store()
+    if served is None:
+        await CloudinaryBlobStore().delete_urls(urls)
+        return
+    for url in urls:
+        # A URL of any other host is not ours and is left alone.
+        _, ours, key = url.partition(_blob_route_url(owner_id, ""))
+        if ours:
+            await served.delete(owner_id, key)
+
+
 async def ensure_blob_store_ready() -> None:
     """Refuse to boot when the local volume or the S3 bucket cannot take uploads."""
     match settings.deployment.blob_store:

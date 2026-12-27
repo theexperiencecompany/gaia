@@ -118,6 +118,8 @@ class TestTheTableIsWellFormed:
             "platform_banner",
             # The name and outfit the user gave their GAIA; workers never answer as it.
             "mascot_look",
+            # Only in a temporary chat: that it is one, and what that means.
+            "temporary_chat",
             "user_identity",
             "user_prefs",
             "global_instructions",
@@ -178,6 +180,7 @@ class TestTheTableIsWellFormed:
         # A mid-conversation skill install breaks the prefix once, same trade as integrations_manifest.
         assert [s.id for s in sections_for(AgentTier.EXECUTOR, PromptSlot.DYNAMIC_STABLE)] == [
             "executor_platform",
+            "temporary_chat",
             "user_identity",
             "user_prefs",
             "global_instructions",

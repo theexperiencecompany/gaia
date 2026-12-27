@@ -8,6 +8,7 @@ import {
   type NewChatContent,
   useNewChat,
 } from "@/features/chat/new-chat/useNewChat";
+import type { TemporaryStage } from "@/features/chat/temporary/useTemporaryStage";
 import type { LeftPlace } from "@/features/mascot/left-place";
 import { useFooterSpace } from "@/ui/FloatingFooter";
 import { themedStyles } from "@/ui/theme";
@@ -27,6 +28,7 @@ interface ChatStageProps extends ChatThreadProps {
   onOpenWardrobe: () => void;
   onOpenSidebar: () => void;
   onNewChat: () => void;
+  temporary?: TemporaryStage;
 }
 
 /** A chat as it is on screen, whatever its rows come from: the thread, the header, and the one GAIA between them. */
@@ -39,6 +41,7 @@ export function ChatStage({
   onOpenWardrobe,
   onOpenSidebar,
   onNewChat,
+  temporary,
   ...thread
 }: ChatStageProps) {
   const styles = useStyles();
@@ -51,7 +54,13 @@ export function ChatStage({
   return (
     <SlotsProvider value={open}>
       <View style={styles.root} testID="chat-screen">
-        <ChatThread {...thread} footerSpace={footerSpace} newChat={newChat} />
+        <ChatThread
+          {...thread}
+          footerSpace={footerSpace}
+          newChat={newChat}
+          temporary={temporary}
+          onNewChat={onNewChat}
+        />
         <ChatHeader
           name={mascot.name}
           hasGaia={!isNew}
@@ -59,6 +68,7 @@ export function ChatStage({
           onOpenWardrobe={onOpenWardrobe}
           onOpenSidebar={onOpenSidebar}
           onNewChat={onNewChat}
+          temporary={temporary}
         />
         <ChatGaia
           look={mascot}

@@ -24,7 +24,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
-from app.constants.chat import BOT_CONVERSATION_SOURCES
+from app.constants.chat import BOT_CONVERSATION_SOURCES, TemporaryChat
 from app.models.artifact_models import ArtifactRegistryEntry
 from app.models.chat_models import (
     ConversationModel,
@@ -55,6 +55,8 @@ class ConversationDocument(OwnedDocument, ConversationModel):
     # The connected app's grant whose ask_gaia opened this conversation: only it may continue
     # or read it over MCP. Set once at creation.
     connected_app_grant_id: str | None = None
+    # Set on a chat that is never listed or learned from, and is deleted when it ends. Set once at creation.
+    temporary: TemporaryChat | None = None
     # Conversation-level artifact registry: one entry per agent-written file, deduped by path.
     artifacts: list[ArtifactRegistryEntry] = Field(default_factory=list)
     # A recreated doc whose registry could not be read from disk yet: the next finished
@@ -65,8 +67,12 @@ class ConversationDocument(OwnedDocument, ConversationModel):
 
     @property
     def listed(self) -> bool:
-        """Whether the conversation list shows it: a bot chat lives on its platform, a todo's chat on its todo."""
-        return self.todo_id is None and self.source not in BOT_CONVERSATION_SOURCES
+        """Whether the conversation list shows it: a bot chat lives on its platform, a todo's chat on its todo, a temporary one nowhere."""
+        return (
+            self.todo_id is None
+            and self.temporary is None
+            and self.source not in BOT_CONVERSATION_SOURCES
+        )
 
 
 class ConversationUpdate(BaseModel):

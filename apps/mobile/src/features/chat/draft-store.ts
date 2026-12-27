@@ -1,7 +1,12 @@
 import type { FileData, ReplyToMessageData } from "@gaia/shared/api/generated";
 import { create } from "zustand";
 import { chatDb } from "./chat-db";
-import { reportStorageError, useConversationListStore } from "./chat-stores";
+import {
+  reportStorageError,
+  temporaryChats,
+  useConversationListStore,
+  useTemporaryChatStore,
+} from "./chat-stores";
 
 /** A file on the message being written: uploading, then known by the id the server gave it. */
 export interface Attachment {
@@ -190,19 +195,35 @@ export const useDraftStore = create<DraftState>((set, get) => {
 /** The chats whose words are only on the screen, because saving them failed. */
 const unsaved = new Set<string>();
 
+/** Whether what is written there is for a temporary chat, of which this phone saves nothing. */
+const isTemporaryDraft = (key: string) =>
+  key === NEW_CHAT
+    ? useTemporaryChatStore.getState().next !== null
+    : temporaryChats.isTemporary(key);
+
+function save(key: string, text: string): void {
+  unsaved.delete(key);
+  try {
+    chatDb.saveDraft(key, isTemporaryDraft(key) ? "" : text);
+  } catch (error) {
+    if (text) unsaved.add(key);
+    reportStorageError(error);
+  }
+}
+
 // With every letter: the app can be closed at any moment.
 useDraftStore.subscribe(({ drafts }, previous) => {
   if (drafts === previous.drafts) return;
-  for (const [key, text] of Object.entries(drafts)) {
-    if (text === previous.drafts[key]) continue;
-    unsaved.delete(key);
-    try {
-      chatDb.saveDraft(key, text);
-    } catch (error) {
-      if (text) unsaved.add(key);
-      reportStorageError(error);
-    }
-  }
+  for (const [key, text] of Object.entries(drafts))
+    if (text !== previous.drafts[key]) save(key, text);
+});
+
+useTemporaryChatStore.subscribe(({ next, chat }, previous) => {
+  // Words saved before the new chat was made temporary go, and come back if it no longer is.
+  if ((next === null) !== (previous.next === null))
+    save(NEW_CHAT, useDraftStore.getState().drafts[NEW_CHAT] ?? "");
+  if (previous.chat && previous.chat.id !== chat?.id)
+    dropDrafts([previous.chat.id]);
 });
 
 const useOpenChat = () =>
@@ -226,9 +247,10 @@ export function useWritten(): Extras {
 export const openAttachments = () =>
   (useDraftStore.getState().extras[openChat()] ?? NO_EXTRAS).attachments;
 
-/** Whether a restart would lose something being written: a file, a tool or a reply, or words that could not be saved. */
+/** Whether a restart would lose something being written: a temporary chat, a file, a tool or a reply, or words that could not be saved. */
 export function hasUnsavedDraft(): boolean {
   return (
+    temporaryChats.isWriting() ||
     unsaved.size > 0 ||
     Object.values(useDraftStore.getState().extras).some(
       ({ attachments, tool, replyTo }) =>

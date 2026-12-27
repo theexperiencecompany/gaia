@@ -8,11 +8,12 @@ from fastapi import HTTPException, status
 from psycopg_pool import AsyncConnectionPool
 
 from app.agents.core.graph_builder.checkpointer_manager import get_checkpointer_manager
-from app.constants.chat import ConversationSource
+from app.constants.chat import TEMPORARY_CHAT_TITLE, ConversationSource, TemporaryChat
 from app.constants.error_codes import CONVERSATION_NOT_FOUND
 from app.constants.log_tags import LogTag
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.files import file_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.chat_models import (
     BatchSyncRequest,
@@ -38,6 +39,7 @@ from app.models.conversation_models import (
 )
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
+from app.services.blob_store import delete_blobs_at
 from app.services.conversation.log import Accepted, accept, deliver_appended
 from app.services.conversation.phone_ring import refresh_badge
 from app.services.conversation.ports import Appended, RuntimePorts
@@ -120,6 +122,27 @@ async def _cleanup_checkpoint_threads(conversation_id: str) -> None:
         )
 
 
+async def conversation_blob_urls(user_id: str, conversation_ids: Sequence[str]) -> set[str]:
+    """Return where the files uploaded into the conversations, and the images made in them, are stored."""
+    return {
+        *await file_repository.urls_in_conversations(user_id, conversation_ids),
+        *await conversation_repository.image_urls_for_user(user_id, conversation_ids),
+    }
+
+
+async def _delete_blobs(user_id: str, urls: set[str]) -> None:
+    """Delete the files of conversations already deleted; one that stays is logged, never raised."""
+    try:
+        await delete_blobs_at(user_id, urls)
+    except Exception as e:
+        log.error(
+            "[conversation] stored files of a deleted chat remain",
+            files=len(urls),
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+
+
 @unit_of_work
 async def create_conversation_service(
     conversation: ConversationModel,
@@ -127,6 +150,7 @@ async def create_conversation_service(
     *,
     artifacts_unseeded: bool = False,
     connected_app_grant_id: str | None = None,
+    temporary: TemporaryChat | None = None,
 ) -> CreateConversationResponse:
     user_id = user.user_id
 
@@ -134,7 +158,7 @@ async def create_conversation_service(
     document = ConversationDocument(
         user_id=user_id,
         conversation_id=conversation.conversation_id,
-        description=conversation.description,
+        description=TEMPORARY_CHAT_TITLE if temporary else conversation.description,
         system_purpose=conversation.system_purpose,
         is_unread=conversation.is_unread,
         is_onboarding_demo=conversation.is_onboarding_demo,
@@ -142,6 +166,7 @@ async def create_conversation_service(
         createdAt=created_at,
         artifacts_unseeded=artifacts_unseeded,
         connected_app_grant_id=connected_app_grant_id,
+        temporary=temporary,
     )
 
     async def captured() -> None:
@@ -150,6 +175,8 @@ async def create_conversation_service(
             ChatConversationCreated(
                 is_system_generated=document.is_system_generated,
                 is_onboarding_demo=document.is_onboarding_demo,
+                is_temporary=temporary is not None,
+                uses_memory=temporary is TemporaryChat.WITH_MEMORY if temporary else None,
             ),
         )
 
@@ -266,7 +293,10 @@ async def delete_all_conversations(user: AuthenticatedUser) -> DeleteAllConversa
     # Deleting the rows cascades the artifacts the links name, so the links go first.
     for conversation_id in chat_ids:
         await revoke_conversation_links(user_id, conversation_id)
+    # Read first: the rows naming the files go with the conversations.
+    files = await conversation_blob_urls(user_id, chat_ids)
     conversation_ids = await conversation_repository.delete_all_chats_for_user(user_id)
+    await _delete_blobs(user_id, files)
 
     for conversation_id in conversation_ids:
         await _cleanup_conversation_storage(user_id, conversation_id)
@@ -282,6 +312,8 @@ async def delete_conversation(
     user_id = user.user_id
     # Deleting the row cascades the artifacts the links name, so the links go first.
     await revoke_conversation_links(user_id, conversation_id)
+    # Read first: the rows naming the files go with the conversation.
+    files = await conversation_blob_urls(user_id, [conversation_id])
     deleted = await conversation_repository.delete(conversation_id, user_id=user_id)
 
     if not deleted:
@@ -290,6 +322,7 @@ async def delete_conversation(
             detail=CONVERSATION_NOT_OWNED,
         )
 
+    await _delete_blobs(user_id, files)
     await _cleanup_conversation_storage(user_id, conversation_id)
 
     capture(UserId(user_id), ChatConversationDeleted(conversation_id=conversation_id))

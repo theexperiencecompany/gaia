@@ -287,6 +287,103 @@ describe("a message being written", () => {
   });
 });
 
+describe("a temporary chat", () => {
+  /** The bodies of the messages sent, in order, and the chats the server was told to delete. */
+  function server(status = 202) {
+    const sent: { temporary?: string }[] = [];
+    const deleted: string[] = [];
+    answer.mockImplementation(async (url, request) => {
+      if (request?.method === "DELETE") {
+        deleted.push(String(url).split("/").at(-1) ?? "");
+        return Response.json({});
+      }
+      if (request?.method !== "POST" || !String(url).endsWith("/messages"))
+        throw new TypeError("offline");
+      sent.push(JSON.parse(String(request.body)));
+      return Response.json(
+        status === 202
+          ? {}
+          : { message: "no", code: SUBSCRIPTION_REQUIRED_CODE },
+        { status },
+      );
+    });
+    return { sent, deleted };
+  }
+
+  async function choose() {
+    const { temporaryChats, useTemporaryChatStore } = await import(
+      "../chat-stores"
+    );
+    act(temporaryChats.choose);
+    return () => useTemporaryChatStore.getState();
+  }
+
+  /** Everything the phone's own database holds of chats, as text. */
+  async function saved() {
+    const { openDatabaseSync } = await import("expo-sqlite");
+    const db = openDatabaseSync("chats.db");
+    return JSON.stringify(
+      ["conversations", "screens", "drafts"].map((table) =>
+        db.getAllSync(`SELECT * FROM ${table}`),
+      ),
+    );
+  }
+
+  it("leaves nothing on the phone, even words written before it was chosen", async () => {
+    const { sent, deleted } = server();
+    await openApp();
+    type("walrus");
+    expect(await saved()).toContain("walrus");
+    const state = await choose();
+    expect(await saved()).not.toContain("walrus");
+
+    type("walrus one");
+    press("Send");
+    await settle();
+    type("walrus two");
+    press("Send");
+    await settle();
+    expect(sent.map(({ temporary }) => temporary)).toEqual([
+      "without_memory",
+      "continue",
+    ]);
+    type("walrus three");
+    await new Promise((done) => setTimeout(done, 500));
+    expect(await saved()).not.toContain("walrus");
+
+    const id = state().chat?.id;
+    press("New chat");
+    await settle();
+    expect(deleted).toEqual([id]);
+    expect(state()).toEqual({ next: null, chat: null });
+    expect(await saved()).not.toContain("walrus");
+  });
+
+  it("ends when another chat is opened", async () => {
+    const { deleted } = server();
+    const app = await openApp();
+    const state = await choose();
+    type("hello");
+    press("Send");
+    await settle();
+    const id = state().chat?.id;
+    await app.open(LISBON);
+    expect(deleted).toEqual([id]);
+  });
+
+  it("is still a temporary chat after its first message was refused", async () => {
+    server(402);
+    await openApp();
+    const state = await choose();
+    type("walrus");
+    press("Send");
+    await settle();
+    expect(box().value).toBe("walrus");
+    expect(state()).toEqual({ next: "without_memory", chat: null });
+    expect(await saved()).not.toContain("walrus");
+  });
+});
+
 describe("a message GAIA refused because its sender has no Pro", () => {
   /** Every message is refused once the returned call is made; nothing else is answered. */
   function refuseLater() {

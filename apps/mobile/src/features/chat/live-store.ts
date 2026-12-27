@@ -20,6 +20,7 @@ import {
   chatPersistence,
   liveStore,
   type MobileSend,
+  temporaryChats,
   useConversationListStore,
   useLiveConversationStore,
 } from "./chat-stores";
@@ -32,11 +33,13 @@ export const useLiveConversation = (conversationId: string | null) =>
 
 /** Take a conversation's row again, which marks it read while it is on screen. */
 const refreshShown = (conversationId: string) =>
-  conversationSync
-    .syncOpened(conversationId)
-    .catch((error: unknown) =>
-      console.warn("[chat] could not mark a chat as read:", error),
-    );
+  // A temporary chat has no row; opening it is what reads it.
+  (temporaryChats.isTemporary(conversationId)
+    ? chatApi.markRead(conversationId)
+    : conversationSync.syncOpened(conversationId)
+  ).catch((error: unknown) =>
+    console.warn("[chat] could not mark a chat as read:", error),
+  );
 
 const follower = createConversationFollower({
   subscribe: chatApi.subscribeToConversationEvents,
@@ -83,7 +86,18 @@ export const openConversation = follower.open;
 
 const delivery = createConversationDelivery<MobileSend>({
   store: liveStore,
-  postSend: chatApi.sendConversationMessage,
+  postSend: async (conversationId, body) => {
+    try {
+      await chatApi.sendConversationMessage(conversationId, {
+        ...body,
+        temporary: temporaryChats.sendAs(conversationId),
+      });
+      temporaryChats.accepted(conversationId);
+    } catch (error) {
+      temporaryChats.refused(conversationId, error);
+      throw error;
+    }
+  },
   postRetry: chatApi.retryConversationMessage,
   newId: randomUUID,
   wake: follower.wake,
@@ -96,6 +110,10 @@ onPersonChange(delivery.reset);
 /** Mint a conversation and show it as the open chat before its first message is accepted. */
 function startConversation() {
   const conversationId = randomUUID();
+  if (temporaryChats.begin(conversationId)) {
+    useConversationListStore.getState().setActiveConversationId(conversationId);
+    return { conversationId, saved: Promise.resolve() };
+  }
   const now = new Date();
   const { upsertConversations, setActiveConversationId } =
     useConversationListStore.getState();
@@ -114,6 +132,7 @@ function startConversation() {
 
 /** Drop a conversation whose first message was refused. */
 function abandonConversation(conversationId: string): void {
+  temporaryChats.abandon(conversationId);
   useLiveConversationStore.getState().discard(conversationId);
   useConversationListStore.getState().removeConversation(conversationId);
 }
@@ -179,7 +198,9 @@ export function sendMessage(
   delivered.then(
     () => {
       unaccepted.delete(target);
-      return conversationSync.syncPushed([target]);
+      return temporaryChats.isTemporary(target)
+        ? undefined
+        : conversationSync.syncPushed([target]);
     },
     (error: unknown) => {
       if (needsPro(error)) returnToComposer(target, messageId, message);

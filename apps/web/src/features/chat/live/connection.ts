@@ -16,6 +16,7 @@ import {
   liveConversation,
   useLiveConversationStore,
 } from "./liveConversationStore";
+import { temporaryChats } from "./temporaryChat";
 
 const {
   persist: persistConversation,
@@ -24,14 +25,16 @@ const {
 } = createConversationPersistence<LocalSend>({
   store: { useLiveConversationStore, liveConversation },
   read: (conversationId) => db.getConversationLog(conversationId),
-  write: (conversationId, saved) =>
-    db.putConversationLog({
+  write: async (conversationId, saved) => {
+    if (temporaryChats.isTemporary(conversationId)) return;
+    await db.putConversationLog({
       conversationId,
       items: [...saved.items],
       head: saved.head,
       olderBefore: saved.olderBefore,
       sends: { ...saved.sends },
-    }),
+    });
+  },
   onError: (error) =>
     console.error("[conversation] failed to save the screen locally:", error),
 });
@@ -97,7 +100,18 @@ export const isConversationOpen = follower.isOpen;
 /** Puts this device's messages on the server in the order they were sent, saved so a reload can resend them. */
 export const delivery = createConversationDelivery<LocalSend>({
   store: { useLiveConversationStore, liveConversation },
-  postSend: chatApi.sendConversationMessage,
+  postSend: async (conversationId, body) => {
+    try {
+      await chatApi.sendConversationMessage(conversationId, {
+        ...body,
+        temporary: temporaryChats.sendAs(conversationId),
+      });
+      temporaryChats.accepted(conversationId);
+    } catch (error) {
+      temporaryChats.refused(conversationId, error);
+      throw error;
+    }
+  },
   postRetry: chatApi.retryConversationMessage,
   newId: uuidv4,
   wake: follower.wake,

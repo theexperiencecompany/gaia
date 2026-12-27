@@ -376,6 +376,7 @@ class Leftovers:
     links: AsyncMock
     sessions: AsyncMock
     threads: AsyncMock
+    blobs: AsyncMock
 
     def cleaned(self) -> list[tuple[object, ...]]:
         """Return the conversations each cleanup ran for, one row per cleanup."""
@@ -387,20 +388,29 @@ class Leftovers:
 
 @pytest.fixture
 def leftovers():
-    found = Leftovers(*(AsyncMock() for _ in range(3)))
+    found = Leftovers(*(AsyncMock() for _ in range(4)))
     with (
         patch.object(conversation_service, "revoke_conversation_links", new=found.links),
         patch.object(conversation_service, "delete_session_dir", new=found.sessions),
         patch.object(conversation_service, "_cleanup_checkpoint_threads", new=found.threads),
+        patch.object(conversation_service, "file_repository") as files,
+        patch.object(conversation_service, "delete_blobs_at", new=found.blobs),
     ):
+        files.urls_in_conversations = AsyncMock(return_value=["https://files/a.pdf"])
         yield found
 
 
 class TestDeleteConversation:
     async def test_deletes_single(self, mock_repo, test_user, leftovers):
         mock_repo.delete.return_value = True
+        mock_repo.image_urls_for_user.return_value = ["https://files/made.png"]
+        # A store that is down costs the files, never the deletion the user asked for.
+        leftovers.blobs.side_effect = RuntimeError("store is down")
         with patch("app.services.conversation_service.capture") as mock_capture:
             result = await delete_conversation("conv_abc", test_user)
+        leftovers.blobs.assert_awaited_once_with(
+            USER_ID, {"https://files/a.pdf", "https://files/made.png"}
+        )
         assert (result.conversation_id, result.message) == (
             "conv_abc",
             "Conversation deleted successfully",
@@ -417,6 +427,7 @@ class TestDeleteConversation:
 
     async def test_raises_404_when_not_found(self, mock_repo, test_user, leftovers):
         mock_repo.delete.return_value = False
+        mock_repo.image_urls_for_user.return_value = []
         with pytest.raises(HTTPException) as exc_info:
             await delete_conversation("nonexistent", test_user)
         assert exc_info.value.status_code == 404
@@ -426,6 +437,7 @@ class TestDeleteConversation:
     ):
         mock_repo.chat_ids_for_user.return_value = ["conv_1", "conv_2"]
         mock_repo.delete_all_chats_for_user.return_value = ["conv_1", "conv_2"]
+        mock_repo.image_urls_for_user.return_value = []
         with patch("app.services.conversation_service.capture") as mock_capture:
             result = await delete_all_conversations(test_user)
         assert result.message == "All conversations deleted successfully"

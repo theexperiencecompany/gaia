@@ -7,6 +7,7 @@ import {
   SidebarHeaderButton,
   SidebarHeaderLink,
 } from "@/components/layout/headers/SidebarHeaderButton";
+import { TemporaryChatControls } from "@/features/chat/temporary/TemporaryChatControls";
 import { prepareNewChat } from "@/features/chat/utils/newChatNavigation";
 import { NotificationCenter } from "@/features/notification/components/NotificationCenter";
 import { TodoChatBackLink } from "@/features/todo/components/TodoChatBackLink";
@@ -38,6 +39,7 @@ export default function ChatHeader() {
         <TodoChatBackLink />
       </div>
       <div className="relative ml-auto flex items-center">
+        <TemporaryChatControls />
         <ModelSelectorDevControls />
         <SidebarHeaderButton
           onPress={handleSearchClick}

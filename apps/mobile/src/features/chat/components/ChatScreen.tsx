@@ -27,6 +27,7 @@ import {
   useOpenConversation,
 } from "@/features/chat/live-store";
 import { useNewChatContent } from "@/features/chat/new-chat/useNewChatContent";
+import { useTemporaryStage } from "@/features/chat/temporary/useTemporaryStage";
 import { useMyMascot } from "@/features/mascot/hooks/useMyMascot";
 import { takeLeftPlace } from "@/features/mascot/left-place";
 import { useOfferOnOpen } from "@/features/notifications/useOfferOnOpen";
@@ -61,6 +62,7 @@ export function ChatScreen() {
   const append = useAppendToInput();
   const inputRef = useRef<TextInputRef>(null);
 
+  const temporary = useTemporaryStage();
   const opened = useOpenedConversationSync(activeId);
 
   useOpenConversation(activeId);
@@ -126,6 +128,7 @@ export function ChatScreen() {
 
   const handleNewChat = () => {
     Keyboard.dismiss();
+    temporary.onEnd();
     showConversation(null);
     setDrawerOpen(false);
   };
@@ -153,7 +156,8 @@ export function ChatScreen() {
 
   if (!session) return null;
 
-  const emptyMode = emptyChat(activeId === null, opened);
+  // Nothing of a temporary chat is fetched for its screen: it opens empty.
+  const emptyMode = emptyChat(activeId === null || temporary.isOpen, opened);
 
   return (
     <ChatDrawer
@@ -197,6 +201,7 @@ export function ChatScreen() {
         onOpenWardrobe={() => router.push("/wardrobe")}
         onOpenSidebar={() => setDrawerOpen(true)}
         onNewChat={handleNewChat}
+        temporary={temporary}
       />
     </ChatDrawer>
   );

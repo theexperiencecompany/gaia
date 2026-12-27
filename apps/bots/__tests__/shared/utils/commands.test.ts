@@ -33,6 +33,7 @@ import {
   helpCommand,
   linkActions,
   stopCommand,
+  temporaryCommand,
   withWideEvent,
 } from "@gaia/shared/bots";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -382,7 +383,11 @@ describe("helpCommand", () => {
 describe("handleNewConversation", () => {
   it("resets session and returns confirmation message", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.resetSession).mockResolvedValue(undefined as never);
+    vi.mocked(gaia.resetSession).mockResolvedValue({
+      success: true,
+      conversation_id: "c1",
+      deleted_temporary: false,
+    });
 
     const result = await handleNewConversation(gaia, ctx);
 
@@ -395,6 +400,52 @@ describe("handleNewConversation", () => {
     expect(result).toContain("new conversation");
     expect(result).toContain("previous conversation");
   });
+
+  it("says a temporary chat it left is deleted, not saved", async () => {
+    const gaia = makeGaia();
+    vi.mocked(gaia.resetSession).mockResolvedValue({
+      success: true,
+      conversation_id: "c2",
+      deleted_temporary: true,
+    });
+
+    const result = await handleNewConversation(gaia, ctx);
+
+    expect(result).toContain("temporary chat is over");
+    expect(result).toContain("Messages here in Telegram stay");
+    expect(result).not.toContain("saved");
+  });
+
+  it.each([
+    { rawText: undefined, args: {}, kind: "without_memory" },
+    { rawText: "memory", args: {}, kind: "with_memory" },
+    { rawText: undefined, args: { memory: true }, kind: "with_memory" },
+    { rawText: "hello", args: {}, kind: "without_memory" },
+  ])(
+    "/temporary $rawText $args starts a chat $kind",
+    async ({ rawText, args, kind }) => {
+      const gaia = makeGaia();
+      vi.mocked(gaia.resetSession).mockResolvedValue({
+        success: true,
+        conversation_id: "c3",
+        deleted_temporary: false,
+      });
+      const target = { sendEphemeral: vi.fn() } as unknown as CardTarget;
+
+      await temporaryCommand.execute({ gaia, target, ctx, args, rawText });
+
+      expect(gaia.resetSession).toHaveBeenCalledExactlyOnceWith(
+        "telegram",
+        "user-42",
+        "chan-1",
+        undefined,
+        kind,
+      );
+      expect(target.sendEphemeral).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining("Temporary chat started"),
+      );
+    },
+  );
 
   it("returns failure message on error (no error propagation)", async () => {
     const gaia = makeGaia();

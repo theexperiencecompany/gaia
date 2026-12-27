@@ -194,7 +194,7 @@ class TestDeleteConversation:
         )
         with (
             patch(
-                f"{CONV_SERVICE}.delete_conversation",
+                f"{CONV_SERVICE}.end_or_delete_conversation",
                 new_callable=AsyncMock,
                 return_value=mock_resp,
             ),
@@ -213,7 +213,7 @@ class TestDeleteConversation:
         mock_resp = DeleteAllConversationsResponse(message="All conversations deleted successfully")
         with (
             patch(
-                f"{CONV_SERVICE}.delete_all_conversations",
+                f"{CONV_SERVICE}.end_or_delete_all_conversations",
                 new_callable=AsyncMock,
                 return_value=mock_resp,
             ),

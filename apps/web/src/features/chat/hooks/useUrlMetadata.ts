@@ -3,6 +3,7 @@ import type { URLResponse } from "@shared/api/generated";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { temporaryChats } from "@/features/chat/live/temporaryChat";
 import { api } from "@/lib/api/typed";
 import { fetchUrlMetadata } from "@/lib/urlMetadata";
 
@@ -131,6 +132,8 @@ export const useUrlMetadata = (url: string | undefined | null) => {
   const result = useQuery<UrlMetadata | null, Error>({
     enabled: canPreview,
     queryKey: urlMetadataKey(url ?? "", Boolean(userId)),
+    // A link shared in a temporary chat is not kept on the device either.
+    meta: { isUnsaved: temporaryChats.isWriting() },
     queryFn: async () => {
       if (!url) {
         throw new Error("URL is required");

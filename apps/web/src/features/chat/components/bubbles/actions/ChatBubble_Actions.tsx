@@ -11,6 +11,7 @@ import { replyQuote } from "@shared/conversation";
 import { useParams } from "next/navigation";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { chatApi } from "@/features/chat/api/chatApi";
+import { useTemporaryChatStore } from "@/features/chat/live/temporaryChat";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
 import { syncSingleConversation } from "@/services/syncService";
@@ -37,6 +38,9 @@ export default function ChatBubble_Actions({
 }: Readonly<ChatBubbleActionsProps>) {
   const { id: convoIdParam } = useParams<{ id: string }>();
   const { setReplyToMessage } = useReplyToMessage();
+  // A temporary chat has no pins to keep, and nothing of it is rated.
+  const isKept = useTemporaryChatStore((state) => state.chat === null);
+  const canRate = isKept && messageRole === "assistant";
 
   const handleReply = () => {
     setReplyToMessage(replyQuote({ id: message_id, text, role: messageRole }));
@@ -123,22 +127,24 @@ export default function ChatBubble_Actions({
             </Tooltip.Content>
           </Tooltip>
 
-          <Tooltip>
-            <GaiaButton
-              aria-label="Pin message"
-              isIconOnly
-              className="aspect-square size-7.5 min-w-7.5"
-              variant="ghost"
-              tone="faint"
-              hoverTone="body"
-              onPress={handlePinToggle}
-            >
-              <PinIcon className={`cursor-pointer`} height="20" width="20" />
-            </GaiaButton>
-            <Tooltip.Content placement="bottom">Pin message</Tooltip.Content>
-          </Tooltip>
+          {isKept && (
+            <Tooltip>
+              <GaiaButton
+                aria-label="Pin message"
+                isIconOnly
+                className="aspect-square size-7.5 min-w-7.5"
+                variant="ghost"
+                tone="faint"
+                hoverTone="body"
+                onPress={handlePinToggle}
+              >
+                <PinIcon className={`cursor-pointer`} height="20" width="20" />
+              </GaiaButton>
+              <Tooltip.Content placement="bottom">Pin message</Tooltip.Content>
+            </Tooltip>
+          )}
 
-          {messageRole === "assistant" && (
+          {canRate && (
             <Tooltip>
               <GaiaButton
                 aria-label="Helpful response"
@@ -161,7 +167,7 @@ export default function ChatBubble_Actions({
             </Tooltip>
           )}
 
-          {messageRole === "assistant" && (
+          {canRate && (
             <Tooltip>
               <GaiaButton
                 aria-label="Not helpful"

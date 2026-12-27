@@ -28,6 +28,7 @@ import {
   formatWorkflow,
   formatWorkflowList,
 } from "./formatters";
+import { PLATFORM_DISPLAY_NAMES } from "./text";
 
 /**
  * A workflow created from a chat command delivers its runs to the chat it was
@@ -260,14 +261,39 @@ export async function handleNewConversation(
   ctx: CommandContext,
 ): Promise<string> {
   try {
-    await gaia.resetSession(
+    const { deleted_temporary } = await gaia.resetSession(
       ctx.platform,
       ctx.platformUserId,
       ctx.channelId,
       ctx.isDm,
     );
+    if (deleted_temporary)
+      return `Your temporary chat is over and GAIA is deleting its copy. Messages here in ${PLATFORM_DISPLAY_NAMES[ctx.platform]} stay until you delete them. What you send now is an ordinary chat again.`;
     return "Started a new conversation. Your previous conversation is saved and accessible from the GAIA web app.";
   } catch (error: unknown) {
     return reportCommandFailure("reset_session", error, ctx);
+  }
+}
+
+/** Handles `/temporary`: starts a chat GAIA keeps no copy of; `memory` lets it read the user's memories. */
+export async function handleTemporaryChat(
+  gaia: GaiaClient,
+  ctx: CommandContext,
+  usesMemory: boolean,
+): Promise<string> {
+  try {
+    await gaia.resetSession(
+      ctx.platform,
+      ctx.platformUserId,
+      ctx.channelId,
+      ctx.isDm,
+      usesMemory ? "with_memory" : "without_memory",
+    );
+    const memory = usesMemory
+      ? "GAIA can use your memories in it, but learns nothing new."
+      : "GAIA doesn't use your memories in it and learns nothing new.";
+    return `Temporary chat started. ${memory} GAIA deletes its copy when you send /new, or after an hour without messages. Messages here in ${PLATFORM_DISPLAY_NAMES[ctx.platform]} stay until you delete them, and anything GAIA does in your apps is real.`;
+  } catch (error: unknown) {
+    return reportCommandFailure("temporary_chat", error, ctx);
   }
 }

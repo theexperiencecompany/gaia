@@ -6,6 +6,7 @@ import {
   DEFAULT_DEV_COMMS_MODEL,
   DEFAULT_DEV_EXECUTOR_MODEL,
 } from "@/features/chat/constants/devModels";
+import { temporaryChats } from "@/features/chat/live/temporaryChat";
 import { stripLocalePrefix } from "@/i18n/config";
 import type {
   ReplyToMessageData,
@@ -150,7 +151,8 @@ const forgetLegacySelections = (): void => {
  * outlives the session can auto-send something the user never meant to.
  */
 const partializeComposer = (state: ComposerStore) => ({
-  inputText: state.inputText,
+  // What is written in a temporary chat is never kept on the device.
+  inputText: temporaryChats.isWriting() ? "" : state.inputText,
   pendingPrompt: state.pendingPrompt,
   useDefaultModels: state.useDefaultModels,
   commsModel: state.commsModel,
@@ -376,7 +378,14 @@ export const useComposerStore = create<ComposerStore>()(
     ),
     { name: "composer-store" },
   ),
-); // Selectors for easy access
+);
+
+// Words saved before the chat was made temporary go at once, not with the next letter.
+temporaryChats.useTemporaryChatStore.subscribe(() =>
+  useComposerStore.setState(({ inputText }) => ({ inputText })),
+);
+
+// Selectors for easy access
 export const usePendingPrompt = () =>
   useComposerStore((state) => state.pendingPrompt);
 

@@ -12,6 +12,7 @@ import { chatDb } from "./chat-db";
 import {
   chatPersistence,
   liveStore,
+  temporaryChats,
   useConversationListStore,
   useLiveConversationStore,
 } from "./chat-stores";
@@ -117,7 +118,8 @@ export const useOpenedConversationSync = (conversationId: string | null) =>
       await conversationSync.syncOpened(conversationId as string);
       return null;
     },
-    enabled: conversationId !== null,
+    enabled:
+      conversationId !== null && !temporaryChats.isTemporary(conversationId),
     staleTime: FRESH_FOR_MS,
     retry: 0,
   });

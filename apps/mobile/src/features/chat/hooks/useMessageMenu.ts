@@ -4,7 +4,10 @@ import * as Clipboard from "expo-clipboard";
 import { toast } from "sonner-native";
 import { showActions } from "@/components/card-kit/show-actions";
 import { chatApi } from "@/features/chat/chat-api";
-import { useConversationListStore } from "@/features/chat/chat-stores";
+import {
+  useConversationListStore,
+  useTemporaryChatStore,
+} from "@/features/chat/chat-stores";
 import { conversationSync } from "@/features/chat/conversation-sync";
 import { useDraftStore } from "@/features/chat/draft-store";
 import { haptics } from "@/ui/haptics";
@@ -38,6 +41,8 @@ function rate(id: string, isPositive: boolean): void {
 /** What holding a message offers: the web's row of buttons under it. */
 export function useMessageMenu(onReply: () => void) {
   const setReplyTo = useDraftStore((state) => state.setReplyTo);
+  // A temporary chat has no pins to keep, and nothing of it is rated.
+  const isKept = useTemporaryChatStore((state) => state.chat === null);
   return (message: HeldMessage) => {
     haptics.medium();
     const { id, text, role, isPinned, onRetry } = message;
@@ -56,12 +61,16 @@ export function useMessageMenu(onReply: () => void) {
           label: "Copy",
           onPress: () => void Clipboard.setStringAsync(text),
         },
-        {
-          id: "pin",
-          label: isPinned ? "Unpin" : "Pin",
-          onPress: () => void togglePin(message),
-        },
-        ...(role === "assistant"
+        ...(isKept
+          ? [
+              {
+                id: "pin",
+                label: isPinned ? "Unpin" : "Pin",
+                onPress: () => void togglePin(message),
+              },
+            ]
+          : []),
+        ...(isKept && role === "assistant"
           ? [
               {
                 id: "good",

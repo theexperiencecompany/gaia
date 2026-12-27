@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.constants.chat import TemporaryChat
 from app.constants.platform_links import Platform
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.models.bot_models import BotSessionDocument
@@ -12,7 +13,7 @@ from app.models.user_models import AuthenticatedUser
 from app.models.work_cancel_models import ConversationStopResponse, WorkCancelled
 from app.services import bot_session_stop, conversation_stop_service
 from app.services.bot_service import BotService
-from app.services.bot_session_stop import reset_bot_session, stop_bot_session
+from app.services.bot_session_stop import SessionReset, reset_bot_session, stop_bot_session
 from shared.py.analytics.catalog.chat import ChatWorkStopped
 
 pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("fake_redis", "logged_stops")]
@@ -118,7 +119,38 @@ class TestStop:
         cancelled.assert_not_awaited()
 
 
+@pytest.fixture(autouse=True)
+def ended(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Stand in for the ending of a temporary chat; the chat left is an ordinary one."""
+    end = AsyncMock(return_value=False)
+    monkeypatch.setattr(bot_session_stop, "end_temporary_chat", end)
+    return end
+
+
 class TestReset:
+    async def test_leaving_a_temporary_chat_deletes_it_once_the_session_has_moved_on(
+        self,
+        dm_session: _Sessions,
+        cancelled: AsyncMock,
+        captured: MagicMock,
+        ended: AsyncMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        order: list[str] = []
+        reset = AsyncMock(side_effect=lambda *_, **__: order.append("reset") or "conv-new")
+        ended.side_effect = lambda *_: order.append("end") or True
+        monkeypatch.setattr(BotService, "reset_session", reset)
+
+        fresh = await reset_bot_session(
+            "slack", "user123", "channel789", USER, temporary=TemporaryChat.WITH_MEMORY
+        )
+
+        assert fresh == SessionReset(conversation_id="conv-new", deleted_temporary=True)
+        assert order == ["reset", "end"]
+        ended.assert_awaited_once_with("conv-dm", USER.user_id)
+        assert reset.await_args is not None
+        assert reset.await_args.kwargs["temporary"] is TemporaryChat.WITH_MEMORY
+
     async def test_new_stops_the_old_conversations_work_then_replaces_the_session(
         self,
         dm_session: _Sessions,
@@ -130,12 +162,14 @@ class TestReset:
         reset = AsyncMock(return_value="conv-new")
         monkeypatch.setattr(BotService, "reset_session", reset)
 
-        new_id = await reset_bot_session("slack", "user123", "channel789", USER)
+        fresh = await reset_bot_session("slack", "user123", "channel789", USER)
 
-        assert new_id == "conv-new"
+        assert fresh == SessionReset(conversation_id="conv-new", deleted_temporary=False)
         dm_session.get_by_session_key.assert_awaited_once_with("slack:user123:channel789")
         cancelled.assert_awaited_once_with("conv-dm", USER.user_id)
-        reset.assert_awaited_once_with("slack", "user123", "channel789", USER, is_dm=False)
+        reset.assert_awaited_once_with(
+            "slack", "user123", "channel789", USER, is_dm=False, temporary=None
+        )
 
     async def test_new_in_a_dm_stops_the_dm_conversation(
         self,
@@ -151,7 +185,9 @@ class TestReset:
 
         dm_session.get_by_session_key.assert_awaited_once_with("discord:user123:user123")
         cancelled.assert_awaited_once_with("conv-dm", USER.user_id)
-        reset.assert_awaited_once_with("discord", "user123", "dm-chan", USER, is_dm=True)
+        reset.assert_awaited_once_with(
+            "discord", "user123", "dm-chan", USER, is_dm=True, temporary=None
+        )
 
     async def test_new_is_its_own_action_and_emits_no_work_stopped(
         self,

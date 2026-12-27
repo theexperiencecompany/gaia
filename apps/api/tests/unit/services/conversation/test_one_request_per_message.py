@@ -77,6 +77,7 @@ def conversations() -> Iterator[MagicMock]:
     with patch.object(comms_turn, "conversation_repository") as stored:
         stored.get_todo_id = AsyncMock(return_value=None)
         stored.connected_app_grant_id = AsyncMock(return_value=None)
+        stored.temporary_kind = AsyncMock(return_value=None)
         stored.is_workflow_execution = AsyncMock(return_value=False)
         stored.get_source = AsyncMock(return_value=ConversationSource.WEB)
         yield stored

@@ -109,3 +109,9 @@ ASK_FALLBACK_QUESTION: Final = "I need your answer on this: {question}"
 ASK_FALLBACK_APPROVAL: Final = "I need your OK for this: {action}"
 ASK_FALLBACK_BROWSER: Final = "I need you to take this step in the browser: {step}"
 ASK_FALLBACK_HEADER: Final = "GAIA needs you"
+
+#: Said in a chat app once a temporary chat there was left idle and deleted.
+TEMPORARY_CHAT_OVER = (
+    "Your temporary chat is over after an hour without messages, and my copy of it is deleted. "
+    "What you send now is an ordinary chat again."
+)

@@ -14,6 +14,8 @@ import type {
   CreateWorkflowRequest,
   DeliveryFailureReport,
   RedeemLinkCodeResponse,
+  ResetSessionResponse,
+  TemporaryChat,
   TodoListResponse,
   TodoModel,
   TodoResponse,
@@ -548,22 +550,25 @@ export class GaiaClient {
 
   /**
    * Resets the bot session, starting a fresh conversation.
-   * The previous conversation is preserved in the GAIA web app.
+   * The previous conversation is preserved in the GAIA web app, unless it was
+   * a temporary one, which is deleted.
    */
   async resetSession(
     platform: string,
     platformUserId: string,
     channelId?: string,
     isDm?: boolean,
-  ): Promise<void> {
+    temporary?: TemporaryChat,
+  ): Promise<ResetSessionResponse> {
     return this.request(async () => {
-      await this.client.post(
+      const { data } = await this.client.post<ResetSessionResponse>(
         "/api/v1/bot/reset-session",
         {
           platform,
           platform_user_id: platformUserId,
           channel_id: channelId ?? null,
           is_dm: isDm ?? false,
+          temporary: temporary ?? null,
         },
         {
           headers: {
@@ -573,6 +578,7 @@ export class GaiaClient {
           },
         },
       );
+      return data;
     });
   }
 

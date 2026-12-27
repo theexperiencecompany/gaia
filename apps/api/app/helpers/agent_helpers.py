@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from app.agents.llm.lane import AgentRole, ModelLane, inherits_lane, resolve_lane
 from app.agents.llm.ttft import LLMTtftCallback
 from app.config.langfuse import build_langfuse_callback
+from app.constants.chat import TemporaryChat
 from app.constants.hil import (
     HIL_JUDGE_MAX_ASSISTANT_CHARS,
     HIL_JUDGE_MAX_CONVERSATION_LINES,
@@ -59,15 +60,19 @@ class _AgentUser(BaseModel):
 def _build_agent_callbacks(
     usage_metadata_callback: UsageMetadataCallbackHandler | None,
     trace_seed: str | None = None,
+    *,
+    traced: bool = True,
 ) -> list[BaseCallbackHandler]:
     """Assemble the LangChain callback list for an agent run (tracing, usage, TTFT).
+
+    A run that is not traced keeps its text out of Langfuse.
 
     No PostHog handler: every model call reaches PostHog once, from its
     llm_calls ledger row (see llm_usage_analytics).
     """
     callbacks: list[BaseCallbackHandler] = []
 
-    langfuse_callback = build_langfuse_callback(trace_seed)
+    langfuse_callback = build_langfuse_callback(trace_seed) if traced else None
     if langfuse_callback is not None:
         callbacks.append(langfuse_callback)
 
@@ -287,6 +292,10 @@ class AgentTurn:
     apps_read_only: bool = False
     """The run may only read from the user's apps; child runs inherit it, and none clears it."""
 
+    temporary: TemporaryChat | None = None
+    """The kind of temporary chat a root run belongs to, whose text no trace may keep; child runs
+    inherit it."""
+
     answered: TypedAnswer | None = None
     """What the user typed to answer this run's question; child runs inherit it."""
 
@@ -449,7 +458,10 @@ async def build_agent_config(
 
     # One id per user turn, resolved here so Langfuse can seed its one trace.
     root_request_id = (parent.root_request_id if parent else None) or str(uuid4())
-    callbacks = _build_agent_callbacks(tracing.usage_metadata_callback, root_request_id)
+    temporary = parent.temporary if parent else turn.temporary
+    callbacks = _build_agent_callbacks(
+        tracing.usage_metadata_callback, root_request_id, traced=temporary is None
+    )
 
     # The one seam every execution path crosses: a child inherits its parent's lane
     # whole (except comms' own lane), a top-level run resolves one here. An explicit
@@ -588,6 +600,9 @@ async def build_agent_config(
         configurable["apps_read_only"] = True
     if answered := turn.answered or inherited.answered:
         configurable["answered"] = answered
+
+    if temporary:
+        configurable["temporary"] = temporary
 
     _inherit_stamps(configurable, inherited)
 

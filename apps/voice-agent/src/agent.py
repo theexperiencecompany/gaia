@@ -369,6 +369,8 @@ class _ParticipantCredentials:
                 participant=who,
                 **self.identity,
             )
+        if update_credentials and meta.temporary and self.conversation.temporary is None:
+            self.conversation.temporary = meta.temporary
         if update_credentials and conv_id:
             await self.conversation.set_conversation_id(conv_id)
             log.debug(

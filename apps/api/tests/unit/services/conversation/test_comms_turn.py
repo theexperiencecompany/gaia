@@ -21,7 +21,7 @@ from app.agents.middleware.executor import MiddlewareExecutor
 from app.agents.prompts.comms_prompts import PLATFORM_DELIVERY_NOTE
 from app.agents.prompts.openui_prompts import OPENUI_INSTRUCTIONS
 from app.agents.tools.core.registry import ToolRegistry
-from app.constants.chat import ConversationSource
+from app.constants.chat import ConversationSource, TemporaryChat
 from app.constants.conversation import (
     DECIDED_APPROVALS_NOTE,
     WORK_CARDS_NOTE,
@@ -154,6 +154,7 @@ def seams() -> Iterator[Seams]:
         task_log.read_task_entries = AsyncMock(return_value=[])
         conversations.get_todo_id = AsyncMock(return_value=None)
         conversations.connected_app_grant_id = AsyncMock(return_value=None)
+        conversations.temporary_kind = AsyncMock(return_value=None)
         conversations.is_workflow_execution = AsyncMock(return_value=False)
         conversations.get_source = AsyncMock(return_value=ConversationSource.BACKGROUND)
         agent_config.side_effect = lambda **_: {"configurable": {}}
@@ -814,6 +815,22 @@ async def test_work_finishing_in_an_apps_conversation_is_held_to_the_tools_expos
 
     _, ran = await _run_unexposed_tool(turn.config)
     assert ran == []
+
+
+@pytest.mark.parametrize("kind", [*TemporaryChat, None])
+async def test_a_turn_in_a_temporary_chat_carries_its_kind_to_the_context_and_the_run(
+    seams: Seams, kind: TemporaryChat | None
+) -> None:
+    seams.conversations.temporary_kind = AsyncMock(return_value=kind)
+
+    await build_comms_turn(CLAIM, _batch(1, [_said("u1", ConversationSource.WEB)]))
+
+    context, config = seams.turn_context.await_args, seams.agent_config.await_args
+    assert context is not None
+    assert config is not None
+    assert context.args[1].temporary == kind
+    assert config.kwargs["turn"].temporary == kind
+    seams.conversations.temporary_kind.assert_awaited_once_with(CONVERSATION, user_id=USER)
 
 
 async def test_the_users_own_message_in_a_conversation_an_app_opened_is_held_as_the_apps_asks_are(
