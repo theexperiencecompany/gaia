@@ -4,7 +4,7 @@ import json
 from typing import Annotated
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.exceptions import HTTPException
 from livekit import api
 
@@ -18,6 +18,7 @@ from app.decorators import tiered_rate_limit
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import error_responses
 from app.schemas.voice_schemas import (
+    SpokenDraft,
     StarredVoicesResponse,
     StarVoiceRequest,
     UpdateVoiceRequest,
@@ -27,6 +28,7 @@ from app.schemas.voice_schemas import (
 )
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
+from app.services.conversation.turn_prep import start_turn_prep
 from app.services.voice_service import (
     get_user_voice,
     list_voices,
@@ -135,6 +137,13 @@ async def get_token(
         participantName=display_name,
         conversation_id=conversation_id,
     )
+
+
+@router.post("/voice/draft", status_code=status.HTTP_204_NO_CONTENT)
+async def hear_draft(payload: SpokenDraft, user: CurrentUser) -> None:
+    """Start preparing the reply to a turn still being spoken; the turn itself is sent when it is over."""
+    log.set(user={"id": user.user_id}, operation="voice_draft", draft_chars=len(payload.text))
+    start_turn_prep(payload.text)
 
 
 @router.get("/voice/voices")

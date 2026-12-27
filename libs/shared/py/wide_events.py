@@ -573,9 +573,7 @@ class VectorContext(TypedDict, total=False):
 class VoiceContext(TypedDict, total=False):
     """Voice-agent (LiveKit) session/turn operation context."""
 
-    operation: (
-        str  # "session_start"|"turn"|"follow"|"barge_in"|"credentials"|"tts"|"stt"|"session_end"
-    )
+    operation: str  # "session_start"|"turn"|"opener_held"|"follow"|"barge_in"|"credentials"|"tts"|"stt"|"session_end"
     room: str
     participant: str
     model: str

@@ -9,10 +9,15 @@ from typing import cast
 
 import aiohttp
 from livekit import rtc
-from livekit.agents.llm import ChatItem, ChatMessage
+from livekit.agents.llm import ChatContext, ChatItem, ChatMessage
 from livekit.agents.voice import SpeechHandle
 import pytest
-from src.conversation import ConversationEvent, VoiceConversation, parse_event
+from src.conversation import (
+    ConversationEvent,
+    VoiceConversation,
+    VoiceTurnAgent,
+    parse_event,
+)
 
 from shared.py.conversation_wire import (
     NEW_MESSAGE_BREAKER,
@@ -421,3 +426,95 @@ def test_a_stream_the_api_could_not_open_yet_is_opened_again() -> None:
         assert conversation.opens == 2
 
     asyncio.run(scenario())
+
+
+def _heard(api: RecordingApi, *said: tuple[str, bool]) -> list[str]:
+    """Return what the API was told while these stretches of speech were recognised."""
+
+    async def run() -> list[str]:
+        told: list[str] = []
+
+        async def tell(draft: str) -> None:
+            told.append(draft)
+
+        api._send_draft = tell
+        for transcript, is_final in said:
+            api.hear(transcript, is_final)
+        await asyncio.sleep(0)
+        return told
+
+    return asyncio.run(run())
+
+
+def test_the_api_hears_each_whole_sentence_before_the_turn_is_over() -> None:
+    api = RecordingApi()
+    told = _heard(
+        api,
+        ("Find me", False),
+        ("Find me a dentist.", False),
+        ("Find me a dentist.", True),
+        ("On Satur", False),
+        ("On Saturday", True),
+    )
+    assert told == ["Find me a dentist.", "Find me a dentist. On Saturday"]
+
+
+def test_a_new_turn_is_heard_from_its_own_start() -> None:
+    api = RecordingApi()
+    _heard(api, ("Find me a dentist.", True))
+    asyncio.run(api.send_turn("Find me a dentist."))
+    assert _heard(api, ("Thanks.", True)) == ["Thanks."]
+
+
+def test_nothing_is_told_before_the_session_can_sign_in() -> None:
+    api = RecordingApi()
+    api.agent_token = None
+    assert _heard(api, ("Find me a dentist.", True)) == []
+
+
+@pytest.fixture
+def sent(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Record the turns sent, with an opener's wait cut to nothing."""
+    monkeypatch.setattr("src.conversation.OPENER_WAIT_S", 0.0)
+    turns: list[str] = []
+
+    async def record(self: VoiceConversation, text: str) -> None:
+        turns.append(text)
+
+    monkeypatch.setattr(VoiceConversation, "send_turn", record)
+    return turns
+
+
+async def _say(agent: VoiceTurnAgent, text: str) -> None:
+    await agent.on_user_turn_completed(ChatContext(), ChatMessage(role="user", content=[text]))
+
+
+def test_an_opener_joins_what_follows_it(sent: list[str]) -> None:
+    async def run() -> None:
+        agent = VoiceTurnAgent(RecordingApi())
+        await _say(agent, "Hey.")
+        agent.user_talks(True)
+        await asyncio.sleep(0.01)
+        assert sent == []
+        await _say(agent, "How are you doing today?")
+        await asyncio.sleep(0.01)
+
+    asyncio.run(run())
+    assert sent == ["Hey. How are you doing today?"]
+
+
+def test_an_opener_nothing_follows_is_a_turn_of_its_own(sent: list[str]) -> None:
+    async def run() -> None:
+        agent = VoiceTurnAgent(RecordingApi())
+        await _say(agent, "Yes.")
+        agent.user_talks(True)
+        agent.user_talks(False)
+        await asyncio.sleep(0.01)
+
+    asyncio.run(run())
+    assert sent == ["Yes."]
+
+
+def test_a_whole_sentence_is_sent_at_once(sent: list[str]) -> None:
+    asyncio.run(_say(VoiceTurnAgent(RecordingApi()), "Who wrote Emma?"))
+    assert sent == ["Who wrote Emma?"]

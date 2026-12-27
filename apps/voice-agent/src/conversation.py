@@ -44,6 +44,9 @@ from src.constants import (
     FRONTEND_STREAM_TOPIC,
     MAINTENANCE_ERROR_CODE,
     MAINTENANCE_LINE,
+    OPENER_MAX_WORDS,
+    OPENER_WAIT_S,
+    SENTENCE_ENDINGS,
     SSE_DATA_PREFIX,
     VOICE_SYSTEM_PROMPT,
     LogTag,
@@ -139,6 +142,9 @@ class VoiceConversation:
         # The log head the connection's screen reached; 0 opens on the whole screen.
         self._head = 0
         self._tasks: set[asyncio.Task[None]] = set()
+        # The turn being spoken: its finished stretches, and the draft the API was last told.
+        self._said: list[str] = []
+        self._draft = ""
 
     def set_backend_url(self, url: str) -> None:
         """Point this session at the backend that minted it (one shared agent serves several APIs)."""
@@ -150,8 +156,36 @@ class VoiceConversation:
         await self._send_room_text(conversation_id, CONVERSATION_ID_TOPIC)
         await self.forward(json.dumps({"conversation_id": conversation_id}))
 
+    def hear(self, transcript: str, is_final: bool) -> None:
+        """Tell the API what is being said once it reads as a whole sentence, so the reply is prepared early.
+
+        The recogniser has a sentence about half a second before the turn is known to be over.
+        """
+        draft = " ".join([*self._said, transcript])
+        if is_final:
+            self._said.append(transcript)
+        is_sentence = is_final or transcript.endswith(SENTENCE_ENDINGS)
+        if not is_sentence or draft == self._draft or self.agent_token is None:
+            return
+        self._draft = draft
+        task = asyncio.create_task(self._send_draft(draft))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _send_draft(self, draft: str) -> None:
+        """Send one draft; the turn does not need it, so a failure costs only the head start."""
+        try:
+            async with self._session().post(
+                f"{self.base_url}/api/v1/voice/draft", json={"text": draft}, headers=self._headers()
+            ) as resp:
+                resp.raise_for_status()
+        except (aiohttp.ClientError, TimeoutError) as error:
+            log.warning(f"{LogTag.VOICE} draft not taken", error=str(error))
+
     async def send_turn(self, text: str) -> None:
         """Append the user's spoken turn to the conversation; its reply is spoken by the follower."""
+        self._said.clear()
+        self._draft = ""
         if self.conversation_id is None:
             # A session started outside a conversation opens a new one; the client mints its id.
             await self.set_conversation_id(str(uuid4()))
@@ -448,22 +482,54 @@ class VoiceTurnAgent(Agent):
         super().__init__(instructions=VOICE_SYSTEM_PROMPT)
         self._conversation = conversation
         self._turns = 0
+        # The start of a turn ("Hey."), waiting for the rest of it.
+        self._opener = ""
+        self._opener_wait: asyncio.Task[None] | None = None
 
     @override
     async def on_user_turn_completed(self, turn_ctx: ChatContext, new_message: ChatMessage) -> None:
-        """Send the turn; the session has no LLM, so LiveKit generates nothing itself."""
-        self._turns += 1
+        """Send the turn, or hold it when it is only an opener; LiveKit has no LLM here, so it generates nothing."""
         conversation = self._conversation
         async with wide_task(
             "voice_turn", user_id=conversation.user_id, conversation_id=conversation.conversation_id
         ):
-            log.set(
-                voice=VoiceContext(
-                    operation="turn", room=conversation.room_name, turn_index=self._turns
-                )
-            )
-            text = new_message.text_content
-            if not text:
-                log.warning(f"{LogTag.VOICE} empty user turn, nothing sent", turn_index=self._turns)
+            self._stop_waiting()
+            text = " ".join(filter(None, (self._opener, new_message.text_content)))
+            if text and len(text.split()) <= OPENER_MAX_WORDS:
+                log.set(voice=VoiceContext(operation="opener_held", room=conversation.room_name))
+                self._opener = text
+                self.user_talks(False)
                 return
-            await conversation.send_turn(text)
+            self._opener = ""
+            await self._send(text)
+
+    def user_talks(self, is_talking: bool) -> None:
+        """Hold the opener while the user goes on talking, and count its wait from when they stop."""
+        self._stop_waiting()
+        if self._opener and not is_talking:
+            self._opener_wait = asyncio.create_task(self._send_opener())
+
+    def _stop_waiting(self) -> None:
+        if self._opener_wait is not None:
+            self._opener_wait.cancel()
+            self._opener_wait = None
+
+    async def _send_opener(self) -> None:
+        """Send the opener as a turn of its own once nothing follows it."""
+        await asyncio.sleep(OPENER_WAIT_S)
+        # From here on it is being sent: more speech is a turn of its own.
+        text, self._opener, self._opener_wait = self._opener, "", None
+        conversation = self._conversation
+        async with wide_task(
+            "voice_turn", user_id=conversation.user_id, conversation_id=conversation.conversation_id
+        ):
+            await self._send(text)
+
+    async def _send(self, text: str) -> None:
+        self._turns += 1
+        room = self._conversation.room_name
+        log.set(voice=VoiceContext(operation="turn", room=room, turn_index=self._turns))
+        if not text:
+            log.warning(f"{LogTag.VOICE} empty user turn, nothing sent", turn_index=self._turns)
+            return
+        await self._conversation.send_turn(text)

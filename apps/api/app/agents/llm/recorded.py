@@ -39,6 +39,7 @@ from app.services.llm_metering import (
     extract_message_usage,
     mapping_or_none,
     recorded_call,
+    served_fast,
 )
 
 #: Set while a client's _agenerate runs: ChatOpenRouter answers it by streaming from itself.
@@ -110,6 +111,7 @@ class _Heard:
         self._answer.provider = extract_message_provider(said)
         self._answer.generation_id = extract_generation_id(said)
         self._answer.finish_reason = extract_finish_reason(said)
+        self._answer.fast = served_fast(said)
 
 
 class RecordedChatModel(BaseChatModel):

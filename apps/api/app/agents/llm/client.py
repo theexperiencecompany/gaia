@@ -91,6 +91,7 @@ from app.constants.llm import (
     OPENROUTER_PROVIDER_ROUTING,
     OPENROUTER_REASONING_EFFORT,
     REASONING_FIELD_ID,
+    SERVICE_TIER_FIELD_ID,
     SIM_STUB_API_KEY,
     SIM_STUB_BASE_URL,
     SIM_STUB_MODEL_NAME,
@@ -406,6 +407,11 @@ _REASONING_FIELD = ConfigurableField(
     name="Reasoning",
     description="Reasoning effort (per-agent thinking budget)",
 )
+_SERVICE_TIER_FIELD = ConfigurableField(
+    id=SERVICE_TIER_FIELD_ID,
+    name="Service tier",
+    description="OpenAI's processing tier; unset is the standard one",
+)
 
 
 def _openrouter_wire_configurables(llm: ChatOpenRouter) -> LanguageModelLike:
@@ -622,7 +628,9 @@ def init_openai_llm() -> LanguageModelLike:
         )
     )
     llm.profile = {"max_input_tokens": DEFAULT_MAX_TOKENS}
-    return llm.configurable_fields(model_name=_MODEL_FIELD, reasoning=_REASONING_FIELD)
+    return llm.configurable_fields(
+        model_name=_MODEL_FIELD, reasoning=_REASONING_FIELD, service_tier=_SERVICE_TIER_FIELD
+    )
 
 
 @lazy_provider(

@@ -56,6 +56,7 @@ from app.agents.llm.chatbot import chatbot
 from app.agents.llm.client import (
     _MODEL_FIELD,
     _REASONING_FIELD,
+    _SERVICE_TIER_FIELD,
     LLMInvokeOptions,
     StructuredCallOptions,
     _build_default_llm,
@@ -1945,7 +1946,11 @@ class TestConstants:
         llm = client_module.init_openai_llm().loader_func()
 
         assert isinstance(llm, RunnableConfigurableFields)
-        assert llm.fields == {"model_name": _MODEL_FIELD, "reasoning": _REASONING_FIELD}
+        assert llm.fields == {
+            "model_name": _MODEL_FIELD,
+            "reasoning": _REASONING_FIELD,
+            "service_tier": _SERVICE_TIER_FIELD,
+        }
         chat = llm.default
         assert isinstance(chat, ChatOpenAIDirect)
         assert chat.reasoning is None

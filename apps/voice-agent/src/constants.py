@@ -53,11 +53,15 @@ PROMETHEUS_METRICS_PORT = 9102
 # World-readable metric shards only — nothing sensitive lands in this directory.
 PROMETHEUS_MULTIPROC_DIR = "/tmp/voice-agent-prometheus"  # nosec B108  # NOSONAR python:S5443
 
-# Minimum silence (s) after the user stops speaking before their turn is declared
-# complete. Raised above LiveKit's 0.5s default so a brief mid-thought pause does
-# not cut the user off; the MultilingualModel still extends up to its max delay
-# when it predicts the user will continue.
-MIN_ENDPOINTING_DELAY_S = 0.8
+# Minimum silence (s) after the user stops speaking before their turn is sent. Short, because
+# MultilingualModel waits longer on its own when the words sound unfinished, and a user who
+# does go on is not cut off: the reply being made is dropped and both messages are answered.
+MIN_ENDPOINTING_DELAY_S = 0.3
+# "Hey." is usually the start of something: a turn this short waits (s) for what follows and joins it.
+OPENER_MAX_WORDS = 2
+OPENER_WAIT_S = 0.6
+# Silence (s) after which the voice detector says the user stopped; no turn ends before it does.
+MIN_SILENCE_S = 0.25
 
 
 # Single \s before the attribute tail (not \s+): [^>] also matches whitespace,
@@ -93,6 +97,9 @@ __all__ = [
     "PROMETHEUS_METRICS_PORT",
     "PROMETHEUS_MULTIPROC_DIR",
     "MIN_ENDPOINTING_DELAY_S",
+    "MIN_SILENCE_S",
+    "OPENER_MAX_WORDS",
+    "OPENER_WAIT_S",
     "TAG_RE",
     "MARKDOWN_RE",
     "WHITESPACE_RE",

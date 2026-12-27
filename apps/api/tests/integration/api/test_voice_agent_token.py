@@ -60,6 +60,7 @@ VOICE_CALLS = [
     ("POST", f"{CONVERSATION}/messages"),
     ("POST", f"{CONVERSATION}/barge-in"),
     ("GET", f"{CONVERSATION}/events"),
+    ("POST", "/api/v1/voice/draft"),
 ]
 
 

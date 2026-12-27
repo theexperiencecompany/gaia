@@ -9,7 +9,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage
-from langchain_core.messages.ai import InputTokenDetails
+from langchain_core.messages.ai import InputTokenDetails, OutputTokenDetails
 import pytest
 
 from app.config.model_pricing import TokenCost
@@ -24,6 +24,7 @@ from app.services.llm_metering import (
     extract_message_model,
     extract_message_usage,
     record_llm_call,
+    served_fast,
 )
 from shared.py.wide_events import log
 from tests.helpers import last_await
@@ -59,6 +60,40 @@ def test_canonical_usage_metadata_is_read_verbatim() -> None:
         "cache_write_tokens": 0,
         "cache_write_12h_tokens": 0,
     }
+
+
+def test_a_fast_mode_answers_cache_and_reasoning_are_read_under_its_own_names() -> None:
+    message = AIMessage(
+        content="hi",
+        usage_metadata={
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "total_tokens": 120,
+            "input_token_details": cast(InputTokenDetails, {"priority_cache_read": 90}),
+            "output_token_details": cast(OutputTokenDetails, {"priority_reasoning": 5}),
+        },
+    )
+    usage = extract_message_usage(message)
+    assert (usage["cached_tokens"], usage["reasoning_tokens"]) == (90, 5)
+
+
+@pytest.mark.parametrize(("tier", "fast"), [("priority", True), ("default", False), (None, False)])
+def test_openai_says_itself_which_tier_it_answered_in(tier: str | None, fast: bool) -> None:
+    message = AIMessage(content="hi", response_metadata={"service_tier": tier})
+    assert served_fast(message) is fast
+
+
+@patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock)
+async def test_a_fast_mode_answer_costs_twice_the_table_price(usage: AsyncMock) -> None:
+    tokens = TokenUsage(
+        input_tokens=20_000, output_tokens=40, cached_tokens=19_000, reasoning_tokens=0
+    )
+    costs = [
+        await record_llm_call(usage=tokens, model_name="gpt-5.6-luna", context=_CONTEXT, fast=fast)
+        for fast in (False, True)
+    ]
+    assert costs[0] > 0
+    assert costs[1] == pytest.approx(2 * costs[0])
 
 
 def test_message_without_any_usage_reports_zeros() -> None:

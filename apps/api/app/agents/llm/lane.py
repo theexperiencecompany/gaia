@@ -44,6 +44,7 @@ from app.constants.llm import (
     PAID_MODEL_PROVIDER,
     PROVIDER_FIELD_ID,
     REASONING_FIELD_ID,
+    SERVICE_TIER_FIELD_ID,
     DevModelOption,
     LaneConfig,
     LLMProviderName,
@@ -67,7 +68,13 @@ _REASONING_PROVIDERS: frozenset[LLMProviderName] = frozenset(
 #: change, never merged into — a leftover key is the previous lane still steering
 #: the request.
 BINDING_FIELD_IDS: frozenset[str] = frozenset(
-    {PROVIDER_FIELD_ID, MODEL_FIELD_ID, REASONING_FIELD_ID, MODEL_KWARGS_FIELD_ID}
+    {
+        PROVIDER_FIELD_ID,
+        MODEL_FIELD_ID,
+        REASONING_FIELD_ID,
+        MODEL_KWARGS_FIELD_ID,
+        SERVICE_TIER_FIELD_ID,
+    }
 )
 
 

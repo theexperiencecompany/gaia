@@ -165,6 +165,7 @@ class AgentConfigurable(TypedDict, total=False):
     model: str
     model_kwargs: OpenRouterModelKwargs
     reasoning: OpenRouterReasoning
+    service_tier: str
 
     # --- run scope ----------------------------------------------------------
     #: The LlmJob the run's model calls are booked under, named once at the run tree's root.

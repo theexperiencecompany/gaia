@@ -38,6 +38,7 @@ from shared.py.wide_events import ModelContext, VoiceContext, get_trace_id, log,
 from src.config import bootstrap_settings, get_settings
 from src.constants import (
     MIN_ENDPOINTING_DELAY_S,
+    MIN_SILENCE_S,
     PROMETHEUS_METRICS_PORT,
     PROMETHEUS_MULTIPROC_DIR,
     VOICE_SESSION_ANALYTICS,
@@ -82,7 +83,7 @@ def prewarm(proc: JobProcess) -> None:
     create_voice_session_series()
 
     t_vad = time.monotonic()
-    proc.userdata["vad"] = silero.VAD.load()
+    proc.userdata["vad"] = silero.VAD.load(min_silence_duration=MIN_SILENCE_S)
     vad_ms = ms_since(t_vad)
 
     # MultilingualModel cannot be instantiated here — its __init__ calls
@@ -479,7 +480,7 @@ async def entrypoint(ctx: JobContext) -> None:
         # conversation speaks as they arrive. A send is durable, so nothing is generated
         # speculatively before the user's turn ends.
         session: AgentSession[None] = AgentSession(
-            stt=deepgram.STT(model="nova-3", language="multi"),
+            stt=deepgram.STT(model="nova-3", language="multi", base_url=settings.DEEPGRAM_STT_URL),
             tts=tts,
             turn_detection=MultilingualModel(),
             vad=ctx.proc.userdata["vad"],
@@ -487,6 +488,11 @@ async def entrypoint(ctx: JobContext) -> None:
             use_tts_aligned_transcript=True,
         )
         conversation.speaker = session
+        turns = VoiceTurnAgent(conversation)
+        session.on(
+            "user_input_transcribed", lambda ev: conversation.hear(ev.transcript, ev.is_final)
+        )
+        session.on("user_state_changed", lambda ev: turns.user_talks(ev.new_state == "speaking"))
         ctx.add_shutdown_callback(lambda _reason: conversation.aclose())
 
         _register_session_logging(ctx, session, identity, session_trace_id, analytics, user)
@@ -540,7 +546,7 @@ async def entrypoint(ctx: JobContext) -> None:
         # room event handlers are registered above, before any connection exists,
         # so no participant events are missed.
         await session.start(
-            agent=VoiceTurnAgent(conversation),
+            agent=turns,
             room=ctx.room,
             room_input_options=RoomInputOptions(
                 noise_cancellation=noise_cancellation.BVC(),

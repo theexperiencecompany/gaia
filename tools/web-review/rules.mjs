@@ -12,7 +12,7 @@ const GREY_SPREAD = 13;
 const GREY_MATCH = 3;
 const GREY_MIN_AREA = 2500;
 const MARK_CONTRAST = 1.5;
-/** A control dims to 0.9 under the pointer. */
+/** A control dims to 0.9 under the pointer, and further while it is pressed. */
 const FULL_STRENGTH = 0.85;
 
 const luminance = (rgb) => {
@@ -94,7 +94,7 @@ export function collect(scopeSelector) {
       const opacity = faint(el);
       // In a button an icon is the colour of its words; a sidebar row is a menu item, so its icon keeps the full one.
       const isWorded = Boolean(el.closest(".button:not(.gaia-nav-row)"));
-      if (!off && rect.width <= 64) icons.push({ cls: name(el), text: label(el.closest("a,button,li,[role]") ?? el), ...place(rect), colour: rgba(style.color), opacity, isWorded });
+      if (!off && rect.width <= 64) icons.push({ cls: name(el), text: label(el.closest("a,button,li,[role]") ?? el), ...place(rect), colour: rgba(style.color), opacity, isWorded, isPressed: Boolean(el.closest("[data-pressed=true]")) });
       continue;
     }
 
@@ -224,7 +224,7 @@ export function judge(found, picture, theme, { hovered = false } = {}) {
   if (!hovered) for (const control of found.empty) say("a control with nothing visible in it", control, "");
   for (const shadow of found.shadows) say("a shadow", shadow, "");
   for (const icon of found.icons) {
-    if (!hovered && icon.opacity < FULL_STRENGTH) say("a faded icon", icon, icon.opacity.toFixed(2));
+    if (!hovered && !icon.isPressed && icon.opacity < FULL_STRENGTH) say("a faded icon", icon, icon.opacity.toFixed(2));
     const pair = !icon.isWorded && found.darkened.find(([word, bright]) => apart(word.slice(0, 3), bright.slice(0, 3)) > 8 && apart(word.slice(0, 3), icon.colour.slice(0, 3)) <= 1);
     if (pair) say("an icon wears the word's darker shade", icon, hex(icon.colour.slice(0, 3)));
   }

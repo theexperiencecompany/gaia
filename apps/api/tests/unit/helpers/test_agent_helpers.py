@@ -29,6 +29,7 @@ from app.helpers.agent_helpers import (
 )
 from app.models.agent_config import AgentConfigurable
 from app.models.agent_models import AgentUserContext, run_analytics_context
+from app.models.chat_models import ConversationSource
 from app.models.message_models import MessageDict
 from app.models.payment_models import PlanType
 from app.models.presence_models import PresenceSnapshot
@@ -1004,6 +1005,38 @@ class TestBuildAgentConfigLaneResolution:
         assert config["configurable"]["lane"] == DEV_LANE.to_configurable()
         # The plan tier the lane was resolved from rides along for the budget wall.
         assert config["configurable"]["plan_type"] == "pro"
+
+    @pytest.mark.parametrize(
+        ("source", "role", "provider", "tier"),
+        [
+            (ConversationSource.VOICE, AgentRole.COMMS, LLMProviderName.OPENAI, "priority"),
+            (ConversationSource.WEB, AgentRole.COMMS, LLMProviderName.OPENAI, None),
+            (ConversationSource.VOICE, AgentRole.EXECUTOR, LLMProviderName.OPENAI, None),
+            (ConversationSource.VOICE, AgentRole.COMMS, LLMProviderName.OPENROUTER, None),
+        ],
+        ids=["voice-reply", "typed-reply", "background-work", "another-provider"],
+    )
+    @patch("app.helpers.agent_helpers.resolve_lane", new_callable=AsyncMock)
+    async def test_only_a_spoken_reply_is_answered_in_fast_mode(
+        self,
+        mock_resolve: AsyncMock,
+        source: ConversationSource,
+        role: AgentRole,
+        provider: LLMProviderName,
+        tier: str | None,
+    ) -> None:
+        lane = ModelLane(provider=provider, model="m", reasoning=None, provider_pin=None)
+        mock_resolve.return_value = (lane, PlanType.PRO)
+
+        config = await build_agent_config(
+            identity=AgentIdentity(
+                conversation_id=CONV_ID, user=FAKE_USER, agent_name="comms_agent"
+            ),
+            lane=AgentLane(role=role),
+            turn=AgentTurn(source=source.value),
+        )
+
+        assert config["configurable"].get("service_tier") == tier
 
     @patch("app.helpers.agent_helpers.resolve_lane", new_callable=AsyncMock)
     async def test_a_child_run_inherits_the_parent_lane_without_resolving(self, mock_resolve):

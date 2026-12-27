@@ -6489,6 +6489,26 @@ export interface paths {
         patch: operations["user_update_user_timezone"];
         trace?: never;
     };
+    "/api/v1/voice/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hear Draft
+         * @description Start preparing the reply to a turn still being spoken; the turn itself is sent when it is over.
+         */
+        post: operations["voice_hear_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/voice/voices": {
         parameters: {
             query?: never;
@@ -20025,6 +20045,14 @@ export interface components {
             profiles: components["schemas"]["ConfirmedSocialProfile"][];
         };
         /**
+         * SpokenDraft
+         * @description What the user has said so far in a turn that is not over yet.
+         */
+        SpokenDraft: {
+            /** Text */
+            text: string;
+        };
+        /**
          * StandingPermission
          * @description A permission the user granted, on a card or by a plain yes as their next message, to run calls without asking.
          *
@@ -24673,6 +24701,7 @@ export type SlackNewMessageConfig = components['schemas']['SlackNewMessageConfig
 export type SnoozeReminderRequest = components['schemas']['SnoozeReminderRequest'];
 export type SocialProfile = components['schemas']['SocialProfile'];
 export type SocialProfilesConfirmRequest = components['schemas']['SocialProfilesConfirmRequest'];
+export type SpokenDraft = components['schemas']['SpokenDraft'];
 export type StandingPermission = components['schemas']['StandingPermission'];
 export type StarConversationResponse = components['schemas']['StarConversationResponse'];
 export type StarredUpdate = components['schemas']['StarredUpdate'];
@@ -44278,6 +44307,55 @@ export interface operations {
             };
             /** @description Failed to update timezone */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    voice_hear_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpokenDraft"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

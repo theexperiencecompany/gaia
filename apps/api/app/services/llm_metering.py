@@ -42,13 +42,15 @@ from openrouter.errors import (
     UnauthorizedResponseError,
     UnprocessableEntityResponseError,
 )
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, BeforeValidator, ConfigDict, Field
 
 from app.agents.llm.exceptions import LLMStallError
 from app.agents.llm.prompt_shape import PromptShape, PromptSplit
 from app.config.model_pricing import BilledTokens, calculate_audio_cost, calculate_token_cost
 from app.config.settings import settings
 from app.constants.llm import (
+    OPENAI_FAST_PRICE_FACTOR,
+    OPENAI_FAST_TIER,
     OPENROUTER_BYOK_KEY,
     OPENROUTER_PROVIDER,
     PROVIDER_NAME_METADATA_KEY,
@@ -146,11 +148,17 @@ def mapping_or_none(value: object) -> object:
 
 
 class _TokenDetails(BaseModel):
-    cache_read: _Count = None
+    # LangChain puts the tier before the names of a Fast mode answer's counts.
+    cache_read: _Count = Field(
+        default=None,
+        validation_alias=AliasChoices("cache_read", f"{OPENAI_FAST_TIER}_cache_read"),
+    )
     cache_creation: _Count = None
     #: Set by openai_cache_write_patch.
     cache_creation_12h: _Count = None
-    reasoning: _Count = None
+    reasoning: _Count = Field(
+        default=None, validation_alias=AliasChoices("reasoning", f"{OPENAI_FAST_TIER}_reasoning")
+    )
 
 
 class _UsageMetadata(BaseModel):
@@ -190,6 +198,7 @@ class _ResponseMetadata(BaseModel):
     finish_reason: object = None
     native_finish_reason: object = None
     status: object = None
+    service_tier: object = None
     incomplete_details: Annotated[_IncompleteDetails | None, BeforeValidator(mapping_or_none)] = (
         None
     )
@@ -382,6 +391,8 @@ class ModelAnswer:
     #: The service reports neither usage nor a price.
     reports_nothing: bool = False
     called_tools: bool = False
+    #: Served in OpenAI's Fast mode, at its own price.
+    fast: bool = False
     model_served: str | None = None
     provider: str | None = None
     generation_id: str | None = None
@@ -437,6 +448,7 @@ class _OpenCall:
                 usage=answer.usage or NO_USAGE,
                 provider_cost=answer.cost,
                 estimated=answer.estimated,
+                fast=answer.fast,
                 context=context,
             )
 
@@ -588,12 +600,13 @@ async def record_llm_call(
     context: LLMCallContext,
     provider_cost: float | None = None,
     estimated: bool = False,
+    fast: bool = False,
 ) -> float:
     """Price one answered call and record its spend and tokens. Returns the USD cost.
 
     provider_cost, when reported, is the price; the table prices the rest. A call that reported
     no tokens and no cost is recorded as a no_usage error, never as a free success. estimated
-    says the counts are ours, for a provider that reports none.
+    says the counts are ours, for a provider that reports none; fast, that Fast mode's price applies.
     """
     # Provider cost wins: upstream rates vary >10x (0.030-0.440 USD/M input,
     # measured 2026-08-29), under-stating spend 44% when priced from the table.
@@ -619,8 +632,9 @@ async def record_llm_call(
                 cache_write_12h_tokens=usage.get("cache_write_12h_tokens", 0),
             ),
         )
+        factor = OPENAI_FAST_PRICE_FACTOR if fast else 1.0
         cost, source = _cost_of(
-            model_name, None if priced is None else priced.total_cost, estimated=estimated
+            model_name, None if priced is None else priced.total_cost * factor, estimated=estimated
         )
     return await _record(
         _PricedCall(model_name=model_name, usage=usage, total_cost=cost, cost_source=source),
@@ -911,6 +925,12 @@ def extract_generation_id(message: AIMessage) -> str | None:
     """
     resp_meta = _ResponseMetadata.model_validate(message.response_metadata or {})
     return str(resp_meta.id or "") or None
+
+
+def served_fast(message: AIMessage) -> bool:
+    """Whether OpenAI answered in Fast mode; it says so itself, and may serve a request for it at the standard tier."""
+    resp_meta = _ResponseMetadata.model_validate(message.response_metadata or {})
+    return resp_meta.service_tier == OPENAI_FAST_TIER
 
 
 def extract_finish_reason(message: AIMessage) -> str | None:
