@@ -21,4 +21,18 @@ describe("prerenderedMarketingParams", () => {
     await expect(prerenderedMarketingParams(load)).resolves.toEqual([]);
     expect(load).not.toHaveBeenCalled();
   });
+
+  it("loads only the page web-screens looks at, the first by address, when asked for a sample", async () => {
+    vi.stubEnv("NEXT_PUBLIC_GAIA_SELFHOST", "");
+    vi.stubEnv("PRERENDER_SAMPLE", "true");
+
+    await expect(
+      prerenderedMarketingParams(() => [
+        { slug: "notion" },
+        { slug: "akiflow" },
+        { slug: "motion" },
+      ]),
+    ).resolves.toEqual([{ slug: "akiflow" }]);
+    await expect(prerenderedMarketingParams(() => [])).resolves.toEqual([]);
+  });
 });
