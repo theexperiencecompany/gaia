@@ -6,6 +6,7 @@ documents, and the settings-UI overview.
 """
 
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -14,13 +15,16 @@ from app.constants.memory import (
     DEFAULT_MEMORY_IMPORTANCE,
     MEMORY_CONTENT_MAX_CHARS,
     MEMORY_DOCUMENT_CONTENT_MAX_CHARS,
+    MEMORY_IMPORT_MAX_CHARS,
     MemoryDocType,
     MemoryEntityType,
+    MemoryImportStatus,
     MemoryKind,
     MemoryRelationType,
     MemorySourceType,
 )
 from app.schemas.common import ResponseModel
+from shared.py.analytics.catalog.memory import MemoryImportSource
 
 
 class MemoryEntityRef(ResponseModel):
@@ -240,6 +244,36 @@ class CreateMemoryRequest(BaseModel):
         default=None,
         max_length=CATEGORY_PATH_MAX_CHARS,
         description="Folder to file under; auto-categorized when omitted",
+    )
+
+
+class ImportMemoriesRequest(BaseModel):
+    """What another assistant remembers about the user, as they pasted it."""
+
+    source: MemoryImportSource = Field(description="The assistant the list came from")
+    content: str = Field(
+        min_length=1,
+        max_length=MEMORY_IMPORT_MAX_CHARS,
+        pattern=r"\S",
+        description="The assistant's reply, pasted whole",
+    )
+
+
+class ImportedMemories(BaseModel):
+    """What one import changed in the user's memory."""
+
+    added: int = Field(default=0, description="Memories GAIA did not have")
+    updated: int = Field(default=0, description="Memories the import corrected or completed")
+
+
+class MemoryImportResponse(ResponseModel):
+    """An import and how far it has got."""
+
+    import_id: UUID = Field(description="Names this import when asking how it is going")
+    status: MemoryImportStatus = Field(description="Whether it is running, done or failed")
+    added: int = Field(default=0, description="Memories GAIA did not have; set once done")
+    updated: int = Field(
+        default=0, description="Memories the import corrected or completed; set once done"
     )
 
 

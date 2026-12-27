@@ -178,6 +178,10 @@ _SUPERSESSION_RELATION: dict[ReconcileOutcome, MemoryRelationType] = {
 }
 
 
+#: Neither a mailbox nor a list another assistant kept says what the user did or owes today,
+#: so these add facts and never write to the journal or the agenda.
+_NOT_TODAYS_SOURCES = frozenset({MemorySourceType.EMAIL, MemorySourceType.MANUAL})
+
 _SHELF_LIFE_TTL_DAYS: dict[MemoryShelfLife, int] = {
     MemoryShelfLife.STATE: STATE_FACT_TTL_DAYS,
     MemoryShelfLife.TASK: AGENDA_ITEM_TTL_DAYS,
@@ -390,9 +394,7 @@ async def retain(
     )
     timings["extract_ms"] = _elapsed_ms(stage)
 
-    if source_type is MemorySourceType.EMAIL:
-        # A mailbox is an inbound queue, not the user's agenda or journal;
-        # email ingestion contributes durable facts about the user only.
+    if source_type in _NOT_TODAYS_SOURCES:
         batch.episode_entries = []
         batch.agenda_updates = []
 

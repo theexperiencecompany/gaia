@@ -21,10 +21,12 @@ import { shapeVariants } from "@/components/shared/shape";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { CoreDocuments } from "@/features/memory/components/CoreDocuments";
+import { ImportMemoriesModal } from "@/features/memory/components/ImportMemoriesModal";
 import { MemoryDocsBanner } from "@/features/memory/components/MemoryDocsBanner";
 import { MemoryList } from "@/features/memory/components/MemoryList";
 import { MemoryTimeline } from "@/features/memory/components/MemoryTimeline";
 import { MemoryTree } from "@/features/memory/components/MemoryTree";
+import { useMemoryImport } from "@/features/memory/hooks/useMemoryImport";
 
 // The graph view pulls @supermemory/memory-graph + d3 + dagre (~1 MB), but is
 // only shown when the "graph" tab is selected. Lazy-load it so the memory page
@@ -74,6 +76,15 @@ export default function MemoryManagement({
     if (autoFetch) fetchOverview();
   }, [autoFetch, fetchOverview]);
 
+  // Remounts the open tab, which reads its own memories.
+  const [importsDone, setImportsDone] = useState(0);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const memoryImport = useMemoryImport(() => {
+    setIsImportOpen(false);
+    setImportsDone((count) => count + 1);
+    void fetchOverview();
+  });
+
   const stats: OverviewStat[] = [
     {
       label: "Memories",
@@ -99,7 +110,7 @@ export default function MemoryManagement({
 
   return (
     <div className={`flex h-full flex-col gap-4 ${className}`}>
-      <MemoryDocsBanner />
+      <MemoryDocsBanner onImport={() => setIsImportOpen(true)} />
 
       <div
         className={surfaceVariants({
@@ -169,13 +180,21 @@ export default function MemoryManagement({
         </Tabs.ListContainer>
       </Tabs>
 
-      <div className="min-h-0 flex-1">
+      <div key={importsDone} className="min-h-0 flex-1">
         {selectedTab === "folders" && <MemoryTree onChanged={fetchOverview} />}
         {selectedTab === "graph" && <MemoryGraphView />}
         {selectedTab === "journal" && <MemoryTimeline />}
         {selectedTab === "documents" && <CoreDocuments />}
         {selectedTab === "all" && <MemoryList onChanged={fetchOverview} />}
       </div>
+
+      <ImportMemoriesModal
+        key={`import-${importsDone}`}
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        isImporting={memoryImport.isImporting}
+        onImport={memoryImport.start}
+      />
     </div>
   );
 }

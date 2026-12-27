@@ -3148,6 +3148,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/memory/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Memories
+         * @description Start saving what another assistant remembers about the user, pasted as text.
+         */
+        post: operations["memory_import_memories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/import/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Memory Import Status
+         * @description How far an import has got, and what it changed once done.
+         */
+        get: operations["memory_get_memory_import_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/memory/overview": {
         parameters: {
             query?: never;
@@ -13376,6 +13416,19 @@ export interface components {
             origin: string;
         };
         /**
+         * ImportMemoriesRequest
+         * @description What another assistant remembers about the user, as they pasted it.
+         */
+        ImportMemoriesRequest: {
+            /**
+             * Content
+             * @description The assistant's reply, pasted whole
+             */
+            content: string;
+            /** @description The assistant the list came from */
+            source: components["schemas"]["MemoryImportSource"];
+        };
+        /**
          * ImportTokenResponse
          * @description The short-lived code the CLI presents, and how long it lives.
          */
@@ -15213,6 +15266,44 @@ export interface components {
              */
             nodes: components["schemas"]["MemoryGraphNode"][];
         };
+        /**
+         * MemoryImportResponse
+         * @description An import and how far it has got.
+         */
+        MemoryImportResponse: {
+            /**
+             * Added
+             * @description Memories GAIA did not have; set once done
+             * @default 0
+             */
+            added: number;
+            /**
+             * Import Id
+             * Format: uuid
+             * @description Names this import when asking how it is going
+             */
+            import_id: string;
+            /** @description Whether it is running, done or failed */
+            status: components["schemas"]["MemoryImportStatus"];
+            /**
+             * Updated
+             * @description Memories the import corrected or completed; set once done
+             * @default 0
+             */
+            updated: number;
+        };
+        /**
+         * MemoryImportSource
+         * @description The assistant an imported list of memories came from.
+         * @enum {string}
+         */
+        MemoryImportSource: "chatgpt" | "claude" | "other";
+        /**
+         * MemoryImportStatus
+         * @description How far an import of another assistant's memories has got.
+         * @enum {string}
+         */
+        MemoryImportStatus: "running" | "done" | "failed";
         /**
          * MemoryJournalCard
          * @description Journal days read or searched; query is set only for a search.
@@ -24286,6 +24377,7 @@ export type Impersonator = components['schemas']['Impersonator'];
 export type ImportedCookie = components['schemas']['ImportedCookie'];
 export type ImportedLocalStorageItem = components['schemas']['ImportedLocalStorageItem'];
 export type ImportedOrigin = components['schemas']['ImportedOrigin'];
+export type ImportMemoriesRequest = components['schemas']['ImportMemoriesRequest'];
 export type ImportTokenResponse = components['schemas']['ImportTokenResponse'];
 export type InitiatePlatformConnectRequest = components['schemas']['InitiatePlatformConnectRequest'];
 export type InitiatePlatformConnectResponse = components['schemas']['InitiatePlatformConnectResponse'];
@@ -24395,6 +24487,9 @@ export type MemoryForgetCard = components['schemas']['MemoryForgetCard'];
 export type MemoryGraphEdge = components['schemas']['MemoryGraphEdge'];
 export type MemoryGraphNode = components['schemas']['MemoryGraphNode'];
 export type MemoryGraphResponse = components['schemas']['MemoryGraphResponse'];
+export type MemoryImportResponse = components['schemas']['MemoryImportResponse'];
+export type MemoryImportSource = components['schemas']['MemoryImportSource'];
+export type MemoryImportStatus = components['schemas']['MemoryImportStatus'];
 export type MemoryJournalCard = components['schemas']['MemoryJournalCard'];
 export type MemoryJournalDay = components['schemas']['MemoryJournalDay'];
 export type MemoryJournalLine = components['schemas']['MemoryJournalLine'];
@@ -34370,6 +34465,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoryGraphResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    memory_import_memories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportMemoriesRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryImportResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    memory_get_memory_import_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryImportResponse"];
+                };
+            };
+            /** @description No such import, or its result has expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
