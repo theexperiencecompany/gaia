@@ -630,6 +630,12 @@ class DodoPaymentService:
     ) -> tuple[SubscriptionDocument | None, Seller | None]:
         """Return the active subscription that goes on, and the other seller when it goes on too."""
         subscription = await subscription_repository.get_active_for_user(user_id)
+        if (
+            subscription is not None
+            and subscription.is_test_purchase
+            and not settings.deployment.dev_tools
+        ):
+            subscription = None
         if subscription is None:
             return None, None
         other = Seller.DODO if subscription.seller is Seller.APPLE else Seller.APPLE
