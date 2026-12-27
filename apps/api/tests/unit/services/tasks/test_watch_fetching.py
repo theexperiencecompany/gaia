@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncGenerator, Iterator
 from unittest.mock import AsyncMock, patch
 
@@ -19,6 +18,7 @@ from app.services.tasks.watching.documents import FEED_PATH
 from app.services.tasks.watching.fetching import Fetched, Fetches, Unseen, answers, fetch
 from app.services.tasks.watching.page import Line, Page
 from app.utils.favicon_utils import BROWSER_UA
+from tests._harness.waits import never
 from tests.helpers import last_await
 from tests.unit.services.tasks.public_web import INSIDE, public_web
 from tests.watched_web import Web
@@ -220,7 +220,7 @@ async def test_a_site_that_never_finishes_is_given_up_on(monkeypatch: pytest.Mon
 
     async def _slow() -> AsyncGenerator[bytes]:
         yield b"<p>$49</p>"
-        await asyncio.sleep(1)
+        await never()
 
     with public_web({SHOP: httpx.Response(200, content=_slow())}):
         looked = await fetch("u1", _page())

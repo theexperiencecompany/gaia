@@ -2,11 +2,21 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, Index, Integer, PrimaryKeyConstraint, Text, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    PrimaryKeyConstraint,
+    Text,
+    text,
+)
 from sqlalchemy.orm import Mapped
 
 from app.constants.mail_groups import MailGroup, ReplyKind
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
     AwareDateTime,
     created_at_column,
@@ -26,9 +36,13 @@ class SortedMailRow(Base):
 
     user_id: Mapped[str] = user_id_column()
     message_id: Mapped[str] = mapped_column(Text, nullable=False)
-    thread_id: Mapped[str] = mapped_column(Text, nullable=False)
+    thread_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.INTEGRATION)
+    )
     account_id: Mapped[str | None] = mapped_column(
-        Text, comment="The mailbox it is in; NULL is the primary one"
+        Text,
+        ForeignKey("user_integration_accounts.id", ondelete="CASCADE"),
+        comment="The mailbox it is in; NULL is the primary one",
     )
     from_name: Mapped[str] = mapped_column(Text, nullable=False)
     from_address: Mapped[str] = mapped_column(Text, nullable=False)
@@ -57,6 +71,7 @@ class SortedMailRow(Base):
             postgresql_where=text("question IS NOT NULL AND answered_at IS NULL"),
         ),
         Index("ix_sorted_mail_created_at", "created_at"),
+        Index("ix_sorted_mail_account_id", "account_id"),
     )
 
 

@@ -59,6 +59,12 @@ class TaskTemplateRepository(PostgresRepository[TaskTemplateDocument, TaskTempla
             limit=limit,
         )
 
+    async def featured(self, slugs: Collection[str]) -> list[TaskTemplateDocument]:
+        """Return those of GAIA's own templates that have one of these slugs, in no order."""
+        return await self._find(
+            TaskTemplateRow.is_featured.is_(True), TaskTemplateRow.slug.in_(sorted(slugs))
+        )
+
     async def by_reference(self, reference: str) -> TaskTemplateDocument | None:
         """Return the template a page's address names, by its slug or its id."""
         return await self._find_one(

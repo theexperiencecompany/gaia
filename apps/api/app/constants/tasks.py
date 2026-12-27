@@ -131,12 +131,13 @@ LATER_AT_LEAST: Final[timedelta] = timedelta(hours=1)
 LATER_AT_MOST: Final[timedelta] = timedelta(days=366)
 #: How far apart the free times are that can be picked as an answer.
 ASK_SLOTS_APART: Final[timedelta] = timedelta(minutes=30)
+#: A day with more of them shows those on the full hour: past four rows on a phone nobody reads them.
+ASK_SLOTS_A_DAY: Final[int] = 12
 #: How long what a time is asked for can take: past a working day it is no longer a time but a day.
 ASK_SHORTEST_MINUTES: Final[int] = 5
 ASK_LONGEST_MINUTES: Final[int] = 600
-#: Templates offered to somebody whose Tasks page is empty, and how many of GAIA's own are looked through for them.
+#: Ready-made tasks offered to somebody who gave GAIA none yet.
 IDEAS_SHOWN: Final[int] = 3
-IDEAS_LOOKED_AT: Final[int] = 100
 #: How long after a mail went out it is still known by its address when it comes back on another thread.
 MAIL_COMES_BACK_WITHIN: Final[timedelta] = timedelta(days=7)
 #: How long a link in a message opens what waits for the user, with no sign-in.

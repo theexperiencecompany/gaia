@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from itertools import groupby
 
-from app.constants.tasks import ASK_SLOTS_APART
+from app.constants.tasks import ASK_SLOTS_A_DAY, ASK_SLOTS_APART
 from app.memory.user_time import resolve_user_timezone
 from app.models.task_ask_models import AskDay, AskFreeTimes, AskSlot
 from app.services.calendar_events import Span
@@ -29,13 +29,19 @@ async def times_for(user_id: str, task_id: str) -> AskFreeTimes:
                 day=f"{day:%b %-d}",
                 slots=[
                     AskSlot(label=_clock(at), words=f"{at:%a, %b %-d}, {_clock(at)}")
-                    for at in times
+                    for at in _few_of(list(times))
                 ],
             )
             for day, times in groupby(starts, key=datetime.date)
         ],
         is_calendar_read=free is not None,
     )
+
+
+def _few_of(times: list[datetime]) -> list[datetime]:
+    """Return a day's times, only those on the full hour when it has more than can be looked over."""
+    hours = [at for at in times if at.minute == 0]
+    return hours if len(times) > ASK_SLOTS_A_DAY and hours else times
 
 
 def _clock(at: datetime) -> str:

@@ -7,8 +7,6 @@ from pydantic import JsonValue, TypeAdapter
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.tasks import (
-    IDEAS_LOOKED_AT,
-    IDEAS_SHOWN,
     TaskAssignee,
     TaskOrigin,
     TriggerKind,
@@ -27,7 +25,6 @@ from app.schemas.task_templates import (
     TemplateTrigger,
 )
 from app.schemas.tasks import TaskCreateRequest, TriggerInput
-from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.storage._vfs_common import folder_name
 from app.services.tasks.errors import rule_broken, template_not_found
 from app.services.tasks.making import make_task
@@ -51,32 +48,6 @@ async def list_templates(
             is_featured=is_featured, integration_id=integration_id
         ),
     )
-
-
-async def ideas_for(user_id: str) -> list[TaskTemplateResponse]:
-    """Return a few of GAIA's own templates that work with the user's apps, each for another app.
-
-    None for somebody who has given GAIA a task before: they know how it goes.
-    """
-    if await task_repository.count_made(user_id, TaskAssignee.GAIA) > 0:
-        return []
-    templates = await task_template_repository.page(
-        is_featured=True, integration_id=None, limit=IDEAS_LOOKED_AT, offset=0
-    )
-    apps = await task_template_repository.apps([template.id for template in templates])
-    connected = await get_connected_integration_ids(user_id)
-    used = {each.id: [app_id for app_id, _ in apps.get(each.id, [])] for each in templates}
-    works = [each for each in templates if connected.issuperset(used[each.id])]
-    # One that uses their apps shows more of what GAIA can do for them than one that needs none.
-    works.sort(key=lambda each: not used[each.id])
-    seen: set[str] = set()
-    others: list[TaskTemplateDocument] = []
-    ideas: list[TaskTemplateDocument] = []
-    for each in works:
-        is_new = seen.isdisjoint(used[each.id])
-        (ideas if is_new else others).append(each)
-        seen.update(used[each.id])
-    return await shown([*ideas, *others][:IDEAS_SHOWN])
 
 
 async def get_template(reference: str) -> TaskTemplateResponse:

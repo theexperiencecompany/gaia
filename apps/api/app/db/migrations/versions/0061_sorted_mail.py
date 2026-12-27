@@ -27,7 +27,12 @@ def upgrade() -> None:
         "sorted_mail",
         sa.Column("user_id", sa.Text(), nullable=False),
         sa.Column("message_id", sa.Text(), nullable=False),
-        sa.Column("thread_id", sa.Text(), nullable=False),
+        sa.Column(
+            "thread_id",
+            sa.Text(),
+            nullable=False,
+            comment="An id the integration the row names issues; not a row of ours",
+        ),
         sa.Column(
             "account_id",
             sa.Text(),
@@ -64,6 +69,12 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["user_id"], ["users.id"], name=op.f("sorted_mail_user_id_fkey"), ondelete="CASCADE"
         ),
+        sa.ForeignKeyConstraint(
+            ["account_id"],
+            ["user_integration_accounts.id"],
+            name=op.f("sorted_mail_account_id_fkey"),
+            ondelete="CASCADE",
+        ),
         sa.PrimaryKeyConstraint("user_id", "message_id", name=op.f("sorted_mail_pkey")),
         comment="One mail of the user's inbox and the group it is in; kept two weeks.",
     )
@@ -75,6 +86,7 @@ def upgrade() -> None:
         postgresql_where=sa.text("question IS NOT NULL AND answered_at IS NULL"),
     )
     op.create_index("ix_sorted_mail_created_at", "sorted_mail", ["created_at"])
+    op.create_index("ix_sorted_mail_account_id", "sorted_mail", ["account_id"])
     op.execute(touch_trigger("sorted_mail"))
     op.create_table(
         "reply_habits",

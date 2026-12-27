@@ -36,12 +36,12 @@ from app.services.tasks import (
     reading,
     rewriting,
     talking,
-    templates,
     writing,
 )
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.starting import run_now
+from app.services.tasks.ideas import ideas_for
 from app.services.tasks.watching.planning import read_sentence
 from shared.py.wide_events import log
 
@@ -115,7 +115,7 @@ async def read_watch_sentence(
 async def list_task_ideas(user_id: UserId) -> list[TaskTemplateResponse]:
     """List a few templates to start with, which work with the user's apps; none once they made a task."""
     log.set(user={"id": user_id}, task_template={"operation": "ideas"})
-    return await templates.ideas_for(user_id)
+    return await ideas_for(user_id)
 
 
 @router.get("/{task_id}")

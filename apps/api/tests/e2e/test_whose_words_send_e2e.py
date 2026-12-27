@@ -192,7 +192,7 @@ async def test_an_answer_they_type_lasts_through_an_approval_and_ends_with_its_r
         [
             call(
                 "ask_user",
-                {"question": "Whom do I ask for the key?", "about": "The key"},
+                {"so_far": "", "question": "Whom do I ask for the key?", "about": "The key"},
                 call_id="tc_ask",
             ),
             # Told the answer, it first draws, which asks.

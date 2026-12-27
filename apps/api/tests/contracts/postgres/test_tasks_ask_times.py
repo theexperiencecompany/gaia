@@ -85,6 +85,17 @@ async def test_every_time_it_fits_can_be_picked_and_says_its_day(world: World) -
     assert times.days[0].slots[0].words == "Thu, Jan 7, 2:30 PM"
 
 
+@pytest.mark.parametrize(
+    ("until", "last", "count"), [("15:00", "2:30 PM", 12), ("15:30", "3 PM", 7)]
+)
+async def test_a_day_that_is_wide_open_offers_the_full_hours(
+    world: World, until: str, last: str, count: int
+) -> None:
+    task = await _asks(world, takes_minutes=30)
+    [day] = (await _times(task, [_span(7, "09:00", until)])).days
+    assert (day.slots[0].label, day.slots[-1].label, len(day.slots)) == ("9 AM", last, count)
+
+
 async def test_a_calendar_nobody_can_read_is_not_a_full_one(world: World) -> None:
     task = await _asks(world, takes_minutes=30)
     unread, full = await _times(task, None), await _times(task, [])

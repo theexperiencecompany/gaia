@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests._harness.waits import until
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import ME, MINUTE, OK, World
 from tests.helpers import captured_wide_event, last_await, present
@@ -243,16 +244,18 @@ async def test_long_work_keeps_its_run_alive_and_stops_when_it_is_closed_without
     leases: list[datetime | None] = []
     was_stopped = asyncio.Event()
 
+    async def _is_kept() -> bool:
+        lease = (await _closed(run)).lease_expires_at
+        if not leases or lease != leases[-1]:
+            leases.append(lease)
+        return len(leases) == 2
+
     async def _slow(
         _task: TaskDocument, going: TaskRunDocument, _events: list[TaskEventDocument]
     ) -> RunResult:
         try:
             with time_machine.travel(NOW + MINUTE, tick=False):
-                while len(leases) < 2:
-                    lease = (await _closed(going)).lease_expires_at
-                    if not leases or lease != leases[-1]:
-                        leases.append(lease)
-                    await asyncio.sleep(0.005)
+                await until(_is_kept, "a longer lease", every=0.005)
             await writing.delete_task(ME, going.task_id)
             await asyncio.Event().wait()
         finally:

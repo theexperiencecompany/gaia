@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeUser, await_lock_wait
 from tests.contracts.postgres.mail_world import Mailbox
 from tests.contracts.postgres.task_chat import cards_shown, chat_world, says
 from tests.contracts.postgres.task_world import ME, World
@@ -198,19 +198,22 @@ async def test_the_same_to_do_twice_is_one_and_another_users_is_not_theirs(
 
 
 async def test_lines_added_in_one_step_are_all_kept(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Regression for #2668: one step made a call for each line, and only the last one was saved."""
-    add = TaskRepository.add_checklist_items
-
-    async def _add_slowly(repository: TaskRepository, *line: Any) -> None:
-        # Its transaction is still open when the next one writes, unless that one has to wait.
-        await add(repository, *line)
-        await asyncio.sleep(0.05)
-
-    monkeypatch.setattr(TaskRepository, "add_checklist_items", _add_slowly)
     task = await world.make(title="Pack for Lisbon")
     lines = ["Passport", "Charger", "Sun cream"]
+    add = TaskRepository.add_checklist_items
+    added: list[Any] = []
+
+    async def _add_and_hold(repository: TaskRepository, *line: Any) -> None:
+        # Its transaction is still open when the next one writes, unless that one has to wait.
+        await add(repository, *line)
+        added.append(line)
+        if len(added) < len(lines):
+            await await_lock_wait(pg_engine)
+
+    monkeypatch.setattr(TaskRepository, "add_checklist_items", _add_and_hold)
     await asyncio.gather(*(says(update_task, task_id=task, add_steps=[line]) for line in lines))
     kept = await task_repository.checklist(task)
     assert sorted(line.title for line in kept) == sorted(lines)
