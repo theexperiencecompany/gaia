@@ -8,12 +8,12 @@ export type CallPhase =
   | "gaia";
 
 /** A stretch of speech as it is recognised; its text grows until it is over. */
-export interface SpokenSegment {
+interface SpokenSegment {
   id: string;
   text: string;
 }
 
-export interface SentMessage {
+interface SentMessage {
   id: string;
   text: string;
 }
@@ -21,7 +21,7 @@ export interface SentMessage {
 const lettersOf = (text: string) =>
   text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-export interface Turns {
+interface Turns {
   /** What you have said that is not a message in the chat yet. */
   heard: string;
   /** The newest message that came from your voice. */

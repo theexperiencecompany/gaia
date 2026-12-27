@@ -1,8 +1,8 @@
-/* Words come into focus one by one, and step back once there are many after them. */
 .words {
   font-size: var(--letters);
   line-height: 1.3;
 }
+/* Words come into focus one by one, and step back once there are many after them. */
 .word {
   animation: focus 520ms ease-out backwards;
   display: inline-block;
