@@ -15,9 +15,11 @@ export const integrationKeys = {
   all: ["integrations"] as const,
   /** The personalized catalog, each integration with its status. */
   me: ["integrations", "me"] as const,
-  /** The Composio apps still to add, one search of them (GET /integrations/composio/apps). */
-  composioApps: (query: string, category: string | null) =>
-    ["integrations", "composio-apps", query, category] as const,
+  /** Each category's apps still to add (GET /integrations/apps/categories). */
+  addableAppCategories: () => ["integrations", "apps", "categories"] as const,
+  /** The apps still to add, one search of them (GET /integrations/apps). */
+  addableApps: (query: string, category: string | null) =>
+    ["integrations", "apps", "list", query, category] as const,
   /** One integration's tools (GET /integrations/{id}/tools). */
   tools: (integrationId: string) =>
     ["integrations", integrationId, "tools"] as const,

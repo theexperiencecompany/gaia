@@ -239,14 +239,25 @@ class MyIntegrationsResponse(ResponseModel):
     total: int = 0
 
 
-class ComposioAppsResponse(ResponseModel):
-    """One page of the Composio apps the user can still add."""
+class AddableAppsResponse(ResponseModel):
+    """One page of the apps the user can still add."""
 
     items: list[MyIntegrationItem]
     total: int = Field(description="Matches across all pages")
-    categories: list[IntegrationCategory] = Field(
-        description="Every category an addable app is filed under, whatever was searched"
-    )
+
+
+class AddableAppCategory(ResponseModel):
+    """One category's apps the user can still add."""
+
+    category: IntegrationCategory
+    total: int
+    first: list[MyIntegrationItem] = Field(description="The first few, most used first")
+
+
+class AddableAppCategoriesResponse(ResponseModel):
+    """Every category that holds an app the user can still add."""
+
+    categories: list[AddableAppCategory]
 
 
 class ConnectorToolGroup(StrEnum):

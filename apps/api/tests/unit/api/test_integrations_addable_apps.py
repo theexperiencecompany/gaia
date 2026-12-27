@@ -1,10 +1,16 @@
-"""Unit tests for the Composio apps routes in app/api/v1/endpoints/integrations/config.py."""
+"""Unit tests for the addable-apps routes in app/api/v1/endpoints/integrations/config.py."""
 
 from unittest.mock import AsyncMock, patch
 
 from httpx import AsyncClient
 
-from app.schemas.integrations.responses import ComposioAppsResponse, ConnectIntegrationResponse
+from app.constants.integrations import IntegrationCategory
+from app.schemas.integrations.responses import (
+    AddableAppCategoriesResponse,
+    AddableAppCategory,
+    AddableAppsResponse,
+    ConnectIntegrationResponse,
+)
 from app.services.composio.toolkit_enablement import AddedToolkit
 from app.services.integrations.integration_resolver import ResolvedIntegration
 from app.utils.errors import AppError
@@ -12,7 +18,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnectInitiated
 from tests.conftest import FAKE_USER
 
-BASE = "/api/v1/integrations/composio/apps"
+BASE = "/api/v1/integrations/apps"
 _CONFIG = "app.api.v1.endpoints.integrations.config"
 
 
@@ -32,16 +38,16 @@ def _resolved() -> ResolvedIntegration:
     )
 
 
-class TestListComposioApps:
+class TestListAddableApps:
     async def test_passes_the_search_and_paging_through(self, client: AsyncClient) -> None:
-        page = ComposioAppsResponse(items=[], total=0, categories=[])
-        with patch(f"{_CONFIG}.addable_composio_apps", AsyncMock(return_value=page)) as service:
+        page = AddableAppsResponse(items=[], total=0)
+        with patch(f"{_CONFIG}.addable_apps", AsyncMock(return_value=page)) as service:
             resp = await client.get(
                 BASE, params={"q": "crm", "category": "sales", "offset": 24, "limit": 12}
             )
 
         assert resp.status_code == 200
-        assert resp.json() == {"items": [], "total": 0, "categories": []}
+        assert resp.json() == {"items": [], "total": 0}
         service.assert_awaited_once_with(FAKE_USER.user_id, "crm", "sales", 24, 12)
 
     async def test_an_unknown_category_is_refused(self, client: AsyncClient) -> None:
@@ -50,7 +56,22 @@ class TestListComposioApps:
         assert resp.status_code == 422
 
 
-class TestConnectComposioApp:
+class TestListAddableAppCategories:
+    async def test_answers_with_each_categorys_count_and_first_apps(
+        self, client: AsyncClient
+    ) -> None:
+        summary = AddableAppCategoriesResponse(
+            categories=[AddableAppCategory(category=IntegrationCategory.SALES, total=40, first=[])]
+        )
+        with patch(f"{_CONFIG}.addable_app_categories", AsyncMock(return_value=summary)) as service:
+            resp = await client.get(f"{BASE}/categories")
+
+        assert resp.status_code == 200
+        assert resp.json() == {"categories": [{"category": "sales", "total": 40, "first": []}]}
+        service.assert_awaited_once_with(FAKE_USER.user_id)
+
+
+class TestConnectAddableApp:
     async def test_adds_the_app_and_answers_with_its_sign_in(self, client: AsyncClient) -> None:
         started = ConnectIntegrationResponse(
             status="redirect",

@@ -127,6 +127,8 @@ interface IntegrationSectionProps {
   footer?: React.ReactNode;
   onConnect: (id: string) => void;
   onIntegrationClick?: (id: string) => void;
+  /** Whether an app has a detail panel to open; every one does unless told. */
+  hasDetails?: (id: string) => boolean;
 }
 
 export const IntegrationSection: React.FC<IntegrationSectionProps> = ({
@@ -137,6 +139,7 @@ export const IntegrationSection: React.FC<IntegrationSectionProps> = ({
   footer,
   onConnect,
   onIntegrationClick,
+  hasDetails = () => true,
 }) => {
   if (integrations.length === 0) return null;
 
@@ -158,7 +161,9 @@ export const IntegrationSection: React.FC<IntegrationSectionProps> = ({
             key={integration.id}
             integration={integration}
             onConnect={onConnect}
-            onClick={onIntegrationClick}
+            onClick={
+              hasDetails(integration.id) ? onIntegrationClick : undefined
+            }
           />
         ))}
       </div>

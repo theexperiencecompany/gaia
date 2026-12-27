@@ -76,8 +76,8 @@ export interface UseIntegrationsReturn {
     integrationId: string,
     options?: IntegrationConnectOptions,
   ) => Promise<ConnectIntegrationOutcome>;
-  /** Adds a Composio app to the user's account and connects it. */
-  connectComposioApp: (
+  /** Adds an app to the user's account and connects it. */
+  connectAddableApp: (
     app: Pick<MyIntegrationItem, "id" | "name">,
   ) => Promise<ConnectIntegrationOutcome>;
   disconnectIntegration: (integrationId: string) => Promise<void>;
@@ -232,12 +232,12 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     [connectIntegrationWithoutToast, connectWithToast, openKeyConnect],
   );
 
-  const connectComposioApp = useCallback(
+  const connectAddableApp = useCallback(
     async (app: Pick<MyIntegrationItem, "id" | "name">) => {
       try {
         return await connectWithToast(app.name, () =>
           attemptConnect(app.id, () =>
-            integrationsApi.connectComposioApp(app.id),
+            integrationsApi.connectAddableApp(app.id),
           ),
         );
       } finally {
@@ -361,7 +361,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     getIntegrationStatus,
     connectIntegration,
     connectIntegrationWithoutToast,
-    connectComposioApp,
+    connectAddableApp,
     disconnectIntegration,
     createCustomIntegration,
     deleteCustomIntegration,

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The marketplace's "More apps": Composio apps the server searches and pages,
- * added and connected from the row. Fidelity: the typed API client is stubbed;
+ * The marketplace inside the app: every category with its built-in apps and the
+ * ones the server lists and pages, connected from the row. Fidelity: the typed API client is stubbed;
  * the hooks, the list and the rows are real.
  */
 import { ApiError } from "@shared/api";
@@ -16,7 +16,7 @@ import {
 } from "@/features/integrations/components/IntegrationsList";
 import { makeMyIntegration } from "./fixtures/integration";
 
-const APPS_PATH = "/api/v1/integrations/composio/apps";
+const APPS_PATH = "/api/v1/integrations/apps";
 
 const harness = vi.hoisted(() => ({
   get: vi.fn(),
@@ -55,10 +55,25 @@ interface AppsQuery {
   offset?: number;
 }
 
-/** What the server would answer: each page of the apps matching the search. */
+/** What the server would answer: each category's first apps, and each page of the apps matching a search. */
 function serve(apps: MyIntegrationItem[], pageSize = 24) {
   harness.get.mockImplementation(
     (path: string, options?: { query?: AppsQuery }) => {
+      if (path === `${APPS_PATH}/categories`) {
+        const names = [...new Set(apps.map((item) => item.category))];
+        return Promise.resolve({
+          categories: names.map((category) => {
+            const inCategory = apps.filter(
+              (item) => item.category === category,
+            );
+            return {
+              category,
+              total: inCategory.length,
+              first: inCategory.slice(0, 6),
+            };
+          }),
+        });
+      }
       if (path !== APPS_PATH)
         return Promise.resolve({ integrations: [GMAIL], total: 1 });
       const { q = "", category, offset = 0 } = options?.query ?? {};
@@ -70,7 +85,6 @@ function serve(apps: MyIntegrationItem[], pageSize = 24) {
       return Promise.resolve({
         items: matches.slice(offset, offset + pageSize),
         total: matches.length,
-        categories: [...new Set(apps.map((item) => item.category))],
       });
     },
   );
@@ -120,34 +134,59 @@ const search = (text: string) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // jsdom has no layout, so it leaves this out.
+  Element.prototype.scrollIntoView = vi.fn();
   serve([app("attio", "Attio"), app("figjam", "FigJam", "design")]);
 });
 
-it("lists the apps a user can add under More apps, below the catalog", async () => {
+it("files an app under its category, after the built-in ones there", async () => {
+  serve([app("fastmail", "Fastmail", "email-calendar"), app("attio", "Attio")]);
   show();
 
-  const attio = await screen.findByText("Attio");
-  expect(screen.getByText("More apps")).toBeTruthy();
+  const fastmail = await screen.findByText("Fastmail");
+  const gmail = screen.getByText("Gmail");
+  const sales = screen.getByRole("heading", { name: "Sales" });
   expect(
-    screen.getByText("Gmail").compareDocumentPosition(attio) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
+    gmail.compareDocumentPosition(fastmail) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    fastmail.compareDocumentPosition(sales) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
 });
 
-it("shows a search's Composio hits rather than the empty state", async () => {
+it("shows six apps of a category, and all of them once it is opened", async () => {
+  const many = Array.from({ length: 8 }, (_, n) => app(`crm${n}`, `Crm ${n}`));
+  serve(many);
+  show();
+  await screen.findByText("Crm 5");
+  expect(screen.queryByText("Crm 6")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Show all 8" }));
+
+  expect(await screen.findByText("Crm 7")).toBeTruthy();
+  expect(screen.queryByText("Gmail")).toBeNull();
+  expect(appQueries()).toEqual([{ q: "", category: "sales", offset: 0 }]);
+});
+
+it("lists a search's hits together, built-in ones first", async () => {
+  serve([app("mailchimp", "Mailchimp", "marketing"), app("attio", "Attio")]);
   show();
   await screen.findByText("Attio");
 
-  search("figj");
+  search("mail");
 
   await waitFor(() => expect(screen.queryByText("Attio")).toBeNull());
-  expect(screen.getByText("FigJam")).toBeTruthy();
-  expect(screen.queryByText('No app called "figj"')).toBeNull();
+  const hit = await screen.findByText("Mailchimp");
+  expect(screen.getByRole("heading", { name: "Results" })).toBeTruthy();
+  expect(
+    screen.getByText("Gmail").compareDocumentPosition(hit) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   // Debounced: the server is asked for the finished word, not each letter.
-  expect(appQueries().map((query) => query.q)).toEqual(["", "figj"]);
+  expect(appQueries().map((query) => query.q)).toEqual(["mail"]);
 });
 
-it("says nothing matched only once neither the catalog nor Composio has it", async () => {
+it("says nothing matched only once the server has none either", async () => {
   show();
   await screen.findByText("Attio");
 
@@ -157,15 +196,14 @@ it("says nothing matched only once neither the catalog nor Composio has it", asy
   expect(await screen.findByText('No app called "zzz"')).toBeTruthy();
 });
 
-it("offers a category only Composio has, and asks the server for it", async () => {
+it("offers a category no built-in app is in", async () => {
   show();
   await screen.findByText("Attio");
 
   fireEvent.click(screen.getAllByText("Design")[0]);
 
   await waitFor(() => expect(screen.queryByText("Attio")).toBeNull());
-  expect(screen.getByText("FigJam")).toBeTruthy();
-  expect(appQueries().at(-1)?.category).toBe("design");
+  expect(await screen.findByText("FigJam")).toBeTruthy();
   expect(screen.queryByText("No design apps")).toBeNull();
 });
 
@@ -173,9 +211,12 @@ it("loads the next page on Show more", async () => {
   serve([app("attio", "Attio"), app("close", "Close")], 1);
   show();
   await screen.findByText("Attio");
-  expect(screen.queryByText("Close")).toBeNull();
+  fireEvent.click(screen.getAllByText("Sales")[0]);
+  await waitFor(() => expect(screen.queryByText("Close")).toBeNull());
 
-  fireEvent.click(screen.getByRole("button", { name: "Show more (1 left)" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Show more (1 left)" }),
+  );
 
   expect(await screen.findByText("Close")).toBeTruthy();
   expect(appQueries().at(-1)?.offset).toBe(1);
@@ -232,7 +273,7 @@ it("says why when the user is at the limit of apps of their own", async () => {
   expect(harness.toast.error).toHaveBeenCalledTimes(1);
 });
 
-it("does not ask for Composio apps on the integrations page", async () => {
+it("does not ask for apps to add on the integrations page", async () => {
   show("mine");
 
   expect(await screen.findByText("Nothing connected yet")).toBeTruthy();
