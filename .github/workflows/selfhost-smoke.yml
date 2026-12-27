@@ -43,6 +43,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
@@ -50,6 +51,8 @@ jobs:
           main-branch-name: master
 
       - uses: ./.github/actions/setup-node-pnpm
+        with:
+          only-nx: "true"
 
       # The queue's target branch, like ci.yml#detect.
       - name: Resolve the merge group base
