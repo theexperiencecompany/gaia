@@ -11,7 +11,10 @@ import {
 export function boardOf(tasks: Task[], view: TaskView) {
   const matching = tasks.filter((task) => matchesView(task, view));
   const old = matching.filter(({ closesAt }) => closesAt !== undefined);
-  const shown = matching.filter(({ closesAt }) => closesAt === undefined);
+  const letGo = matching.filter(({ isTidied }) => isTidied);
+  const shown = matching.filter(
+    ({ closesAt, isTidied }) => closesAt === undefined && !isTidied,
+  );
   const askGroups = groupsOf(shown.filter(isAsking));
   const quiet = shown.filter((task) => isListed(task) && !isAsking(task));
   return {
@@ -21,6 +24,8 @@ export function boardOf(tasks: Task[], view: TaskView) {
     gaias: quiet.filter((task) => !isYours(task)),
     /** Nobody touches these, so GAIA closes them soon unless you keep them. */
     old,
+    /** GAIA closed these lately, and one press brings each back. */
+    letGo,
   };
 }
 

@@ -218,7 +218,8 @@ const moveOn = async () =>
 beforeEach(() => {
   window.history.replaceState(null, "", "/tasks");
   Element.prototype.animate = vi.fn();
-  Element.prototype.scrollIntoView = vi.fn();
+  // Browsers answer with a promise by now, which an effect must not hand back to React.
+  Element.prototype.scrollIntoView = vi.fn(() => Promise.resolve());
   server.tasks = [];
   server.runs = [];
   server.streams = [];
@@ -896,7 +897,7 @@ describe("tasks nobody touched for weeks", () => {
       }),
     ];
     openList();
-    expect(await screen.findByText("GAIA closed this")).toBeTruthy();
+    await press("GAIA closed a task nobody touched");
     expect(button("Reopen")).toBeTruthy();
   });
 });
@@ -909,6 +910,8 @@ describe("words that set GAIA to work", () => {
     prompt: "Connect Google Drive?",
     connects: "googledrive",
     connects_name: "Google Drive",
+    // An app that is missing was asked for at no moment of its own.
+    asked_at: null,
   };
 
   it("keep the page, with what GAIA does about them", async () => {

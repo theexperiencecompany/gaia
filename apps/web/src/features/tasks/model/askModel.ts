@@ -92,7 +92,9 @@ export function wordsOf(item: AskItem): AskWords {
   // Which mails reached nobody is the news; where they go now is on the card.
   if (happened && ask.mails.length > 0)
     return { about: title, happened, question, line: happened };
-  return { about: title, happened: happened ?? undefined, question };
+  // Its name stands right above, so the sentence does not say it again.
+  const said = happened?.replace(`“${title}”`, "This");
+  return { about: title, happened: said, question };
 }
 
 /** It waits for an app you have to sign in to, which its card shows. */

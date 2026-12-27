@@ -103,6 +103,18 @@ describe("wordsOf", () => {
   const saying = (ask: Partial<AskingTask["ask"]>) =>
     wordsOf({ title: "The plan", ask: { mails: [], ...ask } } as AskingTask);
 
+  it("does not say the task's own name again under it", () => {
+    const words = saying({
+      happened: "“The plan” needs Notion, which isn't connected.",
+      prompt: "Connect Notion?",
+    });
+    expect(words).toEqual({
+      about: "The plan",
+      happened: "This needs Notion, which isn't connected.",
+      question: "Connect Notion?",
+    });
+  });
+
   it("leads with what somebody wants, and with the task's name when it is yours", () => {
     const happened = "Dana wants $84,960.";
     const prompt = "Ask for less?";

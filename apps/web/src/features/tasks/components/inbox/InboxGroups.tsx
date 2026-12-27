@@ -17,9 +17,7 @@ export function InboxGroups() {
     <section>
       <header className="flex items-center gap-2">
         <SectionTitle>The rest of your mail</SectionTitle>
-        <span className="text-sm text-ink-faint">
-          Nothing here needs an answer
-        </span>
+        <span className="text-sm text-ink-faint">No answer needed</span>
         {isSorting && (
           <Spinner
             size="sm"

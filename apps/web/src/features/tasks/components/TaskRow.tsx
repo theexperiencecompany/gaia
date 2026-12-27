@@ -146,8 +146,7 @@ export default function TaskRow(props: TaskRowProps) {
         </div>
 
         {isDone && task.isTidied && (
-          <span className="flex h-7 shrink-0 items-center gap-3 text-sm text-ink-muted">
-            GAIA closed this
+          <span className="flex h-7 shrink-0 items-center">
             <GaiaButton
               size="sm"
               variant="default-soft"

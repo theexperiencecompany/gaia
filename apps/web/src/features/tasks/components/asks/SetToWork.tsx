@@ -11,10 +11,10 @@ import { LOOKING_INTO_IT } from "@/features/tasks/constants";
 /** What GAIA does right now about what you just said, step by step as in a chat, brought into sight. */
 export function SetToWork({ chatId }: { chatId?: string }) {
   const end = useRef<HTMLDivElement>(null);
-  useEffect(
-    () => end.current?.scrollIntoView({ block: "center", behavior: "smooth" }),
-    [],
-  );
+  useEffect(() => {
+    // Browsers answer this with a promise, which must not go back to React.
+    void end.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, []);
   return (
     <StoryLine isLast mark={<GaiaMark size={32} />}>
       <div ref={end}>

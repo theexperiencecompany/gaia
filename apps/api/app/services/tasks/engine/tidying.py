@@ -6,6 +6,7 @@ closed can be reopened like anything finished.
 
 from collections.abc import Collection, Sequence
 from datetime import datetime
+from typing import Final
 
 from app.constants.notifications import TASKS_PATH, LinkPurpose, NotificationKind
 from app.constants.task_work import TaskCompleter
@@ -26,15 +27,22 @@ from app.services.user_activity.status import activity_status_of
 from app.utils.timezone import Timezone
 from shared.py.analytics.catalog.tasks import TaskTidyAnswered
 
+_HALF_AN_HOUR: Final = 30
+
 
 async def tidy_up(now: datetime) -> int:
     """Look at the untouched tasks of everyone whose Sunday morning it is; return how many heard of it."""
     told = 0
     for user_id, timezone in (await task_repository.owners_of_untouched(now)).items():
         here = now.astimezone(Timezone.parse_strict(timezone).tzinfo)
-        if here.weekday() == TIDY_DAY and here.hour == TIDY_HOUR:
+        if _is_time(here):
             told += await _tidy(user_id, here)
     return told
+
+
+def _is_time(here: datetime) -> bool:
+    """Whether it is the one look of the week: the clock comes by twice an hour, which is once in each half."""
+    return here.weekday() == TIDY_DAY and here.hour == TIDY_HOUR and here.minute < _HALF_AN_HOUR
 
 
 @unit_of_work

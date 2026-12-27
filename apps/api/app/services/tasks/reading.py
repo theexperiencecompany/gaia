@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, time
 from app.config.settings import settings
 from app.constants.task_work import TaskCompleter
 from app.constants.tasks import (
+    LET_GO_SHOWN_FOR,
     READ_WITHIN,
     SEND_HOLD,
     TASK_CHAT_BUSY_WAIT,
@@ -91,7 +92,7 @@ async def list_tasks(
     done_before: datetime | None = None,
     include_done: bool = False,
 ) -> TaskListResponse:
-    """Return the open tasks, those finished today and those whose result is unread; every finished one when asked.
+    """Return the open tasks, those finished today, and those unread or let go lately; every finished one when asked.
 
     done_before pages back through finished tasks alone. A search covers finished ones as well.
     """
@@ -112,8 +113,11 @@ async def list_tasks(
     tasks = [*opened[:TASK_OPEN_MAX], *done[:TASK_DONE_PAGE_SIZE]]
     if done_before is None:
         listed = {task.id for task in tasks}
-        unread = await task_repository.list_unread(user_id, now - READ_WITHIN)
-        tasks += [task for task in unread if task.id not in listed]
+        kept_in_sight = [
+            *await task_repository.list_unread(user_id, now - READ_WITHIN),
+            *await task_repository.list_let_go(user_id, now - LET_GO_SHOWN_FOR),
+        ]
+        tasks += [task for task in kept_in_sight if task.id not in listed]
     if search is not None and (words := search.strip().lower()):
         in_checklist = await task_repository.whose_checklist_says([t.id for t in tasks], words)
         tasks = [t for t in tasks if words in t.title.lower() or t.id in in_checklist]

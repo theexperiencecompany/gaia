@@ -181,6 +181,9 @@ function panelOf(
   };
 }
 
+/** How long what GAIA closed by itself stays on the page. */
+const LET_GO_SHOWN_DAYS = 7;
+
 /** The API's task as the page draws it; an opened one carries the rest of its page too. */
 export function toTask(
   task: TaskResponse | TaskDetailResponse,
@@ -213,7 +216,11 @@ export function toTask(
     goingOut: task.going_out ?? undefined,
     asksAgainAt: task.asks_again_at ?? undefined,
     closesAt: task.closes_at ?? undefined,
-    isTidied: task.is_tidied,
+    isTidied:
+      task.is_tidied &&
+      task.completed_at !== null &&
+      differenceInCalendarDays(new Date(), parseISO(task.completed_at)) <
+        LET_GO_SHOWN_DAYS,
     waitingFor: task.waiting_for ?? undefined,
     nextCheck: checks[0],
     nextRun: task.triggers

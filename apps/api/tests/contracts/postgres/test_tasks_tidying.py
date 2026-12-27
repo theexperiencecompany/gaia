@@ -72,6 +72,7 @@ async def test_what_nobody_touches_is_asked_about_and_closed_a_week_later(world:
     assert asked.closes_at == NEXT_SUNDAY
     assert [fact.asked for fact in await _told(world)] == [("Renew passport",)]
 
+    # The same clock comes by again half an hour later.
     assert await tidy_up(SUNDAY + timedelta(minutes=30)) == 0
     assert await tidy_up(NEXT_SUNDAY.astimezone(UTC)) == 1
     closed = await _shown(task)
@@ -81,6 +82,21 @@ async def test_what_nobody_touches_is_asked_about_and_closed_a_week_later(world:
         None,
     )
     assert sorted(fact.closed for fact in await _told(world)) == [(), ("Renew passport",)]
+
+
+async def test_what_it_closed_stays_on_the_page_for_a_week(world: World) -> None:
+    task = await _mine(world, "Renew passport")
+    await tidy_up(SUNDAY)
+    await tidy_up(NEXT_SUNDAY)
+    now = datetime.now(UTC)
+    for closed_at, is_shown in ((now - timedelta(days=6), True), (now - timedelta(days=8), False)):
+        async with world.db.begin() as connection:
+            await connection.execute(
+                text("UPDATE tasks SET completed_at = :at WHERE id = :id"),
+                {"at": closed_at, "id": task},
+            )
+        page = await reading.list_tasks(ME, "Asia/Kolkata")
+        assert [each.id for each in page.tasks] == ([task] if is_shown else [])
 
 
 async def test_a_closed_one_is_reopened_and_left_alone_for_two_weeks(world: World) -> None:
@@ -95,6 +111,7 @@ async def test_a_closed_one_is_reopened_and_left_alone_for_two_weeks(world: Worl
 @pytest.mark.parametrize(
     "at",
     [
+        pytest.param(SUNDAY + timedelta(minutes=30), id="half an hour late"),
         pytest.param(SUNDAY + timedelta(hours=1), id="an hour late"),
         pytest.param(SUNDAY + timedelta(days=1), id="a Monday"),
         pytest.param(datetime(2026, 11, 1, 10, 5, tzinfo=UTC), id="ten somewhere else"),

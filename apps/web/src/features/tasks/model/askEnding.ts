@@ -27,14 +27,18 @@ const NO_TICKS: ShownTicks = { ticked: [], isTicked: () => undefined };
 const SETS_TO_WORK: TaskNeed[] = ["read", "connect", "reconnect"];
 export const setsToWork = (kind: TaskNeed) => SETS_TO_WORK.includes(kind);
 
+/** How long before it was seen to end the answer to an ask can have been given, where nobody noted when it was asked. */
+const JUST_BEFORE_MS = 60_000;
+
 /** The task's last answer, when that was to this very ask and not to one before it. */
 function answerTo(
   { id, ask }: AskingTask,
   last: LastAnswer | undefined,
+  endedAt: number,
 ): LastAnswer | undefined {
   const { asked_at: askedAt, actions } = ask;
-  if (!last || !askedAt || Date.parse(last.at) < Date.parse(askedAt))
-    return undefined;
+  const since = askedAt ? Date.parse(askedAt) : endedAt - JUST_BEFORE_MS;
+  if (!last || Date.parse(last.at) < since) return undefined;
   const ids = [id, ask.id, ...actions.map((action) => action.id)];
   return last.about.some((each) => ids.includes(each)) ? last : undefined;
 }
@@ -62,9 +66,14 @@ function stepWith(
 }
 
 /** What became of an ask that no longer waits, from the task as the server has it now. */
-export function endingOf(task: AskingTask, now: Task | undefined): AskEnding {
+export function endingOf(
+  task: AskingTask,
+  now: Task | undefined,
+  /** When it was seen to wait no more (epoch ms). */
+  endedAt: number,
+): AskEnding {
   const { connects, kind } = task.ask;
-  const last = answerTo(task, now?.lastAnswer);
+  const last = answerTo(task, now?.lastAnswer, endedAt);
   if (!last) {
     const isConnected = now?.apps.some(
       (app) => app.id === connects && app.isConnected,

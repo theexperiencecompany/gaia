@@ -176,6 +176,16 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
             sort=[("activity_at", ASCENDING), ("id", ASCENDING)],
         )
 
+    async def list_let_go(self, user_id: str, closed_since: datetime) -> list[TaskDocument]:
+        """Return the tasks GAIA closed because nobody touched them, last closed first."""
+        return await self._find(
+            TaskRow.user_id == user_id,
+            TaskRow.completed_at >= closed_since,
+            TaskRow.completed_by == TaskCompleter.SYSTEM.value,
+            TaskRow.tidy_asked_at.is_not(None),
+            sort=_DONE_LAST_FIRST,
+        )
+
     async def lock(self, task_id: str, *, user_id: str) -> TaskDocument | None:
         """Read a task and hold it until the unit ends, so edits of one task take turns."""
         return await self._one(

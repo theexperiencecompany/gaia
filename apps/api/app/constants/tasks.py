@@ -446,8 +446,10 @@ TIDY_AFTER: Final = timedelta(days=14)
 TIDY_DAY: Final = 6
 TIDY_HOUR: Final = 10
 TIDY_EVERY: Final = timedelta(days=7)
-#: Twice an hour for the places whose clocks are half an hour off; a second look the same day finds nothing.
+#: Twice an hour, for the places whose clocks are half an hour off; each user's tasks are looked at once.
 TIDY_CLOCK_MINUTE: Final = frozenset({5, 35})
+#: How long what GAIA closed stays on the page, to be reopened with one press.
+LET_GO_SHOWN_FOR: Final = timedelta(days=7)
 #: One the user keeps is not asked about again for this long.
 TIDY_KEPT_FOR: Final = timedelta(days=60)
 #: How many the message names before the rest become a number.

@@ -25,7 +25,7 @@ export function useAskEnding(
   }, [isOver, refetch]);
   const isKnown = isOver && (readAt >= endedAt || error !== null);
   return useMemo(
-    () => (isKnown ? endingOf(task, now) : undefined),
-    [isKnown, task, now],
+    () => (isKnown ? endingOf(task, now, endedAt) : undefined),
+    [isKnown, task, now, endedAt],
   );
 }
