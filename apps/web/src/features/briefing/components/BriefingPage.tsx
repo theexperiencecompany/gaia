@@ -2,6 +2,7 @@
 
 import { Skeleton } from "@heroui/react";
 import { briefPath } from "@shared/cards/brief";
+import { isAccountBeingDeleted } from "@shared/settings/accountDeletion";
 import { useQuery } from "@tanstack/react-query";
 import { RedirectType, redirect } from "next/navigation";
 
@@ -43,6 +44,7 @@ export function BriefingPage({ briefingId }: Readonly<{ briefingId: string }>) {
   if (isUnauthorized(error))
     redirect(loginHref(briefPath(briefingId)), RedirectType.replace);
   if (isPlanRequired(error)) redirect("/pricing", RedirectType.replace);
+  if (isAccountBeingDeleted(error)) redirect("/c", RedirectType.replace);
   if (error && !isNotFound(error)) {
     return (
       <StandalonePage width="letter" back={BACK_TO_BRIEFINGS}>

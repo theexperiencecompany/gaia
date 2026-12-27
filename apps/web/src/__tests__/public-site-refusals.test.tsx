@@ -51,6 +51,11 @@ describe("usePublicSiteRefusals", () => {
     expect(useLoginModalStore.getState().open).toBe(true);
   });
 
+  it("takes someone whose account is being deleted to where they can restore it", () => {
+    expect(refuse("post", 403, "ACCOUNT_BEING_DELETED")).toBe(true);
+    expect(push).toHaveBeenCalledWith("/c");
+  });
+
   it("stays quiet about what the page read by itself", () => {
     expect(refuse("get", 402, "subscription_required")).toBe(false);
     expect(refuse("get", 401, "NOT_AUTHENTICATED")).toBe(false);

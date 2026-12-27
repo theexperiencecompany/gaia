@@ -41,6 +41,15 @@ export function usePublicSiteRefusals(): void {
           return;
         }
         if (
+          toErrorEnvelope(response.data)?.code ===
+          API_ERROR_CODES.ACCOUNT_BEING_DELETED
+        ) {
+          error.handled = true;
+          // The app opens on the screen that restores the account.
+          router.push("/c");
+          return;
+        }
+        if (
           response.status === HTTP_UNAUTHORIZED &&
           toErrorEnvelope(response.data)?.code ===
             API_ERROR_CODES.NOT_AUTHENTICATED

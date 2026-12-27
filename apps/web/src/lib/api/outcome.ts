@@ -7,6 +7,7 @@
  */
 
 import { ApiError, REQUEST_ID_HEADER } from "@shared/api";
+import { isAccountBeingDeleted } from "@shared/settings/accountDeletion";
 import { SUBSCRIPTION_REQUIRED_CODE } from "@shared/types/subscription";
 import axios, { AxiosError } from "axios";
 import { track } from "@/lib/analytics";
@@ -96,13 +97,15 @@ export const isPlanRequired = (error: unknown): boolean =>
 /**
  * The states the app expects rather than suffers: a logged-out visitor's 401
  * (the same check the interceptor uses to open the login modal), the
- * paywall's 402, which the server already records as paywall:blocked, and the
+ * paywall's 402, which the server already records as paywall:blocked, an account
+ * being deleted, which the app answers with its restore screen, and the
  * maintenance 503, which the maintenance screen answers.
  */
 const isExpectedState = (error: ApiError): boolean =>
   (error.status === HTTP_UNAUTHORIZED &&
     error.code === API_ERROR_CODES.NOT_AUTHENTICATED) ||
   isPlanRequired(error) ||
+  isAccountBeingDeleted(error) ||
   isMaintenanceResponse(error.status, error.code);
 
 /** The envelope's machine code, or for a request that got no response, a fixed transport code. */
