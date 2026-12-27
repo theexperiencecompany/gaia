@@ -296,7 +296,8 @@ def test_prs_slow_from_shipped_to_merged_open_an_issue(api: FakeGitHub, posted: 
     assert _check(run_id) == 0
 
     [message] = posted
-    assert f"{ci_speed.SHIPPED_TO_MERGED}: 30 min before, 40 min now" in message
+    expected_budget = ci_speed.duration(ci_speed.BUDGET_SECONDS[ci_speed.SHIPPED_TO_MERGED])
+    assert f"{ci_speed.SHIPPED_TO_MERGED}: {expected_budget} before, 40 min now" in message
 
 
 def test_a_branch_that_ships_nothing_is_not_compared(api: FakeGitHub, posted: list[str]) -> None:
@@ -325,3 +326,62 @@ def test_without_a_webhook_it_fails_before_opening_an_issue(
 
 def test_the_real_payload_is_json_slack_accepts() -> None:
     assert json.loads(json.dumps({"text": ci_speed.recovered_message([STEP])}))["text"]
+
+
+def test_sharded_jobs_collapse_to_max_shard() -> None:
+    assert ci_speed.normalize_job_name("web-e2e-screen (1/3)") == "web-e2e-screen (max shard)"
+    assert ci_speed.normalize_job_name("web-e2e-screen (3/3)") == "web-e2e-screen (max shard)"
+    assert ci_speed.normalize_job_name("lint-python") == "lint-python"
+
+
+def test_hard_budget_cannot_be_silently_overridden_by_not_planned() -> None:
+    whole = ci_speed.step_key(ci_speed.QUEUE, ci_speed.WHOLE_RUN, "")
+    budget = ci_speed.BUDGET_SECONDS[whole]
+    runs = _runs(*(budget + 30,) * ci_speed.STREAK, key=whole)
+
+    [slow] = ci_speed.slowdowns(runs, {whole: budget + 600})
+
+    assert slow.usual == budget
+
+
+def test_timings_records_fleet_metrics_and_collapses_shards() -> None:
+    run: Json = {"run_started_at": _stamp(0)}
+    jobs: list[Json] = [
+        {
+            "name": "web-e2e-screen (1/3)",
+            "conclusion": "success",
+            "created_at": _stamp(0),
+            "started_at": _stamp(5),
+            "completed_at": _stamp(105),
+            "steps": [
+                {
+                    "name": "Install the Node packages",
+                    "conclusion": "success",
+                    "started_at": _stamp(5),
+                    "completed_at": _stamp(35),
+                }
+            ],
+        },
+        {
+            "name": "web-e2e-screen (2/3)",
+            "conclusion": "success",
+            "created_at": _stamp(0),
+            "started_at": _stamp(12),
+            "completed_at": _stamp(152),
+            "steps": [
+                {
+                    "name": "Install the Node packages",
+                    "conclusion": "success",
+                    "started_at": _stamp(12),
+                    "completed_at": _stamp(42),
+                }
+            ],
+        },
+    ]
+
+    timings = speed._timings(ci_speed.QUEUE, run, jobs)
+
+    assert timings["merge queue: web-e2e-screen (max shard)"] == 140.0
+    assert timings[ci_speed.step_key(ci_speed.QUEUE, ci_speed.RUNNER_TIME, "")] == 240.0
+    assert timings[ci_speed.step_key(ci_speed.QUEUE, ci_speed.SETUP_TIME, "")] == 60.0
+    assert timings[ci_speed.step_key(ci_speed.QUEUE, ci_speed.MAX_QUEUE_WAIT, "")] == 12.0

@@ -59,8 +59,14 @@ COPY libs/mascot-player/package.json ./libs/mascot-player/
 RUN pnpm install --frozen-lockfile --store-dir /app/.pnpm-store --filter "{./apps/web}..." \
  && rm -rf /app/.pnpm-store
 
-# Copy source (.dockerignore excludes **/node_modules, **/.next, etc.)
-COPY . .
+# Copy only the workspace packages and config apps/web builds from so edits to
+# apps/api, apps/bots, scripts/ or docs/ never bust gaia-web's Docker build cache.
+COPY tsconfig.base.json ./
+COPY libs/shared ./libs/shared/
+COPY libs/artifacts ./libs/artifacts/
+COPY libs/wake-word ./libs/wake-word/
+COPY libs/mascot-player ./libs/mascot-player/
+COPY apps/web ./apps/web/
 
 ARG NEXT_PUBLIC_API_BASE_URL
 ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL

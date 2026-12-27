@@ -10,14 +10,23 @@ async function postTasksExecution(_options, context) {
   const target = process.env[RESULTS_ENV];
   if (!target) return;
   const results = Object.fromEntries(
-    Object.entries(context.taskResults).map(([task, result]) => [
-      task,
-      {
-        status: result.status,
-        code: result.code,
-        output: result.terminalOutput ?? "",
-      },
-    ]),
+    Object.entries(context.taskResults).map(([task, result]) => {
+      const start = result.task?.startTime;
+      const end = result.task?.endTime;
+      const seconds =
+        typeof start === "number" && typeof end === "number" && end >= start
+          ? Math.round((end - start) / 10) / 100
+          : undefined;
+      return [
+        task,
+        {
+          status: result.status,
+          code: result.code,
+          output: result.terminalOutput ?? "",
+          ...(seconds !== undefined ? { seconds } : {}),
+        },
+      ];
+    }),
   );
   writeFileSync(target, `${JSON.stringify(results, null, 2)}\n`);
 }

@@ -184,22 +184,12 @@ class TestProductionRoutingIsPinned:
         ("use", "expected"),
         [
             (ModelUse.HELPER, ("openrouter", "openai/gpt-6-luna")),
-            (ModelUse.JUDGE, ("openrouter", "google/gemini-3.5-flash-lite")),
             (ModelUse.MEMORY, ("gemini", "gemini-3.1-flash-lite")),
             (ModelUse.VISION, ("gemini", "gemini-3.1-flash-lite")),
         ],
     )
     def test_one_shot_routes(self, use: ModelUse, expected: tuple[str, str]) -> None:
         assert one_shot_route(use) == expected
-
-    def test_judge_keeps_its_openrouter_fallback_models(self) -> None:
-        judge = resolve_model(ModelUse.JUDGE)
-
-        assert isinstance(judge, ChatOpenRouter)
-        assert (judge.model_kwargs or {})["models"] == [
-            "google/gemini-3.5-flash-lite",
-            "openai/gpt-6-luna",
-        ]
 
     async def test_without_openai_the_executor_runs_openrouter(
         self, monkeypatch: pytest.MonkeyPatch
@@ -259,7 +249,6 @@ class TestProductionRoutingIsPinned:
 # Vision stays on the model the catalog vetted for it; text roles take the chat model.
 _OPENAI_ONE_SHOT_MODELS = {
     ModelUse.HELPER: "gpt-6-luna",
-    ModelUse.JUDGE: "gpt-6-luna",
     ModelUse.MEMORY: "gpt-6-luna",
     ModelUse.VISION: "gpt-5.6-luna",
 }
@@ -594,7 +583,7 @@ class TestOllamaOnly:
 
         assert (lane.provider, lane.model) == ("ollama", "qwen3:8b")
 
-    @pytest.mark.parametrize("use", [ModelUse.HELPER, ModelUse.JUDGE, ModelUse.MEMORY])
+    @pytest.mark.parametrize("use", [ModelUse.HELPER, ModelUse.MEMORY])
     def test_text_roles_run_on_the_configured_local_model(self, use: ModelUse) -> None:
         model = resolve_model(use)
 
@@ -640,7 +629,7 @@ class TestCustomOnly:
 
         assert (lane.provider, lane.model) == ("custom", "my-model")
 
-    @pytest.mark.parametrize("use", [ModelUse.HELPER, ModelUse.JUDGE, ModelUse.MEMORY])
+    @pytest.mark.parametrize("use", [ModelUse.HELPER, ModelUse.MEMORY])
     def test_text_roles_run_on_the_endpoint(self, use: ModelUse) -> None:
         model = resolve_model(use)
 
