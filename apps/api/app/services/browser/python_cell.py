@@ -31,6 +31,7 @@ from app.constants.browser import (
     BROWSER_APPROVAL_CARRIED,
     BROWSER_HARMLESS_KEPT,
     BROWSER_STEP_REFUSED,
+    BROWSER_STOPPED_CAPTION,
     BROWSER_STOPPED_FOR_APPROVAL,
     SECRET_FIELD_SHOWS_IT,
     SECRET_NOT_HELD,
@@ -169,15 +170,19 @@ async def run_python(browser: LiveBrowser, code: str, goal: str) -> str | list[C
     result = await run_cell(
         owner.user_id, owner.conversation_id, browser.host, code, partial(_answer, browser)
     )
+    stopped_before = browser.record.stopped
+    said = await _said(browser, result)
+    stopped = browser.record.stopped
+    # A step this cell stopped at was not taken, whatever its goal says it did.
+    waits = stopped is not None and stopped is not stopped_before
     page: Page = result.page
     attached: Tab | None = page["attached"]
     show_step(
         browser,
-        caption=goal,
+        caption=BROWSER_STOPPED_CAPTION.format(summary=stopped.step.summary) if waits else goal,
         url=attached["url"] if attached else None,
         title=attached["title"] if attached else None,
     )
-    said = await _said(browser, result)
     if not result.images:
         return said
     return [

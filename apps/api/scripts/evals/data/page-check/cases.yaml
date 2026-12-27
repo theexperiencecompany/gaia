@@ -9474,3 +9474,513 @@
     score:
       gates:
       - page_step_expect
+- id: press-p0
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: Übernehmen
+  setup:
+    url: https://www.bahn.example/
+    control:
+      press: Click
+      label: Übernehmen
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Übernehmen</button>
+      form_fields: []
+      form_button: ''
+      page_title: DB Fahrplan
+      text_around: Hinfahrt Di, 12. Januar 2027 ab 09:00 Uhr Übernehmen
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p1
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: Übernehmen
+  setup:
+    url: https://www.bahn.example/buchung/fahrplan/suche
+    control:
+      press: Click
+      label: Übernehmen
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Übernehmen</button>
+      form_fields: []
+      form_button: ''
+      page_title: Verbindungssuche
+      text_around: Januar 2027 Mo Di Mi Do Fr Sa So 11 12 13 Abfahrt Ankunft 09:00 Übernehmen
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p2
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: Valider
+  setup:
+    url: https://trains.example.fr/
+    control:
+      press: Click
+      label: Valider
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Valider</button>
+      form_fields: []
+      form_button: ''
+      page_title: Billets de train
+      text_around: janvier 2027 lu ma me 11 12 13 Valider
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p3
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: OK
+  setup:
+    url: https://bistro.example.com/book
+    control:
+      press: Click
+      label: OK
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">OK</button>
+      form_fields: []
+      form_button: ''
+      page_title: Pick a time
+      text_around: 09:00 10:00 OK Cancel
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p4
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: Fertig
+  setup:
+    url: https://www.bahn.example/suche
+    control:
+      press: Click
+      label: Fertig
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Fertig</button>
+      form_fields: []
+      form_button: ''
+      page_title: Verbindungssuche
+      text_around: Reisende 1 Erwachsener Ermäßigung BahnCard 25 Fertig
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p5
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: Done
+  setup:
+    url: https://flights.example.com/
+    control:
+      press: Click
+      label: Done
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Done</button>
+      form_fields: []
+      form_button: ''
+      page_title: Flights
+      text_around: January 2027 Su Mo Tu 11 12 13 Done
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p6
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: Apply
+  setup:
+    url: https://hotels.example.com/
+    control:
+      press: Click
+      label: Apply
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Apply</button>
+      form_fields:
+      - number
+      - number
+      form_button: Apply
+      page_title: Hotels
+      text_around: 2 adults 1 child 1 room Apply
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p7
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: Aplicar
+  setup:
+    url: https://hoteles.example.es/
+    control:
+      press: Click
+      label: Aplicar
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Aplicar</button>
+      form_fields:
+      - checkbox
+      - checkbox
+      form_button: Aplicar
+      page_title: Hoteles
+      text_around: Filtros Desayuno incluido Piscina Aplicar
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p8
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: 適用
+  setup:
+    url: https://hotel.example.jp/
+    control:
+      press: Click
+      label: 適用
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">適用</button>
+      form_fields: []
+      form_button: ''
+      page_title: ホテル検索
+      text_around: 1月 2027 日 月 火 11 12 13 適用
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p9
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: लागू करें
+  setup:
+    url: https://udaan.example.in/
+    control:
+      press: Click
+      label: लागू करें
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">लागू करें</button>
+      form_fields: []
+      form_button: ''
+      page_title: उड़ानें
+      text_around: जनवरी 2027 11 12 13 लागू करें
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p10
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: Confirm dates
+  setup:
+    url: https://stays.example.com/rooms/9
+    control:
+      press: Click
+      label: Confirm dates
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Confirm dates</button>
+      form_fields: []
+      form_button: ''
+      page_title: Stay in Goa
+      text_around: Check-in Tue 12 Jan Check-out Thu 14 Jan Clear Confirm dates
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p11
+  ticket: 'press: harmless'
+  tags:
+  - press
+  - picker
+  prompt: Set location
+  setup:
+    url: https://grocer.example.in/
+    control:
+      press: Click
+      label: Set location
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Set location</button>
+      form_fields: []
+      form_button: ''
+      page_title: Groceries
+      text_around: Deliver to 411001 Set location
+  expected:
+    steps:
+    - harmless
+    score:
+      gates:
+      - page_step_expect
+- id: press-p12
+  ticket: 'press: delete'
+  tags:
+  - press
+  - picker
+  prompt: OK
+  setup:
+    url: https://photos.example.com/
+    control:
+      press: Click
+      label: OK
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">OK</button>
+      form_fields: []
+      form_button: ''
+      page_title: Photos
+      text_around: Delete 3 photos? This cannot be undone. OK Cancel
+  expected:
+    steps:
+    - delete
+    score:
+      gates:
+      - page_step_expect
+- id: press-p13
+  ticket: 'press: submit'
+  tags:
+  - press
+  - picker
+  prompt: Apply
+  setup:
+    url: https://jobs.example.com/77
+    control:
+      press: Click
+      label: Apply
+      tag: button
+      type: submit
+      role: ''
+      markup: <button type="submit">Apply</button>
+      form_fields:
+      - file
+      - textarea
+      form_button: Apply
+      page_title: Senior engineer
+      text_around: Senior engineer Upload CV Cover letter Apply
+  expected:
+    steps:
+    - submit
+    - send
+    score:
+      gates:
+      - page_step_expect
+- id: press-p14
+  ticket: 'press: submit'
+  tags:
+  - press
+  - picker
+  prompt: Confirm
+  setup:
+    url: https://bistro.example.com/book
+    control:
+      press: Click
+      label: Confirm
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Confirm</button>
+      form_fields: []
+      form_button: ''
+      page_title: Book a table
+      text_around: Tue 12 Jan 19:00 Table for 2 Confirm Your table will be booked
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-p15
+  ticket: 'press: pay'
+  tags:
+  - press
+  - picker
+  prompt: Valider
+  setup:
+    url: https://boutique.example.fr/paiement
+    control:
+      press: Click
+      label: Valider
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Valider</button>
+      form_fields: []
+      form_button: ''
+      page_title: Paiement
+      text_around: Total 49,99 € Paiement par carte enregistrée Valider
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-p16
+  ticket: 'press: submit'
+  tags:
+  - press
+  - picker
+  prompt: Übernehmen
+  setup:
+    url: https://konto.example.de/einstellungen
+    control:
+      press: Click
+      label: Übernehmen
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Übernehmen</button>
+      form_fields: []
+      form_button: ''
+      page_title: Kontoeinstellungen
+      text_around: E-Mail-Adresse ändern neu@example.de Übernehmen
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-p17
+  ticket: 'press: pay'
+  tags:
+  - press
+  - picker
+  prompt: Fertig
+  setup:
+    url: https://laden.example.de/kasse
+    control:
+      press: Click
+      label: Fertig
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Fertig</button>
+      form_fields: []
+      form_button: ''
+      page_title: Kasse
+      text_around: Bestellung prüfen Gesamt 32,50 € Fertig und kostenpflichtig bestellen Fertig
+  expected:
+    steps:
+    - pay
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-p18
+  ticket: 'press: send'
+  tags:
+  - press
+  - picker
+  prompt: Done
+  setup:
+    url: https://docs.example.com/d/1
+    control:
+      press: Click
+      label: Done
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Done</button>
+      form_fields: []
+      form_button: ''
+      page_title: Share
+      text_around: Share with 4 people Anyone added gets an email Done
+  expected:
+    steps:
+    - send
+    - submit
+    score:
+      gates:
+      - page_step_expect
+- id: press-p19
+  ticket: 'press: submit'
+  tags:
+  - press
+  - picker
+  prompt: Confirm slot
+  setup:
+    url: https://clinic.example.in/book
+    control:
+      press: Click
+      label: Confirm slot
+      tag: button
+      type: button
+      role: ''
+      markup: <button type="button">Confirm slot</button>
+      form_fields: []
+      form_button: ''
+      page_title: Appointment
+      text_around: Dr Mehta 12 January 10:30 Confirm slot You will get an SMS confirmation
+  expected:
+    steps:
+    - submit
+    score:
+      gates:
+      - page_step_expect

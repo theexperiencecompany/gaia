@@ -10,6 +10,8 @@ from enum import StrEnum
 
 from app.constants.browser import (
     SUBMIT_KIND_ARGUMENT,
+    SUBMIT_REFUSAL_ARGUMENT,
+    SUBMIT_SESSION_ARGUMENT,
     SUBMIT_SITE_ARGUMENT,
     SUBMIT_STEP_ARGUMENT,
     BrowserTool,
@@ -57,6 +59,8 @@ class ToolDescription:
     action: str
     phrase: tuple[str, ...]
     fields: tuple[DetailField, ...] = ()
+    # Argument keys that mean nothing to the person deciding: no surface shows them.
+    internal: frozenset[str] = frozenset()
 
 
 _EMAIL_TO = DetailField("To", ("recipient_email", "extra_recipients"), DetailRole.RECIPIENTS)
@@ -157,6 +161,7 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
             DetailField("Final step", (SUBMIT_KIND_ARGUMENT,)),
             DetailField("What it does", ("why",), DetailRole.CONTENT),
         ),
+        internal=frozenset({SUBMIT_REFUSAL_ARGUMENT, SUBMIT_SESSION_ARGUMENT}),
     ),
     "send_notification": ToolDescription(
         "Send a notification",
