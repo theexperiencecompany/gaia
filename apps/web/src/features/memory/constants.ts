@@ -31,7 +31,7 @@ export const IMPORT_ASSISTANTS = [
   {
     source: "claude",
     name: "Claude",
-    icon: "/images/brands/claude.webp",
+    icon: "/images/icons/claude.svg",
     href: `https://claude.ai/new?q=${encodeURIComponent(MEMORY_EXPORT_PROMPT)}`,
   },
 ] as const satisfies readonly {
