@@ -39,7 +39,18 @@ const panel = (title: string) => {
   return within(found);
 };
 
+/** Lay the categories out as a browser would, a set number to a line. */
+function wrapAfter(perLine: number) {
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(
+    function (this: HTMLElement) {
+      const at = [...(this.parentElement?.children ?? [])].indexOf(this);
+      return this.dataset.category ? Math.floor(at / perLine) * 40 : 0;
+    },
+  );
+}
+
 beforeEach(() => {
+  vi.restoreAllMocks();
   window.history.replaceState(null, "", "/marketplace");
   // jsdom has no layout, so it leaves this out.
   Element.prototype.scrollIntoView = vi.fn();
@@ -81,4 +92,30 @@ it("comes back to the category in the address", () => {
 
   expect(screen.getByText("Ramp")).toBeTruthy();
   expect(screen.queryByText("Gmail")).toBeNull();
+});
+
+it("keeps the categories to one row, and More opens the rest", () => {
+  wrapAfter(2);
+  show();
+  const cell = (name: string) =>
+    screen.getByText(name, { selector: "button" }).closest("[data-category]");
+  expect(cell("Finance")?.className).toContain("invisible");
+
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+
+  expect(cell("Finance")?.className).not.toContain("invisible");
+  expect(screen.getByRole("button", { name: "Less" })).toBeTruthy();
+});
+
+it("shows the picked category in the closed row even when it sits below it", () => {
+  wrapAfter(2);
+  window.history.replaceState(null, "", "/marketplace?category=finance");
+  show();
+
+  expect(
+    screen
+      .getAllByRole("button")
+      .slice(0, 2)
+      .map((button) => button.textContent),
+  ).toEqual(["All", "Finance"]);
 });
