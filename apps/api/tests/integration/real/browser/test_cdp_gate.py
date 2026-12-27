@@ -286,8 +286,7 @@ async def test_a_final_click_waits_for_its_permit_and_then_goes_through_once(
     assert len(gated.site.posts_to("/apply/submit")) == 1
 
 
-@pytest.mark.regression
-@pytest.mark.parametrize("scrolled", [False, True])
+@pytest.mark.parametrize("scrolled", [False, pytest.param(True, marks=pytest.mark.regression)])
 async def test_a_final_button_below_the_fold_is_stopped_where_it_is_shown(
     gated: _Gated, sandbox: _Sandbox, scrolled: bool
 ) -> None:
