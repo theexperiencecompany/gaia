@@ -9,6 +9,7 @@ from arq.worker import Function, Worker
 import pytest
 
 from app.constants.memory import (
+    MEMORY_IMPORT_MAX_CHARS,
     MEMORY_IMPORT_PART_CHARS,
     MEMORY_IMPORT_TASK,
     MemoryImportStatus,
@@ -124,6 +125,30 @@ async def test_an_import_the_model_could_not_read_ends_failed_and_is_not_counted
 
     assert (await get_memory_import(USER_ID, import_id)).status is MemoryImportStatus.FAILED
     capture.assert_not_called()
+
+
+async def test_an_import_skipped_for_an_account_being_deleted_ends_failed(
+    arq_queue: ArqRedis, retain: AsyncMock, capture: MagicMock
+) -> None:
+    import_id = await _start()
+
+    with patch("app.workers.task_envelope.is_being_deleted", AsyncMock(return_value=True)):
+        await _work(arq_queue)
+
+    assert (await get_memory_import(USER_ID, import_id)).status is MemoryImportStatus.FAILED
+    retain.assert_not_awaited()
+
+
+async def test_a_list_too_long_for_one_import_is_refused_with_what_to_do(
+    arq_queue: ArqRedis,
+) -> None:
+    await _start("a" * MEMORY_IMPORT_MAX_CHARS)
+
+    with pytest.raises(AppError) as refused:
+        await _start("a" * (MEMORY_IMPORT_MAX_CHARS + 1))
+    assert refused.value.status_code == 422
+    assert "two halves" in refused.value.message
+    assert await arq_queue.zcard("arq:queue") == 1
 
 
 async def test_nobody_can_ask_about_another_persons_import(

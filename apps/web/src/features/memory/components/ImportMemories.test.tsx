@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ApiError } from "@shared/api";
 import type { MemoryImportResponse } from "@shared/api/generated";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,6 +30,10 @@ function answer(path: string) {
   }
   return path === "/api/v1/memory/tree" ? { tree: [], total_count: 0 } : {};
 }
+
+const treeReads = () =>
+  vi.mocked(api.get).mock.calls.filter(([p]) => p === "/api/v1/memory/tree")
+    .length;
 
 async function importList() {
   fireEvent.click(screen.getByRole("button", { name: "Import memories" }));
@@ -75,9 +80,6 @@ describe("importing memories", () => {
       body: { source: "other", content: LIST },
       silent: true,
     });
-    const treeReads = () =>
-      vi.mocked(api.get).mock.calls.filter(([p]) => p === "/api/v1/memory/tree")
-        .length;
     const before = treeReads();
 
     progress = { status: "done", added: 12, updated: 1 };
@@ -95,11 +97,14 @@ describe("importing memories", () => {
   it("keeps the pasted list when the import fails, so it can be tried again", async () => {
     renderWithQueryClient(<MemoryManagement />);
     await importList();
+    const before = treeReads();
 
     progress = { status: "failed" };
     await act(() => vi.advanceTimersByTimeAsync(3_000));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    // The parts it had read are saved, so the page shows them.
+    expect(treeReads()).toBeGreaterThan(before);
     const box = screen.getByLabelText<HTMLTextAreaElement>(
       "Your assistant's answer",
     );
@@ -108,5 +113,27 @@ describe("importing memories", () => {
       screen.getByRole<HTMLButtonElement>("button", { name: "Import" })
         .disabled,
     ).toBe(false);
+  });
+
+  it("stops waiting when the plan has ended, instead of asking forever", async () => {
+    renderWithQueryClient(<MemoryManagement />);
+    await importList();
+
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      if (path !== "/api/v1/memory/import/{import_id}") return answer(path);
+      throw ApiError.fromBody(402, {
+        code: "subscription_required",
+        message: "Subscribe to keep going.",
+      });
+    });
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't import your memories",
+        { description: "Subscribe to keep going." },
+      ),
+    );
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

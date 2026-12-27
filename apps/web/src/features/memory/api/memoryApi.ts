@@ -49,6 +49,7 @@ export const memoryApi = {
   getImport: (importId: string) =>
     api.get("/api/v1/memory/import/{import_id}", {
       path: { import_id: importId },
+      background: true,
       silent: true,
     }),
 

@@ -14203,7 +14203,6 @@
         "properties": {
           "content": {
             "description": "The assistant's reply, pasted whole",
-            "maxLength": 60000,
             "minLength": 1,
             "pattern": "\\S",
             "title": "Content",

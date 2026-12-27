@@ -1478,6 +1478,27 @@ class TestRetain:
         ]
         boundaries.render_agenda_document.assert_not_awaited()
 
+    async def test_a_pasted_plan_is_a_fact_that_expires_and_an_old_request_is_dropped(
+        self, boundaries: Boundaries
+    ) -> None:
+        durable = make_fact("sam lives in lisbon")
+        plan = make_fact("sam wants to learn pottery", shelf_life=MemoryShelfLife.TASK)
+        request = make_fact("sam asked for a letter", shelf_life=MemoryShelfLife.JOURNAL)
+        boundaries.extract_memories.return_value = ExtractedMemoryBatch(
+            facts=[durable, plan, request]
+        )
+        boundaries.reconcile.return_value = []
+
+        await retain(USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.MANUAL)
+
+        kept = last_await(boundaries.reconcile).args[1]
+        assert [(fact.content, fact.shelf_life) for fact in kept] == [
+            ("sam lives in lisbon", MemoryShelfLife.DURABLE),
+            ("sam wants to learn pottery", MemoryShelfLife.STATE),
+        ]
+        boundaries.append_episode_entries.assert_not_awaited()
+        boundaries.render_agenda_document.assert_not_awaited()
+
     async def test_email_with_no_facts_writes_nothing(self, boundaries: Boundaries) -> None:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             episode_entries=["respond to customer X"],

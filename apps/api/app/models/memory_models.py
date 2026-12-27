@@ -15,7 +15,6 @@ from app.constants.memory import (
     DEFAULT_MEMORY_IMPORTANCE,
     MEMORY_CONTENT_MAX_CHARS,
     MEMORY_DOCUMENT_CONTENT_MAX_CHARS,
-    MEMORY_IMPORT_MAX_CHARS,
     MemoryDocType,
     MemoryEntityType,
     MemoryImportStatus,
@@ -253,7 +252,6 @@ class ImportMemoriesRequest(BaseModel):
     source: MemoryImportSource = Field(description="The assistant the list came from")
     content: str = Field(
         min_length=1,
-        max_length=MEMORY_IMPORT_MAX_CHARS,
         pattern=r"\S",
         description="The assistant's reply, pasted whole",
     )

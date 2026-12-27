@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from arq.jobs import Job, JobStatus
 
 from app.constants.memory import (
+    MEMORY_IMPORT_MAX_CHARS,
     MEMORY_IMPORT_PART_CHARS,
     MEMORY_IMPORT_TASK,
     MemoryImportStatus,
@@ -27,6 +28,7 @@ from app.services.files.file_utils import chunk_markdown
 from app.utils.errors import create_error
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
+from app.workers.task_envelope import OWNER_LEAVING_RESULT
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.memory import MemoryImported, MemoryImportSource
 
@@ -49,7 +51,13 @@ def _job_id(user_id: str, import_id: UUID) -> str:
 
 
 async def start_memory_import(user_id: str, request: ImportMemoriesRequest) -> MemoryImportResponse:
-    """Queue the import of a pasted list."""
+    """Queue the import of a pasted list; a 422 says so when it is too long for one."""
+    if len(request.content) > MEMORY_IMPORT_MAX_CHARS:
+        raise create_error(
+            message="That list is too long to import in one go. Import it in two halves.",
+            fix=f"Paste at most {MEMORY_IMPORT_MAX_CHARS} characters at a time",
+            status_code=422,
+        )
     import_id = uuid4()
     pool = await RedisPoolManager.get_pool()
     await enqueue_worker_job(
@@ -77,7 +85,7 @@ async def get_memory_import(user_id: str, import_id: UUID) -> MemoryImportRespon
                 status_code=404,
             )
         return MemoryImportResponse(import_id=import_id, status=MemoryImportStatus.RUNNING)
-    if not ended.success:
+    if not ended.success or ended.result == OWNER_LEAVING_RESULT:
         return MemoryImportResponse(import_id=import_id, status=MemoryImportStatus.FAILED)
     imported = ImportedMemories.model_validate(ended.result)
     return MemoryImportResponse(

@@ -7,7 +7,7 @@ import type {
   MemoryImportSource,
 } from "@shared/api/generated";
 import Image from "next/image";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import {
@@ -40,6 +40,12 @@ function Step({
   );
 }
 
+async function copyPrompt() {
+  if (await copyWithFeedback(MEMORY_EXPORT_PROMPT)) {
+    toast.success("Prompt copied");
+  }
+}
+
 /** Ask ChatGPT or Claude what it remembers, then paste its answer. */
 export function ImportMemoriesModal({
   isOpen,
@@ -48,13 +54,8 @@ export function ImportMemoriesModal({
   onImport,
 }: Readonly<ImportMemoriesModalProps>) {
   const [content, setContent] = useState("");
-  const [source, setSource] = useState<MemoryImportSource>("other");
-
-  const copyPrompt = async () => {
-    if (await copyWithFeedback(MEMORY_EXPORT_PROMPT)) {
-      toast.success("Prompt copied");
-    }
-  };
+  // The assistant last opened from here; nothing on screen shows it.
+  const source = useRef<MemoryImportSource>("other");
 
   return (
     <Modal
@@ -83,7 +84,9 @@ export function ImportMemoriesModal({
                       target="_blank"
                       rel="noopener noreferrer"
                       variant="default-soft"
-                      onClick={() => setSource(assistant.source)}
+                      onClick={() => {
+                        source.current = assistant.source;
+                      }}
                     >
                       <Image
                         src={assistant.icon}
@@ -128,7 +131,7 @@ export function ImportMemoriesModal({
                 variant="primary"
                 isPending={isImporting}
                 isDisabled={!content.trim()}
-                onPress={() => onImport({ source, content })}
+                onPress={() => onImport({ source: source.current, content })}
               >
                 Import
               </GaiaButton>

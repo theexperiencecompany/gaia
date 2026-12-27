@@ -244,6 +244,25 @@ def _route_by_shelf_life(batch: ExtractedMemoryBatch) -> tuple[ExtractedMemoryBa
     return ExtractedMemoryBatch(facts=facts, episode_entries=episode_entries), resolved
 
 
+def _only_facts(batch: ExtractedMemoryBatch, source_type: MemorySourceType) -> ExtractedMemoryBatch:
+    """Keep what a mailbox or a pasted list says off today's journal and the agenda.
+
+    A pasted plan stays as a fact that expires; what another assistant was once asked is dropped.
+    """
+    if source_type not in _NOT_TODAYS_SOURCES:
+        return batch
+    facts = batch.facts
+    if source_type is MemorySourceType.MANUAL:
+        facts = [
+            fact.model_copy(update={"shelf_life": MemoryShelfLife.STATE})
+            if fact.shelf_life is MemoryShelfLife.TASK
+            else fact
+            for fact in facts
+            if fact.shelf_life is not MemoryShelfLife.JOURNAL
+        ]
+    return ExtractedMemoryBatch(facts=facts)
+
+
 async def _forgotten_in(user_id: str, conversation_id: str | None) -> set[int]:
     if conversation_id is None:
         return set()
@@ -394,11 +413,7 @@ async def retain(
     )
     timings["extract_ms"] = _elapsed_ms(stage)
 
-    if source_type in _NOT_TODAYS_SOURCES:
-        batch.episode_entries = []
-        batch.agenda_updates = []
-
-    batch, resolved_agenda = _route_by_shelf_life(batch)
+    batch, resolved_agenda = _route_by_shelf_life(_only_facts(batch, source_type))
 
     result = RetainResult(facts_extracted=len(batch.facts))
     if not batch.facts and not batch.episode_entries and not resolved_agenda:

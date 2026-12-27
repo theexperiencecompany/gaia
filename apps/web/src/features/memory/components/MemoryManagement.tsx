@@ -76,13 +76,19 @@ export default function MemoryManagement({
     if (autoFetch) fetchOverview();
   }, [autoFetch, fetchOverview]);
 
-  // Remounts the open tab, which reads its own memories.
+  // The open tab reads its own memories, so it is told when an import changed them.
+  const [importsRead, setImportsRead] = useState(0);
   const [importsDone, setImportsDone] = useState(0);
   const [isImportOpen, setIsImportOpen] = useState(false);
-  const memoryImport = useMemoryImport(() => {
-    setIsImportOpen(false);
-    setImportsDone((count) => count + 1);
-    void fetchOverview();
+  const memoryImport = useMemoryImport({
+    onSaved: () => {
+      setImportsRead((count) => count + 1);
+      void fetchOverview();
+    },
+    onImported: () => {
+      setIsImportOpen(false);
+      setImportsDone((count) => count + 1);
+    },
   });
 
   const stats: OverviewStat[] = [
@@ -180,16 +186,20 @@ export default function MemoryManagement({
         </Tabs.ListContainer>
       </Tabs>
 
-      <div key={importsDone} className="min-h-0 flex-1">
-        {selectedTab === "folders" && <MemoryTree onChanged={fetchOverview} />}
+      <div className="min-h-0 flex-1">
+        {selectedTab === "folders" && (
+          <MemoryTree onChanged={fetchOverview} importsRead={importsRead} />
+        )}
         {selectedTab === "graph" && <MemoryGraphView />}
         {selectedTab === "journal" && <MemoryTimeline />}
         {selectedTab === "documents" && <CoreDocuments />}
-        {selectedTab === "all" && <MemoryList onChanged={fetchOverview} />}
+        {selectedTab === "all" && (
+          <MemoryList onChanged={fetchOverview} importsRead={importsRead} />
+        )}
       </div>
 
       <ImportMemoriesModal
-        key={`import-${importsDone}`}
+        key={importsDone}
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         isImporting={memoryImport.isImporting}
