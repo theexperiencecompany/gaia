@@ -101,27 +101,13 @@ for entry in "${ROUTES[@]}"; do
 done
 
 export SMOKE_BASE_URL="$BASE_URL"
-CHROME_LOG="$(mktemp)"
-SAFARI_LOG="$(mktemp)"
-pnpm exec e2e run --config e2e.worker.config.ts --target chrome >"$CHROME_LOG" 2>&1 &
-chrome_pid=$!
-pnpm exec e2e run --config e2e.worker.config.ts --target safari tests/worker/gaia-files.e2e.ts >"$SAFARI_LOG" 2>&1 &
-safari_pid=$!
-
-chrome_rc=0
-safari_rc=0
-wait "$chrome_pid" || chrome_rc=$?
-wait "$safari_pid" || safari_rc=$?
-
-cat "$CHROME_LOG"
-cat "$SAFARI_LOG"
-rm -f "$CHROME_LOG" "$SAFARI_LOG"
-
-if (( chrome_rc != 0 )); then
+# Run Chrome and Safari sequentially (each uses workers: 2) so two browser engines
+# never compete with the tmpfs build tree for the 16 GB runner's RAM.
+if ! pnpm exec e2e run --config e2e.worker.config.ts --target chrome; then
   echo "::error::the browser check failed on the booted worker"
   fail=1
 fi
-if (( safari_rc != 0 )); then
+if ! pnpm exec e2e run --config e2e.worker.config.ts --target safari tests/worker/gaia-files.e2e.ts; then
   echo "::error::the check in Safari's engine failed on the booted worker"
   fail=1
 fi

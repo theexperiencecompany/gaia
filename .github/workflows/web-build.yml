@@ -142,7 +142,10 @@ jobs:
 
       - name: Smoke the built worker (real routes must render and hydrate)
         if: ${{ !inputs.queue_verified }}
-        run: bash scripts/ci/smoke-worker.sh
+        run: |
+          # Reclaim ~2 GB of tmpfs RAM from .next build artifacts (keeping .next/cache) before booting workerd + browsers.
+          find apps/web/.next -mindepth 1 -maxdepth 1 ! -name cache -exec rm -rf {} + 2>/dev/null || true
+          bash scripts/ci/smoke-worker.sh
 
       - name: Upload bundle artifact
         if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
