@@ -7682,7 +7682,10 @@ export interface components {
             /** Size Bytes */
             size_bytes: number;
         };
-        /** ArtifactInfo */
+        /**
+         * ArtifactInfo
+         * @description A single listed artifact/upload: relative path, size, mtime, MIME type.
+         */
         ArtifactInfo: {
             /** Content Type */
             content_type: string | null;

@@ -8,7 +8,7 @@ requires-python = ">=3.12"
 dependencies = [
   "gaia-shared",
   "uvloop>=0.21.0; sys_platform != 'win32'",
-  "pydantic>=2.12.3",
+  "pydantic>=2.14.4",
   "stackprinter>=0.2.12",
   "beartype>=0.21.0",
   "meteorjson[orjson]>=3.13.0",
@@ -125,7 +125,6 @@ dev = [
   "pytest-cov>=6.0",
   "pytest-mock>=3.14.0",
   "respx>=0.22.0",
-  "freezegun>=1.5.0",
   "pyyaml>=6.0.3",
   "fakeredis[lua]>=2.0.0",
   "pytest-xdist>=3.8.0",
