@@ -6,8 +6,10 @@
 // cli-config-schema | deploy-templates | link-constants |
 // openui-prompts`; never run directly.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const OPENAPI_JSON = "apps/api/openapi.json";
 const GENERATED_TYPES = "libs/shared/ts/src/api/generated/schema.d.ts";
@@ -86,6 +88,14 @@ function regenerateApiSchema() {
       opts,
     );
   }
+  // The types follow from the document and this generator alone: 9 s of CPU to write the same file.
+  const generatedFrom = join(codegenDir, "node_modules", ".cache", "generated-from");
+  const isCurrent = () =>
+    existsSync(generatedFrom) && readFileSync(generatedFrom, "utf8") === typesDigest(codegenDir);
+  if (!override && existsSync(GENERATED_TYPES) && isCurrent()) {
+    console.log(`${GENERATED_TYPES} was already generated from this ${OPENAPI_JSON}`);
+    return;
+  }
   execFileSync(
     codegenBin,
     [
@@ -105,6 +115,26 @@ function regenerateApiSchema() {
     ],
     opts,
   );
+  if (!override) {
+    mkdirSync(dirname(generatedFrom), { recursive: true });
+    writeFileSync(generatedFrom, typesDigest(codegenDir));
+  }
+}
+
+/** Digest the types beside all they are generated from, so an edit to either side regenerates. */
+function typesDigest(codegenDir) {
+  const digest = createHash("sha256");
+  const sources = [
+    OPENAPI_JSON,
+    GENERATED_TYPES,
+    join(codegenDir, "package.json"),
+    join(codegenDir, "pnpm-lock.yaml"),
+    fileURLToPath(import.meta.url),
+  ];
+  for (const file of sources) {
+    digest.update(createHash("sha256").update(readFileSync(file)).digest());
+  }
+  return digest.digest("hex");
 }
 
 export function cmdApiSchema(argv) {

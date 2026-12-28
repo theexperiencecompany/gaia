@@ -1509,3 +1509,18 @@ def test_duplication_still_reports_a_shipped_clone_beside_an_excluded_copy(
     assert result.returncode == 1, result.stdout + result.stderr
     assert "(0/" not in result.stdout, result.stdout
     assert "src/a.ts" in result.stdout and "src/b.ts" in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize("beside", ["docs.md", "src/other.ts"])
+def test_duplication_reads_the_language_of_every_changed_file(tmp_path: Path, beside: str) -> None:
+    """Only the changed languages are scanned, so a Python clone beside a TypeScript edit still counts."""
+    repo = _worktree_excluding_context(tmp_path)
+    body = "\n".join(f"    value_{n} = compute_{n}(first, second, {n})" for n in range(30))
+    for name in ("a", "b"):
+        _write(repo, f"src/{name}.py", f"def run(first, second):\n{body}\n", stage=True)
+    _write(repo, beside, "export const other = 1;\n", stage=True)
+
+    result = _run(repo, "duplication")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "src/a.py" in result.stdout and "src/b.py" in result.stdout, result.stdout
