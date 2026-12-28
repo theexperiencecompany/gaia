@@ -42,8 +42,8 @@ export function LinkConsent({
     <ConsentDetails
       details={[
         { label: `${platformName} account`, value: chatAccountName(data) },
-        { label: "GAIA account", value: gaiaEmail },
       ]}
+      accountEmail={gaiaEmail}
       warning={`Only connect a ${platformName} account that is yours. If someone sent you this link, don't connect it: they could use your GAIA from their ${platformName}.`}
     />
   );

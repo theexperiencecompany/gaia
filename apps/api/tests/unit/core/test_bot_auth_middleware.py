@@ -111,7 +111,10 @@ OTHER_ROUTES = (
 )
 @pytest.mark.parametrize(
     ("path", "admitted"),
-    [(path, True) for path in BOT_ROUTES] + [(path, False) for path in OTHER_ROUTES],
+    [
+        *(pytest.param(path, True) for path in BOT_ROUTES),
+        *(pytest.param(path, False, marks=pytest.mark.regression) for path in OTHER_ROUTES),
+    ],
 )
 @patch("app.core.bot_auth_middleware.get_cache", new_callable=AsyncMock)
 @patch("app.core.bot_auth_middleware.verify_bot_session_token", return_value=FAKE_JWT_PAYLOAD)

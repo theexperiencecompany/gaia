@@ -9,11 +9,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LinkPlatformClient from "@/app/[locale]/(main)/auth/link-platform/client";
+import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
   user: undefined as { email: string } | undefined,
+  userUpdatedAt: 0,
 }));
 
 vi.mock("canvas-confetti", () => ({ default: vi.fn() }));
@@ -30,18 +32,26 @@ vi.mock("@/features/auth/hooks/useAuth", () => ({
   useAuth: () => ({ isAuthenticated: true }),
 }));
 
-vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
-  useCurrentUser: () => mocks.user,
-  useIsSignedOut: () => false,
+vi.mock("@/features/auth/api/authApi", () => ({
+  authApi: { fetchUserInfo: () => new Promise(() => undefined) },
 }));
 
-const renderPage = () =>
+/** A page whose /me answered `userUpdatedAt`; without a user it is still waiting. */
+const pageClient = () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  if (mocks.user) {
+    client.setQueryData(CURRENT_USER_QUERY_KEY, mocks.user, {
+      updatedAt: mocks.userUpdatedAt,
+    });
+  }
+  return client;
+};
+
+const renderPage = (client = pageClient()) =>
   render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <LinkPlatformClient platform="telegram" token="tok_1" />
     </QueryClientProvider>,
   );
@@ -53,6 +63,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.matchMedia = vi.fn().mockReturnValue({ matches: true });
   mocks.user = { email: "alex@example.com" };
+  mocks.userUpdatedAt = Date.now();
   mocks.get.mockResolvedValue({
     platform: "telegram",
     username: "sam_t",
@@ -130,6 +141,38 @@ describe("link-platform consent", () => {
     await Promise.resolve();
     expect(connectButton().disabled).toBe(true);
     expect(screen.queryByText("@sam_t (Sam)")).toBeNull();
+  });
+
+  it("neither shows nor uses an account remembered from an earlier visit", async () => {
+    mocks.userUpdatedAt = 1;
+    renderPage();
+
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(screen.queryByText("alex@example.com")).toBeNull();
+    expect(connectButton().disabled).toBe(true);
+  });
+
+  it("shows a long account email whole", async () => {
+    const email = `${"x".repeat(80)}@example.com`;
+    mocks.user = { email };
+    renderPage();
+
+    expect(await screen.findByText(email)).toBeTruthy();
+  });
+
+  it("turns Connect off again when a later lookup fails", async () => {
+    const client = pageClient();
+    renderPage(client);
+    await screen.findByText("@sam_t (Sam)");
+
+    mocks.get.mockRejectedValue(ApiError.fromBody(503, {}));
+    await client.refetchQueries({ queryKey: ["link-token-info"] });
+
+    expect(
+      await screen.findByText("Could not load this Telegram account"),
+    ).toBeTruthy();
+    expect(connectButton().disabled).toBe(true);
   });
 
   it("says the link is no good when the token is unknown or expired", async () => {

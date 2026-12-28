@@ -10,7 +10,7 @@ import type { usePendingDevice } from "../hooks/usePendingDevice";
 
 interface PendingDeviceDetailsProps {
   lookup: ReturnType<typeof usePendingDevice>;
-  accountEmail: string | null | undefined;
+  accountEmail: string | undefined;
 }
 
 /** Which device a pairing code belongs to and which account it would join, or why that is unknown. */
@@ -45,8 +45,8 @@ export function PendingDeviceDetails({
             value: PLATFORM_NAMES.get(platform) ?? platform,
           },
           { label: "Asked", value: formatRelativeTime(device.requested_at) },
-          { label: "GAIA account", value: accountEmail },
         ]}
+        accountEmail={accountEmail}
         warning="Only approve a device you are setting up right now. If someone sent you this link or code, don't approve it: their device would be connected to your account."
       />
     );

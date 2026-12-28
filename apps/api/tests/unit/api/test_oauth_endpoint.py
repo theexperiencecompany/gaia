@@ -22,8 +22,8 @@ from app.api.v1.endpoints.oauth import (
     _validate_mobile_redirect,
 )
 from app.config.settings import settings
+from app.constants import auth
 from app.constants.auth import (
-    LOGIN_BROWSER_COOKIE,
     MOBILE_CONNECT_RETURN_PATH,
     MOBILE_DEEP_LINK,
     WOS_SESSION_COOKIE,
@@ -32,8 +32,9 @@ from app.constants.auth import (
 from app.constants.cache import LOGIN_STATE_TTL
 from app.constants.integrations import AccountConnectOutcome
 from app.constants.log_tags import LogTag
+from app.models import oauth_models
 from app.models.integration_models import IntegrationAccount
-from app.models.oauth_models import OAuthStateData, WebLoginState
+from app.models.oauth_models import OAuthStateData
 from app.services.integrations.integration_account_lifecycle import AccountConnected
 from app.services.oauth.composio_callback import ConnectionCompleted, ConnectionRejected
 from app.services.oauth.metrics import (
@@ -55,12 +56,12 @@ WEB_LOGIN_NONCE = "browser-nonce"
 
 def _web_nonce_headers() -> dict[str, str]:
     """Return the cookie the browser that started the sign-in under state xyz carries."""
-    return {"cookie": f"{LOGIN_BROWSER_COOKIE}_xyz={WEB_LOGIN_NONCE}"}
+    return {"cookie": f"{auth.LOGIN_BROWSER_COOKIE}_xyz={WEB_LOGIN_NONCE}"}
 
 
 def _web_login_state_json(return_url: str = "", nonce: str = WEB_LOGIN_NONCE) -> str:
     """Return what a web sign-in keeps under its state."""
-    return WebLoginState(
+    return oauth_models.WebLoginState(
         return_url=return_url, browser_proof=hashlib.sha256(nonce.encode()).hexdigest()
     ).model_dump_json()
 
@@ -1385,7 +1386,7 @@ class TestWebLoginBrowserBinding:
     ) -> None:
         state = await self._start(client, workos)
         client.cookies.clear()
-        client.cookies.set(f"{LOGIN_BROWSER_COOKIE}_{state}", "guessed")
+        client.cookies.set(f"{auth.LOGIN_BROWSER_COOKIE}_{state}", "guessed")
 
         assert await self._come_back(client, state) == f"{FRONTEND}/login?error=invalid_state"
         workos.authenticate_with_code.assert_not_called()
@@ -1412,7 +1413,7 @@ class TestWebLoginBrowserBinding:
 
         secure = "; Secure" if scheme == "https" else ""
         assert response.headers.get_list("set-cookie") == [
-            f"{LOGIN_BROWSER_COOKIE}_fixed=fixed; HttpOnly; Max-Age={LOGIN_STATE_TTL}; "
+            f"{auth.LOGIN_BROWSER_COOKIE}_fixed=fixed; HttpOnly; Max-Age={LOGIN_STATE_TTL}; "
             f"Path=/api/v1/oauth; SameSite=lax{secure}"
         ]
 

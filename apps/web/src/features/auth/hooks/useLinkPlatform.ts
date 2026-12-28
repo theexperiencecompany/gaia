@@ -10,7 +10,7 @@ import {
   isBotPlatform,
 } from "@/config/botPlatforms";
 import { useAuth } from "@/features/auth/hooks/useAuth";
-import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { useConfirmedEmail } from "@/features/auth/hooks/useCurrentUser";
 import { api } from "@/lib/api/typed";
 import { LINKED_CONFETTI } from "@/lib/confettiColors";
 import { toast } from "@/lib/toast";
@@ -86,7 +86,7 @@ export function useLinkPlatform(platform: string | null, token: string | null) {
       }),
     enabled: token !== null,
   });
-  const gaiaEmail = useCurrentUser()?.email;
+  const gaiaEmail = useConfirmedEmail();
 
   useLinkConfetti(isLinked);
 

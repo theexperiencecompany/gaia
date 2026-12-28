@@ -179,26 +179,24 @@ async def send_draft_route(
     """
     log.set(operation="send_draft", email_id=draft_id)
     try:
-        # Send draft using the new async function
         sent_message = await send_draft(user_id=user_id, draft_id=draft_id)
-
-        if sent_message.successful:
-            thread_id = sent_message.thread_id or ""
-            log.set(
-                operation="send_draft",
-                email_id=draft_id,
-                thread_id=thread_id,
-                outcome="success",
-            )
-            return SendDraftResponse(
-                message_id=sent_message.id or "",
-                thread_id=thread_id,
-                status="Draft sent successfully",
-                successful=True,
-            )
-        log.set(outcome="failed")
-        raise HTTPException(status_code=500, detail="Failed to send draft")
-    except HTTPException:
-        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail="Failed to send draft") from e
+
+    if not sent_message.successful:
+        log.set(outcome="failed")
+        raise HTTPException(status_code=500, detail="Failed to send draft")
+
+    thread_id = sent_message.thread_id or ""
+    log.set(
+        operation="send_draft",
+        email_id=draft_id,
+        thread_id=thread_id,
+        outcome="success",
+    )
+    return SendDraftResponse(
+        message_id=sent_message.id or "",
+        thread_id=thread_id,
+        status="Draft sent successfully",
+        successful=True,
+    )

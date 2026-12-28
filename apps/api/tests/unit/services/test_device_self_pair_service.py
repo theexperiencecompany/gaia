@@ -15,7 +15,11 @@ import uuid
 import pytest
 import time_machine
 
-from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER, PAIRING_TTL_SECONDS
+from app.constants.device_bridge import (
+    DEVICE_PAIRING_PREFIX,
+    MAX_ACTIVE_DEVICES_PER_USER,
+    PAIRING_TTL_SECONDS,
+)
 from app.db.redis import get_cache, redis_cache
 from app.db.tables.devices import Device
 from app.models.device_models import DeviceStatus
@@ -293,6 +297,18 @@ class TestDescribePendingPairing:
         started = await device_service.start_pairing("CLI box", "linux", "0.1")
         with patch(_DB_SESSION, _fake_session_factory(_FakeSession(active_count=0))):
             await device_service.approve_pairing(_USER, started.user_code)
+
+        with pytest.raises(
+            device_service.PairingError, match=r"^Pairing code is invalid or expired$"
+        ):
+            await device_service.describe_pending_pairing(started.user_code)
+
+    async def test_a_code_stored_without_its_request_time_has_to_be_started_again(self) -> None:
+        started = await device_service.start_pairing("CLI box", "linux", "0.1")
+        key = f"{DEVICE_PAIRING_PREFIX}{started.device_code}"
+        record = await get_cache(key)
+        del record["requested_at"]
+        await redis_cache.set(key, record)
 
         with pytest.raises(
             device_service.PairingError, match=r"^Pairing code is invalid or expired$"

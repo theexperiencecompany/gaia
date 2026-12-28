@@ -124,6 +124,16 @@ export const useCurrentUserIsFresh = (): boolean => {
 };
 
 /**
+ * The account's email once `/me` has answered in this page session. A page that
+ * asks someone to confirm which account they act on must not name a persisted one.
+ */
+export const useConfirmedEmail = (): string | undefined => {
+  const user = useCurrentUser();
+  const isFresh = useCurrentUserIsFresh();
+  return isFresh ? (user?.email ?? undefined) : undefined;
+};
+
+/**
  * Merge a server-confirmed partial payload into the cached user. A no-op when
  * nothing is cached yet — there is no user to patch, and inventing one would
  * fabricate a half-empty record the server never sent.

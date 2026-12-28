@@ -12,7 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { separatorVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { useConfirmedEmail } from "@/features/auth/hooks/useCurrentUser";
 import { devicesApi } from "../api/devicesApi";
 import { DEVICE_APPROVED_REDIRECT_MS } from "../constants";
 import { usePendingDevice } from "../hooks/usePendingDevice";
@@ -28,7 +28,7 @@ export function ApproveDeviceForm() {
   const [isApproving, setIsApproving] = useState(false);
   const [approved, setApproved] = useState<string | null>(null);
   const lookup = usePendingDevice(code);
-  const accountEmail = useCurrentUser()?.email;
+  const accountEmail = useConfirmedEmail();
 
   // Once paired, take the user back to the devices list on their own rather than
   // leaving them stranded on a terminal success screen.
@@ -131,7 +131,7 @@ export function ApproveDeviceForm() {
         <PendingDeviceDetails lookup={lookup} accountEmail={accountEmail} />
         <GaiaButton
           isPending={isApproving}
-          isDisabled={!lookup.data || !accountEmail}
+          isDisabled={!lookup.isSuccess || !accountEmail}
           onPress={approve}
           variant="primary"
         >

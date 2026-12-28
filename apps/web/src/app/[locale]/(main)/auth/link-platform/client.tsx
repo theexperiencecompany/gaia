@@ -102,7 +102,7 @@ export default function LinkPlatformClient({
         fullWidth
         className="font-medium"
         onPress={handleLink}
-        isDisabled={isLinking || !chatAccount.data || !gaiaEmail}
+        isDisabled={isLinking || !chatAccount.isSuccess || !gaiaEmail}
       >
         {isLinking ? (
           <Spinner size="sm" color="current" />

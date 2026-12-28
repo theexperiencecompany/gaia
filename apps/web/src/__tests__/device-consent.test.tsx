@@ -10,6 +10,7 @@ import { DeviceApprovalCard } from "@shared/cards/DeviceApprovalCard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
 import { ApproveDeviceForm } from "@/features/devices/components/ApproveDeviceForm";
 
 const LOOKUP = "/api/v1/device/pair/lookup";
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   post: vi.fn(),
   search: "",
   user: undefined as { email: string } | undefined,
+  userUpdatedAt: 0,
 }));
 
 vi.mock("@/lib/api/typed", () => ({ api: { post: mocks.post } }));
@@ -33,8 +35,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 
-vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
-  useCurrentUser: () => mocks.user,
+vi.mock("@/features/auth/api/authApi", () => ({
+  authApi: { fetchUserInfo: () => new Promise(() => undefined) },
 }));
 
 const requestedMinutesAgo = (minutes: number) =>
@@ -56,13 +58,22 @@ function apiAnswers(lookup: () => Promise<unknown>) {
 const callsTo = (path: string) =>
   mocks.post.mock.calls.filter(([called]) => called === path);
 
-const renderForm = () =>
+/** A page whose /me answered `userUpdatedAt`; without a user it is still waiting. */
+const pageClient = () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  if (mocks.user) {
+    client.setQueryData(CURRENT_USER_QUERY_KEY, mocks.user, {
+      updatedAt: mocks.userUpdatedAt,
+    });
+  }
+  return client;
+};
+
+const renderForm = (client = pageClient()) =>
   render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <ApproveDeviceForm />
     </QueryClientProvider>,
   );
@@ -93,6 +104,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.search = `code=${CODE}`;
   mocks.user = { email: "alex@example.com" };
+  mocks.userUpdatedAt = Date.now();
   apiAnswers(() => Promise.resolve(laptop));
 });
 
@@ -138,6 +150,38 @@ describe("approve device page", () => {
     await Promise.resolve();
     expect(approveButton().disabled).toBe(true);
     expect(screen.queryByText("Work laptop")).toBeNull();
+  });
+
+  it("neither shows nor uses an account remembered from an earlier visit", async () => {
+    mocks.userUpdatedAt = 1;
+    renderForm();
+
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(screen.queryByText("alex@example.com")).toBeNull();
+    expect(approveButton().disabled).toBe(true);
+  });
+
+  it("shows a long account email whole", async () => {
+    const email = `${"x".repeat(80)}@example.com`;
+    mocks.user = { email };
+    renderForm();
+
+    expect(await screen.findByText(email)).toBeTruthy();
+  });
+
+  it("turns approval off again when a later lookup fails", async () => {
+    const client = pageClient();
+    renderForm(client);
+    await screen.findByText("Work laptop");
+
+    apiAnswers(() => Promise.reject(ApiError.fromBody(400, {})));
+    await client.refetchQueries({ queryKey: ["pending-device"] });
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "This code is wrong or has expired.",
+    );
+    expect(approveButton().disabled).toBe(true);
   });
 
   it("does not approve when the last character of the code goes in", async () => {

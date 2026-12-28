@@ -2,11 +2,14 @@ import { Alert01Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { truncateText } from "@shared/utils/formatters";
 
-/** Longest value shown: the asking side picks its own name, at any length. */
+/** Longest detail shown: the asking side picks its own name, at any length. */
 const MAX_VALUE_LENGTH = 64;
 
 interface ConsentDetailsProps {
+  /** What the asking side says about itself; a long value is cut. */
   details: { label: string; value: string }[];
+  /** The GAIA account it would join, always shown whole. */
+  accountEmail: string;
   warning: string;
 }
 
@@ -16,8 +19,16 @@ interface ConsentDetailsProps {
  */
 export function ConsentDetails({
   details,
+  accountEmail,
   warning,
 }: Readonly<ConsentDetailsProps>) {
+  const rows = [
+    ...details.map(({ label, value }) => ({
+      label,
+      value: truncateText(value, MAX_VALUE_LENGTH),
+    })),
+    { label: "GAIA account", value: accountEmail },
+  ];
   return (
     <div className="flex flex-col gap-3 text-left text-sm">
       <dl
@@ -27,11 +38,11 @@ export function ConsentDetails({
           className: "flex flex-col gap-2",
         })}
       >
-        {details.map(({ label, value }) => (
+        {rows.map(({ label, value }) => (
           <div key={label} className="flex justify-between gap-4">
             <dt className="shrink-0 text-ink-muted">{label}</dt>
             <dd className="min-w-0 break-words text-right font-medium text-ink">
-              <bdi>{truncateText(value, MAX_VALUE_LENGTH)}</bdi>
+              <bdi>{value}</bdi>
             </dd>
           </div>
         ))}

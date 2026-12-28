@@ -299,6 +299,7 @@ class TestCreateLinkToken:
         ],
         ids=["neither", "no_platform", "no_user_id"],
     )
+    @pytest.mark.regression
     async def test_a_key_that_names_no_account_mints_nothing(
         self, missing: dict[str, None], reason: str
     ) -> None:
@@ -1298,6 +1299,7 @@ class TestRedeemLinkCode:
         ],
         ids=["neither", "no_platform", "no_user_id"],
     )
+    @pytest.mark.regression
     async def test_a_key_that_names_no_account_redeems_nothing(
         self, missing: dict[str, None]
     ) -> None:
