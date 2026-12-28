@@ -97,6 +97,11 @@ jobs:
               echo "::error::Empty in the production environment's variables: ${missing//$'\n'/ }. Set them (INTERNAL_API_TOKEN is a secret) under Settings → Environments → production."
               exit 1
             fi
+          else
+            # Non-deploy check builds (PRs, merge-queue batches) prerender en + de and
+            # the canonical smoke slugs instead of all ~6,335 SEO permutations, while
+            # keeping source maps on for the page bundle checks. Master deploys build 100%.
+            export PRERENDER_SMOKE="true"
           fi
           echo "::group::opennext build — pnpm --filter ./apps/web cf:build"
           time pnpm --filter ./apps/web cf:build

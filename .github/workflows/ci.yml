@@ -397,11 +397,13 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
       # gitleaks scans the pushed commits on a push (audit.sh secrets).
       PUSH_BEFORE_SHA: ${{ github.event.before }}
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read # baseline-growth verifies org-member APPROVED reviews on baselines/ignores
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

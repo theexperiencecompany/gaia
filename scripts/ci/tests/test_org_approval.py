@@ -1,0 +1,270 @@
+"""Tests for org-member GitHub review enforcement on baselines and lint/type/security ignores."""
+
+from __future__ import annotations
+
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import threading
+from typing import Any
+
+from lib.org_approval import approved_org_reviewers, find_new_ignores
+import pytest
+
+CI = Path(__file__).resolve().parent.parent
+SCRIPT = CI / "baselines.py"
+
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+    "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+    "HOME": "/tmp",
+}
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], check=True, env=GIT_ENV, capture_output=True, text=True
+    ).stdout
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "scripts/ci/baselines").mkdir(parents=True)
+    (root / "scripts/ci/baselines/api-shape-twins.txt").write_text("a.ts:A=AModel\n")
+    (root / "app.py").write_text(
+        "def existing():\n"
+        "    x = 1  # noqa: F841 already on base\n"
+        '    doc = "# noqa: F401 inside string"\n'
+        "    return x, doc\n"
+    )
+    (root / "web.ts").write_text(
+        'export const msg = "// biome-ignore lint/suspicious/noExplicitAny: string";\n'
+        "// biome-ignore lint/suspicious/noExplicitAny: existing on base\n"
+        "export const existing: any = 1;\n"
+    )
+    (root / "pyproject.toml").write_text(
+        '[tool.ruff.lint]\nignore = ["E501"]\n\n[tool.ty.rules]\nunused-ignore-comment = "error"\n'
+    )
+    (root / "biome.json").write_text(
+        json.dumps({"linter": {"rules": {"suspicious": {"noExplicitAny": "error"}}}})
+    )
+    (root / ".trivyignore.yaml").write_text("vulnerabilities:\n  - id: CVE-2026-0001\n")
+    (root / "config").mkdir()
+    (root / "config/pnpm-audit-allowlist.json").write_text(
+        json.dumps({"allow": [{"id": "GHSA-0001", "reason": "existing", "expires": "2027-01-01"}]})
+    )
+    _git(root, "init", "-q", "-b", "master")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "base")
+    return root
+
+
+class _MockGitHub:
+    def __init__(self, reviews_by_pr: dict[int, list[dict[str, Any]]]) -> None:
+        self.reviews_by_pr = reviews_by_pr
+        parent = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                for pr, reviews in parent.reviews_by_pr.items():
+                    if f"/pulls/{pr}/reviews" in self.path:
+                        body = json.dumps(reviews).encode()
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
+                self.send_response(404)
+                self.end_headers()
+
+            def log_message(self, *args: object, **kwargs: object) -> None:
+                _ = (args, kwargs)
+
+        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        self._thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self._thread.start()
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def test_python_and_ts_inline_ignore_detection_ignores_strings_and_moved_lines(repo: Path) -> None:
+    # Moving existing ignore + adding strings that look like ignores must produce zero escapes.
+    (repo / "app.py").write_text(
+        "def moved():\n"
+        '    s = "# ty: ignore[invalid-argument-type] # nosec"\n'
+        "    x = 1  # noqa: F841 already on base\n"
+        "    return x, s\n"
+    )
+    (repo / "web.ts").write_text(
+        'export const a = "/* @ts-expect-error */ // eslint-disable";\n'
+        "export const b = `// biome-ignore lint/a/b: template`;\n"
+        "// biome-ignore lint/suspicious/noExplicitAny: existing on base\n"
+        "export const existing: any = 2;\n"
+    )
+    assert find_new_ignores(repo, "master") == []
+
+    # Adding genuine new comment ignores is caught at exact line numbers.
+    (repo / "app.py").write_text(
+        (repo / "app.py").read_text() + "y = 2  # ty: ignore[invalid-assignment] sneaky\n"
+    )
+    (repo / "web.ts").write_text(
+        (repo / "web.ts").read_text() + "// @ts-expect-error bypass\nexport const z = 1;\n"
+    )
+    escapes = find_new_ignores(repo, "master")
+    assert [(e.path, e.kind, e.line) for e in escapes] == [
+        ("app.py", "ty-ignore", 5),
+        ("web.ts", "ts-ignore", 5),
+    ]
+
+
+def test_config_level_ignores_are_detected(repo: Path) -> None:
+    (repo / "pyproject.toml").write_text(
+        '[tool.ruff.lint]\nignore = ["E501", "S101"]\n\n'
+        '[tool.ty.rules]\nunused-ignore-comment = "error"\ninvalid-assignment = "ignore"\n'
+    )
+    (repo / "biome.json").write_text(
+        json.dumps(
+            {
+                "linter": {
+                    "rules": {
+                        "suspicious": {"noExplicitAny": "off"},
+                    }
+                }
+            }
+        )
+    )
+    (repo / ".trivyignore.yaml").write_text(
+        "vulnerabilities:\n  - id: CVE-2026-0001\n  - id: CVE-2026-9999\n"
+    )
+    (repo / "config/pnpm-audit-allowlist.json").write_text(
+        json.dumps(
+            {
+                "allow": [
+                    {"id": "GHSA-0001", "reason": "existing", "expires": "2027-01-01"},
+                    {"id": "GHSA-9999", "reason": "new", "expires": "2027-01-01"},
+                ]
+            }
+        )
+    )
+    escapes = find_new_ignores(repo, "master")
+    found = {(e.path, e.kind, e.detail) for e in escapes}
+    assert ("pyproject.toml", "ruff-config-ignore", "ignore:S101") in found
+    assert ("pyproject.toml", "ty-config-ignore", "invalid-assignment=ignore") in found
+    assert ("biome.json", "biome-rule-off", "suspicious.noExplicitAny") in found
+    assert (".trivyignore.yaml", "trivy-ignore", "CVE-2026-9999") in found
+    assert ("config/pnpm-audit-allowlist.json", "audit-allowlist", "GHSA-9999") in found
+
+
+def test_approved_org_reviewers_enforces_human_org_membership_and_latest_state() -> None:
+    reviews: list[dict[str, object]] = [
+        # Outside collaborator approval must NOT count.
+        {
+            "user": {"login": "contractor", "type": "User"},
+            "author_association": "COLLABORATOR",
+            "state": "APPROVED",
+        },
+        # Bot approval must NOT count even if marked MEMBER.
+        {
+            "user": {"login": "bot[bot]", "type": "Bot"},
+            "author_association": "MEMBER",
+            "state": "APPROVED",
+        },
+        # Org member approves then dismisses -> NOT approved.
+        {
+            "user": {"login": "alice", "type": "User"},
+            "author_association": "MEMBER",
+            "state": "APPROVED",
+        },
+        {
+            "user": {"login": "alice", "type": "User"},
+            "author_association": "MEMBER",
+            "state": "DISMISSED",
+        },
+        # Org owner approves then leaves a follow-up comment -> STILL approved.
+        {
+            "user": {"login": "founder", "type": "User"},
+            "author_association": "OWNER",
+            "state": "APPROVED",
+        },
+        {
+            "user": {"login": "founder", "type": "User"},
+            "author_association": "OWNER",
+            "state": "COMMENTED",
+        },
+    ]
+    assert approved_org_reviewers(reviews) == ["founder"]
+
+
+def test_ci_requires_live_org_approval_for_comment_approved_baseline_and_new_ignores(
+    repo: Path,
+) -> None:
+    # Even with the written comment, CI must reject without a live GitHub org-member APPROVED review.
+    (repo / "scripts/ci/baselines/api-shape-twins.txt").write_text(
+        "a.ts:A=AModel\n"
+        "# growth approved by aryanranderiya on 2026-12-28: test reason\n"
+        "b.ts:B=BModel\n"
+    )
+    (repo / "app.py").write_text((repo / "app.py").read_text() + "z = 1  # noqa: F841 sneaky\n")
+
+    mock_gh = _MockGitHub(
+        {
+            42: [
+                {
+                    "user": {"login": "outside", "type": "User"},
+                    "author_association": "COLLABORATOR",
+                    "state": "APPROVED",
+                }
+            ],
+            43: [
+                {
+                    "user": {"login": "sankalpaacharya", "type": "User"},
+                    "author_association": "MEMBER",
+                    "state": "APPROVED",
+                }
+            ],
+        }
+    )
+    try:
+        base_env = {
+            **os.environ,
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_EVENT_NAME": "pull_request",
+            "GITHUB_REPOSITORY": "theexperiencecompany/gaia",
+            "GITHUB_API_URL": mock_gh.url,
+            "GH_TOKEN": "test-token",
+        }
+        # PR 42 only has outside collaborator approval -> FAIL.
+        denied = subprocess.run(
+            [sys.executable, str(SCRIPT), "growth", "--base", "master", "--root", str(repo)],
+            env={**base_env, "PR_NUMBER": "42"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert denied.returncode == 1, denied.stdout + denied.stderr
+        assert "requires an APPROVED GitHub review" in denied.stdout
+        assert "new noqa ignore" in denied.stdout
+
+        # PR 43 has real org-member approval -> PASS.
+        granted = subprocess.run(
+            [sys.executable, str(SCRIPT), "growth", "--base", "master", "--root", str(repo)],
+            env={**base_env, "PR_NUMBER": "43"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert granted.returncode == 0, granted.stdout + granted.stderr
+        assert "approved by `theexperiencecompany` org member(s): sankalpaacharya" in granted.stdout
+    finally:
+        mock_gh.close()

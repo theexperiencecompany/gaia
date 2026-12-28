@@ -1084,12 +1084,9 @@
       "cache": false,
       "inputs": [
         "ciHarness",
-        "{workspaceRoot}/scripts/ci/lib/test-slices.json",
-        "{workspaceRoot}/scripts/ci/lib/ci_speed.py",
-        "{workspaceRoot}/tools/lints/*_baseline.txt",
-        "{workspaceRoot}/apps/api/tests/meta/*_baseline.txt",
-        "{workspaceRoot}/tools/lints/*.py",
-        "{workspaceRoot}/.github/workflows/*.yml",
+        "{workspaceRoot}/**/*",
+        "!{workspaceRoot}/**/*.md",
+        "!{workspaceRoot}/**/*.mdx",
         {
           "externalDependencies": []
         }
@@ -1099,6 +1096,7 @@
           "job": "lint-node",
           "check": "baseline-growth",
           "area": "contracts",
+          "reuse": false,
           "events": ["pull_request", "merge_group"]
         }
       }
