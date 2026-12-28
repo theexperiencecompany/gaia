@@ -100,6 +100,8 @@ runs:
         # fresh install. No CI job runs Electron: desktop-pr-build packages
         # with electron-builder, which fetches its own distribution.
         ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        # @sentry/cli only uploads sourcemaps during production deploys, never during lint/test.
+        SENTRYCLI_SKIP_DOWNLOAD: "1"
         ONLY_NX: ${{ inputs.only-nx }}
         FILTER: ${{ inputs.filter }}
       run: |
