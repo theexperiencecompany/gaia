@@ -11,7 +11,7 @@ from tenacity import (
 from app.config.settings import settings
 from app.constants.http import INTERNAL_CALLER_HEADER
 from app.constants.public_pages import (
-    PUBLIC_LIST_CACHE_PREFIXES,
+    PUBLIC_CACHE_PREFIXES,
     PUBLIC_PAGES_REVALIDATE_ATTEMPTS,
     PUBLIC_PAGES_REVALIDATE_PATH,
     PUBLIC_PAGES_REVALIDATE_RETRY_WAIT_SECONDS,
@@ -49,15 +49,15 @@ async def _post_change(token: str, domain: PublicPageDomain) -> None:
                 response.raise_for_status()
 
 
-def _cached_list_keys(_func_name: str, domain: PublicPageDomain) -> str:
-    return f"{PUBLIC_LIST_CACHE_PREFIXES[domain]}:*"
+def _cached_answer_keys(_func_name: str, domain: PublicPageDomain) -> str:
+    return f"{PUBLIC_CACHE_PREFIXES[domain]}:*"
 
 
-@CacheInvalidator(key_generator=_cached_list_keys, clear_first=True)
+@CacheInvalidator(key_generator=_cached_answer_keys, clear_first=True)
 async def invalidate_public_pages(domain: PublicPageDomain) -> None:
     """Drop every cached copy of domain's public data, after the change is stored.
 
-    The API's own cached list goes first, since the web server's rebuilt pages read
+    The API's own cached answers go first, since the web server's rebuilt pages read
     it. Never raises for the web server: the change is already saved, so a lost call
     is logged and the pages stay until their daily rebuild or the domain's next change.
     """

@@ -703,6 +703,16 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             offset=offset,
         )
 
+    async def public_step_categories(self) -> list[str]:
+        """Return each distinct step category of the public and explore workflows."""
+        found = await self._scalars(
+            select(_Step.category)
+            .join(WorkflowRow, WorkflowRow.id == _Step.workflow_id)
+            .where(_PUBLIC_OR_EXPLORE)
+            .distinct()
+        )
+        return [str(category) for category in found]
+
     async def count_public_by_step_category(self, category: str) -> int:
         """Total workflows matching find_public_by_step_category."""
         return await self._count(_PUBLIC_OR_EXPLORE, _step_category_matches(category))
