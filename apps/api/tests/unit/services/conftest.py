@@ -18,6 +18,7 @@ import pytest
 from app.models.outbox_models import OutboxPayload, Owed
 from app.models.payment_models import SubscriptionDocument
 from app.models.user_models import UserDocument
+from app.models.workflow_models import RepeatedWording
 from app.services.outbox.effects import EFFECTS
 from app.services.payments.payment_webhook_service import PaymentWebhookService
 from shared.py.ids import new_object_id
@@ -140,6 +141,17 @@ def _make_webhook_event(event_type: str, data: dict[str, Any]) -> dict[str, Any]
 # ---------------------------------------------------------------------------
 # Fixtures shared by DodoPaymentService and PaymentWebhookService tests
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def nobody_elses_words() -> Iterator[AsyncMock]:
+    """No published workflow has the text of a workflow a test creates."""
+    with patch(
+        "app.services.workflow.service.workflow_repository.wording_repeated_in_community",
+        new=AsyncMock(return_value=RepeatedWording(title=False, description=False)),
+    ) as repeated:
+        yield repeated
+
 
 # Webhook-service fixtures --------------------------------------------------
 

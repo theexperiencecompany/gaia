@@ -33,6 +33,7 @@ from app.models.workflow_models import (
     GeneratedWorkflow,
     IntegrationRef,
     PromptTriggerHint,
+    RepeatedWording,
     TriggerConfig,
     TriggerType,
     UpdateWorkflowRequest,
@@ -79,6 +80,8 @@ from tests.helpers import (
     present,
     users_get,
 )
+
+pytestmark = pytest.mark.usefixtures("nobody_elses_words")
 
 # ---------------------------------------------------------------------------
 # Shared helpers / constants
@@ -732,6 +735,58 @@ class TestCreateWorkflowStoresWhatWasAsked:
         )
         assert stored.integration_ids == ["gmail"]
         self.filter_ids.assert_awaited_once_with(["gmail", "made-up"])
+
+    @pytest.mark.parametrize(
+        ("source", "worded_through", "titled_by_gaia"),
+        [
+            (None, 0, True),
+            ({"user_id": "someone-else"}, 0, True),
+            ({"user_id": USER_ID}, None, False),
+            ({"user_id": None, "is_explore": True, "activated": False}, None, False),
+        ],
+        ids=["gone", "someone else's", "the user's own", "an explore template"],
+    )
+    async def test_a_copy_is_the_users_words_only_when_its_source_is(
+        self,
+        source: dict[str, object] | None,
+        worded_through: int | None,
+        titled_by_gaia: bool,
+    ):
+        found = source and WorkflowDocument.model_validate(_make_workflow().model_dump() | source)
+        request = _make_create_request().model_copy(update={"copied_from": "wf_source"})
+        with patch(f"{_REPO}.get", new=AsyncMock(return_value=found)) as get:
+            await _create(request, USER_ID)
+
+        get.assert_awaited_once_with("wf_source")
+        stored = last_await(self.create).args[0]
+        assert (stored.worded_through_seq, stored.titled_by_gaia) == (
+            worded_through,
+            titled_by_gaia,
+        )
+
+    @pytest.mark.parametrize("description", ["A test workflow", None])
+    async def test_text_someone_else_published_is_not_the_users(
+        self, nobody_elses_words: AsyncMock, description: str | None
+    ):
+        nobody_elses_words.return_value = RepeatedWording(title=False, description=True)
+
+        await _create(_make_create_request(description=description), USER_ID)
+
+        nobody_elses_words.assert_awaited_once_with(
+            USER_ID, title="New Workflow", description=description or ""
+        )
+        stored = last_await(self.create).args[0]
+        assert (stored.worded_through_seq, stored.titled_by_gaia) == (0, False)
+
+    @pytest.mark.parametrize("origin", [WorkflowOrigin.SYSTEM, WorkflowOrigin.TODO_REQUESTED])
+    async def test_text_our_code_wrote_is_not_compared(
+        self, nobody_elses_words: AsyncMock, origin: WorkflowOrigin
+    ):
+        await WorkflowService.create_workflow(_make_create_request(), USER_ID, created_via=origin)
+
+        nobody_elses_words.assert_not_awaited()
+        stored = last_await(self.create).args[0]
+        assert (stored.worded_through_seq, stored.titled_by_gaia) == (None, False)
 
     async def test_the_origin_the_caller_named_is_stored(self):
         await WorkflowService.create_workflow(
@@ -1455,12 +1510,8 @@ class TestUpdateWorkflowGate:
             WORKFLOW_ID, _make_update_request(title="Renamed"), USER_ID
         )
 
-        # Renamed by the user, so it is worded by them.
-        assert self._written(repo) == {
-            "title": "Renamed",
-            "worded_through_seq": None,
-            "titled_by_gaia": False,
-        }
+        # Whose words the description is does not change with the title.
+        assert self._written(repo) == {"title": "Renamed", "titled_by_gaia": False}
 
     async def test_a_trigger_rebuilt_from_the_editor_keeps_the_gate(self, repo: AsyncMock) -> None:
         request = _make_update_request(

@@ -57,6 +57,7 @@ from app.models.trigger_gate_models import GateSkipRecord
 from app.models.workflow_models import (
     ExploreTemplate,
     PublicWorkflowRow,
+    RepeatedWording,
     SystemWorkflowDefinition,
     TriggerConfig,
     TriggerType,
@@ -637,6 +638,30 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         if exclude_id:
             where.append(WorkflowRow.id != exclude_id)
         return await self._find_one(*where)
+
+    async def wording_repeated_in_community(
+        self, user_id: str, *, title: str, description: str
+    ) -> RepeatedWording:
+        """Say which of these texts a community workflow of someone else already has; a blank description is nobody's."""
+        # is_public == true(): Postgres does not match IS TRUE to the partial indexes.
+        elsewhere = (
+            WorkflowRow.is_public == true(),
+            WorkflowRow.is_explore.is_(False),
+            WorkflowRow.user_id.is_distinct_from(user_id),
+        )
+        rows = await self._rows(
+            select(
+                exists().where(WorkflowRow.title == title, *elsewhere).label("title"),
+                exists()
+                .where(
+                    WorkflowRow.description == description,
+                    WorkflowRow.description != "",
+                    *elsewhere,
+                )
+                .label("description"),
+            )
+        )
+        return RepeatedWording(title=rows[0]["title"], description=rows[0]["description"])
 
     # ------------------------------------------------- public marketplace reads
 

@@ -71,6 +71,7 @@ function buildWorkflowRequest(
       useCase?.system_workflow_key ??
       communityWorkflow?.system_workflow_key ??
       undefined,
+    copied_from: useCase?.published_id ?? communityWorkflow?.id,
     // Pass formatted steps if available to avoid regeneration
     ...(formattedSteps &&
       formattedSteps.length > 0 && {

@@ -534,6 +534,10 @@ class CreateWorkflowRequest(DraftedWorkflow):
     generate_immediately: bool = Field(
         default=False, description="Generate steps immediately vs background"
     )
+    copied_from: str | None = Field(
+        default=None,
+        description="The published workflow whose title and description these are.",
+    )
 
     # System workflow fields — set by provisioner, not by regular API users
     source_integration: str | None = Field(
@@ -544,6 +548,14 @@ class CreateWorkflowRequest(DraftedWorkflow):
         default=None,
         description="Stable key linking to the original definition in code.",
     )
+
+
+@dataclass(slots=True, frozen=True)
+class RepeatedWording:
+    """Which of a workflow's texts another user's published workflow already has."""
+
+    title: bool
+    description: bool
 
 
 class CreateWorkflowFromTodoRequest(BaseModel):
@@ -903,9 +915,9 @@ class WorkflowDocument(Workflow, StoredDocument):
     created_via: WorkflowOrigin | None = None
     #: The chat GAIA last wrote its title and description in.
     source_conversation_id: str | None = None
-    #: That chat's last log entry then; None while they are as the user or our code wrote them.
+    #: That chat's last log entry then, 0 for a copied description; None while the user's or our code's.
     worded_through_seq: Int32 | None = None
-    #: GAIA has since reworded the title of a description that is the user's.
+    #: The title is not the user's: GAIA worded it, or it was copied from someone else's workflow.
     titled_by_gaia: bool = False
     #: When an event last matched its integration trigger, to within the write throttle.
     trigger_last_event_at: datetime | None = None
