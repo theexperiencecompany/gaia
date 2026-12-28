@@ -334,3 +334,25 @@ class TestAHandOffCoversItsOwnMessages:
         with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)) as answer:
             await _call(_args(messages=messages))
         assert last_await(answer).args[3].why.handing_off is False
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+class TestAnswerOpenItemContractClarity:
+    """Regression: over-compressed tool schema let Comms pass a Gmail draft id to answer_open_item."""
+
+    def test_schema_restricts_to_open_items_and_excludes_email_drafts(self) -> None:
+        desc = (answer_open_item.description or "").lower()
+        assert "open items" in desc
+        assert "workflow draft" in desc
+        assert "email draft" in desc or "gmail" in desc
+        assert "call_executor" in desc
+
+        args_schema = answer_open_item.args_schema
+        assert isinstance(args_schema, type) and issubclass(args_schema, BaseModel)
+        props = args_schema.model_json_schema()["properties"]
+        item_id_desc = str(props["item_id"].get("description", "")).lower()
+        decision_desc = str(props["decision"].get("description", "")).lower()
+        assert "open items" in item_id_desc
+        assert "email draft" in item_id_desc
+        assert "workflow draft" in decision_desc

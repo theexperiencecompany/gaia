@@ -95,6 +95,24 @@ class TestFormatToolCallEntry:
         assert result["data"]["show_category"] is False
 
     @pytest.mark.asyncio
+    async def test_answer_open_item_uses_approvals_icon_and_friendly_label(self) -> None:
+        tool_call: ToolCall = {"name": "answer_open_item", "args": {}, "id": "tc_open_item"}
+        mock_registry = MagicMock()
+        mock_registry.get_category_of_tool.return_value = "unknown"
+        mock_registry.get_all_tools_for_search.return_value = []
+        with patch(
+            "app.agents.core.agent_utils.get_tool_registry",
+            new_callable=AsyncMock,
+            return_value=mock_registry,
+        ):
+            result = await format_tool_call_entry(tool_call)
+
+        assert result is not None
+        assert result["data"]["tool_category"] == "approvals"
+        assert result["data"]["message"] == "Noting your answer"
+        assert result["data"]["show_category"] is False
+
+    @pytest.mark.asyncio
     async def test_activate_integration_names_the_app_it_connects_to(self) -> None:
         tool_call: ToolCall = {
             "name": "activate_integration",

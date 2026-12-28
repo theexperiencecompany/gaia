@@ -21,6 +21,7 @@ from app.constants.execute import (
     TICKET_APPROVE_NAME,
     TICKET_REVOKE_NAME,
 )
+from app.constants.hil import ANSWER_OPEN_ITEM_TOOL_NAME
 from app.constants.log_tags import LogTag
 from app.constants.tool_labels import TOOL_DISPLAY_NAMES, humanize_tool_name
 from app.db.repositories.integrations import integration_repository
@@ -280,6 +281,9 @@ _SPECIAL_TOOLS: dict[str, tuple[str, str, bool]] = {
     "finish_task": ("finish_task", "Wrapping up", False),
     TICKET_APPROVE_NAME: ("approvals", "Going ahead with what you approved", False),
     TICKET_REVOKE_NAME: ("approvals", "Withdrawing an approval", False),
+    ANSWER_OPEN_ITEM_TOOL_NAME: ("approvals", "Noting your answer", False),
+    "batch_read": ("executor", "Checking your apps in parallel", False),
+    "run_read_script": ("executor", "Filtering results", False),
 }
 
 # The activate card's label once the integration's name is known.

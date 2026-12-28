@@ -255,3 +255,19 @@ class TestOversizedArgsKeepTheirContract:
         doc = render_tool_doc(info, None, compact_header=True)
         assert ARGS_HEADER not in doc
         assert "query: str  # Search query" in doc
+
+    @pytest.mark.regression
+    async def test_important_workflow_directive_survives_summary_clipping(self) -> None:
+        """Regression: clipping tool descriptions at 120 chars dropped GMAIL_SEND_EMAIL's draft/GMAIL_SEND_DRAFT guidance."""
+        desc = (
+            "Sends an email using Gmail API using the authenticated user's Google account with full "
+            "support for recipients, subject lines, and rich body content.\n\n"
+            "IMPORTANT WORKFLOW: Unless the user explicitly requests immediate sending, prefer "
+            "creating a draft first using GMAIL_CREATE_EMAIL_DRAFT for user review. If a draft "
+            "was already created in the current conversation, use GMAIL_SEND_DRAFT with the "
+            "draft_id instead of this tool."
+        )
+        doc = await _doc(_tool(name="GMAIL_SEND_EMAIL", description=desc))
+        assert "IMPORTANT WORKFLOW:" in doc
+        assert "GMAIL_CREATE_EMAIL_DRAFT" in doc
+        assert "GMAIL_SEND_DRAFT" in doc

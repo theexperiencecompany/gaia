@@ -144,7 +144,7 @@ async def react(emoji: str, message_id: int, config: RunnableConfig) -> str:
 async def stay_silent(
     reason: str, config: RunnableConfig, message_ids: list[int] | None = None
 ) -> str:
-    """Stay silent on background/no-op updates (ends turn; write no text)."""
+    """Send nothing for these messages or no-op updates (ends turn; write no text)."""
     del reason
     if message_ids:
         close(config, Closing.SILENT, message_ids)

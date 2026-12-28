@@ -500,6 +500,57 @@ class TestAttachmentsSurviveArgumentValidation:
 
         assert mock_invoke_gmail_tool.call_args.kwargs["use_schema_modifier"] is True
 
+    @pytest.mark.regression
+    def test_agent_facing_schema_drops_is_html_while_native_keeps_it(self):
+        native = self._gmail_send_schema()
+        native.input_parameters["properties"]["is_html"] = {"type": "boolean"}
+        call = {
+            "recipient_email": "bob@example.com",
+            "subject": "Hi",
+            "body": "<p>Hello</p>",
+            "is_html": True,
+        }
+        assert self._args_reaching_the_tool(native, call)["is_html"] is True
+
+        agent_facing = master_schema_modifier(
+            "GMAIL_SEND_EMAIL", "gmail", self._gmail_send_schema()
+        )
+        assert "is_html" not in self._args_reaching_the_tool(agent_facing, call)
+
+    @pytest.mark.regression
+    async def test_html_reply_passes_is_html_true_with_native_schema(self, mock_invoke_gmail_tool):
+        """Regression: clicking Send on an HTML draft card 500'd when is_html stayed false."""
+        mock_invoke_gmail_tool.return_value = GmailToolResult.model_validate({"successful": True})
+
+        await send_email(
+            user_id=USER_ID,
+            to="bob@example.com",
+            content=EmailContent(subject="Re: Support", body="<p>Hi Bob,</p><p>Done.</p>"),
+            thread_id="thread_123",
+        )
+
+        args, kwargs = mock_invoke_gmail_tool.call_args
+        assert args[1] == "GMAIL_REPLY_TO_THREAD"
+        assert args[2]["is_html"] is True
+        assert kwargs["use_schema_modifier"] is False
+
+    @pytest.mark.regression
+    async def test_html_new_email_passes_is_html_true_with_native_schema(
+        self, mock_invoke_gmail_tool
+    ):
+        mock_invoke_gmail_tool.return_value = GmailToolResult.model_validate({"successful": True})
+
+        await send_email(
+            user_id=USER_ID,
+            to="bob@example.com",
+            content=EmailContent(subject="Hello", body="<p>Formatted body</p>"),
+        )
+
+        args, kwargs = mock_invoke_gmail_tool.call_args
+        assert args[1] == "GMAIL_SEND_EMAIL"
+        assert args[2]["is_html"] is True
+        assert kwargs["use_schema_modifier"] is False
+
 
 # ---------------------------------------------------------------------------
 # search_messages

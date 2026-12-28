@@ -53,17 +53,26 @@ async def answer_open_item(
     config: RunnableConfig,
     messages: Annotated[list[AnyMessage], InjectedState("messages")],
     tool_call_id: Annotated[str, InjectedToolCallId],
-    item_id: Annotated[str, "Open item id."],
+    item_id: Annotated[
+        str,
+        "Exact id copied from the Open Items list (never invent an id or pass an email draft id).",
+    ],
     user_words: Annotated[str, "Exact words answering this item only."],
     anchor: Annotated[Anchor, "follows, named, or reply_to."],
     sure: Annotated[Literal["yes", "unsure"], "unsure if ambiguous."],
     requests: Annotated[list[str] | None, "Separate new requests (exact quotes)."] = None,
     message: Annotated[int | None, "[#n] handle if multiple."] = None,
     choice: Annotated[str | None, "Picked option verbatim."] = None,
-    decision: Annotated[ApprovalDecision | None, "approve/deny for approvals/drafts."] = None,
-    change: Annotated[str | None, "Requested edits to approval/draft."] = None,
+    decision: Annotated[
+        ApprovalDecision | None,
+        "For a pending approval or workflow draft only: approve or deny (None for a question).",
+    ] = None,
+    change: Annotated[
+        str | None,
+        "For a pending approval or workflow draft only: requested edits (None if just deciding).",
+    ] = None,
 ) -> str:
-    """Record user's answer to one pending approval, draft, or question."""
+    """Record user's answer ONLY to an item listed under Open Items (pending approval, workflow draft, or question). NEVER call for Gmail/email drafts (use call_executor to send those) and never invent an item_id."""
     conversation_id = read_agent_configurable(config).thread_id
     if conversation_id is None:
         raise ToolException("This run has no chat, so there is no item to answer here.")

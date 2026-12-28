@@ -25,10 +25,9 @@ GMAIL_BATCH_MODIFY_CAP = 1000
 GMAIL_FORMAT_FULL = "full"
 GMAIL_FORMAT_METADATA = "metadata"
 
-# Bounded fan-out for the per-message GET calls within one list page. The
-# handler runs sync (off-loop), so a small thread pool turns up to
-# MAX_ABSOLUTE_MESSAGES sequential round-trips into a handful of batches.
-FETCH_CONCURRENCY = 8
+# Bounded fan-out for per-message GET calls within one page (Gmail allows 250
+# quota units/sec/user; 5 units per messages.get = 50/sec).
+FETCH_CONCURRENCY = 20
 
 # Absolute ceiling on total messages aggregated by a single tool call.
 # Two pages at the Gmail per-page cap is the hard upper bound, anything

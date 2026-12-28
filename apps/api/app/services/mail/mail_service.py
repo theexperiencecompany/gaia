@@ -21,6 +21,7 @@ from app.services.composio.composio_service import (
     get_composio_service,
 )
 from app.utils.general_utils import transform_gmail_message
+from app.utils.markdown_utils import looks_like_html
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.mail import EmailReplied, EmailSent
 from shared.py.wide_events import MailContext, log
@@ -173,6 +174,9 @@ async def send_email(
             parameters["cc"] = content.cc_list
         if content.bcc_list:
             parameters["bcc"] = content.bcc_list
+        is_html = looks_like_html(content.body)
+        if is_html:
+            parameters["is_html"] = True
         if attachments:
             # Composio types Gmail's `attachment` as a single FileUploadable, not
             # an array, so reject extra files up front instead of uploading them
@@ -190,11 +194,10 @@ async def send_email(
             has_recipients=bool(to),
         )
 
-        # ``attachment`` is Gmail's native param; the agent schema modifier swaps it
-        # for ``attachments``, but its before-hook is off on this path, so that
-        # schema would drop the key and send with no file — use the native schema.
+        # Native schema needed when passing ``attachment`` or ``is_html``: the
+        # agent modifiers swap/hide both keys and LangChain drops undeclared args.
         result = await invoke_gmail_tool(
-            user_id, tool_name, parameters, use_schema_modifier=not attachments
+            user_id, tool_name, parameters, use_schema_modifier=not (attachments or is_html)
         )
         if result.successful:
             attachment_count = len(attachments) if attachments else 0

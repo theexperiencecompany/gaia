@@ -435,7 +435,7 @@ async def cancel_executor(
     config: RunnableConfig,
     task_ids: Annotated[
         list[str],
-        "task_ids to stop ([] = all in this chat).",
+        "task_ids to stop (this chat or running outside it; [] = all in this chat).",
     ] = [],  # noqa: B006 -- empty default is the cancel-all sentinel; list is never mutated
     message: Annotated[
         str | None,

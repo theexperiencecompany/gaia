@@ -17,21 +17,38 @@ from app.constants.execute import ARGS_SCHEMA_MAX_CHARS, EXECUTE_TOOL_NAME
 from app.utils.general_utils import clip_text
 
 _DESCRIPTION_MAX_CHARS = 120
+_DIRECTIVE_MAX_CHARS = 320
 _UNDOCUMENTED_RETURNS = "Return shape: undocumented; inspect first response."
 _TRAILING_SECTION_RE = re.compile(
     r"\n\s*(?:Args|Arguments|Parameters|USAGE|Usage|Returns|RECURRENCE|Notes)\s*:",
     re.IGNORECASE,
 )
+_IMPORTANT_DIRECTIVE_RE = re.compile(
+    r"(?:^|\n)\s*(?:⚠️\s*)?(IMPORTANT(?:\s+WORKFLOW)?\s*:.*)",
+    re.DOTALL,
+)
 _ALLCAPS_BANNER_RE = re.compile(r"^[A-Z0-9_ /:()\-]{4,80}\n+")
 
 
 def _summary_line(description: str) -> str:
-    """Keep the concise opening summary, stripping ALLCAPS banners and duplicated Args/USAGE blocks."""
-    cleaned = _ALLCAPS_BANNER_RE.sub("", description.strip())
+    """Keep the concise opening summary plus any IMPORTANT directive appended by schema modifiers."""
+    stripped = description.strip()
+    directive = ""
+    if (imp := _IMPORTANT_DIRECTIVE_RE.search(stripped)) is not None:
+        directive_body = imp.group(1)
+        if (trail := _TRAILING_SECTION_RE.search(directive_body)) is not None:
+            directive_body = directive_body[: trail.start()]
+        directive = clip_text(" ".join(directive_body.split()), _DIRECTIVE_MAX_CHARS)
+        stripped = stripped[: imp.start()].strip()
+
+    cleaned = _ALLCAPS_BANNER_RE.sub("", stripped)
     cut = _TRAILING_SECTION_RE.search(cleaned)
     if cut is not None:
         cleaned = cleaned[: cut.start()]
-    return clip_text(" ".join(cleaned.split()), _DESCRIPTION_MAX_CHARS)
+    summary = clip_text(" ".join(cleaned.split()), _DESCRIPTION_MAX_CHARS)
+    if summary and directive:
+        return f"{summary} {directive}"
+    return summary or directive
 
 
 def render_tool_doc(
