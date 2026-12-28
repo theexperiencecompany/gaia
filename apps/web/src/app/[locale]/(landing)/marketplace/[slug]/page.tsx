@@ -66,9 +66,12 @@ async function integrationAtSlug(
   return getPublicIntegration(await marketplaceApiIdentifier(slug));
 }
 
-/** Whether the app is one of the thousands beyond the built-in and published ones. */
+/**
+ * Whether the app is one of the thousands beyond the built-in and published ones. An answer with
+ * no origin, from an API older than this build, says nothing: Gmail must not read as one of them.
+ */
 function isLongTail({ source, origin }: PublicIntegrationResponse): boolean {
-  return source === "platform" && origin !== "code";
+  return source === "platform" && origin != null && origin !== "code";
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
