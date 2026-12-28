@@ -307,6 +307,7 @@ class TestDescribePendingPairing:
         started = await device_service.start_pairing("CLI box", "linux", "0.1")
         key = f"{DEVICE_PAIRING_PREFIX}{started.device_code}"
         record = await get_cache(key)
+        assert isinstance(record, dict)
         del record["requested_at"]
         await redis_cache.set(key, record)
 
