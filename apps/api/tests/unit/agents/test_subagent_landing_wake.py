@@ -130,9 +130,11 @@ class TestARunWhoseServerDied:
 
     @pytest.fixture
     def closed(self) -> Iterator[AsyncMock]:
-        owner = AuthenticatedUser(user_id="u1")
+        async def owner(user_id: str) -> AuthenticatedUser:
+            return AuthenticatedUser(user_id=user_id)
+
         with (
-            patch.object(landing, "require_owner", AsyncMock(return_value=owner)),
+            patch.object(landing, "require_owner", owner),
             patch.object(landing, "close_folded_stream", new_callable=AsyncMock) as close,
         ):
             yield close
