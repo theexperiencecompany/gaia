@@ -35,7 +35,7 @@ from app.models.mail_models import DraftEmail
 from app.services.conversation.work_log import WorkReport
 from app.services.hil.connected_app import AppCall, AppPending, app_call_verdict
 from app.services.hil.draft_send import SentMail, draft_digest
-from app.services.hil.fingerprint import approval_fingerprint
+from app.services.hil.fingerprint import approval_fingerprint, canonical_digest
 from app.services.hil.ledger_decide import RedeemResult
 from app.services.hil.utils import GatedApproval, GatedCall
 from app.utils.artifact_utils import FILE_LINKS
@@ -701,3 +701,9 @@ class TestARaceForTheSameCall:
         verdict = await self._lose_the_race(world, twin)
 
         assert verdict == ran
+
+
+def test_a_draft_digest_covers_only_what_the_draft_fills_in() -> None:
+    """A field added to the email later must not void approvals that are still waiting."""
+    filled = {"to": ["dana@example.com"], "subject": "Q3 plan", "body": "Numbers attached."}
+    assert draft_digest(DRAFT) == canonical_digest(filled)

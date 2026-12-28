@@ -1702,11 +1702,21 @@ class TestDraftSendSafety:
         read = AsyncMock(return_value=original)
 
         with patch(f"{DRAFT_SEND}.{reader}", new=read):
-            await gate.decide_tool_call(gated_request(name=tool, args=args))
+            await gate.decide_tool_call(
+                gated_request(
+                    name=EXECUTE_TOOL_NAME,
+                    args={
+                        "task_description": "send it",
+                        "tool_name": tool,
+                        "data": args,
+                        "account": GATED_ACCOUNT,
+                    },
+                )
+            )
 
-        read.assert_awaited_once_with(USER_ID, read_as, account=None)
+        read.assert_awaited_once_with(USER_ID, read_as, account=GATED_ACCOUNT)
         asked = last_await(gate_seams.requested).args[2].description
-        assert asked.headline.endswith("to vee@fund.com")
+        assert "to vee@fund.com" in asked.headline
         assert [(d.label, d.value) for d in asked.details] == details
 
     async def test_the_judge_sees_what_a_forward_takes_along_and_who_was_on_it(

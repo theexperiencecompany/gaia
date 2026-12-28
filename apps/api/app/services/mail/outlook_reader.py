@@ -37,7 +37,7 @@ async def read_outlook_draft(
     is_html = message.body.content_type.lower() == "html"
     content = message.body.content
     return DraftEmail(
-        sender="".join(_addresses([message.sender] if message.sender else [])),
+        sender=next(iter(_addresses([message.sender] if message.sender else [])), ""),
         to=_addresses(message.to),
         cc=_addresses(message.cc),
         bcc=_addresses(message.bcc),

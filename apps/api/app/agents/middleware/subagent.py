@@ -53,7 +53,7 @@ from app.agents.tools.run_once import call_key
 from app.agents.workspace.offload import read_offload
 from app.agents.workspace.skill_loader import integration_subagent_ids
 from app.constants.agents import LARGE_TOOL_RESULT_CHARS, SUBAGENT_STEERING_TOOL_NAMES
-from app.constants.general import SPAWN_AGENT_NAME, SPAWN_THREAD_PREFIX
+from app.constants.general import SPAWN_AGENT_NAME
 from app.constants.llm import SPAWN_SEGMENT_STEPS
 from app.constants.log_tags import LogTag
 from app.helpers.agent_helpers import AgentIdentity, AgentThread, AgentTurn, build_agent_config
@@ -62,6 +62,7 @@ from app.models.agent_models import (
     AnyAgentMiddleware,
     agent_configurable,
 )
+from app.utils.checkpoint_threads import spawn_thread_id
 from shared.py.wide_events import log
 
 
@@ -340,7 +341,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         # One thread per spawn call, never reused: the key is unique
         # and stable across replays. ``spawn_`` prefix lets
         # checkpoint_retention_tasks.py reclaim these once stale.
-        thread_id = f"{SPAWN_THREAD_PREFIX}{conversation_id}_{call_key}"
+        thread_id = spawn_thread_id(conversation_id, call_key)
 
         spawn_config = await build_agent_config(
             identity=AgentIdentity(

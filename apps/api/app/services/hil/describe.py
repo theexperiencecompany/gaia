@@ -38,6 +38,14 @@ _EACH = "[]."
 _UNNAMED_FILE = "a file with no name"
 
 
+class _FileArgument(BaseModel):
+    """What a file argument says about itself; the calling model wrote it, so any value may be there."""
+
+    name: object = None
+    workspace_path: object = None
+    url: object = None
+
+
 @dataclass(frozen=True)
 class _Fact:
     """One field's display values, before it becomes a sentence slot or a detail line."""
@@ -211,14 +219,13 @@ def _file_names(args: Mapping[str, object], key: str) -> list[str]:
 
 def _file_name(file: object) -> str:
     """Return a file's name, with where it comes from when the name does not say so."""
-    fields = file.model_dump() if isinstance(file, BaseModel) else file
-    if not isinstance(fields, Mapping):
-        return str(fields)
-    name = fields.get("name")
-    source = fields.get("workspace_path") or fields.get("url")
-    if name and source and PurePosixPath(str(source)).name != name:
-        return f"{name} ({source})"
-    return str(name or source or _UNNAMED_FILE)
+    if not isinstance(file, BaseModel | Mapping):
+        return str(file)
+    shown = _FileArgument.model_validate(file, from_attributes=True)
+    source = shown.workspace_path or shown.url
+    if shown.name and source and PurePosixPath(str(source)).name != shown.name:
+        return f"{shown.name} ({source})"
+    return str(shown.name or source or _UNNAMED_FILE)
 
 
 def _nested(value: object, path: list[str]) -> object:

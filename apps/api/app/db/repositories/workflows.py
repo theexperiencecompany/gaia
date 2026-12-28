@@ -661,7 +661,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
                 .label("description"),
             )
         )
-        return RepeatedWording(title=rows[0]["title"], description=rows[0]["description"])
+        return RepeatedWording(**rows[0])
 
     # ------------------------------------------------- public marketplace reads
 
