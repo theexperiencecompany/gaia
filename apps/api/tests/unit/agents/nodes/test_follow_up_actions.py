@@ -231,9 +231,10 @@ class TestFollowUpActionsNode:
                 "app.agents.core.nodes.follow_up_actions_node.current_stream_writer",
                 return_value=mock_writer,
             ),
+            # the module's name only: patching time.perf_counter also feeds these readings to other threads
             patch(
-                "app.agents.core.nodes.follow_up_actions_node.time.perf_counter",
-                side_effect=[10.0, 10.25],
+                "app.agents.core.nodes.follow_up_actions_node.time",
+                MagicMock(perf_counter=MagicMock(side_effect=[10.0, 10.25])),
             ),
         ):
             await follow_up_actions_node(state, config, _make_store())
