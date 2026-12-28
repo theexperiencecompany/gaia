@@ -71,7 +71,7 @@ case "$1" in
     esac
     # $REC/rabbit-store-broken: the broker answers diagnostics but cannot write its metadata store.
     if [ -f "$REC/rabbit-store-broken" ]; then
-      case "$*" in *rabbitmqctl*add_vhost*) echo "Error: metadata store unavailable" >&2; exit 69 ;; esac
+      case "$*" in *rabbitmqctl*rabbit_vhost:add*) echo "Error: metadata store unavailable" >&2; exit 69 ;; esac
     fi
     # $REC/pg-setup-probes: for that many more probes only the setup server is up, on the socket alone.
     case "$*" in *pg_isready*)
@@ -667,7 +667,7 @@ def run_bounded(
 def test_a_rabbitmq_probe_that_never_answers_fails_loud_instead_of_hanging(
     tmp_path: Path,
 ) -> None:
-    (tmp_path / "hang-rabbitmq-diagnostics").touch()
+    (tmp_path / "hang-rabbitmqctl").touch()
     proc, elapsed = run_bounded(tmp_path, "up")
     assert proc.returncode == 1
     assert elapsed < HANG_BOUND_SECS
@@ -683,6 +683,16 @@ def test_a_broker_that_pings_but_cannot_declare_a_vhost_is_not_ready(tmp_path: P
     assert "attempts" not in proc.stderr
     assert "gaia-test-rabbitmq" in proc.stderr
     assert "docker rm -f" in proc.stderr
+
+
+def test_the_readiness_check_asks_the_broker_once(tmp_path: Path) -> None:
+    """Three calls took 9.4 of the 10 seconds a check gets, so a loaded machine deleted a healthy broker."""
+    run(tmp_path, "up")
+    (tmp_path / "docker.log").unlink()
+    proc = run(tmp_path, "up")
+    assert "already healthy" in proc.stdout
+    calls = [line for line in docker_log(tmp_path).splitlines() if "-u rabbitmq" in line]
+    assert len(calls) == 1, calls
 
 
 def test_up_waits_past_the_setup_server_a_new_postgres_runs_first(tmp_path: Path) -> None:
@@ -752,6 +762,18 @@ def test_keep_schema_db_preserves_scratch_database_across_db_gates(tmp_path: Pat
     log = docker_log(tmp_path)
     assert 'DROP DATABASE IF EXISTS "gaia_test_schema"' not in log
     assert 'DROP DATABASE IF EXISTS "gaia_test_r4_pgrepo_abcd1234_gw0"' in log
+
+
+def test_cleaning_keeps_the_newest_migrated_templates(tmp_path: Path) -> None:
+    """Dropped with the rest, every run migrated a new one from nothing."""
+    proc = run(tmp_path, "prepare", GAIA_TEST_SERVICES_ONLY="postgres")
+    assert proc.returncode == 0, proc.stderr
+    (listed,) = [
+        line
+        for line in docker_log(tmp_path).splitlines()
+        if "SELECT datname FROM pg_database" in line
+    ]
+    assert re.search(r"NOT IN \(SELECT .*_tpl.*ORDER BY oid DESC LIMIT \d+\)", listed), listed
 
 
 def test_prebuilt_postgres_ci_image_is_tagged_when_hash_matches(tmp_path: Path) -> None:
