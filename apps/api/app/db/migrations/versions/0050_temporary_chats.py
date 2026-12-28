@@ -1,7 +1,7 @@
 """Chats that are never listed or learned from, and are deleted when they end.
 
-Revision ID: 0049_temporary_chats
-Revises: 0048_experience_cap
+Revision ID: 0050_temporary_chats
+Revises: 0049_one_live_memory_per_chain
 Create Date: 2026-12-28
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0049_temporary_chats"
-down_revision: str | Sequence[str] | None = "0048_experience_cap"
+revision: str = "0050_temporary_chats"
+down_revision: str | Sequence[str] | None = "0049_one_live_memory_per_chain"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
