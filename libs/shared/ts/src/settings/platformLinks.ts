@@ -50,6 +50,19 @@ export const LINKED_PLATFORM_DETAILS: Record<
 /** The message that finishes a link made by texting GAIA. */
 export const BOT_AUTH_COMMAND = "/auth";
 
+/**
+ * Opens Messages with the text typed in. iOS reads `sms:<number>&body=<text>`;
+ * it ignores the RFC's `?body=`, and iMessage is Apple only.
+ */
+export function imessageHandoffLink(contactNumber: string, text: string) {
+  return `sms:${contactNumber}&body=${encodeURIComponent(text)}`;
+}
+
+/** The same handoff for a QR code: cameras read `SMSTO:`, not iOS's own `sms:` form. */
+export function imessageHandoffQr(contactNumber: string, text: string) {
+  return `SMSTO:${contactNumber}:${text}`;
+}
+
 export const E164_PHONE_PATTERN = /^\+[1-9]\d{6,14}$/;
 
 /** "Connected as Name (@handle)", or plain "Connected" when the link names no one. */

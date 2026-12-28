@@ -178,6 +178,10 @@ _SUPERSESSION_RELATION: dict[ReconcileOutcome, MemoryRelationType] = {
 }
 
 
+#: Neither a mailbox nor a list another assistant kept says what the user did or owes today,
+#: so these add facts and never write to the journal or the agenda.
+_NOT_TODAYS_SOURCES = frozenset({MemorySourceType.EMAIL, MemorySourceType.MANUAL})
+
 _SHELF_LIFE_TTL_DAYS: dict[MemoryShelfLife, int] = {
     MemoryShelfLife.STATE: STATE_FACT_TTL_DAYS,
     MemoryShelfLife.TASK: AGENDA_ITEM_TTL_DAYS,
@@ -238,6 +242,25 @@ def _route_by_shelf_life(batch: ExtractedMemoryBatch) -> tuple[ExtractedMemoryBa
 
     facts.extend(_agenda_fact(item, due) for item, due in agenda_items)
     return ExtractedMemoryBatch(facts=facts, episode_entries=episode_entries), resolved
+
+
+def _only_facts(batch: ExtractedMemoryBatch, source_type: MemorySourceType) -> ExtractedMemoryBatch:
+    """Keep what a mailbox or a pasted list says off today's journal and the agenda.
+
+    A pasted plan stays as a fact that expires; what another assistant was once asked is dropped.
+    """
+    if source_type not in _NOT_TODAYS_SOURCES:
+        return batch
+    facts = batch.facts
+    if source_type is MemorySourceType.MANUAL:
+        facts = [
+            fact.model_copy(update={"shelf_life": MemoryShelfLife.STATE})
+            if fact.shelf_life is MemoryShelfLife.TASK
+            else fact
+            for fact in facts
+            if fact.shelf_life is not MemoryShelfLife.JOURNAL
+        ]
+    return ExtractedMemoryBatch(facts=facts)
 
 
 async def _forgotten_in(user_id: str, conversation_id: str | None) -> set[int]:
@@ -390,13 +413,7 @@ async def retain(
     )
     timings["extract_ms"] = _elapsed_ms(stage)
 
-    if source_type is MemorySourceType.EMAIL:
-        # A mailbox is an inbound queue, not the user's agenda or journal;
-        # email ingestion contributes durable facts about the user only.
-        batch.episode_entries = []
-        batch.agenda_updates = []
-
-    batch, resolved_agenda = _route_by_shelf_life(batch)
+    batch, resolved_agenda = _route_by_shelf_life(_only_facts(batch, source_type))
 
     result = RetainResult(facts_extracted=len(batch.facts))
     if not batch.facts and not batch.episode_entries and not resolved_agenda:

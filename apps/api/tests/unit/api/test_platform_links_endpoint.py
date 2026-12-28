@@ -135,6 +135,39 @@ class TestMintLinkCode:
         mock_limit.assert_awaited_once_with(FAKE_USER_ID, "platform_link_code")
 
     @pytest.mark.asyncio
+    async def test_a_code_from_settings_only_asks_to_connect(self, client: AsyncClient) -> None:
+        """Someone already using GAIA is not made to introduce themselves again."""
+        with (
+            patch(
+                "app.api.v1.endpoints.platform_links.get_user_onboarding_status",
+                new_callable=AsyncMock,
+            ) as mock_status,
+            patch(
+                "app.api.v1.endpoints.platform_links.mint_platform_link_code",
+                new_callable=AsyncMock,
+                return_value="CODE123",
+            ) as mock_mint,
+            patch("app.api.v1.endpoints.platform_links.enforce_rate_limit", new_callable=AsyncMock),
+            patch.object(settings, "TELEGRAM_BOT_USERNAME", "heygaia_bot"),
+            patch.object(settings, "WHATSAPP_PHONE_NUMBER", "15551234567"),
+        ):
+            resp = await client.post(f"{BASE}/code", params={"origin": "settings"})
+
+        assert resp.status_code == 200
+        assert resp.json() == {
+            "code": "CODE123",
+            "expires_in": 1800,
+            "first_message": "Connect GAIA",
+            "handoff_text": "Connect GAIA #CODE123",
+            "links": {
+                "telegram": "https://t.me/heygaia_bot?start=CODE123",
+                "whatsapp": "https://wa.me/15551234567?text=Connect%20GAIA%20%23CODE123",
+            },
+        }
+        mock_mint.assert_awaited_once_with(FAKE_USER_ID, None)
+        mock_status.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_links_carry_the_code(self, client: AsyncClient) -> None:
         with (
             patch(
@@ -184,7 +217,9 @@ class TestMintLinkCode:
 
         assert resp.status_code == 200
         mock_log.audit.assert_called_once_with("platform link code issued", actor=FAKE_USER_ID)
-        mock_log.set.assert_any_call(user={"id": FAKE_USER_ID}, operation="mint_platform_link_code")
+        mock_log.set.assert_any_call(
+            user={"id": FAKE_USER_ID}, operation="mint_platform_link_code", origin="onboarding"
+        )
         mock_log.set.assert_any_call(outcome="success")
 
     @pytest.mark.asyncio

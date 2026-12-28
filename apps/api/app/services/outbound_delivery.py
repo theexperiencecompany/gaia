@@ -235,11 +235,19 @@ async def publish_outbound_message(
     return OutboundResult.PUBLISHED
 
 
+def account_linked_text(source: ConversationSource) -> str:
+    """GAIA's "you're connected" on a chat app, as CommonMark each bot renders its own way."""
+    return (
+        "✅ **You're connected**\n\n"
+        f"Your {source.display_name} account is linked. "
+        "Message me anytime, or send `/help` to see what I can do."
+    )
+
+
 async def notify_account_linked(platform: str, user_id: str) -> OutboundResult:
     """Send a one-off "you're connected" confirmation to a freshly linked bot account.
 
-    Resolves the bot platform, builds the confirmation copy as CommonMark (each
-    bot renders its own platform-native markdown), and enqueues it. Non-bot
+    Resolves the bot platform and enqueues the confirmation. Non-bot
     sources (web OAuth links, etc.) and unsupported/unlinked platforms are
     skipped. Best-effort: never raises into the caller's linking flow.
     """
@@ -247,14 +255,8 @@ async def notify_account_linked(platform: str, user_id: str) -> OutboundResult:
     if source is None or source not in OUTBOUND_QUEUES:
         return OutboundResult.SKIPPED
 
-    display_name = source.display_name
-    text = (
-        "✅ **You're connected**\n\n"
-        f"Your {display_name} account is linked. "
-        "Message me anytime, or send `/help` to see what I can do."
-    )
     return await publish_outbound_message(
-        source, user_id, [text], ttl_seconds=OUTBOUND_TTL_SECONDS_GREETING
+        source, user_id, [account_linked_text(source)], ttl_seconds=OUTBOUND_TTL_SECONDS_GREETING
     )
 
 

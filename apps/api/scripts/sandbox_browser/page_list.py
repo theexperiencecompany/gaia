@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import threading
 import time
-from typing import cast
+from typing import NamedTuple, cast
 
 from browser_use.ax import AxHelpers
 
@@ -21,18 +21,50 @@ from typing_extensions import override
 
 #: The longest list one look prints; past it the renderer keeps the top and the last fifth.
 LIST_MAX_CHARS = 4000
-#: The page has settled once what it holds stays the same this long, and is read as it is at the cap.
+#: A page has settled once its words stay the same this long, and is read as it is at the cap.
 _QUIET_SECONDS = 0.15
 _SETTLE_CAP_SECONDS = 3.0
-_POLL_SECONDS = 0.05
+#: A page just opened draws in bursts: it takes longer to count as still, and may take longer to.
+_OPENING_QUIET_SECONDS = 0.5
+_OPENING_CAP_SECONDS = 7.0
+#: An opened page with no words and no control yet is only its shell, however still, until this long.
+_SHELL_CAP_SECONDS = 5.0
+#: Words that change by less than this share are a clock or a carousel, not a page still drawing.
+_SAME_WORDS_SHARE = 0.02
+_POLL_SECONDS = 0.1
 #: A later look lists only what changed when at least this share of its lines was there before.
 _SAME_PAGE_SHARE = 0.5
 _STATE_READ = (
     "JSON.stringify([location.href, document.title, document.readyState, "
-    "document.getElementsByTagName('*').length, "
-    "document.body ? document.body.innerText.length : 0])"
+    "document.body ? document.body.innerText.trim().length : 0, "
+    "document.querySelectorAll('a,button,input,select,textarea').length])"
 )
 _CLOSING_LINE = "[/state]"
+
+
+class _PageState(NamedTuple):
+    """Where the page is, and how much it says."""
+
+    url: str
+    title: str
+    ready: str
+    chars: int
+    controls: int
+
+    @property
+    def drawn(self) -> bool:
+        return self.ready != "loading"
+
+    @property
+    def is_shell(self) -> bool:
+        """Whether the page holds nothing yet: its script still has to draw it."""
+        return not self.chars and not self.controls and self.url.startswith("http")
+
+    def says_the_same_as(self, before: _PageState) -> bool:
+        return (
+            self.url == before.url
+            and abs(self.chars - before.chars) <= before.chars * _SAME_WORDS_SHARE
+        )
 
 
 class PageList(AxHelpers):
@@ -50,42 +82,53 @@ class PageList(AxHelpers):
         self._pool = ThreadPoolExecutor(4)
         self._seen: tuple[str, frozenset[str]] = ("", frozenset())
 
-    def _read_state(self) -> list[object]:
-        reply = cast(
-            "dict[str, dict[str, object]]", self.cdp("Runtime.evaluate", expression=_STATE_READ)
-        )
+    def _read_state(self) -> _PageState | None:
+        """Read where the page is and how much it says; None between two documents."""
+        try:
+            reply = cast(
+                "dict[str, dict[str, object]]",
+                self.cdp("Runtime.evaluate", expression=_STATE_READ),
+            )
+        except RuntimeError:
+            return None
         value = reply["result"].get("value")
-        return cast("list[object]", json.loads(value)) if isinstance(value, str) else []
+        return _PageState(*json.loads(value)) if isinstance(value, str) else None
 
     @override
     def settle(self, cap_ms: float = 0, quiet_ms: float = 0, since: float = 0) -> dict[str, object]:
         """Wait, by reads alone, until the page stops changing; the renderer reads its address off this."""
         del cap_ms, quiet_ms, since
-        deadline = time.monotonic() + _SETTLE_CAP_SECONDS
-        state: list[object] = []
-        still_since = time.monotonic()
-        while time.monotonic() < deadline:
-            try:
-                now = self._read_state()
-            except RuntimeError:
-                # Between two documents: the next read finds the new one.
-                now = []
-            if now != state:
-                state, still_since = now, time.monotonic()
-            elif (
-                state and state[2] != "loading" and time.monotonic() - still_since >= _QUIET_SECONDS
-            ):
+        started = still_since = time.monotonic()
+        state: _PageState | None = None
+        while True:
+            now, at = self._read_state(), time.monotonic()
+            opening = now is not None and _bare_url(now.url) != self._seen[0]
+            if now is None or state is None or not now.says_the_same_as(state):
+                state, still_since = now, at
+            quiet = _OPENING_QUIET_SECONDS if opening else _QUIET_SECONDS
+            waited = at - started
+            shell = opening and now is not None and now.is_shell and waited < _SHELL_CAP_SECONDS
+            # What it says may have come while it was loading: only now tells whether it still is.
+            if now is not None and now.drawn and not shell and at - still_since >= quiet:
+                break
+            if waited >= (_OPENING_CAP_SECONDS if opening or now is None else _SETTLE_CAP_SECONDS):
                 break
             time.sleep(_POLL_SECONDS)
-        if not state:
+        if state is None:
             return {"why": "cap", "pending": 0}
-        return {"why": "quiet", "pending": 0, "probe": {"url": state[0], "title": state[1]}}
+        return {"why": "quiet", "pending": 0, "probe": {"url": state.url, "title": state.title}}
 
     @override
     def _nav_error(self, url: object) -> str | None:
         """browser-use reads this off the event buffer, which stays the harness's own here."""
         del url
         return None
+
+    def await_opened(self) -> None:
+        """Wait until the page just opened shows what it holds, at the address it was already on too."""
+        self._seen = ("", frozenset())
+        probe = cast("dict[str, str]", self.settle().get("probe", {}))
+        self._seen = (_bare_url(probe.get("url", "")), frozenset())
 
     def look(self, max_chars: int = LIST_MAX_CHARS) -> str:
         """Return the whole page as a numbered list."""
@@ -111,8 +154,12 @@ class PageList(AxHelpers):
         )
 
 
+def _bare_url(url: str) -> str:
+    return url.split("#", 1)[0]
+
+
 def _address(listed: str) -> str:
-    return listed.split("\n", 1)[0].rsplit(" | ", 1)[-1].split("#", 1)[0]
+    return _bare_url(listed.split("\n", 1)[0].rsplit(" | ", 1)[-1])
 
 
 def _body(listed: str) -> list[str]:

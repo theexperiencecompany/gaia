@@ -540,7 +540,7 @@
     "ignore-staleness": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "python3 tools/lints/check_ignore_staleness.py"
+        "command": "uv run --frozen --no-build --isolated --only-group lint python3 tools/lints/check_ignore_staleness.py"
       },
       "cache": false,
       "inputs": [
@@ -879,11 +879,7 @@
     "observability-map": {
       "executor": "nx:run-commands",
       "options": {
-        "commands": [
-          "python3 tools/evlog_map --github-summary --no-write --min-score 100",
-          "node scripts/ci/checks.mjs evlog-map-bots --min-score 100"
-        ],
-        "parallel": false
+        "command": "python3 tools/evlog_map --github-summary --no-write --min-score 100 && node scripts/ci/checks.mjs evlog-map-bots --min-score 100"
       },
       "inputs": [
         "{workspaceRoot}/apps/bots/**/*",
@@ -1280,29 +1276,6 @@
           "events": ["merge_group", "push", "workflow_dispatch"],
           "job": "e2e-agentic",
           "local": "mise dev --sim, then mise e2e:agentic"
-        }
-      }
-    },
-    "web-screens": {
-      "executor": "nx:noop",
-      "inputs": [
-        "{workspaceRoot}/apps/web/src/**/*",
-        "{workspaceRoot}/apps/web/package.json",
-        "{workspaceRoot}/apps/web/next.config.*",
-        "{workspaceRoot}/apps/web/public/**/*",
-        "{workspaceRoot}/libs/shared/ts/**/*",
-        "{workspaceRoot}/tools/web-review/**/*",
-        "{workspaceRoot}/scripts/ci/sim-stack.sh",
-        "{workspaceRoot}/pnpm-lock.yaml",
-        {
-          "externalDependencies": []
-        }
-      ],
-      "metadata": {
-        "ci": {
-          "events": ["merge_group", "push", "workflow_dispatch"],
-          "job": "web-screens",
-          "local": "mise web:screens"
         }
       }
     },
