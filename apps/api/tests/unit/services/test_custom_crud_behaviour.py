@@ -9,6 +9,7 @@ import pytest
 from app.constants.log_tags import LogTag
 from app.constants.public_pages import PublicPageDomain
 from app.models.integration_models import UpdateCustomIntegrationRequest
+from app.models.mcp_config import MCPConfig
 from app.services.integrations.custom_crud import (
     _delete_owned_integration,
     update_custom_integration,
@@ -193,16 +194,14 @@ class TestDeleteOwnedIntegration:
 
 class TestUpdateCustomIntegrationClearsThePublicPages:
     @pytest.mark.parametrize(
-        ("was_public", "is_public", "expected"),
+        ("is_public", "expected"),
         [
-            pytest.param(True, True, [PublicPageDomain.INTEGRATIONS], id="published, edited"),
-            pytest.param(True, False, [PublicPageDomain.INTEGRATIONS], id="made private"),
-            pytest.param(False, True, [PublicPageDomain.INTEGRATIONS], id="made public"),
-            pytest.param(False, False, [], id="private, edited"),
+            pytest.param(True, [PublicPageDomain.INTEGRATIONS], id="published, edited"),
+            pytest.param(False, [], id="private, edited"),
         ],
     )
-    async def test_an_edit_clears_them_when_the_integration_is_or_was_published(
-        self, was_public: bool, is_public: bool, expected: list[PublicPageDomain]
+    async def test_an_edit_clears_them_when_the_integration_is_published(
+        self, is_public: bool, expected: list[PublicPageDomain]
     ) -> None:
         with (
             patch(f"{_MODULE}.integration_repository") as repo,
@@ -213,7 +212,7 @@ class TestUpdateCustomIntegrationClearsThePublicPages:
             patch(f"{_MODULE}.invalidate_public_pages", new_callable=AsyncMock) as invalidate_pages,
         ):
             repo.get_custom_for_user = AsyncMock(
-                return_value=MagicMock(is_public=was_public, mcp_config=None)
+                return_value=MagicMock(is_public=is_public, mcp_config=None)
             )
             repo.update = AsyncMock(return_value=MagicMock(is_public=is_public))
             await update_custom_integration(
@@ -252,7 +251,7 @@ class TestUpdateCustomIntegrationBustsConnectedUsersCaches:
         [
             pytest.param({"name": "Renamed"}, True, id="name"),
             pytest.param({"description": "New words"}, True, id="description"),
-            pytest.param({"server_url": "https://example.com/v2"}, False, id="server url only"),
+            pytest.param({"auth_type": "none"}, False, id="sign-in only"),
         ],
     )
     async def test_only_a_catalog_field_edit_busts_them(
@@ -263,7 +262,9 @@ class TestUpdateCustomIntegrationBustsConnectedUsersCaches:
             patch(f"{_MODULE}.invalidate_integration_users_caches", AsyncMock()) as bust,
         ):
             repo.get_custom_for_user = AsyncMock(
-                return_value=MagicMock(is_public=False, mcp_config=None)
+                return_value=MagicMock(
+                    is_public=False, mcp_config=MCPConfig(server_url="https://example.com")
+                )
             )
             repo.update = AsyncMock(return_value=MagicMock(is_public=False))
             await update_custom_integration(

@@ -14,6 +14,7 @@ export const API_ERROR_CODES = {
   ACCOUNT_BEING_DELETED,
 } as const;
 
+export const HTTP_BAD_REQUEST = 400;
 export const HTTP_UNAUTHORIZED = 401;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 

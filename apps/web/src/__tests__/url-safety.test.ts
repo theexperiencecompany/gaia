@@ -62,6 +62,7 @@ describe("isSafeInternalPath", () => {
   it("accepts a single leading slash", () => {
     expect(isSafeInternalPath("/todos")).toBe(true);
     expect(isSafeInternalPath("/a/b/c")).toBe(true);
+    expect(isSafeInternalPath("/")).toBe(true);
   });
 
   it("accepts an absolute path with a query string", () => {
@@ -72,6 +73,12 @@ describe("isSafeInternalPath", () => {
     "//evil.com",
     "/\\evil.com",
     "/\t/evil.com", // whitespace-smuggled protocol-relative
+    "//internal.invalid", // the origin the check once resolved against
+    "/\\internal.invalid",
+    "/\t/internal.invalid",
+    "/a\\b",
+    "/a\nb",
+    "/a\u0000b",
     "https://evil.com",
     "todos",
     "",

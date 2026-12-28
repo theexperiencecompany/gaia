@@ -71,7 +71,8 @@ amber / red / blue. Primary `#00bbff`.
 
 Interactive components emit through `Renderer`'s `onAction`. `OpenUIRenderer` routes events via
 `dispatchOpenUIAction` (`libs/shared/ts/src/utils/openui-actions.ts`): `continue_conversation`
-→ append to composer, `open_url` → `window.open`.
+→ append to composer, `open_url` → `openUrl`
+(`@/lib/open-url`, http(s), mailto and internal paths only).
 
 ## 7. Dev playground
 

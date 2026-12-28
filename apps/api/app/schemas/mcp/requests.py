@@ -1,12 +1,26 @@
-"""MCP proxy request schemas."""
+"""MCP request schemas: the OAuth redirect and the app proxy."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from shared.py.analytics.catalog.properties import Identifier
+
+
+class McpOAuthRedirect(BaseModel):
+    """The query string an authorization server redirects back to GET /mcp/oauth/callback with."""
+
+    model_config = ConfigDict(frozen=True)
+
+    state: str
+    code: str | None = Field(default=None, description="Missing when the server answers an error")
+    error: str | None = Field(default=None, description="OAuth error code")
+    error_description: str | None = Field(default=None, description="OAuth error description")
+    iss: str | None = Field(
+        default=None, description="The answering authorization server (RFC 9207)"
+    )
 
 
 class MCPProxyToolCallRequest(BaseModel):

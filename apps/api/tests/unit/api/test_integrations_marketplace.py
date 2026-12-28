@@ -11,6 +11,7 @@ from app.models.integration_models import IntegrationResponse, MarketplaceRespon
 BASE = "/api/v1/integrations/marketplace"
 
 _MARKETPLACE = "app.api.v1.endpoints.integrations.marketplace"
+CREATOR_ID = "65f0c0ffee65f0c0ffee65f0"
 
 
 def _integration_response(
@@ -38,6 +39,20 @@ def _marketplace_response() -> MarketplaceResponse:
 
 class TestListMarketplaceIntegrations:
     """Tests for GET /api/v1/integrations/marketplace."""
+
+    @pytest.mark.regression
+    async def test_the_catalogue_never_names_a_creators_user_id(self, client: AsyncClient) -> None:
+        listed = _integration_response("i1", "My Tool", created_by=CREATOR_ID)
+        with patch(
+            f"{_MARKETPLACE}.get_all_integrations",
+            new_callable=AsyncMock,
+            return_value=MarketplaceResponse(featured=[listed], integrations=[listed], total=2),
+        ):
+            resp = await client.get(BASE)
+
+        assert resp.status_code == 200
+        assert CREATOR_ID not in resp.text
+        assert "createdBy" not in resp.json()["integrations"][0]
 
     @pytest.mark.asyncio
     async def test_happy_path(self, client: AsyncClient) -> None:
@@ -97,6 +112,21 @@ class TestListMarketplaceIntegrations:
 
 class TestGetMarketplaceIntegration:
     """Tests for GET /api/v1/integrations/marketplace/{integration_id}."""
+
+    @pytest.mark.regression
+    async def test_one_integration_never_names_its_creators_user_id(
+        self, client: AsyncClient
+    ) -> None:
+        with patch(
+            f"{_MARKETPLACE}.get_integration_details",
+            new_callable=AsyncMock,
+            return_value=_integration_response("i1", "My Tool", created_by=CREATOR_ID),
+        ):
+            resp = await client.get(f"{BASE}/i1")
+
+        assert resp.status_code == 200
+        assert CREATOR_ID not in resp.text
+        assert "createdBy" not in resp.json()
 
     @pytest.mark.asyncio
     async def test_happy_path(self, client: AsyncClient) -> None:
