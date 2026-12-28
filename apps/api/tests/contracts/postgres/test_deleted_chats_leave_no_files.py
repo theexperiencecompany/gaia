@@ -357,7 +357,8 @@ async def test_a_store_that_fails_holds_back_only_its_own_files_and_is_reported(
         errors = await connection.scalars(
             text("SELECT last_error FROM outbox WHERE status = 'pending'")
         )
-        assert [error for error in errors if "Deleted chats left something behind" in error]
+        [reported] = errors
+    assert reported.startswith("ExceptionGroup: Deleted chats left something behind (")
 
 
 @pytest.mark.regression
