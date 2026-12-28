@@ -516,3 +516,17 @@ def test_a_span_larger_than_the_backlog_is_reported_at_once(
     assert log.warning.call_args.kwargs["spans_dropped"] == 1
     assert backlog.admit(_of_size("generation", 100)) is True
     log.warning.assert_called_once()
+
+
+def test_a_sent_batch_gives_back_its_number_of_spans_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    log, backlog = MagicMock(), TraceBacklog()
+    monkeypatch.setattr(langfuse_export, "log", log)
+    small = _of_size("tool", 10)
+    assert all(backlog.admit(small) for _ in range(MAX_WAITING_SPANS))
+
+    turned_away = [backlog.admit(small) for _ in range(3)]
+    backlog.settle([small] * 2)
+
+    assert turned_away == [False] * 3
+    assert log.warning.call_args.kwargs["spans_dropped"] == 3
+    assert [backlog.admit(small) for _ in range(3)] == [True, True, False]
