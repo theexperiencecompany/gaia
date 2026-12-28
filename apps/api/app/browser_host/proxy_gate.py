@@ -452,6 +452,7 @@ class CdpGate:
             ]
             if form
             else [],
+            "form_sends": form.sends if form else "",
             "form_button": form.default_button.label if form and form.default_button else "",
             "page_title": near.title,
             "text_around": near.around,

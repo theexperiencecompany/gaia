@@ -52,7 +52,7 @@ from app.services.browser.live import (
     open_browser,
 )
 from app.services.browser.python_cell import run_python
-from app.services.browser.run_rules import as_written, unreachable, users_site
+from app.services.browser.run_rules import as_written, refused, unreachable, users_site
 from app.services.browser.sandbox_runner import navigation_cell, prepare_sandbox, start_cell_runner
 from app.services.browser.sinks import stream_sink
 from app.services.browser.store import BrowserToolCall
@@ -125,17 +125,20 @@ async def _open_page(browser: LiveBrowser, url: str, goal: str) -> str | list[Co
     host = browser.host
     for _attempt in range(_OPEN_ATTEMPTS):
         opened = await run_python(browser, navigation_cell(url), goal)
-        missed = unreachable(await host_client.read_load(host))
+        load = await host_client.read_load(host)
+        missed = unreachable(load)
         if missed is None:
-            return opened
+            mark = refused(load)
+            return opened if mark is None else [*_blocks(opened), text_content_block(mark)]
     if not users_site(url, browser.owner.said_by_user):
         return opened
     said = UNREACHABLE.format(host=urlsplit(url).netloc, error=missed)
     browser.this_run().unreachable = said
-    return [
-        *([text_content_block(opened)] if isinstance(opened, str) else opened),
-        text_content_block(said),
-    ]
+    return [*_blocks(opened), text_content_block(said)]
+
+
+def _blocks(said: str | list[ContentBlock]) -> list[ContentBlock]:
+    return [text_content_block(said)] if isinstance(said, str) else said
 
 
 @tool(BrowserTool.OPEN)

@@ -370,6 +370,20 @@ class TestBrowserOpen:
         assert len(service.cells) == 2
         assert service.browser.this_run().unreachable is None
 
+    async def test_a_page_its_site_refused_is_opened_once_and_marked(
+        self, service: _BrowserService
+    ) -> None:
+        """GAIA spent minutes on other addresses of sites that had already refused it."""
+        service.host.loads = [PageLoad(url=_SAFE_URL, error_code="", status=403)]
+
+        answer = await _call(
+            tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL, "goal": _OPEN_GOAL}
+        )
+
+        mark = "[refused] shop.test answered HTTP 403"
+        assert answer == [text_content_block(_PAGE), text_content_block(mark)]
+        assert len(service.cells) == 1
+
     async def test_the_users_own_site_missed_twice_ends_the_run_saying_why(
         self, service: _BrowserService
     ) -> None:
