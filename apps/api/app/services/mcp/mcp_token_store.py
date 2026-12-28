@@ -12,7 +12,7 @@ import secrets
 from typing import NamedTuple, cast
 
 from pydantic import ValidationError
-from sqlalchemy import Select, select
+from sqlalchemy import Select, delete, select
 
 from app.constants.cache import (
     OAUTH_DISCOVERY_PREFIX,
@@ -40,6 +40,7 @@ from app.db.repositories.mcp_credentials import (
     mcp_credentials_repository,
 )
 from app.db.tables.oauth import MCPCredential
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.mcp_config import (
     OAuthDiscovery,
     OAuthPendingState,
@@ -173,6 +174,19 @@ async def grants_due_for_renewal(now: datetime) -> list[DueGrant]:
             .order_by(MCPCredential.token_expires_at)
         )
         return [DueGrant(*row) for row in result.all()]
+
+
+@unit_of_work
+async def delete_every_credential(integration_id: str) -> None:
+    """Delete all users' credentials and client registrations for an integration, in the open unit of work."""
+    await current_unit().execute(
+        delete(MCPCredential).where(MCPCredential.integration_id == integration_id)
+    )
+
+
+async def delete_oauth_discovery(integration_id: str) -> None:
+    """Forget the OAuth endpoints discovered for an integration, which all its users share."""
+    await delete_cache(f"{OAUTH_DISCOVERY_PREFIX}:{integration_id}")
 
 
 class MCPTokenStore:
@@ -409,6 +423,14 @@ class MCPTokenStore:
         if pending.state and pending.state == state:
             return True, pending.code_verifier
         return False, None
+
+    async def delete_oauth_state(self, integration_id: str) -> None:
+        """Drop the user's pending sign-in, so its callback is refused."""
+        pending = _pending_state(
+            await get_and_delete_cache(f"{OAUTH_STATE_PREFIX}:{self.user_id}:{integration_id}")
+        )
+        if pending is not None:
+            await _forget_state(pending.state)
 
     def grant_lock(self, integration_id: str) -> DistributedLock:
         """Return the cross-replica lock a refresh and a delete of this OAuth grant both hold."""

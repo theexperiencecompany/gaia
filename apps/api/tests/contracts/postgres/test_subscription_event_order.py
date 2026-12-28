@@ -34,7 +34,7 @@ from shared.py.ids import new_object_id
 # Imported to register the fixture; `__all__` marks the re-export.
 __all__ = ["effects"]
 
-pytestmark = pytest.mark.usefixtures("effects")
+pytestmark = pytest.mark.usefixtures("effects", "pro_plan")
 
 LATER_PERIOD = "2027-02-05T00:00:00Z"
 STATE = "SELECT status, to_char(last_event_at AT TIME ZONE 'UTC', 'HH24:MI') FROM subscriptions"

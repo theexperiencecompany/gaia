@@ -111,7 +111,7 @@ async def test_notifications_default_to_the_first_fifty() -> None:
 
 async def test_a_repo_is_searched_on_its_main_branch() -> None:
     with patch.object(skills, "discover_skills_from_repo", AsyncMock(return_value=[])) as search:
-        await skills.discover_skills_from_github(repo="owner/repo")
+        await skills.discover_skills_from_github(repo="owner/repo", user_id="u1")
 
     search.assert_awaited_once_with("owner/repo", "main")
 

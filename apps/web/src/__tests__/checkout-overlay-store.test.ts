@@ -340,6 +340,13 @@ describe("checkout overlay under manual redirect", () => {
     );
     expect(assign).not.toHaveBeenCalled();
 
+    handle(
+      dodoEvent("checkout.redirect_requested", {
+        redirect_to: "javascript:alert(document.domain)",
+      }),
+    );
+    expect(assign).not.toHaveBeenCalled();
+
     // A bank's 3-D Secure page is somewhere the user must actually go.
     handle(
       dodoEvent("checkout.redirect_requested", {

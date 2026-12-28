@@ -1242,6 +1242,36 @@ class TestGetPublicWorkflow:
         # the join scaffolding must not leak into the response
         assert "creator_info" not in data
 
+    async def test_get_public_workflow_hides_trigger_registration_ids(self, client: AsyncClient):
+        fields: dict[str, Any] = {
+            **_make_workflow(
+                title="Public Workflow",
+                is_public=True,
+                slug="public-workflow",
+                trigger_config={
+                    "type": "integration",
+                    "trigger_name": "gmail_poll_inbox",
+                    "composio_trigger_ids": ["ti_live_capability"],
+                },
+            ).model_dump(),
+            "integration_ids": ["private-custom-id"],
+        }
+        row = PublicWorkflowRow(
+            **fields,
+            creator_info=WorkflowCreatorInfo(name="Test User"),
+        )
+        with patch(
+            f"{_WF_REPO}.get_public_with_creator",
+            new_callable=AsyncMock,
+            return_value=row,
+        ):
+            response = await client.get(f"{BASE_URL}/public/wf_abc123")
+
+        assert response.status_code == 200
+        trigger = response.json()["workflow"]["trigger_config"]
+        assert trigger["trigger_name"] == "gmail_poll_inbox"
+        assert trigger.get("composio_trigger_ids") is None
+
     async def test_get_public_workflow_not_found_returns_404(self, client: AsyncClient):
         with patch(
             f"{_WF_REPO}.get_public_with_creator",

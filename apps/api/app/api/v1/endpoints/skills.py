@@ -137,8 +137,10 @@ async def list_builtin_skills_endpoint(
 
 
 @router.get("/discover")
+@tiered_rate_limit("skill_operations")
 async def discover_skills_from_github(
     repo: Annotated[str, Query(description="GitHub repo (owner/repo or full URL)")],
+    user_id: Annotated[str, Depends(_get_user_id)],
     branch: Annotated[str, Query(description="Branch to search")] = "main",
 ) -> DiscoverSkillsResponse:
     """Discover available skills in a GitHub repository.
@@ -148,7 +150,7 @@ async def discover_skills_from_github(
 
     Example: GET /api/v1/skills/discover?repo=vercel-labs/agent-skills
     """
-    log.set(operation="discover_skills", skill_name=repo)
+    log.set(user={"id": user_id}, operation="discover_skills", skill_name=repo)
     try:
         skills = await discover_skills_from_repo(repo, branch)
         log.set(result_count=len(skills))
