@@ -63,6 +63,9 @@ def _with_creator(integration_id: str, name: str, **overrides: object) -> Integr
 # ---------------------------------------------------------------------------
 
 
+# Answers are cached: a real Redis would hand one test what the test before it saved.
+pytestmark = pytest.mark.usefixtures("fake_redis")
+
 PAGE = IntegrationContent(headline="Flights found for you", intro="It finds flights.")
 
 
