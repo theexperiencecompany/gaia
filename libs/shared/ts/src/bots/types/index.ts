@@ -170,6 +170,7 @@ export interface MessageTarget {
  * keyboard) or as text where the platform has none.
  */
 export interface CardTarget extends MessageTarget {
+  /** Shows the card to the invoker alone, as {@link MessageTarget.sendEphemeral} does: a card can carry account details. */
   sendCard: (card: Card) => Promise<SentMessage>;
 }
 

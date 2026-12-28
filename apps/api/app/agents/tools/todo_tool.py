@@ -218,7 +218,7 @@ async def create_todo(
 
     try:
         log.set(tool={"name": "create_todo", "action": "create"})
-        log.info(f"{LogTag.TOOL} Todo Tool: Creating todo", title=title)
+        log.info(f"{LogTag.TOOL} Todo Tool: Creating todo", title=user_text_shape(title))
 
         priority_enum = priority or Priority.NONE
 
@@ -249,7 +249,7 @@ async def create_todo(
             f"{LogTag.TOOL} Error creating todo",
             error_type=type(e).__name__,
             error=str(e),
-            title=title,
+            title=user_text_shape(title),
         )
         return {"error": error_msg, "todo": None}
 
@@ -670,7 +670,7 @@ async def create_project(
 
     try:
         log.set(tool={"name": "create_project", "action": "create"})
-        log.info(f"{LogTag.TOOL} Todo Tool: Creating project", project_name=name)
+        log.info(f"{LogTag.TOOL} Todo Tool: Creating project", project_name=user_text_shape(name))
 
         project_data = ProjectCreate(
             name=name,
@@ -826,7 +826,7 @@ async def get_todos_by_label(
 
     try:
         log.set(tool={"name": "get_todos_by_label", "action": "get"})
-        log.info(f"{LogTag.TOOL} Todo Tool: Getting todos by label", label=label)
+        log.info(f"{LogTag.TOOL} Todo Tool: Getting todos by label", label=user_text_shape(label))
 
         results = await get_todos_by_label_service(user_id, label)
         todos_data = [todo.model_dump(mode="json") for todo in results]
@@ -852,7 +852,7 @@ async def get_todos_by_label(
             f"{LogTag.TOOL} Error getting todos by label",
             error_type=type(e).__name__,
             error=str(e),
-            label=label,
+            label=user_text_shape(label),
         )
         return {"error": error_msg, "todos": []}
 

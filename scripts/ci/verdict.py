@@ -125,6 +125,7 @@ from lib.github import (
     GitHubError,
     Json,
     field_of,
+    ran_from,
     records,
     text_of,
 )
@@ -2238,6 +2239,9 @@ def _reuse_anchors(gh: GitHub, pr: _PrRuns, wanted: set[str]) -> dict[str, _Anch
         run_id = field_of(run, "id", int)
         if run_id == pr.run_id or run.get("status") != "completed":
             continue
+        # A fork's run writes its own ci-checks record, and its branch can share this one's name.
+        if not ran_from(run, pr.repo):
+            continue
         if pr.base not in _base_refs(run):
             continue
         head_sha = field_of(run, "head_sha", str)
@@ -2542,8 +2546,7 @@ def _is_queue_run(run: Json) -> bool:
 
 
 def _trusted_queue_run(run: Json, repo: str) -> bool:
-    head_repo = run.get("head_repository")
-    return _is_queue_run(run) and isinstance(head_repo, dict) and head_repo.get("full_name") == repo
+    return _is_queue_run(run) and ran_from(run, repo)
 
 
 def _gate_passed(gh: GitHub, repo: str, run: Json) -> bool:

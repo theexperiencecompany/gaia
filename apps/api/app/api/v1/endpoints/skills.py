@@ -192,6 +192,7 @@ async def discover_skills_from_github(
     "/install/github",
     status_code=http_status.HTTP_201_CREATED,
 )
+@tiered_rate_limit("skill_operations")
 async def install_skill_with_auto_discover(
     repo_url: Annotated[str, Query(description="GitHub repo (owner/repo or full URL)")],
     user_id: Annotated[str, Depends(_get_user_id)],

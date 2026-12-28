@@ -17,7 +17,8 @@ from app.agents.tools.research_utils import (
     decompose_research_queries,
     rank_and_deduplicate_urls,
 )
-from tests.helpers import last_await
+from app.utils.log_identifiers import user_text_shape
+from tests.helpers import captured_wide_event, last_await
 
 
 def test_cache_key_is_stable_and_scope_aware() -> None:
@@ -51,6 +52,18 @@ async def test_decompose_parses_llm_json_response() -> None:
     [message] = messages
     assert isinstance(message, HumanMessage)
     assert f"Topic: {query}" in message.content
+
+
+@pytest.mark.regression
+async def test_what_is_researched_is_logged_by_its_shape() -> None:
+    query, scope = f"my divorce {uuid4()}", "custody in Ohio"
+    with patch("app.agents.tools.research_utils.ainvoke_llm", new_callable=AsyncMock) as llm:
+        llm.side_effect = RuntimeError("llm down")
+        async with captured_wide_event() as event:
+            await decompose_research_queries(query, scope, "", 1)
+
+    assert event["research_query"] == user_text_shape(query)
+    assert event["research_scope"] == user_text_shape(scope)
 
 
 async def test_decompose_falls_back_to_heuristics_when_llm_fails() -> None:

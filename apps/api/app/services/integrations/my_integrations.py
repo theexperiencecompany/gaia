@@ -121,7 +121,7 @@ async def _get_cached_my_integrations_snapshot(user_id: str) -> MyIntegrationsRe
         get_user_integrations(user_id),
         get_tool_categories(),
     )
-    return _build_my_integrations_response(added, category_counts)
+    return _build_my_integrations_response(user_id, added, category_counts)
 
 
 def _platform_item(
@@ -161,9 +161,16 @@ def _platform_item(
 
 
 def custom_item(
-    integration: IntegrationResponse, ui: UserIntegrationResponse | None = None
+    integration: IntegrationResponse,
+    ui: UserIntegrationResponse | None = None,
+    *,
+    viewer_id: str | None = None,
 ) -> MyIntegrationItem:
-    """One integration somebody made, with the user's connection state, if they added it."""
+    """One integration somebody made, with the viewer's connection state, if they added it.
+
+    Its creator's id is named only to the creator.
+    """
+    is_mine = viewer_id is not None and integration.created_by == viewer_id
     return MyIntegrationItem(
         id=integration.integration_id,
         name=integration.name,
@@ -184,7 +191,7 @@ def custom_item(
         slug=integration.slug,
         tool_count=len(integration.tools),
         is_public=integration.is_public,
-        created_by=integration.created_by,
+        created_by=viewer_id if is_mine else None,
         published_at=integration.published_at,
         clone_count=integration.clone_count,
         creator=CommunityIntegrationCreator.model_validate(integration.creator)
@@ -196,6 +203,7 @@ def custom_item(
 
 
 def _build_my_integrations_response(
+    user_id: str,
     added: UserIntegrationsListResponse,
     category_counts: dict[str, int],
 ) -> MyIntegrationsResponse:
@@ -221,7 +229,7 @@ def _build_my_integrations_response(
             # is never a custom integration row and never in the shared config.
             items.append(_platform_item(user_toolkit, ui, counts))
             continue
-        items.append(custom_item(ui.integration, ui))
+        items.append(custom_item(ui.integration, ui, viewer_id=user_id))
 
     log.set(result_count=len(items), outcome="success")
     return MyIntegrationsResponse(integrations=items, total=len(items))

@@ -114,24 +114,13 @@ function deriveCreatorInfo(
   // Explore cards carry a creator (the GAIA team by default) just like community
   // ones — without this the built-in and curated pages showed no author at all.
 
-  const hasCreatorObject =
-    communityWorkflow &&
-    "creator" in communityWorkflow &&
-    communityWorkflow.creator;
-  let creatorName: string | undefined;
-  if (hasCreatorObject) creatorName = communityWorkflow.creator?.name;
-  else if (communityWorkflow?.created_by) creatorName = "Community Member";
-  else if (communityWorkflow) creatorName = "GAIA Team";
-  const creatorById = communityWorkflow?.created_by
-    ? { id: communityWorkflow.created_by }
-    : null;
-  const creatorRecord = hasCreatorObject
-    ? communityWorkflow.creator
-    : creatorById;
+  const creator = communityWorkflow?.creator;
+  const creatorName =
+    creator?.name ?? (communityWorkflow ? "GAIA Team" : undefined);
 
   return {
     creatorName,
-    creatorAvatar: resolveCreatorAvatar(creatorRecord),
+    creatorAvatar: resolveCreatorAvatar(creator),
     showCreator: !!creatorName,
   };
 }

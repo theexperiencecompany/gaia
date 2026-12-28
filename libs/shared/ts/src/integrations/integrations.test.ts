@@ -88,3 +88,13 @@ it("warns of a permanent delete only for the user's own integration", () => {
     getDisconnectDialogCopy("Docs", true, added.isOwnIntegration, true).message,
   ).toContain("add it again from the marketplace");
 });
+
+it("reads a custom integration whose creator the API withheld as someone else's", () => {
+  const added = item({ source: "custom", createdBy: undefined });
+
+  expect(integrationOwnership(added, "bob")).toEqual({
+    isOwnIntegration: false,
+    isForkedIntegration: true,
+  });
+  expect(integrationOwnership(added, undefined).isOwnIntegration).toBe(false);
+});

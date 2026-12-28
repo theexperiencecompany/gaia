@@ -14,12 +14,15 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from fastapi import HTTPException
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests._harness.waits import until
 from tests.apple_signing import FakeApple, ms, notice, renewal_info, transaction, trusted_apple
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.test_payment_webhook_claim import _delivery, _rows
+from tests.helpers import present
 
 from app.config.deployment import DeploymentKind, baseline_profile
-from app.models.apple_purchase_models import ApplePurchaseOutcome
+from app.db.repositories.users import user_repository
+from app.models.apple_purchase_models import ApplePurchase, ApplePurchaseOutcome
 from app.models.payment_models import (
     PlanDuration,
     PlanResponse,
@@ -29,6 +32,7 @@ from app.models.payment_models import (
     SubscriptionPrice,
 )
 from app.models.webhook_models import WebhookProcessingStatus
+from app.services.account_deletion import erase
 from app.services.payments.apple import products, purchases
 from app.services.payments.apple.account_token import account_token
 from app.services.payments.payment_service import DodoPaymentService, payment_service
@@ -864,3 +868,126 @@ async def test_several_seats_bought_at_once_give_one_account_pro_and_are_reporte
         "quantity": 2,
         "user_id": user_id,
     }
+
+
+async def _erase(user_id: str) -> None:
+    """Erase the account's Postgres rows as the job does; the other stores hold nothing here."""
+    account = present(await user_repository.get(user_id))
+    with (
+        patch.object(erase, "STEPS", ()),
+        patch.object(erase, "delete_redis_keys", AsyncMock()),
+    ):
+        await erase.erase_account(account)
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("ended_by", [None, ("REFUND", 5), ("EXPIRED", 2)])
+async def test_a_purchase_an_erased_account_used_gives_nobody_pro_again(
+    pg_engine: AsyncEngine,
+    make_user: MakeUser,
+    apple: FakeApple,
+    ended_by: tuple[str, int] | None,
+) -> None:
+    erased = await make_user(new_object_id())
+    await _notify(apple, erased, "SUBSCRIBED", 1)
+    if ended_by is not None:
+        await _notify(apple, erased, ended_by[0], 2, status=ended_by[1])
+    await _erase(erased)
+    joined = await make_user(new_object_id())
+
+    restored = await purchases.record_purchase(joined, apple.sign(_bought(erased, 3)))
+    renamed = await _notify(apple, joined, "SUBSCRIBED", 4)
+
+    assert restored.outcome is ApplePurchaseOutcome.NOT_ACTIVE
+    assert renamed is WebhookProcessingStatus.IGNORED
+    kept = await _rows(
+        pg_engine, "SELECT message FROM processed_webhooks WHERE webhook_id = 'notice-SUBSCRIBED-4'"
+    )
+    assert kept == [("The account that had this purchase was erased",)]
+    assert await _rows(pg_engine, "SELECT user_id FROM subscriptions") == []
+
+
+async def test_a_period_paid_after_the_account_was_erased_goes_to_the_phone_that_holds_it(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    erased = await make_user(new_object_id())
+    await _notify(apple, erased, "SUBSCRIBED", 1)
+    await _erase(erased)
+    joined = await make_user(new_object_id())
+
+    recorded = await purchases.record_purchase(joined, apple.sign(_bought(erased, 2, **NEXT)))
+    again = await purchases.record_purchase(joined, apple.sign(_bought(erased, 3)))
+
+    assert recorded.outcome is ApplePurchaseOutcome.ACTIVE
+    assert again.outcome is ApplePurchaseOutcome.ACTIVE
+    assert await _rows(pg_engine, "SELECT user_id, next_billing_date FROM subscriptions") == [
+        (joined, ENDS + timedelta(days=30))
+    ]
+
+
+@pytest.mark.regression
+async def test_a_purchase_refunded_after_its_account_was_erased_stays_refused(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    """The period renewed after the erasure, so only the refund says it is over."""
+    erased = await make_user(new_object_id())
+    await _notify(apple, erased, "SUBSCRIBED", 1)
+    await _erase(erased)
+    joined = await make_user(new_object_id())
+
+    refunded = await _notify(
+        apple, erased, "REFUND", 2, status=5, purchaseDate=ms(ENDS), expiresDate=NEXT_ENDS
+    )
+    restored = await purchases.record_purchase(joined, apple.sign(_bought(erased, 1, **NEXT)))
+
+    assert refunded is WebhookProcessingStatus.IGNORED
+    assert restored.outcome is ApplePurchaseOutcome.NOT_ACTIVE
+    assert await _rows(pg_engine, "SELECT user_id FROM subscriptions") == []
+
+
+async def test_what_an_erased_account_leaves_of_its_purchase_names_nobody(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    erased = await make_user(new_object_id())
+    await _notify(apple, erased, "SUBSCRIBED", 1)
+
+    await _erase(erased)
+
+    assert await _rows(pg_engine, "SELECT * FROM spent_apple_purchases") == [("2000000001", NOW)]
+
+
+@pytest.mark.regression
+async def test_a_refund_reported_while_a_phone_restores_the_purchase_ends_it(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    """The refund came between the restore's look at what is spent and its write, and was lost."""
+    erased, joined = await make_user(new_object_id()), await make_user(new_object_id())
+    await _erase(erased)
+    looked, resume = asyncio.Event(), asyncio.Event()
+    is_spent = purchases._is_spent
+
+    async def pause_after_looking(purchase: ApplePurchase) -> bool:
+        spent = await is_spent(purchase)
+        if not looked.is_set():
+            looked.set()
+            await resume.wait()
+        return spent
+
+    async def waits_or_is_done() -> bool:
+        waiting = (
+            "SELECT 1 FROM pg_locks JOIN pg_stat_activity USING (pid)"
+            " WHERE datname = current_database() AND locktype = 'advisory' AND NOT granted"
+        )
+        return refund.done() or bool(await _rows(pg_engine, waiting))
+
+    with patch.object(purchases, "_is_spent", pause_after_looking):
+        restore = asyncio.create_task(
+            purchases.record_purchase(joined, apple.sign(_bought(erased, 1)))
+        )
+        await looked.wait()
+        refund = asyncio.create_task(_notify(apple, erased, "REFUND", 2, status=5))
+        await until(waits_or_is_done, "the refund is taken or waits for the restore")
+        resume.set()
+        await asyncio.gather(restore, refund)
+
+    assert await _rows(pg_engine, "SELECT status FROM subscriptions") == [("cancelled",)]

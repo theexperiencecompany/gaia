@@ -50,6 +50,10 @@ USER_INTEGRATION_ACCOUNTS_LOCK_CLASS = 743_001_998
 # sharing an ordering key commit in the order they were written.
 OUTBOX_ORDERING_LOCK_CLASS = 743_001_999
 
+# The class half of the (class, hashtext(original_transaction_id)) transaction lock that serializes
+# what a phone and Apple report of one purchase.
+APPLE_PURCHASE_LOCK_CLASS = 743_002_000
+
 # Lets one release runner apply the post-deploy steps at a time; held for the whole release.
 RELEASE_STEPS_LOCK_ID = 743_001_996
 

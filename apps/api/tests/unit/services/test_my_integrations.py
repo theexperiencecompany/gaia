@@ -611,6 +611,20 @@ class TestGetMyIntegrations:
         assert custom.is_public is True
         assert custom.created_by == USER_ID
 
+    async def test_an_integration_someone_else_published_does_not_name_their_account(
+        self, mock_deps: SimpleNamespace, mock_redis_cache: None
+    ) -> None:
+        mock_deps.user.return_value = UserIntegrationsListResponse(
+            integrations=[
+                _user_integration(integration=_integration_response(created_by="publisher-id"))
+            ]
+        )
+
+        result = await get_my_integrations(USER_ID)
+
+        custom = next(i for i in result.integrations if i.id == "custom-tool")
+        assert custom.created_by is None
+
     async def test_platform_integration_not_duplicated_as_custom(
         self, mock_deps: SimpleNamespace, mock_redis_cache: None
     ) -> None:

@@ -104,7 +104,7 @@ import urllib.parse
 from urllib.parse import urlparse
 
 from lib import local_store, mutation_report as report
-from lib.github import GitHub, GitHubError, field_of, records
+from lib.github import GitHub, GitHubError, field_of, ran_from, records
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
@@ -945,12 +945,11 @@ def _completed_runs(repo: str, query: str, wanted: Callable[[str], bool]) -> lis
     )
     runs = []
     for run in records(listing, "workflow_runs"):
-        head_repo = run.get("head_repository")
         branch = run.get("head_branch")
         # A fork's run could upload any proofs it liked: same-repo branches only.
         if not (isinstance(branch, str) and wanted(branch)):
             continue
-        if not (isinstance(head_repo, dict) and head_repo.get("full_name") == repo):
+        if not ran_from(run, repo):
             continue
         if run.get("conclusion") in UNMEASURED_CONCLUSIONS:
             continue

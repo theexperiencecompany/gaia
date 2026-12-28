@@ -262,7 +262,6 @@
 ["checkly-mcp", "Checkly", "checklyhq.com", "developer", "Manage uptime monitors, tests, alerts and status pages", "https://api.checklyhq.com/mcp", true]
 ["snagajob-mcp", "Snagajob", "jobget.com", "hr", "Search for job openings and find your next role", "https://platform.jobget.com/jobs-mcp/mcp", false]
 ["monte-carlo-mcp", "Monte Carlo", "montecarlodata.com", "developer", "Spot broken data pipelines and AI reliability issues", "https://mcp.getmontecarlo.com/mcp", true]
-["nsdap-archiv-mcp", "NSDAP Archiv", "spiegel.de", "education", "Search historical Nazi Party membership records", "https://nsdap-mcp.prod.ki.spiegel.de/mcp", true]
 ["robin-mcp", "Robin", "robinpowered.com", "productivity", "Book desks and rooms and plan hybrid office days", "https://mcp.robinpowered.com/mcp", true]
 ["cb-insights-mcp", "CB Insights", "cbinsights.com", "finance", "Research private companies and where they are heading", "https://mcp.cbinsights.com/", true]
 ["breezy-hr-mcp", "Breezy HR", "breezy.hr", "hr", "Post jobs, track candidates and report on hiring", "https://mcp.breezy.hr/mcp", true]

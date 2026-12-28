@@ -168,8 +168,6 @@ def _published_app(integration: IntegrationWithCreator) -> AddableApp:
             update={
                 "slug": integration.slug or response.slug,
                 "creator": creator.model_dump() if creator else None,
-                # Visitors read this list, and a user id is not public.
-                "created_by": None,
             }
         )
     )
