@@ -27,7 +27,7 @@ from app.memory.forgetting import (
     _revealing,
     forget_memory,
 )
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 
 USER, MEMORY = "user-1", "mem-1"
 
@@ -50,8 +50,8 @@ class _Edges:
 def edges() -> Iterator[_Edges]:
     edges = _Edges()
 
-    def spawn(coro: Coroutine[object, object, None], *, name: str) -> None:
-        edges.tasks.append(spawn_background_task(coro, name=name))
+    def spawn(coro: Coroutine[object, object, None], *, name: str, if_cut: IfCut) -> None:
+        edges.tasks.append(spawn_background_task(coro, name=name, if_cut=if_cut))
 
     with (
         patch.object(pg_store, "get_memory", edges.memory),
@@ -223,7 +223,10 @@ class TestForgetAbout:
         kept.calls.retire.assert_awaited_once_with(USER, "n1", FORGOTTEN_BY_USER)
         kept.calls.invalidate.assert_awaited_once_with(USER)
         kept.calls.consolidate.assert_awaited_once_with(USER)
-        assert kept.calls.spawn.call_args.kwargs == {"name": "memory_forget_consolidation"}
+        assert kept.calls.spawn.call_args.kwargs == {
+            "name": "memory_forget_consolidation",
+            "if_cut": IfCut.LOST,
+        }
 
     async def test_the_journal_is_read_for_today_and_the_days_it_was_told(self) -> None:
         kept = _Kept()

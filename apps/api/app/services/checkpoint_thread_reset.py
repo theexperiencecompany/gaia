@@ -7,16 +7,15 @@ What a run needs of the previous ones is supplied from durable records instead
 disposable.
 
 Distinct from conversation_service.delete_checkpoint_threads, which deletes
-everything containing the conversation id because the conversation itself is
-going away. A live reset must be conservative: only the two threads this
-conversation owns by name, and never one with pending writes on its head — that
-is an in-flight run whose rows would vanish underneath it.
+every thread the conversation owns because the conversation itself is going away.
+A live reset must be conservative: only its own two standing threads, and never one with
+pending writes on its head — that is an in-flight run whose rows would vanish underneath it.
 """
 
 from typing import NamedTuple
 
 from app.agents.core.graph_builder.checkpointer_manager import get_checkpointer_manager
-from app.constants.general import EXECUTOR_THREAD_PREFIX
+from app.utils.checkpoint_threads import executor_thread_id
 
 
 class ThreadReset(NamedTuple):
@@ -41,7 +40,7 @@ async def reset_conversation_threads(
         return None
     checkpointer = manager.get_checkpointer()
 
-    executor_thread = f"{EXECUTOR_THREAD_PREFIX}{conversation_id}"
+    executor_thread = executor_thread_id(conversation_id)
     async with pool.connection() as conn, conn.cursor() as cur:
         await cur.execute(
             "SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id IN (%s, %s)",

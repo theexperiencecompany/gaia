@@ -8,6 +8,7 @@ interface ConfirmationOptions {
   confirmText?: string;
   cancelText?: string;
   variant?: "default" | "destructive";
+  defaultAction?: "confirm" | "cancel";
 }
 
 interface ConfirmationState extends ConfirmationOptions {
@@ -52,6 +53,7 @@ export function useConfirmation() {
       confirmText: confirmationState.confirmText,
       cancelText: confirmationState.cancelText,
       variant: confirmationState.variant,
+      defaultAction: confirmationState.defaultAction,
       onConfirm: handleConfirm,
       onCancel: handleCancel,
     },

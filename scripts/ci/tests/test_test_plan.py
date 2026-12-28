@@ -292,3 +292,55 @@ def test_a_slice_that_does_not_exist_fails_the_run(sandbox: Sandbox) -> None:
 
     assert result.returncode != 0
     assert "no slice of the gate is named gone" in result.stderr
+
+
+def test_pytest_verdict_fails_on_new_slow_test_and_honours_ratcheted_baseline(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "tests" / "unit").mkdir(parents=True)
+    (tmp_path / "tests" / "unit" / "test_x.py").write_text("")
+    baseline = tmp_path / "slow-tests.txt"
+    baseline.write_text("# legacy\ntests.unit.test_x::test_legacy_slow\n")
+    junit = tmp_path / "junit.xml"
+    junit.write_text(
+        "<testsuites><testsuite>"
+        '<testcase classname="tests.unit.test_x" name="test_fast" time="0.2"/>'
+        '<testcase classname="tests.unit.test_x" name="test_legacy_slow" time="10.5"/>'
+        '<testcase classname="tests.unit.test_x" name="test_new_slow" time="9.4"/>'
+        "</testsuite></testsuites>"
+    )
+
+    fail = subprocess.run(
+        [sys.executable, str(CI / "verdict.py"), "pytest-verdict", str(junit)]
+        + ["--lane", "test-python/unit-a", "--exit-code", "0", "--out", str(tmp_path / "v1")]
+        + ["--max-test-seconds", "8", "--slow-baseline", str(baseline)],
+        cwd=tmp_path,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert fail.returncode == 1
+    verdict = json.loads((tmp_path / "v1" / "test-python" / "unit-a.json").read_text())
+    assert verdict["status"] == "fail"
+    assert [f["file"] for f in verdict["findings"]] == ["tests/unit/test_x.py"]
+    assert [f["message"] for f in verdict["findings"]] == [
+        "SLOW tests.unit.test_x::test_new_slow (9.4s > 8s budget)"
+    ]
+
+    # Once the new slow test is sped up (only legacy remains), the slice passes.
+    junit.write_text(
+        "<testsuites><testsuite>"
+        '<testcase classname="tests.unit.test_x" name="test_fast" time="0.2"/>'
+        '<testcase classname="tests.unit.test_x" name="test_legacy_slow" time="10.5"/>'
+        "</testsuite></testsuites>"
+    )
+    ok = subprocess.run(
+        [sys.executable, str(CI / "verdict.py"), "pytest-verdict", str(junit)]
+        + ["--lane", "test-python/unit-a", "--exit-code", "0", "--out", str(tmp_path / "v2")]
+        + ["--max-test-seconds", "8", "--slow-baseline", str(baseline)],
+        cwd=tmp_path,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert ok.returncode == 0, ok.stderr

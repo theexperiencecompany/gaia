@@ -21,7 +21,7 @@ from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.models.todo_progress_card_models import TodoProgressStatus
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 #: Not progress: the plan tools are shown as the plan itself, and a live run's
@@ -72,11 +72,15 @@ class _ProgressFrame(BaseModel):
 
 
 class RecordedCall(BaseModel):
+    """One tool call as a person reads it: its card's title, and the call with its inputs cut short."""
+
     title: str
     call: str
 
 
 class RunProgress(BaseModel):
+    """What a run planned and called, never what a call returned."""
+
     #: The latest plan per source (the executor, or the subagent that planned).
     plans: dict[str, list[PlanItem]] = {}
     #: Newest last.
@@ -84,6 +88,7 @@ class RunProgress(BaseModel):
 
 
 def progress_key(conversation_id: str, lock_value: str) -> str:
+    """Name a run's record by the busy-lock holder it is, so the next run never reads it."""
     return f"{EXECUTOR_PROGRESS_PREFIX}{conversation_id}:{lock_value}"
 
 
@@ -143,7 +148,14 @@ class ProgressRecorder:
         self._progress = RunProgress()
         self._flush: asyncio.Task[None] | None = None
 
+    @property
+    def so_far(self) -> RunProgress:
+        """What the run has done until now."""
+        return self._progress
+
     def wrap(self, writer: StreamWriter) -> StreamWriter:
+        """Return a writer that streams each frame and then records it."""
+
         def recording(frame: dict[str, object]) -> None:
             writer(frame)
             try:
@@ -156,7 +168,7 @@ class ProgressRecorder:
                 )
                 return
             if changed and (self._flush is None or self._flush.done()):
-                self._flush = spawn_background_task(self._write_latest())
+                self._flush = spawn_background_task(self._write_latest(), if_cut=IfCut.LOST)
 
         return recording
 
@@ -182,6 +194,7 @@ class ProgressRecorder:
 
 
 async def read_progress(conversation_id: str, lock_value: str) -> RunProgress:
+    """Return a running holder's record; an empty one when it has done nothing yet or is gone."""
     if not redis_cache.client:
         return RunProgress()
     raw = await redis_cache.client.get(progress_key(conversation_id, lock_value))

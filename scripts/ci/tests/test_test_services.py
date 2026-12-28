@@ -54,6 +54,8 @@ case "$1" in
     done
     [[ -n "$name" ]] && printf '%s\\n' "$label" > "$REC/label-$name"
     echo "container-id"; exit 0 ;;
+  # $REC/daemon-down: no Docker daemon answers.
+  info) [ ! -f "$REC/daemon-down" ]; exit ;;
   pull|logs) exit 0 ;;
   rm)
     for a in "$@"; do rm -f "$REC/label-$a"; done
@@ -154,6 +156,16 @@ def test_another_users_files_in_the_shared_run_dir_do_not_stop_a_lane(tmp_path: 
 
 
 # --- teardown must never red a green lane -----------------------------------
+
+
+def test_up_without_a_docker_daemon_fails_at_once_and_says_so(tmp_path: Path) -> None:
+    """Regression: each pull and build was retried five times against a dead daemon, 11 minutes in all."""
+    (tmp_path / "daemon-down").touch()
+    result = run(tmp_path, "up")
+
+    assert result.returncode != 0
+    assert "Docker daemon does not answer" in result.stdout + result.stderr
+    assert "pull" not in docker_log(tmp_path)
 
 
 def test_down_without_services_succeeds(tmp_path: Path) -> None:
