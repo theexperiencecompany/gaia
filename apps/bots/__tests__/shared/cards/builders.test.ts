@@ -241,6 +241,26 @@ describe("approval_request card", () => {
     ]);
   });
 
+  it("shows every Bcc recipient and attachment, however long the list", () => {
+    const bcc = Array.from({ length: 9 }, (_, i) => `person${i}@board.example`);
+    const card = postedCard(
+      approval("waiting", {
+        description: {
+          headline: "Email vee@x.com",
+          details: [
+            { label: "Bcc", value: bcc.join(", ") },
+            { label: "Attachments", value: "deck.pdf" },
+          ],
+          changes: [],
+        },
+      }),
+    );
+    const text = renderCardText(card);
+    expect(text).toContain("Bcc");
+    for (const address of bcc) expect(text).toContain(address);
+    expect(text).toContain("deck.pdf");
+  });
+
   it("posts nothing for a settled approval", () => {
     expect(toolCardsFor(approval("approved"))).toEqual([]);
   });
@@ -389,6 +409,18 @@ describe("email_compose_data card", () => {
       label: "Open in Gmail",
       url: "https://mail.google.com/mail/u/0/#drafts/r-1",
     });
+  });
+
+  it("shows the whole email open, since the reply no longer types it out again", () => {
+    const body = `Hi Priya,\n\n${"The numbers moved again. ".repeat(80)}\n\nAryan`;
+    const card = postedCard({
+      tool_name: "email_compose_data",
+      data: [{ to: ["a@test.com"], subject: "S", body }],
+    });
+
+    const quote = card.blocks.find((block) => block.kind === "quote");
+    expect(quote?.markdown).toBe(body);
+    expect(quote?.collapsible).toBeFalsy();
   });
 
   it("has no Open button before Gmail saved the draft", () => {

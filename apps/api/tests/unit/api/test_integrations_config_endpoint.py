@@ -10,10 +10,11 @@ from http.cookies import SimpleCookie
 from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
 from fastapi import FastAPI
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 import pytest
 
 from app.api.v1.dependencies.oauth_dependencies import get_optional_user
+from app.config.settings import settings
 from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.integrations import NOT_SET_UP_ON_INSTANCE, ConnectEntry
 from app.constants.log_tags import LogTag
@@ -25,6 +26,7 @@ from app.services.composio.error_detail import AuthConfigNotFoundError
 from app.services.connect_link_service import (
     ConnectLinkBinding,
     build_connect_link_url,
+    issue_confirmation,
     resolve_and_consume_connect_code,
 )
 from app.services.mcp.mcp_token_store import oauth_browser_cookie, oauth_state_bound_to_browser
@@ -37,6 +39,7 @@ from shared.py.analytics.catalog.integrations import (
 from tests.conftest import FAKE_USER
 
 API = "/api/v1/integrations"
+OWN_PAGE = settings.FRONTEND_URL.rstrip("/")
 
 
 # ---------------------------------------------------------------------------
@@ -607,6 +610,84 @@ class TestConnectIntegration:
         assert resp.status_code == 401
 
 
+async def _press_continue(client: AsyncClient, headers: dict[str, str] | None = None) -> Response:
+    """Open a link the way its confirmation page does, with the token its preview was given."""
+    return await client.post(
+        f"{API}/connect-link",
+        data={"code": "somecode", "confirm_token": await issue_confirmation("somecode")},
+        headers={"origin": OWN_PAGE, **(headers or {})},
+        follow_redirects=False,
+    )
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestConnectLinkRefusals:
+    """Only GAIA's own confirmation page opens a link, and a refusal leaves it unspent."""
+
+    @pytest.mark.parametrize(
+        ("origin", "confirm_for", "reason"),
+        [
+            ({"origin": "https://elsewhere.example"}, "this-link", "foreign_origin"),
+            ({"origin": "null"}, "this-link", "foreign_origin"),
+            ({}, "this-link", "foreign_origin"),
+            ({"origin": OWN_PAGE}, None, "not_confirmed"),
+            ({"origin": OWN_PAGE}, "another-link", "not_confirmed"),
+        ],
+        ids=["another-site", "opaque-origin", "no-origin", "no-token", "another-links-token"],
+    )
+    async def test_an_unconfirmed_open_is_refused_and_keeps_the_link(
+        self,
+        unauthed_client: AsyncClient,
+        origin: dict[str, str],
+        confirm_for: str | None,
+        reason: str,
+    ) -> None:
+        code = await _minted_code()
+        data = {"code": code}
+        if confirm_for is not None:
+            confirmed = code if confirm_for == "this-link" else confirm_for
+            data["confirm_token"] = await issue_confirmation(confirmed)
+        with patch(f"{_MODULE}.log") as mock_log:
+            resp = await unauthed_client.post(
+                f"{API}/connect-link", data=data, headers=origin, follow_redirects=False
+            )
+
+        assert resp.status_code == 303
+        assert resp.headers["location"].endswith("/integrations?connect_error=not_confirmed")
+        mock_log.set.assert_called_with(outcome="rejected")
+        assert mock_log.warning.call_args.args == (
+            f"{LogTag.INTEGRATION} Connect link redemption rejected",
+        )
+        assert mock_log.warning.call_args.kwargs == {"failure": reason}
+        mock_log.audit.assert_called_once_with(
+            "connect link redemption rejected", actor="unauthenticated", reason=reason
+        )
+        assert await resolve_and_consume_connect_code(code) is not None
+
+    async def test_a_token_opens_only_once(self, unauthed_client: AsyncClient) -> None:
+        code = await _minted_code()
+        data = {"code": code, "confirm_token": await issue_confirmation(code)}
+        flow = AsyncMock(return_value=MagicMock(status="error", redirect_url=None))
+        with patch(f"{_MODULE}.initiate_integration_connection", flow):
+            for _ in range(2):
+                resp = await unauthed_client.post(
+                    f"{API}/connect-link",
+                    data=data,
+                    headers={"origin": OWN_PAGE},
+                    follow_redirects=False,
+                )
+
+        assert resp.headers["location"].endswith("connect_error=not_confirmed")
+        flow.assert_awaited_once()
+
+
+async def _minted_code() -> str:
+    url = await build_connect_link_url(_VALID_UID, "gmail")
+    assert url is not None
+    return url.rsplit("/", 1)[1]
+
+
+@pytest.mark.usefixtures("fake_redis")
 class TestConnectLinkEndpoint:
     """The login-free connect link: self-authenticating, redirects into OAuth."""
 
@@ -627,9 +708,7 @@ class TestConnectLinkEndpoint:
             ),
             patch(f"{_MODULE}.capture") as mock_capture,
         ):
-            resp = await client.post(
-                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
-            )
+            resp = await _press_continue(client)
         assert resp.status_code == 303
         assert resp.headers["location"] == "https://oauth.example/go"
         mock_capture.assert_called_once_with(
@@ -668,12 +747,7 @@ class TestConnectLinkEndpoint:
             ),
             patch(f"{_MODULE}.capture"),
         ):
-            resp = await client.post(
-                f"{API}/connect-link",
-                data={"code": "somecode"},
-                headers={"x-forwarded-proto": "https"},
-                follow_redirects=False,
-            )
+            resp = await _press_continue(client, {"x-forwarded-proto": "https"})
 
         assert resp.status_code == 303
         cookie = resp.cookies.get(oauth_browser_cookie("resend"))
@@ -703,9 +777,7 @@ class TestConnectLinkEndpoint:
             ) as initiate,
             patch(f"{_MODULE}.capture"),
         ):
-            resp = await client.post(
-                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
-            )
+            resp = await _press_continue(client)
         assert resp.status_code == 303
         initiate.assert_awaited_once_with(
             _VALID_UID,
@@ -735,9 +807,7 @@ class TestConnectLinkEndpoint:
             patch(f"{_MODULE}.user_repository.get", new_callable=AsyncMock) as get_user,
             patch(f"{_MODULE}.initiate_integration_connection", new_callable=AsyncMock) as initiate,
         ):
-            resp = await client.post(
-                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
-            )
+            resp = await _press_continue(client)
         assert "connect_error=invalid_or_expired_link" in resp.headers["location"]
         get_user.assert_not_awaited()
         initiate.assert_not_awaited()
@@ -757,9 +827,7 @@ class TestConnectLinkEndpoint:
             patch(f"{_MODULE}.initiate_integration_connection", new_callable=AsyncMock) as initiate,
             patch(f"{_MODULE}.log") as mock_log,
         ):
-            resp = await client.post(
-                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
-            )
+            resp = await _press_continue(client)
         assert resp.status_code == 303
         assert "connect_error=could_not_start" in resp.headers["location"]
         initiate.assert_not_awaited()
@@ -783,9 +851,7 @@ class TestConnectLinkEndpoint:
             for target, replacement in seams.items():
                 stack.enter_context(patch(target, replacement))
             capture = stack.enter_context(patch(f"{_MODULE}.capture"))
-            resp = await client.post(
-                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
-            )
+            resp = await _press_continue(client)
         assert resp.status_code == 303
         assert "connect_error=could_not_start" in resp.headers["location"]
         capture.assert_not_called()
@@ -796,9 +862,7 @@ class TestConnectLinkEndpoint:
             new_callable=AsyncMock,
             return_value=None,
         ):
-            resp = await client.post(
-                f"{API}/connect-link", data={"code": "bad"}, follow_redirects=False
-            )
+            resp = await _press_continue(client)
         assert resp.status_code == 303
         assert "connect_error=invalid_or_expired_link" in resp.headers["location"]
 
@@ -828,9 +892,7 @@ class TestConnectLinkEndpoint:
             patch(f"{_MODULE}.start_platform_connect", AsyncMock(return_value=flow)) as start,
             patch(f"{_MODULE}.log") as mock_log,
         ):
-            resp = await unauthed_client.post(
-                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
-            )
+            resp = await _press_continue(unauthed_client)
 
         assert (resp.status_code, resp.headers["location"]) == (303, "https://slack.example/go")
         cookie = SimpleCookie(resp.headers["set-cookie"])[oauth_browser_cookie("slack")]
@@ -850,9 +912,7 @@ class TestConnectLinkEndpoint:
             patch(f"{_MODULE}.start_platform_connect", AsyncMock(return_value=flow)),
             patch(f"{_MODULE}.log") as mock_log,
         ):
-            resp = await client.post(
-                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
-            )
+            resp = await _press_continue(client)
 
         assert resp.headers["location"].endswith("/integrations?connect_error=could_not_start")
         mock_log.set.assert_called_with(outcome="error")
@@ -874,9 +934,7 @@ class TestConnectLinkEndpoint:
                 return_value=result,
             ) as initiate,
         ):
-            resp = await unauthed_client.post(
-                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
-            )
+            resp = await _press_continue(unauthed_client)
         assert resp.status_code != 401
         assert resp.headers["location"] == "https://oauth.example/go"
         assert initiate.call_args.kwargs["start"].replaces_account_id == ""
@@ -936,6 +994,7 @@ class TestConnectLinkPreview:
         mock_log.set.assert_called_with(outcome="rejected")
 
 
+@pytest.mark.usefixtures("fake_redis")
 class TestConnectVisibility:
     async def test_connect_hides_an_inaccessible_private_integration(self, client: AsyncClient):
         resolved = _resolved("private-tool", source="custom", managed_by="mcp")
@@ -983,9 +1042,7 @@ class TestConnectVisibility:
             ) as access,
             patch(f"{_MODULE}.initiate_integration_connection", new_callable=AsyncMock) as initiate,
         ):
-            resp = await client.post(
-                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
-            )
+            resp = await _press_continue(client)
         assert resp.status_code == 303
         assert "connect_error=could_not_start" in resp.headers["location"]
         access.assert_awaited_once_with(resolved, _VALID_UID)

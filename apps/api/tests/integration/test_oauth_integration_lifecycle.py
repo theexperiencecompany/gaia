@@ -43,6 +43,7 @@ from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,
 )
+from app.models.integrations.composio import ComposioConnectLink
 from app.models.mcp_config import MCPConfig
 from app.models.oauth_models import ConnectStart, OAuthIntegration
 from app.models.scheduler_models import DeactivationReason
@@ -399,11 +400,10 @@ class TestComposioIntegrationConnection:
 
         mock_composio = AsyncMock()
         mock_composio.connect_account = AsyncMock(
-            return_value={
-                "status": "pending",
-                "redirect_url": "https://accounts.google.com/o/oauth2/auth?client_id=xxx",
-                "connection_id": "ca_initiated",
-            }
+            return_value=ComposioConnectLink(
+                redirect_url="https://accounts.google.com/o/oauth2/auth?client_id=xxx",
+                connection_id="ca_initiated",
+            )
         )
 
         with (
@@ -446,11 +446,10 @@ class TestComposioIntegrationConnection:
 
         mock_composio = AsyncMock()
         mock_composio.connect_account = AsyncMock(
-            return_value={
-                "status": "pending",
-                "redirect_url": "https://oauth.example.com/auth",
-                "connection_id": "ca_initiated",
-            }
+            return_value=ComposioConnectLink(
+                redirect_url="https://oauth.example.com/auth",
+                connection_id="ca_initiated",
+            )
         )
 
         mock_create_state = AsyncMock(return_value="state_abc123")
@@ -497,11 +496,10 @@ class TestComposioIntegrationConnection:
 
         mock_composio = AsyncMock()
         mock_composio.connect_account = AsyncMock(
-            return_value={
-                "status": "pending",
-                "redirect_url": "https://oauth.example.com/auth",
-                "connection_id": "ca_initiated",
-            }
+            return_value=ComposioConnectLink(
+                redirect_url="https://oauth.example.com/auth",
+                connection_id="ca_initiated",
+            )
         )
 
         mock_update_status = AsyncMock(return_value=True)

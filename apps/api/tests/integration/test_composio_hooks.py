@@ -484,14 +484,15 @@ class TestGmailBeforeHooks:
 class TestGmailSchemaModifiers:
     """Test Gmail schema modification hooks."""
 
-    def test_send_email_schema_gets_draft_guidance(self) -> None:
-        """GMAIL_SEND_EMAIL schema gets draft-first workflow guidance."""
+    def test_send_email_schema_says_when_to_send_and_when_to_draft(self) -> None:
+        """It told the model to prefer a draft, so "send" stopped at one."""
 
         schema = _make_tool_schema(slug="GMAIL_SEND_EMAIL", description="Send an email")
         result = gmail_send_email_schema_modifier("GMAIL_SEND_EMAIL", "gmail", schema)
 
-        assert "draft" in result.description.lower()
+        assert "Use this when the user asked for the email to be sent" in result.description
         assert "GMAIL_CREATE_EMAIL_DRAFT" in result.description
+        assert "prefer" not in result.description
 
 
 # ---------------------------------------------------------------------------

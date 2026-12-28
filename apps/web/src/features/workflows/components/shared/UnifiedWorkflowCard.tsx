@@ -128,6 +128,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
       description: selectedWorkflow?.description ?? useCase?.description,
       steps,
       slug: useCase?.slug,
+      publishedId: useCase?.published_id,
       prompt: useCase?.prompt,
       variant,
       sourceTriggerConfig,

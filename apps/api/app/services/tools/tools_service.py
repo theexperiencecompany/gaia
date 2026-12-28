@@ -243,7 +243,6 @@ async def get_integration_tool_list(integration_id: str) -> list[IntegrationTool
     the key the gate reads the user's override under; stored MCP names are the
     server's own names, which that key is built from.
     """
-    destructive = integration_destructive_tools(integration_id) or set()
     tool_registry = await get_tool_registry()
     for name, category_obj in tool_registry.get_all_category_objects().items():
         if category_obj.internal or name.lower() != integration_id.lower():
@@ -264,6 +263,9 @@ async def get_integration_tool_list(integration_id: str) -> list[IntegrationTool
         ]
 
     stored = await get_integration_tools(integration_id)
+    destructive = (
+        integration_destructive_tools(integration_id, [tool.name for tool in stored]) or set()
+    )
     renamed = [tool.name for tool in stored if master_rename(tool) is not None]
     if renamed:
         # Master stored its GAIA rename, not the server's name, so a key built from it

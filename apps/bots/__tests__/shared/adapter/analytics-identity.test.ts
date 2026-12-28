@@ -14,6 +14,7 @@ import {
   type ChatRequest,
   type ConversationSurface,
   type LinkState,
+  type MessageTarget,
 } from "@gaia/shared/bots";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -68,7 +69,15 @@ class TestAdapter extends BaseBotAdapter {
   }
 
   link(platformUserId: string): Promise<LinkState> {
-    return this.linkState(platformUserId);
+    return this.sender(platformUserId).linkState();
+  }
+
+  known(platformUserId: string): boolean {
+    return this.sender(platformUserId).knownLinked();
+  }
+
+  private sender(userId: string) {
+    return this.linkCodeSender({ userId } as MessageTarget);
   }
 
   welcome(platformUserId: string): Promise<boolean> {
@@ -348,7 +357,7 @@ describe("BaseBotAdapter link state", () => {
     vi.useRealTimers();
   });
 
-  it("asks again for a user once seen linked, so a re-link code after unlinking is redeemed", async () => {
+  it("asks again for a user once seen linked, so a re-link code after unlinking is offered", async () => {
     const checkAuthStatus = vi
       .fn()
       .mockResolvedValueOnce(linked)
@@ -357,6 +366,26 @@ describe("BaseBotAdapter link state", () => {
 
     await expect(adapter.link(PLATFORM_USER_ID)).resolves.toBe("linked");
     await expect(adapter.link(PLATFORM_USER_ID)).resolves.toBe("unlinked");
+  });
+
+  it("knows a linked user until a check says otherwise or fails", async () => {
+    const checkAuthStatus = vi
+      .fn()
+      .mockResolvedValueOnce(linked)
+      .mockResolvedValueOnce(unlinked)
+      .mockResolvedValueOnce(linked)
+      .mockRejectedValueOnce(new Error("down"));
+    const { adapter } = setup(checkAuthStatus);
+
+    const seen = [adapter.known(PLATFORM_USER_ID)];
+    for (let check = 0; check < 4; check++) {
+      await adapter.link(PLATFORM_USER_ID);
+      seen.push(adapter.known(PLATFORM_USER_ID));
+    }
+
+    // Kept after a failed check, a stale "linked" would send a yes to an offer to the chat.
+    expect(seen).toEqual([false, true, false, true, false]);
+    expect(checkAuthStatus).toHaveBeenCalledTimes(4);
   });
 
   it("spares a known-linked user the round-trip on every message's welcome gate", async () => {

@@ -59,6 +59,7 @@ from app.models.integration_models import (
     UserIntegrationDocument,
     UserIntegrationsListResponse,
 )
+from app.models.integrations.composio import ComposioConnectLink
 from app.models.mcp_config import (
     ComposioConfig,
     McpAuthChallenge,
@@ -3036,16 +3037,9 @@ class TestConnectComposioIntegration:
     def seams(self) -> Iterator[dict[str, MagicMock]]:
         module = "app.services.integrations.integration_connection_service"
         service = AsyncMock()
-        service.connect_account.return_value = {
-            "status": "pending",
-            "redirect_url": "https://composio.dev/auth",
-            "connection_id": "ca_initiated",
-        }
-        service.reauthorize_account.return_value = {
-            "status": "pending",
-            "redirect_url": "https://composio.dev/reauth",
-            "connection_id": "ca_1",
-        }
+        service.connect_account.return_value = ComposioConnectLink(
+            redirect_url="https://composio.dev/auth", connection_id="ca_initiated"
+        )
         with (
             patch(f"{module}.get_composio_service", return_value=service),
             patch(f"{module}.create_oauth_state", AsyncMock(return_value="state-token")) as state,
@@ -3151,28 +3145,6 @@ class TestConnectComposioIntegration:
         seams["service"].connect_account.assert_not_awaited()
         seams["attach"].assert_not_awaited()
 
-    async def test_reconnecting_an_expired_account_signs_in_that_same_account(
-        self, seams: dict[str, MagicMock]
-    ) -> None:
-        connected: list[IntegrationAccountStatus] = [IntegrationStatus.CONNECTED] * (
-            MAX_ACCOUNTS_PER_INTEGRATION - 1
-        )
-        seams["record"].return_value = _slack_accounts(*connected, IntegrationStatus.EXPIRED)
-        last = MAX_ACCOUNTS_PER_INTEGRATION - 1
-        seams["service"].reauthorize_account.return_value["connection_id"] = f"ca_{last}"
-
-        async with captured_wide_event() as event:
-            result = await self._connect(reconnect_account_id=f"acct_{last}")
-
-        assert event["integration"]["reconnect_account"] is True
-        assert result.status == "redirect"
-        assert result.redirect_url == "https://composio.dev/reauth"
-        # GAIA names the account; Composio is asked about its own id for it.
-        seams["service"].reauthorize_account.assert_awaited_once_with(f"ca_{last}", "state-token")
-        seams["service"].connect_account.assert_not_awaited()
-        seams["attach"].assert_awaited_once_with("state-token", f"ca_{last}")
-        seams["status"].assert_not_awaited()
-
     @pytest.mark.parametrize("account_id", ["", "acct_1"], ids=["new", "reconnect"])
     async def test_through_a_link_answers_with_gaias_page_and_starts_nothing_yet(
         self, seams: dict[str, MagicMock], account_id: str
@@ -3200,22 +3172,24 @@ class TestConnectComposioIntegration:
         assert (result.status, result.redirect_url) == ("error", None)
         assert result.error == "Couldn't connect Slack. Please try again."
 
-    async def test_with_the_starter_check_a_reconnect_opens_a_new_sign_in_naming_the_account(
-        self, seams: dict[str, MagicMock], monkeypatch: pytest.MonkeyPatch
+    async def test_a_reconnect_opens_a_new_sign_in_naming_the_account_even_at_the_limit(
+        self, seams: dict[str, MagicMock]
     ) -> None:
-        monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", True)
-        seams["record"].return_value = _slack_accounts(
-            IntegrationStatus.CONNECTED, IntegrationStatus.EXPIRED
+        connected: list[IntegrationAccountStatus] = [IntegrationStatus.CONNECTED] * (
+            MAX_ACCOUNTS_PER_INTEGRATION - 1
         )
+        seams["record"].return_value = _slack_accounts(*connected, IntegrationStatus.EXPIRED)
+        last = MAX_ACCOUNTS_PER_INTEGRATION - 1
 
-        result = await self._connect(reconnect_account_id="acct_1")
+        async with captured_wide_event() as event:
+            result = await self._connect(reconnect_account_id=f"acct_{last}")
 
+        assert event["integration"]["reconnect_account"] is True
         assert result.redirect_url == "https://composio.dev/auth"
-        seams["service"].reauthorize_account.assert_not_awaited()
         seams["attach"].assert_awaited_once_with("state-token", "ca_initiated")
         seams["status"].assert_not_awaited()
         assert seams["state"].await_args.kwargs["start"] == ConnectStart(
-            entry=ConnectEntry.WEB, replaces_account_id="acct_1"
+            entry=ConnectEntry.WEB, replaces_account_id=f"acct_{last}"
         )
 
     @pytest.mark.parametrize(
@@ -3237,7 +3211,7 @@ class TestConnectComposioIntegration:
 
         assert result.status == "error"
         assert result.error == error
-        seams["service"].reauthorize_account.assert_not_awaited()
+        seams["service"].connect_account.assert_not_awaited()
         seams["attach"].assert_not_awaited()
 
 

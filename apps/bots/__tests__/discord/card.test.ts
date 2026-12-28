@@ -82,6 +82,48 @@ describe("renderDiscordCard — embed", () => {
   });
 });
 
+describe("renderDiscordCard — text past Discord's limits", () => {
+  const approve = {
+    kind: "invoke" as const,
+    label: "Approve",
+    actionId: "a1",
+    objectKey: "ap_1",
+  };
+  const longText = `${"person@example.com, ".repeat(300)}last@example.com`;
+
+  it("refuses a card that asks for a decision on text it would cut", () => {
+    const card = makeCard({
+      blocks: [{ kind: "quote", markdown: longText, cite: "Bcc" }],
+      actions: [approve],
+    });
+    expect(() => renderDiscordCard(card)).toThrow(
+      "Card asks for a decision on text longer than 4096 characters",
+    );
+  });
+
+  it("refuses to cut a field of a card that asks for a decision", () => {
+    const card = makeCard({
+      blocks: [{ kind: "fields", fields: [{ label: "To", value: longText }] }],
+      actions: [approve],
+    });
+    expect(() => renderDiscordCard(card)).toThrow(/1024 characters/);
+  });
+
+  it("cuts the same text on a card that asks for nothing", () => {
+    const data = embedJson(
+      makeCard({ blocks: [{ kind: "text", markdown: longText }] }),
+    );
+    expect(data.description).toHaveLength(4096);
+  });
+
+  it("moves a title that does not fit into the description, whole", () => {
+    const title = `Send an email to ${"p".repeat(300)}@x.com`;
+    const data = embedJson(makeCard({ title, actions: [approve] }));
+    expect(data.title).toBeUndefined();
+    expect(data.description).toBe(`**${title}**`);
+  });
+});
+
 describe("renderDiscordCard — link buttons", () => {
   it("renders each action as a link button, not as embed text", () => {
     const { components, embeds } = renderDiscordCard(

@@ -34,6 +34,7 @@ import RedirectPage from "@/app/[locale]/(main)/redirect/page";
 
 const PENDING: SetupStatus = {
   auth_mode: "local",
+  setup_token_required: false,
   has_admin_account: true,
   registration_policy: "invite_only",
   needs_setup: true,

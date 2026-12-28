@@ -98,9 +98,6 @@ class Settings(BrowserHostSettings):
     # Answers every request 503 MAINTENANCE and closes every WebSocket with 1013 without
     # touching a database; flip with an env var and a restart (see MaintenanceMiddleware).
     MAINTENANCE_MODE: bool = False
-    # Only the person who started connecting an app may finish it. Off, the callback records
-    # who it would have turned away and lets everyone finish.
-    CONNECT_STARTER_CHECK: bool = False
     # False serves HTTP normally but starts no queue worker, cron, dead-letter tap or
     # boot-time job scheduling. Requests can still enqueue jobs, so a private copy that
     # must not act on user data needs its own Redis.
@@ -176,6 +173,10 @@ class Settings(BrowserHostSettings):
     # Postgres by the secrets store (survives container recreation). Signs local
     # sessions and derives Fernet keys for stored provider credentials.
     INSTANCE_SECRET: str | None = None
+
+    # Proves that whoever creates a self-host's first account, its administrator,
+    # runs the server. Written by the CLI or the platform; unused once that account exists.
+    SETUP_TOKEN: str | None = None
 
     # Ollama endpoint as seen from THIS process; unset means no Ollama lane.
     # Inside Docker the host is http://host.docker.internal:11434.

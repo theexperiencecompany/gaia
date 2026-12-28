@@ -1,15 +1,10 @@
-"""Read a Gmail draft as the email it would send, from the account that would send it."""
-
-from contextlib import nullcontext
-from urllib.parse import quote
+"""Read a Gmail message as the email a send would deliver, from the account that would send it."""
 
 from app.agents.templates.mail_templates import draft_email, message_parties
-from app.agents.tools.execute.account_choice import choose_account
 from app.constants.hil import GMAIL_SEND_DRAFT_TOOL
-from app.models.execute_models import DispatchError
 from app.models.integrations.gmail import GmailDraftDetailData, GmailThreadData
-from app.models.mail_models import DraftEmail
-from app.services.composio.account_scope import account_scope
+from app.models.integrations.gmail_messages import RelayedGmailMessage
+from app.models.mail_models import DraftEmail, OriginalEmail
 from app.services.composio.custom_tools.gmail_constants import (
     GMAIL_API_BASE,
     GMAIL_DRAFT_LABEL,
@@ -18,6 +13,7 @@ from app.services.composio.custom_tools.gmail_constants import (
     GMAIL_TOOLKIT,
 )
 from app.services.composio.proxy_client import ProxyRequest, proxy_request
+from app.services.mail.mailbox import path_segment, sending_mailbox
 
 # Only who each message is between: the thread read costs headers, never bodies.
 _PARTY_HEADERS = ("From", "To", "Cc")
@@ -30,19 +26,18 @@ async def read_gmail_draft(user_id: str, draft_id: str, *, account: str | None) 
     account the user never connected or a draft with no message, and the proxy's own
     error when Gmail cannot read either.
     """
-    choice = await choose_account(user_id, GMAIL_SEND_DRAFT_TOOL, account)
-    if isinstance(choice, DispatchError):
-        raise LookupError(choice.detail)
-    with account_scope(choice.selection) if choice else nullcontext():
+    with await sending_mailbox(user_id, GMAIL_SEND_DRAFT_TOOL, account):
         draft = GmailDraftDetailData.model_validate(
-            await _gmail_get(user_id, f"drafts/{_segment(draft_id)}", GMAIL_FORMAT_FULL)
+            await _gmail_get(user_id, f"drafts/{path_segment(draft_id)}", GMAIL_FORMAT_FULL)
         )
         if draft.message is None:
             raise LookupError(f"Gmail returned draft {draft_id} without its message")
         thread_id = draft.message.thread_id
         thread = (
             GmailThreadData.model_validate(
-                await _gmail_get(user_id, f"threads/{_segment(thread_id)}", GMAIL_FORMAT_METADATA)
+                await _gmail_get(
+                    user_id, f"threads/{path_segment(thread_id)}", GMAIL_FORMAT_METADATA
+                )
             )
             if thread_id
             else GmailThreadData()
@@ -50,9 +45,19 @@ async def read_gmail_draft(user_id: str, draft_id: str, *, account: str | None) 
     return draft_email(draft.message, _participants(thread))
 
 
-def _segment(resource_id: str) -> str:
-    """Escape an id into one path segment, so no id can reach another endpoint."""
-    return quote(resource_id, safe="")  # pragma: no mutate -- added letters are always safe
+async def read_gmail_original(
+    user_id: str, message_id: str, *, account: str | None
+) -> OriginalEmail:
+    """Return what the message a forward acts on adds to it; raises when Gmail cannot read it."""
+    with await sending_mailbox(user_id, GMAIL_SEND_DRAFT_TOOL, account):
+        message = RelayedGmailMessage.model_validate(
+            await _gmail_get(user_id, f"messages/{path_segment(message_id)}", GMAIL_FORMAT_FULL)
+        )
+    if message.payload is None:
+        raise LookupError(f"Gmail returned message {message_id} without its content")
+    return OriginalEmail(
+        attachments=draft_email(message, []).attachments, parties=message_parties(message)
+    )
 
 
 async def _gmail_get(user_id: str, resource: str, format_: str) -> object:

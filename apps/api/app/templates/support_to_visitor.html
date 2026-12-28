@@ -1,0 +1,10 @@
+{% extends "_base_email.html" %}
+{% block content %}
+Hey, <br /><br />
+Someone used this address to write to GAIA, the personal assistant, through our
+contact form. If that was you, we got your message and a person will reply here
+within {{ expected_response_time }}.<br /><br />
+Your ticket number is <strong>{{ ticket_id }}</strong>.<br /><br />
+Wasn't you? You can ignore this email.<br /><br />
+GAIA Support
+{% endblock %}

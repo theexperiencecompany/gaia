@@ -1,7 +1,5 @@
 """Composio shapes GAIA reads: a custom tool's call context and a minted connect link."""
 
-from typing import Literal, TypedDict
-
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 _MISSING_USER_ID = "Missing user_id in auth_credentials"
@@ -45,9 +43,8 @@ class ProxyErrorMeta(BaseModel):
     provider_response: object = None
 
 
-class ComposioConnectLink(TypedDict):
+class ComposioConnectLink(BaseModel):
     """A hosted Connect Link minted for a user; the account stays pending until they authorize it."""
 
-    status: Literal["pending"]
     redirect_url: str
     connection_id: str

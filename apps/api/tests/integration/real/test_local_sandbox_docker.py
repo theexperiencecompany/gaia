@@ -35,6 +35,7 @@ from app.services.sandbox.local_sandbox import (
     LOCAL_SANDBOX_IMAGE,
     LocalDockerSandbox,
     MemorylessDockerSandbox,
+    ensure_local_sandbox_image,
     get_local_sandbox,
     pop_local_sandbox,
 )
@@ -479,6 +480,7 @@ async def test_the_memoryless_container_shares_the_users_files_but_not_their_mem
 
 async def _in_e2b_like_container(script: str) -> str:
     """Run a script as root in a container that, like an E2B sandbox, may make mount namespaces."""
+    await ensure_local_sandbox_image()
     proc = await asyncio.create_subprocess_exec(
         *("docker", "run", "--rm", "--privileged", "--entrypoint", "bash", LOCAL_SANDBOX_IMAGE),
         *("-c", f"useradd user && {script}"),

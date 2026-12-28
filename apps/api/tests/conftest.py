@@ -264,7 +264,7 @@ class _FenceAsyncRedis:
         return _command
 
 
-_fence_redis_client = cast(AsyncRedisCommands, _FenceAsyncRedis())  # a structural fake
+fence_redis_client = cast(AsyncRedisCommands, _FenceAsyncRedis())  # a structural fake
 
 
 async def _fence_arq_pool(*_args: object, **_kwargs: object) -> ArqRedis:
@@ -283,7 +283,7 @@ _infra_patches = (
     else [
         patch(
             "app.db.redis.TimedRedis.from_url",
-            return_value=_fence_redis_client,
+            return_value=fence_redis_client,
         ),
         patch("arq.create_pool", new_callable=AsyncMock, side_effect=_fence_arq_pool),
     ]
@@ -297,8 +297,8 @@ for p in _patches:
 # that constructor before the patch started. The patch fences future
 # construction; re-point the singleton built at import so every path is fenced.
 if not _USE_REAL_SERVICES:
-    redis_cache.redis = _fence_redis_client
-    assert redis_cache.client is _fence_redis_client, (
+    redis_cache.redis = fence_redis_client
+    assert redis_cache.client is fence_redis_client, (
         "hermetic fence broken: redis_cache is not bound to the in-process fake"
     )
 

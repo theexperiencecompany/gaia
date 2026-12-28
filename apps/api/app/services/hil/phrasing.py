@@ -1,9 +1,14 @@
 """The small wording helpers every approval description shares."""
 
+import re
+
+_BLANK_LINES = re.compile(r"\n{3,}")
+
 
 def whole(text: str) -> str:
-    """Return long text on one line and uncut: the user approves what it says, so every surface gets all of it."""
-    return " ".join(text.split())
+    """Return long text uncut with its line breaks: the user approves an email as its reader will see it."""
+    lines = "\n".join(" ".join(line.split()) for line in text.strip().splitlines())
+    return _BLANK_LINES.sub("\n\n", lines)
 
 
 def humanise_key(key: str) -> str:

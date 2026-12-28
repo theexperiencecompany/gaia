@@ -72,7 +72,8 @@ def _auth_description(auth_type: AuthType | None) -> str:
     return _AUTH_DESCRIPTIONS[MCPAuthType(auth_type)] if auth_type else "not specified"
 
 
-def _server_domain(server_url: str) -> str:
+def server_domain(server_url: str) -> str:
+    """Return the host a server URL names, or "unknown"."""
     # .hostname (not .netloc) so any embedded credentials/port never leak into the prompt.
     try:
         return urlparse(server_url).hostname or _UNKNOWN_DOMAIN
@@ -97,7 +98,7 @@ async def infer_integration_category(
         name=name,
         description=description or "No description provided",
         tools=_tools_catalog(tools),
-        domain=_server_domain(server_url),
+        domain=server_domain(server_url),
     )
     try:
         async with asyncio.timeout(_CATEGORY_INFERENCE_TIMEOUT_SECONDS):
@@ -159,7 +160,7 @@ async def infer_integration_content(
         auth=_auth_description(auth_type),
         tool_count=len(tools),
         tools=_tools_catalog(tools),
-        domain=_server_domain(config.server_url) if config else _UNKNOWN_DOMAIN,
+        domain=server_domain(config.server_url) if config else _UNKNOWN_DOMAIN,
         use_cases_count=USE_CASES_COUNT,
         how_it_works_count=HOW_IT_WORKS_COUNT,
         faq_count=FAQ_COUNT,

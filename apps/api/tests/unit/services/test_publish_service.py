@@ -11,6 +11,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.config.oauth_config import MCP_DIRECTORY
+from app.constants.integrations import PUBLISH_PROBLEM_MESSAGES, PublishProblem
 from app.constants.public_pages import PublicPageDomain
 from app.models.integration_models import Integration, StoredIntegrationTool
 from app.models.mcp_config import MCPConfig
@@ -18,6 +20,7 @@ from app.models.oauth_models import IntegrationContent
 from app.services.integrations.publish_service import (
     PublishError,
     publish_custom_integration,
+    review_published,
     unpublish_custom_integration,
 )
 from tests.connector_factories import make_connector_spec
@@ -49,9 +52,8 @@ def mock_deps():
     with (
         patch(f"{_MOD}.integration_repository") as m_repo,
         patch(f"{_MOD}.user_integration_repository") as m_user,
-        patch(
-            f"{_MOD}.PublishIntegrationValidator.validate_for_publish", new_callable=AsyncMock
-        ) as m_validate,
+        patch(f"{_MOD}.PublishIntegrationValidator.validate_for_publish") as m_validate,
+        patch(f"{_MOD}.review_for_marketplace", new_callable=AsyncMock) as m_review,
         patch(f"{_MOD}.infer_integration_category", new_callable=AsyncMock) as m_category,
         patch(f"{_MOD}.infer_integration_content", new_callable=AsyncMock) as m_content,
         patch(f"{_MOD}.index_public_integration", new_callable=AsyncMock) as m_index,
@@ -66,7 +68,10 @@ def mock_deps():
         m_repo.get_by_creator = AsyncMock(return_value=None)
         m_repo.unpublish = AsyncMock(return_value=True)
         m_user.is_connected = AsyncMock(return_value=True)
+        m_repo.published_at_server = AsyncMock(return_value=None)
+        m_repo.get_public = AsyncMock(return_value=None)
         m_validate.return_value = []
+        m_review.return_value = []
         m_category.return_value = "productivity"
         m_content.return_value = IntegrationContent(
             use_cases=["a"] * 5,
@@ -77,6 +82,7 @@ def mock_deps():
             repo=m_repo,
             user=m_user,
             validate=m_validate,
+            review=m_review,
             category=m_category,
             content=m_content,
             index=m_index,
@@ -126,7 +132,7 @@ class TestPublishCustomIntegration:
         # models: a None here publishes an integration whose tools are
         # unsearchable and unvalidated, with nothing else going wrong.
         dumped = [{"name": "lookup", "description": "Look things up"}]
-        assert mock_deps.validate.await_args.kwargs["tools"] == dumped
+        assert mock_deps.validate.call_args.kwargs["tools"] == dumped
         indexed = mock_deps.index.await_args.kwargs["tools"]
         assert [tool.model_dump() for tool in indexed] == dumped
         mock_deps.invalidate.assert_awaited_once_with(INTEGRATION_ID)
@@ -353,3 +359,76 @@ class TestPublishConnector:
         await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         mock_deps.repo.publish.assert_awaited_once()
+
+
+class TestTheMarketplaceReview:
+    async def test_a_problem_refuses_the_publish_and_says_what_to_change(self, mock_deps):
+        mock_deps.repo.get.return_value = _integration()
+        mock_deps.review.return_value = [PublishProblem.IMPERSONATION, PublishProblem.SPAM]
+
+        with pytest.raises(PublishError) as refused:
+            await publish_custom_integration(INTEGRATION_ID, USER_ID)
+
+        assert refused.value.status_code == 400
+        assert refused.value.message == (
+            f"{PUBLISH_PROBLEM_MESSAGES[PublishProblem.IMPERSONATION]}. "
+            f"{PUBLISH_PROBLEM_MESSAGES[PublishProblem.SPAM]}"
+        )
+        mock_deps.review.assert_awaited_once_with(mock_deps.repo.get.return_value, USER_ID)
+        mock_deps.repo.publish.assert_not_awaited()
+
+    async def test_nothing_is_published_while_the_review_cannot_run(self, mock_deps):
+        mock_deps.repo.get.return_value = _integration()
+        mock_deps.review.side_effect = TimeoutError
+
+        with pytest.raises(PublishError) as refused:
+            await publish_custom_integration(INTEGRATION_ID, USER_ID)
+
+        assert refused.value.status_code == 503
+        assert refused.value.message == "GAIA couldn't check it just now. Try again in a minute"
+        mock_deps.repo.publish.assert_not_awaited()
+
+    async def test_a_published_one_that_now_fails_is_taken_out(self, mock_deps):
+        mock_deps.repo.get_public.return_value = _integration(is_public=True)
+        mock_deps.review.return_value = [PublishProblem.HIDDEN_INSTRUCTIONS]
+
+        assert await review_published(INTEGRATION_ID) == ["hidden_instructions"]
+
+        mock_deps.repo.get_public.assert_awaited_once_with(INTEGRATION_ID)
+        mock_deps.review.assert_awaited_once_with(mock_deps.repo.get_public.return_value, USER_ID)
+
+        mock_deps.repo.unpublish.assert_awaited_once_with(INTEGRATION_ID)
+        mock_deps.remove.assert_awaited_once_with(INTEGRATION_ID)
+        mock_deps.pages.assert_awaited_once_with(PublicPageDomain.INTEGRATIONS)
+
+    async def test_one_that_still_passes_or_is_private_by_now_is_left_alone(self, mock_deps):
+        assert await review_published(INTEGRATION_ID) == []
+        mock_deps.review.assert_not_awaited()
+        mock_deps.repo.get_public.return_value = _integration(is_public=True)
+        assert await review_published(INTEGRATION_ID) == []
+
+        mock_deps.repo.unpublish.assert_not_awaited()
+
+
+class TestAServerTheMarketplaceAlreadyLists:
+    async def test_gaias_own_is_named_instead_of_published(self, mock_deps):
+        known = next(server for server in MCP_DIRECTORY if server.mcp_config)
+        mock_deps.repo.get.return_value = _integration(mcp_config=known.mcp_config)
+
+        with pytest.raises(PublishError, match="already in the marketplace") as refused:
+            await publish_custom_integration(INTEGRATION_ID, USER_ID)
+
+        assert refused.value.message.startswith(known.name)
+        mock_deps.review.assert_not_awaited()
+
+    async def test_one_somebody_else_published_is_too(self, mock_deps):
+        url = "https://mcp.example.com/mcp"
+        mock_deps.repo.get.return_value = _integration(
+            mcp_config=MCPConfig(server_url=url, requires_auth=False)
+        )
+        mock_deps.repo.published_at_server.return_value = _integration(name="Theirs")
+
+        with pytest.raises(PublishError, match="Theirs is already in the marketplace"):
+            await publish_custom_integration(INTEGRATION_ID, USER_ID)
+
+        mock_deps.repo.published_at_server.assert_awaited_once_with(url, except_id=INTEGRATION_ID)

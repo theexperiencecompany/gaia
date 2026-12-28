@@ -187,6 +187,20 @@ async def _release_imessage_number(user_id: str, phone_number: str) -> bool:
     return True
 
 
+async def _settle_pending_number(user_id: str, number: str) -> bool:
+    """Retire the user's pending number; True when its Photon seat was given back.
+
+    A number any account has linked keeps its seat: only unlinking it gives that back.
+    """
+    linked = await user_repository.get_by_platform_id(Platform.IMESSAGE.value, number) is not None
+    released = not linked and await _release_imessage_number(user_id, number)
+    if linked or released:
+        await pending_platform_registration_repository.delete_by_platform_user_id(
+            Platform.IMESSAGE.value, number
+        )
+    return released
+
+
 async def _release_pending_numbers(user_id: str, *, keep: str | None = None) -> None:
     """Give back every number the user has pending but keep.
 
@@ -195,11 +209,8 @@ async def _release_pending_numbers(user_id: str, *, keep: str | None = None) -> 
     for pending in await pending_platform_registration_repository.list_for_user(
         user_id, Platform.IMESSAGE.value
     ):
-        number = pending.platform_user_id
-        if number != keep and await _release_imessage_number(user_id, number):
-            await pending_platform_registration_repository.delete_by_platform_user_id(
-                Platform.IMESSAGE.value, number
-            )
+        if pending.platform_user_id != keep:
+            await _settle_pending_number(user_id, pending.platform_user_id)
 
 
 async def register_pending_imessage_number(user_id: str, phone_number: str) -> None:
@@ -236,13 +247,6 @@ async def _clear_pending_imessage_registration(user_id: str, linked_phone_number
     await _release_pending_numbers(user_id)
 
 
-async def _is_linked_number(user_id: str, phone_number: str) -> bool:
-    """Whether phone_number is the user's live iMessage link right now."""
-    linked = await PlatformLinkService.get_linked_platforms(user_id)
-    entry: PlatformLinkEntry | None = linked.get(Platform.IMESSAGE.value)
-    return entry is not None and entry["platformUserId"] == phone_number
-
-
 async def reap_abandoned_imessage_registrations(now: datetime) -> int:
     """Release every Photon number registered before the TTL and never linked.
 
@@ -256,20 +260,8 @@ async def reap_abandoned_imessage_registrations(now: datetime) -> int:
 
     reaped = 0
     for record in abandoned:
-        if await _is_linked_number(record.user_id, record.platform_user_id):
-            # The link landed after the record was written (a /auth that raced the
-            # sweep, or a connect re-run by an already-linked user): the number is
-            # in use, so the record is stale bookkeeping — never a seat to release.
-            await pending_platform_registration_repository.delete_by_platform_user_id(
-                Platform.IMESSAGE.value, record.platform_user_id
-            )
+        if not await _settle_pending_number(record.user_id, record.platform_user_id):
             continue
-
-        if not await _release_imessage_number(record.user_id, record.platform_user_id):
-            continue
-        await pending_platform_registration_repository.delete_by_platform_user_id(
-            Platform.IMESSAGE.value, record.platform_user_id
-        )
         log.audit(
             "imessage abandoned registration reaped",
             actor=record.user_id,
@@ -426,6 +418,10 @@ async def start_platform_connect(
             status_code=422,
         )
     await enforce_rate_limit(user_id, IMESSAGE_REGISTRATION_FEATURE_KEY)
+    try:
+        await PlatformLinkService.ensure_linkable(user_id, platform, phone)
+    except (PlatformAccountTakenError, AccountHasDifferentPlatformError) as e:
+        raise link_conflict_error(e) from e
     photon_user = await register_shared_user(phone)
     # Recorded before the user is sent off to text /auth: an unrecorded
     # registration that is never linked holds its pool seat with nothing

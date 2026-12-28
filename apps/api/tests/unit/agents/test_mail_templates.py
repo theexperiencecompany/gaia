@@ -1383,12 +1383,15 @@ class TestDraftEmail:
             attachments=["deck.pdf"],
             body="Hi Vee, the deck is attached.",
             thread_participants=["vee@fund.com"],
+            attachment_sizes=[9],
+            attachment_versions=["m1"],
         )
 
     def test_a_draft_with_no_recipients_yet_names_none(self) -> None:
         draft = mail_templates.draft_email(_mime_message({"Subject": "idea"}, _TEXT_PART), [])
 
         assert (draft.to, draft.cc, draft.bcc, draft.attachments) == ([], [], [], [])
+        assert draft.attachment_versions == []
 
     def test_a_message_is_between_its_sender_recipients_and_copies(self) -> None:
         message = _mime_message(

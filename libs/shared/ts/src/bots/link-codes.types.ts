@@ -1,7 +1,7 @@
 /** Types for one-tap onboarding link codes — see `link-codes.ts`. */
 
 import type { GaiaClient } from "./api";
-import type { MessageTarget, PlatformName } from "./types";
+import type { MessageTarget } from "./types";
 
 export interface ParsedLinkCode {
   code: string;
@@ -23,14 +23,12 @@ export type LinkCodeFailure =
   | "plan"
   | "failed";
 
-export interface InboundLinkCodeArgs {
+/** The person a one-tap code or an answer came from, and the chat to reply in. */
+export interface LinkCodeSender {
   gaia: GaiaClient;
-  platform: PlatformName;
-  platformUserId: string;
-  /** The raw inbound message, possibly ending in ` #<code>`. */
-  text: string;
   target: MessageTarget;
-  /** Whether this handle is already linked to a GAIA account. */
+  /** Whether this sender is linked to a GAIA account, asked of the API. */
   linkState: () => Promise<LinkState>;
-  profile?: { username?: string; displayName?: string };
+  /** Whether this process already saw them linked; costs no request. */
+  knownLinked: () => boolean;
 }

@@ -126,6 +126,7 @@ class TestStatus:
         assert set(body) == {
             "auth_mode",
             "has_admin_account",
+            "setup_token_required",
             "registration_policy",
             "needs_setup",
             "wizard_dismissed",
@@ -180,6 +181,25 @@ class TestStatus:
             "working": True,
             "in_use": ["duckduckgo"],
         }
+
+    @pytest.mark.parametrize(
+        ("env", "admin_exists", "expected"),
+        [("selfhost", False, True), ("selfhost", True, False), ("development", False, False)],
+    )
+    async def test_status_asks_for_the_setup_token_until_a_selfhost_has_an_owner(
+        self,
+        anon_client: AsyncClient,
+        monkeypatch: pytest.MonkeyPatch,
+        env: str,
+        admin_exists: bool,
+        expected: bool,
+    ) -> None:
+        monkeypatch.setattr(settings, "ENV", env)
+        local_credentials_repo.admin_user_id = FAKE_USER_ID if admin_exists else None
+
+        resp = await anon_client.get(f"{API}/status")
+
+        assert resp.json()["setup_token_required"] is expected
 
     @pytest.mark.parametrize("blob_store", list(BlobStoreKind))
     async def test_status_reports_the_instances_blob_store(

@@ -20,6 +20,7 @@ import {
 import { redactRecapCode } from "@/lib/observability/recap-redaction";
 // Type-only import — zero runtime cost.
 import type * as SentryNs from "@/lib/observability/sentryClient";
+import { takeSetupLinkToken } from "@/lib/setupLinkToken";
 
 // The CSP allows no eval, so zod skips its new Function() probe instead of tripping a violation on every app page.
 configureZod({ jitless: true });
@@ -32,6 +33,7 @@ let _captureRouterTransitionStart:
 if (typeof window !== "undefined") {
   // Now, not at idle: /login leaves for the sign-in page before the browser is ever idle.
   rememberEmailVisit(window.location.search);
+  takeSetupLinkToken();
 
   const loadObservability = async () => {
     // Sentry (production only)

@@ -8,7 +8,7 @@ import { runCommandUI } from "../../lib/command-runner.js";
 import { MARK } from "../../ui/constants.js";
 import type { CLIStore } from "../../ui/store.js";
 import { runUpFlow } from "./flow.js";
-import { buildUpSummary, NEXT_COMMANDS } from "./summary.js";
+import { buildUpSummary, NEXT_COMMANDS, pendingSetupLink } from "./summary.js";
 
 const ROW_LABEL_WIDTH = 16;
 const COMMAND_WIDTH = 14;
@@ -43,5 +43,9 @@ export async function runUp(options: UpFlags = {}): Promise<void> {
     cancelHint:
       "GAIA may be partly set up. Run 'gaia up' again to finish, or 'gaia stop'.",
     onPlainComplete: printUpSummary,
+    closingLink: (store) => {
+      const outcome = store.currentState.data.upOutcome;
+      return outcome && pendingSetupLink(outcome);
+    },
   });
 }

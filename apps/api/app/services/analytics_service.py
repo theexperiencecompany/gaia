@@ -139,7 +139,7 @@ class AIFeature(StrEnum):
             SCOUT_LEARN_LABEL,
         ),
     )
-    MODERATION = "moderation", ("profanity",)
+    MODERATION = "moderation", ("publish_review",)
     BROWSER = "browser", (BROWSER_PAGE_CHECK_LABEL,)
     IMAGE_GENERATION = "image_generation", (IMAGE_GENERATION_LABEL,)
     VOICE_TRANSCRIPTION = "voice_transcription", (AUDIO_TRANSCRIPTION_LABEL,)

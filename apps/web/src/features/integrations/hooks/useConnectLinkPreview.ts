@@ -13,9 +13,13 @@ export type ConnectLinkPreviewState =
 
 /**
  * Preview a connect link's code. A failed preview is reported and leaves the
- * page on its generic copy: the code itself is still good, so Continue stays.
+ * code itself good, so the page can ask for the preview again.
  */
-export function useConnectLinkPreview(code: string): ConnectLinkPreviewState {
+export function useConnectLinkPreview(code: string): {
+  state: ConnectLinkPreviewState;
+  retry: () => void;
+} {
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ConnectLinkPreviewState>({
     kind: "loading",
   });
@@ -35,7 +39,11 @@ export function useConnectLinkPreview(code: string): ConnectLinkPreviewState {
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, attempt]);
 
-  return state;
+  const retry = () => {
+    setState({ kind: "loading" });
+    setAttempt((n) => n + 1);
+  };
+  return { state, retry };
 }

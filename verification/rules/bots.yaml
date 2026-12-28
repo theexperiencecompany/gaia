@@ -42,8 +42,8 @@
 
 - id: 'bots.unlink_ends_sessions'
   rule: 'Unlinking a platform account ends its bot sessions in the same unit as the unlink, so the next GAIA user that account links to never continues this user''s conversation.'
-  source: 'apps/api/app/services/platform_link_service.py:622'
-  code: 'apps/api/app/services/platform_link_service.py:625'
+  source: 'apps/api/app/services/platform_link_service.py:644'
+  code: 'apps/api/app/services/platform_link_service.py:650'
   kind: data-lifecycle
   tool: tla-py real-code
   harm: 'high - one person reading another''s chat history after relinking a shared phone'
@@ -51,8 +51,8 @@
 
 - id: 'bots.platform_account_one_user'
   rule: 'One platform account is linked to at most one GAIA user, and a user has at most one account per platform.'
-  source: 'apps/api/app/services/platform_link_service.py:534'
-  code: 'apps/api/app/services/platform_link_service.py:538'
+  source: 'apps/api/app/services/platform_link_service.py:554'
+  code: 'apps/api/app/services/platform_link_service.py:562'
   kind: sequence/concurrency
   tool: tla-py real-code
   harm: 'high - a Telegram account answering for two GAIA users; the check is read-then-write, so it relies on a unique index'
@@ -60,12 +60,21 @@
 
 - id: 'bots.imessage_seat_released'
   rule: 'Unlinking iMessage releases every Photon number seat the user held, and a release that fails is kept for the sweep to retry.'
-  source: 'apps/api/app/services/platform_link_service.py:652'
-  code: 'apps/api/app/services/platform_link_service.py:661'
+  source: 'apps/api/app/services/platform_link_service.py:657'
+  code: 'apps/api/app/services/platform_link_service.py:670'
   kind: failure-path
   tool: tla-py model
   harm: 'medium - paid Photon seats stranded forever'
   status: 'unchecked'
+
+- id: 'bots.linked_number_never_released'
+  rule: 'A phone number any account has linked is released only by unlinking it. Registering, swapping or sweeping a pending number never releases it, and nobody can register a number another account has linked.'
+  source: 'apps/api/app/services/platform_link_service.py:190'
+  code: 'apps/api/app/services/platform_link_service.py:190'
+  kind: permission
+  tool: crosshair
+  harm: 'high - one account cutting off another''s iMessage'
+  status: 'covered-by:apps/api/tests/unit/services/test_platform_link_service.py'
 
 - id: 'bots.delivery_cursor_monotone'
   rule: 'A bot''s delivered cursor only moves forward; a report one behind the cursor is refused and a report at it is accepted.'
@@ -133,7 +142,7 @@
 - id: 'bots.day_zero_hello_once'
   rule: 'A user who links a platform gets one day-zero hello in total, not one per platform racing the flag.'
   source: '/Users/aryan/gaia-models/LEDGER.md (Unproven: "Day-zero hello may go out twice")'
-  code: 'apps/api/app/services/platform_link_service.py:66'
+  code: 'apps/api/app/services/platform_link_service.py:65'
   kind: sequence/concurrency
   tool: tla-py real-code
   harm: 'low - two hellos on two apps'

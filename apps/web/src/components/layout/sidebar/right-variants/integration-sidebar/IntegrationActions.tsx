@@ -58,13 +58,13 @@ function getPublishDialogCopy(
   return isPublic
     ? {
         title: "Unpublish Integration",
-        message: `Are you sure you want to unpublish ${name}? It will no longer be visible in the community marketplace.`,
+        message: `Are you sure you want to unpublish ${name}? It will no longer be visible in the marketplace.`,
         confirmText: "Unpublish",
         variant: "destructive",
       }
     : {
         title: "Publish Integration",
-        message: `Are you sure you want to publish ${name} to the community marketplace? Your integration name, description, and tool list will be publicly visible.`,
+        message: `Are you sure you want to publish ${name} to the marketplace? Your integration name, description, and tool list will be publicly visible.`,
         confirmText: "Publish",
         variant: "default",
       };

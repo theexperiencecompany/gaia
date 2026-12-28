@@ -26,7 +26,12 @@ export function WizardStepContent({
 }: Readonly<WizardStepContentProps>) {
   switch (stepId) {
     case "account":
-      return <AccountStep onCreated={onNext} />;
+      return (
+        <AccountStep
+          onCreated={onNext}
+          needsSetupToken={status.setup_token_required}
+        />
+      );
     case "provider":
       return (
         <FeatureStep feature="ai_models" status={status} catalog={catalog} />

@@ -31,8 +31,9 @@ import {
 } from "../../../../../libs/shared/ts/src/bots/cards/render-text";
 import { neverReopened } from "../../../../../libs/shared/ts/src/bots/conversation/delivery-options";
 import {
+  answerLinkOffer,
   consumeInboundLinkCode,
-  redeemLinkCode,
+  openLinkCode,
 } from "../../../../../libs/shared/ts/src/bots/link-codes";
 import {
   escapeHtml,
@@ -155,6 +156,14 @@ export function makeGaiaSharedMock(
         return "unknown";
       }
     }
+    protected linkCodeSender(target: { userId: string }) {
+      return {
+        gaia: this.gaia,
+        target,
+        linkState: () => this.linkState(target.userId),
+        knownLinked: () => false,
+      };
+    }
     protected shouldSendWelcome(userId: string): boolean {
       if (this._welcomed.has(userId)) return false;
       this._welcomed.add(userId);
@@ -265,7 +274,8 @@ export function makeGaiaSharedMock(
     // untouched, and that is exactly what the adapter routing tests below
     // depend on — a stub would prove nothing about production.
     consumeInboundLinkCode: vi.fn(consumeInboundLinkCode),
-    redeemLinkCode: vi.fn(redeemLinkCode),
+    answerLinkOffer: vi.fn(answerLinkOffer),
+    openLinkCode: vi.fn(openLinkCode),
     extractSubcommandArgs: vi.fn((name: string, raw?: string) =>
       name === "todo" || name === "workflow"
         ? { subcommand: (raw ?? "").trim().split(/\s+/)[0] || "list" }

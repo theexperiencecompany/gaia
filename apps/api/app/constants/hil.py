@@ -81,6 +81,11 @@ HIL_JUDGE_MAX_TURN_CHARS = 800
 HIL_JUDGE_MAX_ARGS_CHARS = 1500
 # A draft send names only an id, so the judge reads the draft itself: the email it sends.
 GMAIL_SEND_DRAFT_TOOL = "GMAIL_SEND_DRAFT"
+OUTLOOK_SEND_DRAFT_TOOL = "OUTLOOK_SEND_DRAFT"
+# These act on a received message by id: a bare reply goes to its sender, a forward takes its files.
+GMAIL_FORWARD_TOOL = "GMAIL_FORWARD_MESSAGE"
+OUTLOOK_FORWARD_TOOL = "OUTLOOK_FORWARD_MESSAGE"
+OUTLOOK_REPLY_TOOL = "OUTLOOK_REPLY_EMAIL"
 HIL_JUDGE_MAX_PRIOR_CALLS = 8
 HIL_JUDGE_MAX_PRIOR_OUTPUT_CHARS = 300
 
@@ -178,7 +183,7 @@ ASK_INSTRUCTIONS_UNREADABLE = "GAIA couldn't read your saved instructions to che
 ASK_TOOL_UNRESOLVED = (
     "GAIA couldn't tell which app this belongs to, so it couldn't check your saved instructions."
 )
-ASK_DRAFT_UNREADABLE = "GAIA couldn't read the draft to check who it goes to."
+ASK_MAIL_UNREADABLE = "GAIA couldn't read the email to check who it goes to."
 ASK_OBJECTION = "Something you said or saved argues against this."
 ASK_CREDENTIAL = "This could hand over a password or key."
 ASK_NO_MATCH = "This doesn't clearly match what you asked for."

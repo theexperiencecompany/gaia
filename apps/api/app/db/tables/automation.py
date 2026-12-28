@@ -134,13 +134,15 @@ class WorkflowRow(Base):
         Integer,
         server_default="0",
         comment="The last log entry of source_conversation_id when GAIA wrote the title or"
-        " description; NULL while they are the user's or our code's. The default trusts nothing",
+        " description, 0 when they were copied from someone else's workflow; NULL while they are"
+        " the user's or our code's. The default trusts nothing",
     )
     titled_by_gaia: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
         server_default="false",
-        comment="GAIA has reworded the title of a description that is the user's",
+        comment="The title is not the user's: GAIA worded it, or it was copied from someone else's"
+        " workflow",
     )
     source_integration: Mapped[str | None] = mapped_column(Text)
     system_workflow_key: Mapped[str | None] = mapped_column(Text)
@@ -238,6 +240,19 @@ class WorkflowRow(Base):
             "slug",
             unique=True,
             postgresql_where=text("is_public AND slug IS NOT NULL"),
+        ),
+        # Hash: a description can be longer than a btree entry holds.
+        Index(
+            "ix_workflows_public_title",
+            "title",
+            postgresql_using="hash",
+            postgresql_where=text("is_public"),
+        ),
+        Index(
+            "ix_workflows_public_description",
+            "description",
+            postgresql_using="hash",
+            postgresql_where=text("is_public"),
         ),
         Index("ix_workflows_explore", "id", postgresql_where=text("is_explore IS TRUE")),
     )

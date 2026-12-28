@@ -6,11 +6,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.agents.tools.core.registry import integration_destructive_tools
 from app.models.integration_models import Integration
 from app.models.mcp_config import ComposioConfig, MCPConfig, SubAgentConfig
 from app.models.oauth_models import OAuthIntegration
 from app.models.subagent_models import Subagent
+from tests.factories import make_tool
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -191,7 +191,9 @@ class TestRegisterIntegrationToolsEffects:
         mock_registry._index_category_tools = AsyncMock()
 
         mock_mcp_client = AsyncMock()
-        mock_mcp_client.connect = AsyncMock(return_value=[MagicMock()])
+        mock_mcp_client.connect = AsyncMock(
+            return_value=[make_tool("GMAIL_SEND_EMAIL"), make_tool("GMAIL_CREATE_LABEL")]
+        )
 
         with (
             patch(
@@ -210,9 +212,7 @@ class TestRegisterIntegrationToolsEffects:
         kwargs = mock_registry._add_category.call_args.kwargs
         assert kwargs["options"].space == "mail_space"
         assert kwargs["options"].integration_name == "gmail"
-        curated = integration_destructive_tools("gmail")
-        assert curated, "the fixture integration must have a curated risk set to pin"
-        assert kwargs["risk"].destructive_tools == curated
+        assert kwargs["risk"].destructive_tools == {"GMAIL_SEND_EMAIL"}
 
     async def test_composio_integration(self):
         from app.agents.core.subagents.provider_subagents import register_integration_tools

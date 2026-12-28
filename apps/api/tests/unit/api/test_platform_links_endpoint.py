@@ -1,5 +1,6 @@
 """Tests for app/api/v1/endpoints/platform_links.py."""
 
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
 
 from httpx import AsyncClient
@@ -20,6 +21,7 @@ from app.models.user_models import (
     OnboardingNeed,
     OnboardingPreferences,
     OnboardingStatusResponse,
+    UserDocument,
 )
 from app.services.photon.photon_client import PhotonUser
 from app.services.platform_link_service import (
@@ -863,6 +865,13 @@ PLAN_PATCH = "app.services.platform_link_service.payment_service.get_cached_plan
 
 
 class TestImessagePremiumGate:
+    @pytest.fixture(autouse=True)
+    def nothing_linked(self) -> Iterator[None]:
+        with patch("app.services.platform_link_service.user_repository") as repo:
+            repo.get_by_platform_id = AsyncMock(return_value=None)
+            repo.get = AsyncMock(return_value=UserDocument(email="test@example.com"))
+            yield
+
     @pytest.mark.asyncio
     async def test_free_user_link_returns_429_upsell(self, client: AsyncClient) -> None:
         with patch(PLAN_PATCH, new_callable=AsyncMock, return_value=PlanType.FREE) as mock_plan:

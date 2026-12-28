@@ -41,6 +41,7 @@ def _support_notification(**overrides: object) -> SupportEmailNotification:
     data: dict[str, object] = {
         "user_name": "Alice",
         "user_email": "alice@example.com",
+        "is_account_email": True,
         "ticket_id": "TKT-1",
         "type": SupportRequestType.SUPPORT,
         "title": "Cannot log in",

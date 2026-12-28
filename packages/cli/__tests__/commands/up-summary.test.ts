@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../src/lib/version.js", () => ({ CLI_VERSION: "0.0.1-test" }));
 
 import { printUpSummary } from "../../src/commands/up/handler.js";
-import { buildUpSummary } from "../../src/commands/up/summary.js";
+import {
+  buildUpSummary,
+  pendingSetupLink,
+} from "../../src/commands/up/summary.js";
 import type { UpOutcome } from "../../src/commands/up/summary.types.js";
 import { CLIStore } from "../../src/ui/store.js";
 
@@ -85,6 +88,24 @@ describe("gaia up summary", () => {
       tone: "primary",
     });
     expect(summary.rows.map((r) => r.text).join("\n")).not.toContain("/api/v1");
+  });
+
+  it("gives an unclaimed server's setup link whole, on the address the card opens", () => {
+    const unclaimed = { ...READY, setupToken: "ab12" };
+
+    expect(buildUpSummary(unclaimed).rows[0]?.text).toBe(
+      "Open the setup link below to create your admin account.",
+    );
+    expect(pendingSetupLink(unclaimed)).toBe(
+      "http://localhost:3000/setup#setup_token=ab12",
+    );
+    expect(
+      pendingSetupLink({ ...unclaimed, localUrl: "http://gaia.local" }),
+    ).toBe("http://gaia.local/setup#setup_token=ab12");
+  });
+
+  it("gives no setup link once the server has an owner", () => {
+    expect(pendingSetupLink(READY)).toBeUndefined();
   });
 
   it("lists the other addresses once, as secondary", () => {

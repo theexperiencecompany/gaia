@@ -12,4 +12,6 @@ restore_ssh() {
 }
 trap restore_ssh EXIT
 
+# The log holds the setup link, which makes whoever opens it first the owner.
+install -m 600 /dev/null /var/log/gaia-install.log
 runuser -l gaia -c 'gaia up --yes --web-port 80' >> /var/log/gaia-install.log 2>&1

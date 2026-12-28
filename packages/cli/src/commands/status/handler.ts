@@ -64,5 +64,6 @@ export async function runStatus(
       if (reportFor(store)?.report.unhealthy) process.exitCode = 1;
     },
     onPlainComplete: printStatusSnapshot,
+    closingLink: (store) => reportFor(store)?.facts.setupLink,
   });
 }

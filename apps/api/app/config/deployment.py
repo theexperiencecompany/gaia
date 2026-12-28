@@ -61,6 +61,9 @@ class DeploymentProfile:
 
     kind: DeploymentKind
     local_auth: bool
+    # The first account must present SETUP_TOKEN. No setting says a server is private
+    # (a VPS keeps a localhost FRONTEND_URL), so only development goes without.
+    owner_setup_token: bool
     # Payments are live (checkout, plan catalogue, paywall UI).
     bills: bool
     # A user's plan gates access; off means everyone is top tier.
@@ -175,6 +178,7 @@ def deployment_profile(
     return DeploymentProfile(
         kind=kind,
         local_auth=local_auth,
+        owner_setup_token=kind is not DeploymentKind.DEVELOPMENT,
         bills=kind is DeploymentKind.PRODUCTION,
         enforces_plans=enforces_plans,
         enforces_usage_limits=enforces_plans and not unlimited_usage,

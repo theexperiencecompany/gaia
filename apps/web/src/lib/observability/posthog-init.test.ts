@@ -25,7 +25,10 @@ async function runIdleLoader(search = ""): Promise<void> {
   // instrumentation-client.ts only arms itself when `window` exists and
   // schedules loading via the bare `requestIdleCallback` global.
   let idleCallback: (() => Promise<void>) | undefined;
-  vi.stubGlobal("window", { requestIdleCallback: true, location: { search } });
+  vi.stubGlobal("window", {
+    requestIdleCallback: true,
+    location: { hash: "", pathname: "/", search },
+  });
   vi.stubGlobal("requestIdleCallback", (callback: () => Promise<void>) => {
     idleCallback = callback;
   });

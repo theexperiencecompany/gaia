@@ -1,3 +1,4 @@
+import type { TemporaryChat } from "@shared/api/generated";
 import {
   type ConversationView,
   DISPLAY_STATE,
@@ -13,6 +14,8 @@ import { type MadeUpTool, TOOLS, timelineOf } from "./tools";
 export interface ChatMoment {
   view?: ConversationView;
   opening?: Opening;
+  /** The conversation is a temporary chat of this kind. */
+  temporary?: TemporaryChat;
   /** What is in the message box. */
   draft?: string;
   /** How long before the next; absent stays. */
@@ -22,7 +25,7 @@ export interface ChatMoment {
 export interface ChatState {
   id: string;
   name: string;
-  group: "Reply" | "Layout" | "Tools" | "New chat";
+  group: "Reply" | "Layout" | "Tools" | "New chat" | "Temporary";
   moments: () => ChatMoment[];
 }
 
@@ -246,6 +249,19 @@ const LONG: MadeUpTool = {
 const LONG_ANSWER = [ANSWER, ANSWER, "Want me to book it?"].join("\n\n");
 
 /** What stretches the layout: many tools, long words, long answers. */
+const SECRET: ConversationView = {
+  ...EMPTY_CONVERSATION_VIEW,
+  items: [
+    userItem("u1", 1, "What do I get my sister for her 30th?"),
+    replyItem(
+      "r1",
+      2,
+      ["Depends on her. What does she do on a free Sunday?"],
+      REPLY_OUTCOME.ANSWERED,
+    ),
+  ].map(today),
+};
+
 const LAYOUTS: readonly ChatState[] = [
   {
     id: "layout-one",
@@ -354,9 +370,34 @@ const NEW_CHATS: readonly ChatState[] = [
   },
 ];
 
+/** By themselves: the store they are read from is one for the page, so no two chats are shown beside each other. */
+const TEMPORARY: readonly ChatState[] = [
+  {
+    id: "temporary",
+    name: "Memories off",
+    group: "Temporary",
+    moments: () => [{ view: SECRET, temporary: "without_memory" }],
+  },
+  {
+    id: "temporary-memories",
+    name: "Memories on",
+    group: "Temporary",
+    moments: () => [{ view: SECRET, temporary: "with_memory" }],
+  },
+  {
+    id: "new-temporary",
+    name: "Starting one",
+    group: "Temporary",
+    moments: () => [
+      { opening: opens(at("14:00")), temporary: "without_memory" },
+    ],
+  },
+];
+
 export const CHAT_STATES: readonly ChatState[] = [
   ...REPLIES,
   ...LAYOUTS,
   ...TOOL_STATES,
   ...NEW_CHATS,
+  ...TEMPORARY,
 ];

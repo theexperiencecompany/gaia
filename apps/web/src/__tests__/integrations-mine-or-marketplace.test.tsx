@@ -24,9 +24,6 @@ vi.mock("@/features/integrations/hooks/useAddableApps", () => ({
     isSearching: false,
   }),
 }));
-vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
-  useCurrentUser: () => ({ user_id: "ada", role: "member" }),
-}));
 vi.mock("@/features/integrations/components/IntegrationsBanner", () => ({
   IntegrationsBanner: () => <p>banner</p>,
 }));
@@ -49,6 +46,16 @@ const INSTAGRAM = makeMyIntegration("instagram", {
   isFeatured: true,
   available: true,
 });
+
+const mine = (name: string, isPublic: boolean) =>
+  makeMyIntegration(name.toLowerCase(), {
+    name,
+    category: "social",
+    source: "custom",
+    createdBy: "ada",
+    creator: { name: "Ada" },
+    isPublic,
+  });
 
 const show = (view: IntegrationsView) =>
   render(
@@ -85,6 +92,23 @@ it("lists every app, by category, in the marketplace", () => {
 
   expect(screen.getAllByText("Instagram").length).toBeGreaterThan(0);
   expect(screen.getByRole("heading", { name: /^Social\./ })).toBeTruthy();
+});
+
+it("keeps the user's own apps on their page: the marketplace has only the ones they published", () => {
+  catalog.items = [mine("Secret", false), mine("Shared", true)];
+  show("marketplace");
+
+  expect(screen.queryByText("Secret")).toBeNull();
+  expect(screen.getByText("Shared")).toBeTruthy();
+  expect(screen.getByText("by Ada")).toBeTruthy();
+  expect(screen.queryByText("Created by You")).toBeNull();
+});
+
+it("leads back to the user's integrations from the marketplace", () => {
+  show("marketplace");
+
+  const trail = screen.getByRole("navigation", { name: "Breadcrumb" });
+  expect(trail.querySelector("a")?.getAttribute("href")).toBe("/integrations");
 });
 
 it("leads to the marketplace when nothing is connected, with no filter or banner above it", () => {

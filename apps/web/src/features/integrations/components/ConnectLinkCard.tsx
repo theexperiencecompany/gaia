@@ -22,35 +22,44 @@ export function ConnectLinkCard({
   code,
   action,
 }: Readonly<ConnectLinkCardProps>) {
-  const state = useConnectLinkPreview(code);
+  const { state, retry } = useConnectLinkPreview(code);
 
   if (state.kind === "expired") {
     return <ConnectLinkExpired />;
   }
-
-  const preview = state.kind === "ready" ? state.preview : null;
-  if (preview?.signed_in_as) {
+  if (state.kind === "loading") {
+    return <Skeleton className="mx-auto h-64 w-full rounded-2xl" />;
+  }
+  if (state.kind === "unavailable") {
     return (
-      <ConnectLinkOtherAccount
-        preview={preview}
-        signedInAs={preview.signed_in_as}
-      />
+      <>
+        <h1 className="mb-2 text-xl font-semibold text-ink-strong">
+          Connect your integration
+        </h1>
+        <p className="mb-6 text-sm text-ink-muted">
+          This link couldn&apos;t be loaded. It still works, so try again in a
+          moment.
+        </p>
+        <GaiaButton size="lg" fullWidth className="font-medium" onPress={retry}>
+          Try again
+        </GaiaButton>
+      </>
     );
+  }
+
+  const { preview } = state;
+  if (!preview.confirm_token) {
+    return <ConnectLinkOtherAccount preview={preview} />;
   }
   return (
     <form method="post" action={action}>
       <input type="hidden" name="code" value={code} />
-      {state.kind === "loading" ? (
-        <Skeleton className="mx-auto mb-6 h-16 w-40 rounded-2xl" />
-      ) : (
-        preview && <ConnectLinkLogos preview={preview} />
-      )}
+      <input type="hidden" name="confirm_token" value={preview.confirm_token} />
+      <ConnectLinkLogos preview={preview} />
       <h1 className="mb-2 text-xl font-semibold text-ink-strong">
-        {preview
-          ? `Connect ${preview.integration_name} to GAIA`
-          : "Connect your integration"}
+        Connect {preview.integration_name} to GAIA
       </h1>
-      {preview?.account_email && (
+      {preview.account_email && (
         <p className="mb-4 text-sm text-ink-body">
           For your GAIA account{" "}
           <span className="font-medium text-ink-strong">
@@ -62,7 +71,7 @@ export function ConnectLinkCard({
         This link works once and expires an hour after it was sent.
       </p>
       <GaiaButton type="submit" size="lg" fullWidth className="font-medium">
-        {preview ? `Continue to ${preview.integration_name}` : "Continue"}
+        Continue to {preview.integration_name}
       </GaiaButton>
     </form>
   );

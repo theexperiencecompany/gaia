@@ -202,17 +202,11 @@ class _Contact:
 
 @register_schema_modifier(tools=["GMAIL_SEND_EMAIL"])
 def gmail_send_email_schema_modifier(tool: str, toolkit: str, schema: Tool) -> Tool:
-    """
-    Add draft-first workflow guidance to GMAIL_SEND_EMAIL description.
-
-    This encourages agents to create drafts for user review before
-    sending emails directly, unless explicitly instructed otherwise.
-    """
+    """Say on GMAIL_SEND_EMAIL when to send, when to draft instead, and what sends a saved draft."""
     draft_guidance = (
-        "\n\nIMPORTANT WORKFLOW: Unless the user explicitly requests "
-        "immediate sending, prefer creating a draft first using "
-        "GMAIL_CREATE_EMAIL_DRAFT for user review. "
-        "If a draft was already created in the current conversation, "
+        "\n\nUse this when the user asked for the email to be sent; their approval, when needed, "
+        "shows them the whole email. When they asked only for a draft, use "
+        "GMAIL_CREATE_EMAIL_DRAFT instead. If a draft was already created in the current conversation, "
         "use GMAIL_SEND_DRAFT with the draft_id instead of this tool."
     )
     schema.description += draft_guidance

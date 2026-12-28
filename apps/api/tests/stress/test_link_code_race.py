@@ -1,17 +1,16 @@
 """Stress: race-for-claim on the one-tap platform link code.
 
-Real code under test: redeem_link_code
+Real code under test: redeem_link_code, answering an offer stored beforehand
 (app/api/v1/endpoints/bot_links.py) and the code store it claims through
 (app/services/platform_link_code_service.py). Redis is an in-process fake
 whose commands have no await between check and write, mirroring Redis's
 single-threaded command atomicity, so the race resolves deterministically.
 
-Two deliveries of the same handoff are ordinary, not exotic: Telegram resends
-/start and mobile clients re-fire the deep link, and nothing on the bot side
-dedupes the update. The invariant is that N of them run the link's side effects
+Two deliveries of the same yes are ordinary, not exotic: platforms resend an
+update they saw no answer for, and nothing on the bot side dedupes it. The invariant is that N of them run the link's side effects
 exactly once — one greeting on the outbound queue, one transcript write — and
-that a redemption which *failed* leaves the code redeemable, because the retry
-the failure asks for is the same code.
+that a redemption which *failed* leaves the offer and its code redeemable, because
+the retry the failure asks for is another yes.
 """
 
 import asyncio
@@ -22,10 +21,14 @@ import pytest
 
 from app.api.v1.endpoints.bot_links import redeem_link_code
 from app.db.redis import redis_cache
-from app.models.bot_models import RedeemLinkCodeRequest, RedeemLinkCodeResponse
+from app.models.bot_models import (
+    LinkOfferAnswerRequest,
+    OfferLinkCodeRequest,
+    RedeemLinkCodeResponse,
+)
 from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
 from app.models.user_models import OnboardingNeed, OnboardingPreferences
-from app.services.platform_link_code_service import mint_platform_link_code
+from app.services.platform_link_code_service import mint_platform_link_code, store_link_offer
 from app.utils.errors import AppError
 from shared.py.wide_events import log_context
 
@@ -73,8 +76,15 @@ class _FakeRedis:
         return True
 
 
-def _body(code: str) -> RedeemLinkCodeRequest:
-    return RedeemLinkCodeRequest(platform="telegram", platform_user_id="TG42", code=code)
+YES = LinkOfferAnswerRequest(platform="telegram", platform_user_id="TG42")
+
+
+async def _offered_code() -> None:
+    """Mint a code and leave it waiting for the account's yes."""
+    code = await mint_platform_link_code("user1", PREFS)
+    await store_link_offer(
+        OfferLinkCodeRequest(platform="telegram", platform_user_id="TG42", code=code)
+    )
 
 
 def _request() -> Any:
@@ -109,7 +119,7 @@ def fake_redis():
 
 class TestLinkCodeRedemptionRace:
     async def test_concurrent_redemptions_of_one_code_complete_exactly_once(self, fake_redis):
-        code = await mint_platform_link_code("user1", PREFS)
+        await _offered_code()
         complete = AsyncMock(side_effect=_yielding_completion)
         persist = AsyncMock()
         with (
@@ -128,7 +138,7 @@ class TestLinkCodeRedemptionRace:
             async with log_context("redeem_link_code_race"):
                 responses = await asyncio.wait_for(
                     asyncio.gather(
-                        *[redeem_link_code(_request(), _body(code)) for _ in range(REDEEMERS)],
+                        *[redeem_link_code(_request(), YES) for _ in range(REDEEMERS)],
                         return_exceptions=True,
                     ),
                     timeout=10,
@@ -139,14 +149,15 @@ class TestLinkCodeRedemptionRace:
         # user gets introduced to GAIA once.
         assert complete.await_count == 1
         assert persist.await_count == 1
-        # Nobody is told their live link expired: the twins that lost the claim
-        # answer with the success the winner is delivering.
-        assert [r for r in responses if isinstance(r, Exception)] == []
-        assert all(isinstance(r, RedeemLinkCodeResponse) and r.linked for r in responses)
+        # Nobody is told their live link expired: a twin that lost the claim answers with the
+        # winner's success, and one that found the question answered gets the 404 bots ignore.
+        refusals = [r for r in responses if not isinstance(r, RedeemLinkCodeResponse)]
+        assert all(isinstance(r, AppError) and r.status_code == 404 for r in refusals)
+        assert len(refusals) < REDEEMERS
 
     async def test_a_failed_redemption_leaves_the_code_redeemable(self, fake_redis):
-        """The retry a refusal asks for is the same code."""
-        code = await mint_platform_link_code("user1", PREFS)
+        """The retry a refusal asks for is another yes to the same question."""
+        await _offered_code()
         complete = AsyncMock(side_effect=_yielding_completion)
         plan = AsyncMock(side_effect=AppError(message="needs Pro", status_code=429))
         with (
@@ -164,10 +175,10 @@ class TestLinkCodeRedemptionRace:
         ):
             async with log_context("redeem_link_code_race"):
                 with pytest.raises(AppError):
-                    await redeem_link_code(_request(), _body(code))
-                # The user subscribes and taps the very same link again.
+                    await redeem_link_code(_request(), YES)
+                # The user subscribes and says yes again.
                 plan.side_effect = None
-                response = await redeem_link_code(_request(), _body(code))
+                response = await redeem_link_code(_request(), YES)
 
         assert response.linked is True
         assert complete.await_count == 1

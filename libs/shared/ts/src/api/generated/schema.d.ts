@@ -235,7 +235,8 @@ export interface paths {
          * Signup
          * @description Create an account and open a session.
          *
-         *     The first account administers the instance. Its gate is an ATOMIC CLAIM (a
+         *     The first account administers the instance, so outside development it must
+         *     present SETUP_TOKEN; otherwise 403 setup_token_invalid. Its gate is an ATOMIC CLAIM (a
          *     partial unique index on slot=admin), not check-then-create: two concurrent
          *     first signups both read no admin, Postgres lets precisely one insert land, and
          *     the loser gets 403 registration_closed. The account's rows and the invite it
@@ -396,6 +397,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bot/decline-link-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline Platform Link Code
+         * @description Drop the link this platform account was asked about.
+         */
+        post: operations["bot_decline_link_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bot/delivery-failures": {
         parameters: {
             query?: never;
@@ -476,6 +497,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bot/offer-link-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Offer Platform Link Code
+         * @description Name the GAIA account a one-tap code would link, and hold the code for an answer.
+         */
+        post: operations["bot_offer_link_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bot/redeem-link-code": {
         parameters: {
             query?: never;
@@ -487,7 +528,7 @@ export interface paths {
         put?: never;
         /**
          * Redeem Platform Link Code
-         * @description Link a platform account using a one-tap code minted by the web.
+         * @description Link the platform account that said yes to the one-tap code it was offered.
          */
         post: operations["bot_redeem_link_code"];
         delete?: never;
@@ -2291,9 +2332,8 @@ export interface paths {
          *
          *     POST-only because spending the code is a state change: link-preview
          *     crawlers (Telegram, Slack) GET every link in a message and would burn it
-         *     before the user taps. The web /connect/<code> page posts here from a button.
-         *     Excluded from auth (the code is the credential) and per-IP rate limited
-         *     so the short code can't be brute forced online.
+         *     before the user taps. Only GAIA's own confirmation page may open it, with the
+         *     one-time token its preview was given; a refusal there leaves the code unspent.
          */
         post: operations["integrations_connect_link_endpoint"];
         delete?: never;
@@ -8295,6 +8335,8 @@ export interface components {
         Body_integrations_connect_link_endpoint: {
             /** Code */
             code: string;
+            /** Confirm Token */
+            confirm_token?: string | null;
         };
         /** Body_notification_unsubscribe_from_emails */
         Body_notification_unsubscribe_from_emails: {
@@ -10631,6 +10673,11 @@ export interface components {
              * @description The GAIA account's email, masked
              */
             account_email: string | null;
+            /**
+             * Confirm Token
+             * @description Posted back once by Continue; null for a visitor the link is not for
+             */
+            confirm_token: string | null;
             /** Icon Url */
             icon_url: string | null;
             /** Integration Id */
@@ -11331,6 +11378,11 @@ export interface components {
          * @description Request model for creating a new workflow.
          */
         CreateWorkflowRequest: {
+            /**
+             * Copied From
+             * @description The published workflow whose title and description these are.
+             */
+            copied_from?: string | null;
             /** @description How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly. */
             delivery: components["schemas"]["WorkflowDelivery"];
             /** @description Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel. */
@@ -11572,6 +11624,17 @@ export interface components {
          * @enum {string}
          */
         DecisionRefusal: "already_decided" | "not_found" | "forbidden" | "error";
+        /**
+         * DeclineLinkCodeResponse
+         * @description What declining a link found.
+         */
+        DeclineLinkCodeResponse: {
+            /**
+             * Declined
+             * @description Whether a link was waiting for this account's answer
+             */
+            declined: boolean;
+        };
         /**
          * DegradedHealthResponse
          * @description The 503 body returned when the event loop is lagged past the threshold.
@@ -14695,6 +14758,22 @@ export interface components {
             view: components["schemas"]["PublicTodoDeliverable"] | components["schemas"]["PublicBriefing"] | components["schemas"]["PublicWorkspaceFile"] | components["schemas"]["PublicWorkflowRun"] | components["schemas"]["PublicOpenUIArtifact"];
         };
         /**
+         * LinkOfferAnswerRequest
+         * @description Names the platform account that answered GAIA's question about linking it.
+         */
+        LinkOfferAnswerRequest: {
+            /**
+             * Platform
+             * @description Platform name (discord, telegram, etc.)
+             */
+            platform: string;
+            /**
+             * Platform User Id
+             * @description User's ID on the platform
+             */
+            platform_user_id: string;
+        };
+        /**
          * LinkPlatformRequest
          * @description Request model for linking a platform account via secure token.
          */
@@ -16832,6 +16911,53 @@ export interface components {
              * @constant
              */
             token_endpoint_auth_method?: "none";
+        };
+        /**
+         * OfferLinkCodeRequest
+         * @description A web-minted one-tap code as a platform account presented it; kept until that account answers.
+         */
+        OfferLinkCodeRequest: {
+            /**
+             * Code
+             * @description Single-use code minted by the web
+             */
+            code: string;
+            /**
+             * Display Name
+             * @description Display name on the platform
+             */
+            display_name?: string | null;
+            /**
+             * First Message
+             * @description What the user actually sent alongside the code, with the code stripped. Absent on Telegram, where the deep link carries no text: a tap is not a message and none is stored.
+             */
+            first_message?: string | null;
+            /**
+             * Platform
+             * @description Platform name (discord, telegram, etc.)
+             */
+            platform: string;
+            /**
+             * Platform User Id
+             * @description User's ID on the platform
+             */
+            platform_user_id: string;
+            /**
+             * Username
+             * @description Username on the platform
+             */
+            username?: string | null;
+        };
+        /**
+         * OfferLinkCodeResponse
+         * @description Which GAIA account a code would link, for the bot to ask about.
+         */
+        OfferLinkCodeResponse: {
+            /**
+             * Account Email
+             * @description Masked email of the GAIA account the code belongs to. Null when this platform account is already linked, so there is nothing to ask.
+             */
+            account_email: string | null;
         };
         /**
          * OnboardingAnswers
@@ -19194,42 +19320,6 @@ export interface components {
             type: "search";
         };
         /**
-         * RedeemLinkCodeRequest
-         * @description Request model for redeeming a web-minted one-tap link code.
-         */
-        RedeemLinkCodeRequest: {
-            /**
-             * Code
-             * @description Single-use code minted by the web
-             */
-            code: string;
-            /**
-             * Display Name
-             * @description Display name on the platform
-             */
-            display_name?: string | null;
-            /**
-             * First Message
-             * @description What the user actually sent alongside the code, with the code stripped. Absent on Telegram, where the deep link carries no text: a tap is not a message and none is stored.
-             */
-            first_message?: string | null;
-            /**
-             * Platform
-             * @description Platform name (discord, telegram, etc.)
-             */
-            platform: string;
-            /**
-             * Platform User Id
-             * @description User's ID on the platform
-             */
-            platform_user_id: string;
-            /**
-             * Username
-             * @description Username on the platform
-             */
-            username?: string | null;
-        };
-        /**
          * RedeemLinkCodeResponse
          * @description Response model for a redeemed one-tap link code.
          */
@@ -20351,6 +20441,11 @@ export interface components {
             /** @description Who may sign up once the administrator exists */
             registration_policy: components["schemas"]["RegistrationPolicy"];
             /**
+             * Setup Token Required
+             * @description Whether creating the administrator account needs the server's SETUP_TOKEN
+             */
+            setup_token_required: boolean;
+            /**
              * Wizard Dismissed
              * @description Whether the administrator skipped the wizard, which then stops opening itself
              */
@@ -20417,6 +20512,8 @@ export interface components {
         /**
          * SignupRequest
          * @description Body of POST /api/v1/auth/signup; invite is the token from an invite link.
+         *
+         *     setup_token is SETUP_TOKEN, which a self-host asks its first account for.
          */
         SignupRequest: {
             /**
@@ -20430,6 +20527,8 @@ export interface components {
             name?: string | null;
             /** Password */
             password: string;
+            /** Setup Token */
+            setup_token?: string | null;
         };
         /**
          * SimilarApp
@@ -24930,6 +25029,7 @@ export type DailyForecast = components['schemas']['DailyForecast'];
 export type DataSeries = components['schemas']['DataSeries'];
 export type DeactivationReason = components['schemas']['DeactivationReason'];
 export type DecisionRefusal = components['schemas']['DecisionRefusal'];
+export type DeclineLinkCodeResponse = components['schemas']['DeclineLinkCodeResponse'];
 export type DegradedHealthResponse = components['schemas']['DegradedHealthResponse'];
 export type DeleteAccountRequest = components['schemas']['DeleteAccountRequest'];
 export type DeleteAllConversationsResponse = components['schemas']['DeleteAllConversationsResponse'];
@@ -25113,6 +25213,7 @@ export type LinkDenial = components['schemas']['LinkDenial'];
 export type LinkDenialEnvelope = components['schemas']['LinkDenialEnvelope'];
 export type LinkedUsersResponse = components['schemas']['LinkedUsersResponse'];
 export type LinkEnvelope = components['schemas']['LinkEnvelope'];
+export type LinkOfferAnswerRequest = components['schemas']['LinkOfferAnswerRequest'];
 export type LinkPlatformRequest = components['schemas']['LinkPlatformRequest'];
 export type LinkPlatformResponse = components['schemas']['LinkPlatformResponse'];
 export type LinkPreviewMeta = components['schemas']['LinkPreviewMeta'];
@@ -25241,6 +25342,8 @@ export type NotionNewPageInDbConfig = components['schemas']['NotionNewPageInDbCo
 export type NotionPageContentUpdatedConfig = components['schemas']['NotionPageContentUpdatedConfig'];
 export type NotionPageUpdatedConfig = components['schemas']['NotionPageUpdatedConfig'];
 export type OAuthClientMetadataResponse = components['schemas']['OAuthClientMetadataResponse'];
+export type OfferLinkCodeRequest = components['schemas']['OfferLinkCodeRequest'];
+export type OfferLinkCodeResponse = components['schemas']['OfferLinkCodeResponse'];
 export type OnboardingAnswers = components['schemas']['OnboardingAnswers'];
 export type OnboardingDraft = components['schemas']['OnboardingDraft'];
 export type OnboardingNeed = components['schemas']['OnboardingNeed'];
@@ -25371,7 +25474,6 @@ export type RedditDataGroupCard = components['schemas']['RedditDataGroupCard'];
 export type RedditPostCard = components['schemas']['RedditPostCard'];
 export type RedditPostCreatedCard = components['schemas']['RedditPostCreatedCard'];
 export type RedditSearchCard = components['schemas']['RedditSearchCard'];
-export type RedeemLinkCodeRequest = components['schemas']['RedeemLinkCodeRequest'];
 export type RedeemLinkCodeResponse = components['schemas']['RedeemLinkCodeResponse'];
 export type RedirectConfig = components['schemas']['RedirectConfig'];
 export type RegenerateStepsRequest = components['schemas']['RegenerateStepsRequest'];
@@ -26631,6 +26733,66 @@ export interface operations {
             };
         };
     };
+    bot_decline_link_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkOfferAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclineLinkCodeResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     bot_report_bot_delivery_failure: {
         parameters: {
             query?: never;
@@ -26849,6 +27011,84 @@ export interface operations {
             };
         };
     };
+    bot_offer_link_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferLinkCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferLinkCodeResponse"];
+                };
+            };
+            /** @description Code expired or already used */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Platform account linked to another GAIA user */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Platform requires a plan the user does not have */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     bot_redeem_link_code: {
         parameters: {
             query?: never;
@@ -26858,7 +27098,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RedeemLinkCodeRequest"];
+                "application/json": components["schemas"]["LinkOfferAnswerRequest"];
             };
         };
         responses: {
@@ -26891,6 +27131,15 @@ export interface operations {
             };
             /** @description Code expired or already used */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description No link is waiting for this account's answer */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

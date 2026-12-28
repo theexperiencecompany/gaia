@@ -49,4 +49,25 @@ describe("runCommandUI without a terminal", () => {
       lines.findIndex((line) => line.includes("Start it again:")),
     );
   });
+
+  it("prints a closing link longer than a line in one piece", async () => {
+    const link = `http://localhost:3000/setup#setup_token=${"ab".repeat(32)}`;
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    const exited = new Promise<void>((resolve) => {
+      vi.spyOn(process, "exit").mockImplementation((() => {
+        resolve();
+      }) as typeof process.exit);
+    });
+
+    await runCommandUI({
+      command: "run",
+      whenNonInteractive: "plain",
+      runFlow: async () => undefined,
+      closingLink: () => link,
+    });
+    await exited;
+
+    expect(write).toHaveBeenCalledWith(`\n  ${link}\n`);
+  });
 });

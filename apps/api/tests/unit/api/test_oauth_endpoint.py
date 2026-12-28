@@ -9,12 +9,13 @@ import hashlib
 from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
-from fastapi import BackgroundTasks, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from httpx import AsyncClient
 from prometheus_client import REGISTRY
 import pytest
 from workos.types.user_management import Impersonator
 
+from app.api.v1.dependencies.oauth_dependencies import get_optional_user
 from app.api.v1.endpoints.oauth import (
     _consume_login_state,
     _get_and_delete_mobile_redirect,
@@ -35,6 +36,7 @@ from app.constants.log_tags import LogTag
 from app.models import oauth_models
 from app.models.integration_models import IntegrationAccount
 from app.models.oauth_models import OAuthStateData
+from app.models.user_models import AuthenticatedUser
 from app.services.integrations.integration_account_lifecycle import AccountConnected
 from app.services.oauth.composio_callback import ConnectionCompleted, ConnectionRejected
 from app.services.oauth.metrics import (
@@ -721,7 +723,13 @@ def _composio_state(
 
 
 class TestComposioCallback:
-    """GET /api/v1/oauth/composio/callback."""
+    """GET /api/v1/oauth/composio/callback, arriving in the starter's own browser."""
+
+    @pytest.fixture(autouse=True)
+    def signed_in_as_starter(self, test_app: FastAPI) -> Iterator[None]:
+        starter = AuthenticatedUser(user_id=USER_ID)
+        with patch.dict(test_app.dependency_overrides, {get_optional_user: lambda: starter}):
+            yield
 
     @pytest.fixture
     def composio_state(self):
@@ -769,7 +777,7 @@ class TestComposioCallback:
         client: AsyncClient,
     ):
         mock_state.return_value = _composio_state()
-        account = MagicMock()
+        account = MagicMock(status="ACTIVE")
         account.auth_config.id = "config1"
         account.user_id = USER_ID
         mock_composio.return_value.get_connected_account_by_id.return_value = account
@@ -810,7 +818,7 @@ class TestComposioCallback:
     ):
         """Composio's hosted Connect Link redirects back without connectedAccountId; the OAuth state recorded it at initiate."""
         mock_state.return_value = _composio_state(connected_account_id="acc_from_initiate")
-        account = MagicMock()
+        account = MagicMock(status="ACTIVE")
         account.auth_config.id = "config1"
         account.user_id = USER_ID
         mock_composio.return_value.get_connected_account_by_id.return_value = account
@@ -922,57 +930,31 @@ class TestComposioCallback:
         completed_connection.assert_not_awaited()
 
     @pytest.mark.parametrize(
-        ("query", "completion", "ending"),
+        ("query", "ending"),
         [
-            (
-                "status=success&connectedAccountId=acc1",
-                ConnectionCompleted(
-                    user_id=USER_ID,
-                    integration_id="gmail",
-                    provider="google",
-                    outcome=AccountConnectOutcome.ADDED,
-                ),
-                "oauth_success=true&integration=gmail&account_outcome=added",
-            ),
-            ("status=failed&error=access_denied", None, "oauth_error=cancelled"),
-            ("status=failed", None, "oauth_error=failed"),
-            (
-                "status=success&connectedAccountId=acc1",
-                ConnectionRejected(reason="account_limit"),
-                "oauth_error=account_limit",
-            ),
-            (
-                "status=success&connectedAccountId=acc1",
-                ConnectionRejected(reason="account_not_found"),
-                "oauth_error=failed",
-            ),
-            (
-                "status=success&connectedAccountId=acc1",
-                RuntimeError("composio is down"),
-                "oauth_error=failed",
-            ),
+            ("status=failed&error=access_denied", "oauth_error=cancelled"),
+            ("status=failed", "oauth_error=failed"),
         ],
     )
-    async def test_a_connect_started_on_the_phone_always_ends_back_in_the_app(
+    async def test_a_sign_in_that_failed_on_the_phone_ends_back_in_the_app(
         self,
         composio_state: AsyncMock,
         completed_connection: AsyncMock,
         client: AsyncClient,
         query: str,
-        completion: ConnectionCompleted | ConnectionRejected | RuntimeError | None,
         ending: str,
     ):
         composio_state.return_value = {
             **composio_state.return_value,
             "redirect_path": MOBILE_CONNECT_RETURN_PATH,
         }
-        completed_connection.side_effect = [completion]
 
         response = await client.get(
             f"{OAUTH_BASE}/composio/callback?state=tok&{query}", follow_redirects=False
         )
 
         assert response.headers["location"] == f"gaiamobile://integrations/connected?{ending}"
+        completed_connection.assert_not_awaited()
 
     async def test_the_callback_consumes_the_state_token_it_was_given(
         self, composio_state: AsyncMock, completed_connection: AsyncMock, client: AsyncClient

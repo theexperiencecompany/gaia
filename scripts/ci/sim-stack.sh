@@ -7,6 +7,8 @@
 #   up    Start the stub, API and web, wait until each answers (the API's
 #         queue worker by its ARQ health key), and
 #         publish the endpoints the Playwright and bot harnesses read to $GITHUB_ENV.
+#   space <dir>  Print how full the filesystem holding the web build output is, as an error once it is
+#         full: the web server then answers 500 and the specs fail on missing elements.
 #
 # Env contract:
 #   up    OUT_DIR (required: each process logs to <name>.log there),
@@ -24,6 +26,8 @@ API_PORT=18400
 WEB_PORT=3000
 LLM_STUB_PORT=9797
 DEV_USER="dev@gaia.local"
+# The dev server stops being able to write a few MB before df says 100.
+FULL_PERCENT=98
 
 # Starts one process in the background, logging to $OUT_DIR/<name>.log; prints its pid.
 _start() {
@@ -139,8 +143,19 @@ cmd_up() {
   ci_ok "sim stack: web http://localhost:$WEB_PORT, API http://localhost:$API_PORT"
 }
 
+cmd_space() {
+  local dir="$1" size used percent
+  [ -d "$dir" ] || return 0
+  read -r size used percent < <(df -Pm "$dir" | awk 'NR == 2 { print $2, $3, $5 + 0 }')
+  if ((percent >= FULL_PERCENT)); then
+    echo "::error::${dir} is full (${used} of ${size} MB): the web server answers 500 from then on, so the failed specs say nothing about the change. Give its tmpfs more room in the workflow."
+  else
+    ci_ok "${dir}: ${used} of ${size} MB used"
+  fi
+}
+
 usage() {
-  echo "Usage: sim-stack.sh up" >&2
+  echo "Usage: sim-stack.sh up | space <dir>" >&2
 }
 
 main() {
@@ -148,6 +163,7 @@ main() {
   shift || true
   case "$sub" in
     up) cmd_up "$@" ;;
+    space) cmd_space "$@" ;;
     *)
       usage
       exit 2

@@ -142,9 +142,9 @@ class CommsGraphRun:
         if self._sealed or self.task.done():
             return
         said = await reframed_messages(self._claim, entries)
-        messages, joined = absorbed_messages(entries, said)
-        feed(self._run_id, messages)
         configurable: AgentConfigurable = agent_configurable(self._config)
+        messages, joined = absorbed_messages(entries, said, configurable.get("conversation_source"))
+        feed(self._run_id, messages)
         if (step := configurable.get("conversation_step")) is not None:
             _join(step, joined)
         _join_user_messages(configurable, joined)

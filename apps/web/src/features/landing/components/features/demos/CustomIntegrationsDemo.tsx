@@ -107,7 +107,7 @@ export default function CustomIntegrationsDemo() {
 
             {stage === "form" && (
               <div className="rounded-lg bg-accent-soft px-4 py-2 text-sm font-medium text-accent text-center w-full mt-1">
-                Create Integration
+                Add MCP server
               </div>
             )}
           </m.div>

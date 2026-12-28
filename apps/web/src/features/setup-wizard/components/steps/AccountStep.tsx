@@ -18,14 +18,19 @@ import { setupKeys } from "@/features/settings/api/queryKeys";
 interface AccountStepProps {
   /** Fired after signup succeeds and the admin session is established. */
   onCreated: () => void;
+  needsSetupToken: boolean;
 }
 
-export function AccountStep({ onCreated }: Readonly<AccountStepProps>) {
+export function AccountStep({
+  onCreated,
+  needsSetupToken,
+}: Readonly<AccountStepProps>) {
   const queryClient = useQueryClient();
   return (
     <m.div className="w-full" {...MOTION_FADE_UP}>
       <div className={surfaceVariants({ tone: "panel", className: "w-full" })}>
         <SignupForm
+          needsSetupToken={needsSetupToken}
           onCreated={() => {
             void queryClient.invalidateQueries({ queryKey: setupKeys.status });
             onCreated();

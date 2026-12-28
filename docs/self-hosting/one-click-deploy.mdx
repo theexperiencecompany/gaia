@@ -40,7 +40,7 @@ A Linux server is cheapest and is the path we test. Render and Railway bill per 
 
 ## DigitalOcean Marketplace
 
-Once listed, create a Droplet from the GAIA listing (8 GB / 4 vCPU or bigger), wait for first boot, then open `http://<Droplet IP>/setup`.
+Once listed, create a Droplet from the GAIA listing (8 GB / 4 vCPU or bigger), wait for first boot, then log in with `ssh root@<Droplet IP>` and open the setup link in the login message.
 
 The image comes with Docker and the CLI, makes its own secrets, and only allows SSH, HTTP and HTTPS.
 
@@ -50,7 +50,7 @@ The image comes with Docker and the CLI, makes its own secrets, and only allows 
   1. Install [Packer](https://developer.hashicorp.com/packer/install) and the plugin: `packer plugins install github.com/digitalocean/digitalocean`.
   2. Create a DigitalOcean API token and export it: `export DIGITALOCEAN_TOKEN=...`.
   3. From `deploy/digitalocean/`, run `packer build marketplace-image.json`. The build ends with `99-img-check.sh`; fix every `[FAIL]` before submitting.
-  4. Create one Droplet from the snapshot and check that `http://<IP>/setup` loads and `sudo -iu gaia gaia doctor` passes.
+  4. Create one Droplet from the snapshot and check that the setup link in the login message loads and `sudo -iu gaia gaia doctor` passes.
   5. Submit the snapshot in the [Vendor Portal](https://cloud.digitalocean.com/vendorportal) with the listing copy, the quick-start text from `files/etc/update-motd.d/99-one-click`, and links to these docs. If you have no Vendor Portal login, apply at [marketplace.digitalocean.com/vendors](https://marketplace.digitalocean.com/vendors).
 </Accordion>
 
@@ -66,7 +66,7 @@ Uses [`deploy/coolify/gaia.yaml`](https://github.com/theexperiencecompany/gaia/b
     Under **Domains**, set the domain for the `proxy` service. Coolify issues the certificate and generates the passwords.
   </Step>
   <Step title="Add your AI key and deploy">
-    Optionally set `OPENAI_API_KEY` in **Environment Variables**, or add a provider at `/setup` later. Deploy, then open the domain and go to `/setup`.
+    Optionally set `OPENAI_API_KEY` in **Environment Variables**, or add a provider at `/setup` later. Deploy, then open the domain and go to `/setup`. The setup token it asks for is `SERVICE_PASSWORD_64_SETUPTOKEN` in **Environment Variables**.
   </Step>
 </Steps>
 
@@ -97,7 +97,7 @@ Uses the Blueprint [`render.yaml`](https://github.com/theexperiencecompany/gaia/
     Each address looks like `gaia-rabbitmq-a1b2:5672`. Save, and Render redeploys.
   </Step>
   <Step title="Open GAIA">
-    Open the `gaia` service's `onrender.com` URL (or add your domain to it) and go to `/setup`.
+    Open the `gaia` service's `onrender.com` URL (or add your domain to it) and go to `/setup`. The setup token it asks for is `SETUP_TOKEN` in the `gaia-app` environment group.
   </Step>
 </Steps>
 
@@ -144,6 +144,7 @@ There is no template yet, so you create the services yourself. You also need a [
   SHARE_GRANT_SECRET=
   GAIA_BOT_API_KEY=
   SANDBOX_EXECUTE_TOKEN_SECRET=
+  SETUP_TOKEN=
   INSTANCE_SECRET=
   # openssl rand -base64 32; it seals connector and MCP credentials, so never change it either.
   MCP_ENCRYPTION_KEY=
@@ -158,11 +159,11 @@ There is no template yet, so you create the services yourself. You also need a [
 ## After you deploy
 
 <Steps>
-  <Step title="Open /setup">
-    Go to your address followed by `/setup`: `http://<server IP>:3000/setup` for `gaia up` without a domain, `http://<Droplet IP>/setup`, or your Render, Railway or own domain.
+  <Step title="Open the setup page">
+    Open the setup link from `gaia up` or the Droplet's login message. On Coolify, Render or Railway, go to your domain followed by `/setup`.
   </Step>
   <Step title="Create the admin account">
-    The first account is the admin. Use a password of at least 8 characters.
+    The first account is the admin, so it needs the server's setup token. The setup link fills it in. Without a link, copy `SETUP_TOKEN` from the platform's variables. Use a password of at least 8 characters.
   </Step>
   <Step title="Pick an AI provider">
     Paste a key for OpenAI, OpenRouter or Gemini, or use a local Ollama. Skip it if you set the key during deploy.

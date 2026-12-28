@@ -31,6 +31,7 @@ import {
 } from "../../lib/install-root.js";
 import { needsPublicCertificate } from "../../lib/local-certificate.js";
 import { readSetupEndpoint } from "../../lib/setup-endpoints.js";
+import { pendingSetupToken, setupPageUrl } from "../../lib/setup-link.js";
 import type { CLIStore } from "../../ui/store.js";
 import type { StatusFacts } from "./report.types.js";
 
@@ -73,6 +74,13 @@ async function collectFacts(): Promise<StatusFacts> {
         "status",
       )
     : null;
+  const setupStatus = setup && "data" in setup ? setup.data : null;
+  const setupToken = setupStatus && pendingSetupToken(repoPath, setupStatus);
+  const webUrl = openableWebUrl(
+    installWebUrl(repoPath, webPort),
+    localhostWebUrl(webPort),
+    certificate !== undefined && certificate.kind !== "valid",
+  );
 
   return {
     install,
@@ -83,12 +91,9 @@ async function collectFacts(): Promise<StatusFacts> {
         : docker,
     readiness,
     services,
-    webUrl: openableWebUrl(
-      installWebUrl(repoPath, webPort),
-      localhostWebUrl(webPort),
-      certificate !== undefined && certificate.kind !== "valid",
-    ),
-    setupComplete: setup && "data" in setup ? !setup.data.needs_setup : null,
+    webUrl,
+    setupComplete: setupStatus && !setupStatus.needs_setup,
+    ...(setupToken ? { setupLink: setupPageUrl(webUrl, setupToken) } : {}),
     ...(certificate ? { certificate } : {}),
   };
 }

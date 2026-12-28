@@ -46,7 +46,7 @@ from app.services.oauth.connect_finish import (
     HandedBack,
     finished_by_starter,
     hand_back,
-    note_unrecognised,
+    note_refused,
 )
 from app.services.oauth.oauth_state_service import connect_return_url, is_safe_redirect_path
 from shared.py.analytics import UserId
@@ -229,11 +229,10 @@ async def mcp_oauth_callback(
     started_here = finished_by_starter(user_id, user, opened_link=opened_link)
     from_phone = redirect_path == MOBILE_CONNECT_RETURN_PATH
     if not started_here and not from_phone:
-        note_unrecognised(
+        note_refused(
             entry="browser",
             integration_id=integration_id,
             signed_in=user is not None,
-            refused=True,
         )
         return RedirectResponse(url=callback.failure("wrong_browser"))
     log.set(user={"id": user_id})

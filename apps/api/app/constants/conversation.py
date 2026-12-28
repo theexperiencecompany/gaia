@@ -137,8 +137,12 @@ SETTLED_AS: Mapping[ApprovalOutcome, str] = MappingProxyType(
 #: Names the cards finished work put on the app screen; one WORK_CARD_LINE per card kind follows.
 WORK_CARDS_NOTE = (
     "[The work above already shows the user these cards:\n{cards}\n"
-    "They show its raw items, so do not re-type them row by row or rebuild them as a component. "
-    "They are not your reply: still tell the user what the work found and what matters in it.]"
+    "Everything on a card is in front of them, so never write it out again, row by row or as a "
+    "component. Something the work made that has its card here, like a draft (email_compose_data "
+    "holds its recipients, subject and whole text), gets one short line: what it is, who it is for "
+    "and where it stands ('Drafted the reply to Sam, not sent yet.'), never its subject or text. "
+    "Cards of what the work looked up are not your reply: still tell the user what it found and "
+    "what matters in it. What has no card here is told in full.]"
 )
 #: Names the files finished work wrote, which reach the user only when the reply attaches them.
 WORK_FILES_NOTE = (

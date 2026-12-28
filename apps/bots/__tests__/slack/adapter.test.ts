@@ -89,6 +89,7 @@ vi.mock("@gaia/shared/bots", async () => {
 
 import type { OutboundFile, ReactionOutcome } from "@gaia/shared/bots";
 import { SlackAdapter, type SlackInbound } from "../../slack/src/adapter";
+import { renderSlackCard } from "../../slack/src/card";
 import { captureBotEvents } from "../shared/helpers/capture-bot-event";
 import {
   lastAuthHandler,
@@ -274,6 +275,16 @@ describe("SlackAdapter - createCommandTarget.sendEphemeral", () => {
 // ---------------------------------------------------------------------------
 // createCommandTarget — sendCard
 // ---------------------------------------------------------------------------
+
+describe("renderSlackCard", () => {
+  it("shows a title too long for a header whole, in a section", () => {
+    const title = `Send an email to ${"p".repeat(200)}@x.com`;
+    const { blocks } = renderSlackCard({ title, blocks: [], actions: [] });
+    expect(blocks).toEqual([
+      { type: "section", text: { type: "mrkdwn", text: `**${title}**` } },
+    ]);
+  });
+});
 
 describe("SlackAdapter - createCommandTarget.sendCard", () => {
   it("responds ephemerally with Block Kit and a link button per action", async () => {

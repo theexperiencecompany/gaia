@@ -526,6 +526,23 @@ class TestSubmitPublicSupportRequest:
         )
 
     @respx.mock
+    async def test_a_signed_in_callers_account_address_wins_over_the_typed_one(
+        self, test_app: FastAPI, pipeline: SimpleNamespace
+    ) -> None:
+        _siteverify(True)
+        test_app.dependency_overrides[get_optional_user] = lambda: FAKE_USER
+        try:
+            async with _visitor_client(test_app) as client:
+                resp = await client.post(
+                    PUBLIC_ENDPOINT, json=_public_body(email="stranger@example.com")
+                )
+        finally:
+            test_app.dependency_overrides.pop(get_optional_user, None)
+
+        assert resp.status_code == 200, resp.text
+        assert pipeline.repo.create.await_args.args[0].user_email == FAKE_USER.email
+
+    @respx.mock
     async def test_the_hourly_limit_is_counted_per_client_ip(
         self,
         test_app: FastAPI,

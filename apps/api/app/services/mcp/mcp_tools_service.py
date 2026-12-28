@@ -14,6 +14,7 @@ from app.constants.public_pages import PublicPageDomain
 from app.db.redis import delete_cache, get_cache, set_cache
 from app.db.repositories.integrations import integration_repository
 from app.models.integration_models import McpToolsRollupEntry, StoredIntegrationTool
+from app.services.integrations.published_review_queue import queue_published_review
 from app.services.public_pages import invalidate_public_pages
 from shared.py.wide_events import log, spawn_logged_task
 
@@ -75,6 +76,7 @@ async def store_mcp_tools(integration_id: str, tools: Sequence[RawToolMetadata])
         # A published integration's marketplace page lists its tools.
         if await integration_repository.get_public(integration_id) is not None:
             await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
+            await queue_published_review(integration_id)
     except Exception as e:
         log.error(
             f"{LogTag.MCP} Error storing tools",

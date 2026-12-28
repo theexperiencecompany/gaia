@@ -10,6 +10,7 @@ neither file re-declares them.
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -140,6 +141,17 @@ def _make_webhook_event(event_type: str, data: dict[str, Any]) -> dict[str, Any]
 # ---------------------------------------------------------------------------
 # Fixtures shared by DodoPaymentService and PaymentWebhookService tests
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def nobody_elses_words() -> Iterator[AsyncMock]:
+    """No published workflow has the text of a workflow a test creates."""
+    with patch(
+        "app.services.workflow.service.workflow_repository.wording_repeated_in_community",
+        new=AsyncMock(return_value=SimpleNamespace(title=False, description=False)),
+    ) as repeated:
+        yield repeated
+
 
 # Webhook-service fixtures --------------------------------------------------
 

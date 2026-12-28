@@ -32,8 +32,10 @@ dependencies = [
   "e2b>=2.37.1",
   "playwright>=1.58.0",
   "fastembed>=0.7",
-  # Split the baked models' weights off their graphs (scripts/bake_models.py).
+  "huggingface-hub>=1.5.0",
+  "numpy>=2.4.1",
   "onnxruntime>=1.31.0",
+  "tokenizers>=0.22.0",
   "psutil>=7.0.0",
   "langchain-openrouter>=0.2.3",
   "firecrawl-anydoc==0.1.2",

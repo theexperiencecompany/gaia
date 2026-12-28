@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
+import { parseEnv } from "node:util";
 import type { Browser, WebApp } from "@e2e-dev/web";
 import { test } from "@e2e-dev/web";
 import type {
@@ -8,6 +10,7 @@ import type {
   ReadinessResponse,
   TodoListResponse,
 } from "@gaia/shared/api/generated";
+import { SETUP_TOKEN_PARAM } from "@gaia/shared/constants/setupLink";
 import type { Screen } from "e2e";
 import { expect } from "e2e";
 
@@ -52,6 +55,13 @@ function postgres(action: "pause" | "unpause"): void {
     [path.join(root, "scripts/ci/selfhost.sh"), "postgres", action],
     { stdio: "inherit" },
   );
+}
+
+/** The fragment of the setup link `gaia up` printed, from the .env it wrote. */
+function setupLinkFragment(): string {
+  const root = requireEnv("GAIA_REPO_ROOT", REPO_ROOT);
+  const env = parseEnv(readFileSync(path.join(root, "apps/api/.env"), "utf-8"));
+  return `#${SETUP_TOKEN_PARAM}=${requireEnv("SETUP_TOKEN", env.SETUP_TOKEN)}`;
 }
 
 /** The cookies the browser would send to the app, as one request header. */
@@ -106,7 +116,7 @@ test.setup(
   "the first signup becomes the admin and configures the stub provider",
   { sessions: ["admin"] },
   async ({ app, browser, screen, session }) => {
-    await app.open("/signup");
+    await app.open(`/signup${setupLinkFragment()}`);
     await expect(
       screen.getByText(
         "Set up the administrator account for this GAIA instance.",
