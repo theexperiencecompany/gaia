@@ -42,6 +42,7 @@ from app.agents.context.fetchers import (
     build_provider_metadata_block,
     build_said_before_block,
     build_tracked_todos_block,
+    build_trouble_block,
     build_workspace_session_banner,
     format_active_todo_banner,
 )
@@ -53,6 +54,7 @@ from app.agents.context.text import (
     MEMORY_RECALL_HEADER,
     MULTI_ACCOUNT_INSTRUCTION,
     SAID_BEFORE_HEADER,
+    TROUBLE_HEADER,
 )
 from app.agents.context.tiers import AgentTier
 from app.agents.prompts.new_user_prompts import (
@@ -1939,3 +1941,23 @@ class TestOpenItemsBlock:
 
         assert text == ""
         assert [error["msg"] for error in event["errors"]] == ["open_items_fetch_failed"]
+
+
+class TestTroubleBlock:
+    async def test_what_went_wrong_is_listed_under_how_to_use_it(self) -> None:
+        lines = ['e9 10:02 workflow.ran "Report" REFUSED not_connected by schedule']
+        with patch("app.agents.context.fetchers.trouble", AsyncMock(return_value=lines)) as read:
+            block = await build_trouble_block(SectionContext(tier=AgentTier.COMMS, user_id="u1"))
+        read.assert_awaited_once_with("u1")
+        assert block == f"{TROUBLE_HEADER}\n{lines[0]}"
+
+    async def test_with_nobody_there_nothing_is_read(self) -> None:
+        with patch("app.agents.context.fetchers.trouble", AsyncMock(return_value=["x"])) as read:
+            assert await build_trouble_block(SectionContext(tier=AgentTier.COMMS)) == ""
+        read.assert_not_awaited()
+
+    async def test_nothing_wrong_says_nothing(self) -> None:
+        with patch("app.agents.context.fetchers.trouble", AsyncMock(return_value=[])):
+            assert (
+                await build_trouble_block(SectionContext(tier=AgentTier.COMMS, user_id="u1")) == ""
+            )

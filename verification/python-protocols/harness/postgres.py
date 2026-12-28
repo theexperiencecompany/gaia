@@ -57,7 +57,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mappin
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TypeVar
+from typing import TypeVar, cast
 from unittest.mock import patch
 
 import asyncpg
@@ -99,6 +99,17 @@ def operation_of(statement: object) -> str:
         tables = [table.name for table in statement.get_final_froms() if hasattr(table, "name")]
         return f"pg.select {tables[0]}" if tables else "pg.select"
     return "pg.sql"
+
+
+def _only_attributes(statement: object) -> bool:
+    """Whether statement is a unit's note to the timeline triggers of who acts and why.
+
+    It is one with the write it precedes: it reads and locks nothing, a crash between the two is a
+    crash before the write, which is modelled, and the transaction (so now()) starts with it.
+    """
+    return isinstance(statement, Select) and any(
+        getattr(column, "name", None) == "set_config" for column in statement.selected_columns
+    )
 
 
 @dataclass
@@ -279,6 +290,8 @@ class _Gate:
         self.world = world
         # Each connection's backend as of its last statement: a dropped one can no longer say.
         self.backend_of: dict[int, int] = {}
+        #: Each connection's note to the timeline, waiting for the write it is about.
+        self.notes: dict[int, Executable] = {}
 
     async def remember(self, connection: AsyncConnection) -> int | None:
         """Record which backend the calling actor's connection is on; None outside every actor."""
@@ -323,19 +336,25 @@ class _Gate:
             *,
             execution_options: Mapping[str, object] | None = None,
         ) -> Result[tuple[object, ...]]:
+            if _only_attributes(statement):
+                # Held until the write's own step: sent now, it would start the transaction early.
+                self.notes[id(connection)] = statement
+                return cast("Result[tuple[object, ...]]", None)
             operation = operation_of(statement)
             if isinstance(statement, Insert | Update | Delete):
                 _written_tables.add(statement.table.name)
             elif operation == "pg.sql":
                 _written_tables.update(_written_by(str(statement)))
             pid = await self.remember(connection)
-            return await self.through(
-                operation,
-                pid,
-                lambda: original(
+
+            async def call() -> Result[tuple[object, ...]]:
+                if (note := self.notes.pop(id(connection), None)) is not None:
+                    await original(connection, note)
+                return await original(
                     connection, statement, parameters, execution_options=execution_options
-                ),
-            )
+                )
+
+            return await self.through(operation, pid, call)
 
         return execute
 

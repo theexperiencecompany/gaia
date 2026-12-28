@@ -55,6 +55,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.timeline_rules import NotRecorded, Records
 from app.models.chat_channel_models import CHAT_CHANNEL_VALUES
 from app.models.device_token_models import PlatformType
 from app.models.hil_models import HILPreferences
@@ -72,6 +73,24 @@ class UserRow(Base):
     """One GAIA account. Every user-owned row in the schema references it and goes with it."""
 
     __tablename__ = "users"
+    timeline = Records(
+        "account",
+        changes=[
+            "name",
+            "timezone",
+            "role",
+            "quiet_hours_enabled",
+            "quiet_hours_start_hour",
+            "quiet_hours_end_hour",
+            "hil_mode",
+            "notification_channel_prefs",
+            "email_topic_prefs",
+            "chat_channel_priority",
+            "selected_voice_id",
+        ],
+        mentions=["email", "picture"],
+        owner="id",
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     email: Mapped[str] = mapped_column(Text, nullable=False)
@@ -160,6 +179,11 @@ class UserOnboardingRow(Base):
     """A user's onboarding progress and answers: one row per user that has begun onboarding."""
 
     __tablename__ = "user_onboarding"
+    timeline = Records(
+        "setup",
+        changes=["completed", "phase", "profession", "response_style", "language", "bio_status"],
+        id="user_id",
+    )
 
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), primary_key=True
@@ -248,6 +272,7 @@ class UserMascotRow(Base):
     """A user's own GAIA: the name they gave it, its skin and what it wears. No row until they meet it."""
 
     __tablename__ = "user_mascots"
+    timeline = NotRecorded("how the user dressed up GAIA; nothing works differently")
 
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), primary_key=True
@@ -286,6 +311,9 @@ class UserStandingPermissionRow(Base):
     """A permission a user granted to run calls without asking: where it reaches and their words."""
 
     __tablename__ = "user_standing_permissions"
+    timeline = Records(
+        "permission", name="grant", changes=["scope", "integration", "tool", "todo_id"]
+    )
 
     user_id: Mapped[str] = user_id_column()
     id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -326,6 +354,9 @@ class UserHilToolOverrideRow(Base):
     """One tool the user flipped away from their approval mode: always ask, or always allow."""
 
     __tablename__ = "user_hil_tool_overrides"
+    timeline = Records(
+        "approval_rule", keeps_name=True, name="tool_name", changes=["ask"], id="tool_name"
+    )
 
     user_id: Mapped[str] = user_id_column()
     tool_name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -339,6 +370,7 @@ class UserNurtureEventRow(Base):
     """What happened to one nurture step for a user, in the order it happened."""
 
     __tablename__ = "user_nurture_events"
+    timeline = NotRecorded("which tips email comes next; the email is its own entry")
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -356,6 +388,7 @@ class UserWhyLeftRow(Base):
     """A user's answer link for "What stopped you?", and the answer once given."""
 
     __tablename__ = "user_why_left"
+    timeline = Records("leaving_reason", changes=["reason"], id="user_id")
 
     user_id: Mapped[str] = user_id_column()
     token: Mapped[str] = mapped_column(Text, nullable=False)
@@ -373,6 +406,7 @@ class UserOnboardingStepRow(Base):
     """When a user first reached one onboarding step."""
 
     __tablename__ = "user_onboarding_steps"
+    timeline = NotRecorded("the setup entry says where the user got to")
 
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey("user_onboarding.user_id", ondelete="CASCADE"), nullable=False
@@ -391,6 +425,13 @@ class UserPlatformLinkRow(Base):
     """A user's link to one account on a chat platform; one GAIA user per platform account."""
 
     __tablename__ = "user_platform_links"
+    timeline = Records(
+        "chat_app",
+        keeps_name=True,
+        name="platform",
+        changes=["platform_user_id", "username"],
+        id="platform",
+    )
 
     user_id: Mapped[str] = user_id_column()
     platform: Mapped[str] = mapped_column(Text, nullable=False)
@@ -413,6 +454,7 @@ class LocalCredentialRow(Base):
     """A self-hosted instance's password login for one user."""
 
     __tablename__ = "auth_credentials"
+    timeline = NotRecorded("a self-hosted login's password hash")
 
     user_id: Mapped[str] = user_id_column()
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
@@ -437,6 +479,7 @@ class LocalInviteRow(Base):
     """A self-hosted instance's single-use invite, stored by its token's hash."""
 
     __tablename__ = "auth_invites"
+    timeline = NotRecorded("a self-hosted invite, which names no user until it is used")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     token_hash: Mapped[str] = mapped_column(Text, nullable=False)
@@ -458,6 +501,7 @@ class PendingPlatformRegistrationRow(Base):
     """A chat platform account waiting to be linked to the user who started the link."""
 
     __tablename__ = "pending_platform_registrations"
+    timeline = NotRecorded("a link in progress; the finished link is recorded")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -481,6 +525,7 @@ class DeviceTokenRow(Base):
     """A mobile device's push token for one user."""
 
     __tablename__ = "device_tokens"
+    timeline = NotRecorded("the phone's push address; the phone is recorded")
 
     user_id: Mapped[str] = user_id_column()
     token: Mapped[str] = mapped_column(Text, nullable=False)
@@ -502,6 +547,7 @@ class MobileDeviceRow(Base):
     """A phone linked to a web account through Settings → Link mobile."""
 
     __tablename__ = "mobile_devices"
+    timeline = Records("phone", keeps_name=True, name="name", changes=["platform"])
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -528,6 +574,9 @@ class UserInstructionsRow(Base):
     """The standing instructions a user (or the agent for them) wrote for one scope."""
 
     __tablename__ = "user_instructions"
+    timeline = Records(
+        "instruction", name="integration_id", changes=["updated_by"], mentions=["content"]
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -551,6 +600,7 @@ class InstanceSettingRow(Base):
     """One instance-wide setting of a self-hosted install, by key."""
 
     __tablename__ = "instance_settings"
+    timeline = NotRecorded("a self-hosted install's setting, not about a user")
 
     key: Mapped[str] = mapped_column(Text, nullable=False)
     value: Mapped[dict[str, object]] = mapped_column(

@@ -19,7 +19,7 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import captured_wide_event, shown_items
 
 from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
-from app.constants.conversation import TOOL_OUTPUT_RETENTION
+from app.constants.conversation import TOOL_OUTPUT_KEPT_CHARS, TOOL_OUTPUT_RETENTION
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversation_output_retention import (
     EntryCards,
@@ -178,7 +178,7 @@ _PAST = TOOL_OUTPUT_RETENTION + timedelta(days=1)
 
 
 def _cut_call(call_id: str) -> dict[str, object]:
-    return {**_call(call_id, ""), OUTPUT_ORIGINAL_LENGTH: len(RESULT)}
+    return {**_call(call_id, RESULT[:TOOL_OUTPUT_KEPT_CHARS]), OUTPUT_ORIGINAL_LENGTH: len(RESULT)}
 
 
 def _cards_bytes(rows: list[StoredCards]) -> int:
@@ -229,7 +229,9 @@ async def test_old_cards_lose_outputs_and_thinking_while_recent_ones_and_app_dat
     for item in carded:
         assert item.tool_data[2] == app
         [first_call] = item.tool_data[0]["data"]
-        assert first_call["output"] == "" and first_call[OUTPUT_ORIGINAL_LENGTH] == len(RESULT)
+        assert first_call["output"] == RESULT[:TOOL_OUTPUT_KEPT_CHARS] and first_call[
+            OUTPUT_ORIGINAL_LENGTH
+        ] == len(RESULT)
 
 
 async def test_a_backlog_past_one_page_is_cut_page_by_page_and_totalled(

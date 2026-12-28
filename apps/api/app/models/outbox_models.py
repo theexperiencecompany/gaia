@@ -13,6 +13,7 @@ from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, 
 from app.constants.email import EmailKind
 from app.constants.outbox import OutboxEffect, OutboxStatus
 from app.constants.payments import SubscriptionWorkflowSync
+from app.constants.timeline import Who
 from app.models.document_models import StoredDocument
 from app.models.email_models import EmailMessage
 from app.models.field_types import Int32, NonBlankStr
@@ -34,6 +35,8 @@ class OutboxDocument(StoredDocument):
     ordering_key: NonBlankStr | None = None
     status: OutboxStatus = OutboxStatus.PENDING
     attempts: Int32 = 0
+    cause: str | None = None
+    started_by: Who | None = None
 
 
 class OutboxUpdate(BaseModel):

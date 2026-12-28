@@ -38,6 +38,7 @@ from app.services.conversation.log_store_hint import publish_hint
 from app.services.conversation.phone_ring import ring_for_reply
 from app.services.conversation.ports import Alongside, Appended, ClaimLost, EntryRejected
 from app.services.conversation.reducer import reduce, stamped
+from app.services.timeline.chat import record_logged
 from app.utils.errors import ConversationStoreError
 from shared.py.conversation_wire import ReplyOutcome
 
@@ -88,6 +89,8 @@ class LogAppends(LogStoreBase):
         committed = await self._repository.commit_log_entry(
             head, logged, state, epoch=epoch, unread=unread
         )
+        if committed:
+            await record_logged(head.conversation_id, head.user_id, head.source, logged)
         if committed and alongside is not None:
             await alongside()
         if committed:

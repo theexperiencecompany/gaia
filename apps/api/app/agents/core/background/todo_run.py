@@ -56,6 +56,7 @@ from app.constants.cache import (
 from app.constants.log_tags import LogTag
 from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
 from app.core.shutdown_signal import shutdown_requested
+from app.db.timeline_context import continue_as
 from app.helpers.agent_helpers import (
     AgentIdentity,
     AgentLane,
@@ -75,6 +76,7 @@ from app.services.conversation.request_booking import request_id
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import record_work_carried
 from app.services.hil.their_words import TheirWords
+from app.services.timeline.chat import log_key
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.redis_utils import RedisPoolManager
@@ -331,6 +333,7 @@ async def _log_the_wake(request: TodoRunRequest, task_id: str) -> LoggedEntry:
         TodoWoke(id=_wake_entry_id(run), run=run),
     )
     woke = accepted.appended.logged
+    continue_as(log_key(woke.entry.id))
     if not await record_work_carried(request.conversation_id, request.user.user_id, task_id, woke):
         raise TodoRunCancelledError(
             f"a Stop in conversation {request.conversation_id} came before the run started"

@@ -4,7 +4,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.constants.timeline import Result, Why
 from app.models.memory_models import ImportedMemories
+from app.models.timeline_models import Outcome
 from app.workers.tasks.memory_import_tasks import import_memories
 from shared.py.analytics.catalog.memory import MemoryImportSource
 from tests.helpers import captured_wide_event
@@ -19,7 +21,7 @@ async def test_the_result_is_what_changed_and_the_run_reports_it() -> None:
         async with captured_wide_event() as event:
             result = await import_memories({}, USER_ID, "claude", "- You run")
 
-    assert result == imported
+    assert result == Outcome(Result.DONE, about={"added": 5, "updated": 2}, returned=imported)
     run.assert_awaited_once_with(USER_ID, MemoryImportSource.CLAUDE, "- You run")
     assert event["user"] == {"id": USER_ID}
     assert event["memory"] == {
@@ -30,6 +32,13 @@ async def test_the_result_is_what_changed_and_the_run_reports_it() -> None:
         "result_count": 7,
         "success": True,
     }
+
+
+async def test_a_list_gaia_already_knew_ends_with_nothing_new() -> None:
+    imported = ImportedMemories()
+    with patch(RUN, AsyncMock(return_value=imported)):
+        result = await import_memories({}, USER_ID, "claude", "- You run")
+    assert result == Outcome(Result.NOTHING, Why.NOTHING_NEW, returned=imported)
 
 
 async def test_a_failed_import_fails_the_job_and_says_what_it_was_doing() -> None:

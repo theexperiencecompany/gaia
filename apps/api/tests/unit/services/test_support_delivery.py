@@ -48,7 +48,7 @@ def send_email() -> Iterator[AsyncMock]:
 
 
 async def _run() -> None:
-    await EFFECTS[OutboxEffect.SUPPORT_EMAILS](OWED)
+    await EFFECTS[OutboxEffect.SUPPORT_EMAILS].run(OWED)
 
 
 async def test_each_support_address_and_the_requester_get_their_own_email(

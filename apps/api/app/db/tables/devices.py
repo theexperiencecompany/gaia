@@ -27,6 +27,7 @@ from app.db.tables.columns import (
     owner_key,
     updated_at_column,
 )
+from app.db.timeline_rules import Records
 from app.models.device_models import DeviceServerStatus, DeviceStatus
 
 
@@ -40,6 +41,7 @@ class Device(Base):
     """
 
     __tablename__ = "bridge_devices"
+    timeline = Records("computer", keeps_name=True, name="name", changes=["status"])
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(
@@ -75,6 +77,9 @@ class DeviceMCPServer(Base):
     """
 
     __tablename__ = "bridge_device_mcp_servers"
+    timeline = Records(
+        "computer_app", keeps_name=True, name="display_name", changes=["status", "error_message"]
+    )
 
     id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
     device_id: Mapped[str] = mapped_column(Text, nullable=False)

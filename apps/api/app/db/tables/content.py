@@ -41,6 +41,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.timeline_rules import NotRecorded, Records
 from app.models.openui_artifact_models import ArtifactKind
 from app.models.short_link_models import (
     ContentRestriction,
@@ -93,6 +94,7 @@ class FileRow(Base):
     """A file a user uploaded, addressed by its file_id."""
 
     __tablename__ = "files"
+    timeline = Records("file", name="filename", changes=["type"], id="file_id")
 
     user_id: Mapped[str] = user_id_column()
     file_id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -132,6 +134,7 @@ class ArtifactRow(Base):
     """A generated OpenUI artifact (dashboard, report, plan, ...) and the program that renders it."""
 
     __tablename__ = "artifacts"
+    timeline = Records("page", name="title", changes=["kind"])
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -161,6 +164,12 @@ class ShortLinkRow(Base):
     """A heygaia.link capability URL pointing at one of its owner's things, and the file it pins."""
 
     __tablename__ = "short_links"
+    timeline = Records(
+        "link",
+        name="target_type",
+        changes=["access", "revoked", "revoked_reason", "suspended", "expires_at"],
+        id="slug",
+    )
 
     user_id: Mapped[str] = user_id_column()
     slug: Mapped[str] = mapped_column(Text, nullable=False)
@@ -291,6 +300,7 @@ class LinkReportRow(Base):
     """One viewer's report of one short link; a viewer counts once per link."""
 
     __tablename__ = "link_reports"
+    timeline = NotRecorded("a stranger's report about a link; suspending the link is recorded")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     slug: Mapped[str] = mapped_column(
@@ -315,6 +325,7 @@ class SearchUrlRow(Base):
     """A scraped URL's preview metadata, cached once per URL."""
 
     __tablename__ = "search_urls"
+    timeline = NotRecorded("a cache of page previews")
 
     url: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str | None] = mapped_column(Text)
@@ -334,6 +345,7 @@ class SupportRequestRow(Base):
     """A support request or feature request, from a user or a visitor without an account."""
 
     __tablename__ = "support_requests"
+    timeline = Records("support_request", name="title", changes=["type", "status", "ticket_id"])
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"))

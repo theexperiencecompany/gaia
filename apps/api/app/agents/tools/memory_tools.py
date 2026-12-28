@@ -463,7 +463,7 @@ async def search_journal(
 
 def chat_note(chat: RecalledChat) -> str:
     """Render a recalled chat for the model: what the user said, then the exchanges that matched."""
-    lines = [f"[{chat.began:%Y-%m-%d %H:%M}]"]
+    lines = [f"[{chat.began:%Y-%m-%d %H:%M}]{f' chat={chat.chat}' if chat.chat else ''}"]
     if chat.said:
         heard = "The user said:" if chat.whole else "The user said, among other things:"
         lines += [heard, *(f"- {line}" for line in chat.said)]

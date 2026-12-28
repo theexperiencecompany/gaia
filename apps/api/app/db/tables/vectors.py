@@ -23,6 +23,9 @@ from app.db.tables.columns import (
     updated_at_column,
     vector,
 )
+from app.db.timeline_rules import NotRecorded
+
+_AN_INDEX = NotRecorded("a search index over things that are recorded")
 
 
 class CatalogEmbedding(Base):
@@ -33,6 +36,7 @@ class CatalogEmbedding(Base):
     """
 
     __tablename__ = "catalog_embeddings"
+    timeline = _AN_INDEX
 
     namespace: Mapped[str] = mapped_column(Text, primary_key=True)
     key: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -54,6 +58,7 @@ class TodoEmbedding(Base):
     """A todo's search vector under one model; the filter columns are what search narrows on."""
 
     __tablename__ = "todo_embeddings"
+    timeline = _AN_INDEX
 
     todo_id: Mapped[str] = mapped_column(Text, primary_key=True)
     model: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -78,6 +83,7 @@ class CanvasEmbedding(Base):
     """
 
     __tablename__ = "canvas_embeddings"
+    timeline = _AN_INDEX
 
     todo_id: Mapped[str] = mapped_column(Text, primary_key=True)
     model: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -103,6 +109,7 @@ class DocumentEmbedding(Base):
     """
 
     __tablename__ = "document_embeddings"
+    timeline = _AN_INDEX
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     model: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -125,6 +132,7 @@ class PublicIntegrationEmbedding(Base):
     """A published marketplace integration's search vector under one model."""
 
     __tablename__ = "public_integration_embeddings"
+    timeline = _AN_INDEX
 
     integration_id: Mapped[str] = mapped_column(Text, primary_key=True)
     model: Mapped[str] = mapped_column(Text, primary_key=True)

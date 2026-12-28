@@ -23,6 +23,7 @@ import pytest
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
 from app.constants.trigger_gates import GateAuthor
 from app.constants.workflows import WorkflowDelivery
+from app.db.timeline_rules import NotRecorded
 from app.models.trigger_configs import GmailPollInboxConfig
 from app.models.trigger_gate_models import AuthoredGate, TriggerGate
 from app.models.user_models import AuthenticatedUser, UserDocument
@@ -352,7 +353,9 @@ async def _live_through(
 
     async def fire(job: JobDef) -> None:
         fired_at.append(datetime.now(UTC))
-        await arq_task(execute_workflow_by_id)({}, *job.args, **job.kwargs)
+        await arq_task(execute_workflow_by_id, timeline=NotRecorded("a test job"))(
+            {}, *job.args, **job.kwargs
+        )
         await queue.delete(job_key_prefix + present(job.job_id))
         await queue.zrem(default_queue_name, job.job_id)
 

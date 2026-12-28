@@ -13,6 +13,7 @@ import pytest
 import time_machine
 
 from app.constants.log_tags import LogTag
+from app.constants.timeline import Why
 from app.constants.todos import EXECUTE_TRACKED_TODO_TASK
 from app.constants.waits import (
     RESUME_WAITER_MAX_TRIES,
@@ -22,6 +23,7 @@ from app.constants.waits import (
     WaiterKind,
 )
 from app.models.conversation_log_models import WaitMet
+from app.models.timeline_models import done, nothing
 from app.models.trigger_subscription_models import TriggerOrigin
 from app.models.wait_models import WaitDocument
 from app.workers.task_envelope import ArqJobContext
@@ -279,10 +281,21 @@ class TestResumeWaiter:
     async def test_a_wait_already_picked_up_or_expired_resumes_nothing(self, seams: Seams) -> None:
         seams.claim.return_value = None
 
-        await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
+        assert await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc") == nothing(
+            Why.ALREADY_HANDLED
+        )
 
         seams.accept.assert_not_awaited()
         seams.capture.assert_not_called()
+
+    async def test_the_job_tells_what_it_picked_up_and_after_how_long(self, seams: Seams) -> None:
+        wait = _wait(WaiterKind.WORKFLOW, "wf-1")
+        seams.claim.return_value = wait
+        told = await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
+        minutes = seams.capture.call_args.args[1].waited_minutes
+        assert told == done(
+            condition=wait.condition.value, waiter="workflow", waited_minutes=minutes
+        )
 
     async def test_a_first_failed_try_waits_the_base_delay_and_says_why(self, seams: Seams) -> None:
         seams.claim.return_value = _wait(WaiterKind.WORKFLOW, "wf-1")

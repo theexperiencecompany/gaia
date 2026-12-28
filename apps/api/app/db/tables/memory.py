@@ -56,6 +56,7 @@ from app.db.tables.columns import (
     user_id_column,
     vector,
 )
+from app.db.timeline_rules import NotRecorded, Records
 
 UUID_DEFAULT = "uuidv7()"
 
@@ -73,6 +74,9 @@ _SAID_TSV = "CASE WHEN kind = 'said' THEN to_tsvector('simple', content) END"
 _MEMORY_ID_FK = "memories.id"
 
 
+_HOW_IT_IS_FOUND = NotRecorded("part of how memories are found; the memory itself is recorded")
+
+
 class MemoryRecord(Base):
     """An atomic memory: a semantic fact or an experience.
 
@@ -83,6 +87,9 @@ class MemoryRecord(Base):
     """
 
     __tablename__ = "memories"
+    timeline = Records(
+        "memory", name="kind", changes=["is_forgotten", "forget_reason"], mentions=["content"]
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
@@ -179,6 +186,7 @@ class MemoryEmbedding(Base):
     """
 
     __tablename__ = "memory_embeddings"
+    timeline = _HOW_IT_IS_FOUND
 
     memory_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     model: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -203,6 +211,7 @@ class MemoryEntity(Base):
     """A named entity (person, place, project, ...) mentioned in memories."""
 
     __tablename__ = "memory_entities"
+    timeline = _HOW_IT_IS_FOUND
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
@@ -228,6 +237,7 @@ class MemoryEntityLink(Base):
     """Links a memory to an entity it mentions (event-centric graph)."""
 
     __tablename__ = "memory_entity_links"
+    timeline = _HOW_IT_IS_FOUND
 
     memory_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey(_MEMORY_ID_FK, ondelete="CASCADE"), primary_key=True
@@ -246,6 +256,7 @@ class MemoryEvidence(Base):
     """The memories a learned pattern was concluded from."""
 
     __tablename__ = "memory_evidence"
+    timeline = _HOW_IT_IS_FOUND
 
     pattern_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
@@ -264,6 +275,7 @@ class MemoryGraphEdge(Base):
     """LLM-extracted entity-to-entity relationship with provenance."""
 
     __tablename__ = "memory_graph_edges"
+    timeline = _HOW_IT_IS_FOUND
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
@@ -298,6 +310,7 @@ class MemoryEpisode(Base):
     """One row per (user, date): what happened that day, appended at ingestion."""
 
     __tablename__ = "memory_episodes"
+    timeline = _HOW_IT_IS_FOUND
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)
@@ -324,6 +337,7 @@ class MemoryEpisodeEntry(Base):
     """One journal line of a day: when, what and from where; its id is the ingestion order."""
 
     __tablename__ = "memory_episode_entries"
+    timeline = _HOW_IT_IS_FOUND
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     episode_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
@@ -345,6 +359,7 @@ class MemoryEpisodeEmbedding(Base):
     """One day's episode summary embedded under one model."""
 
     __tablename__ = "memory_episode_embeddings"
+    timeline = _HOW_IT_IS_FOUND
 
     episode_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     model: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -364,6 +379,7 @@ class MemoryChat(Base):
     """How far a conversation's log is indexed for search, and up to where the user had it forgotten."""
 
     __tablename__ = "memory_chats"
+    timeline = _HOW_IT_IS_FOUND
 
     conversation_id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(
@@ -389,6 +405,7 @@ class MemoryForgottenExchange(Base):
     """An exchange the user had forgotten, named by the log entry that opens it; never indexed again."""
 
     __tablename__ = "memory_forgotten_exchanges"
+    timeline = _HOW_IT_IS_FOUND
 
     conversation_id: Mapped[str] = mapped_column(Text, primary_key=True)
     seq: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -408,6 +425,7 @@ class MemoryPassage(Base):
     """A stretch of a conversation's log, embedded under one model; rebuilt from the log at any time."""
 
     __tablename__ = "memory_passages"
+    timeline = _HOW_IT_IS_FOUND
 
     conversation_id: Mapped[str] = mapped_column(Text, primary_key=True)
     #: The log entry that opens the exchange it is cut from.
@@ -441,6 +459,7 @@ class MemoryDocument(Base):
     """Core markdown document GAIA maintains about the user (user.md, agenda.md, ...)."""
 
     __tablename__ = "memory_documents"
+    timeline = _HOW_IT_IS_FOUND
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text(UUID_DEFAULT)

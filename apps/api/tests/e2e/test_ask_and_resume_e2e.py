@@ -43,6 +43,7 @@ from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import Reply, TodoWoke, WorkFinished, WorkOutcome
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.tell_models import AskedWhere, QuestionAsk, Tell
+from app.models.timeline_models import done
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument
 from app.models.workflow_models import TriggerType
@@ -318,7 +319,9 @@ class TestConnectingTheIntegrationContinuesTheRun:
             await drain_background_runs()
             threads_after = await stack.threads_of(conversation_id)
 
-        assert resumed == f"resume_waiter todo:{todo_id}"
+        assert resumed == done(
+            condition=WaitCondition.INTEGRATION_CONNECTED.value, waiter="todo", waited_minutes=0
+        )
         assert wake[0] == todo_id and wake[1].trigger_name == QUESTION_ANSWERED_TRIGGER
         assert ran == f"success:{todo_id}"
         answering = _prompt_answering(stack.executor_model.chat_messages_log)

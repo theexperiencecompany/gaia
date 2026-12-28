@@ -485,6 +485,7 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
     "control": ("general", False, None, False, True),
     "support": ("general", False, None, False, False),
     "billing": ("general", False, None, False, False),
+    "timeline": ("general", False, None, False, True),
     "manual": ("general", False, None, False, False),
     "memory": ("general", False, None, False, False),
     "integrations": ("general", False, None, False, False),
@@ -502,6 +503,8 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
 # per the docstring on _initialize_categories.
 _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
     "send_notification",
+    # It emails our team in the user's name.
+    "send_support_request",
     "execute_workflow",
     "browser_submit",
     "delete_todo",
@@ -571,6 +574,10 @@ _EXPECTED_READ_TOOL_NAMES = {
     "read_playbook",
     "read_run_record",
     "get_subscription_details",
+    "get_payment_details",
+    "get_billing_link",
+    "timeline",
+    "read_chat",
     "read_manual",
     "get_journal",
     "read_memory_document",
@@ -608,6 +615,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         account_tools,
         artifact_tool,
         browser_tools,
+        chat_tool,
         coding,
         context_tool,
         desktop_tools,
@@ -629,6 +637,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         skill_tools,
         subscription_tool,
         support_tool,
+        timeline_tool,
         todo_tool,
         tracked_todo_tools,
         weather_tool,
@@ -654,8 +663,9 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         "workflows": {t.name for t in workflow_tool.tools},
         "playbooks": {t.name for t in playbook_tools.tools},
         "control": {finish_task_tool.finish_task.name},
-        "support": {support_tool.create_support_ticket.name},
+        "support": {t.name for t in support_tool.tools},
         "billing": {t.name for t in subscription_tool.tools},
+        "timeline": {t.name for t in [*timeline_tool.tools, *chat_tool.tools]},
         "manual": {t.name for t in manual_tool.tools},
         "memory": {t.name for t in memory_tools.tools},
         "integrations": {
@@ -824,7 +834,10 @@ class TestBillingCategory:
         assert category is not None
         assert sorted(tool.name for tool in category.tools) == [
             "create_upgrade_link",
+            "get_billing_link",
+            "get_payment_details",
             "get_subscription_details",
+            "save_invoice",
         ]
         assert all(tool.destructive is False for tool in category.tools)
         assert category.internal is False
@@ -1169,6 +1182,7 @@ class TestInitializedCategoryContract:
         "control": {"internal": True},
         "support": {},
         "billing": {},
+        "timeline": {"internal": True},
         "manual": {},
         "memory": {},
         "integrations": {},

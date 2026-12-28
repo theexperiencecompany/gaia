@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 from datetime import UTC, datetime
 import json
-from typing import Any, cast
+from typing import Any, Literal, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis
@@ -19,7 +20,10 @@ from app.agents.tools import run_record
 from app.agents.tools.invocation import ViaExecute, invoke_tool, invoke_tool_sync
 from app.agents.tools.run_record import read_run_record
 from app.constants.cache import RUN_RECORD_PREFIX, RUN_RECORD_TTL
+from app.constants.timeline import Kind
 from app.models.workflow_execution_models import RecordedCall
+from app.utils.errors import IntegrationNotConnectedError
+from tests._harness.timeline import RecordedTimeline
 
 STREAM_ID = "stream-invocation"
 CONFIG: RunnableConfig = {
@@ -417,3 +421,96 @@ def test_a_sync_chat_run_records_nothing(sync_redis: fakeredis.FakeRedis) -> Non
     invoke_tool_sync(answers_sync, {"query": "q"}, {"configurable": {"stream_id": STREAM_ID}})
 
     assert sync_redis.keys(f"{RUN_RECORD_PREFIX}*") == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "told"),
+    [
+        ({"successful": False, "error": "Rate limit exceeded"}, "Rate limit exceeded"),
+        ("Error: HTTP 403 forbidden", "Error: HTTP 403 forbidden"),
+        ({"successful": True, "data": {"error": "a field of theirs"}}, None),
+        ("done", None),
+    ],
+)
+async def test_an_answer_that_says_it_failed_is_told_to_the_user_whose_call_it_was(
+    timeline: RecordedTimeline, answer: object, told: str | None
+) -> None:
+    @tool
+    def answers() -> object:
+        """Answer as the service did."""
+        return answer
+
+    await invoke_tool(answers, {}, {"configurable": {"user_id": "u-1"}})
+
+    failed = timeline.of(Kind.TOOL_CALLED)
+    if told is None:
+        assert failed == []
+        return
+    (entry,) = failed
+    assert (entry.user_id, entry.attempt.on_id) == ("u-1", "answers")
+    assert entry.outcome is not None
+    assert entry.outcome.message == told
+
+
+async def _told(answers: BaseTool, config: RunnableConfig | None) -> list[object]:
+    told = AsyncMock()
+    with patch("app.agents.tools.invocation.record_failed_call", told):
+        with contextlib.suppress(ValueError):
+            await invoke_tool(answers, {}, config)
+    return [call.args for call in told.await_args_list]
+
+
+async def test_a_call_that_raised_or_could_not_connect_is_told_with_its_error() -> None:
+    crashed = ValueError("odd")
+    gone = IntegrationNotConnectedError(integration_id="gmail", integration_name="Gmail", why="x")
+
+    @tool
+    def crashes() -> str:
+        """Fail."""
+        raise crashed
+
+    @tool
+    def unconnected() -> str:
+        """Ask for an app nobody connected."""
+        raise gone
+
+    config: RunnableConfig = {"configurable": {"user_id": "u-1"}}
+    with patch("app.agents.tools.invocation._connect_prompt", AsyncMock(return_value="connect")):
+        assert await _told(crashes, config) == [("u-1", "crashes", crashed)]
+        assert await _told(unconnected, config) == [("u-1", "unconnected", gone)]
+
+
+async def test_a_call_of_nobodys_or_the_proxys_own_is_not_told() -> None:
+    @tool("execute")
+    def proxy() -> str:
+        """Say the call it proxied failed."""
+        return "Error: HTTP 500"
+
+    @tool
+    def fails() -> str:
+        """Fail."""
+        return "Error: HTTP 500"
+
+    assert await _told(proxy, {"configurable": {"user_id": "u-1"}}) == []
+    assert await _told(fails, {"configurable": {}}) == []
+    assert await _told(fails, None) == []
+
+
+@pytest.mark.parametrize(
+    ("status", "content", "said"),
+    [
+        ("error", "Permission denied", "Permission denied"),
+        ("error", "", "the tool reported an error"),
+        ("success", "Permission denied", None),
+    ],
+)
+async def test_an_error_message_is_told_in_its_words_or_in_ours(
+    status: Literal["error", "success"], content: str, said: str | None
+) -> None:
+    @tool
+    def answers() -> ToolMessage:
+        """Answer as a tool message."""
+        return ToolMessage(content, tool_call_id="c", status=status)
+
+    told = await _told(answers, {"configurable": {"user_id": "u-1"}})
+    assert told == ([] if said is None else [("u-1", "answers", said)])

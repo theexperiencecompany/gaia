@@ -35,7 +35,8 @@ class Limits(NamedTuple):
 
 
 LIMITS = {
-    AgentTier.COMMS: Limits(tools=6_600, prompt=19_400),
+    # 500 of it is timeline: without it at hand, "did it run?" is a guess or a 30-second handoff.
+    AgentTier.COMMS: Limits(tools=7_100, prompt=19_400),
     AgentTier.EXECUTOR: Limits(tools=13_200, prompt=14_700),
     AgentTier.SPAWN: Limits(tools=3_800, prompt=100),
 }

@@ -1,8 +1,10 @@
 """The background half of a memory import."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 
-from app.models.memory_models import ImportedMemories
+from app.constants.timeline import Why
+from app.models.timeline_models import Outcome, done, nothing
 from app.services.memory_import_service import run_memory_import
 from shared.py.analytics.catalog.memory import MemoryImportSource
 from shared.py.wide_events import MemoryContext, UserContext, log
@@ -13,8 +15,8 @@ async def import_memories(
     user_id: str,
     source: str,
     content: str,
-) -> ImportedMemories:
-    """Save what another assistant remembered about the user; the result is what changed."""
+) -> Outcome:
+    """Save what another assistant remembered about the user; the job's result is what changed."""
     log.set(
         user=UserContext(id=user_id),
         memory=MemoryContext(operation="import", content_length=len(content)),
@@ -29,4 +31,6 @@ async def import_memories(
             success=True,
         )
     )
-    return imported
+    counts = imported.model_dump()
+    changed = done(**counts) if any(counts.values()) else nothing(Why.NOTHING_NEW)
+    return replace(changed, returned=imported)

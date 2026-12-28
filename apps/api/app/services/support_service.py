@@ -1,7 +1,7 @@
 """Support service for handling support requests and email notifications."""
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import uuid
 
 from fastapi import HTTPException, UploadFile
@@ -21,6 +21,7 @@ from app.models.support_models import (
     SupportRequestStatus,
     SupportRequestSubmissionResponse,
 )
+from app.models.user_models import UserDocument
 from app.services.analytics_service import capture
 from app.services.blob_store import blob_store
 from shared.py.analytics import UserId
@@ -32,6 +33,10 @@ SUPPORT_EMAILS = [
     "support@heygaia.io",
     "aryan@heygaia.io",
 ]
+
+#: Requests one person may send in a day and an hour, by form or through GAIA.
+SUPPORT_REQUESTS_PER_DAY = 10
+SUPPORT_REQUESTS_PER_HOUR = 5
 
 # Attachment constraints
 ALLOWED_ATTACHMENT_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"]
@@ -294,6 +299,22 @@ async def create_support_request_with_attachments(
         ticket_id=ticket_id,
         support_request=SupportRequestResponse.model_validate(created.model_dump()),
     )
+
+
+class SupportLimitReachedError(Exception):
+    """The user has sent as many requests today as one person may."""
+
+
+async def submit_from_chat(
+    user: UserDocument, request_data: SupportRequestCreate
+) -> SupportRequestSubmissionResponse:
+    """Send a request GAIA wrote for the user, within the same daily limit their own form has."""
+    day_ago = datetime.now(UTC) - timedelta(days=1)
+    if await support_request_repository.count_since(user.id, day_ago) >= SUPPORT_REQUESTS_PER_DAY:
+        raise SupportLimitReachedError(
+            f"{SUPPORT_REQUESTS_PER_DAY} requests were already sent today; the team has them all"
+        )
+    return await create_support_request(request_data, user.id, user.email, user.name)
 
 
 def _capture_submitted(

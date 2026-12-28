@@ -42,6 +42,8 @@ from app.constants.db import (
     TRANSACTION_CONFLICT_RETRY_MAX_SECONDS,
 )
 from app.db import postgresql
+from app.db.timeline_context import timeline_setting
+from app.db.timeline_rules import reaches_timeline
 from shared.py.wide_events import log
 
 _T = TypeVar("_T")
@@ -72,6 +74,7 @@ class UnitOfWork:
         self._lock = asyncio.Lock()
         self._effects: list[AfterCommit] = []
         self._discarded = False  # pragma: no mutate — read only as a truth test
+        self._attributed = False  # pragma: no mutate — read only as a truth test
         self._written: set[str] = set()
         self._statement_failure: BaseException | None = None
         self._steps: WeakSet[asyncio.Task[object]] = WeakSet()
@@ -91,7 +94,10 @@ class UnitOfWork:
         self._discarded = True
 
     async def execute(self, statement: Executable) -> Result[tuple[object, ...]]:
-        """Run statement inside this unit's transaction, opening it on first use."""
+        """Run statement inside this unit's transaction, opening it on first use.
+
+        The first write the timeline records is preceded by who acts and what caused it.
+        """
         async with self._lock:
             if self.closed:
                 raise UnitFailedError("a statement reached a unit of work that had already ended")
@@ -101,6 +107,9 @@ class UnitOfWork:
             if (step := asyncio.current_task()) is not None:
                 self._steps.add(step)
             try:
+                if not self._attributed and reaches_timeline(statement):
+                    self._attributed = True
+                    await self._transaction.connection.execute(timeline_setting())
                 result = await self._transaction.connection.execute(statement)
             except BaseException as error:
                 self._statement_failure = self._statement_failure or error

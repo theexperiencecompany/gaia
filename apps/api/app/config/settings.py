@@ -528,6 +528,9 @@ class Settings(BrowserHostSettings):
     BRAVE_API_KEY: str | None = None
     SEARXNG_BASE_URL: str | None = None
 
+    # GAIA's own released source, searchable (apps/code-map). Unset, GAIA has no such tool.
+    CODE_MAP_URL: str | None = None
+
     # Voice Agent Configuration
     LIVEKIT_URL: str | None = None
     LIVEKIT_API_KEY: str | None = None

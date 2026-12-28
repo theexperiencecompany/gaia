@@ -19,6 +19,7 @@ from app.constants.briefing import DailyBriefDays
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.platform_links import Platform
+from app.constants.timeline import Why
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.users import user_repository
@@ -26,6 +27,7 @@ from app.models.bot_models import BotSessionDocument
 from app.models.brief_settings_models import BriefingSchedule
 from app.models.briefing_state_models import BriefingStateDocument, DayZeroHello
 from app.models.conversation_log_models import CommsPhase, ConversationState
+from app.models.timeline_models import Outcome, done, failed, nothing, refused
 from app.models.user_models import UserDocument
 from app.services.briefing.goals import StatedGoal
 from app.services.conversation.runtime import _Installed
@@ -100,7 +102,7 @@ class Seams:
         monkeypatch.setattr(hello, "capture", self.capture)
         self.recorder = WideEventRecorder()
 
-    async def send(self, platform: str = "telegram", held: int | None = None) -> str:
+    async def send(self, platform: str = "telegram", held: int | None = None) -> Outcome:
         """Send as the link enqueues it (no held argument), or as hold number held re-enqueues it."""
         holds = () if held is None else (held,)
         with patch("shared.py.wide_events._loguru", self.recorder):
@@ -133,7 +135,7 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[Seams]:
 
 class TestGuards:
     async def test_an_unsupported_platform_is_skipped(self, seams: Seams) -> None:
-        assert await seams.send("myspace") == f"skip {_USER}: unsupported platform myspace"
+        assert await seams.send("myspace") == nothing(Why.NOT_FOR_GAIA)
 
         seams.get_user.assert_not_awaited()
         assert seams.event["skipped"] == "unsupported_platform"
@@ -142,7 +144,7 @@ class TestGuards:
     async def test_an_unknown_user_is_skipped(self, seams: Seams) -> None:
         seams.get_user.return_value = None
 
-        assert await seams.send() == f"skip {_USER}: unknown user"
+        assert await seams.send() == nothing(Why.NOT_FOR_GAIA)
 
         seams.get_user.assert_awaited_once_with(_USER)
         assert seams.event["skipped"] == "unknown_user"
@@ -153,7 +155,7 @@ class TestGuards:
             user_id=_USER, day_zero_hello=DayZeroHello(platform=Platform.DISCORD)
         )
 
-        assert await seams.send() == f"skip {_USER}: day-zero hello already sent"
+        assert await seams.send() == nothing(Why.ALREADY_HANDLED)
 
         assert seams.event["skipped"] == "already_sent"
         seams.state.assert_awaited_once_with(_USER)
@@ -162,7 +164,7 @@ class TestGuards:
     async def test_an_old_account_is_not_a_day_zero_moment(self, seams: Seams) -> None:
         seams.get_user.return_value = _user(created_at=_NOW - timedelta(days=14, seconds=1))
 
-        assert await seams.send() == f"skip {_USER}: account older than 14 days"
+        assert await seams.send() == nothing(Why.NOT_FOR_GAIA)
 
         assert seams.event["skipped"] == "account_too_old"
         seams.assert_nothing_sent()
@@ -177,12 +179,12 @@ class TestGuards:
     ) -> None:
         seams.get_user.return_value = _user(created_at=created_at)
 
-        assert await seams.send() == f"sent day-zero hello to {_USER} on telegram"
+        assert await seams.send() == done(platform="telegram")
 
     async def test_a_platform_unlinked_before_the_job_ran_is_skipped(self, seams: Seams) -> None:
         seams.get_user.return_value = _user(platform_links={"discord": {"id": "7"}})
 
-        assert await seams.send() == f"skip {_USER}: telegram not linked"
+        assert await seams.send() == refused(Why.NOT_CONNECTED)
 
         assert seams.event["skipped"] == "not_linked"
         seams.assert_nothing_sent()
@@ -192,7 +194,7 @@ class TestDelivery:
     async def test_the_bubbles_land_in_the_linked_chat_and_the_flag_is_set(
         self, seams: Seams
     ) -> None:
-        assert await seams.send() == f"sent day-zero hello to {_USER} on telegram"
+        assert await seams.send() == done(platform="telegram")
 
         post = last_await(seams.post).kwargs
         assert post["channel"] == ChatChannel(
@@ -297,7 +299,7 @@ class TestDelivery:
     async def test_a_skipped_publish_leaves_the_flag_unset(self, seams: Seams) -> None:
         seams.post.return_value = OutboundResult.SKIPPED
 
-        assert await seams.send() == f"skip {_USER}: publish skipped (telegram)"
+        assert await seams.send() == failed(Why.SERVICE_REJECTED, "not published: skipped")
 
         assert seams.event["skipped"] == "publish_skipped"
         seams.mark_sent.assert_not_awaited()
@@ -320,7 +322,7 @@ class TestFirstTaskInFlight:
         seams.chat_exists()
         seams.chat_state.return_value = _chat_state(busy=True)
 
-        assert await seams.send() == f"held {_USER}: chat busy"
+        assert await seams.send() == nothing(Why.USER_BUSY)
 
         seams.session.assert_awaited_once_with("telegram:42:42")
         seams.chat_state.assert_awaited_once_with(_CHAT, _USER)
@@ -331,7 +333,7 @@ class TestFirstTaskInFlight:
         seams.chat_exists()
         seams.chat_state.return_value = _chat_state(busy=True)
 
-        assert await seams.send(held=3) == f"held {_USER}: chat busy"
+        assert await seams.send(held=3) == nothing(Why.USER_BUSY)
 
         self.assert_held(seams, 4)
 
@@ -356,7 +358,7 @@ class TestFirstTaskInFlight:
         seams.chat_exists()
         seams.chat_state.side_effect = [_chat_state(busy=False), _chat_state(busy=True)]
 
-        assert await seams.send() == f"held {_USER}: chat busy"
+        assert await seams.send() == nothing(Why.USER_BUSY)
 
         seams.agent.assert_awaited_once()
         assert [call.args for call in seams.chat_state.await_args_list] == [(_CHAT, _USER)] * 2
@@ -365,7 +367,7 @@ class TestFirstTaskInFlight:
     async def test_a_quiet_chat_gets_the_hello(self, seams: Seams) -> None:
         seams.chat_exists()
 
-        assert await seams.send() == f"sent day-zero hello to {_USER} on telegram"
+        assert await seams.send() == done(platform="telegram")
 
         seams.post.assert_awaited_once()
         seams.redis.enqueue_job.assert_not_awaited()
@@ -374,7 +376,7 @@ class TestFirstTaskInFlight:
         seams.chat_exists()
         seams.chat_state.side_effect = ConversationNotFoundError(message="deleted")
 
-        assert await seams.send(held=2) == f"sent day-zero hello to {_USER} on telegram"
+        assert await seams.send(held=2) == done(platform="telegram")
 
         seams.post.assert_awaited_once()
         seams.redis.enqueue_job.assert_not_awaited()
@@ -394,9 +396,8 @@ class TestFirstTaskInFlight:
         seams.chat_exists()
         seams.chat_state.return_value = _chat_state(busy=True)
 
-        assert (
-            await seams.send(held=platform_links.DAY_ZERO_HELLO_MAX_HOLDS)
-            == f"sent day-zero hello to {_USER} on telegram"
+        assert await seams.send(held=platform_links.DAY_ZERO_HELLO_MAX_HOLDS) == done(
+            platform="telegram"
         )
 
         seams.post.assert_awaited_once()

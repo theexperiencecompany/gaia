@@ -84,6 +84,7 @@ from app.constants.executor import (
 from app.constants.log_tags import LogTag
 from app.core.shutdown_signal import shutdown_requested
 from app.db.repositories.conversations import conversation_repository
+from app.db.timeline_context import caused_by, current_cause
 from app.helpers.agent_helpers import recent_conversation, recent_user_messages
 from app.models.agent_models import (
     AgentConfigurable,
@@ -116,6 +117,7 @@ from app.services.latency_metrics import (
     observe_executor_ttft,
     span,
 )
+from app.services.timeline.chat import log_key
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.redis_utils import RedisPoolManager
@@ -161,7 +163,10 @@ async def run_executor_background(
     # Kept from the start: the finalize drops the session a cut run is judged by.
     session = get_session(run.stream_id)
     try:
-        with analytics_context(run_analytics_context(configurable)):
+        with (
+            analytics_context(run_analytics_context(configurable)),
+            caused_by(log_key(work_entry_id(run.task_id)) if run.task_id else current_cause()),
+        ):
             cut = await _run_executor(run, task, configurable)
     except asyncio.CancelledError:  # NOSONAR python:S7497
         if not shutdown_requested().is_set():

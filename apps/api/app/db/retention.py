@@ -24,6 +24,7 @@ from app.constants.payments import (
 )
 from app.constants.retention import BOT_SESSION_RETENTION, USAGE_RECORD_RETENTION
 from app.constants.scouts import SIGNAL_MEMORY_RETENTION
+from app.constants.timeline import TIMELINE_RETENTION
 from app.constants.waits import WAIT_TTL_SECONDS
 from app.db.postgresql import Base
 from app.db.tables.automation import ToolReadOnlyVerdictRow, WaitRow
@@ -33,6 +34,7 @@ from app.db.tables.browser_sandbox import BrowserProfileRow
 from app.db.tables.conversations import BotSessionRow
 from app.db.tables.notifications import NotificationRow
 from app.db.tables.outbox import OutboxRow
+from app.db.tables.timeline import TimelineEntryRow
 from app.db.tables.usage import UsageSnapshotRow
 from app.db.unit_of_work import current_unit, unit_of_work
 
@@ -69,6 +71,7 @@ RETENTIONS: tuple[Retention, ...] = (
         only=ProcessedWebhookRow.status == CLAIMED_STATUS,
     ),
     Retention(SignalMemoryRow, "last_seen", SIGNAL_MEMORY_RETENTION),
+    Retention(TimelineEntryRow, "at", TIMELINE_RETENTION),
     Retention(ToolReadOnlyVerdictRow, "classified_at", TOOL_READ_ONLY_VERDICT_TTL),
     Retention(UsageSnapshotRow, "created_at", USAGE_RECORD_RETENTION),
     Retention(WaitRow, "created_at", timedelta(seconds=WAIT_TTL_SECONDS)),

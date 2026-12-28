@@ -111,7 +111,10 @@ def _cases() -> list[Case]:
     by_table: dict[str, type[_PostgresBase[Any, Any]]] = {}
     for repository in sorted(_concrete(_PostgresBase), key=lambda r: (r.__module__, r.__name__)):
         table = getattr(repository, "_table", None)
-        if table is not None and table.name not in by_table:
+        # A row Postgres numbers itself is written by named methods, never create().
+        if table is None or table.columns[repository.identity_field].identity is not None:
+            continue
+        if table.name not in by_table:
             by_table[table.name] = repository
     return [Case(repository) for repository in by_table.values()]
 

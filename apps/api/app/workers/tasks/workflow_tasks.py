@@ -48,6 +48,7 @@ from app.constants.notifications import (
     LinkPurpose,
     NotificationKind,
 )
+from app.constants.timeline import Why
 from app.constants.user_activity import ActivityStatus
 from app.constants.waits import WAIT_MET_CONTEXT_KEY, WaiterKind
 from app.constants.workflows import CONTINUE_WORKFLOW_FIRE_TASK, WorkflowDelivery
@@ -60,6 +61,7 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
+from app.db.timeline_context import continue_as
 from app.db.unit_of_work import unit_of_work
 from app.decorators import enforce_cost_budget
 from app.decorators.entitlements import capture_paywall_block, is_paid
@@ -92,6 +94,7 @@ from app.models.tell_models import (
     TellLink,
     WorkflowPaused,
 )
+from app.models.timeline_models import Outcome, done, failed, nothing
 from app.models.trigger_gate_models import QuietHoursBypass, QuietHoursHold, QuietHoursStamp
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_execution_models import (
@@ -140,6 +143,7 @@ from app.services.scheduler_metrics import (
 )
 from app.services.system_workflows.registry import behaviour_of
 from app.services.system_workflows.runs import SYSTEM_RUNS, SystemRun
+from app.services.timeline.chat import run_key
 from app.services.triggers.batching import (
     coalesce_window_seconds,
     drain_trigger_batch,
@@ -264,7 +268,7 @@ async def process_workflow_generation_task(
     user_id: str,
     title: str,
     description: str = "",
-) -> str:
+) -> Outcome:
     """Generate a workflow for a todo, then broadcast a WebSocket event on completion."""
     log.set(todo_id=todo_id, user_id=user_id, user={"id": user_id})
     try:
@@ -373,9 +377,7 @@ async def process_workflow_generation_task(
                         error_type=type(cleanup_error).__name__,
                     )
 
-                return (
-                    f"Successfully generated standalone workflow {workflow.id} for todo {todo_id}"
-                )
+                return done(steps=len(workflow.steps))
             # Refused: nothing may be left holding a workflow no todo points at.
             await WorkflowService.delete_workflow(workflow.id, user_id)
             raise create_error(
@@ -2014,7 +2016,7 @@ async def _open_execution(
         "event" if answered_by_event else "new_run",
     )
     # Created before running, so the fire's failure handler can reference it.
-    return await create_execution(
+    execution = await create_execution(
         workflow_id=workflow_id,
         user_id=workflow.owner_id,
         trigger_type=trigger_type,
@@ -2022,6 +2024,8 @@ async def _open_execution(
         run_mode=RunMode.SYSTEM if _system_run_of(workflow) else RunMode.AGENT,
         scheduled_for=scheduled_for,
     )
+    continue_as(run_key(execution.execution_id))
+    return execution
 
 
 async def _execute_workflow_fire(
@@ -2506,7 +2510,7 @@ async def regenerate_workflow_steps(
     user_id: str,
     regeneration_reason: str,
     force_different_tools: bool = True,
-) -> str:
+) -> Outcome:
     """Regenerate workflow steps for an existing workflow."""
     log.set(workflow_id=workflow_id, user_id=user_id, user={"id": user_id})
     log.info(
@@ -2528,10 +2532,14 @@ async def regenerate_workflow_steps(
     )
 
     log.info(f"{LogTag.WORKER} Successfully regenerated workflow steps", workflow_id=workflow_id)
-    return f"Successfully regenerated steps for workflow {workflow_id}"
+    return done()
 
 
-async def generate_workflow_steps(ctx: Mapping[str, object], workflow_id: str, user_id: str) -> str:  # noqa: ARG001 -- contract
+async def generate_workflow_steps(
+    ctx: Mapping[str, object],  # noqa: ARG001 -- ARQ injects ctx positionally into every registered task
+    workflow_id: str,
+    user_id: str,
+) -> Outcome:
     """Generate workflow steps, broadcasting a WebSocket event on completion for todo workflows."""
     log.set(workflow_id=workflow_id, user_id=user_id)
     # Import here to avoid circular imports
@@ -2575,4 +2583,8 @@ async def generate_workflow_steps(ctx: Mapping[str, object], workflow_id: str, u
             )
 
     log.info(f"{LogTag.WORKER} Successfully generated workflow steps", workflow_id=workflow_id)
-    return f"Successfully generated steps for workflow {workflow_id}"
+    if updated_workflow is None:
+        return nothing(Why.NOT_FOR_GAIA)
+    if updated_workflow.error_message:
+        return failed(Why.MODEL_FAILED, updated_workflow.error_message)
+    return done(steps=len(updated_workflow.steps))

@@ -30,6 +30,7 @@ from app.db.repositories.workflows import workflow_repository
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation import runtime as conversation_runtime_module
 from app.services.providers import provider_credentials_service
+from tests._harness.timeline import RecordedTimeline
 from tests.factories import make_config, make_state, make_user
 from tests.helpers import (
     CREDENTIAL_STORE_SECRET,
@@ -48,6 +49,11 @@ def account_owner() -> Iterator[AsyncMock]:
         "app.services.account_deletion.lock.user_repository.get", AsyncMock(return_value=None)
     ) as owner:
         yield owner
+
+
+@pytest.fixture(autouse=True)
+def _timeline_in_memory(timeline: RecordedTimeline) -> None:
+    """Keep what a failed call or job tells the timeline: no unit test has a Postgres."""
 
 
 @pytest.fixture

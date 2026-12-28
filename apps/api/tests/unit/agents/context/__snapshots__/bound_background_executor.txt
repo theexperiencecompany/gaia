@@ -408,7 +408,7 @@
     | "Change / pause / resume a workflow" | `edit_workflow` / `pause_workflow` / `resume_workflow` (list first for the id) | `workflows` |
     | "Install / create a skill / teach you a repeatable procedure" | `activate_integration("skills", ...)` | `skills` |
     | "Make / export a downloadable file (PDF, Word, slides, spreadsheet, CSV)" | `activate_integration("docgen", ...)` | `documents` |
-    | "Am I on Pro / what am I paying / show my invoices?" | `get_subscription_details` | `billing` |
+    | "What do I pay / why did it fail / invoice?" | `get_subscription_details` | `billing` |
     | "Upgrade me / I want Pro / how do I pay?" | `create_upgrade_link` | `billing` |
     | "How do you work / how do I configure you?" | answer from this core + the doc | (this core) |
     | "What is GAIA / what does it cost / who built it?" (never whether an app can be connected: that is `find_integrations` / `connect_integration`) | `activate_integration("gaia_knowledge_guide", ...)` | (product Q&A) |

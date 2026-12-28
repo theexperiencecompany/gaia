@@ -12,6 +12,9 @@ from arq.cron import CronJob
 from arq.worker import Function
 import pytest
 
+from app.constants.timeline import Why
+from app.db.timeline_rules import NotRecorded
+from app.models.timeline_models import refused
 from app.models.user_models import AccountDeletionState, UserDocument
 from app.services import usage_activity
 from app.worker import TASK_FUNCTIONS, WorkerSettings
@@ -98,6 +101,8 @@ WITHOUT_A_USER_ID = {
     "erase_deleted_accounts": "erases the account",
     "count_product_totals": "counts, and names nobody",
     "run_broadcasts_task": "skips their copy",
+    "sweep_timeline_task": "ends what died on a timeline that goes with them",
+    "fold_timeline_task": "folds a timeline that goes with them",
 }
 
 pytestmark = pytest.mark.unit
@@ -153,17 +158,25 @@ async def test_a_job_runs_for_everyone_else_and_when_it_only_cleans_up(
     async def job(_ctx: object, note: str, user_id: str | None) -> str:
         return str(await ran(note, user_id))
 
-    assert await arq_task(job)({}, "n", UID) == "ran"
-    assert await arq_task(job)({}, "n", None) == "ran"
+    assert await arq_task(job, timeline=NotRecorded("a test job"))({}, "n", UID) == "ran"
+    assert await arq_task(job, timeline=NotRecorded("a test job"))({}, "n", None) == "ran"
     account_owner.assert_awaited_once_with(UID)
 
     account_owner.return_value = LEAVING
     recorder = WideEventRecorder()
     with patch("shared.py.wide_events._loguru", recorder):
-        assert await arq_task(job)({}, "n", user_id=UID) == OWNER_LEAVING_RESULT
+        assert (
+            await arq_task(job, timeline=NotRecorded("a test job"))({}, "n", user_id=UID)
+            == OWNER_LEAVING_RESULT
+        )
     event = recorder.event("job")
     assert (event["skipped"], event["user"]) == (True, {"id": UID})
-    assert await arq_task(job, runs_for_leaving_owner=True)({}, "n", UID) == "ran"
+    assert (
+        await arq_task(job, timeline=NotRecorded("a test job"), runs_for_leaving_owner=True)(
+            {}, "n", UID
+        )
+        == "ran"
+    )
     assert ran.await_count == 3
 
 
@@ -204,7 +217,7 @@ async def test_no_message_is_written_or_posted() -> None:
         patch.object(tell_tasks, "write_and_send", AsyncMock()) as write,
         patch.object(proactive_delivery_tasks, "post_to_platform_chat", AsyncMock()) as post,
     ):
-        assert await tell_tasks.tell_user_job({}, tell) == "skipped:t1 (account being deleted)"
+        assert await tell_tasks.tell_user_job({}, tell) == refused(Why.ACCOUNT_LEAVING)
         assert (
             await proactive_delivery_tasks.deliver_deferred_chat_message({}, held)
             == "account_being_deleted"

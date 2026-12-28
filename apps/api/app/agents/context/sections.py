@@ -31,6 +31,7 @@ from app.agents.context.fetchers import (
     build_open_items_block,
     build_said_before_block,
     build_tracked_todos_block,
+    build_trouble_block,
     build_workspace_session_banner,
 )
 from app.agents.context.live_work import build_executor_status_block, build_running_elsewhere_block
@@ -89,6 +90,7 @@ class SectionId(StrEnum):
     CONNECTED_DEVICES = "connected_devices"
     SKILLS = "skills"
     OPEN_ITEMS = "open_items"
+    TROUBLE = "trouble"
     CORE_MEMORY = "core_memory"
     AGENDA_ACTIVITY = "agenda_activity"
     MEMORY_RECALL = "memory_recall"
@@ -435,6 +437,14 @@ SECTIONS: tuple[Section, ...] = (
     ),
     Section(
         SectionId.TRACKED_TODOS, PromptSlot.MEMORY_RECALL, ALL_TIERS, 50, build_tracked_todos_block
+    ),
+    # In the tail: a call can fail during the conversation, and the prefix must not move for it.
+    Section(
+        SectionId.TROUBLE,
+        PromptSlot.MEMORY_RECALL,
+        frozenset({AgentTier.COMMS, AgentTier.EXECUTOR}),
+        52,
+        build_trouble_block,
     ),
     # Live state of work running beside the chat, read once as the turn starts.
     Section(

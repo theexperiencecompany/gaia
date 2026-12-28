@@ -23,6 +23,7 @@ from app.db.tables.columns import (
     owner_key,
     user_id_column,
 )
+from app.db.timeline_rules import NotRecorded, Records, Via
 from app.models.connected_app_models import (
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
@@ -40,6 +41,17 @@ class ConnectedAppGrantRow(Base):
     """
 
     __tablename__ = "connected_app_grants"
+    timeline = Records(
+        "outside_app",
+        keeps_name=True,
+        name=Via(
+            "client_id",
+            "connected_app_clients",
+            take="client_metadata.client_name",
+            key="client_id",
+        ),
+        changes=["status", "scopes", "revoke_reason"],
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -90,6 +102,7 @@ class ConnectedAppCredentialRow(Base):
     """
 
     __tablename__ = "connected_app_credentials"
+    timeline = NotRecorded("a device's rotating key under a grant, which is recorded")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -117,6 +130,7 @@ class ConnectedAppClientRow(Base):
     """A registered app: a DCR registration, or the cached copy of a CIMD document. Not per user."""
 
     __tablename__ = "connected_app_clients"
+    timeline = NotRecorded("a registered app, not about a user")
 
     client_id: Mapped[str] = mapped_column(Text, primary_key=True)
     client_metadata: Mapped[dict[str, object]] = mapped_column(

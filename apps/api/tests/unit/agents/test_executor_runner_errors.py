@@ -25,6 +25,7 @@ from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, 
 from app.constants import executor as executor_constants
 from app.constants.cache import EXECUTOR_TIME_SLOT_SECONDS
 from app.constants.executor import EXECUTOR_ERROR_PREP_FAILED
+from app.db.timeline_context import caused_by, current_cause
 from app.models.user_models import AuthenticatedUser
 from shared.py.analytics.catalog.agents import AgentRunFailed, AgentRunStarted
 from tests.helpers import last_await
@@ -350,3 +351,26 @@ class TestTheRunsTimeSlot:
         )
 
         assert (result.type, result.paused, result.stopped) == ("final", True, False)
+
+
+@pytest.mark.parametrize(("task_id", "cause"), [("task-1", "log:work:task-1"), (None, "log:m1")])
+async def test_what_a_run_does_is_caused_by_its_own_work_else_by_what_asked(
+    task_id: str | None, cause: str
+) -> None:
+    run = ExecutorRun(
+        stream_id="stream-1",
+        conversation_id="conv-1",
+        user=AuthenticatedUser(user_id="6812f0b3c9a14e2b7d5a91cc"),
+        kind=RunKind.LIVE,
+        task_id=task_id,
+        user_message_id=None,
+        bot_message_id=None,
+    )
+    bound: list[str | None] = []
+
+    async def note(*_args: object) -> None:
+        bound.append(current_cause())
+
+    with patch.object(er, "_run_executor", note), caused_by("log:m1"):
+        await er.run_executor_background(run=run, task="do the thing", configurable={})
+    assert bound == [cause]

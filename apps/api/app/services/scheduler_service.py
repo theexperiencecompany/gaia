@@ -121,7 +121,8 @@ class BaseSchedulerService(ABC):
         if not await self.claim_task_for_execution(task_id, expected_occurrence):
             log.warning("Task already claimed by another run", task_id=task_id)
             return TaskExecutionResult(
-                outcome=TaskOutcome.FAILED, message=f"Task {task_id} is not in scheduled status"
+                outcome=TaskOutcome.NOT_CLAIMED,
+                message=f"Task {task_id} is not in scheduled status",
             )
 
         log.info("Processing task", task_id=task_id)

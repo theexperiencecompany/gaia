@@ -23,6 +23,7 @@ from app.constants.notifications import (
     NotificationKind,
     ProactiveMessageClass,
 )
+from app.constants.timeline import Why
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.models.notification.details_models import (
@@ -39,6 +40,7 @@ from app.models.tell_models import (
     Tell,
     TellLink,
 )
+from app.models.timeline_models import done, nothing
 from app.models.wait_models import WaitDocument
 from app.services.delivery.chat_channel import ChatChannel, InApp, Phone, ProactiveTarget
 from app.services.hil.notify import PendingHandoffAsk, clear_ask_batch_mark, schedule_ask_batch
@@ -341,7 +343,7 @@ async def test_several_questions_are_told_as_asks_not_as_one_question(world: Wor
     world.asks = [_ask(1), _ask(2)]
     world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
 
-    await deliver_ask_batch(CTX, USER)
+    assert await deliver_ask_batch(CTX, USER) == done(told=2, held_for_brief=0)
 
     assert _tell(world).details == AsksNotification(kind=NotificationKind.ASKS)
 
@@ -367,7 +369,7 @@ async def test_an_ask_of_a_brief_delivery_todo_is_held_for_the_brief_and_tells_n
     assert source.asked_by is WaiterKind.TODO
     assert last_await(world.hold).args[2] == ["Question 1?"]
     assert world.announced == [wid(1)]
-    assert result == f"ask batch {USER}: told 0, held 1"
+    assert result == done(told=0, held_for_brief=1)
 
 
 async def test_an_ask_of_a_brief_delivery_workflow_is_held_under_the_workflows_name(
@@ -657,7 +659,7 @@ async def test_a_connection_wait_not_yet_queued_is_not_a_sign_in_already_told(wo
 
 
 async def test_nothing_waiting_tells_nothing(world: World) -> None:
-    await deliver_ask_batch(CTX, USER)
+    assert await deliver_ask_batch(CTX, USER) == nothing(Why.NOTHING_NEW)
 
     world.told.assert_not_awaited()
 
@@ -939,7 +941,7 @@ async def test_every_brief_ask_is_held_and_counted(world: World) -> None:
 
     result = await deliver_ask_batch(CTX, USER)
 
-    assert result == f"ask batch {USER}: told 0, held 2"
+    assert result == done(told=0, held_for_brief=2)
 
 
 async def test_a_batch_of_only_a_sign_in_names_the_chat_of_the_run_that_waits(

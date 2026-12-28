@@ -34,6 +34,7 @@ from app.constants.conversation import (
     WORKFLOW_RUN_REQUEST,
 )
 from app.constants.graphs import GraphName
+from app.db.timeline_context import caused_by
 from app.helpers.agent_helpers import recent_user_messages
 from app.models.agent_config import StepTurnRef
 from app.models.agent_models import AgentConfigurable, AgentRunnableConfig, agent_configurable
@@ -90,6 +91,8 @@ class CommsTurn:
     # Who caused the inputs; the run and everything it dispatches are attributed to them.
     analytics: AnalyticsContext
     run_started: AgentRunStarted
+    # The timeline key of what the attempt answers; what it does is told as caused by it.
+    cause: str | None = None
     # False for a run that continues its attempt: the attempt is one agent run, counted once.
     counted: bool = True
 
@@ -176,6 +179,7 @@ class CommsGraphRun:
         # A run that continues its attempt is the same agent run, so it is counted once.
         with (
             analytics_context(turn.analytics),
+            caused_by(turn.cause),
             agent_run_lifecycle(self._claim.user_id if turn.counted else None, turn.run_started),
         ):
             try:

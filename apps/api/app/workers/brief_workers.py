@@ -16,6 +16,7 @@ from app.constants.brief_slots import (
 )
 from app.constants.scouts import REFRESH_SCOUTS_TASK
 from app.constants.workflows import EXECUTE_WORKFLOW_TASK
+from app.db.timeline_rules import NotRecorded
 from app.workers.config.worker_settings import WORKER_JOB_TIMEOUT_SECONDS
 from app.workers.queue_workers import queue_worker
 from app.workers.task_envelope import arq_function
@@ -28,6 +29,7 @@ def build_brief_worker() -> Worker:
     # mutmut reads a keyword argument's pragma on its call's first line.
     fire = arq_function(  # pragma: no mutate — name=None registers the same name
         execute_workflow_by_id,
+        timeline=NotRecorded("the run it makes is recorded (workflow_executions)"),
         name=EXECUTE_WORKFLOW_TASK,
         timeout_seconds=WORKER_JOB_TIMEOUT_SECONDS,
     )
@@ -38,6 +40,7 @@ def build_scout_worker() -> Worker:
     """Build the arq Worker that refreshes briefs' scouts, SCOUT_QUEUE_MAX_JOBS at a time."""
     refresh = arq_function(
         refresh_scouts_task,
+        timeline=NotRecorded("reads the apps ahead of a brief; the brief is recorded"),
         name=REFRESH_SCOUTS_TASK,
         timeout_seconds=WORKER_JOB_TIMEOUT_SECONDS,
     )

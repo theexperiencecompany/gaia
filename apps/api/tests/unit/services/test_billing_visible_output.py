@@ -290,9 +290,9 @@ class TestAgentBillingAnswers:
             "Price: 30.00 USD per month\n"
             "Renews on: 2026-11-01\n"
             "Recent charges (3):\n"
-            "  - 2026-10-01 592.44 ZAR (succeeded)\n"
-            "  - 2026-09-01 25.84 EUR (succeeded)\n"
-            "  - 2026-08-01 0.00 INR (succeeded)"
+            "  - 2026-10-01 592.44 ZAR (succeeded) id=pay_zar\n"
+            "  - 2026-09-01 25.84 EUR (succeeded) id=pay_eur\n"
+            "  - 2026-08-01 0.00 INR (succeeded) id=pay_inr"
         )
 
     async def test_a_non_subscriber_hears_there_is_no_free_plan(

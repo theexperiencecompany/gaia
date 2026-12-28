@@ -66,7 +66,7 @@ async def test_a_web_buyers_whole_life_is_the_one_it_was(
             told["timestamp"] = (datetime.now(UTC) + timedelta(minutes=minute)).isoformat()
             await payment_webhook_service.process_webhook(told, f"wh_{minute}")
             # What a second seller would bring, run as the outbox runs it.
-            await EFFECTS[OutboxEffect.SELLER_OVERLAP]({"user_id": user_id})
+            await EFFECTS[OutboxEffect.SELLER_OVERLAP].run({"user_id": user_id})
             status = await billing.get_user_subscription_status(user_id)
             seen.append((status.plan_type, status.status, status.seller, status.also_paying))
 

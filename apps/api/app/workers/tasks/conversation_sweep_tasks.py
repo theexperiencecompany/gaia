@@ -6,6 +6,7 @@ from arq import cron
 from arq.cron import CronJob
 
 from app.constants.conversation import SWEEP_SECONDS
+from app.db.timeline_rules import UPKEEP
 from app.services.conversation.sweeper import sweep_conversations
 from app.workers.task_envelope import arq_task
 
@@ -18,4 +19,10 @@ async def sweep_step_conversations(ctx: Mapping[str, object]) -> str:  # noqa: A
 
 def conversation_sweep_cron() -> CronJob:
     """Return the sweep that answers a step-run conversation a dead process left, and reports its lost work."""
-    return cron(arq_task(sweep_step_conversations), second=set(SWEEP_SECONDS))
+    return cron(
+        arq_task(
+            sweep_step_conversations,
+            timeline=UPKEEP,
+        ),
+        second=set(SWEEP_SECONDS),
+    )

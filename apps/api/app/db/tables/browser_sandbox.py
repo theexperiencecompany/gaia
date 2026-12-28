@@ -15,6 +15,7 @@ from sqlalchemy.orm import Mapped
 
 from app.constants.browser import BrowserEnd, BrowserLoginSource, BrowserSessionStatus
 from app.constants.chat import ConversationSource
+from app.constants.timeline import Kind
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
@@ -30,6 +31,8 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.tables.timeline_reasons import BROWSER_REASONS, BROWSER_RESULTS
+from app.db.timeline_rules import NotRecorded, Records, RecordsWork
 from app.models.sandbox_models import E2bSandboxState
 
 
@@ -37,6 +40,7 @@ class BrowserProfileRow(Base):
     """A user's saved login for one site: the encrypted Playwright storage state."""
 
     __tablename__ = "browser_profiles"
+    timeline = Records("site_login", name="domain", changes=["source"])
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -64,6 +68,17 @@ class BrowserTaskRow(Base):
     """One finished browser task, kept so its history can replay the steps."""
 
     __tablename__ = "browser_tasks"
+    timeline = RecordsWork(
+        Kind.BROWSER_RAN,
+        key=["id"],
+        on="id",
+        name="task",
+        state=["end", "status"],
+        results=BROWSER_RESULTS,
+        state_reasons=BROWSER_REASONS,
+        may_take_seconds=None,
+        details=["status", "success", "handoff_domain", "steps", "conversation_id"],
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
@@ -115,6 +130,7 @@ class E2bSandboxRow(Base):
     """The one E2B sandbox a user's code runs in, and where it stands."""
 
     __tablename__ = "e2b_sandboxes"
+    timeline = NotRecorded("the machine a user's code runs on, kept up by the system")
 
     user_id: Mapped[str] = user_id_column()
     shard_id: Mapped[int] = mapped_column(Integer, nullable=False, **external_id(IdIssuer.E2B))

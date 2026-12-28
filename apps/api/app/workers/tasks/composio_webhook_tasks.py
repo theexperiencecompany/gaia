@@ -4,11 +4,15 @@ import asyncio
 
 from app.constants.integrations import WEBHOOK_TASK_TIMEOUT
 from app.constants.log_tags import LogTag
+from app.constants.timeline import Why
+from app.models.timeline_models import Outcome, done, failed, nothing
 from app.models.webhook_models import ComposioWebhookEvent
 from app.services.composio.webhook_metrics import TRIGGER_WEBHOOK_TOTAL, WebhookOutcome
 from app.services.integrations.integration_accounts import event_account
 from app.services.integrations.integration_expiry import announce_account_expiry, expire_account
+from app.services.timeline.failure import failure_of
 from app.services.triggers import get_handler_by_event
+from app.services.triggers.base import TriggerEventResult
 from app.services.workflow.integration_pause import (
     pause_watches_for_expired_account,
     pause_workflows_for_expired_integration,
@@ -17,7 +21,7 @@ from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
 
 
-async def dispatch_trigger_event(_ctx: ArqJobContext, event_data: ComposioWebhookEvent) -> None:
+async def dispatch_trigger_event(_ctx: ArqJobContext, event_data: ComposioWebhookEvent) -> Outcome:
     """Find the workflows and todos a trigger event matches and queue them.
 
     A failure is logged and counted, never raised. A stopping worker's cancel does get out, so
@@ -37,7 +41,7 @@ async def dispatch_trigger_event(_ctx: ArqJobContext, event_data: ComposioWebhoo
         if account is not None:
             # Lets the run act on, and a watch match, the account that received the event.
             event_data.data.update(account)
-        await asyncio.wait_for(
+        dispatched: TriggerEventResult = await asyncio.wait_for(
             handler.process_event(
                 event_type=event_data.type,
                 # Handlers match against trigger_config.composio_trigger_ids, which
@@ -58,6 +62,7 @@ async def dispatch_trigger_event(_ctx: ArqJobContext, event_data: ComposioWebhoo
             event_type=event_data.type,
             user_id=event_data.user_id,
         )
+        return failed(Why.TIMED_OUT, f"not sorted within {WEBHOOK_TASK_TIMEOUT} seconds")
     except Exception as e:
         TRIGGER_WEBHOOK_TOTAL.labels(WebhookOutcome.FAILED).inc()
         log.error(
@@ -67,6 +72,14 @@ async def dispatch_trigger_event(_ctx: ArqJobContext, event_data: ComposioWebhoo
             error_type=type(e).__name__,
             error=str(e),
         )
+        return failure_of(e)
+    matched, queued = dispatched["matched"], dispatched["queued"]
+    if not dispatched["todos_asked"]:
+        return failed(Why.OUR_ERROR, "the todos watching for this were never asked")
+    if queued:
+        return done(workflows=queued)
+    # The todos watching for it are asked in a job of their own, which ends this as done when one runs.
+    return nothing(Why.FILTERED_OUT if matched else Why.NO_MATCH, matched=matched)
 
 
 async def expire_composio_connection(

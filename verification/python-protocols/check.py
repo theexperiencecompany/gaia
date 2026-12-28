@@ -243,9 +243,12 @@ def _replay_area_shard(task: tuple[str, int, int]) -> tuple[int, float, str | No
 
 
 async def _replay_all(replay: Replay, behaviours: list[Behaviour]) -> str | None:
+    # The timeline tells what a protocol did and decides nothing in it, so its writes are no step.
+    timeline = importlib.import_module("tests._harness.timeline").recorded_timeline
     for behaviour in behaviours:
         try:
-            await replay(behaviour)
+            with timeline():
+                await replay(behaviour)
         except AssertionError as diverged:
             steps = "\n".join(
                 f"  {index}. {step.action}{tuple(step.arguments)!r}"

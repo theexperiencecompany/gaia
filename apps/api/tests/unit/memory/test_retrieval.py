@@ -1554,12 +1554,14 @@ class TestRecallChats:
                 said=["ran my first 10k", "ran my second 10k"],
                 whole=False,
                 exchanges=[],
+                chat=OLD[0],
             ),
             RecalledChat(
                 began=datetime.combine(NEW[1], time(9, 1)),
                 said=["which hotel?", "thanks"],
                 whole=True,
                 exchanges=["user: which hotel?\ngaia: Casa Balthazar"],
+                chat=NEW[0],
             ),
         ]
 

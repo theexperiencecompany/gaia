@@ -10,7 +10,7 @@ import json
 import re
 import ssl
 import time
-from typing import Final, TypeVar, cast, override
+from typing import ClassVar, Final, TypeVar, cast, override
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import MetaData, event
@@ -25,6 +25,7 @@ from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.db.metrics import POOL_WAIT_SECONDS
 from app.db.schema_migrations import require_schema_not_behind, upgrade_to_head
 from app.db.store_timing import instrument_postgres
+from app.db.timeline_rules import TimelineRule
 from app.utils.background_tasks import drain_background_tasks
 from shared.py.wide_events import log
 
@@ -48,6 +49,8 @@ class Base(DeclarativeBase):
     """Every Postgres table's declarative base; Alembic diffs the schema against its metadata."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+    #: What the table tells the user's timeline; a table that declares nothing fails to load.
+    timeline: ClassVar[TimelineRule]
 
 
 #: libpq sslmodes asyncpg takes as they are: each encrypts without verifying the server.

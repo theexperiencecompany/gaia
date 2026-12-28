@@ -30,6 +30,7 @@ from app.db.tables.columns import (
     members,
     one_of,
 )
+from app.db.timeline_rules import NotRecorded
 from app.models.payment_models import PlanType
 from app.models.user_models import OnboardingNeed
 from shared.py.analytics.catalog.onboarding import HeardFrom
@@ -39,6 +40,7 @@ class DeletedAccountSummaryRow(Base):
     """What is kept of an erased account: months, ranges and closed sets. No column may name or join to a person."""
 
     __tablename__ = "deleted_account_summaries"
+    timeline = NotRecorded("kept without naming anyone")
 
     id: Mapped[str] = mapped_column(
         Text, primary_key=True, comment="Random: it holds no time and points at nothing"

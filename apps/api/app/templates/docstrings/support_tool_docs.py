@@ -3,8 +3,8 @@
 CREATE_SUPPORT_TICKET = """
 Create a support ticket draft for user review and submission.
 
-This tool prepares support ticket data and streams it to the frontend for user review.
-The user can edit the details and submit the ticket when ready via the UI.
+Shows a card in GAIA's own apps that the user edits and submits. In a chat app (WhatsApp, Telegram,
+Slack, Discord, iMessage) there is no card to submit: use send_support_request there.
 
 SUPPORT REQUEST TYPES:
 • SUPPORT - Technical issues, bugs, account problems, general help
@@ -44,3 +44,20 @@ Args:
 Returns:
     String confirmation that the support ticket draft has been prepared for review
 """
+
+SEND_SUPPORT_REQUEST = """
+Send a support or feature request to GAIA's team for the user, from any chat app.
+
+Use it on WhatsApp, Telegram, Slack, Discord or iMessage, once they want the team to know: they said
+so, or said yes when you offered. In GAIA's own apps use create_support_ticket, which they check first.
+
+Write it so the team can act without asking: what they tried, what happened instead, when, and what
+the timeline shows about why. Read the timeline first when something failed. One request per issue,
+plain text. It emails the team and the user, so never send the same thing twice.
+"""
+
+#: What the draft tool answers where its card cannot be submitted.
+NO_CARD_HERE = (
+    "Nothing was drafted: this chat app cannot show the card to submit. "
+    "Call send_support_request with the same details to send it for them."
+)

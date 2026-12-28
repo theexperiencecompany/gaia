@@ -207,7 +207,7 @@ class OwedEffects:
         """Run the owed effects of kind through their real handlers, as the outbox drain would."""
         for payload in self.payloads:
             if isinstance(payload, kind):
-                await EFFECTS[payload.effect](payload.model_dump(mode="json"))
+                await EFFECTS[payload.effect].run(payload.model_dump(mode="json"))
 
 
 @pytest.fixture

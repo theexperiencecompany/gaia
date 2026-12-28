@@ -26,6 +26,7 @@ from sqlalchemy.orm import Mapped
 from app.constants.chat import ConversationSource
 from app.constants.hil import CONNECTED_APP_OWNER, BackgroundOwner
 from app.constants.platform_links import Platform
+from app.constants.timeline import Kind
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, Process, external_id, own_handle, process_id
 from app.db.tables.columns import (
@@ -45,6 +46,8 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.tables.timeline_reasons import APPROVAL_REASONS, APPROVAL_RESULTS
+from app.db.timeline_rules import NotRecorded, Records, RecordsWork
 from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import EntryKind
 from shared.py.approvals import ActionResult, ApprovalOutcome
@@ -69,6 +72,7 @@ class ConversationRow(Base):
     """A conversation's head: who owns it, how it shows in the list, and the log's runtime state."""
 
     __tablename__ = "conversations"
+    timeline = Records("chat", name="description", changes=["source"], id="conversation_id")
 
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
@@ -169,6 +173,7 @@ class ConversationEntryRow(Base):
     """One committed entry of a conversation's log: its keys, what it is, and its message fields."""
 
     __tablename__ = "conversation_entries"
+    timeline = NotRecorded("the log writes what its entries mean (app/services/timeline/chat.py)")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -237,6 +242,7 @@ class BotSessionRow(Base):
     """A chat platform thread bound to a conversation, and what of it the bot still owes the user."""
 
     __tablename__ = "bot_sessions"
+    timeline = NotRecorded("how far a chat app got is what ends its message entries")
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     session_key: Mapped[str] = mapped_column(Text, nullable=False)
@@ -279,6 +285,7 @@ class BotSessionOwedReactionRow(Base):
     """A reaction the bot owes a platform message, kept until delivered or too old."""
 
     __tablename__ = "bot_session_owed_reactions"
+    timeline = NotRecorded("an emoji still to be placed")
 
     session_id: Mapped[str] = mapped_column(
         Text, ForeignKey("bot_sessions.id", ondelete="CASCADE"), nullable=False
@@ -298,6 +305,17 @@ class ApprovalLedgerRow(Base):
     """One proposed gated action, its user's decision and how carrying it out went."""
 
     __tablename__ = "approval_ledger"
+    timeline = RecordsWork(
+        Kind.APPROVAL_ASKED,
+        key=["approval_id"],
+        on="approval_id",
+        name="summary",
+        state=["action", "outcome"],
+        results=APPROVAL_RESULTS,
+        state_reasons=APPROVAL_REASONS,
+        may_take_seconds=None,
+        details=["tool_name", "account", "decided_by", "feedback", "conversation_id"],
+    )
 
     approval_id: Mapped[str] = mapped_column(Text, nullable=False)
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)

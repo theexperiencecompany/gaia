@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import CheckConstraint, text
@@ -200,6 +200,16 @@ async def test_an_entry_is_stored_at_the_next_seq_stamped_with_the_clock(
     assert KickStep() in second.effects
     assert (await store.read_after(conversation, UID, 1))[0].at == clock()
     assert (await redis.hgetall(hint_key(conversation, UID)))[HintField.HEAD] == "2"
+
+
+async def test_an_entry_the_timeline_records_is_told_with_its_chat_owner_and_app(
+    store: ConversationLogStore, conversation: str
+) -> None:
+    told = AsyncMock()
+    with patch("app.services.conversation.log_store_append.record_logged", told):
+        appended = await store.append(conversation, UID, user("m1"))
+        await store.append(conversation, UID, user("m1"))
+    told.assert_awaited_once_with(conversation, UID, ConversationSource.WEB, appended.logged)
 
 
 async def test_a_write_alongside_an_append_runs_once_the_entry_commits_and_not_for_its_duplicate(
