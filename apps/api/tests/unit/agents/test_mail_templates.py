@@ -1383,6 +1383,7 @@ class TestDraftEmail:
             attachments=["deck.pdf"],
             body="Hi Vee, the deck is attached.",
             thread_participants=["vee@fund.com"],
+            attachment_sizes=[9],
         )
 
     def test_a_draft_with_no_recipients_yet_names_none(self) -> None:

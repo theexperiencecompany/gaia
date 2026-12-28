@@ -455,19 +455,18 @@ def draft_email(message: RelayedGmailMessage, thread_participants: list[str]) ->
     """Read a draft's message as the email it would send, recipients as bare addresses."""
     parser = GmailMessageParser(message)
     parser.parse()
+    files = list(_attachment_parts(message.payload or GmailMessagePart()))
     return DraftEmail(
         sender=parser.sender,
         to=_addresses(parser.to),
         cc=_addresses(parser.cc),
         bcc=_addresses(parser.bcc),
         subject=parser.subject,
-        attachments=[
-            part.filename
-            for part in _attachment_parts(message.payload or GmailMessagePart())
-            if part.filename
-        ],
+        attachments=[file.filename for file in files if file.filename],
         body=parser.text_content.strip(),
         thread_participants=thread_participants,
+        html=parser.html_content,
+        attachment_sizes=[file.body.size if file.body else None for file in files],
     )
 
 

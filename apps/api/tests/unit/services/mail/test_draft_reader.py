@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.models.mail_models import DraftEmail
+from app.models.mail_models import DraftEmail, OriginalEmail
 from app.services.composio.account_scope import current_selection
-from app.services.mail.draft_reader import read_gmail_draft
+from app.services.mail.draft_reader import read_gmail_draft, read_gmail_original
 from tests.integration_account_factories import (
     make_integration_account,
     make_integration_record,
@@ -119,7 +119,32 @@ async def test_the_draft_reads_as_its_recipients_subject_attachments_and_body(
         subject="Re: GAIA pitch deck",
         attachments=["GAIA deck.pdf"],
         body="Hi Vee,\n\nThe deck is attached.",
+        attachment_sizes=[None],
     )
+
+
+async def test_a_forwarded_message_reads_as_its_attachments_and_the_people_on_it(
+    composio: SimpleNamespace,
+) -> None:
+    held = _draft({"From": "Sam <sam@x.com>", "To": "vee@fund.com"}, attachment="contract.pdf")
+    composio.proxy.return_value = SimpleNamespace(status=200, data=held.data["message"], headers={})
+
+    original = await read_gmail_original(USER_ID, "m/1", account="ca_2@acme.com")
+
+    assert original == OriginalEmail(
+        attachments=["contract.pdf"], parties=["sam@x.com", "vee@fund.com"]
+    )
+    call = composio.proxy.call_args.kwargs
+    assert call["endpoint"].endswith("/users/me/messages/m%2F1")
+    assert {"name": "format", "type": "query", "value": "full"} in call["parameters"]
+    assert call["connected_account_id"] == provider_account_id("ca_2")
+
+
+async def test_a_message_without_its_content_is_unreadable(composio: SimpleNamespace) -> None:
+    composio.proxy.return_value = SimpleNamespace(status=200, data={"id": "m1"}, headers={})
+
+    with pytest.raises(LookupError, match=r"^Gmail returned message m1 without its content$"):
+        await read_gmail_original(USER_ID, "m1", account=None)
 
 
 async def test_it_reads_the_draft_from_the_account_the_send_acts_as(

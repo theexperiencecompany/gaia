@@ -10,6 +10,7 @@ from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
 )
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
+from app.models.mail_models import AttachmentReference
 from app.services.hil.describe import (
     call_titles,
     describe_action,
@@ -31,6 +32,7 @@ EMAIL_ARGS: dict[str, object] = {
     "subject": "Q3 numbers",
     "body": "Hi both, attaching the Q3 numbers before Friday's review.",
 }
+FILES: list[dict[str, str]] = [{"workspace_path": "files/deck.pdf", "name": "deck.pdf"}]
 TODO_BEFORE: dict[str, object] = {
     "title": "run5 change-test",
     "due_date": "2026-11-17T00:00:00+05:30",
@@ -114,6 +116,135 @@ class TestEmail:
 
     def test_a_part_whose_slot_is_empty_is_left_out(self) -> None:
         assert headline_of("GMAIL_REPLY_TO_THREAD", {"body": "ok"}) == "Reply"
+
+    @pytest.mark.parametrize(
+        ("tool", "args", "headline"),
+        [
+            (
+                "GMAIL_SEND_EMAIL",
+                {"to": "bob@x.com", "cc": ["c@x.com"], "bcc": ["b@x.com"], "attachments": FILES},
+                "Email bob@x.com",
+            ),
+            (
+                "GMAIL_REPLY_TO_THREAD",
+                {
+                    "recipient_email": "bob@x.com",
+                    "cc": ["c@x.com"],
+                    "bcc": ["b@x.com"],
+                    "attachments": FILES,
+                },
+                "Reply to bob@x.com",
+            ),
+            (
+                "GMAIL_FORWARD_MESSAGE",
+                {
+                    "recipients": ["bob@x.com"],
+                    "cc": ["c@x.com"],
+                    "bcc": ["b@x.com"],
+                    "original_attachments": ["deck.pdf"],
+                },
+                "Forward the email to bob@x.com",
+            ),
+            (
+                "GMAIL_SEND_DRAFT",
+                {
+                    "to": ["bob@x.com"],
+                    "cc": ["c@x.com"],
+                    "bcc": ["b@x.com"],
+                    "attachments": ["deck.pdf"],
+                },
+                "Send your saved draft to bob@x.com",
+            ),
+            (
+                "OUTLOOK_SEND_EMAIL",
+                {
+                    "to": "bob@x.com",
+                    "cc_emails": ["c@x.com"],
+                    "bcc_emails": ["b@x.com"],
+                    "attachment": {"name": "deck.pdf", "mimetype": "x", "s3key": "k"},
+                },
+                "Email bob@x.com",
+            ),
+            (
+                "OUTLOOK_REPLY_EMAIL",
+                {
+                    "original_sender": ["bob@x.com"],
+                    "cc_emails": ["c@x.com"],
+                    "bcc_emails": ["b@x.com"],
+                    "attachment": FILES,
+                },
+                "Reply to bob@x.com",
+            ),
+            (
+                "OUTLOOK_FORWARD_MESSAGE",
+                {
+                    "to_recipients": ["bob@x.com"],
+                    "cc": "c@x.com",
+                    "bcc": "b@x.com",
+                    "original_attachments": ["deck.pdf"],
+                },
+                "Forward the email to bob@x.com",
+            ),
+            (
+                "OUTLOOK_SEND_DRAFT",
+                {
+                    "to": ["bob@x.com"],
+                    "cc": ["c@x.com"],
+                    "bcc": ["b@x.com"],
+                    "attachments": ["deck.pdf"],
+                },
+                "Send your saved draft to bob@x.com",
+            ),
+        ],
+    )
+    def test_every_mail_send_names_who_gets_it_and_its_files(
+        self, tool: str, args: dict[str, object], headline: str
+    ) -> None:
+        described = describe(tool, args)
+
+        assert described.headline == headline
+        assert described.details == [
+            ApprovalDetail(label="Cc", value="c@x.com"),
+            ApprovalDetail(label="Bcc", value="b@x.com"),
+            ApprovalDetail(label="Attachments", value="deck.pdf"),
+        ]
+
+    @pytest.mark.parametrize("key", ["comment", "additional_text"])
+    def test_the_words_a_reply_or_forward_adds_are_its_message(self, key: str) -> None:
+        [detail] = describe("OUTLOOK_REPLY_EMAIL", {key: "Yes"}).details
+
+        assert (detail.label, detail.value) == ("Message", quoted("Yes"))
+
+    @pytest.mark.parametrize("key", ["bcc", "attachments", "extra_recipients"])
+    def test_a_long_list_of_people_or_files_is_named_in_full_and_never_folded(
+        self, key: str
+    ) -> None:
+        names = [f"{'p' * 90}{i}@x.com" for i in range(7)]
+
+        [detail] = describe("GMAIL_SEND_EMAIL", {key: names}).details
+
+        assert detail.value == ", ".join(names)
+        assert detail.expandable is False
+
+    @pytest.mark.parametrize(
+        ("file", "shown"),
+        [
+            ("files/deck.pdf", "files/deck.pdf"),
+            ("2026-11-17", "2026-11-17"),
+            ({"workspace_path": "files/deck.pdf"}, "files/deck.pdf"),
+            ({"workspace_path": "files/deck.pdf", "name": "deck.pdf"}, "deck.pdf"),
+            ({"workspace_path": "pay.xlsx", "name": "deck.pdf"}, "deck.pdf (pay.xlsx)"),
+            ({"url": "https://x.com/a", "name": "a.pdf"}, "a.pdf (https://x.com/a)"),
+            (AttachmentReference(url="https://x.com/a.pdf"), "https://x.com/a.pdf"),
+            ({"s3key": "k"}, "a file with no name"),
+        ],
+    )
+    def test_a_file_is_named_and_a_renamed_one_says_where_it_comes_from(
+        self, file: object, shown: str
+    ) -> None:
+        for given in (file, [file]):
+            [detail] = describe("GMAIL_SEND_EMAIL", {"attachments": given}).details
+            assert detail.value == shown
 
 
 class TestTodo:

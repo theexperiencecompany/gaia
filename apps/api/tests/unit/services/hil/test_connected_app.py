@@ -34,7 +34,7 @@ from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
 from app.models.mail_models import DraftEmail
 from app.services.conversation.work_log import WorkReport
 from app.services.hil.connected_app import AppCall, AppPending, app_call_verdict
-from app.services.hil.draft_send import SentDraft, draft_digest
+from app.services.hil.draft_send import SentMail, draft_digest
 from app.services.hil.fingerprint import approval_fingerprint
 from app.services.hil.ledger_decide import RedeemResult
 from app.services.hil.utils import GatedApproval, GatedCall
@@ -189,10 +189,10 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
     async def chat(user_id: str) -> str:
         return CHAT_ID if user_id == USER_ID else "conv-some-other-chat"
 
-    async def read_draft(user_id: str, call: GatedCall) -> SentDraft | None:
+    async def read_draft(user_id: str, call: GatedCall) -> SentMail | None:
         if user_id != USER_ID or call.name != GMAIL_SEND_DRAFT_TOOL or call.args != DRAFT_ARGS:
             return None
-        return SentDraft(drafts[(str(call.args["draft_id"]), call.account)])
+        return SentMail(drafts[(str(call.args["draft_id"]), call.account)])
 
     async def decision(
         conversation_id: str, user_id: str, approval_id: str
@@ -207,7 +207,7 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
     with (
         patch(f"{MODULE}.call_policy", policy),
         patch(f"{MODULE}.connected_apps_chat", chat),
-        patch(f"{MODULE}.read_sent_draft", read_draft),
+        patch(f"{MODULE}.read_sent_mail", read_draft),
         patch(f"{MODULE}.logged_decision", decision),
         patch(f"{GATE}.integration_name_of", integration),
         patch(f"{MODULE}.runtime_ports") as ports,

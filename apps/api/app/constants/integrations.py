@@ -340,6 +340,9 @@ Rules:
   marketing adjectives, no emojis, no exclamation marks.
 """
 
+# Microsoft Graph, which Teams and Outlook are read through.
+GRAPH_API_BASE = "https://graph.microsoft.com/v1.0"
+
 # Lazy-provider name of the Composio service singleton.
 COMPOSIO_SERVICE_PROVIDER = "composio_service"
 # Bound on the database read that resolves a user's primary account for an unscoped call.

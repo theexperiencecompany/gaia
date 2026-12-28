@@ -8,7 +8,10 @@ user's zone, relative to now.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from string import Formatter
+
+from pydantic import BaseModel
 
 from app.agents.tools.core.shown_args import shown_args
 from app.constants.hil_descriptions import (
@@ -16,6 +19,7 @@ from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_LIST_ITEMS,
     HIL_DESCRIPTION_VALUE_CHARS,
     HIL_FALLBACK_TITLE_KEYS,
+    HIL_LISTED_ROLES,
     HIL_SENTENCE_ROLES,
     HIL_TOOL_DESCRIPTIONS,
     DetailField,
@@ -31,6 +35,7 @@ from app.utils.general_utils import clip_text
 _Scalar = str | int | float
 # A field key "events[].summary" reads summary from every item of the events list.
 _EACH = "[]."
+_UNNAMED_FILE = "a file with no name"
 
 
 @dataclass(frozen=True)
@@ -42,11 +47,20 @@ class _Fact:
     items: tuple[str, ...]
 
     def detail(self) -> ApprovalDetail:
+        if self.role in HIL_LISTED_ROLES:
+            return ApprovalDetail(label=self.label, value=", ".join(map(whole, self.items)))
         text = " ".join(self.items)
         long_single = len(self.items) == 1 and len(text) > HIL_DESCRIPTION_VALUE_CHARS
         if self.role is DetailRole.CONTENT or long_single:
             return ApprovalDetail(label=self.label, value=_quote(whole(text)), expandable=True)
         return ApprovalDetail(label=self.label, value=_join(self.items))
+
+    @property
+    def needs_detail(self) -> bool:
+        """Whether the sentence leaves the fact out, or cuts a list that must be read in full."""
+        if self.role not in HIL_SENTENCE_ROLES:
+            return True
+        return self.role in HIL_LISTED_ROLES and _join(self.items) != ", ".join(self.items)
 
 
 def describe_call(
@@ -69,7 +83,7 @@ def describe_call(
     phrase = _phrase(spec, facts)
     if account:
         phrase += f" as {account}"
-    details = [fact.detail() for fact in facts if fact.role not in HIL_SENTENCE_ROLES]
+    details = [fact.detail() for fact in facts if fact.needs_detail]
     return ApprovalDescription(
         action=spec.action,
         headline=capitalise(phrase),
@@ -138,15 +152,16 @@ def _spec(
 def _facts(spec: ToolDescription, args: Mapping[str, object], clock: UserClock) -> list[_Fact]:
     facts: list[_Fact] = []
     for field in spec.fields:
-        items = [_say(item, field.role, clock) for key in field.keys for item in _values(args, key)]
+        read = _file_names if field.role is DetailRole.FILES else _values
+        items = [_say(item, field.role, clock) for key in field.keys for item in read(args, key)]
         if items:
             facts.append(_Fact(field.label, field.role, tuple(items)))
     return facts
 
 
 def _say(item: str, role: DetailRole, clock: UserClock) -> str:
-    """Humanise a date or time; content is never read as one."""
-    if role is DetailRole.CONTENT:
+    """Humanise a date or time; content and file names are never read as one."""
+    if role in (DetailRole.CONTENT, DetailRole.FILES):
         return item
     moment = parse_moment(item)
     return item if moment is None else say_moment(moment, clock)
@@ -185,6 +200,25 @@ def _values(args: Mapping[str, object], key: str) -> list[str]:
     if not isinstance(rows, list):
         return []
     return [item for row in rows for item in _items(_nested(row, sub_key.split(".")))]
+
+
+def _file_names(args: Mapping[str, object], key: str) -> list[str]:
+    """Name every file under a key, given as a path, a link, or an object holding either."""
+    value = args.get(key)
+    files = value if isinstance(value, list) else [value]
+    return [_file_name(file) for file in files if file]
+
+
+def _file_name(file: object) -> str:
+    """Return a file's name, with where it comes from when the name does not say so."""
+    fields = file.model_dump() if isinstance(file, BaseModel) else file
+    if not isinstance(fields, Mapping):
+        return str(fields)
+    name = fields.get("name")
+    source = fields.get("workspace_path") or fields.get("url")
+    if name and source and PurePosixPath(str(source)).name != name:
+        return f"{name} ({source})"
+    return str(name or source or _UNNAMED_FILE)
 
 
 def _nested(value: object, path: list[str]) -> object:

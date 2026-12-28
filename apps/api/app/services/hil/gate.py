@@ -31,8 +31,8 @@ from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.browser import BROWSER_TOOLS
 from app.constants.hil import (
-    ASK_DRAFT_UNREADABLE,
     ASK_INSTRUCTIONS_UNREADABLE,
+    ASK_MAIL_UNREADABLE,
     ASK_TOOL_UNRESOLVED,
     AUTO_ASK_NOTE,
     HIL_APPROVAL_TIMEOUT_SECONDS,
@@ -75,10 +75,11 @@ from app.services.hil.connector_risk import (
 from app.services.hil.containment import can_be_contained, only_tells_them
 from app.services.hil.describe import describe_call, readable_args
 from app.services.hil.draft_send import (
-    SentDraft,
+    DRAFT_SEND_APPS,
+    SentMail,
     draft_digest,
     draft_send_call,
-    read_sent_draft,
+    read_sent_mail,
     shown_args,
 )
 from app.services.hil.errors import ApprovalRequestNotFoundError
@@ -146,8 +147,8 @@ _STANDING_SCOPE_EVENT: dict[PermissionScope, HilStandingScope] = {
 }
 _PREVIEW_CHARS = 500
 _CONVERSATION: TypeAdapter[list[ConversationLine]] = TypeAdapter(list[ConversationLine])
-_DRAFT_UNREADABLE_REASON = (
-    "GAIA could not read this draft from Gmail to check who it goes to, so this waits for you."
+_MAIL_UNREADABLE_REASON = (
+    "GAIA could not read the email this sends to check who it goes to, so this waits for you."
 )
 _TOOL_UNRESOLVED_REASON = (
     "GAIA could not tell which integration this call belongs to, so your saved "
@@ -314,7 +315,7 @@ async def _decide_ledger(
     (deny), never open. Returns None only for the auto-aligned case.
     """
     try:
-        sent = await read_sent_draft(context.user_id, call)
+        sent = await read_sent_mail(context.user_id, call)
         auto = await _auto_ledger_verdict(request, context, call, policy, sent)
         if auto.runs:
             return None
@@ -504,7 +505,7 @@ async def _judge(
     context: GateContext,
     call: GatedCall,
     summary: str,
-    sent: SentDraft | None,
+    sent: SentMail | None,
 ) -> IntentDecision:
     """Ask the intent judge whether the user's request authorizes this call."""
     history = await _auto_history(context.user_id, call.name)
@@ -531,8 +532,8 @@ async def _judge(
         return IntentDecision(
             "ask", _INSTRUCTIONS_UNREADABLE_REASON, user_reason=ASK_INSTRUCTIONS_UNREADABLE
         )
-    if sent is not None and sent.draft is None:
-        return IntentDecision("ask", _DRAFT_UNREADABLE_REASON, user_reason=ASK_DRAFT_UNREADABLE)
+    if sent is not None and sent.unread is not None:
+        return IntentDecision("ask", _MAIL_UNREADABLE_REASON, user_reason=ASK_MAIL_UNREADABLE)
     judged = _judged_call(call, tool, summary, sent)
     own = await _own_addresses(context.user_id, integration, configurable)
     judged = replace(judged, grounded_targets=(*judged.grounded_targets, *own))
@@ -586,7 +587,7 @@ async def _judge(
 
 
 def _judged_call(
-    call: GatedCall, tool: BaseTool | None, summary: str, sent: SentDraft | None
+    call: GatedCall, tool: BaseTool | None, summary: str, sent: SentMail | None
 ) -> JudgedCall:
     """Build the call as the judge sees it: a draft send is the email its draft holds."""
     if sent is None or sent.draft is None:
@@ -595,13 +596,14 @@ def _judged_call(
             # The REAL tool's description — for an execute-proxied call the
             # request carries the proxy's object, which would mislead the judge.
             description=tool_description(tool),
-            args=call.args,
+            args=dict(shown_args(call, sent)),
             summary=summary,
+            grounded_targets=tuple(sent.original.parties) if sent and sent.original else (),
             tool_schema=tool_schema(tool),
             can_be_contained=can_be_contained(call.name, call.args, mcp_tool_identity(tool)),
             only_tells_them=only_tells_them(call.name, mcp_tool_identity(tool)),
         )
-    return draft_send_call(sent.draft, summary)
+    return draft_send_call(call.name, sent.draft, summary)
 
 
 async def _changes_an_app(user_id: str, call: GatedCall) -> bool:
@@ -670,7 +672,7 @@ async def _auto_ledger_verdict(
     context: GateContext,
     call: GatedCall,
     policy: GatingPolicy,
-    sent: SentDraft | None,
+    sent: SentMail | None,
 ) -> _AutoVerdict:
     """Let auto mode run a ledger-path call, or say why it still needs the user.
 
@@ -938,7 +940,7 @@ class LedgerCall:
     conversation_id: str
     call: GatedCall
     #: The draft a draft send would send, read once by the caller.
-    sent: SentDraft | None
+    sent: SentMail | None
     #: The real tool behind the call, looked up only when the ask needs it.
     tool: Callable[[], Awaitable[BaseTool | None]]
     clock: UserClock
@@ -1037,8 +1039,10 @@ async def ask_once(
     )
     # A draft send's earlier ask held only the draft's id, so no change can be read off it.
     amended_args = (
-        amended.args
-        if amended is not None and amended.tool_name == call.name and sent is None
+        shown_args(replace(call, args=amended.args), sent)
+        if amended is not None
+        and amended.tool_name == call.name
+        and call.name not in DRAFT_SEND_APPS
         else None
     )
     description = (

@@ -241,6 +241,26 @@ describe("approval_request card", () => {
     ]);
   });
 
+  it("shows every Bcc recipient and attachment, however long the list", () => {
+    const bcc = Array.from({ length: 9 }, (_, i) => `person${i}@board.example`);
+    const card = postedCard(
+      approval("waiting", {
+        description: {
+          headline: "Email vee@x.com",
+          details: [
+            { label: "Bcc", value: bcc.join(", ") },
+            { label: "Attachments", value: "deck.pdf" },
+          ],
+          changes: [],
+        },
+      }),
+    );
+    const text = renderCardText(card);
+    expect(text).toContain("Bcc");
+    for (const address of bcc) expect(text).toContain(address);
+    expect(text).toContain("deck.pdf");
+  });
+
   it("posts nothing for a settled approval", () => {
     expect(toolCardsFor(approval("approved"))).toEqual([]);
   });
