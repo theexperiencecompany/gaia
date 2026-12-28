@@ -533,6 +533,9 @@ BROWSER_BLANK_URL = "about:blank"
 SERVER_ERROR_STATUS = 500
 #: What a run answers once the user's own site failed its open and its retry; it ends there.
 UNREACHABLE = "I couldn't reach {host}: {error}"
+#: The answers of a site that turned the request away, and what browser_open says under such a page.
+SITE_REFUSED_STATUSES = frozenset({403, 429})
+SITE_REFUSED = "[{host} answered HTTP {status}]"
 #: What browser_open says of a browser already on its URL: nothing reloaded, its fields kept.
 ALREADY_ON_PAGE = (
     "The browser is already on {url}; it was not reloaded, so what its fields hold is kept."

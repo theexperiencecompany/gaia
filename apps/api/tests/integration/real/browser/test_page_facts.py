@@ -264,6 +264,37 @@ async def test_the_fixture_s_robot_box_reads_as_a_human_check(page: Page) -> Non
     assert user_only_step(await _element(page, "#anchor")) is UserOnlyStep.HUMAN_CHECK
 
 
+@pytest.mark.parametrize(
+    ("form", "sends"),
+    [
+        (
+            '<form method="post" action="/appointments?id=4"><button>Next</button></form>',
+            "POST /appointments",
+        ),
+        ('<form action="/search"><button>Next</button></form>', "GET /search"),
+        ('<form method="post"><button>Next</button></form>', "POST /book/4"),
+        (
+            '<form action="/draft"><button formmethod="post" formaction="https://pay.test/orders">Next</button></form>',
+            "POST pay.test/orders",
+        ),
+        # Closes a pop-up, or runs the page's script: neither goes anywhere.
+        ('<form method="dialog"><button>OK</button></form>', ""),
+        ('<form method="post" action="javascript:go()"><button>Next</button></form>', ""),
+        # Its page's script sends it: what the browser would do by default says nothing.
+        ("<form><button>Next</button></form>", ""),
+    ],
+)
+async def test_a_form_says_where_it_goes_only_when_the_page_states_it(
+    page: Page, form: str, sends: str
+) -> None:
+    await page.route("**/*", lambda route: route.fulfill(body=form, content_type="text/html"))
+    await page.goto("https://clinic.test/book/4")
+
+    owner = (await _element(page, "button")).form
+    assert owner is not None
+    assert owner.sends == sends
+
+
 async def test_logging_in_by_click_or_enter_is_never_final(page: Page) -> None:
     """Regression: the-internet.herokuapp.com's login page, where the bench was asked to approve a login."""
     await page.set_content(

@@ -272,6 +272,7 @@ async def test_a_button_no_rule_settles_is_held_with_what_the_page_shows_around_
         "role": "",
         "markup": "<button>Acheter</button>",
         "form_fields": ["text"],
+        "form_sends": "",
         "form_button": "",
         "page_title": "Panier",
         "text_around": "Total 49,99 €",
@@ -286,16 +287,28 @@ async def test_a_held_button_s_form_is_described_by_its_fields_and_its_own_butto
         frames=0,
         default_button=button,
         toggle_texts=(),
+        sends="POST /orders",
     )
     _unsettled(engine, form=owner)
     gate, _ = _gate(engine)
 
     control = json.loads((await _refused(gate, _press())).control)
 
-    assert (control["form_fields"], control["form_button"]) == (
+    assert (control["form_fields"], control["form_button"], control["form_sends"]) == (
         ["password current-password"],
         "Suivant",
+        "POST /orders",
     )
+
+
+async def test_a_held_button_in_no_form_is_said_to_send_none() -> None:
+    engine = _Engine()
+    _unsettled(engine, form=None)
+    gate, _ = _gate(engine)
+
+    control = json.loads((await _refused(gate, _press())).control)
+
+    assert (control["form_fields"], control["form_button"], control["form_sends"]) == ([], "", "")
 
 
 async def test_a_press_judged_harmless_goes_through_once_and_answers_no_confirm() -> None:
