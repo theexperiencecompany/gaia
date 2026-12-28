@@ -352,7 +352,7 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
     async def count_asked(self, user_id: str, asked: TimelineFilter) -> list[TimelineCount]:
         """Count what the filter keeps by kind, name, result and reason, most first."""
         grouped = (_Row.what, _Row.on_name, _Row.result, _Row.why)
-        count = func.sum(func.coalesce(cast(_Row.details["folded"].astext, Integer), 1))
+        count = func.sum(func.coalesce(cast(_Row.details[("folded",)].astext, Integer), 1))
         rows = await self._rows(
             select(
                 *grouped,

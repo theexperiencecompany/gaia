@@ -4,10 +4,35 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from pydantic import Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from app.constants.timeline import TIMELINE_ERROR_MAX_CHARS, Kind, Result, Who, Why
 from app.models.document_models import OwnedDocument
+
+
+class ValueMoved(BaseModel):
+    """A column's value before and after a change; None on the side where there was none."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    was: JsonValue = Field(default=None, validation_alias="from")
+    now: JsonValue = Field(default=None, validation_alias="to")
+
+
+class EntryDetails(BaseModel):
+    """What an entry keeps besides its columns, as each writer spells it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    #: Counts and names, from the work itself.
+    about: dict[str, JsonValue] = Field(default_factory=dict)
+    code: str | None = None
+    message: str | None = None
+    #: A plain change: the values it moved, and the columns touched but never copied.
+    values: dict[str, ValueMoved] = Field(default_factory=dict)
+    changed: list[str] = Field(default_factory=list)
+    #: How many entries this one stands for.
+    folded: int = 1
 
 
 class TimelineEntry(OwnedDocument):
@@ -28,6 +53,11 @@ class TimelineEntry(OwnedDocument):
     ended_at: datetime | None = None
     tries: int = 1
     details: dict[str, JsonValue] = Field(default_factory=dict)
+
+    @property
+    def told(self) -> EntryDetails:
+        """The details, read."""
+        return EntryDetails.model_validate(self.details)
 
 
 @dataclass(frozen=True)

@@ -12,6 +12,7 @@ from app.services.integrations.integration_accounts import event_account
 from app.services.integrations.integration_expiry import announce_account_expiry, expire_account
 from app.services.timeline.failure import failure_of
 from app.services.triggers import get_handler_by_event
+from app.services.triggers.base import TriggerEventResult
 from app.services.workflow.integration_pause import (
     pause_watches_for_expired_account,
     pause_workflows_for_expired_integration,
@@ -40,7 +41,7 @@ async def dispatch_trigger_event(_ctx: ArqJobContext, event_data: ComposioWebhoo
         if account is not None:
             # Lets the run act on, and a watch match, the account that received the event.
             event_data.data.update(account)
-        dispatched = await asyncio.wait_for(
+        dispatched: TriggerEventResult = await asyncio.wait_for(
             handler.process_event(
                 event_type=event_data.type,
                 # Handlers match against trigger_config.composio_trigger_ids, which

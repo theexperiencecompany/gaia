@@ -9,7 +9,8 @@ from pydantic import ValidationError
 from app.constants.chat import ConversationSource, SourceCategory
 from app.constants.log_tags import LogTag
 from app.decorators import with_doc
-from app.models.agent_models import agent_configurable, current_stream_writer, get_user_id
+from app.models.agent_config import read_agent_configurable
+from app.models.agent_models import current_stream_writer, get_user_id
 from app.models.support_models import SupportRequestCreate, SupportRequestType, SupportTicketDraft
 from app.models.tool_card_registry import tool_card
 from app.services import user_service
@@ -125,7 +126,7 @@ async def send_support_request(
 
 def _shows_a_card(config: RunnableConfig) -> bool:
     """Whether the chat is one of GAIA's own apps, where the draft's Submit button is."""
-    source = ConversationSource.coerce(agent_configurable(config).get("conversation_source"))
+    source = ConversationSource.coerce(read_agent_configurable(config).conversation_source)
     return source is None or SourceCategory.from_source(source) is SourceCategory.UI
 
 

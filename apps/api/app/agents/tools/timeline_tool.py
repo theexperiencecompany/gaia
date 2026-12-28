@@ -9,7 +9,7 @@ from langchain_core.tools import tool
 from app.constants.timeline import PROBLEM_RESULTS, Result, Why
 from app.decorators import with_doc
 from app.memory.user_time import resolve_user_timezone
-from app.models.agent_models import agent_configurable
+from app.models.agent_config import read_agent_configurable
 from app.services.timeline.reader import (
     TimelineFilter,
     UnreadableTimeError,
@@ -45,7 +45,7 @@ async def timeline(
     count: Annotated[bool, "Count instead of listing"] = False,
 ) -> str:
     # The reader is always the user the run is for: there is no argument to ask for anyone else.
-    user_id = agent_configurable(config).get("user_id")
+    user_id = read_agent_configurable(config).user_id
     if not user_id:
         return "No user is behind this run, so there is no timeline to read."
     zone = await resolve_user_timezone(user_id)

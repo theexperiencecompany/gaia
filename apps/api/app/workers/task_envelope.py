@@ -43,7 +43,12 @@ from app.workers.config.worker_settings import (
     WORKER_JOB_TIMEOUT_SECONDS,
 )
 from app.workers.metrics import TASK_DURATION_SECONDS, TASK_TOTAL
-from app.workers.queue import ANALYTICS_CONTEXT_KWARG, TIMELINE_CAUSE_KWARG, TRACE_ID_KWARG
+from app.workers.queue import (
+    ANALYTICS_CONTEXT_KWARG,
+    RESERVED_KWARG_PREFIX,
+    TIMELINE_CAUSE_KWARG,
+    TRACE_ID_KWARG,
+)
 from shared.py.analytics.catalog.attribution import Actor, Trigger
 from shared.py.analytics.context import AnalyticsContext, analytics_context, worker_context
 from shared.py.wide_events import log, wide_task
@@ -148,7 +153,7 @@ def _envelope(
             with analytics_context(_pop_analytics_context(kwargs)):
                 cause = _pop_cause(kwargs)
                 async with wide_task(task_name, trace_id=_pop_trace_id(kwargs), **job_context):
-                    call = signature.bind(ctx, *args, **kwargs)
+                    call = signature.bind(ctx, *args, **_the_tasks_own(kwargs))
                     attempt = arq_attempt(ctx, timeout_seconds, cause)
                     opened = (
                         await open_work(work, call.arguments, attempt) if work and attempt else None
@@ -197,6 +202,14 @@ def _as_result(returned: object) -> object:
             return returned.returned
         return ":".join(word for word in (returned.result, returned.why) if word)
     return returned
+
+
+def _the_tasks_own(kwargs: Mapping[str, object]) -> dict[str, object]:
+    """Return the kwargs the task was called with, less reserved ones a newer producer added."""
+    unknown = sorted(name for name in kwargs if name.startswith(RESERVED_KWARG_PREFIX))
+    if unknown:
+        log.warning("job queued by newer code: reserved fields ignored", fields=unknown)
+    return {name: value for name, value in kwargs.items() if name not in unknown}
 
 
 def _position_of(signature: inspect.Signature, parameter: str) -> int | None:

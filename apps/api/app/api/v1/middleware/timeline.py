@@ -1,14 +1,21 @@
 """Tell the user's timeline about a request of theirs that failed."""
 
-from typing import override
+from typing import TypedDict, cast, override
 
 from fastapi import Request
 from fastapi.routing import APIRoute
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
+from starlette.routing import BaseRoute
 
 from app.api.v1.middleware.auth import get_current_user
 from app.services.timeline.requests import record_request
+
+
+class _Routed(TypedDict, total=False):
+    """What the router adds to a request's scope once it found who answers it."""
+
+    route: BaseRoute
 
 
 class TimelineMiddleware(BaseHTTPMiddleware):
@@ -22,7 +29,8 @@ class TimelineMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         response = await call_next(request)
         user = get_current_user(request)
-        route = request.scope.get("route")
+        routed: _Routed = cast("_Routed", request.scope)
+        route = routed.get("route")
         if user is not None and user.user_id and isinstance(route, APIRoute):
             await record_request(
                 user.user_id,

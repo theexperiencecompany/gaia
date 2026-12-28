@@ -91,6 +91,9 @@ const config: KnipConfig = {
     // Deploy workflow helper: run by node from web-build.yml, never imported.
     "scripts/ci/strip-source-maps.mjs",
 
+    // The code-map container's entry point: started by its Dockerfile's CMD, never imported.
+    "apps/code-map/server.mjs",
+
     // Agent skill templates (not app code, used by Claude Code skill system)
     ".agents/skills/**",
     ".claude/skills/**",

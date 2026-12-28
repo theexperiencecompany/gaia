@@ -112,8 +112,11 @@ def _group_calls(data: object) -> Iterator[ToolCallSeen]:
 
 def _seen(calls: Sequence[object]) -> Iterator[ToolCallSeen]:
     for call in calls:
-        if isinstance(call, dict) and call.get("tool_name") != REASONING_STEP:
-            yield ToolCallSeen.model_validate(call)
+        if not isinstance(call, dict):
+            continue
+        seen = ToolCallSeen.model_validate(call)
+        if seen.tool_name != REASONING_STEP:
+            yield seen
 
 
 def _cut(text: str, limit: int) -> str:

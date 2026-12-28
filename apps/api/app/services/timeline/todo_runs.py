@@ -5,6 +5,8 @@ The run opens when the todo wakes its conversation (chat.py); a run that never w
 
 from collections.abc import Mapping
 
+from pydantic import BaseModel, ConfigDict
+
 from app.constants.timeline import Kind, Why
 from app.constants.todos import RunSkipReason, TodoActivityEvent, TodoRunDeliveryOutcome
 from app.db.timeline_context import current_cause, who_started
@@ -36,6 +38,22 @@ _DELIVERIES: dict[TodoRunDeliveryOutcome, Outcome] = {
 }
 
 
+class _RunFacts(BaseModel):
+    """What a failed run's activity entry says."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    error: str = ""
+
+
+class _SkipFacts(BaseModel):
+    """What a skipped run's activity entry says."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    reason: RunSkipReason
+
+
 async def record_run_event(
     todo_id: str, user_id: str, event: TodoActivityEvent, facts: Mapping[str, str | int]
 ) -> None:
@@ -46,7 +64,7 @@ async def record_run_event(
                 user_id,
                 Kind.TODO_RAN,
                 todo_id,
-                failed(Why.MODEL_FAILED, str(facts.get("error", ""))),
+                failed(Why.MODEL_FAILED, _RunFacts.model_validate(dict(facts)).error),
             )
         case TodoActivityEvent.RUN_CANCELLED:
             await end_open(user_id, Kind.TODO_RAN, todo_id, nothing(Why.STOPPED_BY_USER))
@@ -60,7 +78,7 @@ async def record_run_event(
                     on_id=todo_id,
                     cause=current_cause(),
                 ),
-                _SKIPS[RunSkipReason(str(facts["reason"]))],
+                _SKIPS[_SkipFacts.model_validate(dict(facts)).reason],
             )
         case _:
             pass

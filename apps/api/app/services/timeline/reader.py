@@ -32,7 +32,7 @@ from app.db.repositories.timeline_entries import (
     timeline_entries_repository,
 )
 from app.memory.user_time import resolve_user_timezone
-from app.models.timeline_models import TimelineEntry
+from app.models.timeline_models import EntryDetails, TimelineEntry, ValueMoved
 from app.services.timeline.failure import without_secrets
 from app.utils.timezone import Timezone
 
@@ -81,8 +81,8 @@ def _folded(entries: Iterable[TimelineEntry]) -> list[_Fold]:
     """Fold entries that would read the same into the newest of them, in order."""
     folds: dict[tuple[object, ...], _Fold] = {}
     for entry in entries:
-        alike = (entry.what, entry.on_id, entry.result, entry.why, entry.details.get("message"))
-        times = _repeats(entry)
+        alike = (entry.what, entry.on_id, entry.result, entry.why, entry.told.message)
+        times = entry.told.folded
         first = folds.get(alike)
         folds[alike] = (
             _Fold(entry, times) if first is None else _Fold(first.entry, first.times + times)
@@ -107,11 +107,6 @@ def _bulk_folded(folds: list[_Fold]) -> list[_Fold]:
     return sorted(shown, key=lambda fold: place[fold.entry.id])
 
 
-def _repeats(entry: TimelineEntry) -> int:
-    folded = entry.details.get("folded")
-    return folded if isinstance(folded, int) else 1
-
-
 def _clock(moment: datetime, zone: Timezone, now: datetime) -> str:
     local, today = moment.astimezone(zone.tzinfo), now.astimezone(zone.tzinfo).date()
     return local.strftime("%H:%M" if local.date() == today else "%b %d %H:%M")
@@ -126,25 +121,18 @@ def _span(length: timedelta) -> str:
     return f"{seconds}s"
 
 
-def _changes(details: dict[str, JsonValue]) -> str:
+def _changes(told: EntryDetails) -> str:
     """Say what a plain change changed: each value before and after, then what else was touched."""
-    parts: list[str] = []
-    values = details.get("values")
-    if isinstance(values, dict):
-        for name, moved in values.items():
-            if not isinstance(moved, dict):
-                continue
-            was, now = moved.get("from"), moved.get("to")
-            if was is None:
-                parts.append(f"{name}={_short(now)}")
-            else:
-                parts.append(
-                    f"{name} {_short(was)} -> {_short(now) if now is not None else 'none'}"
-                )
-    changed = details.get("changed")
-    if isinstance(changed, list):
-        parts.append(f"{', '.join(str(name) for name in changed)} edited")
+    parts = [_moved(name, moved) for name, moved in told.values.items()]
+    if told.changed:
+        parts.append(f"{', '.join(told.changed)} edited")
     return "; ".join(parts)
+
+
+def _moved(name: str, moved: ValueMoved) -> str:
+    if moved.was is None:
+        return f"{name}={_short(moved.now)}"
+    return f"{name} {_short(moved.was)} -> {_short(moved.now) if moved.now is not None else 'none'}"
 
 
 def _short(value: JsonValue) -> str:
@@ -160,10 +148,10 @@ def line(
     ended = entry.result.value.upper() if entry.result is not Result.DONE else "done"
     why = f" {entry.why.value}" if entry.why else ""
     facts: list[str] = []
-    code, message = entry.details.get("code"), entry.details.get("message")
-    if message or code:
-        facts.append(": ".join(without_secrets(str(part)) for part in (code, message) if part))
-    if said := _changes(entry.details):
+    told = entry.told
+    if told.message or told.code:
+        facts.append(": ".join(without_secrets(part) for part in (told.code, told.message) if part))
+    if said := _changes(told):
         facts.append(said)
     if entry.due_at is not None and entry.result is Result.MISSED:
         facts.append(f"was due {_clock(entry.due_at, zone, now)}")
@@ -246,7 +234,7 @@ async def chain(user_id: str, entry_id: int, zone: Timezone) -> str:
     folds = _folded(caused)
     lines = [f"because of {line(found, zone, now)}" for found in reversed(causes)]
     lines.append(f"> {line(entry, zone, now)}")
-    if about := entry.details.get("about"):
+    if about := entry.told.about:
         lines.append(f"  details: {json.dumps(about, ensure_ascii=False)}")
     if entry.on_id:
         lines.append(f"  id: {entry.on_id}")

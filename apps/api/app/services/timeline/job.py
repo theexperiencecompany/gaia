@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.constants.timeline import Kind, Who
 from app.db.postgresql import Base
@@ -57,20 +57,30 @@ class WorkAttempt:
     due_at: datetime | None = None
 
 
+class _ArqJob(BaseModel):
+    """What ARQ's context says of the job being run; score is when it was due, in milliseconds."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    job_id: str | None = None
+    enqueue_time: datetime | None = None
+    score: int | None = None
+
+
 def arq_attempt(
     ctx: Mapping[str, object], timeout_seconds: float, cause: str | None
 ) -> WorkAttempt | None:
     """Read ARQ's context as an attempt; None when the job was called directly, with none."""
-    job_id, enqueued_at, score = ctx.get("job_id"), ctx.get("enqueue_time"), ctx.get("score")
-    if not isinstance(job_id, str) or not isinstance(enqueued_at, datetime):
+    job = _ArqJob.model_validate(dict(ctx))
+    if job.job_id is None or job.enqueue_time is None:
         return None
     return WorkAttempt(
         # The job id alone repeats: some jobs reuse one id per user for every run.
-        run=f"{job_id}:{int(enqueued_at.timestamp() * 1000)}",
+        run=f"{job.job_id}:{int(job.enqueue_time.timestamp() * 1000)}",
         who=who_started(),
         cause=cause,
         timeout_seconds=timeout_seconds,
-        due_at=datetime.fromtimestamp(score / 1000, UTC) if isinstance(score, int) else None,
+        due_at=None if job.score is None else datetime.fromtimestamp(job.score / 1000, UTC),
     )
 
 
