@@ -29,8 +29,9 @@ One heavy command at a time. Run only the rows your change reaches.
 | any code | the tests it reaches: `mise test:one <files>`; `mise test:one:services <files>` when integration, contract or e2e tests call it (search for callers, not only files you edited); `pnpm nx test <project>` for TypeScript |
 | chat, web or bot behaviour | `mise dev --sim`, then `mise e2e:web:screen` and `pnpm nx run bot-harness:e2e`, then `mise sim:down` |
 
-Then `git push`. Its hook (`mise run pre-commit:install`, once per clone) runs every CI check the change reaches and mutation on the changed API
-modules, and skips what already passed. Run no lint or type command by hand first: each repeats
+Then `git push`. Its hook (`mise run pre-commit:install`, once per clone) runs the CI checks the change reaches
+and mutation on the changed API modules, and skips what already passed. The queue alone runs
+semgrep, trivy, the builds and the web tests. Run no lint or type command by hand first: each repeats
 part of it. A surviving mutant stops the push; in the queue it would eject the PR.
 
 Can't run the services here? Push, then `mise test:remote <files>` runs them on GitHub in
