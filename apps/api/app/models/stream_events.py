@@ -51,7 +51,7 @@ disagree.
 
 from typing import Any, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, Field, JsonValue
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from app.models.connector_terminal import ConnectorTerminal, terminal_of
 from app.models.hil_models import ApprovalDescription
@@ -148,6 +148,8 @@ class ApprovalRequestEntry(BaseModel):
 
 class ToolRunOutcome(BaseModel):
     """How a command tool's run ended, carried on its ToolMessage artifact beside the text the model reads."""
+
+    model_config = ConfigDict(extra="forbid")
 
     exit_code: int | None = None
     failed: bool = False

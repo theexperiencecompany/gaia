@@ -29,6 +29,7 @@ from app.services.conversation.composition import (
     stop_starting_steps,
 )
 from app.services.conversation.log_store import ConversationLogStore
+from app.utils import background_tasks
 from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.chat import ChatTurnReacted
@@ -96,6 +97,23 @@ async def test_a_stopping_process_answers_until_its_time_is_up_then_starts_no_st
     release.set()
     await step
     assert advanced == [(PORTS, "c1", USER_ID)]
+
+
+async def test_the_history_folds_beside_the_step(monkeypatch: pytest.MonkeyPatch) -> None:
+    fold = AsyncMock()
+    monkeypatch.setattr(composition._steps, "stopped", False)
+    monkeypatch.setattr(composition._folds, "running", set())
+    monkeypatch.setattr(composition.RuntimeEffects, "_fold", fold)
+
+    await _effects().fold_history("c1", USER_ID)
+    (folding,) = [
+        task
+        for task in background_tasks._background_tasks
+        if task.get_name() == "conversation_history_fold"
+    ]
+    await folding
+
+    fold.assert_awaited_once_with("c1", USER_ID)
 
 
 async def test_a_turn_event_is_captured_under_its_messages_context_and_dedupe(

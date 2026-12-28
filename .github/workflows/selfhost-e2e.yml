@@ -24,8 +24,8 @@ jobs:
   selfhost-e2e:
     name: Self-host end to end (gaia up + e2e)
     runs-on: ubuntu-24.04
-    # Measured 18 min (run 45281784353); with detect's cap it stays under the queue's 60.
-    timeout-minutes: 28
+    # Runs in 3.7–4.7 min after Waves 1–8; 18 min leaves cold-image headroom without 28-min hangs.
+    timeout-minutes: 18
     env:
       E2E_OUT: ${{ github.workspace }}/selfhost-e2e
     steps:

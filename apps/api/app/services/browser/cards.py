@@ -27,7 +27,7 @@ from app.services.browser.exceptions import BrowserAutomationError
 from app.services.browser.live import LiveBrowser
 from app.services.browser.screenshots import publish_step_screenshot
 from app.services.browser.sinks import card_entry, stream_sink
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 
@@ -101,4 +101,6 @@ def show_step(
         )
         await show(card_entry(shown), card.goal)
 
-    browser.card_publish = spawn_background_task(publish(), name="browser_step_card")
+    browser.card_publish = spawn_background_task(
+        publish(), name="browser_step_card", if_cut=IfCut.LOST
+    )

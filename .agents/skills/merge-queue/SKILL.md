@@ -34,7 +34,7 @@ The image tag is in `/opt/gitea-mq/docker-compose.yml`.
 
 ## The flow, and what each state means
 
-1. `mise pr:ship` adds `merge-queue` to the PR as it is (a stack is rebased and pushed first).
+1. `mise pr:ship` adds `merge-queue` to the PR as it is (a stack out of order is rebased and pushed first).
 2. Held: its own required checks (`quality-gate`, `Validate PR Title`) aren't green, it has an
    open review thread, or it conflicts with master. The PR's `gitea-mq` check says which. For
    a stack, every member must pass.

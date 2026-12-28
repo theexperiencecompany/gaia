@@ -13,7 +13,7 @@ import asyncio
 
 from app.constants.log_tags import LogTag
 from app.services.storage import JuiceFSUnavailable, touch_session_last_active
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 
@@ -37,4 +37,4 @@ def schedule_last_active_touch(user_id: str, conversation_id: str) -> None:
                 f"{LogTag.CHAT} last_active touch failed", error=str(e), error_type=type(e).__name__
             )
 
-    spawn_background_task(_touch())
+    spawn_background_task(_touch(), if_cut=IfCut.LOST)

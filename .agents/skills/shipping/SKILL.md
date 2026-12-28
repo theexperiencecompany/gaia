@@ -82,8 +82,9 @@ it as "not planned".
 
 Use a stack (`gh-stack` skill) when a change is over 50 files or has parts worth reviewing alone.
 
-- Ship the TOP PR only: `mise pr:ship <top>`. It rebases and pushes the stack, so the push
-  checks run once more first.
+- Ship the TOP PR only: `mise pr:ship <top>`. A stack where each branch
+  contains the one below it is queued as it is; otherwise it is rebased and pushed first, so
+  the push checks run once more.
 - Every PR needs green checks and no open threads, and must contain the PR below it, or
   GitHub refuses the whole stack.
 - The queue tests the stack once, by itself, and lands one commit per PR.

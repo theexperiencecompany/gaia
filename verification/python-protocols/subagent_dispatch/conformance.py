@@ -39,7 +39,7 @@ OPERATION = {
 def _delegation(attempt: str) -> MagicMock:
     delegation = MagicMock()
     delegation.conversation_id = CONVERSATION
-    delegation.tool_call_id = TOOL_CALL
+    delegation.call_key = TOOL_CALL
     delegation.subagent_id = SUBAGENT
     delegation.display.name = NAME
     delegation.ctx.stream_id = f"stream-{attempt}"

@@ -7,14 +7,17 @@ invitation to re-run work that may have half-landed.
 """
 
 import asyncio
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import fakeredis.aioredis
 import pytest
 
 from app.agents.core.background import executor_runner as er
+from app.agents.core.background.executor_progress import read_progress
 from app.agents.core.background.session import (
     ExecutorRun,
     RunKind,
@@ -24,20 +27,30 @@ from app.agents.core.background.session import (
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, SubagentOutcome
 from app.constants import executor as executor_constants
 from app.constants.cache import EXECUTOR_TIME_SLOT_SECONDS
+from app.constants.chat import TOOL_CALLS_CARD
 from app.constants.executor import EXECUTOR_ERROR_PREP_FAILED
 from app.models.user_models import AuthenticatedUser
 from shared.py.analytics.catalog.agents import AgentRunFailed, AgentRunStarted
 from tests.helpers import last_await
 
 
+def _step(goal: str) -> dict[str, object]:
+    """One browser step, as the run streams its card."""
+    data = {"tool_name": "browser_python", "message": "Python", "inputs": {"goal": goal}}
+    return {"tool_data": {"tool_name": TOOL_CALLS_CARD, "data": data}}
+
+
 async def _run_with(
     side_effect: BaseException | SubagentOutcome,
     conversation_id: str = "conv-1",
     prepared: tuple[object, str | None] | None = None,
+    streamed: Sequence[dict[str, object]] = (),
+    task_id: str | None = "task-1",
 ) -> er._ExecutorResult:
     """Run _execute_executor with the graph execution raising side_effect, or returning it.
 
-    prepared overrides what prepare_executor_execution returns as (ctx, error).
+    prepared overrides what prepare_executor_execution returns as (ctx, error); streamed is
+    what the run streams before it ends.
     """
     ctx = SimpleNamespace(config={}, configurable={})
     run = ExecutorRun(
@@ -45,22 +58,26 @@ async def _run_with(
         conversation_id=conversation_id,
         user=AuthenticatedUser(user_id="u1"),
         kind=RunKind.LIVE,
-        task_id="task-1",
+        task_id=task_id,
         user_message_id=None,
         bot_message_id=None,
     )
+
+    async def stream(
+        *, ctx: object, stream_writer: Callable[[dict[str, object]], None]
+    ) -> SubagentOutcome:
+        for frame in streamed:
+            stream_writer(frame)
+        if isinstance(side_effect, SubagentOutcome):
+            return side_effect
+        raise side_effect
+
     with (
         patch.object(
             er, "prepare_executor_execution", AsyncMock(return_value=prepared or (ctx, None))
         ),
-        patch.object(er, "make_session_writer", lambda _sid: None),
-        patch.object(
-            er,
-            "execute_subagent_stream",
-            AsyncMock(return_value=side_effect)
-            if isinstance(side_effect, SubagentOutcome)
-            else AsyncMock(side_effect=side_effect),
-        ),
+        patch.object(er, "make_session_writer", lambda _sid: lambda _frame: None),
+        patch.object(er, "execute_subagent_stream", stream),
     ):
         return await er._execute_executor("do the thing", {}, run)
 
@@ -72,6 +89,33 @@ class TestExecutorCrashText:
 
         assert result.type == "error"
         assert "Watchdog timed out" not in result.text
+
+    @pytest.mark.parametrize(
+        "ends", [RuntimeError("boom"), SubagentOutcome(text="", answered=False)]
+    )
+    async def test_a_run_that_died_says_how_far_it_got(
+        self, ends: BaseException | SubagentOutcome
+    ) -> None:
+        """A browser run died after six steps, and the user was told only that some of it may have happened."""
+        steps = [_step("Opened the Goa results"), _step("Sorted by rating")]
+
+        result = await _run_with(ends, streamed=steps)
+
+        assert result.type == "error"
+        assert result.text.startswith(executor_constants.EXECUTOR_CRASH_MESSAGE)
+        first, last = (result.text.index(s) for s in ("Opened the Goa results", "Sorted by rating"))
+        assert first < last
+
+    @pytest.mark.parametrize(
+        ("task_id", "holder"), [("task-1", "stream-1:task-1"), (None, "stream-1:")]
+    )
+    async def test_a_run_s_steps_are_kept_where_its_status_is_read(
+        self, fake_redis: fakeredis.aioredis.FakeRedis, task_id: str | None, holder: str
+    ) -> None:
+        await _run_with(RuntimeError("boom"), streamed=[_step("Opened the page")], task_id=task_id)
+
+        kept = await read_progress("conv-1", holder)
+        assert [call.title for call in kept.calls] == ["Python"]
 
     async def test_a_crash_tells_comms_not_to_offer_a_re_run(self) -> None:
         result = await _run_with(RuntimeError("boom"))
@@ -197,8 +241,7 @@ async def test_a_run_cancelled_mid_run_is_finalized_stopped_never_done() -> None
 
 @pytest.mark.unit
 @pytest.mark.regression
-@pytest.mark.parametrize("showed_a_frame", [True, False])
-async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(showed_a_frame: bool) -> None:
+async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(fake_redis: Any) -> None:
     """Prod, 2026-12-25: a deploy cut a run mid-step, logged its work cancelled, and the chat went silent."""
     run = ExecutorRun(
         stream_id="stream-1",
@@ -208,8 +251,7 @@ async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(showed_a_fr
         task_id="task-1",
         user_message_id=None,
     )
-    session = create_session("stream-1", RunKind.LIVE)
-    session.executor_first_frame_perf = 1.0 if showed_a_frame else None
+
     stopping = asyncio.Event()
     stopping.set()
     finalize, queued = AsyncMock(), AsyncMock()
@@ -231,8 +273,7 @@ async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(showed_a_fr
         "do the thing",
         "stream-1",
     )
-    # With no frame shown the thread never took the task: resuming it would end at once, undone.
-    assert item["resumes"] is showed_a_frame
+    assert item["resumes"] is True
 
 
 @pytest.mark.unit
@@ -293,9 +334,13 @@ async def test_a_run_its_owner_cut_at_its_time_slot_is_finalized_paused() -> Non
 class TestTheRunsTimeSlot:
     """The runner gives every run a time slot, and a continuation resumes its checkpoint."""
 
-    async def _drive(self, run: ExecutorRun, outcome: SubagentOutcome) -> tuple[Any, Any]:
+    async def _drive(
+        self, run: ExecutorRun, outcome: SubagentOutcome, *, kept: dict[str, str] | None = None
+    ) -> tuple[Any, Any]:
+        snapshot = SimpleNamespace(metadata=kept)
+        graph = MagicMock(aget_state=AsyncMock(return_value=snapshot))
         ctx = SubagentExecutionContext(
-            subagent_graph=MagicMock(),
+            subagent_graph=graph,
             agent_name="executor_agent",
             config=cast(Any, {"configurable": {}}),
             configurable=cast(Any, {}),
@@ -339,10 +384,33 @@ class TestTheRunsTimeSlot:
         assert ctx.slot_ends_with_process is True
 
     async def test_a_continuation_resumes_its_checkpoint_with_no_new_input(self) -> None:
-        _, ctx = await self._drive(self._run(resumes=True), SubagentOutcome(text="done"))
+        _, ctx = await self._drive(
+            self._run(resumes=True),
+            SubagentOutcome(text="done"),
+            kept={"executor_task_id": "task-1"},
+        )
 
         assert ctx.initial_state is None
         assert ctx.slot_ends_at == 1_000.0 + EXECUTOR_TIME_SLOT_SECONDS
+        ctx.subagent_graph.aget_state.assert_awaited_once_with(ctx.config)
+        # What the next continuation will read back.
+        assert ctx.config["configurable"]["executor_task_id"] == "task-1"
+
+    @pytest.mark.parametrize("kept", [None, {}, {"executor_task_id": "task-0"}])
+    async def test_a_continuation_whose_thread_never_took_the_task_starts_from_it(
+        self, kept: dict[str, str] | None
+    ) -> None:
+        """Resuming a thread that never got the task would end at once, undone."""
+        _, ctx = await self._drive(self._run(resumes=True), SubagentOutcome(text="done"), kept=kept)
+
+        assert ctx.initial_state == {"messages": ["the task"]}
+
+    async def test_a_run_with_no_task_id_never_takes_a_thread_for_its_own(self) -> None:
+        run = replace(self._run(resumes=True), task_id=None)
+        _, ctx = await self._drive(run, SubagentOutcome(text="done"), kept={})
+
+        assert ctx.initial_state == {"messages": ["the task"]}
+        assert "executor_task_id" not in ctx.config["configurable"]
 
     async def test_a_run_whose_slot_ended_says_it_paused(self) -> None:
         result, _ = await self._drive(
