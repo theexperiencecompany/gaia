@@ -1728,8 +1728,13 @@ def configure_mutmut(request: ModuleRequest, workdir: Path) -> None:
         'do_not_mutate_patterns = ["# pragma: no mutate"]\n'
         "debug = true\n"
         f"pytest_add_cli_args_test_selection = [{selection}]\n"
-        'pytest_add_cli_args = ["-p", "no:xdist", "-p", "mutmut_in_test_marker", '
-        '"-p", "mutmut_worker_slot", "-o", "timeout_func_only=true", "-o", '
+        # Explicit plugin list paired with PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 skips
+        # importlib.metadata pytest11 scanning on every forked mutant child (~150-400ms/mutant).
+        'pytest_add_cli_args = ["-p", "asyncio", "-p", "timeout", "-p", "pytest_mock", '
+        '"-p", "hypothesis.extra.pytestplugin", "-p", "respx.plugin", "-p", "time_machine", '
+        '"-p", "anyio.pytest_plugin", "-p", "pytest_check", '
+        '"-p", "mutmut_in_test_marker", "-p", "mutmut_worker_slot", '
+        '"-o", "timeout_func_only=true", "-o", '
         f"'addopts={PLUGIN_FENCE} --timeout={MUTANT_TEST_TIMEOUT}']\n"
     )
     pyproject = workdir / "pyproject.toml"
@@ -1761,6 +1766,7 @@ def run_mutmut(
     env = {
         **os.environ,
         **SINGLE_THREADED_NATIVE_POOLS,
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
         "MUTMUT_MAX_CHILDREN": children,
         "MUTMUT_CHANGED_RANGES": request.scope,
         "MUTMUT_SCOPED_MODULE": request.module,

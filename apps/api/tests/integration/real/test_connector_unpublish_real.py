@@ -12,7 +12,6 @@ from app.constants.integrations import IntegrationStatus
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.models.connector_models import ConnectorSpec
-from app.models.integration_models import IntegrationUpdate
 from app.services.connectors.connect import connect_connector
 from app.services.connectors.crud import define_connector
 from app.services.connectors.runner import RunnerKind, RunOutcome, RunRequest, RunResult
@@ -153,7 +152,13 @@ async def test_republishing_a_changed_spec_asks_the_adopter_to_approve_it_again(
     await unpublish_custom_integration(published.connector_id, published.publisher)
     await define_connector(published.publisher, "GitHub CLI", "", EDITED)
 
-    await integration_repository.update(published.connector_id, IntegrationUpdate(is_public=True))
+    assert await integration_repository.publish(
+        published.connector_id,
+        created_by=published.publisher,
+        category="developer",
+        name="GitHub CLI",
+        content=None,
+    )
 
     assert (await _runs(published.adopter, published.connector_id)) == EDITED
     status, no_longer_published, _ = await _listed(published.adopter, published.connector_id)

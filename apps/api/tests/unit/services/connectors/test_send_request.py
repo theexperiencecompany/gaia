@@ -25,6 +25,13 @@ from app.services.connectors.scripts.send_request import (
 Seen = list[tuple[str, str, str | None, bytes]]
 
 
+class _QuietServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request: object, client_address: object) -> None:
+        """Say nothing when the client hangs up first: a traceback would land in the captured stderr."""
+
+
 @contextmanager
 def _server(
     status: int = 200, body: bytes = b"hi", encoding: str | None = None
@@ -55,8 +62,7 @@ def _server(
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002 -- the base class names it
             """Keep the server off the captured stderr."""
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
+    server = _QuietServer(("127.0.0.1", 0), Handler)
     Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
     try:
         with patch(

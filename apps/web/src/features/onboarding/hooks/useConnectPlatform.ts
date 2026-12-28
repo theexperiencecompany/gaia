@@ -29,6 +29,7 @@ import { useBotLinks } from "@/features/bots/hooks/useBotLinks";
 import { platformLinksQuery } from "@/features/settings/api/platformLinksApi";
 import { PLATFORM_LINK_POLL_MS } from "@/features/settings/constants";
 import { api } from "@/lib/api/typed";
+import { openUrl } from "@/lib/open-url";
 import { toast } from "@/lib/toast";
 import { type LinkCodeResponse, mintLinkCode } from "../api/onboardingApi";
 
@@ -103,7 +104,7 @@ export function useConnectPlatform(
         return;
       }
       const url = linkCode?.links[platform] ?? botLinks?.[platform];
-      if (url) window.open(url, "_blank", "noopener,noreferrer");
+      if (url) openUrl(url, { newTab: true });
       attempt(platform);
     },
     [attempt, botLinks, linkCode],

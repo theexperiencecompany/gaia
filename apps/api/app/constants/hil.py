@@ -468,6 +468,10 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         GRANT_STANDING_PERMISSION_TOOL,
         REVOKE_STANDING_PERMISSION_TOOL,
         CREATE_DRAFTED_WORKFLOW_TOOL,
+        "install_skill_from_github",
+        "create_skill",
+        "save_learned_skill",
+        "update_skill",
     }
 )
 

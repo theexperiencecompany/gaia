@@ -15,6 +15,18 @@ AGENT_TOKEN_EXPIRY_MINUTES = 20
 # The routes the voice worker calls with its agent token: send a turn, report a barge-in, follow the events.
 AGENT_TOKEN_PATHS = re.compile(r"/api/v1/conversations/[^/]+/(messages|barge-in|events)")
 
+# The routes the chat bots call: their key and session tokens sign a user in on these and nowhere else.
+BOT_AUTH_PATHS = re.compile(
+    r"/api/v1/("
+    r"bot/.+"
+    r"|workflows(/[^/]+(/execute)?)?"
+    r"|todos(/[^/]+)?"
+    r"|conversations(/[^/]+/events)?"
+    r"|upload"
+    r"|sessions/[^/]+/artifacts/.+"
+    r")"
+)
+
 # Login-free integration-connect magic link: opaque, single-use, server-side
 # bound to one (user, integration). 12 bytes -> 96 bits of entropy, unguessable
 # online (only test is a request to the rate-limited endpoint).
@@ -35,6 +47,9 @@ WOS_SESSION_MAX_AGE_SECONDS = 7 * 24 * 3600
 # Non-secret "a session exists" cookie the web reads before asking /user/me; it rides
 # with every session cookie. Paired with SESSION_HINT_COOKIE in libs/shared/ts/src/utils/sessionCookies.ts.
 SESSION_HINT_COOKIE = "gaia_signed_in"
+# Binds a web sign-in's OAuth state to the browser that started it.
+LOGIN_BROWSER_COOKIE = "gaia_login"
+LOGIN_BROWSER_COOKIE_PATH = "/api/v1/oauth"
 
 # Dev auth bypass: per-request impersonation header (development only). When the
 # bypass is active, this header selects the user to authenticate as instead

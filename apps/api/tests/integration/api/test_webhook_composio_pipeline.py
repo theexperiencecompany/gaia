@@ -1,9 +1,7 @@
 """End-to-end webhook delivery pipeline: signed HTTP delivery to workflow queueing / expiry."""
 
-import base64
 from collections.abc import Iterator
-import hashlib
-import hmac as hmac_mod
+from datetime import UTC, datetime, timedelta
 import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -19,7 +17,7 @@ from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, Wor
 from app.services.triggers.batching import PER_EMAIL_FALLBACK_WINDOW_SECONDS
 from app.services.workflow.queue_service import WorkflowQueueService
 from tests.composio_webhook_queue import WebhookQueue, webhook_queue
-from tests.helpers import last_await
+from tests.helpers import composio_webhook_headers, last_await
 
 ENDPOINT = "/api/v1/webhook/composio"
 MODULE = "app.api.v1.endpoints.webhook_composio"
@@ -35,22 +33,14 @@ WORKFLOW_ID = "wf_pipeline_001"
 CALENDAR_AUTH_CONFIG_ID = "ac_exqcpnLvCzGJ"
 
 
-def _sign(body: bytes, webhook_id: str, timestamp: str, secret: str) -> str:
-    """Sign a body using the exact scheme app/utils/webhook_utils.py verifies."""
-    signed = webhook_id.encode() + b"." + timestamp.encode() + b"." + body
-    digest = hmac_mod.new(secret.encode(), signed, hashlib.sha256).digest()
-    return f"v1,{base64.b64encode(digest).decode()}"
-
-
-def _signed_headers(body: dict[str, Any], webhook_id: str, secret: str = TEST_SECRET) -> dict:
-    payload = json.dumps(body).encode()
-    timestamp = "1700000000"
-    return {
-        "content-type": "application/json",
-        "webhook-id": webhook_id,
-        "webhook-timestamp": timestamp,
-        "webhook-signature": _sign(payload, webhook_id, timestamp, secret),
-    }
+def _signed_headers(
+    body: dict[str, Any],
+    webhook_id: str,
+    secret: str = TEST_SECRET,
+    *,
+    sent_at: datetime | None = None,
+) -> dict[str, str]:
+    return composio_webhook_headers(json.dumps(body).encode(), webhook_id, secret, sent_at=sent_at)
 
 
 def _gmail_delivery() -> dict:
@@ -394,6 +384,33 @@ class TestTriggerDeliveryToQueuedExecution:
         # retry would arrive to find itself already "processed".
         _redis.client.set.assert_not_awaited()
         queue.assert_not_awaited()
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("webhook_id", "age"),
+        [("wh-captured", timedelta(hours=2)), ("", timedelta(0))],
+        ids=["replayed after the dedupe key expired", "no id to dedupe on"],
+    )
+    async def test_a_signed_delivery_that_could_be_replayed_is_refused(
+        self,
+        unauthenticated_client: AsyncClient,
+        _webhook_secret: None,
+        _redis: MagicMock,
+        _queue: WebhookQueue,
+        webhook_id: str,
+        age: timedelta,
+    ) -> None:
+        body = _gmail_delivery()
+
+        response = await unauthenticated_client.post(
+            ENDPOINT,
+            content=json.dumps(body).encode(),
+            headers=_signed_headers(body, webhook_id, sent_at=datetime.now(UTC) - age),
+        )
+
+        assert response.status_code == 401
+        assert _queue.jobs == {}
+        _redis.client.set.assert_not_awaited()
 
     async def test_a_redelivered_webhook_id_is_processed_exactly_once(
         self,

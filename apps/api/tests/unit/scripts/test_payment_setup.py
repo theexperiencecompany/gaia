@@ -114,6 +114,31 @@ async def test_reconcile_updates_only_the_field_that_drifted(plans: MagicMock) -
     assert plans.update.await_args.args == (stored.id, PlanUpdate(amount=plan.amount))
 
 
+async def test_a_replaced_product_is_retired_beside_the_new_plan(plans: MagicMock) -> None:
+    """Webhooks grant Pro by catalogue product, so overwriting the old id would lock its buyers out."""
+    plan = build_plan_catalogue(MONTHLY, YEARLY)[0]
+    stored = _stored_plan(plan, dodo_product_id="retired-id")
+    plans.get_by_name_and_duration.return_value = stored
+
+    assert await reconcile_plan(plan, dry_run=True) == "updated"
+    plans.update.assert_not_awaited()
+    plans.create.assert_not_awaited()
+
+    assert await reconcile_plan(plan, dry_run=False) == "updated"
+    plans.update.assert_awaited_once_with(stored.id, PlanUpdate(is_active=False))
+    plans.create.assert_awaited_once_with(plan)
+
+
+async def test_a_plan_with_no_product_yet_is_given_one_in_place(plans: MagicMock) -> None:
+    plan = build_plan_catalogue(MONTHLY, YEARLY)[0]
+    stored = _stored_plan(plan, dodo_product_id="")
+    plans.get_by_name_and_duration.return_value = stored
+
+    assert await reconcile_plan(plan, dry_run=False) == "updated"
+    plans.update.assert_awaited_once_with(stored.id, PlanUpdate(dodo_product_id="monthly-id"))
+    plans.create.assert_not_awaited()
+
+
 async def test_reconcile_creates_a_missing_plan(plans: MagicMock) -> None:
     plan = build_plan_catalogue(MONTHLY, YEARLY)[0]
 

@@ -27,6 +27,7 @@ from app.schemas.mcp import (
 from app.services.analytics_service import capture
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.server_routing import (
+    MCPAppToolRefusedError,
     call_tool_on_server,
     list_prompts_on_server,
     list_resource_templates_on_server,
@@ -51,7 +52,13 @@ router = APIRouter()
 @router.post(
     "/proxy/tool-call",
     summary="Proxy a tool call from an MCP App iframe to the MCP server",
-    responses=error_responses({400: USER_ID_NOT_FOUND, 500: "Internal Server Error"}),
+    responses=error_responses(
+        {
+            400: USER_ID_NOT_FOUND,
+            403: "The server does not offer the tool or does not declare it read-only",
+            500: "Internal Server Error",
+        }
+    ),
 )
 async def proxy_mcp_tool_call(
     request: MCPProxyToolCallRequest,
@@ -82,6 +89,17 @@ async def proxy_mcp_tool_call(
         )
     except HTTPException:
         raise
+    except MCPAppToolRefusedError as e:
+        log.warning(
+            f"{LogTag.MCP} MCP app tool call refused",
+            user_id=user_id,
+            tool_name=request.tool_name,
+            error=str(e),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(e),
+        ) from e
     except Exception as e:
         log.error(
             f"{LogTag.MCP} MCP proxy tool call failed",
@@ -92,7 +110,7 @@ async def proxy_mcp_tool_call(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Tool call failed: {e!s}",
+            detail="Tool call failed",
         ) from e
 
 
@@ -138,7 +156,7 @@ async def proxy_mcp_resources_list(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"resources/list failed: {e!s}",
+            detail="resources/list failed",
         ) from e
 
 
@@ -186,7 +204,7 @@ async def proxy_mcp_resource_templates_list(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"resources/templates/list failed: {e!s}",
+            detail="resources/templates/list failed",
         ) from e
 
 
@@ -236,7 +254,7 @@ async def proxy_mcp_resource_read(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"resources/read failed: {e!s}",
+            detail="resources/read failed",
         ) from e
 
 
@@ -282,5 +300,5 @@ async def proxy_mcp_prompts_list(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"prompts/list failed: {e!s}",
+            detail="prompts/list failed",
         ) from e

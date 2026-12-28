@@ -708,6 +708,39 @@ class TestSubagentToolSpace:
             ToolExecuteFailed(tool_name="SLACK_SEND_MESSAGE", reason="out_of_scope"),
         )
 
+    @pytest.mark.parametrize(
+        ("tool_name", "runs"), [("message_subagent", False), ("notion_mcp_search", True)]
+    )
+    async def test_an_excluded_tool_is_refused_and_every_other_name_still_runs(
+        self, tool_name: str, runs: bool
+    ) -> None:
+        """An executor's spawn runs the user's MCP tools, which no registry lists, but not the executor's own."""
+        tool = _tool(name=tool_name)
+        with (
+            patch(
+                f"{MODULE}.resolve_tool",
+                new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=runs)),
+            ),
+            patch(f"{MODULE}.capture"),
+            patch(f"{MODULE}.spawn_logged_task"),
+        ):
+            result = await dispatch_tool(
+                user_id=USER_ID,
+                tool_name=tool_name,
+                data={"recipient": "a@b.c", "subject": "hi"},
+                config=CONFIG,
+                space=ToolSpace(
+                    effect=AllowedEffect.READ_WRITE,
+                    exposure=Exposure.INTERNAL,
+                    excluded_tool_names={"message_subagent"},
+                ),
+            )
+        assert result.ok is runs
+        assert (result.error and result.error.kind) == (
+            None if runs else DispatchErrorKind.OUT_OF_SCOPE
+        )
+        assert tool.ainvoke.await_count == int(runs)
+
     async def test_a_tool_inside_the_space_still_runs(self) -> None:
         tool = _tool()
         with (

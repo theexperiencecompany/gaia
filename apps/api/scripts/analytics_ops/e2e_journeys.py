@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import httpx
+from pydantic import TypeAdapter
 from standardwebhooks.webhooks import Webhook
 
 from app.api.v1.middleware.client_type import CLIENT_TYPE_HEADER
@@ -47,6 +48,7 @@ from app.models.device_token_models import (
     PushUnregisterRequest,
 )
 from app.models.mascot_models import Mascot
+from app.models.payment_models import PlanResponse, PlanTier
 from app.models.user_models import (
     OnboardingAnswers,
     OnboardingNeed,
@@ -69,6 +71,8 @@ from .dodo_webhook import DODO_WEBHOOK_PATH, dodo_payment_events, signed_dodo_we
 from .posthog_api import REPO_ROOT
 
 DEV_USERS_PATH = "/dev/users"
+PLANS_PATH = "/payments/plans"
+PLANS = TypeAdapter(list[PlanResponse])
 
 
 DEV_USER_HEADER = "X-Dev-User"
@@ -238,7 +242,14 @@ def payment(stack: Stack) -> None:
         raise JourneyError(f"{WEBHOOK_SECRET_ENV} is not set; the API rejects unsigned webhooks")
     signer = Webhook(secret)
     with stack.client() as api:
-        for kind, data in dodo_payment_events(stack.owner().distinct_id, stack.email):
+        plans = PLANS.validate_json(_expect(api.get(PLANS_PATH), HTTPStatus.OK).content)
+        product_id = next(
+            (plan.dodo_product_id for plan in plans if plan.plan_type is PlanTier.PRO), None
+        )
+        if not product_id:
+            raise JourneyError("No Pro plan is on sale; seed the catalogue with payment_setup.py")
+        events = dodo_payment_events(stack.owner().distinct_id, stack.email, product_id)
+        for kind, data in events:
             payload, headers = signed_dodo_webhook(signer, kind, data)
             _expect(api.post(DODO_WEBHOOK_PATH, content=payload, headers=headers), HTTPStatus.OK)
 
