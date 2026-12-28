@@ -38,7 +38,6 @@ from app.services.sandbox.local_sandbox import (
     get_local_sandbox,
     pop_local_sandbox,
 )
-from app.services.storage.juicefs import user_workspace_path
 from tests._harness.waits import until
 
 pytestmark = pytest.mark.skipif(
@@ -72,13 +71,8 @@ async def throwaway_workspace_volume(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(local_sandbox, "SELFHOST_WORKSPACE_VOLUME", volume)
 
     async def prepare_in_daemon(self: LocalDockerSandbox) -> None:
-        root = settings.JUICEFS_HOST_MOUNT_PATH
-        user_root = user_workspace_path(self.user_id).relative_to(root)
-        dirs = [
-            f"/v/{m.source.relative_to(root).as_posix()}"
-            for m in local_sandbox._workspace_mounts(self.user_id)
-        ]
-        dirs += [f"/v/{user_root.as_posix()}/skills", f"/v/{user_root.as_posix()}/.system"]
+        dirs = [f"/v/{m.subpath}" for m in local_sandbox._workspace_mounts(self.user_id)]
+        dirs += [f"/v/users/{self.user_id}/skills", f"/v/users/{self.user_id}/.system"]
         await _docker(
             "run",
             "--rm",

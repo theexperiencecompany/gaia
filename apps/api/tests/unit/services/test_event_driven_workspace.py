@@ -35,6 +35,7 @@ from app.services.integrations.user_integrations import (
 from app.services.integrations_fs import sync_user_integrations
 from app.services.oauth.oauth_service import store_user_info
 from app.services.storage import juicefs
+from app.services.storage.workspace_path import WorkspacePath
 from app.services.workspace_sync import (
     WorkspaceSyncResult,
     init_system_subtree,
@@ -80,7 +81,9 @@ def wsync():
     with (
         patch(f"{WS}._is_mounted", return_value=True) as is_mounted,
         patch(f"{WS}.library_hash", return_value="HASH_CURRENT"),
-        patch(f"{WS}.user_root", side_effect=lambda uid: Path(f"/fake/{uid}")),
+        patch(
+            f"{WS}.user_workspace_path", side_effect=lambda uid: WorkspacePath(Path(f"/fake/{uid}"))
+        ),
         patch(f"{WS}.read_skills_marker") as read_marker,
         patch(f"{WS}.provision_user_workspace", new_callable=AsyncMock) as provision,
         patch(
@@ -111,6 +114,15 @@ def wsync():
             all_ids=users.list_all_ids,
             set_active=set_active,
         )
+
+
+async def test_the_marker_is_read_from_the_users_own_workspace(wsync):
+    wsync.set_active(["u1"])
+    wsync.read_marker.return_value = "HASH_CURRENT"
+
+    await _run_sync()
+
+    wsync.read_marker.assert_called_once_with(WorkspacePath(Path("/fake/u1")))
 
 
 async def _run_sync(**kwargs):

@@ -23,7 +23,7 @@ import json
 import os
 from pathlib import Path
 import threading
-from typing import Any, cast
+from typing import Any, BinaryIO, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -535,8 +535,8 @@ class TestGmailFetchThroughTheExecutor:
             stored[Path(relative_path).name] = host
             return host, f"/workspace/sessions/{conversation_id}/{relative_path}"
 
-        async def fake_resolve(user_id: str, rel: str) -> Path:
-            return stored[Path(rel).name]
+        def fake_open(user_id: str, rel: str) -> BinaryIO:
+            return stored[Path(rel).name].open("rb")
 
         async def dispatch(**kwargs: Any) -> ToolExecutionResult:
             envelope = await asyncio.to_thread(
@@ -569,7 +569,7 @@ class TestGmailFetchThroughTheExecutor:
             patch(PROXY_SEAM, return_value=fake_composio(large_inbox_proxy)),
             patch("app.agents.tools.execute.execute_tool.dispatch_tool", dispatch),
             patch("app.agents.middleware.compaction.write_session_file", fake_write),
-            patch("app.agents.tools.coding.query_json_tool.resolve_user_file", fake_resolve),
+            patch("app.agents.tools.coding.query_json_tool.open_user_file", fake_open),
             patch(f"{build}.get_tool_registry", AsyncMock(return_value=registry)),
             patch(f"{build}.get_catalog_store", AsyncMock(return_value=InMemoryStore())),
             patch(f"{build}.get_retrieve_tools_function", return_value=no_retrieval),

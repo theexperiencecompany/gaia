@@ -67,7 +67,7 @@ class TestShareMintRedeemRoundtrip:
     ) -> None:
         host = tmp_path / "report.pdf"
         host.write_bytes(b"%PDF-1.4 composition")
-        with patch(f"{SHARE_MODULE}.resolve_user_file_sync", return_value=host):
+        with patch(f"{SHARE_MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")):
             url = mint_share_url(user_id="u1", workspace_path="report.pdf")
         assert url.startswith(f"{settings.HOST}/api/v1/files/s/report.pdf?token=")
         assert len(_token_of(url)) > 32
@@ -77,7 +77,7 @@ class TestShareMintRedeemRoundtrip:
     ) -> None:
         host = tmp_path / "report.pdf"
         host.write_bytes(b"%PDF-1.4 composition")
-        with patch(f"{SHARE_MODULE}.resolve_user_file_sync", return_value=host):
+        with patch(f"{SHARE_MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")):
             url = mint_share_url(user_id="u1", workspace_path="report.pdf", max_bytes=64)
         with patch(
             f"{SHARE_MODULE}.read_user_file_bytes", AsyncMock(return_value=b"%PDF-1.4 composition")
@@ -95,7 +95,7 @@ class TestShareMintRedeemRoundtrip:
     ) -> None:
         host = tmp_path / "a.txt"
         host.write_bytes(b"x")
-        with patch(f"{SHARE_MODULE}.resolve_user_file_sync", return_value=host):
+        with patch(f"{SHARE_MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")):
             first = mint_share_url(user_id="u1", workspace_path="a.txt")
             second = mint_share_url(user_id="u1", workspace_path="a.txt")
         assert _token_of(first) != _token_of(second)  # nonce, not a counter
@@ -106,7 +106,7 @@ class TestShareMintRedeemRoundtrip:
     ) -> None:
         host = tmp_path / "a.txt"
         host.write_bytes(b"x")
-        with patch(f"{SHARE_MODULE}.resolve_user_file_sync", return_value=host):
+        with patch(f"{SHARE_MODULE}.open_user_file", side_effect=lambda *_: host.open("rb")):
             url = mint_share_url(user_id="u1", workspace_path="a.txt", ttl_seconds=60)
         token = _token_of(url)
         with (

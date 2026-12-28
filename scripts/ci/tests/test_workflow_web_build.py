@@ -37,6 +37,13 @@ def test_the_landing_check_runs_on_every_build_after_the_maps_leave_the_deploy()
     )
 
 
+def test_the_workspace_in_memory_can_spill_to_disk() -> None:
+    """Regression for run 52349637440: both copies of 8,183 pages in RAM killed the runner, on master only."""
+    (mount,) = [str(s["run"]) for s in _steps() if "mount -t tmpfs" in str(s.get("run", ""))]
+    assert "swapon" in mount
+    assert mount.index("swapon") < mount.index("mount -t tmpfs")
+
+
 def test_only_a_master_build_takes_the_production_environment() -> None:
     """Regression: a dispatch on a PR branch asked for production, which refuses every branch but master."""
     job = mapping(mapping(yaml.safe_load(WEB_BUILD.read_text()))["jobs"])["cf-build"]

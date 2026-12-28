@@ -199,7 +199,6 @@ class FsOps:
     LIST_USER_UPLOADED: Final[str] = "list_user_uploaded"
     STAT_ARTIFACT: Final[str] = "stat_artifact"
     RESOLVE_SESSION_PATH: Final[str] = "resolve_session_path"
-    LIST_SESSION_IDS: Final[str] = "list_session_ids"
     LIST_STALE_SESSIONS: Final[str] = "list_stale_sessions"
 
     # Single-file writes (upload pipeline + skill installer).
