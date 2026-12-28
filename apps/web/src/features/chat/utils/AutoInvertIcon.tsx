@@ -3,6 +3,7 @@
 import { PackageOpenIcon } from "@icons";
 import Image, { type ImageProps } from "next/image";
 import { useState } from "react";
+import { isSvgSrc } from "./logoSrc";
 
 /** An integration logo image that falls back to the package glyph when it fails to load. */
 export const AutoInvertIcon: React.FC<{
@@ -43,8 +44,7 @@ export const AutoInvertIcon: React.FC<{
   // Use next/image in unoptimized mode for SVG URLs — SVGs can't pass through
   // the Next.js optimizer (they'd require dangerouslyAllowSVG), so they ship
   // straight from the source host.
-  const isSvg = src.toLowerCase().endsWith(".svg");
-  if (isSvg) {
+  if (isSvgSrc(src)) {
     return (
       <Image
         alt={alt}

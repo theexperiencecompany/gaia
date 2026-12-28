@@ -184,6 +184,22 @@ describe("UpgradeModal", () => {
     expect(await screen.findByRole("dialog")).not.toBeNull();
   });
 
+  it("never covers the page where an account is deleted, and links to it", async () => {
+    useUpgradeModalStore.getState().openModal(undefined, { source: "sidebar" });
+    pathname = "/settings/account";
+    const { rerender } = render(<UpgradeModal />, { wrapper: withQueryClient });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    pathname = "/c";
+    rerender(<UpgradeModal />);
+    await screen.findByRole("dialog");
+    expect(
+      screen
+        .getByRole("link", { name: "Account settings" })
+        .getAttribute("href"),
+    ).toBe("/settings/account");
+  });
+
   it("still covers the plan page for someone whose subscription ended", async () => {
     hasEverSubscribed = true;
     pathname = "/settings/subscription";

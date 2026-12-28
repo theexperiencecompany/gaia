@@ -49,6 +49,14 @@ const UpgradeModal = nextDynamic(
     })),
   { ssr: false },
 );
+const KeyConnectModal = nextDynamic(
+  () =>
+    import("@/features/integrations/components/KeyConnectModal").then((m) => ({
+      default: m.KeyConnectModal,
+    })),
+  { ssr: false },
+);
+
 interface HeaderSidebarTriggerProps {
   className?: string;
 }
@@ -262,6 +270,9 @@ function AppShell({ children }: Readonly<{ children: ReactNode }>) {
               enforcement (402 subscription_required), dismissible when the
               user opened it themselves. Nothing to sell where billing is off. */}
             {billingEnabled && <UpgradeModal />}
+
+            {/* Any Connect button that needs a key or a CLI sign-in opens this. */}
+            <KeyConnectModal />
 
             {appSessionEnabled && <PaidShellOverlays />}
 

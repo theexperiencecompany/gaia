@@ -53,7 +53,7 @@ const GOOGLE_CALENDAR: IntegrationMetaInput = {
 
 const INSTACART: IntegrationMetaInput = {
   name: "Instacart",
-  category: "lifestyle",
+  category: "places",
   source: "platform",
   toolCount: 3,
   description:
@@ -72,7 +72,7 @@ const INSTACART: IntegrationMetaInput = {
 
 const POSTHOG: IntegrationMetaInput = {
   name: "PostHog",
-  category: "business",
+  category: "sales",
   source: "platform",
   toolCount: 1,
   description:

@@ -11,6 +11,7 @@ import {
 import {
   getAllCommunityIntegrations,
   getNativeIntegrations,
+  getWrittenPages,
 } from "@/features/integrations/lib/serverMarketplaceApi";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import { hubPagePath, laterHubPageParams } from "@/lib/hubPagination";
@@ -27,11 +28,12 @@ interface PageProps {
 }
 
 async function loadDirectoryPages() {
-  const [native, community] = await Promise.all([
+  const [native, community, written] = await Promise.all([
     getNativeIntegrations(),
     getAllCommunityIntegrations(),
+    getWrittenPages(),
   ]);
-  return marketplaceDirectoryPages(native, community);
+  return marketplaceDirectoryPages(native, community, written);
 }
 
 export function generateStaticParams() {

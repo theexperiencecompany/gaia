@@ -3,6 +3,12 @@ import { useEntitlement } from "@/features/pricing/hooks/useEntitlement";
 import { usePendingCheckout } from "@/features/pricing/hooks/usePendingCheckout";
 import { usePathname } from "@/i18n/navigation";
 
+import { ACCOUNT_PATH } from "../constants";
+import {
+  clearInterruptedLink,
+  keepInterruptedLink,
+  readInterruptedLink,
+} from "../utils/interruptedLink";
 import { useCurrentUser } from "./useCurrentUser";
 
 export const useOnboardingGuard = () => {
@@ -30,6 +36,8 @@ export const useOnboardingGuard = () => {
     // Submitting the answers IS completion now — nothing is generated
     // afterwards, so there is no processing phase to hold the user here.
     if (!onboardingIncomplete && !onPaywallStep && entitlement !== "unknown") {
+      const interruptedLink = readInterruptedLink();
+      if (interruptedLink) redirect(interruptedLink, RedirectType.replace);
       // Completion seeds GAIA's "Getting started" conversation, so land the
       // user inside it rather than on an empty composer. A seed that failed is
       // never a reason to strand them — fall back to the chat home.
@@ -44,7 +52,13 @@ export const useOnboardingGuard = () => {
     // The self-host wizard REPLACES hosted onboarding: a local instance has no
     // onboarding pipeline (the API reports completed=True for it), so the branch
     // below would fire here and bounce the admin off their own setup wizard.
+  } else if (pathname === ACCOUNT_PATH) {
+    // Somebody who never finished signing up can still delete the account.
   } else if (onboardingIncomplete) {
+    keepInterruptedLink(pathname);
     redirect("/onboarding", RedirectType.replace);
+  } else {
+    // Back in the app, so it has been followed or is no longer wanted.
+    clearInterruptedLink();
   }
 };

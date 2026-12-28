@@ -183,7 +183,7 @@ def is_composio_mcp_url(server_url: str) -> bool:
 
 
 def is_localhost_url(url: str) -> bool:
-    """Return True if the URL points to localhost or a loopback/unspecified address."""
+    """Return True if the URL points to localhost or a loopback address (0.0.0.0 and :: are not)."""
     try:
         hostname = urlparse(url).hostname
     except ValueError:  # an unclosed IPv6 bracket
@@ -196,7 +196,7 @@ def is_localhost_url(url: str) -> bool:
         ip = ipaddress.ip_address(hostname)
     except ValueError:
         return False
-    return ip.is_loopback or ip.is_unspecified
+    return ip.is_loopback
 
 
 def validate_oauth_endpoints(as_metadata: OAuthMetadata, allow_localhost: bool = True) -> None:

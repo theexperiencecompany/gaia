@@ -57,6 +57,7 @@ from app.services.composio.composio_service import init_composio_service
 from app.services.composio.custom_tools.fetched_mail_buckets import install_fetched_mail_bucketer
 from app.services.delivery_alerts.slack import init_delivery_alerts_slack
 from app.services.integrations.catalogue import load_integration_catalogue
+from app.services.mcp.credential_vault import check_key_ring
 from app.services.mcp.mcp_client_pool import init_mcp_client_pool
 from app.services.sandbox.lifecycle import warm_local_sandbox_image
 from app.services.sandbox.pool import init_sandbox_pool
@@ -171,6 +172,7 @@ async def unified_startup() -> asyncio.Event:
     log.info(f"{LogTag.STARTUP} Starting with unified provider system...")
 
     boot_process()
+    check_key_ring()
 
     # Before anything serves: a blob volume or bucket that cannot take writes stops the boot.
     await ensure_blob_store_ready()
