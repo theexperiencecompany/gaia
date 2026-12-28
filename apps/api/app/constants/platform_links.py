@@ -42,6 +42,18 @@ IMESSAGE_PENDING_REGISTRATION_TTL = timedelta(hours=24)
 # literal, since a key nothing spends from silently stops applying.
 PLATFORM_LINK_CODE_FEATURE_KEY = "platform_link_code"
 
+
+class LinkCodeOrigin(StrEnum):
+    """Where a one-tap link code was minted, which decides what linking with it says."""
+
+    ONBOARDING = "onboarding"
+    SETTINGS = "settings"
+
+
+#: What someone already using GAIA sends to link a chat app. Kept short: every character makes
+#: the QR code that carries it finer and harder for a camera to read.
+SETTINGS_HANDOFF_MESSAGE = "Connect GAIA"
+
 #: Linked platform ids read per query when a bot asks for all of them.
 LINKED_USERS_PAGE_SIZE = 500
 
