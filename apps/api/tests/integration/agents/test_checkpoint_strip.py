@@ -22,11 +22,14 @@ from psycopg.rows import TupleRow
 from psycopg_pool import AsyncConnectionPool
 import pytest
 
-from app.constants.general import CHECKPOINT_MESSAGES_CHANNEL
+from app.constants.general import CHECKPOINT_ACTIVE_WINDOW_DAYS, CHECKPOINT_MESSAGES_CHANNEL
 from app.override.langgraph_bigtool.agent_config import AgentConfig, ToolRetrievalConfig
 from app.override.langgraph_bigtool.create_agent import create_agent
-from app.workers.tasks.checkpoint_retention_tasks import strip_superseded_state
-from tests.helpers import BindableToolsFakeModel
+from app.workers.tasks.checkpoint_retention_tasks import (
+    prune_thread_versions,
+    strip_superseded_state,
+)
+from tests.helpers import BindableToolsFakeModel, uuid6_aged
 
 pytestmark = pytest.mark.integration
 
@@ -176,11 +179,17 @@ _STATE = "state"
 
 
 async def _put(
-    saver: AsyncPostgresSaver, thread: str, ns: str, parent: str | None, version: str
+    saver: AsyncPostgresSaver,
+    thread: str,
+    ns: str,
+    parent: str | None,
+    version: str,
+    *,
+    days_ago: float = 0,
 ) -> str:
     """Store a checkpoint holding a blob of _STATE at version, plus one _STATE write on it."""
     checkpoint = empty_checkpoint()
-    checkpoint["id"] = str(uuid6())
+    checkpoint["id"] = uuid6_aged(days_ago) if days_ago else str(uuid6())
     checkpoint["channel_values"] = {_STATE: [version]}
     checkpoint["channel_versions"] = {_STATE: version}
     target: dict[str, str] = {"thread_id": thread, "checkpoint_ns": ns}
@@ -241,3 +250,36 @@ async def test_a_forked_head_keeps_its_real_parent_not_the_second_newest(
     await strip_superseded_state(pool)
 
     assert await _surviving(pool, thread, "") == ({c1, fork}, {"c1", "c4"})
+
+
+async def test_only_threads_written_in_the_active_window_are_visited(
+    pg_checkpointer: AsyncPostgresSaver,
+) -> None:
+    """Re-reading every idle thread each night held the disk for minutes; one was cut while active."""
+    pool = _tuple_pool(pg_checkpointer)
+    idle, active = str(uuid4()), str(uuid4())
+    kept: dict[str, list[str]] = {}
+    for thread, newest in ((idle, CHECKPOINT_ACTIVE_WINDOW_DAYS + 1), (active, 1)):
+        parent = None
+        kept[thread] = []
+        for step, age in enumerate((newest + 20, newest + 10, newest)):
+            parent = await _put(pg_checkpointer, thread, "", parent, f"v{step}", days_ago=age)
+            kept[thread].append(parent)
+
+    await strip_superseded_state(pool)
+
+    assert await _surviving(pool, idle, "") == (set(kept[idle]), {"v0", "v1", "v2"})
+    assert await _surviving(pool, active, "") == (set(kept[active][1:]), {"v1", "v2"})
+
+
+async def test_the_version_prune_scans_only_threads_written_in_the_active_window(
+    pg_checkpointer: AsyncPostgresSaver,
+) -> None:
+    pool = _tuple_pool(pg_checkpointer)
+    scanned_before = (await prune_thread_versions(pool))["threads_scanned"]
+    for newest in (CHECKPOINT_ACTIVE_WINDOW_DAYS + 1, 1):
+        thread = str(uuid4())
+        first = await _put(pg_checkpointer, thread, "", None, "v0", days_ago=newest + 1)
+        await _put(pg_checkpointer, thread, "", first, "v1", days_ago=newest)
+
+    assert (await prune_thread_versions(pool))["threads_scanned"] == scanned_before + 1

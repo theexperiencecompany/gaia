@@ -410,10 +410,12 @@ class TestPages:
             await _drain(memory_fill._memory_pages(None, MODEL))
 
         sql, params = compiled(executed(session)[0])
-        assert (
+        assert sql.startswith(
+            "WITH gaps AS MATERIALIZED (SELECT memories.id AS id FROM memories "
+            "WHERE memories.is_latest IS true AND memories.is_forgotten IS false "
             "AND NOT (EXISTS (SELECT * FROM memory_embeddings WHERE memory_embeddings.memory_id"
-            " = memories.id AND memory_embeddings.model = %(model_1)s))"
-        ) in sql
+            " = memories.id AND memory_embeddings.model = %(model_1)s)))"
+        )
         assert params["model_1"] == MODEL
 
     async def test_episode_pages_can_skip_episodes_already_embedded_under_a_model(self) -> None:
@@ -423,11 +425,13 @@ class TestPages:
             await _drain(memory_fill._episode_pages(None, MODEL))
 
         sql, params = compiled(executed(session)[0])
-        assert (
+        assert sql.startswith(
+            "WITH gaps AS MATERIALIZED (SELECT memory_episodes.id AS id FROM memory_episodes "
+            "WHERE memory_episodes.summary IS NOT NULL "
             "AND NOT (EXISTS (SELECT * FROM memory_episode_embeddings WHERE "
             "memory_episode_embeddings.episode_id = memory_episodes.id AND "
-            "memory_episode_embeddings.model = %(model_1)s))"
-        ) in sql
+            "memory_episode_embeddings.model = %(model_1)s)))"
+        )
         assert params["model_1"] == MODEL
 
     async def test_episode_pages_can_be_limited_to_one_user(self) -> None:

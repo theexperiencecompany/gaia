@@ -13,7 +13,11 @@ check_model() {
 }
 export -f check_model
 
-models=(*/*.tla.ts)
-[[ -e "${models[0]}" ]] || { echo "no models under $PWD" >&2; exit 1; }
+# Largest models first (LPT) so slow state spaces start on idle cores instead of tail-straggling.
+models=()
+while IFS= read -r model; do
+  models+=("$model")
+done < <(ls -S -- */*.tla.ts 2>/dev/null)
+[[ "${#models[@]}" -gt 0 ]] || { echo "no models under $PWD" >&2; exit 1; }
 printf '%s\0' "${models[@]}" | xargs -0 -n 1 -P "$(getconf _NPROCESSORS_ONLN)" bash -c 'check_model "$1"' _
 echo "formal-ts: ${#models[@]} models passed"

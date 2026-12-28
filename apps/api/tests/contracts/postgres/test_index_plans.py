@@ -3,8 +3,16 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.index_plans import IssuedStatement, explain_unindexed, finder_name
+from tests.contracts.postgres.index_plans import (
+    IssuedStatement,
+    StatementRecorder,
+    explain_unindexed,
+    finder_name,
+)
+
+from app.db.repositories.integrations import integration_repository
 
 
 async def test_a_filter_on_an_unindexed_column_is_a_whole_table_read(
@@ -35,6 +43,19 @@ async def test_a_partial_index_serves_the_filter_its_predicate_names(
     )
 
     assert await explain_unindexed(pg_engine, [issued]) == []
+
+
+async def test_a_statement_sent_twice_is_explained_once_but_each_execution_is_kept(
+    pg_engine: AsyncEngine,
+) -> None:
+    recorder = StatementRecorder()
+    event.listen(pg_engine.sync_engine, "before_cursor_execute", recorder)
+    for name in ("a", "b"):
+        await integration_repository.get_tools(name)
+    event.remove(pg_engine.sync_engine, "before_cursor_execute", recorder)
+
+    assert len(recorder.statements) == 1
+    assert [tuple(issued.parameters) for issued in recorder.executions] == [("a",), ("b",)]
 
 
 @pytest.mark.parametrize(
