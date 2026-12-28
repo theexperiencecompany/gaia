@@ -14,11 +14,13 @@ import uuid
 
 from sqlalchemy import (
     ColumnElement,
+    Select,
     delete,
     func,
     select,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.memory import HNSW_EF_SEARCH, HNSW_ITERATIVE_SCAN
 from app.db.memory_scope import EVERYTHING, RecallScope, TimeWindow
@@ -67,6 +69,41 @@ async def upsert_memories(
         await session.commit()
 
 
+def _nearest(
+    user_id: str, model: str, distance: ColumnElement[float], n: int
+) -> Select[tuple[MemoryRecord, float]]:
+    return (
+        select(MemoryRecord, (1 - distance).label("similarity"))
+        .join(MemoryEmbedding)
+        .where(
+            MemoryEmbedding.user_id == user_id,
+            MemoryEmbedding.model == model,
+            MemoryRecord.is_latest.is_(True),
+            MemoryRecord.is_forgotten.is_(False),
+            _not_expired(),
+        )
+        .order_by(distance)
+        .limit(n)
+    )
+
+
+async def _tune_search(session: AsyncSession) -> None:
+    await session.execute(
+        select(
+            func.set_config("hnsw.ef_search", str(HNSW_EF_SEARCH), True),
+            func.set_config("hnsw.iterative_scan", HNSW_ITERATIVE_SCAN, True),
+        )
+    )
+
+
+async def _best_first(
+    session: AsyncSession, search: Select[tuple[MemoryRecord, float]]
+) -> list[tuple[MemoryRecord, float]]:
+    """Run a search; relaxed_order may return near-ties out of order, so they are sorted again."""
+    hits = [(record, float(score)) for record, score in (await session.execute(search)).all()]
+    return sorted(hits, key=lambda hit: hit[1], reverse=True)
+
+
 async def nearest_memories(
     user_id: str,
     model: str,
@@ -82,33 +119,23 @@ async def nearest_memories(
     matches and scope those outside it.
     """
     distance = cosine_distance(model_vector(MemoryEmbedding.embedding, model), query)
-    statement = (
-        select(MemoryRecord, (1 - distance).label("similarity"))
-        .join(MemoryEmbedding)
-        .where(
-            MemoryEmbedding.user_id == user_id,
-            MemoryEmbedding.model == model,
-            MemoryRecord.is_latest.is_(True),
-            MemoryRecord.is_forgotten.is_(False),
-            _not_expired(),
-            *scope.filters(),
-        )
-        .order_by(distance)
-        .limit(n)
-    )
+    search = _nearest(user_id, model, distance, n).where(*scope.filters())
     if min_similarity is not None:
-        statement = statement.where(distance <= 1 - min_similarity)
+        search = search.where(distance <= 1 - min_similarity)
     async with memory_session() as session:
-        await session.execute(
-            select(
-                func.set_config("hnsw.ef_search", str(HNSW_EF_SEARCH), True),
-                func.set_config("hnsw.iterative_scan", HNSW_ITERATIVE_SCAN, True),
-            )
-        )
-        rows = (await session.execute(statement)).all()
-    # relaxed_order may return near-ties out of order; the caller gets best first.
-    hits = [(record, float(score)) for record, score in rows]
-    return sorted(hits, key=lambda hit: hit[1], reverse=True)
+        await _tune_search(session)
+        return await _best_first(session, search)
+
+
+async def nearest_to_each(
+    user_id: str, model: str, queries: Sequence[Sequence[float]], n: int
+) -> list[list[tuple[MemoryRecord, float]]]:
+    """Return what nearest_memories would for each query, on one connection."""
+    vectors = model_vector(MemoryEmbedding.embedding, model)
+    searches = [_nearest(user_id, model, cosine_distance(vectors, query), n) for query in queries]
+    async with memory_session() as session:
+        await _tune_search(session)
+        return [await _best_first(session, search) for search in searches]
 
 
 async def upsert_episode(
