@@ -1459,10 +1459,10 @@ class TestRetain:
         assert day == date_type(2019, 7, 4)
         assert entries[0]["time"] == "08:15"
 
-    async def test_email_ingestion_drops_journal_lines_and_agenda_updates(
-        self, boundaries: Boundaries
+    @pytest.mark.parametrize("source_type", [MemorySourceType.EMAIL, MemorySourceType.MANUAL])
+    async def test_an_inbox_or_a_pasted_list_adds_no_journal_lines_or_agenda_items(
+        self, boundaries: Boundaries, source_type: MemorySourceType
     ) -> None:
-        # An inbox is not the user's diary or to-do list.
         fact = make_fact("the user runs a startup")
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             facts=[fact],
@@ -1470,14 +1470,33 @@ class TestRetain:
             agenda_updates=[AgendaUpdate(item="resolve ticket Y", resolved=False)],
         )
         boundaries.reconcile.return_value = [make_reconciled(fact, embedding=[1.0])]
-        result = await retain(
-            USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.EMAIL
-        )
+        result = await retain(USER, [{"role": "user", "content": "hi"}], source_type=source_type)
         assert result.episode_entries == 0
         boundaries.append_episode_entries.assert_not_awaited()
         assert [record.content for record in boundaries.inserted_records] == [
             "the user runs a startup"
         ]
+        boundaries.render_agenda_document.assert_not_awaited()
+
+    async def test_a_pasted_plan_is_a_fact_that_expires_and_an_old_request_is_dropped(
+        self, boundaries: Boundaries
+    ) -> None:
+        durable = make_fact("sam lives in lisbon")
+        plan = make_fact("sam wants to learn pottery", shelf_life=MemoryShelfLife.TASK)
+        request = make_fact("sam asked for a letter", shelf_life=MemoryShelfLife.JOURNAL)
+        boundaries.extract_memories.return_value = ExtractedMemoryBatch(
+            facts=[durable, plan, request]
+        )
+        boundaries.reconcile.return_value = []
+
+        await retain(USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.MANUAL)
+
+        kept = last_await(boundaries.reconcile).args[1]
+        assert [(fact.content, fact.shelf_life) for fact in kept] == [
+            ("sam lives in lisbon", MemoryShelfLife.DURABLE),
+            ("sam wants to learn pottery", MemoryShelfLife.STATE),
+        ]
+        boundaries.append_episode_entries.assert_not_awaited()
         boundaries.render_agenda_document.assert_not_awaited()
 
     async def test_email_with_no_facts_writes_nothing(self, boundaries: Boundaries) -> None:

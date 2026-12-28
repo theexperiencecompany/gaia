@@ -22,6 +22,7 @@ import uuid
 from playwright.sync_api import StorageState
 from pydantic import SecretStr
 
+from app.browser_host.attaching import SessionFiles
 from app.browser_host.cdp_mux import (
     CDP_CALL_TIMEOUT_SECONDS,
     CdpCommandError,
@@ -35,6 +36,7 @@ from app.browser_host.cdp_shapes import (
     TargetInfo,
     TargetList,
 )
+from app.browser_host.downloads import SessionDownloads
 from app.browser_host.egress_proxy import EgressProxy, EgressUpstream
 from app.browser_host.engine import (
     ChromiumBinary,
@@ -124,6 +126,10 @@ class HostSession:
     gate: GateRecord = field(default_factory=GateRecord)
     # Who holds the browser, and the size its page is shown at while the user does.
     fit: PageFit = field(init=False)
+    # The files attached to its pages, deleted with it (attaching.py).
+    files: SessionFiles = field(default_factory=SessionFiles)
+    # The files its pages downloaded, deleted with it too; None on an engine that refuses them.
+    downloads: SessionDownloads | None = None
     # The secrets GAIA typed here: masked out of every frame the sandbox reads (proxy.py).
     typed_secrets: set[str] = field(default_factory=set)
     # The documents it typed them into: page JavaScript there, reads included, is checked (proxy_gate.py).
@@ -131,6 +137,12 @@ class HostSession:
 
     def __post_init__(self) -> None:
         self.fit = PageFit(self.mux)
+
+    def drop_files(self) -> None:
+        """Delete every file the session kept on the host's disk."""
+        self.files.drop()
+        if self.downloads is not None:
+            self.downloads.drop()
 
     def move_pointer(self, x: float, y: float, *, pressed: bool) -> None:
         """Record the agent's pointer at (x, y), counting a press, and wake every live view."""
@@ -257,6 +269,8 @@ class BrowserHost:
             self._retiring.clear()
             for engine in engines:
                 await self._stop_engine(engine)
+        for session in self._sessions.values():
+            await asyncio.to_thread(session.drop_files)
         if self._egress is not None:
             self._egress.close()
         log.info(f"{LogTag.BROWSER} browser host stopped")
@@ -313,10 +327,14 @@ class BrowserHost:
         context_id = CreatedContext.model_validate(
             await cdp_call(mux, "Target.createBrowserContext", _CTX_OPTS)
         ).browser_context_id
-        # Downloads are refused before the context can navigate, scoped to it alone.
-        await cdp_call(
-            mux, "Browser.setDownloadBehavior", {"behavior": "deny", "browserContextId": context_id}
-        )
+        # Before the context can navigate, and scoped to it alone. Only Chrome keeps a download apart.
+        downloads: SessionDownloads | None = None
+        if engine.kind is BrowserEngine.CHROMIUM:
+            downloads = SessionDownloads(mux, context_id)
+            await downloads.allow()
+        else:
+            deny = {"behavior": "deny", "browserContextId": context_id}
+            await cdp_call(mux, "Browser.setDownloadBehavior", deny)
         target_id = CreatedTarget.model_validate(
             await cdp_call(
                 mux,
@@ -339,6 +357,7 @@ class BrowserHost:
             live_token=secrets.token_urlsafe(),
             focused_target_id=target_id,
             questions=questions,
+            downloads=downloads,
             metrics=SessionMetrics(page_count=1),
         )
 
@@ -562,6 +581,7 @@ class BrowserHost:
                     error_type=type(exc).__name__,
                 )
         await session.mux.close()
+        await asyncio.to_thread(session.drop_files)
 
     def _engine_idle(self, engine: Engine) -> bool:
         busy = any(s.engine is engine for s in self._sessions.values())

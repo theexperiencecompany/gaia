@@ -6,7 +6,8 @@ happy path with the memory engine faked.
 
 from collections.abc import Callable
 from datetime import UTC, date, datetime
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
+from uuid import uuid4
 
 from fastapi import FastAPI
 from httpx import AsyncClient
@@ -15,14 +16,21 @@ import time_machine
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.general import MAX_PAGE_NUMBER
+from app.constants.memory import MemoryImportStatus
 from app.models.memory_models import (
+    ImportMemoriesRequest,
     MemoryEpisodesResponse,
+    MemoryImportResponse,
     MemoryListResponse,
     MemorySearchResult,
 )
 from app.utils.log_identifiers import user_text_shape
 from shared.py.analytics import UserId
-from shared.py.analytics.catalog.memory import MemoryCleared, MemoryItemDeleted
+from shared.py.analytics.catalog.memory import (
+    MemoryCleared,
+    MemoryImportSource,
+    MemoryItemDeleted,
+)
 from shared.py.wide_events import MemoryContext, UserContext
 from tests.conftest import FAKE_USER
 
@@ -159,3 +167,55 @@ class TestMemoryAnalytics:
         mock_capture.assert_called_once_with(
             UserId(FAKE_USER.user_id), MemoryCleared(deleted_count=12)
         )
+
+
+class TestImportMemories:
+    """POST /api/v1/memory/import and GET /api/v1/memory/import/{id}."""
+
+    async def test_an_import_starts_at_once_and_answers_with_how_to_follow_it(
+        self, client: AsyncClient
+    ) -> None:
+        running = MemoryImportResponse(import_id=uuid4(), status=MemoryImportStatus.RUNNING)
+        with (
+            patch(
+                f"{MEMORY_ENDPOINT}.start_memory_import", AsyncMock(return_value=running)
+            ) as start,
+            patch(f"{MEMORY_ENDPOINT}.log") as log,
+        ):
+            resp = await client.post(
+                "/api/v1/memory/import", json={"source": "claude", "content": "- You run"}
+            )
+
+        assert resp.status_code == 202
+        assert resp.json() == running.model_dump(mode="json")
+        start.assert_awaited_once_with(
+            FAKE_USER.user_id,
+            ImportMemoriesRequest(source=MemoryImportSource.CLAUDE, content="- You run"),
+        )
+        # The list's length, never its words.
+        assert log.set.call_args_list == [
+            call(
+                user=UserContext(id=FAKE_USER.user_id),
+                memory=MemoryContext(operation="import", content_length=9),
+            ),
+            call(memory_import={"id": str(running.import_id), "source": "claude"}),
+        ]
+
+    async def test_an_import_is_looked_up_for_the_signed_in_user(self, client: AsyncClient) -> None:
+        done = MemoryImportResponse(import_id=uuid4(), status=MemoryImportStatus.DONE, added=4)
+        with (
+            patch(f"{MEMORY_ENDPOINT}.get_memory_import", AsyncMock(return_value=done)) as read,
+            patch(f"{MEMORY_ENDPOINT}.log") as log,
+        ):
+            resp = await client.get(f"/api/v1/memory/import/{done.import_id}")
+
+        assert resp.json() == done.model_dump(mode="json")
+        read.assert_awaited_once_with(FAKE_USER.user_id, done.import_id)
+        assert log.set.call_args_list == [
+            call(
+                user=UserContext(id=FAKE_USER.user_id),
+                memory=MemoryContext(operation="import_status"),
+                memory_import={"id": str(done.import_id)},
+            ),
+            call(memory_import={"id": str(done.import_id), "status": "done"}),
+        ]
