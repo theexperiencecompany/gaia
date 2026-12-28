@@ -7,7 +7,6 @@ Handles token refresh and revocation.
 from urllib.parse import urlparse
 
 from mcp.shared.auth import OAuthToken
-from pydantic import ValidationError
 
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
@@ -23,6 +22,7 @@ from app.services.integrations.user_integration_status import update_user_integr
 from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.mcp_token_store import GrantFate, MCPTokenStore
 from app.services.mcp.oauth_client import resolve_client_credentials, resolve_oauth_client
+from app.utils.log_identifiers import loggable_error
 from app.utils.mcp_oauth_utils import (
     basic_auth_header,
     mcp_http_client,
@@ -31,13 +31,6 @@ from app.utils.mcp_oauth_utils import (
 )
 from app.utils.url_safety import assert_may_carry_credentials
 from shared.py.wide_events import log
-
-
-def _loggable_error(exc: Exception) -> str:
-    """Return an exception's message; a validation error's names its fields, never the input it quotes."""
-    if isinstance(exc, ValidationError):
-        return exc.json(include_input=False, include_url=False)
-    return str(exc)
 
 
 def _endpoint_host(url: str | None) -> str | None:
@@ -206,7 +199,7 @@ async def try_refresh_token(
             integration_id=integration_id,
             user_id=token_store.user_id,
             error_type=type(e).__name__,
-            error=_loggable_error(e),
+            error=loggable_error(e),
         )
         return False
 

@@ -728,6 +728,7 @@ def _nx_stand_in(changed: list[str]) -> dict[str, list[dict[str, str]]]:
 
 
 PASSED = {"biome": "passed", "ruff": "passed"}
+PR_REPO = {"full_name": REPO}
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -796,7 +797,9 @@ def _record(job: str, checks: dict[str, str]) -> bytes:
 
 
 def _stub_runs(
-    api: FakeGitHub, runs: list[tuple[int, str, str, str | None, dict[str, str]]]
+    api: FakeGitHub,
+    runs: list[tuple[int, str, str, str | None, dict[str, str]]],
+    head_repository: dict[str, str] | None = PR_REPO,
 ) -> None:
     """Serve the PR's runs, newest first: (id, head sha, base ref, recorded base tip, {check: outcome}).
 
@@ -809,6 +812,7 @@ def _stub_runs(
                 "id": run_id,
                 "status": "completed",
                 "head_sha": sha,
+                "head_repository": head_repository,
                 "pull_requests": [{"base": {"ref": base}}],
             }
             for run_id, sha, base, _, _ in runs
@@ -1020,6 +1024,20 @@ def test_a_pass_against_another_base_is_not_reused(
     _stub_runs(api, [(7, reuse_pr.head, "feature/parent", reuse_pr.base, PASSED)])
 
     # A retarget changes what every lane diffs against, with no file changing.
+    assert _plan(reuse_pr, monkeypatch, tmp_path, head) == {}
+
+
+@pytest.mark.parametrize("head_repository", [{"full_name": "fork/gaia"}, None])
+def test_a_pass_from_another_repository_is_not_reused(
+    reuse_pr: _Pr,
+    api: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    head_repository: dict[str, str] | None,
+) -> None:
+    head = _push(reuse_pr, "docs/a.md", "x")
+    _stub_runs(api, [(7, reuse_pr.head, "master", reuse_pr.base, PASSED)], head_repository)
+
     assert _plan(reuse_pr, monkeypatch, tmp_path, head) == {}
 
 

@@ -361,7 +361,6 @@ class WorkflowContext(TypedDict, total=False):
     """Workflow definition and execution context."""
 
     id: str
-    title: str
     trigger_type: str | None
     steps_count: int | None
     operation: str  # "create"|"list"|"get"|"update"|"delete"|"execute"|"status"|"list_executions"|"publish"|"generate_prompt"|"regenerate_steps"

@@ -10,6 +10,7 @@ from collections import OrderedDict
 from collections.abc import Iterator, Sequence, Set as AbstractSet
 from dataclasses import dataclass
 import json
+import threading
 from typing import override
 
 from langfuse import LangfuseOtelSpanAttributes as Attr
@@ -33,19 +34,87 @@ ROOT_TEXT_CHARS = 2_000
 #: Forgetting an old trace only means its next wrapper repeats some text.
 MAX_TRACKED_TRACES = 128
 
+#: The most trace text that waits for a slow collector; the SDK's own limit counts spans, and
+#: 2,048 of them held 238 MB after twenty messages.
+MAX_WAITING_CHARS = 48 * 1024 * 1024
+#: Past this only the calls themselves wait: a wrapper mostly repeats what they carry.
+MAX_WAITING_CHARS_WITH_WRAPPERS = MAX_WAITING_CHARS // 2
+#: The most spans that wait, however short.
+MAX_WAITING_SPANS = 2_000
+#: The SDK's own queue. Always the larger: it evicts a span without telling the backlog, whose room
+#: for it would never come back.
+SDK_QUEUE_SPANS = MAX_WAITING_SPANS + 48
+
+
+class TraceBacklog:
+    """The spans waiting for the collector, bounded by their text: past the limit a new one is dropped.
+
+    admit runs where a span ends, before the SDK queues it; settle once its batch was sent or given up.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._chars = 0
+        self._spans = 0
+        self._dropped = 0
+
+    def admit(self, span: ReadableSpan) -> bool:
+        """Count the span as waiting, or return False when there is no room for it."""
+        attributes = span.attributes or {}
+        size = _text_chars(span)
+        is_wrapper = attributes.get(Attr.OBSERVATION_TYPE) in _WRAPPER_TYPES
+        limit = MAX_WAITING_CHARS_WITH_WRAPPERS if is_wrapper else MAX_WAITING_CHARS
+        with self._lock:
+            has_room = self._chars + size <= limit and self._spans < MAX_WAITING_SPANS
+            if has_room:
+                self._chars += size
+                self._spans += 1
+            else:
+                self._dropped += 1
+            nothing_waits = self._spans == 0
+        if nothing_waits:
+            # Larger than the whole backlog: no batch follows that would report it.
+            self.settle(())
+        return has_room
+
+    def settle(self, spans: Sequence[ReadableSpan]) -> None:
+        """Take the batch off the backlog, and report what was dropped while it was full."""
+        size = sum(_text_chars(span) for span in spans)
+        with self._lock:
+            self._chars -= size
+            self._spans -= len(spans)
+            dropped, self._dropped = self._dropped, 0
+            waiting = self._chars
+        if dropped:
+            log.warning(
+                "langfuse_backlog_full",
+                spans_dropped=dropped,
+                waiting_chars=waiting,
+                hint="the collector is slower than the traces, or a span is larger than the limit; "
+                "these spans are missing there",
+            )
+
+
+def _text_chars(span: ReadableSpan) -> int:
+    return sum(len(value) for value in (span.attributes or {}).values() if isinstance(value, str))
+
 
 class SlimSpanExporter(SpanExporter):
     """Hand spans to the real exporter with the repeated text of wrapper spans removed."""
 
-    def __init__(self, exporter: SpanExporter) -> None:
+    def __init__(self, exporter: SpanExporter, backlog: TraceBacklog) -> None:
         self._exporter = exporter
+        self._backlog = backlog
         self._recorded: OrderedDict[int, set[int]] = OrderedDict()
 
     @override
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
         """Export the slimmed batch; its text counts as recorded only once it was delivered."""
         sent: dict[int, set[int]] = {}
-        result = self._exporter.export([self._slim_or_whole(span, sent) for span in spans])
+        try:
+            result = self._exporter.export([self._slim_or_whole(span, sent) for span in spans])
+        finally:
+            self._backlog.settle(spans)
         if result is SpanExportResult.SUCCESS:
             self._remember(sent)
         return result

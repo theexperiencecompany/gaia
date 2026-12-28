@@ -1,6 +1,7 @@
 """The Langfuse export budget, which is the whole of this module's tuning."""
 
 import os
+from pathlib import Path
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -14,7 +15,9 @@ from app.config.langfuse import (
     LANGFUSE_EXPORT_TIMEOUT_SECONDS,
     LANGFUSE_FLUSH_AT,
     LANGFUSE_FLUSH_AT_ENV,
+    SDK_QUEUE_ENV,
 )
+from app.config.langfuse_export import MAX_WAITING_SPANS
 
 
 def test_the_export_budget_fits_the_collector() -> None:
@@ -23,15 +26,25 @@ def test_the_export_budget_fits_the_collector() -> None:
     assert LANGFUSE_FLUSH_AT == 32
 
 
-def test_the_batch_size_is_set_through_the_variable_the_sdk_reads(monkeypatch) -> None:
+def test_the_batch_size_is_set_through_the_variable_the_sdk_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The SDK ignores flush_at when the env var is unset, so the variable is the real knob."""
-    monkeypatch.delenv(LANGFUSE_FLUSH_AT_ENV, raising=False)
-    try:
-        langfuse_config._configure_export_env()
+    monkeypatch.setattr(os, "environ", dict(os.environ))
+    os.environ.pop(LANGFUSE_FLUSH_AT_ENV, None)
 
-        assert os.environ[LANGFUSE_FLUSH_AT_ENV] == "32"
-    finally:
-        os.environ.pop(LANGFUSE_FLUSH_AT_ENV, None)
+    langfuse_config._configure_export_env()
+
+    assert os.environ[LANGFUSE_FLUSH_AT_ENV] == "32"
+
+
+def test_the_sdk_queue_holds_every_span_the_backlog_admits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A smaller one evicts spans unseen, and the backlog's room for them never comes back."""
+    monkeypatch.setattr(os, "environ", {**os.environ, SDK_QUEUE_ENV: "64"})
+
+    langfuse_config._configure_export_env()
+
+    assert int(os.environ[SDK_QUEUE_ENV]) > MAX_WAITING_SPANS
 
 
 def test_the_client_is_initialized_before_a_handler_is_built(monkeypatch) -> None:
@@ -125,9 +138,11 @@ def test_a_finish_reaches_the_client_the_provider_built(monkeypatch: pytest.Monk
 
 
 @pytest.mark.regression
-def test_the_app_sends_through_its_own_client_not_a_librarys() -> None:
+def test_the_app_sends_through_its_own_client_not_a_librarys(tmp_path: Path) -> None:
     """mcp_use built a client on import, and the SDK keeps the first per key, so ours was ignored."""
-    boot = """
+    boot = tmp_path / "boot.py"
+    boot.write_text(
+        """
 import tests.offline_env
 import os
 os.environ.update(LANGFUSE_HOST="http://127.0.0.1:9", LANGFUSE_PUBLIC_KEY="pk", LANGFUSE_SECRET_KEY="sk")
@@ -140,8 +155,45 @@ build_langfuse_callback()
 print("exporter:", type(clients._instances["pk"].span_exporter).__name__, flush=True)
 os._exit(0)
 """
+    )
     ran = subprocess.run(
-        [sys.executable, "-c", boot], capture_output=True, text=True, timeout=120, check=False
+        [sys.executable, str(boot)],
+        env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[3])},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
 
     assert "exporter: SlimSpanExporter" in ran.stdout, ran.stderr[-2000:]
+
+
+@pytest.mark.parametrize(
+    ("ours", "room", "exported"),
+    [(True, True, True), (True, False, False), (False, True, False)],
+    ids=["one of ours with room", "the backlog is full", "another library's"],
+)
+def test_a_span_is_sent_only_when_it_is_ours_and_the_backlog_has_room(
+    monkeypatch: pytest.MonkeyPatch, ours: bool, room: bool, exported: bool
+) -> None:
+    span, client, backlog = MagicMock(), MagicMock(), MagicMock()
+    backlog.admit.side_effect = {span: room}.__getitem__
+    # The provider sets some of the SDK's variables; this puts the environment back.
+    monkeypatch.setattr(os, "environ", dict(os.environ))
+    monkeypatch.setattr(langfuse_config, "Langfuse", client)
+    monkeypatch.setattr(langfuse_config, "TraceBacklog", lambda: backlog)
+    monkeypatch.setattr(langfuse_config, "is_default_export_span", {span: ours}.__getitem__)
+    monkeypatch.setattr(
+        langfuse_config,
+        "settings",
+        SimpleNamespace(
+            LANGFUSE_HOST="http://127.0.0.1:9",
+            LANGFUSE_PUBLIC_KEY="pk",
+            LANGFUSE_SECRET_KEY="sk",
+            ENV="test",
+        ),
+    )
+
+    langfuse_config.init_langfuse().loader_func()
+
+    assert client.call_args.kwargs["should_export_span"](span) is exported

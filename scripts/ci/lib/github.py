@@ -91,6 +91,12 @@ def records(doc: Json, key: str) -> list[Json]:
     return _objects(field_of(doc, key, list), f"response list {key!r}")
 
 
+def ran_from(run: Json, repo: str) -> bool:
+    """Whether a workflow run's code came from repo itself, not a fork (a deleted fork reads null)."""
+    head_repo = run.get("head_repository")
+    return isinstance(head_repo, dict) and head_repo.get("full_name") == repo
+
+
 def _env_number(name: str, default: str) -> float:
     raw = os.environ.get(name) or default
     try:

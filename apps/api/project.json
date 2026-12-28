@@ -219,6 +219,7 @@
       "inputs": [
         "{workspaceRoot}/apps/api/**/*.py",
         "{workspaceRoot}/scripts/dev/ty_reach.py",
+        "{workspaceRoot}/typings/**/*",
         "{workspaceRoot}/tools/lints/_file_facts.py",
         "{workspaceRoot}/apps/api/pyproject.toml",
         "python",

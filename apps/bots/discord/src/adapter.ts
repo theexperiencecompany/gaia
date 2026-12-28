@@ -1063,7 +1063,7 @@ export class DiscordAdapter extends BaseBotAdapter {
     let deferred = false;
 
     // Defer with the correct visibility on the first send/sendEphemeral/sendCard call.
-    // send()/sendCard() → public reply; sendEphemeral() → ephemeral reply.
+    // send() → public reply; sendEphemeral()/sendCard() → ephemeral reply.
     const deferIfNeeded = async (ephemeral: boolean) => {
       if (!deferred && !interaction.replied && !interaction.deferred) {
         await interaction.deferReply({
@@ -1114,7 +1114,7 @@ export class DiscordAdapter extends BaseBotAdapter {
       },
 
       sendCard: async (card: Card): Promise<SentMessage> => {
-        await deferIfNeeded(false);
+        await deferIfNeeded(true);
         await interaction.editReply(renderDiscordCard(card));
         return {
           id: interaction.id,

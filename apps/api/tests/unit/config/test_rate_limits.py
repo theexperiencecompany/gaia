@@ -168,6 +168,7 @@ class TestFeatureLimits:
         "webpage_fetch",
         "download",
         "workflow_operations",
+        "workflow_generation",
         "trigger_workflow_executions",
         "trigger_todo_executions",
         "todo_operations",

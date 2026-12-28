@@ -18,11 +18,12 @@ from weakref import WeakValueDictionary
 
 from langfuse import Langfuse, __version__ as langfuse_version
 from langfuse.langchain import CallbackHandler
+from langfuse.span_filter import is_default_export_span
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SpanExporter
 
-from app.config.langfuse_export import SlimSpanExporter
+from app.config.langfuse_export import SDK_QUEUE_SPANS, SlimSpanExporter, TraceBacklog
 from app.config.settings import settings
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from shared.py.wide_events import log
@@ -42,6 +43,8 @@ LANGFUSE_FLUSH_AT = 32
 # Langfuse 4.6.1 discards the flush_at argument when LANGFUSE_FLUSH_AT is unset
 # and falls back to 512 spans, so the variable is the only knob that works.
 LANGFUSE_FLUSH_AT_ENV = "LANGFUSE_FLUSH_AT"
+# OpenTelemetry's queue size; Langfuse has no argument for it.
+SDK_QUEUE_ENV = "OTEL_BSP_MAX_QUEUE_SIZE"
 
 # One handler per trace, alive while any run config still references it. LangGraph
 # merges callbacks inherited from the parent run with the child config's own list,
@@ -69,11 +72,17 @@ def langfuse_configured() -> bool:
 
 
 def _configure_export_env() -> None:
-    """Set the batch-size variable the SDK actually reads; its kwarg is ignored when unset."""
+    """Set the variables the SDK reads its batch and queue sizes from.
+
+    The queue size is not a default: the backlog counts on it.
+    """
     os.environ.setdefault(LANGFUSE_FLUSH_AT_ENV, str(LANGFUSE_FLUSH_AT))
+    os.environ[SDK_QUEUE_ENV] = str(SDK_QUEUE_SPANS)
 
 
-def _span_exporter(host: str, public_key: str, secret_key: str) -> SpanExporter:
+def _span_exporter(
+    host: str, public_key: str, secret_key: str, backlog: TraceBacklog
+) -> SpanExporter:
     """Build the exporter the SDK would, behind the one that slims wrapper spans.
 
     A client given its own exporter leaves the endpoint, headers and timeout to it.
@@ -89,7 +98,8 @@ def _span_exporter(host: str, public_key: str, secret_key: str) -> SpanExporter:
                 "x-langfuse-public-key": public_key,
             },
             timeout=LANGFUSE_EXPORT_TIMEOUT_SECONDS,
-        )
+        ),
+        backlog,
     )
 
 
@@ -126,13 +136,19 @@ def init_langfuse() -> Langfuse:
     # Isolated TracerProvider (langfuse's "Option C"): falling back to Sentry's
     # global provider drops per-trace attributes (session_id, user_id) —
     # confirmed via prod/dev trace comparison. Orphaned-looking spans are the trade-off.
+    backlog = TraceBacklog()
+
+    def has_room(span: ReadableSpan) -> bool:
+        return is_default_export_span(span) and backlog.admit(span)
+
     client = Langfuse(
         public_key=public_key,
         secret_key=secret_key,
         host=host,
         environment=settings.ENV,
         tracer_provider=TracerProvider(),
-        span_exporter=_span_exporter(host, public_key, secret_key),
+        span_exporter=_span_exporter(host, public_key, secret_key, backlog),
+        should_export_span=has_room,
         timeout=LANGFUSE_EXPORT_TIMEOUT_SECONDS,
         flush_at=LANGFUSE_FLUSH_AT,
     )
