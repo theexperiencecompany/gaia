@@ -188,11 +188,12 @@ for _url_type in (AnyUrl, AnyHttpUrl):
     st.register_type_strategy(_url_type, _URLS.map(_url_type))
 
 
+#: Days this product could store: asyncpg writes date.min as -infinity, which reads back as no day.
+_FIRST_DAY, _LAST_DAY = datetime(1900, 1, 1), datetime(2200, 1, 1)
+_DAYS = st.dates(min_value=_FIRST_DAY.date(), max_value=_LAST_DAY.date())
 st.register_type_strategy(
     cast(Any, AwareDatetime),  # hypothesis takes an Annotated type, its stub does not say so
-    st.datetimes(
-        min_value=datetime(1900, 1, 1), max_value=datetime(2200, 1, 1), timezones=st.just(UTC)
-    ),
+    st.datetimes(min_value=_FIRST_DAY, max_value=_LAST_DAY, timezones=st.just(UTC)),
 )
 
 
@@ -214,13 +215,8 @@ _ZONE_NAMES = sorted(
 )
 _ZONE_VALIDATOR = cast(Callable[[str], str], cast(AfterValidator, get_args(ValidTimezone)[1]).func)
 _VALIDATED_SHAPES: dict[Callable[..., object], st.SearchStrategy[object]] = {
-    # Postgres reads the calendar's first and last days back as -infinity and infinity.
-    is_iso_day: st.dates(min_value=date(1900, 1, 1), max_value=date(2200, 1, 1)).map(
-        date.isoformat
-    ),
-    is_month_start: st.dates(min_value=date(1900, 1, 1), max_value=date(2200, 1, 1)).map(
-        lambda day: day.replace(day=1)
-    ),
+    is_iso_day: _DAYS.map(date.isoformat),
+    is_month_start: _DAYS.map(lambda day: day.replace(day=1)),
     _ZONE_VALIDATOR: st.sampled_from([*_ZONE_NAMES, "+05:30", "-08:00"]),
 }
 
