@@ -21,6 +21,9 @@ EMAIL_CODE_LIMIT = "email_code_limit"
 # 403 — self-host signup is invite-only and no invite was presented.
 REGISTRATION_CLOSED = "registration_closed"
 
+# 403 — a self-host's first signup presented no SETUP_TOKEN, or a wrong one.
+SETUP_TOKEN_INVALID = "setup_token_invalid"
+
 # 403 — the self-host invite link is unknown, used, revoked or expired.
 INVITE_INVALID = "invite_invalid"
 

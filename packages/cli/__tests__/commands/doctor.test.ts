@@ -201,6 +201,7 @@ describe("evaluateSetupReadiness", () => {
           slack_workspace_url: null,
         },
         has_admin_account: false,
+        setup_token_required: true,
         registration_policy: "invite_only",
         deployment: deploymentStatus(CLOUD_PROFILE),
         providers: {
@@ -237,6 +238,7 @@ describe("evaluateSetupReadiness", () => {
           slack_workspace_url: null,
         },
         has_admin_account: true,
+        setup_token_required: false,
         registration_policy: "invite_only",
         deployment: deploymentStatus(CLOUD_PROFILE),
         providers: {
@@ -264,6 +266,7 @@ describe("evaluateSetupReadiness", () => {
           slack_workspace_url: null,
         },
         has_admin_account: true,
+        setup_token_required: false,
         registration_policy: "invite_only",
         deployment: deploymentStatus(),
         providers: {
@@ -299,6 +302,7 @@ describe("evaluateSetupReadiness", () => {
           slack_workspace_url: null,
         },
         has_admin_account: true,
+        setup_token_required: false,
         registration_policy: "invite_only",
         deployment: deploymentStatus(),
         providers: {
@@ -327,6 +331,7 @@ describe("evaluateSetupReadiness", () => {
           slack_workspace_url: null,
         },
         has_admin_account: true,
+        setup_token_required: false,
         registration_policy: "invite_only",
         deployment: deploymentStatus(),
         providers: {
@@ -359,6 +364,7 @@ describe("evaluateSetupReadiness", () => {
           slack_workspace_url: null,
         },
         has_admin_account: true,
+        setup_token_required: false,
         registration_policy: "invite_only",
         deployment: deploymentStatus(),
         providers: {
@@ -389,6 +395,7 @@ describe("evaluateSetupReadiness", () => {
         slack_workspace_url: null,
       },
       has_admin_account: true,
+      setup_token_required: false,
       registration_policy: "invite_only" as const,
       deployment: deploymentStatus(),
       providers: {
@@ -425,6 +432,7 @@ describe("evaluateSetupReadiness", () => {
           slack_workspace_url: null,
         },
         has_admin_account: false,
+        setup_token_required: true,
         registration_policy: "invite_only",
         deployment: deploymentStatus(),
         providers: {},
@@ -842,6 +850,7 @@ describe("checkSetupReadiness", () => {
         slack_workspace_url: null,
       },
       has_admin_account: false,
+      setup_token_required: true,
       registration_policy: "invite_only",
       deployment: deploymentStatus(),
       providers: {
@@ -873,6 +882,7 @@ describe("checkSetupReadiness", () => {
         slack_workspace_url: null,
       },
       has_admin_account: true,
+      setup_token_required: false,
       registration_policy: "invite_only",
       deployment: deploymentStatus(),
       providers: {},
@@ -908,6 +918,7 @@ describe("checkSetupReadiness", () => {
         slack_workspace_url: null,
       },
       has_admin_account: true,
+      setup_token_required: false,
       registration_policy: "invite_only",
       deployment: deploymentStatus(CLOUD_PROFILE),
       providers: {
@@ -940,6 +951,7 @@ describe("checkSetupReadiness", () => {
         slack_workspace_url: null,
       },
       has_admin_account: true,
+      setup_token_required: false,
       registration_policy: "invite_only",
       deployment: deploymentStatus(),
       providers: {
@@ -971,6 +983,7 @@ describe("checkSetupReadiness", () => {
         slack_workspace_url: null,
       },
       has_admin_account: true,
+      setup_token_required: false,
       registration_policy: "invite_only",
       deployment: deploymentStatus(),
       providers: {

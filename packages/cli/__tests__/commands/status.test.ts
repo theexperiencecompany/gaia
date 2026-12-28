@@ -149,6 +149,59 @@ describe("gaia status on a domain install", () => {
   });
 });
 
+/** An install directory whose apps/api/.env holds a setup token. */
+function installWithSetupToken(): string {
+  const install = mkdtempSync(path.join(tmpdir(), "gaia-status-token-"));
+  mkdirSync(path.join(install, "apps", "api"), { recursive: true });
+  writeFileSync(
+    path.join(install, "apps", "api", ".env"),
+    "SETUP_TOKEN=ab12\n",
+  );
+  return install;
+}
+
+describe("gaia status and the setup link", () => {
+  it.each([
+    { required: true, link: /^http:\/\/.+:3000\/setup#setup_token=ab12$/ },
+    { required: false, link: null },
+  ])(
+    "shows it only while the server has no owner (required: $required)",
+    async ({ required, link }) => {
+      const install = installWithSetupToken();
+      findInstallRoot.mockReturnValue(install);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => ({
+          ok: true,
+          status: 200,
+          json: async () =>
+            url.endsWith("/setup/status")
+              ? { needs_setup: true, setup_token_required: required }
+              : READY,
+        })),
+      );
+      const store = new CLIStore();
+      try {
+        await runStatusChecks(store);
+      } finally {
+        rmSync(install, { recursive: true, force: true });
+      }
+
+      const facts = factsOf(store);
+      const note = buildStatusReport(facts).rows.find(
+        (r) => r.label === "Setup",
+      )?.note;
+      if (link) {
+        expect(facts.setupLink).toMatch(link);
+        expect(note).toBe("not finished · open the setup link below");
+      } else {
+        expect(facts.setupLink).toBeUndefined();
+        expect(note).toMatch(/\/setup$/);
+      }
+    },
+  );
+});
+
 describe("gaia status on a self-host install", () => {
   it("reads containers from compose and health through the proxy only", async () => {
     const fetchMock = stubApi();

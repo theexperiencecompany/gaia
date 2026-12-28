@@ -127,6 +127,9 @@ class SetupStatusResponse(BaseModel):
 
     auth_mode: Literal["workos", "local"] = Field(description="Active auth stack")
     has_admin_account: bool = Field(description="Whether the instance administrator exists")
+    setup_token_required: bool = Field(
+        description="Whether creating the administrator account needs the server's SETUP_TOKEN"
+    )
     registration_policy: RegistrationPolicy = Field(
         description="Who may sign up once the administrator exists"
     )
@@ -224,6 +227,7 @@ async def get_setup_status() -> SetupStatusResponse:
     return SetupStatusResponse(
         auth_mode=settings.AUTH_MODE,
         has_admin_account=has_admin_account,
+        setup_token_required=settings.deployment.owner_setup_token and not has_admin_account,
         registration_policy=await get_registration_policy(),
         needs_setup=_needs_setup(has_admin_account, configured),
         wizard_dismissed=await is_setup_wizard_dismissed(),

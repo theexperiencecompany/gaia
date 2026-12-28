@@ -174,6 +174,10 @@ class Settings(BrowserHostSettings):
     # sessions and derives Fernet keys for stored provider credentials.
     INSTANCE_SECRET: str | None = None
 
+    # Proves that whoever creates a self-host's first account, its administrator,
+    # runs the server. Written by the CLI or the platform; unused once that account exists.
+    SETUP_TOKEN: str | None = None
+
     # Ollama endpoint as seen from THIS process; unset means no Ollama lane.
     # Inside Docker the host is http://host.docker.internal:11434.
     OLLAMA_BASE_URL: str | None = None

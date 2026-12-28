@@ -13,6 +13,8 @@ export interface StatusFacts {
   webUrl?: string;
   /** null when the API could not say. */
   setupComplete: boolean | null;
+  /** Opens the setup page with the token the first account needs, while nobody has created it. */
+  setupLink?: string;
   /** The domain's certificate, on an install `gaia up --domain` set up for a public CA. */
   certificate?: CertificateState;
 }

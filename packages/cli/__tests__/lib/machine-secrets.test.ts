@@ -61,6 +61,7 @@ describe("collectMachineSecrets", () => {
       "INSTANCE_SECRET",
       "MCP_ENCRYPTION_KEY",
       "SANDBOX_EXECUTE_TOKEN_SECRET",
+      "SETUP_TOKEN",
       "SHARE_GRANT_SECRET",
     ]);
     const { MCP_ENCRYPTION_KEY: credentialKey, ...hexSecrets } = secrets;
@@ -87,6 +88,7 @@ describe("collectMachineSecrets", () => {
       "EMAIL_UNSUBSCRIBE_SECRET",
       "SANDBOX_EXECUTE_TOKEN_SECRET",
       "MCP_ENCRYPTION_KEY",
+      "SETUP_TOKEN",
     ]);
     expect(secrets.EMAIL_UNSUBSCRIBE_SECRET).toMatch(HEX_SECRET);
     expect(secrets.MCP_ENCRYPTION_KEY).toMatch(FERNET_KEY);
@@ -108,6 +110,7 @@ describe("collectMachineSecrets", () => {
       "GAIA_BOT_API_KEY",
       "MCP_ENCRYPTION_KEY",
       "SANDBOX_EXECUTE_TOKEN_SECRET",
+      "SETUP_TOKEN",
       "SHARE_GRANT_SECRET",
     ]);
   });

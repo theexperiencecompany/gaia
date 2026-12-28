@@ -31,7 +31,7 @@ You need a server or computer with 8 GB of RAM, and an API key from one AI provi
     gaia up
     ```
 
-    It installs Docker if needed, downloads GAIA and starts it. When it finishes, it prints the address to open.
+    It installs Docker if needed, downloads GAIA and starts it. When it finishes, it prints the setup link to open.
 
     <Frame caption="gaia up finishes with the one link to open next">
       <img src="/images/self-hosting/terminal-gaia-up.webp" width="720" alt="The end of a GAIA install: every step checked with its time, then a box reading GAIA is running, ready in 10m 24s, Next: open the .local setup link to create your admin account, also at http://localhost:3000, and the gaia status, stop, doctor and help commands below" />
@@ -66,8 +66,8 @@ You need a server or computer with 8 GB of RAM, and an API key from one AI provi
     </Accordion>
   </Step>
 
-  <Step title="Open the printed address">
-    On the server, `http://localhost:3000` works. From another device on your network, use the `192.168.x.x` address.
+  <Step title="Open the printed setup link">
+    On the server, `http://localhost:3000` works. From another device on your network, use the `192.168.x.x` address and keep the rest of the link.
   </Step>
 </Steps>
 
@@ -75,7 +75,7 @@ You need a server or computer with 8 GB of RAM, and an API key from one AI provi
 
 <Steps>
   <Step title="Create the admin account">
-    The first account is the admin. Use a password of at least 8 characters.
+    The first account is the admin. The setup link carries the token that proves the server is yours; if you lose it, `gaia status` prints it again. Use a password of at least 8 characters.
 
     <Frame caption="The first account becomes the admin">
       <img src="/images/self-hosting/setup-admin-account.webp" width="560" alt="Setup step titled Create your admin account, with the name Ada Lovelace, the email ada@example.com and a hidden password filled in, above a Create account button" />
