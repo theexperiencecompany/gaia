@@ -78,6 +78,17 @@ async def test_any_other_send_goes_through(
     files.assert_called_once_with("u1", path.removeprefix("/workspace/"))
 
 
+@pytest.mark.parametrize("send", [_attach, _share])
+async def test_a_link_is_followed_in_the_senders_own_workspace(send) -> None:
+    leads = MagicMock(return_value=False)
+    tool = StructuredTool.from_function(send, name="send", description="send")
+    with patch.object(remembered_files, "leads_into", leads):
+        await tool.ainvoke(
+            {"path": "/workspace/link.md"}, config=_config(TemporaryChat.WITHOUT_MEMORY)
+        )
+    leads.assert_called_once_with("u1", "link.md", ("memory", "gaia-tasks"))
+
+
 async def test_the_users_own_root_is_the_one_a_link_is_followed_in() -> None:
     leads = MagicMock(return_value=True)
     with patch.object(remembered_files, "leads_into", leads), pytest.raises(ValueError):

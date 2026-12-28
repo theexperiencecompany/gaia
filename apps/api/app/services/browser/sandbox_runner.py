@@ -48,8 +48,7 @@ from app.constants.browser_sandbox import (
 )
 from app.services.browser.exceptions import BrowserUnavailableError
 from app.services.browser.session import BrowserHostSession
-from app.services.sandbox import CodingSandbox, acquire_sandbox
-from app.services.sandbox.hidden_memories import without_memories
+from app.services.sandbox import CodingSandbox, acquire_sandbox, hidden_memories
 from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from shared.py.wide_events import log
 
@@ -141,7 +140,9 @@ async def _start_runner(
             f"2>>{log_file}",
         ]
     )
-    script, user = without_memories(sbx, serve) if hide_memories else (serve, None)
+    script, user = (
+        (hidden_memories.hide_memories(serve), "root") if hide_memories else (serve, None)
+    )
     handle = await sbx.commands.run(
         script,
         user=user,
@@ -237,7 +238,7 @@ async def prepare_sandbox(user_id: str) -> None:
 
 
 async def start_cell_runner(
-    user_id: str, conversation_id: str, host: BrowserHostSession, *, hide_memories: bool = False
+    user_id: str, conversation_id: str, host: BrowserHostSession, *, hide_memories: bool
 ) -> None:
     """Start the conversation's runner on host's session, so its first cell finds it serving."""
     async with acquire_sandbox(user_id) as sbx:

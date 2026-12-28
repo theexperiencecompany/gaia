@@ -481,6 +481,16 @@ class TestDeleteConversation:
             UserId(USER_ID), ChatConversationDeleted(conversation_id="conv_abc")
         )
 
+    async def test_each_store_that_is_down_is_named_and_none_stops_the_rest(
+        self, mock_repo, test_user, leftovers
+    ):
+        mock_repo.delete.return_value = True
+        for store in (leftovers.blobs, leftovers.sessions, leftovers.threads):
+            store.side_effect = RuntimeError("down")
+        async with captured_wide_event() as event:
+            await delete_conversation("conv_abc", test_user)
+        assert [e["store"] for e in event["errors"]] == ["files", "workspaces", "checkpoints"]
+
     async def test_raises_404_when_not_found(self, mock_repo, test_user, leftovers):
         mock_repo.delete.return_value = False
         mock_repo.image_urls_for_user.return_value = []

@@ -620,6 +620,7 @@ async def test_the_memoryless_container_covers_the_memory_folders_and_mounts_the
 ) -> None:
     ordinary = await _create(recorder, "userB")
     recorder.argvs.clear()
+    (workspace_root / "users/userB/memory").mkdir()
     run = await _create(recorder, "userB", MemorylessDockerSandbox)
 
     assert run[run.index("--name") + 1] == f"{ordinary[ordinary.index('--name') + 1]}-no-memories"

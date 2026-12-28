@@ -547,16 +547,16 @@ async def test_selfhost_deletes_the_named_files_of_the_owner_and_nothing_else(
         (owner, key): await store.put(
             owner, key, b"x", resource_type="raw", kind=BlobKind.AVATAR, content_type="image/png"
         )
-        for owner, key in (("owner-1", "gone"), ("owner-1", "kept"), ("owner-2", "gone"))
+        for owner, key in (("owner-1", "gone"), ("owner-1", "kept"), ("owner-2", "kept"))
     }
 
     await delete_blobs_at(
         "owner-1",
-        ["https://elsewhere.test/a.png", urls["owner-2", "gone"], urls["owner-1", "gone"]],
+        ["https://elsewhere.test/a.png", urls["owner-2", "kept"], urls["owner-1", "gone"]],
     )
 
     left = {(blob.parent.name, blob.name) for blob in tmp_path.glob("*/*")}
-    assert left == {("owner-1", "kept"), ("owner-2", "gone")}
+    assert left == {("owner-1", "kept"), ("owner-2", "kept")}
 
 
 async def test_hosted_deletes_the_named_files_from_cloudinary(cloudinary_sdk: MagicMock) -> None:

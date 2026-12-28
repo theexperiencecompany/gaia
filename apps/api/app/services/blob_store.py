@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 import io
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 from typing import Protocol, TypedDict, assert_never, cast
@@ -701,7 +701,7 @@ async def delete_blobs_at(owner_id: str, urls: Collection[str]) -> None:
     for url in urls:
         # A URL of any other host is not ours and is left alone.
         if _blob_route_url(owner_id, "") in url:
-            await served.delete(owner_id, url.rsplit("/", 1)[-1])
+            await served.delete(owner_id, PurePosixPath(url).name)
 
 
 async def ensure_blob_store_ready() -> None:
