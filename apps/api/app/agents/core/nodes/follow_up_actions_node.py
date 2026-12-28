@@ -222,22 +222,18 @@ _ONE_LINE_CONFIRMATION_RE = re.compile(
 
 
 def _skip_for_reply_shape(messages: list[AnyMessage]) -> bool:
-    """Skip follow-up chips when the assistant ended with a blocking question or a 1-line CRUD confirmation."""
+    """Skip follow-up chips on terse 1-line CRUD confirmations with no open offer."""
     last_ai = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
     if last_ai is None:
         return False
     text = extract_text_content(last_ai.content).strip()
-    if not text:
+    if not text or text.endswith("?"):
         return False
-    if text.endswith("?"):
-        return True
-    if (
+    return (
         len(text) <= _ONE_LINE_CONFIRMATION_MAX_CHARS
         and "\n" not in text
-        and _ONE_LINE_CONFIRMATION_RE.search(text)
-    ):
-        return True
-    return False
+        and bool(_ONE_LINE_CONFIRMATION_RE.search(text))
+    )
 
 
 def _safe_write_actions(writer: StreamWriter, actions: list[str]) -> None:
