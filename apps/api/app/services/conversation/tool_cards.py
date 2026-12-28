@@ -366,8 +366,10 @@ def _with_output(call: object, output: ToolOutputPayload) -> object:
 
 
 def _run_outcome(output: ToolOutputPayload) -> _Json:
-    """Return the exit code and failure a command tool's output carries; empty for any other tool."""
+    """Return timing, exit code, and failure metadata a tool output carries."""
     outcome: _Json = {}
+    if output.duration_ms is not None:
+        outcome["duration_ms"] = output.duration_ms
     if output.exit_code is not None:
         outcome["exit_code"] = output.exit_code
     if output.failed:

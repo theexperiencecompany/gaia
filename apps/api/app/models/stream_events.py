@@ -91,6 +91,8 @@ class ToolCallsDataEntryData(ResponseModel):
     program: str | None = Field(default=None, exclude_if=lambda program: program is None)
     icon_program: str | None = Field(default=None, exclude_if=lambda program: program is None)
     http: HttpRequestDescription | None = Field(default=None, exclude_if=lambda http: http is None)
+    #: Wall-clock execution time of the tool call in milliseconds, set once the tool returns.
+    duration_ms: int | None = Field(default=None, exclude_if=lambda ms: ms is None)
 
 
 class ToolCallReasoningStep(ResponseModel):
@@ -156,10 +158,16 @@ class ToolOutputPayload(BaseModel):
     subagent_id: str | None = None
     exit_code: int | None = None
     failed: bool = False
+    duration_ms: int | None = None
 
     @classmethod
     def of_message(
-        cls, tool_call_id: str, output: str, artifact: object, subagent_id: str | None = None
+        cls,
+        tool_call_id: str,
+        output: str,
+        artifact: object,
+        subagent_id: str | None = None,
+        duration_ms: int | None = None,
     ) -> Self:
         """Build the payload, taking the run outcome from a ToolMessage artifact that carries one."""
         outcome = artifact if isinstance(artifact, ToolRunOutcome) else ToolRunOutcome()
@@ -169,6 +177,7 @@ class ToolOutputPayload(BaseModel):
             subagent_id=subagent_id,
             exit_code=outcome.exit_code,
             failed=outcome.failed,
+            duration_ms=duration_ms,
         )
 
 

@@ -353,6 +353,7 @@ class _StreamRun:
     stop_answer: str | None = None
     held: HeldReplies = field(default_factory=HeldReplies)
     emitted_tool_calls: set[str] = field(default_factory=set)
+    tool_started_at: dict[str, float] = field(default_factory=dict)
     tool_ran: bool = False
     run_messages: list[AnyMessage] = field(default_factory=list)
     #: This run's tool results the loop guard stamped as progress, across its segments.
@@ -431,8 +432,18 @@ def _process_messages_payload(
         if run.stream_writer and claim_tool_output(
             run.ctx.stream_id or "", chunk.tool_call_id, run.subagent_id
         ):
+            started = run.tool_started_at.pop(chunk.tool_call_id, None)
+            duration_ms = (
+                max(0, round((time.perf_counter() - started) * 1000))
+                if started is not None
+                else None
+            )
             tool_output_payload = ToolOutputPayload.of_message(
-                chunk.tool_call_id, content_str, chunk.artifact, run.subagent_id
+                chunk.tool_call_id,
+                content_str,
+                chunk.artifact,
+                run.subagent_id,
+                duration_ms=duration_ms,
             )
             run.stream_writer({"tool_output": tool_output_payload.model_dump(exclude_none=True)})
 
@@ -568,6 +579,7 @@ async def _process_updates_payload(run: _StreamRun, payload: dict[str, object]) 
             # Announcing the call is what claims its result: "messages" mode
             # will replay this ToolMessage into the outer run's stream too.
             note_tool_output_owner(run.ctx.stream_id or "", tc_id, run.subagent_id)
+            run.tool_started_at[tc_id] = time.perf_counter()
             if run.stream_writer:
                 chunk_data: dict[str, Any] = {"tool_data": tool_entry}
                 if run.subagent_id:

@@ -140,6 +140,7 @@ export function deriveToolCallDisplay(
     typeof call.inputs === "object" &&
     Object.keys(call.inputs).length > 0;
   const hasOutput = !!call.output && call.output.trim().length > 0;
+  const hasDuration = call.duration_ms != null;
   return {
     bash,
     skillLabel,
@@ -148,6 +149,6 @@ export function deriveToolCallDisplay(
     hasCategoryText,
     hasInputs,
     hasOutput,
-    hasDetails: hasInputs || hasOutput,
+    hasDetails: hasInputs || hasOutput || hasDuration,
   };
 }

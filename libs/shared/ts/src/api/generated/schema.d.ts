@@ -21614,6 +21614,11 @@ export interface components {
          */
         ToolCallsDataEntryData: {
             /**
+             * Duration Ms
+             * @default null
+             */
+            duration_ms?: number | null;
+            /**
              * Exit Code
              * @default null
              */

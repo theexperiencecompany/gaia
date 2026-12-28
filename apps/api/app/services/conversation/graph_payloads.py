@@ -8,6 +8,7 @@ payloads_of_custom. Both produce the same typed payloads, which tool_cards folds
 from collections.abc import AsyncGenerator, Mapping
 from dataclasses import dataclass, field
 import json
+import time
 from typing import cast
 
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage
@@ -126,6 +127,8 @@ class GraphStreamState:
     complete_message: str = ""
     held: HeldReplies = field(default_factory=HeldReplies)
     emitted_tool_calls: set[str] = field(default_factory=set)
+    # Monotonic start time per announced tool call id, for duration_ms on its ToolOutputPayload.
+    tool_started_at: dict[str, float] = field(default_factory=dict)
     # MCP App UI metadata is seen on "updates"; its card waits for the ToolMessage result.
     pending_mcp_apps: dict[str, _PendingMcpApp] = field(default_factory=dict)
     # The visible text of each held message already streamed.
@@ -233,6 +236,7 @@ def _buffer_mcp_app(tool_entry: object, pending_mcp_apps: dict[str, _PendingMcpA
 async def _tool_call_cards(
     msg: object,
     emitted_tool_calls: set[str],
+    tool_started_at: dict[str, float],
     pending_mcp_apps: dict[str, _PendingMcpApp],
     user_id: str | None,
 ) -> AsyncGenerator[StreamPayload]:
@@ -248,6 +252,7 @@ async def _tool_call_cards(
         if tool_entry:
             yield ToolDataEvent(tool_data=tool_entry)
             emitted_tool_calls.add(call.id)
+            tool_started_at[call.id] = time.perf_counter()
             _buffer_mcp_app(tool_entry, pending_mcp_apps)
 
 
@@ -262,7 +267,7 @@ async def _updates(
     messages = NodeMessagesUpdate.model_validate(state_update).messages
     for msg in messages:
         async for card in _tool_call_cards(
-            msg, state.emitted_tool_calls, state.pending_mcp_apps, user_id
+            msg, state.emitted_tool_calls, state.tool_started_at, state.pending_mcp_apps, user_id
         ):
             yield card
     # The node finished, so its message is whole: a preamble before a hand-off is said, and stays.
@@ -284,6 +289,7 @@ async def _updates(
 async def _tool_message_payloads(
     chunk: ToolMessage,
     stream_id: str | None,
+    tool_started_at: dict[str, float],
     pending_mcp_apps: dict[str, _PendingMcpApp],
     user_id: str | None,
 ) -> AsyncGenerator[StreamPayload]:
@@ -298,9 +304,16 @@ async def _tool_message_payloads(
     # claim_tool_output dedups: the run that announced the call wins over the executor's own driver.
     # With no stream there is no session to dedup in, and the claim is always granted.
     if stream_id is None or claim_tool_output(stream_id, chunk.tool_call_id):
+        started = tool_started_at.pop(chunk.tool_call_id, None)
+        duration_ms = (
+            max(0, round((time.perf_counter() - started) * 1000)) if started is not None else None
+        )
         yield ToolOutputEvent(
             tool_output=ToolOutputPayload.of_message(
-                chunk.tool_call_id, extract_text_content(chunk.content), chunk.artifact
+                chunk.tool_call_id,
+                extract_text_content(chunk.content),
+                chunk.artifact,
+                duration_ms=duration_ms,
             )
         )
     app_meta = pending_mcp_apps.pop(chunk.tool_call_id, None)
@@ -364,7 +377,7 @@ async def _messages(
                 yield ResponseEvent(response=visible)
     elif isinstance(chunk, ToolMessage):
         async for tool_payload in _tool_message_payloads(
-            chunk, stream_id, state.pending_mcp_apps, user_id
+            chunk, stream_id, state.tool_started_at, state.pending_mcp_apps, user_id
         ):
             yield tool_payload
 

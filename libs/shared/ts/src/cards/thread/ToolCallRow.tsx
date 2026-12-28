@@ -130,6 +130,10 @@ function ToolCallHeader({
   );
 }
 
+function formatToolDuration(ms: number): string {
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(2)}s`;
+}
+
 function ToolCallDetails({
   call,
   display,
@@ -163,6 +167,14 @@ function ToolCallDetails({
                 originalLength={call.output_original_length}
               />
             )}
+          </Box>
+        )}
+        {call.duration_ms != null && (
+          <Box className="flex flex-col">
+            <Text className="text-ink-faint font-medium mb-1">Time</Text>
+            <Text className="text-ink-muted tabular-nums">
+              {formatToolDuration(call.duration_ms)}
+            </Text>
           </Box>
         )}
       </Box>
