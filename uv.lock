@@ -84,6 +84,7 @@ harness = [
     { name = "pytest-rerunfailures" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "vulture", specifier = "==2.16" },
 ]
 harness-in-api = [
     { name = "coverage", specifier = ">=7.13.4" },
