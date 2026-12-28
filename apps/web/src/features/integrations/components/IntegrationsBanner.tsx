@@ -26,6 +26,12 @@ import {
   useSetupStatus,
 } from "@/features/settings/hooks/useSetupStatus";
 
+const BROWSE_MARKETPLACE: PromoBannerAction = {
+  label: "Browse marketplace",
+  icon: <ArrowRight02Icon className="h-4 w-4" />,
+  href: APP_MARKETPLACE_PATH,
+};
+
 interface IntegrationsBannerProps {
   view: IntegrationsView;
   onAddMcpServer: () => void;
@@ -53,11 +59,6 @@ export function IntegrationsBanner({
     onPress: onAddMcpServer,
   };
   const isMine = view === "mine";
-  const browseMarketplace: PromoBannerAction = {
-    label: "Browse marketplace",
-    icon: <ArrowRight02Icon className="h-4 w-4" />,
-    href: APP_MARKETPLACE_PATH,
-  };
 
   if (!canAddInstanceApps) {
     return isMine ? (
@@ -66,7 +67,7 @@ export function IntegrationsBanner({
         title="Connect more apps"
         description="Find the apps you work in and hand GAIA what you do there."
         secondaryActions={[addMcpServer]}
-        primaryAction={browseMarketplace}
+        primaryAction={BROWSE_MARKETPLACE}
       />
     ) : (
       <PromoBanner
@@ -79,7 +80,7 @@ export function IntegrationsBanner({
   }
 
   const secondaryActions = isMine
-    ? [addMcpServer, { ...browseMarketplace, label: "Marketplace" }]
+    ? [addMcpServer, { ...BROWSE_MARKETPLACE, label: "Marketplace" }]
     : [addMcpServer];
   if (!hasComposioKey) {
     return (
