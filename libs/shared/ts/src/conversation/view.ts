@@ -16,6 +16,7 @@ import type {
 } from "./types";
 
 type DeltaFrame = Extract<ConversationFrame, { kind: "reply_delta" }>;
+type WorkItem = Extract<ScreenItem, { kind: "work" }>;
 
 export const EMPTY_CONVERSATION_VIEW: ConversationView = {
   items: [],
@@ -204,17 +205,35 @@ export function applyFrame(
   }
 }
 
+const shownCards = ({ timeline }: WorkItem) =>
+  timeline.steps.length + timeline.cards.length;
+
+/** A page is read from the log, which has no card of work still running: the ones held stay on it. */
+function withHeldCards(
+  item: ScreenItem,
+  held: ScreenItem | undefined,
+): ScreenItem {
+  if (
+    item.kind !== SCREEN_ITEM_KIND.WORK ||
+    held?.kind !== SCREEN_ITEM_KIND.WORK ||
+    !LIVE_WORK_STATUS.has(item.status) ||
+    shownCards(item) >= shownCards(held)
+  )
+    return item;
+  return { ...item, timeline: held.timeline, image: held.image };
+}
+
 /** Take a page of the server's screen (a load, a sync or a page back) and its state; a page no newer than the view's items only adds the items the view lacks. */
 export function applyPage(
   view: ConversationView,
   items: readonly ScreenItem[],
   state: Extract<ConversationFrame, { kind: "state" }>,
 ): ConversationView {
-  const held = new Set(view.items.map((item) => item.id));
+  const held = new Map(view.items.map((item) => [item.id, item]));
   const fresh =
     state.head <= view.screenHead
       ? items.filter((item) => !held.has(item.id))
-      : items;
+      : items.map((item) => withHeldCards(item, held.get(item.id)));
   const outcome = applyFrame(withItems(view, fresh, state.head, null), state);
   return outcome.view;
 }
