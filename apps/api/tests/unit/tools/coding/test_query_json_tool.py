@@ -316,6 +316,9 @@ def test_load_bounded_read_caps_input(tmp_path: Path, monkeypatch: pytest.Monkey
     records, _, truncated = _loaded(f)
     assert truncated is True
     assert 0 < len(records) < 100  # only the bounded prefix was parsed
+    with f.open("rb") as file:
+        _load_records(file)
+        assert file.tell() == 31  # one past the cap says there is more, and no byte beyond
 
 
 def test_a_truncated_input_says_the_results_may_be_incomplete() -> None:

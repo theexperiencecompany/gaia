@@ -116,6 +116,15 @@ def wsync():
         )
 
 
+async def test_the_marker_is_read_from_the_users_own_workspace(wsync):
+    wsync.set_active(["u1"])
+    wsync.read_marker.return_value = "HASH_CURRENT"
+
+    await _run_sync()
+
+    wsync.read_marker.assert_called_once_with(WorkspacePath(Path("/fake/u1")))
+
+
 async def _run_sync(**kwargs):
     return await sync_stale_user_workspaces(**kwargs)
 

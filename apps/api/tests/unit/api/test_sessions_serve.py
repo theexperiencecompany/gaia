@@ -213,3 +213,11 @@ async def test_the_file_that_was_opened_is_the_one_served_and_then_closed(
 
     assert served.content == b"<svg>x</svg>"
     assert file.closed
+
+
+async def test_the_headers_are_the_opened_files_before_a_byte_is_sent(
+    artifact_file: Callable[[str], WorkspacePath],
+) -> None:
+    response = await sandboxed_file_response(artifact_file("photo.png"), cache_control="no-store")
+    assert response.headers["content-length"] == "12"
+    assert response.headers["etag"]

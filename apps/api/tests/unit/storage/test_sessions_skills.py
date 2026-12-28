@@ -301,7 +301,7 @@ def test_a_skill_with_an_empty_body_still_produces_a_readable_file(tmp_path: Pat
 def test_connecting_an_integration_drops_the_connected_marker(tmp_path: Path) -> None:
     tmp_path.joinpath("agent").mkdir()
     _write_connected_marker(in_workspace(tmp_path / "agent"), connected=True)
-    assert (tmp_path / "agent" / ".connected").is_file()
+    assert (tmp_path / "agent" / ".connected").read_text() == ""
 
 
 def test_disconnecting_an_integration_removes_a_previously_dropped_marker(tmp_path: Path) -> None:

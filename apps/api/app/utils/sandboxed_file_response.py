@@ -52,7 +52,7 @@ class OpenFileResponse(FileResponse):
     @override
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         with self._file:
-            await super().__call__(scope, receive, send)
+            await super().__call__(scope, receive, send)  # pragma: no mutate -- receive is unread
 
 
 async def sandboxed_file_response(path: WorkspacePath, *, cache_control: str) -> OpenFileResponse:

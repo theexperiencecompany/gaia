@@ -458,9 +458,13 @@ async def test_every_system_file_gets_a_link_in_the_users_workspace(
 
     assert await link_system_files_into_workspace(USER) == len(MANIFEST)
 
-    assert (mount / "users" / USER / "INDEX.md").is_symlink()
-    assert (mount / "users" / USER / "sessions" / "GUIDE.md").is_symlink()
-    assert (mount / "skills" / USER / "writing" / "SKILL.md").is_symlink()
+    links = {
+        mount / "users" / USER / "INDEX.md": "INDEX.md",
+        mount / "users" / USER / "sessions" / "GUIDE.md": "sessions/GUIDE.md",
+        mount / "skills" / USER / "writing" / "SKILL.md": "skills/writing/SKILL.md",
+    }
+    for link, rel in links.items():
+        assert link.readlink() == Path(SANDBOX_SYSTEM_DIR) / rel
 
 
 async def test_relinking_an_already_linked_workspace_changes_nothing(

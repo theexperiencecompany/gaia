@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 import json
+import os
 from pathlib import Path
 import stat
 from types import SimpleNamespace
@@ -85,6 +86,20 @@ async def test_deleting_a_session_removes_its_whole_tree(mount: Path) -> None:
     (session / "artifacts" / "out.md").write_text("hi")
     await lc.delete_session_dir(USER, CONV)
     assert not session.exists()
+
+
+async def test_a_file_that_will_not_go_does_not_fail_the_deletion(
+    mount: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = make_session(mount, CONV)
+    (session / "out.md").write_text("hi")
+
+    def refuse(path: str, *, dir_fd: int | None = None) -> None:
+        raise PermissionError(path)
+
+    monkeypatch.setattr(os, "unlink", refuse)
+    await lc.delete_session_dir(USER, CONV)
+    assert (session / "out.md").exists()
 
 
 async def test_deleting_one_session_leaves_the_others_alone(mount: Path) -> None:

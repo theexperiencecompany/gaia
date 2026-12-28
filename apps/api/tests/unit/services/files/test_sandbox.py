@@ -215,6 +215,17 @@ class TestMirrorUpload:
         )
 
 
+async def test_a_read_only_copy_is_made_writable_for_the_next_one(workspace):
+    _root, uploads = workspace
+    prior = uploads / "f-1_a.png"
+    prior.write_bytes(b"x")
+    prior.chmod(0o444)
+
+    await sandbox._overwrite_read_only(USER, CONV, "user-uploaded/f-1_a.png")
+
+    assert prior.stat().st_mode & 0o777 == 0o644
+
+
 class TestWriteSummarySidecar:
     async def test_writes_the_markdown_and_chmods_it(self, workspace):
         root, uploads = workspace
