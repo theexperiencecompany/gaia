@@ -1,17 +1,34 @@
 """Extraction keeps every valid fact the model returns, through the real structured-output parse."""
 
 from datetime import UTC, datetime
+import re
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, BaseMessage
 from pydantic import ValidationError
 import pytest
 
-from app.constants.memory import MemoryKind, MemoryShelfLife
+from app.constants.memory import (
+    RECONCILE_FACTS_PER_CALL,
+    MemoryKind,
+    MemoryShelfLife,
+    ReconcileOutcome,
+)
 from app.memory import extraction
-from app.memory.extraction import ExtractionContext, MemoryExtractionError, extract_memories
-from app.memory.schemas import ExtractedMemoryBatch
+from app.memory.extraction import (
+    ExtractionContext,
+    MemoryExtractionError,
+    SimilarMemory,
+    extract_memories,
+    reconcile_facts,
+)
+from app.memory.schemas import (
+    ExtractedFact,
+    ExtractedMemoryBatch,
+    ReconcileBatchResult,
+    ReconcileDecision,
+)
 from tests.helpers import BindableToolsFakeModel, captured_wide_event, last_await
 
 pytestmark = pytest.mark.unit
@@ -192,3 +209,49 @@ async def test_the_extractor_is_shown_what_is_open(agenda: list[str], shown: str
         f"## The user's open agenda\n{shown}\n## Today's journal so far"
         in last_await(ask).args[1][2].content
     )
+
+
+async def test_a_long_batch_is_judged_in_several_calls_and_a_failed_one_loses_nothing() -> None:
+    """Each fact comes back with its own verdict; the facts of the call that failed stay new."""
+    size = RECONCILE_FACTS_PER_CALL
+    pairs = [
+        (
+            ExtractedFact(
+                content=f"fact-{number}",
+                kind=MemoryKind.FACT,
+                shelf_life=MemoryShelfLife.DURABLE,
+                category_path="life",
+                importance=0.5,
+            ),
+            [SimilarMemory(id=f"known-{number}", content="known", age_days=0)],
+        )
+        for number in range(size * 2 + 1)
+    ]
+
+    async def judge(
+        _model: type, messages: list[BaseMessage], *, operation: str, user_id: str
+    ) -> ReconcileBatchResult | None:
+        assert (operation, user_id) == ("reconcile", "u1")
+        asked = re.findall(r"fact-(\d+)", str(messages[1].content))
+        if asked[0] == str(size):
+            return None
+        return ReconcileBatchResult(
+            decisions=[
+                ReconcileDecision(
+                    new_fact_index=index,
+                    decision=ReconcileOutcome.DUPLICATE,
+                    target_memory_id=f"known-{number}",
+                )
+                for index, number in enumerate(asked)
+            ]
+        )
+
+    with patch.object(extraction, "_invoke_structured", judge):
+        decided = (await reconcile_facts(pairs, user_id="u1")).decisions
+
+    assert [decision.new_fact_index for decision in decided] == list(range(size * 2 + 1))
+    assert [decision.target_memory_id for decision in decided] == [
+        *(f"known-{number}" for number in range(size)),
+        *[None] * size,
+        f"known-{size * 2}",
+    ]

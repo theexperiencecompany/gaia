@@ -904,9 +904,9 @@ class TestApplyGraph:
         )
         assert applied.entities_linked == 2
         record = applied.inserted[0][0]
-        linked_record_id, entity_ids = last_await(boundaries.link_entities).args
-        assert linked_record_id == record.id
-        assert set(entity_ids) == {sam, berlin}
+        assert last_await(boundaries.link_entities).args == (
+            [(record.id, sam), (record.id, berlin)],
+        )
 
     async def test_entity_names_are_matched_case_and_whitespace_insensitively(
         self, boundaries: Boundaries
@@ -924,7 +924,7 @@ class TestApplyGraph:
             conversation_id=None,
         )
         assert applied.entities_linked == 1
-        assert last_await(boundaries.link_entities).args[1] == [sam]
+        assert last_await(boundaries.link_entities).args == ([(applied.inserted[0][0].id, sam)],)
 
     async def test_entity_the_store_did_not_resolve_is_skipped(
         self, boundaries: Boundaries
@@ -965,10 +965,11 @@ class TestApplyGraph:
             conversation_id=None,
         )
         assert applied.edges_added == 1
-        user_id, edges, record_id = last_await(boundaries.insert_edges).args
-        assert user_id == USER
-        assert edges == [(sam, "lives_in", berlin)]
-        assert record_id == applied.inserted[0][0].id
+        record_id = applied.inserted[0][0].id
+        assert last_await(boundaries.insert_edges).args == (
+            USER,
+            [(sam, "lives_in", berlin, record_id)],
+        )
 
     async def test_edge_referencing_an_unknown_entity_is_dropped(
         self, boundaries: Boundaries
@@ -2438,7 +2439,7 @@ async def test_retain_reports_every_count_the_apply_step_produced(boundaries: Bo
     sam, berlin = uuid.uuid4(), uuid.uuid4()
     boundaries.supersede_memory.return_value = make_row()
     boundaries.upsert_entities.return_value = {"sam carter": sam, "berlin": berlin}
-    boundaries.insert_edges.side_effect = lambda _user, edges, _record_id: len(edges)
+    boundaries.insert_edges.side_effect = lambda _user, edges: len(edges)
     linked = make_fact(
         "sam lives in berlin",
         entities=[
@@ -2520,3 +2521,37 @@ class TestJournalEntries:
 
     def test_a_day_with_no_journal_has_no_lines(self) -> None:
         assert pg_store.journal_entries(None) == []
+
+
+async def test_parts_read_apart_are_saved_together_without_their_repeats(
+    boundaries: Boundaries,
+) -> None:
+    """Each part is read alone, and what two parts both say is stored once and counted."""
+    facts = {
+        "part one": make_fact("lives in Alfama"),
+        "part two": make_fact("has a home in Alfama"),
+    }
+    alone: list[list[str]] = []
+
+    async def read(
+        transcript: list[dict[str, str]], *, user_id: str, context: object
+    ) -> ExtractedMemoryBatch:
+        alone.append([message["content"] for message in transcript])
+        return ExtractedMemoryBatch(facts=[facts[transcript[0]["content"]]])
+
+    boundaries.extract_memories.side_effect = read
+    boundaries.reconcile.side_effect = lambda _user, kept, vectors, **_: [
+        make_reconciled(fact, embedding=vector) for fact, vector in zip(kept, vectors, strict=True)
+    ]
+    drop_repeats = AsyncMock(return_value=([facts["part one"]], [[1.0]]))
+    with patch.object(ingestion, "drop_repeats", drop_repeats):
+        result = await retain(
+            USER,
+            [{"role": "user", "content": part} for part in facts],
+            source_type=MemorySourceType.MANUAL,
+            read_apart=True,
+        )
+
+    assert alone == [["part one"], ["part two"]]
+    assert last_await(drop_repeats).args[:2] == (USER, list(facts.values()))
+    assert (result.facts_extracted, result.new, result.duplicates) == (2, 1, 1)
