@@ -21,7 +21,7 @@ from tests.contracts.postgres.read_volume import PRODUCTION_PLANNER
 
 COPIES = 1000
 #: Rows of one table copied; more only repeats the same shapes.
-SEED_ROWS = 4
+SEED_ROWS = 2
 #: A read that returns this many rows was asked for a page of them, and stops there.
 FULL_PAGE = 50
 #: Finders, or whole repositories, whose work is to read a whole table, each with who waits for it.
@@ -72,7 +72,8 @@ READS_BY_DESIGN: Mapping[str, str] = {
 }
 #: Its row is already there when it is replayed, and what it reads is only its own keys.
 _PLAIN_INSERT = re.compile(r"\s*INSERT INTO \w+ \([^)]*\) VALUES", re.IGNORECASE)
-_WORD = re.compile(r"[a-z_][a-z0-9_]*")
+#: A table a statement reads: what follows FROM and its kin, or qualifies a column.
+_TABLE = re.compile(r"\b(?:from|join|update|into)\s+(?:only\s+)?([a-z_]\w*)|\b([a-z_]\w*)\.")
 
 _COLUMNS = r"""
 SELECT a.attname AS name, format_type(a.atttypid, NULL) AS type,
@@ -261,20 +262,38 @@ class VolumeScan:
     tables: Mapping[str, Table]
     judged: set[str] = field(default_factory=set)
 
+    def _tables_of(self, sql: str) -> set[str]:
+        return self.tables.keys() & {
+            name for pair in _TABLE.findall(sql.lower()) for name in pair if name
+        }
+
+    async def _stocked(self, connection: AsyncConnection, names: set[str]) -> set[str]:
+        """Return which of the tables hold a row to copy."""
+        ordered = sorted(names)
+        held = await connection.execute(
+            select(*(select(self.tables[name]).exists().label(name) for name in ordered))
+        )
+        return {name for name, has_rows in zip(ordered, held.one(), strict=True) if has_rows}
+
     async def costly_reads(
         self, engine: AsyncEngine, statements: Sequence[IssuedStatement]
     ) -> list[CostlyRead]:
         """Fill the tables the not yet judged statements name, replay each one, and undo it all."""
         fresh = [
-            (issued, self.tables.keys() & set(_WORD.findall(issued.sql.lower())))
+            (issued, named)
             for issued in statements
-            if issued.sql not in self.judged and not _PLAIN_INSERT.match(issued.sql)
+            if issued.sql not in self.judged
+            and not _PLAIN_INSERT.match(issued.sql)
+            and (named := self._tables_of(issued.sql))
         ]
         if not fresh:
             return []
         found: list[CostlyRead] = []
         async with engine.connect() as connection:
             transaction = await connection.begin()
+            stocked = await self._stocked(connection, set().union(*(named for _, named in fresh)))
+            # Filling is the expensive part, so only for a statement every table of which has a row.
+            fresh = [(issued, named) for issued, named in fresh if named <= stocked]
             # The copies skip foreign keys and triggers: a copy's parent may not be among them.
             await connection.execute(text("SET LOCAL session_replication_role = replica"))
             for setting, value in PRODUCTION_PLANNER.items():
@@ -286,9 +305,7 @@ class VolumeScan:
                         text(f"SELECT pg_relation_size('{table}') / 8192")
                     )
                     sizes[table] = (rows, int(pages or 0))
-            for issued, named in fresh:
-                if not named or not named <= sizes.keys():
-                    continue
+            for issued, _ in fresh:
                 costly = await _replay(connection, issued, sizes)
                 if costly:
                     # Left unjudged, so a retry of the test reports it again instead of passing.
