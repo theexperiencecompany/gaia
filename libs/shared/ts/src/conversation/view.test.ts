@@ -143,6 +143,41 @@ describe("a client's copy of the server's screen", () => {
     expect(applyPage(streamed, [finished], state).items).toEqual([finished]);
   });
 
+  it("never goes back to an older copy when the stream replays what a sync already showed", () => {
+    const handed = {
+      ...workItem("t1", 2, "running"),
+      timeline: {
+        steps: [{ kind: "tool" as const, key: "tc-1", data: {} }],
+        cards: [],
+        progress: null,
+      },
+    };
+    const synced = applyPage(EMPTY_CONVERSATION_VIEW, [handed], {
+      kind: "state",
+      head: 3,
+      display: "working",
+      work: [],
+    });
+
+    // The stream connected late: it starts at the head it was opened on and catches up.
+    const older = workItem("t1", 2, "running");
+    const replayed = apply(
+      apply(synced, screenFrame([userItem("u1", 1)], 1)),
+      insertFrame(older, 2),
+    );
+    expect(replayed.items).toEqual([userItem("u1", 1), handed]);
+
+    // Its patches were written against the copy it sent, which was not taken: it reopens.
+    const next = patchFrame(
+      "work:t1",
+      [{ op: "set", path: ["at"], value: "later" }],
+      3,
+    );
+    expect(applyFrame(replayed, next).status).toBe("stale_copy");
+    const whole = apply(replayed, screenFrame([handed], 3));
+    expect(applyFrame(whole, next).status).toBe("applied");
+  });
+
   it("places an item that became visible late at its seq, before later items", () => {
     let view = apply(EMPTY_CONVERSATION_VIEW, insertFrame(userItem("u1", 1)));
     view = apply(view, insertFrame(userItem("u3", 3)));

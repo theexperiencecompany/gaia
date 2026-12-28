@@ -87,6 +87,29 @@ function withItems(
   };
 }
 
+/**
+ * Take items the stream sent whole. A stream that connects late replays what a page already showed,
+ * so one from before the view's head never replaces a held item, which then cannot be patched:
+ * the next patch reopens the stream on the whole screen.
+ */
+function withStreamed(
+  view: ConversationView,
+  items: readonly ScreenItem[],
+  head: number,
+): ConversationView {
+  if (head >= view.screenHead) return withItems(view, items, head, 0);
+  const held = new Set(view.items.map((item) => item.id));
+  const next = withItems(
+    view,
+    items.filter((item) => !held.has(item.id)),
+    head,
+    0,
+  );
+  const patched = { ...next.patched };
+  for (const { id } of items) if (held.has(id)) delete patched[id];
+  return { ...next, patched };
+}
+
 /** An update for an item older than everything held belongs to history not loaded here. */
 function update(
   view: ConversationView,
@@ -96,7 +119,7 @@ function update(
   const oldest = view.items[0];
   return oldest && item.seq < oldest.seq
     ? view
-    : withItems(view, [item], head, 0);
+    : withStreamed(view, [item], head);
 }
 
 const sameStream = (frame: DeltaFrame) => (draft: StreamDraft) =>
@@ -173,9 +196,9 @@ export function applyFrame(
 ): FrameOutcome {
   switch (frame.kind) {
     case FRAME_KIND.SCREEN:
-      return applied(withItems(view, frame.items, frame.head, 0));
+      return applied(withStreamed(view, frame.items, frame.head));
     case FRAME_KIND.SCREEN_INSERT:
-      return applied(withItems(view, [frame.item], frame.head, 0));
+      return applied(withStreamed(view, [frame.item], frame.head));
     case FRAME_KIND.SCREEN_UPDATE:
       return applied(update(view, frame.item, frame.head));
     case FRAME_KIND.SCREEN_PATCH:
