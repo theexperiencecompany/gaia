@@ -32,7 +32,7 @@ from app.constants.browser import (
     UserOnlyStep,
 )
 from app.schemas.browser import BrowserSecret
-from app.services.browser import python_cell
+from app.services.browser import held_steps, python_cell
 from app.services.browser.live import LiveBrowser
 from app.services.browser.page_check import StepCheck
 from app.services.browser.sandbox_runner import (
@@ -122,7 +122,7 @@ def verdict(monkeypatch: pytest.MonkeyPatch) -> list[StepCheck]:
         assert user_id == _browser().owner.user_id
         return verdicts.pop(0)
 
-    monkeypatch.setattr(python_cell, "check_held_step", check)
+    monkeypatch.setattr(held_steps, "check_held_step", check)
     return verdicts
 
 

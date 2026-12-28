@@ -273,8 +273,7 @@ async def test_open_browser_opens_a_context_records_it_and_holds_its_lease(host:
     assert browser.record == saved
     assert browser.secrets.names == ["pw"]
     assert await attached_browser(_OWNER) is browser
-    [(name, _)] = host.leases
-    assert name == "browser_lease"
+    assert [name for name, _ in host.leases] == ["browser_lease", "browser_sends"]
 
 
 async def test_a_second_open_reuses_the_live_browser_for_the_newest_call(host: _Host) -> None:
@@ -320,7 +319,7 @@ async def test_a_record_another_process_opened_is_reattached(host: _Host) -> Non
     assert browser.host.session_id == "s7"
     assert browser.record == saved
     assert browser.secrets.names == []
-    assert len(host.leases) == 1
+    assert [name for name, _ in host.leases] == ["browser_lease", "browser_sends"]
 
 
 async def test_a_newer_record_from_another_process_wins_over_this_processs_copy(
@@ -1229,8 +1228,7 @@ async def test_the_lease_a_new_browser_spawns_holds_that_browser(
 ) -> None:
     browser = await _open()
     renewer.expire_after = 1
-    [(_, lease)] = host.leases
-    await lease
+    await dict(host.leases)["browser_lease"]
     assert renewer.beats == 2
     assert await load_record("c1") is None
     assert live._LIVE.get("c1") is not browser

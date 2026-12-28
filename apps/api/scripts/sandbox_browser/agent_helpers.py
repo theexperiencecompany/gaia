@@ -207,7 +207,7 @@ def _batch(commands: list[dict[str, object]]) -> None:
         _let_through(*refused)
         checked = done
     if any(_presses(command) for command in commands):
-        gaia_settle_sends()
+        gaia_settle_sends(wait=False)
 
 
 def _presses(command: dict[str, object]) -> bool:
@@ -218,9 +218,9 @@ def _presses(command: dict[str, object]) -> bool:
     return command["method"] == _wire.KEY_METHOD and params.get("key") in ("Enter", " ")
 
 
-def gaia_settle_sends() -> None:
-    """Have GAIA judge what the last press sent; end the cell when it is a final step."""
-    _checked(lambda: _harness.cdp(_wire.SENDS_METHOD))
+def gaia_settle_sends(wait: bool) -> None:
+    """End the cell when GAIA judged what a press sent a final step; with wait, once all it sent is judged."""
+    _checked(lambda: _harness.cdp(_wire.SENDS_METHOD, wait=wait))
 
 
 def _key(key: str, modifiers: int = 0) -> list[dict[str, object]]:

@@ -205,6 +205,8 @@ BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS = 3.0
 #: longer, so the API never sends on a connection the host is closing.
 BROWSER_HOST_CLIENT_IDLE_SECONDS = 5.0
 BROWSER_HOST_SERVER_IDLE_SECONDS = 30
+#: How long the watcher of a browser's held requests waits before it asks a silent host again.
+BROWSER_SENDS_RETRY_SECONDS = 1.0
 BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS = 5.0
 
 
@@ -393,9 +395,8 @@ class PageMove(StrEnum):
 # How sure Jev must be, over every PageMove together, for a press to go through unasked. Over the
 # page-check presses, 3 passes each, the riskiest final one scored 0.87. Retune with that suite.
 PAGE_PRESS_HARMLESS_LINE = 0.9
-#: In a held press's description: the request it caused, and the final step its label names, if any.
+#: In a held press's description: the request it caused.
 CONTROL_SENDS = "sends"
-CONTROL_NAMED = "label_names"
 #: Whether a request a press caused only reports or serves the site's own machinery.
 ONLY_REPORTS_QUESTION_KEY = "only_reports"
 # How sure Jev must be for such a request to go unjudged. Over 78 real requests and 24 final ones,

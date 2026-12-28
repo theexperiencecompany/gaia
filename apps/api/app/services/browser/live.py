@@ -67,6 +67,7 @@ from app.services.browser.exceptions import (
     BrowserUnavailableError,
     BrowserWaitsOnUser,
 )
+from app.services.browser.held_steps import judge_sends
 from app.services.browser.host_provider import new_session_host_url
 from app.services.browser.paused import PausedBrowser, load_paused, save_paused, take_paused
 from app.services.browser.run_rules import unreachable
@@ -208,6 +209,7 @@ def _connect(owner: BrowserOwner, record: BrowserRecord, secrets: RunSecrets) ->
     browser = LiveBrowser(owner=owner, record=record, secrets=secrets)
     _LIVE[owner.conversation_id] = browser
     spawn_background_task(_hold(browser), name="browser_lease", endless=True)
+    spawn_background_task(judge_sends(browser), name="browser_sends", endless=True)
     return browser
 
 
@@ -505,6 +507,10 @@ async def after_run(
     one that just finished keeps it for the idle window.
     """
     if ended is WorkOutcome.DONE:
+        live = _LIVE.get(conversation_id)
+        if live is not None:
+            # The run is over: what the page sends while it idles is no press of GAIA's.
+            await host_client.end_sends(live.host)
         kept = await update_record(
             conversation_id, lambda record: _mark_awaiting(record, waits_on_user)
         )

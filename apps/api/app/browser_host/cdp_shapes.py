@@ -235,6 +235,8 @@ class DownloadPartParams(CdpModel):
 class CommandParams(CdpModel):
     """The params of every command the gate decides on; the ones it does not read are kept to send on."""
 
+    #: Gaia.sends: whether to wait until everything the last press sent is judged.
+    wait: bool = False
     model_config = ConfigDict(extra="allow")
 
     type: str = ""

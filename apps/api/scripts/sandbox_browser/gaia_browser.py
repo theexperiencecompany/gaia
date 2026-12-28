@@ -61,7 +61,7 @@ _SETUP_CELL = (
 #: Prints what the cell did to the page.
 _AFTER_CELL = "_gaia_after_cell()"
 #: Judges what the cell's last press sent.
-_SETTLE_SENDS = "gaia_settle_sends()"
+_SETTLE_SENDS = "gaia_settle_sends(wait=True)"
 _SETTLE_SENDS_SECONDS = 30.0
 #: How long listing the page after a cell may take.
 _AFTER_CELL_SECONDS = 8.0
@@ -128,6 +128,8 @@ class _Runner:
             # The cell already ran (and may have acted): its result must reach GAIA regardless.
             result["page"] = Page(attached=None, tabs=[], unread=repr(exc))
         await self._list_page(result)
+        # What the page sent while it was read.
+        await self._settle_sends(result)
         result["refusal"] = self.refusal
         writer.write(json.dumps(ResultLine(result=result)).encode() + b"\n")
 

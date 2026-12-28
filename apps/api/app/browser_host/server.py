@@ -319,7 +319,7 @@ async def next_sends(session: LiveSession, after: int = 0) -> HeldRefusals:
 
 @router.delete("/sessions/{session_id}/sends", status_code=204)
 async def end_sends(session: LiveSession) -> None:
-    """End a cell's watch: the page's requests are its own again."""
+    """End the run's hold: the page's requests are its own again."""
     if session.sends is not None:
         session.sends.end()
 

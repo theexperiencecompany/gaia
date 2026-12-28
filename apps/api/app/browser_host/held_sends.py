@@ -1,9 +1,9 @@
 """Holds the requests a press causes until GAIA knows whether they commit anything.
 
 The words on a button say little ("Apply" filters a list or sends an application); what the
-press sends says more. While GAIA runs a cell, a request a press caused that could change
+press sends says more. A request a press of GAIA's caused that could change
 something on a site waits here, and GAIA, which watches this list, judges it at once with the
-control and the page. A harmless one is released. A final one is dropped and the user asked:
+control and the page. A press answers for what is sent until the next press, typing or page. A harmless one is released. A final one is dropped and the user asked:
 once they approve, the repeated press sends it. Nothing sent means nothing to judge.
 """
 
@@ -220,7 +220,7 @@ class HeldSends:
         return waiting, self._count
 
     def end(self) -> None:
-        """End the cell: what a page sends from now on is its own, and what still waits is dropped."""
+        """Put what is sent from now on down to no press, and drop what still waits: GAIA stopped driving."""
         self._press = None
         for refusal_id in tuple(self._waiting):
             self._expire(refusal_id)
@@ -294,8 +294,8 @@ class HeldSends:
             if other.press is request.press:
                 self._expire(other_id)
 
-    async def settle(self) -> Refusal | None:
-        """Wait until the last press has sent what it sends and each is judged; return the final one's refusal."""
+    async def settle(self, *, wait: bool) -> Refusal | None:
+        """Return the refusal of a press judged final, if any; with wait, once what was sent is judged."""
         deadline = time.monotonic() + _JUDGED_WITHIN_SECONDS
         while True:
             if self._stopped:
@@ -304,7 +304,7 @@ class HeldSends:
                 return stopped
             press = self._press
             starting = press is not None and time.monotonic() - press.at < _STARTS_WITHIN_SECONDS
-            if not self._waiting and not starting:
+            if not wait or not (self._waiting or starting):
                 return None
             if time.monotonic() >= deadline:
                 summary = next(iter(self._waiting.values())).press.summary if self._waiting else ""

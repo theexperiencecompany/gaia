@@ -54,6 +54,7 @@ from app.browser_host.irreversible import (
     Gesture,
     accepted_terms,
     final_kind,
+    is_field,
     label_kind,
     plainly_harmless,
 )
@@ -71,7 +72,6 @@ from app.browser_host.shared_clipboard import MIDDLE_BUTTON, pastes
 from app.browser_host.user_only import typed_by_gaia_only, user_only_step
 from app.constants.browser import (
     CHANGING_PAGE_JS,
-    CONTROL_NAMED,
     SECRET_PAGE_READ,
     IrreversibleKind,
 )
@@ -228,6 +228,12 @@ class CdpGate:
         ):
             await self._send({"method": method, "sessionId": session, "params": params})
 
+    async def _settle_sends(self, command: GatedCommand) -> Refusal | None:
+        """Return the refusal of a press judged final; with wait, once everything sent is judged."""
+        if self._sends is None:
+            return None
+        return await self._sends.settle(wait=command.params.wait)
+
     def _holds_sends(self, session: str) -> HeldSends | None:
         """Return what holds this page's requests; None when it can send past it."""
         return None if self._sockets.get(session) else self._sends
@@ -262,7 +268,7 @@ class CdpGate:
                 case CdpRule.FILE:
                     return await self._file(command)
                 case CdpRule.SENDS:
-                    held = await self._sends.settle() if self._sends is not None else None
+                    held = await self._settle_sends(command)
                     return held if held is not None else {"result": {}}
                 case _:
                     refusal = await self._check_input(command)
@@ -404,7 +410,8 @@ class CdpGate:
         located = await self._inspect.focused(session)
         if located is None:
             return None
-        if gestures:
+        types_a_space = gestures == (Gesture.CLICK,) and is_field(located.element)
+        if gestures and not types_a_space:
             action = PermitAction.ENTER if Gesture.ENTER in gestures else PermitAction.SPACE
             verb = "Press Enter in" if action is PermitAction.ENTER else "Press Space on"
             return await self._decide(session, action, located, gestures, verb=verb)
@@ -452,13 +459,9 @@ class CdpGate:
             if terms := accepted_terms(element):
                 summary = f"{summary}, accepting {'; '.join(terms)}"
             described = json.loads(await self._described(located, verb))
-            named = final_kind(element, *gestures)
-            if named is not None:
-                described[CONTROL_NAMED] = named.value
+            suspect = final_kind(element, *gestures) is not None
             page = self._page(session)
-            sends.pressed(
-                Press(page, element.document_url, described, summary, suspect=named is not None)
-            )
+            sends.pressed(Press(page, element.document_url, described, summary, suspect))
             return None
         kind = final_kind(element, *gestures)
         if kind is None and plainly_harmless(element, *gestures):

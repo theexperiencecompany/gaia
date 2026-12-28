@@ -31,7 +31,6 @@ from app.constants.browser import (
     BROWSER_PAGE_CHECK_TIMEOUT_SECONDS,
     BROWSER_PAGE_STEP_TIMEOUT_SECONDS,
     CHANGING_PAGE_JS,
-    CONTROL_NAMED,
     CONTROL_SENDS,
     ONLY_REPORTS_LINE,
     ONLY_REPORTS_QUESTION_KEY,
@@ -184,18 +183,23 @@ async def _second_check(user_id: str, refusal: RefusalInfo) -> StepCheck:
     )
 
 
+async def _check_sent(user_id: str, refusal: RefusalInfo, sent: str) -> StepCheck:
+    """Judge a request a press caused: tracking goes by itself, and the slower, surer model reads the rest."""
+    if await _only_reports(user_id, refusal, sent):
+        return StepCheck(final=None, summary="")
+    told = await _second_check(user_id, refusal)
+    # The host read the label off the page: no model rewords what the user approves.
+    return StepCheck(final=told.final, summary=refusal.summary)
+
+
 async def check_held_step(user_id: str, refusal: RefusalInfo) -> StepCheck:
     """Say whether the step the gate held is harmless on its page, or which final step it takes."""
-    control = json.loads(refusal.control) if refusal.control else {}
-    sent = control.get(CONTROL_SENDS)
-    if sent is not None and await _only_reports(user_id, refusal, sent):
-        return StepCheck(final=None, summary="")
+    sent = json.loads(refusal.control).get(CONTROL_SENDS) if refusal.control else None
+    if sent is not None:
+        return await _check_sent(user_id, refusal, sent)
     step = await _jev_step(user_id, refusal)
     if step is not None and step.harmless:
-        # The label names a final step and Jev saw none: one judge is not enough to let it go.
-        disputed = sent is not None and control.get(CONTROL_NAMED) is not None
-        final = (await _second_check(user_id, refusal)).final if disputed else None
-        return StepCheck(final=final, summary=refusal.summary if final else "")
+        return StepCheck(final=None, summary="")
     if refusal.control:
         # The host read the label off the page: no model rewords what the user approves.
         final = step.final if step is not None else None

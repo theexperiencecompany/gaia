@@ -209,7 +209,7 @@ def _substantial(form: PageForm | None) -> bool:
     )
 
 
-def _is_field(element: PageElement) -> bool:
+def is_field(element: PageElement) -> bool:
     """Whether the element holds what is typed: a form field, an editable region or an opaque frame."""
     if element.tag == INPUT_TAG:
         return element.input_type not in CONTROL_INPUT_TYPES
@@ -259,7 +259,7 @@ def _classify_click(element: PageElement) -> IrreversibleKind | None:
         # Drawn as a button, a box's label can pay or delete the moment it is ticked.
         named = label_kind(element.clicked_label)
         return named if named in ALWAYS_ASKED_KINDS else agrees
-    if _is_field(element):
+    if is_field(element):
         return agrees
     return _control_kind(element) or agrees
 
@@ -298,7 +298,7 @@ def _classify_enter(element: PageElement) -> IrreversibleKind | None:
     field's label says it only searches or moves on, or it is a one-line field, a
     search box as often as a chat, which GAIA's judge reads on its page.
     """
-    if not _is_field(element):
+    if not is_field(element):
         return _classify_click(element)
     form = element.form
     if element.tag != TEXTAREA_TAG and form is not None and form.default_button is not None:
@@ -346,7 +346,7 @@ def plainly_harmless(element: PageElement, *gestures: Gesture) -> bool:
 
 def _click_is_harmless(element: PageElement) -> bool:
     return (
-        _is_field(element)
+        is_field(element)
         or _is_toggle(element)
         or element.tag in PAGE_TAGS
         or element.role in PICK_ROLES
@@ -365,6 +365,6 @@ def _only_searches(form: PageForm | None) -> bool:
 
 
 def _enter_is_harmless(element: PageElement) -> bool:
-    if _is_field(element):
+    if is_field(element):
         return element.input_type == SEARCH_INPUT_TYPE
     return _click_is_harmless(element)

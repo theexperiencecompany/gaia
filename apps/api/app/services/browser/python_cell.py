@@ -8,11 +8,7 @@ images it showed; a step card with the page's photo follows in the background.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager, suppress
 from functools import partial
-import hashlib
 import json
 
 from app.agents.llm.multimodal import ContentBlock, image_content_block, text_content_block
@@ -21,7 +17,6 @@ from app.browser_host.sandbox_wire import (
     Answer,
     AnswerError,
     Asked,
-    CheckAnswer,
     Page,
     Question,
     RefusalKind,
@@ -32,7 +27,6 @@ from app.browser_host.sandbox_wire import (
 from app.browser_host.wire import BrowserHolder, ConflictReason, RefusalInfo
 from app.constants.browser import (
     BROWSER_APPROVAL_CARRIED,
-    BROWSER_HARMLESS_KEPT,
     BROWSER_STEP_REFUSED,
     BROWSER_STOPPED_CAPTION,
     BROWSER_STOPPED_FOR_APPROVAL,
@@ -41,97 +35,16 @@ from app.constants.browser import (
     SECRET_OFF_SITE,
     SECRET_UNKNOWN,
     USER_ONLY_REFUSED,
-    IrreversibleKind,
     UserOnlyStep,
 )
-from app.constants.log_tags import LogTag
 from app.services.browser import host_client
 from app.services.browser.cards import show_step
 from app.services.browser.exceptions import BrowserHostConflict
+from app.services.browser.held_steps import judge_held
 from app.services.browser.live import LiveBrowser
-from app.services.browser.page_check import check_held_step
 from app.services.browser.sandbox_runner import CellResult, run_cell
 from app.services.browser.store import FinalStep, StoppedStep
 from app.utils.sites import host_of
-from shared.py.wide_events import log
-
-
-def _harmless_key(refusal: RefusalInfo) -> str:
-    """Name a held step by the judge's whole input: a script by its site, a press by its very page."""
-    where = refusal.url if refusal.control else host_of(refusal.url)
-    held = f"{where}\n{refusal.summary}\n{refusal.code}{refusal.control}"
-    return hashlib.sha256(held.encode()).hexdigest()
-
-
-async def _check(browser: LiveBrowser, refusal_id: str) -> CheckAnswer:
-    """Judge a held step: permit a harmless one on the host, hold a final one for approval."""
-    host = browser.host
-    refusal = await host_client.read_refusal(host, refusal_id)
-    if refusal.kind is not RefusalKind.NEEDS_CHECK:
-        # The judge only weighs what the gate held for it: a plainly final step waits for the user.
-        return {"permitted": False}
-    seen = _harmless_key(refusal)
-    if seen in browser.record.harmless:
-        log.set_ns("browser", page_check={"final": None, "cached": True})
-        await host_client.permit_refusal(host, refusal_id)
-        return {"permitted": True}
-    verdict = await check_held_step(browser.owner.user_id, refusal)
-    log.set_ns(
-        "browser",
-        page_check={"final": verdict.final.value if verdict.final else None, "cached": False},
-    )
-    if verdict.final is None:
-        browser.record.harmless = [*browser.record.harmless, seen][-BROWSER_HARMLESS_KEPT:]
-        await host_client.permit_refusal(host, refusal_id)
-        return {"permitted": True}
-    summary = browser.secrets.mask(verdict.summary)
-    await host_client.judge_refusal(host, refusal_id, verdict.final, summary)
-    return {"permitted": False}
-
-
-async def _judge_send(browser: LiveBrowser, refusal_id: str) -> None:
-    """Judge one held request; when no judge can say, it is a final step: the user decides."""
-    host = browser.host
-    try:
-        await _check(browser, refusal_id)
-    except Exception as exc:
-        log.warning(
-            f"{LogTag.BROWSER} a held request could not be judged; the user is asked",
-            error=str(exc),
-            error_type=type(exc).__name__,
-        )
-        with suppress(BrowserHostConflict):
-            # A conflict is a request the host already let go of: its page gave up on it.
-            refusal = await host_client.read_refusal(host, refusal_id)
-            await host_client.judge_refusal(
-                host, refusal_id, IrreversibleKind.SUBMIT, refusal.summary
-            )
-
-
-async def judge_sends(browser: LiveBrowser) -> None:
-    """Judge each request the running cell's presses cause as the host holds it, until cancelled."""
-    place = 0
-    async with asyncio.TaskGroup() as judging:
-        while True:
-            held = await host_client.next_sends(browser.host, place)
-            if not held.holds:
-                return
-            place = held.place
-            for refusal_id in held.refusal_ids:
-                judging.create_task(_judge_send(browser, refusal_id))
-
-
-@asynccontextmanager
-async def _judging_sends(browser: LiveBrowser) -> AsyncGenerator[None]:
-    """Judge what the page sends while a cell runs, and let it send freely after."""
-    judging = asyncio.create_task(judge_sends(browser))
-    try:
-        yield
-    finally:
-        judging.cancel()
-        with suppress(asyncio.CancelledError):
-            await judging
-        await host_client.end_sends(browser.host)
 
 
 async def _type_secret(browser: LiveBrowser, name: str) -> TypedAnswer | AnswerError:
@@ -151,7 +64,7 @@ async def _type_secret(browser: LiveBrowser, name: str) -> TypedAnswer | AnswerE
 
 async def _answer(browser: LiveBrowser, question: Asked) -> Answer:
     if question["type"] == Question.CHECK:
-        return await _check(browser, question["refusal_id"])
+        return await judge_held(browser, question["refusal_id"])
     return await _type_secret(browser, question["name"])
 
 
@@ -217,10 +130,9 @@ async def run_python(browser: LiveBrowser, code: str, goal: str) -> str | list[C
     """Run code as one cell on the live browser and show its step; return what the executor reads."""
     owner = browser.owner
     await host_client.give_browser(browser.host, BrowserHolder.AGENT)
-    async with _judging_sends(browser):
-        result = await run_cell(
-            owner.user_id, owner.conversation_id, browser.host, code, partial(_answer, browser)
-        )
+    result = await run_cell(
+        owner.user_id, owner.conversation_id, browser.host, code, partial(_answer, browser)
+    )
     stopped_before = browser.record.stopped
     said = await _said(browser, result)
     stopped = browser.record.stopped
