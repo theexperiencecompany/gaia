@@ -6,8 +6,10 @@ from unittest.mock import AsyncMock, patch
 from httpx import AsyncClient
 import pytest
 
+from app.services.storage import JuiceFSUnavailable
 from tests.conftest import FAKE_USER, FAKE_USER_2
 from tests.helpers import last_await, present
+from tests.workspace_paths import in_workspace
 
 _MODULE = "app.api.v1.endpoints.sessions"
 
@@ -47,12 +49,12 @@ async def test_a_conversation_the_user_does_not_own_is_not_found(
 
 
 @pytest.mark.parametrize(
-    ("suffix", "storage"),
+    ("suffix", "storage", "asked"),
     [
-        ("artifacts", "list_artifacts"),
-        ("artifacts/report.txt", "resolve_session_path"),
-        ("uploads", "list_user_uploaded"),
-        ("uploads/report.txt", "resolve_session_path"),
+        ("artifacts", "list_artifacts", ()),
+        ("artifacts/out/report.txt", "resolve_session_path", ("artifacts", "out/report.txt")),
+        ("uploads", "list_user_uploaded", ()),
+        ("uploads/report.txt", "resolve_session_path", ("uploaded", "report.txt")),
     ],
 )
 async def test_the_owner_reaches_their_workspace(
@@ -61,6 +63,7 @@ async def test_the_owner_reaches_their_workspace(
     tmp_path: Path,
     suffix: str,
     storage: str,
+    asked: tuple[str, ...],
 ) -> None:
     owned_conversations.add(("conv-own", FAKE_USER.user_id))
     stored = tmp_path / "report.txt"
@@ -69,11 +72,37 @@ async def test_the_owner_reaches_their_workspace(
         patch(f"{_MODULE}.list_artifacts", new_callable=AsyncMock, return_value=[]) as listed,
         patch(f"{_MODULE}.list_user_uploaded", new_callable=AsyncMock, return_value=[]) as uploads,
         patch(
-            f"{_MODULE}.resolve_session_path", new_callable=AsyncMock, return_value=stored
+            f"{_MODULE}.resolve_session_path",
+            new_callable=AsyncMock,
+            return_value=in_workspace(stored),
         ) as resolve,
     ):
         resp = await client.get(f"/api/v1/sessions/conv-own/{suffix}")
 
     assert resp.status_code == 200, resp.text
     called = {"list_artifacts": listed, "list_user_uploaded": uploads}.get(storage, resolve)
-    assert last_await(present(called)).args[:2] == (FAKE_USER.user_id, "conv-own")
+    assert last_await(present(called)).args == (FAKE_USER.user_id, "conv-own", *asked)
+
+
+@pytest.mark.parametrize("folder", ["artifacts", "uploads"])
+@pytest.mark.parametrize(
+    ("raised", "status", "message"),
+    [
+        (ValueError("escapes"), 400, "Invalid path"),
+        (FileNotFoundError("gone"), 404, "File not found"),
+        (JuiceFSUnavailable("mount down"), 503, "Workspace storage offline"),
+    ],
+)
+async def test_a_file_that_cannot_be_served_is_the_envelope(
+    client: AsyncClient,
+    owned_conversations: set[tuple[str, str]],
+    folder: str,
+    raised: Exception,
+    status: int,
+    message: str,
+) -> None:
+    owned_conversations.add(("conv-own", FAKE_USER.user_id))
+    with patch(f"{_MODULE}.resolve_session_path", new_callable=AsyncMock, side_effect=raised):
+        resp = await client.get(f"/api/v1/sessions/conv-own/{folder}/report.txt")
+
+    assert (resp.status_code, resp.json()) == (status, {"message": message})

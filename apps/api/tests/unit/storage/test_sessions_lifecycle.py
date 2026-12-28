@@ -1,10 +1,8 @@
-"""Session lifecycle: on-disk enumeration, deletion, meta touching, idle scan.
+"""Session lifecycle: deletion, meta touching, idle scan.
 
-This module is the only thing that decides which conversations the artifact
-watcher rescans (list_session_ids / sessions_root_inode), which session
-trees get recursively deleted, and which sessions the idle pruner destroys. A
-wrong answer here is either a conversation whose files silently never appear in
-the UI, or a user's data deleted early — neither shows up in a log line.
+This module is the only thing that decides which session trees get recursively
+deleted and which sessions the idle pruner destroys. A wrong answer here is a
+user's data deleted early, and that does not show up in a log line.
 
 The filesystem IS the logic under test, so it is not mocked: the JuiceFS mount
 root is pointed at a real tmp_path and the real directory walking runs. The
@@ -24,6 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from tests.workspace_paths import in_workspace
 
 from app.agents.workspace.skill_loader import library_hash
 from app.config.settings import settings
@@ -78,108 +77,6 @@ def aged_session(mount: Path, conv: str, *, days: float, user: str = USER) -> Pa
     return d
 
 
-# ── list_session_ids — the watcher's conversation enumeration ────────
-
-
-async def test_no_sessions_are_listed_when_the_mount_is_gone(
-    mount: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # The tree exists but the mount is down: the watcher must get an empty list
-    # rather than a stale read of whatever the container's local disk holds.
-    make_session(mount, CONV)
-    set_mounted(monkeypatch, False)
-    assert await lc.list_session_ids(USER) == []
-
-
-async def test_a_user_with_no_sessions_directory_lists_nothing(mount: Path) -> None:
-    # A brand-new user has no sessions/ dir; the watcher's first rescan must not
-    # blow up on the missing path.
-    (mount / "users" / USER).mkdir(parents=True)
-    assert await lc.list_session_ids(USER) == []
-
-
-async def test_an_empty_sessions_directory_lists_nothing(mount: Path) -> None:
-    sessions_dir(mount)
-    assert await lc.list_session_ids(USER) == []
-
-
-async def test_every_session_directory_is_listed_in_sorted_order(mount: Path) -> None:
-    # The watcher zips these ids against its snapshot map; unsorted output makes
-    # the diff order (and any bisect over it) non-deterministic.
-    for conv in ("zeta", "alpha", "middle"):
-        make_session(mount, conv)
-    assert await lc.list_session_ids(USER) == ["alpha", "middle", "zeta"]
-
-
-async def test_a_loose_file_under_sessions_is_not_reported_as_a_conversation(
-    mount: Path,
-) -> None:
-    # Dropping the is_dir() filter would hand the watcher a "conversation" named
-    # after a stray file, and every artifact listing for it would fail.
-    make_session(mount, CONV)
-    (sessions_dir(mount) / "notes.txt").write_text("x")
-    assert await lc.list_session_ids(USER) == [CONV]
-
-
-async def test_only_top_level_session_dirs_are_listed_not_their_subtrees(
-    mount: Path,
-) -> None:
-    # Every session dir contains artifacts/ and scratch/. A recursive walk would
-    # report those as sibling conversations.
-    session = make_session(mount, CONV)
-    (session / "artifacts").mkdir()
-    (session / "scratch" / "deep").mkdir(parents=True)
-    assert await lc.list_session_ids(USER) == [CONV]
-
-
-async def test_another_users_sessions_are_never_listed(mount: Path) -> None:
-    make_session(mount, "mine")
-    make_session(mount, "theirs", user=OTHER_USER)
-    assert await lc.list_session_ids(USER) == ["mine"]
-
-
-@pytest.mark.skipif(
-    hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores directory permissions"
-)
-async def test_an_unreadable_sessions_directory_surfaces_the_os_error(mount: Path) -> None:
-    # Unlike sessions_root_inode (which swallows OSError), this call must
-    # propagate: a blanket except would turn a broken mount into "no
-    # conversations" and the watcher would forget every session it tracked.
-    d = sessions_dir(mount)
-    make_session(mount, CONV)
-    d.chmod(0o000)
-    try:
-        with pytest.raises(PermissionError):
-            await lc.list_session_ids(USER)
-    finally:
-        d.chmod(stat.S_IRWXU)
-
-
-# ── sessions_root_inode — the watcher's "new conversation" trigger ───
-
-
-async def test_the_reported_inode_is_the_sessions_dir_itself(mount: Path) -> None:
-    # The watcher compares accesslog inodes against this number to decide a full
-    # rescan. Pointing it one level up (the user root) means creating a new
-    # conversation never triggers one.
-    d = sessions_dir(mount)
-    assert await lc.sessions_root_inode(USER) == d.stat().st_ino
-    assert await lc.sessions_root_inode(USER) != (mount / "users" / USER).stat().st_ino
-
-
-async def test_a_missing_sessions_dir_reports_no_inode(mount: Path) -> None:
-    (mount / "users" / USER).mkdir(parents=True)
-    assert await lc.sessions_root_inode(USER) is None
-
-
-async def test_no_inode_is_reported_when_the_mount_is_gone(
-    mount: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    sessions_dir(mount)
-    set_mounted(monkeypatch, False)
-    assert await lc.sessions_root_inode(USER) is None
-
-
 # ── delete_session_dir ───────────────────────────────────────────────
 
 
@@ -189,6 +86,20 @@ async def test_deleting_a_session_removes_its_whole_tree(mount: Path) -> None:
     (session / "artifacts" / "out.md").write_text("hi")
     await lc.delete_session_dir(USER, CONV)
     assert not session.exists()
+
+
+async def test_a_file_that_will_not_go_does_not_fail_the_deletion(
+    mount: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = make_session(mount, CONV)
+    (session / "out.md").write_text("hi")
+
+    def refuse(path: str, *, dir_fd: int | None = None) -> None:
+        raise PermissionError(path)
+
+    monkeypatch.setattr(os, "unlink", refuse)
+    await lc.delete_session_dir(USER, CONV)
+    assert (session / "out.md").exists()
 
 
 async def test_deleting_one_session_leaves_the_others_alone(mount: Path) -> None:
@@ -317,7 +228,7 @@ async def test_chmod_path_applies_the_mode_to_the_real_file(tmp_path: Path) -> N
     target = tmp_path / "script.sh"
     target.write_text("#!/bin/sh\n")
     target.chmod(0o600)
-    await lc.chmod_path(target, 0o755)
+    await lc.chmod_path(in_workspace(target), 0o755)
     assert stat.S_IMODE(target.stat().st_mode) == 0o755
 
 

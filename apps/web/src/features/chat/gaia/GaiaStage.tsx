@@ -11,12 +11,12 @@ import {
   MascotMenu,
   MascotMenuProvider,
 } from "@/features/mascot/components/MascotMenu";
-import { useMascot } from "@/features/mascot/hooks/useMascot";
 import { useChatStore } from "@/stores/chatStore";
 import { FeelingMascot } from "./FeelingMascot";
 import { HELD_THINGS } from "./heldThings";
 import { chosenSlot, SlotsProvider } from "./slots";
 import type { Slot, Slots } from "./slots.types";
+import { useChatLook } from "./useChatLook";
 import { useMovingHost } from "./useMovingHost";
 
 const without = (closed: Slot) => (slots: readonly Slot[]) =>
@@ -57,7 +57,7 @@ const EMPTY_HANDED: MascotActivity = { state: "idle" };
 
 /** Everything of a chat that has a place for GAIA goes in here. */
 export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
-  const look = useMascot();
+  const look = useChatLook();
   const conversationId = useChatStore((state) => state.activeConversationId);
   const { view, sends } = useLiveConversation(conversationId);
   const activity = useChatActivity(

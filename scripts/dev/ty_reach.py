@@ -185,7 +185,7 @@ def _git(*args: str) -> subprocess.CompletedProcess[str]:
 
 def _starred() -> set[str]:
     """Return the last part of every module name an API file imports with *."""
-    found = _git("grep", "--untracked", "-oE", r"from \S+ import \*", "--", f"{API}/*.py").stdout
+    found = _git("grep", "--untracked", "-oE", r"from [^ ]+ import \*", "--", f"{API}/*.py").stdout
     names: set[str] = set()
     for line in found.splitlines():
         file, _, statement = line.partition(":")

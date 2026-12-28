@@ -47,6 +47,7 @@ import sys
 
 from lib.github import GitHub, GitHubError, ci_event
 from lib.org_approval import (
+    APPROVE_COMMAND,
     IgnoreEscape,
     find_new_ignores,
     resolve_pr_numbers,
@@ -569,7 +570,9 @@ def _check_org_approval(
         )
     print(
         f"baseline-growth: {len(all_growth)} baseline growth(s) and {len(ignores)} new ignore(s) "
-        f"lack an APPROVED GitHub review from a human member of `{org}` on {pr_hint}"
+        f"lack an APPROVED GitHub review from a human member of `{org}` on {pr_hint}. "
+        f"A repository admin can instead comment `{APPROVE_COMMAND}` there, on their own PR too; "
+        "then re-run this check"
     )
     return 1
 

@@ -763,6 +763,7 @@
 @source "../../../features/chat/gaia/LiveTools.tsx";
 @source "../../../features/chat/gaia/slots.ts";
 @source "../../../features/chat/gaia/ThoughtCloud.tsx";
+@source "../../../features/chat/gaia/useChatLook.ts";
 @source "../../../features/chat/gaia/useMovingHost.ts";
 @source "../../../features/chat/gaia/useNewChatOpening.ts";
 @source "../../../features/chat/gaia/useSuggestionDeck.ts";
@@ -802,6 +803,7 @@
 @source "../../../features/chat/live/temporaryChat.ts";
 @source "../../../features/chat/live/useLiveChat.ts";
 @source "../../../features/chat/temporary/MemorySwitch.tsx";
+@source "../../../features/chat/temporary/TemporaryChatBanner.tsx";
 @source "../../../features/chat/temporary/TemporaryChatControls.tsx";
 @source "../../../features/chat/temporary/TemporaryChatOver.tsx";
 @source "../../../features/chat/temporary/TemporaryChatPage.tsx";
@@ -1408,6 +1410,7 @@
 @source "../../../features/chat/components/artifacts/FileViewerBody.tsx";
 @source "../../../features/chat/components/artifacts/FileViewerPanel.tsx";
 @source "../../../features/chat/components/artifacts/fileViewerSource.ts";
+@source "../../../features/chat/components/banners/ChatBanner.tsx";
 @source "../../../features/chat/components/banners/CreatedByGAIABanner.tsx";
 @source "../../../features/chat/components/banners/Sparkling.tsx";
 @source "../../../features/chat/components/browser/BrowserLivePanel.tsx";

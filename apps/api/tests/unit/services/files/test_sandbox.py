@@ -9,6 +9,7 @@ from app.models.files_models import PageWiseSummary
 from app.services.files import sandbox
 from app.services.files.sandbox import UploadMirror, workspace_upload_name
 from app.services.storage import FsOps, JuiceFSUnavailable
+from app.services.storage.workspace_path import WorkspacePath
 
 CONV = "conv-1"
 USER = "user-1"
@@ -24,7 +25,7 @@ class _AsyncContext:
 
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
-    monkeypatch.setattr(sandbox, "session_root", lambda user_id, conv_id: tmp_path)
+    monkeypatch.setattr(sandbox, "session_root", lambda user_id, conv_id: WorkspacePath(tmp_path))
     uploads = tmp_path / "user-uploaded"
     uploads.mkdir()
     return tmp_path, uploads
@@ -214,6 +215,17 @@ class TestMirrorUpload:
         )
 
 
+async def test_a_read_only_copy_is_made_writable_for_the_next_one(workspace):
+    _root, uploads = workspace
+    prior = uploads / "f-1_a.png"
+    prior.write_bytes(b"x")
+    prior.chmod(0o444)
+
+    await sandbox._overwrite_read_only(USER, CONV, "user-uploaded/f-1_a.png")
+
+    assert prior.stat().st_mode & 0o777 == 0o644
+
+
 class TestWriteSummarySidecar:
     async def test_writes_the_markdown_and_chmods_it(self, workspace):
         root, uploads = workspace
@@ -279,7 +291,7 @@ class TestDeleteUpload:
         timer = _timer()
 
         with (
-            patch.object(sandbox, "session_root", return_value=root) as session_root,
+            patch.object(sandbox, "session_root", return_value=WorkspacePath(root)) as session_root,
             patch.object(sandbox, "fs_timer", timer),
             patch.object(sandbox, "chmod_path", AsyncMock()) as chmod,
         ):
@@ -288,8 +300,8 @@ class TestDeleteUpload:
         timer.assert_called_once_with(FsOps.UPLOAD_PERSIST_SANDBOX)
         session_root.assert_called_once_with(USER, CONV)
         assert chmod.await_args_list == [
-            call(uploads / "f-1_a.png", 0o644),
-            call(uploads / "f-1_a.png.summary.md", 0o644),
+            call(WorkspacePath(root) / "user-uploaded/f-1_a.png", 0o644),
+            call(WorkspacePath(root) / "user-uploaded/f-1_a.png.summary.md", 0o644),
         ]
         assert not (uploads / "f-1_a.png").exists()
         assert not (uploads / "f-1_a.png.summary.md").exists()

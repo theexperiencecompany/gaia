@@ -11,10 +11,10 @@ the done-marker.
 from __future__ import annotations
 
 import asyncio
+import errno
 import os
 from pathlib import Path
 import re
-import shutil
 import stat
 
 from pydantic import BaseModel, Field
@@ -24,6 +24,7 @@ from app.config.settings import settings
 from app.constants.vfs import SAFE_PATH_ID_PATTERN
 from app.db.repositories.conversations import conversation_repository
 from app.services.storage.juicefs import ensure_user_workspace
+from app.services.storage.workspace_path import WorkspacePath
 from shared.py.wide_events import log
 
 MIGRATION_REPORT_RELPATH = Path("_migrations") / "legacy-sandbox-workspace.json"
@@ -54,14 +55,27 @@ def _is_safe_id(value: str) -> bool:
     return _SAFE_ID_RE.match(value) is not None
 
 
+def _copy_file(source: Path, target: WorkspacePath) -> None:
+    """Copy a regular file; one swapped for a link since the caller looked is recreated as that link."""
+    try:
+        original = os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW), "rb")
+    except OSError as error:
+        if error.errno != errno.ELOOP:
+            raise
+        target.symlink_to(str(source.readlink()))
+        return
+    with original:
+        target.copy_from(original)
+
+
 def _copy_tree_without_overwrite(
-    src: Path, dst: Path, legacy_root: Path, report: LegacyWorkspaceReport
+    src: Path, dst: WorkspacePath, legacy_root: Path, report: LegacyWorkspaceReport
 ) -> None:
     # os.walk never descends into a symlinked directory unless followlinks is set.
     for dirpath, dirnames, filenames in os.walk(src):
         here = Path(dirpath)
-        target_dir = dst / here.relative_to(src)
-        target_dir.mkdir(parents=True, exist_ok=True)
+        target_dir = dst / here.relative_to(src).as_posix()
+        target_dir.mkdir()
         for name in [*filenames, *(d for d in dirnames if (here / d).is_symlink())]:
             source = here / name
             target = target_dir / name
@@ -72,14 +86,9 @@ def _copy_tree_without_overwrite(
             try:
                 if stat.S_ISLNK(mode):
                     # Recreated verbatim; it resolves inside the owner's own sandbox view.
-                    target.symlink_to(source.readlink())
+                    target.symlink_to(str(source.readlink()))
                 elif stat.S_ISREG(mode):
-                    shutil.copy2(
-                        source,
-                        target,
-                        # S_ISREG rules out a symlink; this closes the lstat-to-copy race.
-                        follow_symlinks=False,
-                    )
+                    _copy_file(source, target)
                 else:
                     report.unresolved.append(source.relative_to(legacy_root).as_posix())
                     continue

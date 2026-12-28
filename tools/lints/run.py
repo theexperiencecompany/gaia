@@ -68,6 +68,7 @@ import timezone_parse_display_only
 import tool_dump_boundary
 import unit_required
 import wide_events_logging
+import workspace_boundary
 
 RULES = (
     route_contract,
@@ -78,6 +79,7 @@ RULES = (
     table_registry,
     sql_reserved_words,
     comms_graph_owner,
+    workspace_boundary,
     no_silent_fallback,
     provider_boundary,
     tool_dump_boundary,
@@ -110,6 +112,7 @@ _FILE_LOCAL_RULES = frozenset(
         "timezone_parse_display_only",
         "tool_dump_boundary",
         "wide_events_logging",
+        "workspace_boundary",
     }
 )
 # Splits across workers like them, but judges a file by a registry an edit elsewhere can change.

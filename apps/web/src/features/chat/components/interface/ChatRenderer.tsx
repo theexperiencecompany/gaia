@@ -37,6 +37,7 @@ import {
   useLiveConversation,
 } from "@/features/chat/live/liveConversationStore";
 import { useActiveLiveLoading } from "@/features/chat/live/useLiveChat";
+import { TemporaryChatBanner } from "@/features/chat/temporary/TemporaryChatBanner";
 import { useChatStore } from "@/stores/chatStore";
 import type {
   BubbleTurn,
@@ -387,6 +388,7 @@ export default function ChatRenderer({
           conversation.system_purpose !== SystemPurpose.GETTING_STARTED
         }
       />
+      <TemporaryChatBanner />
       {shownRows.map(({ row, day, isUserSide, ...grouped }, index) => {
         const id = rowId(row);
         // Only the active turn's bubble (the last one) is suppressed while

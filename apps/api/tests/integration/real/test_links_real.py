@@ -61,6 +61,7 @@ from app.services.links.placeholders import (
 from app.services.links.service import attach_link, revoke_all_links_for_user, share
 from app.services.render.image import RenderedImage
 from app.services.storage import ArtifactInfo
+from app.services.storage.workspace_path import WorkspacePath
 from shared.py.analytics import UserId
 from tests.conftest import FAKE_USER
 from tests.helpers import (
@@ -191,8 +192,8 @@ def workspace(tmp_path: Path) -> Iterator[Workspace]:
             content_type=detect_content_type(path),
         )
 
-    async def resolve(_user: str, _conv: str, _role: str, path: str) -> Path:
-        return root / path
+    async def resolve(_user: str, _conv: str, _role: str, path: str) -> WorkspacePath:
+        return WorkspacePath(root) / path
 
     mod = "app.services.links.targets.workspace_file"
     with patch(f"{mod}.stat_artifact", stat), patch(f"{mod}.resolve_session_path", resolve):

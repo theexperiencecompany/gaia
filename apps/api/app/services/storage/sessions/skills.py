@@ -14,8 +14,6 @@ single stat, which integrations the user has actually connected.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from app.agents.workspace.skill_loader import (
     BuiltinSkill,
     skills_by_subagent,
@@ -27,50 +25,43 @@ from app.constants.log_tags import LogTag
 from app.constants.skills import EXECUTOR_SUBAGENT_ID, SKILL_BODY_FILENAME
 from app.services.storage._vfs_common import matches_text
 from app.services.storage.juicefs import ensure_safe_path_id
+from app.services.storage.workspace_path import WorkspacePath
 from shared.py.wide_events import log
 
 SKILLS_HASH_MARKER = ".gaia/skills.v"
 GUIDE_FILENAME = "GUIDE.md"
 
 
-def read_text_or_none(path: Path) -> str | None:
+def read_text_or_none(path: WorkspacePath) -> str | None:
     """Read a small marker file; return None if absent or unreadable."""
-    if not path.exists():
-        return None
     try:
-        return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+        return path.read_text()
+    except (OSError, ValueError):
         return None
 
 
-def read_skills_marker(user_root: Path) -> str | None:
+def read_skills_marker(user_root: WorkspacePath) -> str | None:
     """Return the recorded library-hash marker, or None if absent."""
-    marker = user_root / SKILLS_HASH_MARKER
-    if not marker.exists():
-        return None
-    try:
-        return marker.read_text(encoding="utf-8").strip() or None
-    except (OSError, UnicodeDecodeError):
-        return None
+    return (read_text_or_none(user_root / SKILLS_HASH_MARKER) or "").strip() or None
 
 
-def write_skills_marker(user_root: Path, value: str) -> None:
+def write_skills_marker(user_root: WorkspacePath, value: str) -> None:
     """Stamp the library-hash marker. Creates parent dirs as needed."""
     marker = user_root / SKILLS_HASH_MARKER
-    marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text(value, encoding="utf-8")
+    marker.parent.mkdir()
+    marker.write_text(value)
 
 
-def _write_skill_dir(slug_dir: Path, skill: BuiltinSkill) -> int:
+def _write_skill_dir(slug_dir: WorkspacePath, skill: BuiltinSkill) -> int:
     """Write one skill's body + bundled resources, prune stale files.
 
     Returns the count of files actually (re)written.
     """
     written = 0
-    slug_dir.mkdir(parents=True, exist_ok=True)
+    slug_dir.mkdir()
     target = slug_dir / SKILL_BODY_FILENAME
     if not matches_text(target, skill.body):
-        target.write_text(skill.body, encoding="utf-8")
+        target.write_text(skill.body)
         written += 1
     # Bundled resources (templates/, reference.md, scripts/) let multi-file
     # skills work before the shared _system subtree/symlinks exist; rel is
@@ -78,35 +69,35 @@ def _write_skill_dir(slug_dir: Path, skill: BuiltinSkill) -> int:
     for rel, content in skill.resources:
         res = slug_dir / rel
         if not matches_text(res, content):
-            res.parent.mkdir(parents=True, exist_ok=True)
-            res.write_text(content, encoding="utf-8")
+            res.parent.mkdir()
+            res.write_text(content)
             written += 1
     # Drop fallback copies of resources that left the manifest (renamed or
     # removed) so a stale template can't outlive the registry change. Only
     # real files are pruned — symlinks are owned by link_system_files.
     expected = {SKILL_BODY_FILENAME, *(rel for rel, _ in skill.resources)}
-    for existing in slug_dir.rglob("*"):
+    for existing in slug_dir.below():
         if existing.is_symlink() or not existing.is_file():
             continue
         # Compare the skill-relative path, not the basename: expected holds paths
         # like templates/report.md, and matching on .name pruned every nested
         # resource right after writing it.
-        if existing.relative_to(slug_dir).as_posix() not in expected:
-            existing.unlink(missing_ok=True)
+        if str(existing.rel.relative_to(slug_dir.rel)) not in expected:
+            existing.unlink()
     return written
 
 
-def _write_connected_marker(agent_dir: Path, *, connected: bool) -> None:
+def _write_connected_marker(agent_dir: WorkspacePath, *, connected: bool) -> None:
     """Drop or remove the .connected marker under an integration's agent dir."""
     marker = agent_dir / ".connected"
     if connected:
         if not marker.exists():
-            marker.write_text("", encoding="utf-8")
-    elif marker.exists():
+            marker.write_text("")
+    else:
         marker.unlink()
 
 
-def materialize_skills(user_root: Path, connected_ids: set[str]) -> int:
+def materialize_skills(user_root: WorkspacePath, connected_ids: set[str]) -> int:
     """Write the SKILL.md catalog under integrations/ and skills/.
 
     Returns the count of skill bodies actually rewritten — useful for both
@@ -114,9 +105,9 @@ def materialize_skills(user_root: Path, connected_ids: set[str]) -> int:
     """
     written = 0
     integrations_root = user_root / "integrations"
-    integrations_root.mkdir(parents=True, exist_ok=True)
+    integrations_root.mkdir()
     if not matches_text(integrations_root / GUIDE_FILENAME, INTEGRATIONS_GUIDE_MD):
-        (integrations_root / GUIDE_FILENAME).write_text(INTEGRATIONS_GUIDE_MD, encoding="utf-8")
+        (integrations_root / GUIDE_FILENAME).write_text(INTEGRATIONS_GUIDE_MD)
 
     grouped = skills_by_subagent()
     for iid, skills in grouped.items():
@@ -124,7 +115,7 @@ def materialize_skills(user_root: Path, connected_ids: set[str]) -> int:
             continue
         agent_dir = integrations_root / iid / "agent"
         skills_dir = agent_dir / "skills"
-        skills_dir.mkdir(parents=True, exist_ok=True)
+        skills_dir.mkdir()
         for skill in skills:
             written += _write_skill_dir(skills_dir / skill.slug, skill)
         _write_connected_marker(agent_dir, connected=iid in connected_ids)
@@ -135,7 +126,7 @@ def materialize_skills(user_root: Path, connected_ids: set[str]) -> int:
     return written
 
 
-def materialize_instructions(user_root: Path, instructions: dict[str, str]) -> int:
+def materialize_instructions(user_root: WorkspacePath, instructions: dict[str, str]) -> int:
     """Write per-user integration instructions under integrations/<id>/agent/.
 
     Each entry lands at integrations/<id>/agent/instructions.md as a
@@ -160,18 +151,16 @@ def materialize_instructions(user_root: Path, instructions: dict[str, str]) -> i
             )
             continue
         agent_dir = integrations_root / iid / "agent"
-        agent_dir.mkdir(parents=True, exist_ok=True)
+        agent_dir.mkdir()
         target = agent_dir / "instructions.md"
         if not matches_text(target, content):
-            target.write_text(content, encoding="utf-8")
+            target.write_text(content)
             written += 1
 
     # Drop projections whose source instruction was cleared since the last sync.
     if integrations_root.is_dir():
-        for agent_dir in integrations_root.glob("*/agent"):
-            iid = agent_dir.parent.name
-            stale = agent_dir / "instructions.md"
-            if iid not in instructions and stale.exists():
-                stale.unlink()
+        for integration in integrations_root.iterdir():
+            if integration.name not in instructions and integration.is_dir():
+                (integration / "agent" / "instructions.md").unlink()
 
     return written

@@ -17,6 +17,8 @@ import { ChatWithMessages } from "@/features/chat/components/interface/layouts/C
 import { NewChatPage } from "@/features/chat/components/interface/NewChatPage";
 import { GaiaStage } from "@/features/chat/gaia/GaiaStage";
 import { useLiveConversationStore } from "@/features/chat/live/liveConversationStore";
+import { useTemporaryChatStore } from "@/features/chat/live/temporaryChat";
+import { TemporaryChatPage } from "@/features/chat/temporary/TemporaryChatPage";
 import DummyComposer from "@/features/landing/components/demo/DummyComposer";
 import { useIsMobile } from "@/hooks/ui/useMobile";
 import { setThemePreference, useTheme } from "@/lib/theme/theme";
@@ -33,7 +35,7 @@ const NO_DROPS = {
   onDragLeave: nothing,
   onDrop: nothing,
 };
-const GROUPS = ["Reply", "Layout", "Tools", "New chat"] as const;
+const GROUPS = ["Reply", "Layout", "Tools", "New chat", "Temporary"] as const;
 
 interface NamedLook {
   label: string;
@@ -67,7 +69,7 @@ const wear = (client: QueryClient, look: MascotLook) =>
   } as UserInfo);
 
 /** Put the moment where the chat reads it: the stores the server's events fill. */
-function useMoment({ view, draft }: ChatMoment) {
+function useMoment({ view, draft, temporary }: ChatMoment) {
   const { setInputText } = useComposerTextActions();
   useLayoutEffect(() => {
     useChatStore.getState().setActiveConversationId(view ? CONVERSATION : null);
@@ -76,6 +78,21 @@ function useMoment({ view, draft }: ChatMoment) {
         .getState()
         .mirror(CONVERSATION, { view, sends: {}, olderBefore: null });
   }, [view]);
+  useLayoutEffect(() => {
+    useTemporaryChatStore.setState({
+      chat:
+        temporary && view
+          ? {
+              id: CONVERSATION,
+              kind: temporary,
+              isOnServer: true,
+              isOver: false,
+            }
+          : null,
+      next: temporary && !view ? temporary : null,
+    });
+    return () => useTemporaryChatStore.setState({ chat: null, next: null });
+  }, [temporary, view]);
   useEffect(() => {
     if (draft !== undefined) setInputText(draft);
   }, [draft, setInputText]);
@@ -83,27 +100,41 @@ function useMoment({ view, draft }: ChatMoment) {
 
 function NewChat({
   opening,
-}: Readonly<{ opening: NonNullable<ChatMoment["opening"]> }>) {
+  temporary,
+}: Readonly<
+  Pick<ChatMoment, "temporary"> & {
+    opening: NonNullable<ChatMoment["opening"]>;
+  }
+>) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const text = useInputText();
+  // The switch on the page changes it.
+  const chosen = useTemporaryChatStore((state) => state.next);
   const { setInputText } = useComposerTextActions();
   useEffect(() => () => setInputText(""), [setInputText]);
+  const page = {
+    opening,
+    inputRef,
+    composer: (
+      <TextArea
+        ref={inputRef}
+        aria-label="Message"
+        placeholder="What can I do for you today?"
+        value={text}
+        onChange={(event) => setInputText(event.target.value)}
+        className={inputVariants({
+          className: "mx-auto block w-full max-w-xl",
+        })}
+      />
+    ),
+  };
   return (
     <div className="h-full overflow-y-auto">
-      <NewChatPage
-        opening={opening}
-        inputRef={inputRef}
-        composer={
-          <TextArea
-            ref={inputRef}
-            aria-label="Message"
-            placeholder="What can I do for you today?"
-            value={text}
-            onChange={(event) => setInputText(event.target.value)}
-            className={inputVariants({ className: "mx-auto w-full max-w-xl" })}
-          />
-        }
-      />
+      {temporary ? (
+        <TemporaryChatPage kind={chosen ?? temporary} {...page} />
+      ) : (
+        <NewChatPage {...page} />
+      )}
     </div>
   );
 }
@@ -114,7 +145,11 @@ function Stage({ moment, run }: Readonly<{ moment: ChatMoment; run: number }>) {
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <GaiaStage>
         {moment.opening ? (
-          <NewChat key={run} opening={moment.opening} />
+          <NewChat
+            key={run}
+            opening={moment.opening}
+            temporary={moment.temporary}
+          />
         ) : (
           <ChatWithMessages
             chatRef={chatRef}

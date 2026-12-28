@@ -20,6 +20,7 @@ from app.memory import pg_store
 from app.memory.engine import memory_engine
 from app.services import _vfs_scheduler
 from app.services.memory_fs import sync_user_memory_fs
+from app.services.storage.workspace_path import WorkspacePath
 from tests.integration.real.memory.store import seed_memories
 
 pytestmark = pytest.mark.memory
@@ -30,7 +31,9 @@ def workspace_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Redirect the VFS mount into tmp_path and disable background syncs."""
     monkeypatch.setattr(_vfs_scheduler, "_is_mounted", lambda: True)
     monkeypatch.setattr(
-        _vfs_scheduler, "user_workspace_path", lambda user_id: tmp_path / "users" / user_id
+        _vfs_scheduler,
+        "user_workspace_path",
+        lambda user_id: WorkspacePath(tmp_path / "users" / user_id),
     )
     monkeypatch.setattr("app.memory.ingestion.schedule_memory_vfs_sync", lambda user_id: None)
     monkeypatch.setattr("app.memory.management.schedule_memory_vfs_sync", lambda user_id: None)
