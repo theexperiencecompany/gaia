@@ -2028,6 +2028,11 @@
           "with_note": {
             "title": "With Note",
             "type": "boolean"
+          },
+          "signed_in_on_phone": {
+            "default": false,
+            "title": "Signed In On Phone",
+            "type": "boolean"
           }
         },
         "required": [

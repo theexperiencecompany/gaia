@@ -31,6 +31,7 @@ from app.browser_host.wire import (
     RefusalInfo,
     RefusalVerdict,
     RestoredFields,
+    SeedLoginRequest,
     SessionInfo,
     StorageStateResponse,
     TypedSecret,
@@ -79,6 +80,7 @@ async def _request(
     | TypeSecretRequest
     | RefusalVerdict
     | HolderRequest
+    | SeedLoginRequest
     | None = None,
 ) -> httpx.Response:
     """Make one keyed request to the host, carrying the deadline the host must answer inside."""
@@ -207,6 +209,17 @@ async def give_browser(host: HostAddress, holder: BrowserHolder) -> None:
         f"/sessions/{host.session_id}/holder",
         host.host_url,
         body=HolderRequest(holder=holder),
+    )
+
+
+async def seed_login(host: HostAddress, login: SeedLoginRequest) -> None:
+    """Add a login to the open session and open its page with it."""
+    await _request(
+        HTTPMethod.POST,
+        f"/sessions/{host.session_id}/login",
+        host.host_url,
+        timeout=_CREATE_TIMEOUT_SECONDS,
+        body=login,
     )
 
 

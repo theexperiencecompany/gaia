@@ -331,6 +331,7 @@ async def _open(owner: BrowserOwner, start_url: str, task: str, secrets: RunSecr
             host=host,
             task=secrets.redact(task),
             source=owner.source,
+            start_url=start_url,
             opened_at=time.time(),
         )
         try:
@@ -448,7 +449,12 @@ async def update_record(
 
 
 async def settle_handoff(
-    conversation_id: str, handoff_id: str, decision: HandoffDecision, *, with_note: bool
+    conversation_id: str,
+    handoff_id: str,
+    decision: HandoffDecision,
+    *,
+    with_note: bool,
+    signed_in_on_phone: bool = False,
 ) -> HandoffStatus | None:
     """Settle the browser's waiting handoff with the user's decision and save the sign-ins it holds; None when it no longer waits on it."""
 
@@ -464,7 +470,11 @@ async def settle_handoff(
     await save_open_logins(record.host, record.user_id)
     capture(
         UserId(record.user_id),
-        BrowserHandoffResolved(decision=decision.value, with_note=with_note),
+        BrowserHandoffResolved(
+            decision=decision.value,
+            with_note=with_note,
+            signed_in_on_phone=signed_in_on_phone,
+        ),
     )
     return status
 

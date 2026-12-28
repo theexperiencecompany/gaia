@@ -536,3 +536,26 @@ async def test_only_a_take_over_gives_the_user_the_browser(
     await hand_over(await _browser(), "Sign in", HandoffKind.SIGN_IN, mode)
 
     assert shown.host.holders == given
+
+
+@pytest.mark.parametrize(
+    ("kind", "page"),
+    [(HandoffKind.SIGN_IN, "https://accounts.test/login"), (HandoffKind.PAYMENT, None)],
+)
+async def test_only_a_sign_in_names_a_page_the_phone_can_sign_in_on(
+    shown: _Shown, kind: HandoffKind, page: str | None
+) -> None:
+    await hand_over(await _browser(), "Your turn", kind, HandoffMode.TAKE_OVER)
+
+    assert shown.cards[0].sign_in_url == page
+
+
+async def test_a_sign_in_on_a_separate_host_starts_on_the_phone_where_the_task_did(
+    shown: _Shown,
+) -> None:
+    browser = await _browser()
+    browser.record.start_url = "https://shop.test/orders"
+
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+
+    assert shown.cards[0].sign_in_url == "https://shop.test/orders"

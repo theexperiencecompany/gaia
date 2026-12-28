@@ -34,6 +34,7 @@ from app.constants.browser import (
     BROWSER_HANDOFF_GONE_DETAIL,
     BROWSER_HANDOFF_NOT_OWNED_DETAIL,
     BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
+    BROWSER_LOGIN_KEPT_DETAIL,
     BROWSER_REOPEN_REQUEST,
     BrowserEngine,
     HandoffDecision,
@@ -45,8 +46,17 @@ from app.constants.chat import ConversationSource
 from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.user_models import AuthenticatedUser
-from app.schemas.browser import BrowserLoginResponse, HandoffDecisionRequest
+from app.schemas.browser import (
+    BrowserLoginResponse,
+    HandoffDecisionRequest,
+    SiteLoginRequest,
+)
 from app.services.browser import handoff_buttons, host_client, live
+from app.services.browser.exceptions import (
+    BrowserClosedLoginKept,
+    BrowserHandoffNotOwned,
+    SiteLoginRefused,
+)
 from app.services.browser.live_code import mint_live_code
 from app.services.browser.paused import PausedBrowser, load_paused, save_paused
 from app.services.browser.session import BrowserHostSession
@@ -395,6 +405,25 @@ class TestDecideBrowserHandoff:
             (UserId(USER_ID), BrowserHandoffResolved(decision="cancel", with_note=False))
         ]
 
+    async def test_a_sign_in_made_on_the_phone_is_counted_as_one(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured: list[tuple[object, ...]] = []
+        monkeypatch.setattr(live, "capture", lambda *args: captured.append(args))
+
+        await handoff_buttons.decide_handoff_by_button(
+            _HANDOFF, HandoffDecision.CONTINUE, USER_ID, None, signed_in_on_phone=True
+        )
+
+        assert captured == [
+            (
+                UserId(USER_ID),
+                BrowserHandoffResolved(
+                    decision="continue", with_note=False, signed_in_on_phone=True
+                ),
+            )
+        ]
+
     async def test_a_decision_with_a_note_is_counted_as_carrying_one(
         self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -686,3 +715,65 @@ class TestAuthenticatedUserThroughTheApp:
             if isinstance(r, APIRoute) and r.path == path and method in present(r.methods)
         )
         assert [d.call for d in route.dependant.dependencies] == [get_user_id]
+
+
+class TestFinishHandoffSignIn:
+    """A sign-in made in the phone app: every answer the phone shows its user."""
+
+    _PAYLOAD = SiteLoginRequest.model_validate(
+        {
+            "url": "https://shop.com/account",
+            "cookies": [{"name": "sid", "value": "v", "domain": ".shop.com", "httpOnly": True}],
+        }
+    )
+
+    async def test_a_sign_in_carries_on_and_leaves_an_audit_entry(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        finish = AsyncMock(return_value=HandoffStatus.COMPLETED)
+        monkeypatch.setattr(browser_ep, "finish_sign_in", finish)
+
+        async with captured_wide_event() as event:
+            resp = await browser_ep.finish_handoff_sign_in(_HANDOFF, self._PAYLOAD, USER_ID)
+
+        assert event["user"] == {"id": USER_ID}
+        assert event["browser"] == {
+            "handoff_id": _HANDOFF,
+            "operation": "phone_sign_in",
+            "handoff_status": "completed",
+        }
+        assert event["audit"] == [
+            {
+                "msg": "signed GAIA's browser in from the phone",
+                "actor": USER_ID,
+                "handoff_id": _HANDOFF,
+            }
+        ]
+        assert (resp.handoff_id, resp.status) == (_HANDOFF, HandoffStatus.COMPLETED)
+        finish.assert_awaited_once_with(_HANDOFF, USER_ID, self._PAYLOAD)
+
+    @pytest.mark.parametrize(
+        ("raised", "code", "detail"),
+        [
+            (BrowserHandoffNotOwned("no"), 403, BROWSER_HANDOFF_NOT_OWNED_DETAIL),
+            (BrowserClosedLoginKept("c1"), 410, BROWSER_LOGIN_KEPT_DETAIL),
+            (SiteLoginRefused("Not this site"), 422, "Not this site"),
+            (None, 410, BROWSER_HANDOFF_GONE_DETAIL),
+        ],
+        ids=["another-users", "browser-closed", "refused", "gone"],
+    )
+    async def test_a_sign_in_gaia_cannot_use_says_why(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        raised: Exception | None,
+        code: int,
+        detail: str,
+    ) -> None:
+        monkeypatch.setattr(
+            browser_ep, "finish_sign_in", AsyncMock(side_effect=raised, return_value=None)
+        )
+
+        with pytest.raises(HTTPException) as exc:
+            await browser_ep.finish_handoff_sign_in(_HANDOFF, self._PAYLOAD, USER_ID)
+
+        assert (exc.value.status_code, exc.value.detail) == (code, detail)
