@@ -65,6 +65,10 @@
           "backgroundColor": "#091c30",
           "dark": {
             "backgroundColor": "#091c30"
+          },
+          "android": {
+            "image": "./assets/icons/gaialogo-mark.png",
+            "imageWidth": 160
           }
         }
       ],
