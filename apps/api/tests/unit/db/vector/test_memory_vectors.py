@@ -263,3 +263,22 @@ class TestDeletes:
         ]
         assert {_sql(statement)[1]["user_id_1"] for statement in executed(session)} == {USER}
         session.commit.assert_awaited_once()
+
+
+async def test_several_queries_share_one_tuned_connection_and_keep_their_order() -> None:
+    first, second = MemoryRecord(content="first"), MemoryRecord(content="second")
+    session = new_session(MagicMock(), rows((first, 0.9)), rows((second, 0.8)))
+    with patched_session(_SESSION, session):
+        found = await memory_vectors.nearest_to_each(USER, MODEL, [QUERY, [9.0, 9.0]], 4)
+
+    assert found == [[(first, 0.9)], [(second, 0.8)]]
+    tune, *searches = executed(session)
+    assert "set_config" in _sql(tune)[0]
+    one = new_session(MagicMock(), rows())
+    with patched_session(_SESSION, one):
+        await memory_vectors.nearest_memories(USER, MODEL, QUERY, 4)
+    assert _sql(searches[0]) == _sql(executed(one)[1])
+    assert [(_sql(search)[1]["param_2"], _sql(search)[1]["param_3"]) for search in searches] == [
+        (QUERY, 4),
+        ([9.0, 9.0], 4),
+    ]

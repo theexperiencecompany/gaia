@@ -22,6 +22,7 @@ from app.services.conversation.stream_metrics import STREAM_BYTES_TOTAL
 from app.worker import build_main_worker
 from app.workers.brief_workers import build_brief_worker, build_scout_worker
 from app.workers.composio_webhook_worker import build_composio_webhook_worker
+from tests._harness.waits import quiet
 from tests.helpers import series_labels
 
 
@@ -48,8 +49,8 @@ def _boot_patches(mocker: MockerFixture, services_ready: asyncio.Event | None = 
     for listener in ("device_revoke_listener", "device_up_listener", "runtime_config_listener"):
         mocker.patch(f"app.core.lifespan.{listener}.start")
         mocker.patch(f"app.core.lifespan.{listener}.stop", new=mocker.AsyncMock())
-    # The real drain flips the process-wide flag that stops every later test from starting a step.
-    mocker.patch("app.core.lifespan.drain_conversation_steps", new=mocker.AsyncMock())
+    # The real one flips the process-wide flag that stops every later test from starting a step.
+    mocker.patch("app.core.lifespan.stop_starting_steps")
     mocker.patch("app.core.lifespan.unified_shutdown", new=mocker.AsyncMock())
     mocker.patch("app.core.lifespan.stop_browser_reaper")
     mocker.patch("app.core.lifespan._CONTEXT_EXECUTOR.shutdown")
@@ -66,6 +67,7 @@ def _set_posthog(
     settings.POSTHOG_PROJECT_TOKEN = token
     settings.POSTHOG_HOST = host
     settings.MAINTENANCE_MODE = False
+    settings.SHUTDOWN_DRAIN_SECONDS = 30.0
 
 
 @pytest.mark.asyncio
@@ -241,24 +243,24 @@ async def test_jobs_start_only_once_the_services_are_ready_and_the_runtime_is_in
         )
 
 
-async def test_shutdown_stops_the_jobs_before_tearing_the_services_down(
+async def test_shutdown_finishes_the_running_work_before_the_workers_and_services_go(
     mocker: MockerFixture,
 ) -> None:
     _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
     _boot_patches(mocker)
     order: list[str] = []
-    mocker.patch(
+    stopped = mocker.patch(
         "app.core.lifespan.stop_queue_workers",
         new=mocker.AsyncMock(side_effect=lambda _: order.append("jobs")),
     )
     mocker.patch(
-        "app.core.lifespan.drain_conversation_steps",
-        new=mocker.AsyncMock(side_effect=lambda: order.append("drain")),
+        "app.core.lifespan.pause_queue_workers", side_effect=lambda _: order.append("no new jobs")
     )
-    mocker.patch(
+    drain = mocker.patch(
         "app.core.lifespan.drain_background_tasks",
-        new=mocker.AsyncMock(side_effect=lambda grace: order.append(f"tasks within {grace}s")),
+        new=mocker.AsyncMock(side_effect=lambda grace, **_: order.append(f"work within {grace}s")),
     )
+    mocker.patch("app.core.lifespan.seconds_since_shutdown_request", return_value=4.0)
     mocker.patch(
         "app.core.lifespan.unified_shutdown",
         new=mocker.AsyncMock(side_effect=lambda: order.append("services")),
@@ -267,7 +269,52 @@ async def test_shutdown_stops_the_jobs_before_tearing_the_services_down(
     async with lifespan(FastAPI()):
         pass
 
-    assert order == ["jobs", "drain", "tasks within 10.0s", "services"]
+    # The time a slow request held the process open counts against the one deadline.
+    assert order == ["no new jobs", "work within 26.0s", "jobs", "services"]
+    assert drain.call_args.kwargs["before_cut"] is lifespan_module.stop_starting_steps
+    # The jobs it waits for are the ones the lifespan's own workers run.
+    running = mocker.patch("app.core.lifespan.running_jobs", return_value={"a job"})
+    assert drain.call_args.kwargs["also"]() == {"a job"}
+    running.assert_called_once_with(stopped.call_args.args[0])
+
+
+async def test_a_stop_request_leaves_new_jobs_to_the_next_process_while_requests_still_end(
+    mocker: MockerFixture,
+) -> None:
+    """Regression: a stopping server kept taking jobs for the 30 s its open requests took, then cut them off."""
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    _boot_patches(mocker)
+    stopping = asyncio.Event()
+    mocker.patch("app.core.lifespan.shutdown_requested", return_value=stopping)
+    pause = mocker.patch("app.core.lifespan.pause_queue_workers")
+    start = mocker.patch("app.core.lifespan.start_queue_workers")
+
+    async with lifespan(FastAPI()):
+        await asyncio.sleep(0)
+        pause.assert_not_called()
+        assert "background_jobs_pause" in {task.get_name() for task in asyncio.all_tasks()}
+        stopping.set()
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        pause.assert_called_once_with(start.call_args.args[0])
+
+
+async def test_services_ready_only_after_a_stop_request_start_no_jobs(
+    mocker: MockerFixture,
+) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    services_ready, stopping = asyncio.Event(), asyncio.Event()
+    _boot_patches(mocker, services_ready)
+    mocker.patch("app.core.lifespan.shutdown_requested", return_value=stopping)
+    start = mocker.patch("app.core.lifespan.start_queue_workers")
+    tap = mocker.patch("app.core.lifespan.start_dead_letter_tap")
+
+    async with lifespan(FastAPI()):
+        stopping.set()
+        services_ready.set()
+        await quiet()
+        start.assert_not_called()
+        tap.assert_not_called()
 
 
 async def test_shutdown_before_the_services_are_ready_starts_no_jobs(

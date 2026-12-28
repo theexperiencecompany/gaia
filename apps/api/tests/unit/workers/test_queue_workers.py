@@ -29,6 +29,7 @@ from app.constants.composio_webhooks import (
 )
 from app.constants.scouts import REFRESH_SCOUTS_TASK
 from app.constants.workflows import EXECUTE_WORKFLOW_TASK
+from app.utils.background_tasks import drain_background_tasks
 from app.workers import queue_workers
 from app.workers.brief_workers import build_brief_worker, build_scout_worker
 from app.workers.composio_webhook_worker import build_composio_webhook_worker
@@ -37,6 +38,7 @@ from app.workers.config.worker_settings import (
     WORKER_JOB_TIMEOUT_SECONDS,
     WorkerSettings,
 )
+from tests._harness.waits import never
 
 pytestmark = pytest.mark.unit
 
@@ -119,6 +121,8 @@ class _FakeWorker:
         self.queue_name = queue
         self.dies_with = dies_with
         self.closed = False
+        self.allow_pick_jobs = True
+        self.tasks: dict[str, asyncio.Task[None]] = {}
         self._stop = asyncio.Event()
 
     async def async_run(self) -> None:
@@ -219,3 +223,36 @@ async def test_a_build_that_fails_leaves_the_queues_already_started_stoppable(
 
 async def test_shutdown_after_a_startup_that_never_started_them_is_a_no_op() -> None:
     await queue_workers.stop_queue_workers({})
+
+
+async def test_a_paused_queue_takes_no_job_and_names_the_ones_it_still_runs(
+    raised_signals: MagicMock,
+) -> None:
+    fakes = [_FakeWorker("arq:queue:a"), _FakeWorker("arq:queue:b")]
+    ctx: dict[str, Any] = {}
+    queue_workers.start_queue_workers(ctx, [_built(fakes[0]), _built(fakes[1])])
+    running = asyncio.create_task(never())
+    ended = asyncio.create_task(asyncio.sleep(0))
+    fakes[1].tasks = {"running": running, "ended": ended}
+    await ended
+
+    queue_workers.pause_queue_workers(ctx)
+
+    assert [fake.allow_pick_jobs for fake in fakes] == [False, False]
+    assert queue_workers.running_jobs(ctx) == {running}
+    running.cancel()
+    await queue_workers.stop_queue_workers(ctx)
+
+
+async def test_a_process_that_started_no_queue_has_nothing_to_pause_or_wait_for() -> None:
+    queue_workers.pause_queue_workers({})
+    assert queue_workers.running_jobs({}) == set()
+
+
+async def test_a_queue_worker_never_holds_a_shutdown_open(raised_signals: MagicMock) -> None:
+    ctx: dict[str, Any] = {}
+    queue_workers.start_queue_workers(ctx, [_built(_FakeWorker())])
+
+    async with asyncio.timeout(1):
+        assert await drain_background_tasks(30) == 0
+    await queue_workers.stop_queue_workers(ctx)
