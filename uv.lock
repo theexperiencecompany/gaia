@@ -84,6 +84,7 @@ harness = [
     { name = "pytest-rerunfailures" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "vulture", specifier = "==2.16" },
 ]
 harness-in-api = [
     { name = "coverage", specifier = ">=7.13.4" },
@@ -98,6 +99,7 @@ lint = [
     { name = "pip-audit", specifier = "==2.10.1" },
     { name = "ruff", specifier = "==0.14.13" },
     { name = "ty", specifier = "==1.5.0" },
+    { name = "vulture", specifier = "==2.16" },
     { name = "xenon", specifier = "==0.9.3" },
 ]
 
@@ -2470,6 +2472,7 @@ dev = [
     { name = "types-simplejson" },
     { name = "types-tensorflow" },
     { name = "types-tqdm" },
+    { name = "vulture" },
     { name = "zxing-cpp" },
 ]
 verification = [
@@ -2700,6 +2703,7 @@ dev = [
     { name = "types-simplejson", specifier = ">=3.20.0.20250326" },
     { name = "types-tensorflow", specifier = ">=2.18.0.20250516" },
     { name = "types-tqdm", specifier = ">=4.67.0.20250516" },
+    { name = "vulture", specifier = "==2.16" },
     { name = "zxing-cpp", specifier = ">=3.1.1" },
 ]
 verification = [{ name = "tla-python", specifier = "==0.6.0" }]
@@ -9562,6 +9566,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/70/aa/bff50daee0488e16d611258a9b6c5a1d0c9e128f8ca424e9f4e1c0444ef2/virtualenv-21.14.13.tar.gz", hash = "sha256:de5307ba4b9a0001d9c8ea02832d38f63ca432880f416c1bface61c4323fd905", size = 5570301, upload-time = "2026-10-22T20:10:16.952Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/bb/a9/c10d8a44a29fb94a18b43fdf11f38caca53ae7c9406f11a72b1cb8f624f1/virtualenv-21.14.13-py3-none-any.whl", hash = "sha256:5fbb04138a4861580b78ba9110d529a26bc48fcc93c8ec36bc0202eeed96a788", size = 5557094, upload-time = "2026-10-22T20:10:15.096Z" },
+]
+
+[[package]]
+name = "vulture"
+version = "2.16"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/66/3e/4d08c5903b2c0c70cad583c170cc4a663fc6a61e2ad00b711fcda61358cd/vulture-2.16.tar.gz", hash = "sha256:f8d9f6e2af03011664a3c6c240c9765b3f392917d3135fddca6d6a68d359f717", size = 52680, upload-time = "2026-03-25T14:41:27.141Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f5/be/f935130312330614811dae2ea9df3f395f6d63889eb6c2e68c14507152ee/vulture-2.16-py3-none-any.whl", hash = "sha256:6e0f1c312cef1c87856957e5c2ca9608834a7c794c2180477f30bf0e4cc58eee", size = 26993, upload-time = "2026-03-25T14:41:26.21Z" },
 ]
 
 [[package]]

@@ -40,7 +40,10 @@ vi.mock("@/lib/device-info", () => ({}));
 vi.mock("@/lib/query-client", () => ({
   queryClient: { clear: () => undefined },
 }));
-vi.mock("@/features/chat/chat-stores", () => ({ clearChats }));
+vi.mock("@/features/chat/chat-stores", () => ({
+  clearChats,
+  useTemporaryChatStore: { subscribe: () => () => undefined },
+}));
 vi.mock("./qr-payload", () => ({}));
 vi.mock("./auth-api", () => ({ fetchMe: async () => ({ id: "u1" }) }));
 vi.mock("./owed-sign-outs", () => ({ settleSignOuts: async () => true }));

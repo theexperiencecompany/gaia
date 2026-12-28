@@ -21,6 +21,9 @@ async def create_message_feedback_service(
     if conversation_id is None:
         raise AppError(message="Message not found", status_code=404)
 
+    if await conversation_repository.temporary_kind(conversation_id, user_id=user_id):
+        return MessageFeedbackResponse(scored=False, reason="temporary_chat")
+
     trace_id = trace_id_for_message(message_id)
     if trace_id is None:
         return MessageFeedbackResponse(scored=False, reason="langfuse_disabled")

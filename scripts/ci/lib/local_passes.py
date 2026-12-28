@@ -14,11 +14,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import time
 
-from lib import nx_affected
-
-KEPT_SECONDS = 14 * 24 * 3600
+from lib import local_store, nx_affected
 
 
 def _git(root: Path, *args: str) -> str:
@@ -34,7 +31,6 @@ def _digest(path: Path) -> str | None:
 @dataclass(frozen=True)
 class Passes:
     root: Path
-    # In the repository's shared git directory: every worktree reads the same passes.
     store: Path
     merge_base: str
     # Each task's key when the run began.
@@ -44,7 +40,7 @@ class Passes:
     @classmethod
     def of(cls, root: Path, base: str, reasons: nx_affected.Reasons) -> Passes:
         """Key each task nx reached; one it reached by more than changed files gets none."""
-        store = (root / _git(root, "rev-parse", "--git-common-dir")).resolve() / "gaia-ci-local"
+        store = local_store.shared_store(root, "gaia-ci-local")
         merge_base = _git(root, "merge-base", base, "HEAD") if reasons else ""
         passes = cls(root, store, merge_base, {}, reasons)
         for task in reasons:
@@ -82,6 +78,4 @@ class Passes:
             return
         self.store.mkdir(exist_ok=True)
         (self.store / key).touch()
-        for old in self.store.iterdir():
-            if time.time() - old.stat().st_mtime > KEPT_SECONDS:
-                old.unlink(missing_ok=True)
+        local_store.forget_old(self.store)

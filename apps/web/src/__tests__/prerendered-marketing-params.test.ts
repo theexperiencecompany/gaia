@@ -35,4 +35,23 @@ describe("prerenderedMarketingParams", () => {
     ).resolves.toEqual([{ slug: "akiflow" }]);
     await expect(prerenderedMarketingParams(() => [])).resolves.toEqual([]);
   });
+
+  it("keeps the first page plus canonical smoke slugs on CI smoke builds", async () => {
+    vi.stubEnv("NEXT_PUBLIC_GAIA_SELFHOST", "");
+    vi.stubEnv("PRERENDER_SAMPLE", "");
+    vi.stubEnv("PRERENDER_SMOKE", "true");
+
+    await expect(
+      prerenderedMarketingParams(() => [
+        { slug: "notion" },
+        { slug: "akiflow" },
+        { slug: "motion" },
+        { slug: "ical" },
+      ]),
+    ).resolves.toEqual([
+      { slug: "akiflow" },
+      { slug: "ical" },
+      { slug: "motion" },
+    ]);
+  });
 });

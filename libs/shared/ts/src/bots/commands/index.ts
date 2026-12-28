@@ -14,6 +14,7 @@ export { newCommand } from "./new";
 export { settingsCommand } from "./settings";
 export { statusCommand } from "./status";
 export { stopCommand } from "./stop";
+export { temporaryCommand } from "./temporary";
 export { todoCommand } from "./todo";
 export { unlinkCommand } from "./unlink";
 export { workflowCommand } from "./workflow";
@@ -27,6 +28,7 @@ import { newCommand } from "./new";
 import { settingsCommand } from "./settings";
 import { statusCommand } from "./status";
 import { stopCommand } from "./stop";
+import { temporaryCommand } from "./temporary";
 import { todoCommand } from "./todo";
 import { unlinkCommand } from "./unlink";
 import { workflowCommand } from "./workflow";
@@ -47,6 +49,7 @@ export const allCommands: BotCommand[] = [
   workflowCommand,
   conversationsCommand,
   newCommand,
+  temporaryCommand,
   stopCommand,
   unlinkCommand,
 ];

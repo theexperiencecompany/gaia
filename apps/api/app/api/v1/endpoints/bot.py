@@ -22,6 +22,7 @@ from app.models.bot_models import (
     BotSettingsResponse,
     IntegrationInfo,
     LinkedUsersResponse,
+    ResetSessionRequest,
     ResetSessionResponse,
     TranscribeAudioResponse,
     UnlinkAccountResponse,
@@ -171,7 +172,7 @@ async def bot_send_message(request: Request, body: BotChatRequest) -> BotMessage
     summary="Reset Bot Session",
     description="Start a new conversation, archiving the current one.",
 )
-async def reset_session(request: Request, body: BotSessionRequest) -> ResetSessionResponse:
+async def reset_session(request: Request, body: ResetSessionRequest) -> ResetSessionResponse:
     """Archive the current conversation and start a fresh bot session."""
     await require_bot_api_key(request)
     log.set(operation="reset_session", platform=body.platform)
@@ -180,14 +181,23 @@ async def reset_session(request: Request, body: BotSessionRequest) -> ResetSessi
     user_id = user.user_id
     log.set(user={"id": user_id})
 
-    new_conversation_id = await reset_bot_session(
-        body.platform, body.platform_user_id, body.channel_id, user, is_dm=body.is_dm
+    reset = await reset_bot_session(
+        body.platform,
+        body.platform_user_id,
+        body.channel_id,
+        user,
+        is_dm=body.is_dm,
+        temporary=body.temporary,
     )
     # Explicit id: bot routes are auth-excluded, so the request context has
     # nobody to attribute to (see apps/api/CLAUDE.md, Analytics).
     capture(UserId(user_id), BotSessionReset(platform=body.platform))
     log.set(outcome="success")
-    return ResetSessionResponse(success=True, conversation_id=new_conversation_id)
+    return ResetSessionResponse(
+        success=True,
+        conversation_id=reset.conversation_id,
+        deleted_temporary=reset.deleted_temporary,
+    )
 
 
 @router.post(

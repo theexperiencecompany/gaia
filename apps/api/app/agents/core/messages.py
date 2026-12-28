@@ -9,7 +9,7 @@ from app.agents.context.assemble import assemble_context
 from app.agents.context.presence_note import presence_note_message
 from app.agents.context.section_context import SectionContext
 from app.agents.context.tiers import AgentTier
-from app.constants.chat import ConversationSource
+from app.constants.chat import ConversationSource, TemporaryChat
 from app.helpers.message_helpers import (
     build_current_time_message,
     create_system_message,
@@ -45,6 +45,8 @@ class MessageScope:
     presence: PresenceSnapshot | None = None
     #: The turn starts a conversation, so its thread has never been told where the user is.
     opens_thread: bool = False
+    #: The kind of temporary chat the turn is in; None in an ordinary one.
+    temporary: TemporaryChat | None = None
     #: The instant reaction to this turn's message, read only if it already landed.
     instant_reaction: asyncio.Task[str | None] | None = None
 
@@ -114,6 +116,7 @@ async def build_turn_context(query: str, scope: MessageScope) -> TurnContext:
                 active_todo_id=scope.active_todo_id,
                 execution_mode=scope.execution_mode,
                 source=source,
+                temporary=scope.temporary,
             )
         ),
         presence_note_message(

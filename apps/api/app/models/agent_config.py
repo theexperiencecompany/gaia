@@ -15,6 +15,7 @@ from typing import Any, Literal, cast
 from pydantic import BaseModel, ConfigDict, model_validator
 from typing_extensions import TypedDict
 
+from app.constants.chat import TemporaryChat
 from app.constants.llm import LaneConfig, OpenRouterModelKwargs, OpenRouterReasoning
 from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
@@ -212,6 +213,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: The grant of the connected app that opened the run's conversation (ask_gaia): every turn
     #: and run there serves the app's asks, held to its exposure. Inherited by every child run.
     connected_app_grant_id: str | None
+    #: Set on every run of a temporary chat: nothing of it is learned or traced, and this says
+    #: whether it may read the user's memories. Inherited by every child run.
+    temporary: TemporaryChat | None
     #: The user's resolved plan tier, stamped by ``resolve_lane`` and inherited
     #: by children; the budget wall reads it to avoid a Redis lookup, and
     #: derives the tier from the cached plan itself when absent.
@@ -311,6 +315,7 @@ class AgentConfigurableView(BaseModel):
     conversation_source: str | None = None
     source_category: str | None = None
     connected_app_grant_id: str | None = None
+    temporary: TemporaryChat | None = None
     plan_type: str | None = None
     workflow_id: str | None = None
     apps_read_only: bool = False

@@ -88,6 +88,7 @@ READS_BY_DESIGN: Mapping[str, str] = {
     "WorkflowsRepository.find_public_by_step_category": "a pattern search of public workflows",
     "WorkflowsRepository.find_public_matching": "a pattern search of public workflows",
     "IntegrationsRepository.all_with_tools": "every app's tools, cached for a day",
+    "WorkflowsRepository.public_step_categories": "the public library's categories, cached for six hours",
 }
 #: An insert of literal values reads only its own keys; one with a query inside reads what that does.
 _PLAIN_INSERT = re.compile(r"\s*INSERT INTO (?!.*\bSELECT\b)", re.IGNORECASE | re.DOTALL)

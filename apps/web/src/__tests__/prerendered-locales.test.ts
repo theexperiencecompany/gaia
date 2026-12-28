@@ -18,4 +18,12 @@ describe("prerenderedLocales", () => {
 
     expect(prerenderedLocales()).toEqual(["en"]);
   });
+
+  it("prerenders en and de on CI smoke check builds", () => {
+    vi.stubEnv("NEXT_PUBLIC_GAIA_SELFHOST", "");
+    vi.stubEnv("PRERENDER_SAMPLE", "");
+    vi.stubEnv("PRERENDER_SMOKE", "true");
+
+    expect(prerenderedLocales()).toEqual(["en", "de"]);
+  });
 });

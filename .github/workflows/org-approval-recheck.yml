@@ -1,0 +1,43 @@
+name: Org Approval Recheck
+
+# Re-runs CI on an open PR whenever a human org member submits or dismisses a
+# decisive review (APPROVED / CHANGES_REQUESTED / DISMISSED), so approving a PR
+# that grew a baseline or added a lint/type/security ignore automatically flips
+# baseline-growth green (and dismissing an approval flips it back red).
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: org-approval-recheck-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  recheck:
+    name: Re-check CI after org review
+    if: >-
+      github.event.pull_request.state == 'open'
+      && github.event.review.user.type == 'User'
+      && (github.event.review.author_association == 'OWNER' || github.event.review.author_association == 'MEMBER')
+      && github.event.review.state != 'commented'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Re-run CI with updated org review state
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/ci/runner.py rescope ci.yml

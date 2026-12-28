@@ -52,7 +52,7 @@ from app.services.payments.dodo_cancel import cancel_all_for_deletion
 from app.services.payments.payment_service import payment_service
 from app.services.platform_link_service import PlatformLinkService, linked_platforms_of, stored_link
 from app.services.providers.provider_credentials_service import resolve as resolve_provider
-from app.services.sandbox.local_sandbox import get_local_sandbox
+from app.services.sandbox.local_sandbox import MemorylessDockerSandbox, get_local_sandbox
 from app.services.storage import delete_user_workspace
 from app.utils.auth_utils import bot_user_cache_key
 from shared.py.wide_events import log
@@ -104,6 +104,7 @@ async def _kill_sandboxes(user: UserDocument) -> None:
         )
     if settings.deployment.local_code_sandbox:
         await get_local_sandbox(user.id).kill()
+        await MemorylessDockerSandbox(user.id).kill()
 
 
 async def _delete_blobs(user: UserDocument) -> None:

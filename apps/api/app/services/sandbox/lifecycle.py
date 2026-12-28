@@ -65,6 +65,7 @@ from app.services.sandbox.local_sandbox import (
     CodingSandbox,
     EphemeralDockerSandbox,
     LocalDockerSandbox,
+    MemorylessDockerSandbox,
     ensure_local_sandbox_image,
     get_local_sandbox,
     pop_local_sandbox,
@@ -147,7 +148,9 @@ async def warm_local_sandbox_image() -> None:
 
 
 @contextlib.asynccontextmanager
-async def _acquire_local_sandbox(user_id: str) -> AsyncGenerator[LocalDockerSandbox]:
+async def _acquire_local_sandbox(
+    user_id: str, *, hide_memories: bool
+) -> AsyncGenerator[LocalDockerSandbox]:
     """Yield the local Docker-exec sandbox with the E2B path acquire guarantees.
 
     Per-user serialized with death-eviction of dead containers; JuiceFS mounts
@@ -157,13 +160,14 @@ async def _acquire_local_sandbox(user_id: str) -> AsyncGenerator[LocalDockerSand
     lock = await pool.get_lock(user_id)
     await lock.acquire()
     try:
-        sbx = get_local_sandbox(user_id)
+        sbx = MemorylessDockerSandbox(user_id) if hide_memories else get_local_sandbox(user_id)
         async with fs_timer(FsOps.SBX_ACQUIRE):
             created = await sbx.ensure_started()
         _record(operation="acquire", source="local_docker", sandbox_id=sbx.sandbox_id)
         if created:
-            # A run watching this user lived in a container that is gone, so this is a replacement.
-            await _set_up_agents_home(user_id, sbx, replaced=True)
+            # A run watching this user lived in a container that is gone, so this is a replacement;
+            # the memoryless one stands beside it and replaces nothing.
+            await _set_up_agents_home(user_id, sbx, replaced=not hide_memories)
         try:
             yield sbx
         except Exception:
@@ -1017,17 +1021,20 @@ async def pause_idle_sandbox(user_id: str) -> bool:
 
 
 @contextlib.asynccontextmanager
-async def acquire_sandbox(user_id: str) -> AsyncGenerator[CodingSandbox]:
+async def acquire_sandbox(
+    user_id: str, *, hide_memories: bool = False
+) -> AsyncGenerator[CodingSandbox]:
     """Yield a live sandbox for the user, serialized per user with debounced pause.
 
     On self-host without an E2B key this yields the local Docker-exec backend
-    and bypasses the E2B pool machinery entirely.
+    and bypasses the E2B pool machinery entirely. hide_memories is for a command that must not
+    see the user's memory folders: run it as hidden_memories.without_memories says.
     """
     if not user_id:
         raise SandboxAcquisitionError("user_id is required")
 
     if await use_local_sandbox():
-        async with _acquire_local_sandbox(user_id) as sbx:
+        async with _acquire_local_sandbox(user_id, hide_memories=hide_memories) as sbx:
             yield sbx
         return
 

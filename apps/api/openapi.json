@@ -17311,6 +17311,16 @@
               }
             ]
           },
+          "temporary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemporaryChat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "todo_id": {
             "anyOf": [
               {
@@ -17354,6 +17364,7 @@
           "starred",
           "todo_id",
           "connected_app_grant_id",
+          "temporary",
           "artifacts",
           "createdAt",
           "updatedAt",
@@ -19868,7 +19879,7 @@
         "type": "object"
       },
       "MessageFeedbackResponse": {
-        "description": "`scored=False` with `reason=\"langfuse_disabled\"` is a successful ack.",
+        "description": "`scored=False` with a `reason` (langfuse_disabled, temporary_chat) is a successful ack.",
         "properties": {
           "reason": {
             "anyOf": [
@@ -24939,6 +24950,14 @@
             ],
             "title": "Publishedat"
           },
+          "similar": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SimilarApp"
+            },
+            "title": "Similar",
+            "type": "array"
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
@@ -27766,6 +27785,57 @@
         "title": "ReportReason",
         "type": "string"
       },
+      "ResetSessionRequest": {
+        "description": "Starts a fresh conversation in a bot session; a temporary one when it says which kind.",
+        "properties": {
+          "channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Channel/group ID (None for DM)",
+            "title": "Channel Id"
+          },
+          "is_dm": {
+            "default": false,
+            "description": "Whether this conversation is a direct message. Discord and Slack DM channel ids differ from the user id, so the server cannot tell a DM from a channel without this.",
+            "title": "Is Dm",
+            "type": "boolean"
+          },
+          "platform": {
+            "description": "Platform name (discord, slack, etc.)",
+            "title": "Platform",
+            "type": "string"
+          },
+          "platform_user_id": {
+            "description": "User's ID on the platform",
+            "minLength": 1,
+            "title": "Platform User Id",
+            "type": "string"
+          },
+          "temporary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemporaryChat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start a temporary chat of this kind; None starts an ordinary one"
+          }
+        },
+        "required": [
+          "platform",
+          "platform_user_id"
+        ],
+        "title": "ResetSessionRequest",
+        "type": "object"
+      },
       "ResetSessionResponse": {
         "description": "Response model for a bot session reset.",
         "properties": {
@@ -27773,6 +27843,12 @@
             "description": "The new conversation ID",
             "title": "Conversation Id",
             "type": "string"
+          },
+          "deleted_temporary": {
+            "default": false,
+            "description": "Whether the conversation left was a temporary one, now deleted",
+            "title": "Deleted Temporary",
+            "type": "boolean"
           },
           "success": {
             "description": "Whether the session reset succeeded",
@@ -29249,6 +29325,16 @@
               }
             ]
           },
+          "temporary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemporarySend"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "maxLength": 32768,
             "title": "Text",
@@ -29762,6 +29848,51 @@
           "password"
         ],
         "title": "SignupRequest",
+        "type": "object"
+      },
+      "SimilarApp": {
+        "description": "An app that does a similar job, as its card on another app's page shows it.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "iconUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iconurl"
+          },
+          "integrationId": {
+            "title": "Integrationid",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "integrationId",
+          "slug",
+          "name",
+          "description",
+          "category"
+        ],
+        "title": "SimilarApp",
         "type": "object"
       },
       "Skill": {
@@ -31901,6 +32032,25 @@
         ],
         "title": "SystemWorkflowsProvisionedNotification",
         "type": "object"
+      },
+      "TemporaryChat": {
+        "description": "A chat GAIA never learns from and deletes when it ends, by whether it may read the user's memories.",
+        "enum": [
+          "without_memory",
+          "with_memory"
+        ],
+        "title": "TemporaryChat",
+        "type": "string"
+      },
+      "TemporarySend": {
+        "description": "What a message asks of a temporary chat: open one, or go on in the one it names.",
+        "enum": [
+          "without_memory",
+          "with_memory",
+          "continue"
+        ],
+        "title": "TemporarySend",
+        "type": "string"
       },
       "TimelineCard": {
         "additionalProperties": false,
@@ -41073,7 +41223,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BotSessionRequest"
+                "$ref": "#/components/schemas/ResetSessionRequest"
               }
             }
           },
@@ -63646,6 +63796,22 @@
                 }
               ],
               "title": "Conversationid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "temporary",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TemporarySend"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Temporary"
             }
           }
         ],

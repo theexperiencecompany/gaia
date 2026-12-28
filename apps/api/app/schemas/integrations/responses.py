@@ -372,6 +372,17 @@ class MCPConfigDetail(CamelModel):
     auth_type: Literal["none", "oauth", "bearer"] | None = None
 
 
+class SimilarApp(CamelModel):
+    """An app that does a similar job, as its card on another app's page shows it."""
+
+    integration_id: str
+    slug: str
+    name: str
+    description: str
+    category: str
+    icon_url: str | None = None
+
+
 class PublicIntegrationDetailResponse(CamelModel):
     """Full public integration details for public pages (SEO/sharing)."""
 
@@ -405,6 +416,9 @@ class PublicIntegrationDetailResponse(CamelModel):
 
     # Rich content — only present for native (platform) integrations
     content: IntegrationContent | None = None
+
+    # Closest first; empty for a community integration.
+    similar: list[SimilarApp] = []
 
     @computed_field
     @property

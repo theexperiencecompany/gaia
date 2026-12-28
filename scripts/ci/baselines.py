@@ -39,10 +39,19 @@ import ast
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+
+from lib.github import GitHub, GitHubError, ci_event
+from lib.org_approval import (
+    IgnoreEscape,
+    find_new_ignores,
+    resolve_pr_numbers,
+    verify_prs_org_approved,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CHANGES_SCRIPT = REPO_ROOT / "scripts" / "ci" / "changes.sh"
@@ -418,7 +427,14 @@ class _CheckPolicy:
     removed_is_growth: bool = False
 
 
-def _growth_in(path: str, head_source: str, base_source: str, policy: _CheckPolicy) -> list[Growth]:
+def _growth_in(
+    path: str,
+    head_source: str,
+    base_source: str,
+    policy: _CheckPolicy,
+    *,
+    honor_comments: bool = True,
+) -> list[Growth]:
     head_lines = head_source.splitlines()
     base_comments = _comments(base_source)
     base_groups = policy.read(base_source, path)
@@ -432,7 +448,9 @@ def _growth_in(path: str, head_source: str, base_source: str, policy: _CheckPoli
             new_is_growth=policy.new_is_growth,
             removed_is_growth=policy.removed_is_growth,
         ):
-            if not approved(head_lines, entry, base_comments, skip_entry_run=policy.skip_entry_run):
+            if not honor_comments or not approved(
+                head_lines, entry, base_comments, skip_entry_run=policy.skip_entry_run
+            ):
                 found.append(Growth(path, entry, was, removed=removed))
     return found
 
@@ -441,8 +459,13 @@ def _read_lines(source: str, _path: str) -> dict[str, list[Entry]]:
     return {"": line_entries(source)}
 
 
-def find_growth(root: Path, base: str) -> list[Growth]:
-    """Return every unapproved growth in the working tree's baselines against base."""
+def find_growth(root: Path, base: str, *, honor_comments: bool = True) -> list[Growth]:
+    """Return every baseline growth in the working tree against base.
+
+    When honor_comments=True (default), entries with a newly written `# growth approved by ...`
+    comment directly above them are omitted. Pass honor_comments=False to collect every baseline
+    growth so CI can also verify a real GitHub org-member Approve review.
+    """
     at_base = set(_git(root, "ls-tree", "-r", "--name-only", base).splitlines())
     found: list[Growth] = []
     kinds: list[tuple[tuple[str, ...], _CheckPolicy]] = [
@@ -464,7 +487,13 @@ def find_growth(root: Path, base: str) -> list[Growth]:
                 if path not in at_base:
                     continue
                 base_source = _git(root, "show", f"{base}:{path}")
-                found += _growth_in(path, file.read_text(encoding="utf-8"), base_source, policy)
+                found += _growth_in(
+                    path,
+                    file.read_text(encoding="utf-8"),
+                    base_source,
+                    policy,
+                    honor_comments=honor_comments,
+                )
     for rel_path, var_name, new_is_growth, removed_is_growth in SPEED_BUDGET_TARGETS:
         file = root / rel_path
         if rel_path not in at_base or not file.is_file():
@@ -476,27 +505,116 @@ def find_growth(root: Path, base: str) -> list[Growth]:
             new_is_growth=new_is_growth,
             removed_is_growth=removed_is_growth,
         )
-        found += _growth_in(rel_path, file.read_text(encoding="utf-8"), base_source, policy)
+        found += _growth_in(
+            rel_path,
+            file.read_text(encoding="utf-8"),
+            base_source,
+            policy,
+            honor_comments=honor_comments,
+        )
     return found
+
+
+def _org_review_required(explicit_flag: bool) -> bool:
+    if explicit_flag:
+        return True
+    return os.environ.get("GITHUB_ACTIONS") == "true" and ci_event() in (
+        "pull_request",
+        "merge_group",
+    )
+
+
+def _check_org_approval(
+    root: Path,
+    base: str,
+    all_growth: list[Growth],
+    ignores: list[IgnoreEscape],
+) -> int:
+    repo = os.environ.get("GITHUB_REPOSITORY") or ""
+    if not repo:
+        print(
+            "::error::baseline-growth: GITHUB_REPOSITORY is unset; cannot verify org-member PR approval"
+        )
+        return 1
+    org = repo.split("/", 1)[0]
+    affected_paths = [g.path for g in all_growth] + [esc.path for esc in ignores]
+    try:
+        gh = GitHub.from_env()
+        pr_numbers = resolve_pr_numbers(root, base, affected_paths, gh, repo)
+        ok, approvers, unapproved = verify_prs_org_approved(gh, repo, pr_numbers)
+    except GitHubError as err:
+        print(f"::error::baseline-growth: failed to verify GitHub org-member approval: {err}")
+        return 1
+    if ok:
+        print(
+            f"baseline-growth: {len(all_growth)} baseline growth(s) and {len(ignores)} new ignore(s) "
+            f"approved by `{org}` org member(s): {', '.join(approvers)}"
+        )
+        return 0
+    pr_hint = (
+        f"PR(s) {', '.join(f'#{n}' for n in unapproved)}"
+        if unapproved
+        else "this PR (no PR number found)"
+    )
+    for growth in all_growth:
+        print(
+            f"::error file={growth.path},line={growth.entry.line}::{growth.message()} "
+            f"-- requires an APPROVED GitHub review on {pr_hint} from a human member of `{org}`"
+        )
+    for esc in ignores:
+        print(
+            f"::error file={esc.path},line={esc.line}::{esc.message()} "
+            f"-- fix the violation instead, or get an APPROVED GitHub review on {pr_hint} "
+            f"from a human member of `{org}`"
+        )
+    print(
+        f"baseline-growth: {len(all_growth)} baseline growth(s) and {len(ignores)} new ignore(s) "
+        f"lack an APPROVED GitHub review from a human member of `{org}` on {pr_hint}"
+    )
+    return 1
 
 
 def cmd_growth(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="baselines.py growth")
     parser.add_argument("--base", help="revision to compare against (default: the PR's merge-base)")
+    parser.add_argument(
+        "--require-org-approval",
+        action="store_true",
+        help="require a GitHub APPROVED review from a human org member for baseline growths and new ignores",
+    )
     parser.add_argument("--root", type=Path, default=REPO_ROOT, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     base = resolve_base(args.root, args.base)
-    found = find_growth(args.root, base)
-    for growth in found:
+    unapproved_growth = find_growth(args.root, base, honor_comments=True)
+    for growth in unapproved_growth:
         print(
             f"::error file={growth.path},line={growth.entry.line}::{growth.message()} "
             f"-- fix the violation instead; only on the founder's explicit approval, "
             f"write `{APPROVAL_FORMAT}` directly above it"
         )
-    if found:
-        print(f"baseline-growth: {len(found)} unapproved baseline growth(s) against {base[:12]}")
+    if unapproved_growth:
+        print(
+            f"baseline-growth: {len(unapproved_growth)} unapproved baseline growth(s) against {base[:12]}"
+        )
         return 1
-    print(f"baseline-growth: no baseline grew against {base[:12]}")
+
+    all_growth = find_growth(args.root, base, honor_comments=False)
+    ignores = find_new_ignores(args.root, base)
+    if not all_growth and not ignores:
+        print(f"baseline-growth: no baseline grew and no new ignores added against {base[:12]}")
+        return 0
+
+    if _org_review_required(args.require_org_approval):
+        return _check_org_approval(args.root, base, all_growth, ignores)
+
+    if ignores:
+        for esc in ignores:
+            print(
+                f"baseline-growth: notice {esc.path}:{esc.line}: {esc.message()} "
+                "(CI requires an APPROVED GitHub review from a human org member)"
+            )
+    if not all_growth:
+        print(f"baseline-growth: no baseline grew against {base[:12]}")
     return 0
 
 

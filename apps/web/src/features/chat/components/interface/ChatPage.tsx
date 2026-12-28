@@ -24,7 +24,9 @@ import { NewChatLayout } from "@/features/chat/components/interface/layouts/NewC
 import { VoiceControlBarPending } from "@/features/chat/components/voice-agent/VoiceControlBarPending";
 import { VoiceModeBackground } from "@/features/chat/components/voice-agent/VoiceModeBackground";
 import { useConversationSync } from "@/features/chat/hooks/useConversationSync";
+import { useTemporaryChatStore } from "@/features/chat/live/temporaryChat";
 import { useOpenConversation } from "@/features/chat/live/useLiveChat";
+import { TemporaryChatOver } from "@/features/chat/temporary/TemporaryChatOver";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { useDragAndDrop } from "@/hooks/ui/useDragAndDrop";
 import { toast } from "@/lib/toast";
@@ -62,7 +64,8 @@ const MainChat = React.memo(function MainChat() {
   const activeConversationId = useChatStore(
     (state) => state.activeConversationId,
   );
-  useOpenConversation(activeConversationId);
+  const isOver = useTemporaryChatStore((state) => state.chat?.isOver === true);
+  useOpenConversation(isOver ? null : activeConversationId);
 
   // Imperative scroll control from the message scroller — used by the
   // composer to snap to the live edge on send. Instant, not smooth: bubbles
@@ -149,10 +152,14 @@ const MainChat = React.memo(function MainChat() {
             chatRef={chatRef}
             dragHandlers={dragHandlers}
             bottomBar={
-              <>
-                <PaywallNotice className="mb-10" />
-                <Composer {...composerProps} />
-              </>
+              isOver ? (
+                <TemporaryChatOver />
+              ) : (
+                <>
+                  <PaywallNotice className="mb-10" />
+                  <Composer {...composerProps} />
+                </>
+              )
             }
           />
         </Suspense>

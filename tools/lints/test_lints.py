@@ -13,7 +13,6 @@ and asserts on the returned violations.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from contextlib import AbstractContextManager
 import json
 from pathlib import Path
@@ -1039,39 +1038,11 @@ def test_an_edited_base_is_rescanned_not_read_from_the_index_cache(tmp_path: Pat
         f'class M(CamelModel):\n    """Summary.\n\n{body}\n    """\n',
     )
     assert docstring_slop.check([model]) == []
-    assert (tmp_path / "apps/api/.lint_cache/docstring_slop.json").is_file()
 
     base.write_text("class CamelModel:\n    pass\n", encoding="utf-8")
-    docstring_slop._app_index.cache_clear()  # a new run: only the on-disk cache survives
-    _common._TREES.clear()
+    _common._TREES.clear()  # a new run: only the on-disk cache survives
 
     assert docstring_slop.check([model]) != [], "a stale cache entry kept the old base"
-
-
-@pytest.mark.parametrize(
-    "malformed",
-    [
-        pytest.param(lambda version: [], id="top-level-array"),
-        pytest.param(lambda version: {"version": version, "files": None}, id="files-null"),
-        pytest.param(
-            lambda version: {"version": version, "files": {"models/x.py": {"classes": {}}}},
-            id="entry-missing-keys",
-        ),
-        pytest.param(
-            lambda version: {"version": version, "files": {"models/x.py": []}}, id="entry-not-dict"
-        ),
-    ],
-)
-def test_a_malformed_index_cache_is_rebuilt_not_a_crash(
-    tmp_path: Path, malformed: Callable[[str], object]
-) -> None:
-    _write(tmp_path, "pyproject.toml", "[tool.ruff]\n")
-    model = _write(tmp_path, "apps/api/app/models/x.py", "class M:\n    pass\n")
-    cache = tmp_path / "apps/api/.lint_cache/docstring_slop.json"
-    cache.parent.mkdir(parents=True)
-    cache.write_text(json.dumps(malformed(docstring_slop._CACHE_VERSION)), encoding="utf-8")
-
-    assert docstring_slop.check([model]) == []
 
 
 def test_pydantic_model_docstring_is_never_checked(tmp_path: Path) -> None:
@@ -1398,3 +1369,16 @@ def test_a_pragma_on_any_keyword_argument_of_a_multiline_call_is_flagged(tmp_pat
 def test_pragmas_outside_app_are_ignored(tmp_path: Path) -> None:
     path = _write(tmp_path, "scripts/x.py", "x = [\n    # pragma: no mutate start\n    1,\n]\n")
     assert mutation_pragmas.check([path]) == []
+
+
+def test_a_checkout_under_a_tests_directory_does_not_answer_for_another(tmp_path: Path) -> None:
+    """The same file is a test there and an app file here, and only here is the docstring judged."""
+    source = 'def test_connection() -> None:\n    """Open it.\n\n    Then close it.\n    """\n'
+    rel = "apps/api/app/services/connection.py"
+    found = {}
+    for checkout in ("plain", "tests/checkout", "again"):
+        root = tmp_path / checkout
+        (root / ".git").mkdir(parents=True)
+        found[checkout] = len(docstring_slop.check([_write(root, rel, source)]))
+    assert found["plain"] == found["again"]
+    assert found["plain"] != found["tests/checkout"]

@@ -11,10 +11,15 @@ from app.config.oauth_config import all_integrations
 from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
+from app.constants.public_pages import (
+    MARKETPLACE_PAGE_CACHE_PREFIX,
+    PUBLIC_PAGE_CACHE_TTL,
+    WRITTEN_PAGES_CACHE_KEY,
+)
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.db.repositories.workflows import workflow_repository
 from app.db.vector.public_integration_store import search_public_integrations
+from app.decorators.caching import Cacheable
 from app.helpers.integration_helpers import (
     format_public_integration_response,
     parse_integration_slug,
@@ -22,11 +27,7 @@ from app.helpers.integration_helpers import (
 from app.helpers.slug_helpers import generate_integration_slug
 from app.models.connector_cards import ConnectorCardInfo
 from app.models.oauth_models import ConnectStart
-from app.models.workflow_models import (
-    PublicWorkflowCard,
-    PublicWorkflowsResponse,
-    public_workflow_steps,
-)
+from app.models.workflow_models import PublicWorkflowsResponse
 from app.schemas.errors import error_responses
 from app.schemas.integrations.requests import ConnectIntegrationRequest
 from app.schemas.integrations.responses import (
@@ -38,15 +39,13 @@ from app.schemas.integrations.responses import (
     WrittenPagesResponse,
 )
 from app.services.analytics_service import capture
-from app.services.integrations.addable_apps import AddableApp, app_at_page
+from app.services.integrations.addable_apps import AddableApp, app_at_page, apps_like
 from app.services.integrations.integration_connection_service import (
     initiate_integration_connection,
 )
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integrations import add_user_integration
-from app.services.mcp.mcp_tools_service import get_integration_tools
-from app.services.workflow.service import ensure_public_workflow_slug
-from app.utils.creator import format_creator
+from app.services.workflow.related_workflows import related_workflows
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 from shared.py.wide_events import log
@@ -58,6 +57,7 @@ router = APIRouter()
     "/public/{identifier}",
     responses=error_responses({404: "Integration not found", 500: "Failed to fetch integration"}),
 )
+@Cacheable(key_pattern=MARKETPLACE_PAGE_CACHE_PREFIX + ":{identifier}", ttl=PUBLIC_PAGE_CACHE_TTL)
 async def get_public_integration(
     identifier: str,
 ) -> PublicIntegrationDetailResponse:
@@ -72,7 +72,7 @@ async def get_public_integration(
             None,
         )
         if native:
-            stored_tools = await get_integration_tools(native.id)
+            stored_tools = await integration_repository.get_tools(native.id)
             integration_tools = [
                 IntegrationTool(name=t.name, description=t.description) for t in stored_tools
             ]
@@ -99,6 +99,7 @@ async def get_public_integration(
                 if native.connector_config
                 else None,
                 content=native.content or await integration_repository.page_content(native.id),
+                similar=await apps_like(native.id),
             )
 
         # 2. Try direct slug match first (new format without hash)
@@ -136,6 +137,7 @@ async def get_public_integration(
 
 
 @router.get("/public-pages")
+@Cacheable(key_pattern=WRITTEN_PAGES_CACHE_KEY, ttl=PUBLIC_PAGE_CACHE_TTL)
 async def list_written_pages() -> WrittenPagesResponse:
     """List every app with a page of its own, for the sitemap and the A to Z."""
     log.set(operation="list_written_pages")
@@ -148,7 +150,7 @@ async def _app_page(app: AddableApp) -> PublicIntegrationDetailResponse:
     """Return the page of an app beyond the catalog; its tools are known once someone has connected it."""
     item = app.item
     stored_tools, content = await asyncio.gather(
-        get_integration_tools(item.id), integration_repository.page_content(item.id)
+        integration_repository.get_tools(item.id), integration_repository.page_content(item.id)
     )
     log.set(integration_name=item.name, outcome="success")
     return PublicIntegrationDetailResponse(
@@ -164,6 +166,7 @@ async def _app_page(app: AddableApp) -> PublicIntegrationDetailResponse:
         origin=item.origin,
         auth_type=item.auth_type,
         content=content,
+        similar=await apps_like(item.id),
     )
 
 
@@ -355,38 +358,13 @@ async def get_related_workflows(
     try:
         log.set(operation="get_related_workflows", integration_id=identifier)
 
-        # Normalize limit/offset
-        limit = max(1, min(limit, 50))
-        offset = max(0, offset)
-
-        # Mix featured (is_explore) and community (is_public) workflows that use
-        # this integration, most-run first. The repository regex-escapes the
-        # identifier so it matches literally (ReDoS / injection guard).
-        rows = await workflow_repository.find_public_by_step_category(
-            identifier, limit=limit, offset=offset
+        related = await related_workflows(
+            identifier, limit=max(1, min(limit, 50)), offset=max(0, offset)
         )
-        total = await workflow_repository.count_public_by_step_category(identifier)
 
-        for row in rows:
-            await ensure_public_workflow_slug(row)
-        formatted_workflows = [
-            PublicWorkflowCard(
-                id=row.id,
-                title=row.title,
-                description=row.description,
-                slug=row.public_slug,
-                prompt=row.prompt,
-                steps=public_workflow_steps(row),
-                total_executions=row.total_executions,
-                created_at=row.created_at,
-                creator=format_creator(row),
-            )
-            for row in rows
-        ]
-
-        log.set(result_count=len(formatted_workflows))
+        log.set(result_count=len(related.workflows))
         log.set(outcome="success")
-        return PublicWorkflowsResponse(workflows=formatted_workflows, total=total)
+        return related
 
     except Exception as e:
         log.error(

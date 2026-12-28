@@ -25,6 +25,7 @@ from app.constants.email import (
     EMAIL_ATTACHMENT_FAIL_WHY,
 )
 from app.models.mail_models import AttachmentReference, ComposioAttachment
+from app.services.remembered_files import require_open_to_current_run
 from app.services.storage.juicefs import resolve_user_file_sync, to_workspace_relative_path
 from app.utils.errors import AppError
 from app.utils.url_safety import assert_public_http_url_sync
@@ -52,9 +53,9 @@ def upload_file_reference(
         # `resolve_user_file_sync` already contains the path to the user's own
         # workspace root (defeats ../ and symlink escape), so Composio's generic
         # denylist/allowlist for untrusted paths is redundant here.
-        host_path: Path = resolve_user_file_sync(
-            user_id, to_workspace_relative_path(ref.workspace_path)
-        )
+        rel = to_workspace_relative_path(ref.workspace_path)
+        require_open_to_current_run(user_id, rel)
+        host_path: Path = resolve_user_file_sync(user_id, rel)
         return FileUploadable.from_path(
             client=client,
             file=str(host_path),

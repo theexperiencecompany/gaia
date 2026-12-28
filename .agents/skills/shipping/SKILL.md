@@ -27,7 +27,7 @@ One heavy command at a time. Run only the rows your change reaches.
 | You changed | Run |
 |---|---|
 | any Python | `mise run lint:py`, `mise ci:local`, `mise test:one <test files>` |
-| `apps/api/app/**` | also `mise mutation:one <changed modules>`: a surviving mutant ejects the PR |
+| `apps/api/app/**` | also `mise mutation:one` (every changed module; the pre-push hook runs it too): a surviving mutant ejects the PR |
 | code that integration, contract or e2e tests call (search for callers, not only files you edited) | `mise test:one:services <files>` |
 | any TypeScript | `mise run lint`, `mise run type-check`, the project's tests |
 | chat, web or bot behaviour | `mise dev --sim`, then `mise e2e:web:screen` and `pnpm nx run bot-harness:e2e`, then `mise sim:down` |

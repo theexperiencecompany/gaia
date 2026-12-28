@@ -3,6 +3,7 @@ language js(typescript, jsx)
 
 // The import ban cannot see this one: @expo/ui draws an SF Symbol from a prop.
 JsxAttribute() as $node where {
+  $node <: includes "system",
   $node <: r"\s*system(?:Image|Name)=[\s\S]*",
   register_diagnostic(
     span = $node,

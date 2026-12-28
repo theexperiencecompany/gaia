@@ -129,6 +129,8 @@ const ROUNDED = /^rounded($|-)/;
 const STYLE_KEY =
   /^(color|background.*|border|border(Top|Right|Bottom|Left|Inline|Block)(Start|End)?|border.*Color|border.*Radius|padding.*)$/;
 
+// Every traversal below is noScope: no rule asks babel for a scope, and building them was half the scan.
+
 const MODULE_EXTENSIONS = [".ts", ".tsx", "/index.ts", "/index.tsx"];
 
 /** The utility a class token names once its variants (hover:, md:, data-[x]:) and !/- are stripped. */
@@ -206,13 +208,14 @@ class Module {
         if (imported && /^[A-Z]/.test(imported)) this.heroNamed.set(local, imported);
       }
     }
-    traverse.default(this.ast, {
-      VariableDeclarator: (path) => {
-        const { id, init } = path.node;
-        if (path.parent.kind === "const" && id.type === "Identifier" && init) {
-          this.consts.set(id.name, init);
-        }
-      },
+    // Set on reaching the declarator, not its declaration: of two with one name the last read stays.
+    const constant = new Set();
+    traverse.default.cheap(this.ast, (node) => {
+      if (node.type === "VariableDeclaration" && node.kind === "const") {
+        for (const declarator of node.declarations) constant.add(declarator);
+      } else if (constant.has(node) && node.id.type === "Identifier" && node.init) {
+        this.consts.set(node.id.name, node.init);
+      }
     });
   }
 
@@ -363,6 +366,19 @@ function heroTag(name, module, wrappers) {
   return null;
 }
 
+// "\x40heroui/react" is the same import: a file with such an escape is always parsed.
+const ESCAPED_CHARACTER = /\\[xu]/;
+
+/** Whether src can name a HeroUI component or a GAIA wrapper at all; if not, no override is in it. */
+function mayStyleHero(file, src) {
+  return (
+    src.includes(HEROUI) ||
+    src.includes("shared/") ||
+    file.startsWith(HEROUI_WRAPPER_DIR) ||
+    ESCAPED_CHARACTER.test(src)
+  );
+}
+
 /** The components a shared file exports that pass their own className to a HeroUI or variant-styled element. */
 export function heroWrappersIn(file, src) {
   const module = Module.load(file, src);
@@ -372,6 +388,7 @@ export function heroWrappersIn(file, src) {
   }
   const wrappers = new Set();
   traverse.default(module.ast, {
+    noScope: true,
     JSXOpeningElement(nodePath) {
       const top = nodePath.findParent((p) => p.parentPath?.isProgram());
       const component = exportedComponentName(top?.node);
@@ -393,9 +410,11 @@ export function heroWrappersIn(file, src) {
 
 /** Each override as `{ line, entry }`; entry is `<file>:<Component>:<token or style key>`. */
 export function heroStyleOverridesIn(file, src, wrappers) {
+  if (!mayStyleHero(file, src)) return [];
   const module = Module.load(file, src);
   const found = [];
   traverse.default(module.ast, {
+    noScope: true,
     JSXOpeningElement(nodePath) {
       const tag = heroTag(nodePath.node.name, module, wrappers);
       if (!tag || UNSTYLED_COMPONENTS.has(tag.split(".")[0])) return;
@@ -452,6 +471,7 @@ function isUnlabelledIconButton(node, module) {
 function rendersPart(elementPath, part, module) {
   let found = false;
   elementPath.traverse({
+    noScope: true,
     JSXOpeningElement(inner) {
       if (heroTag(inner.node.name, module, new Map()) === part) {
         found = true;
@@ -549,6 +569,7 @@ function colouredIcons(elementPath, module) {
   const found = [];
   const isIconOnly = attrNamed(elementPath.node.openingElement, "isIconOnly") !== undefined;
   elementPath.traverse({
+    noScope: true,
     JSXOpeningElement(inner) {
       const name = jsxName(inner.node.name);
       if (!ICON_NAME.test(name)) return;
@@ -613,6 +634,10 @@ function buttonDrift(elementPath, module, file) {
 
 /** Each v2 leftover, missing control part or bare component a GAIA wrapper replaces, as `{ line, message }`. */
 export function heroUsageIn(file, src) {
+  // Outside JSX the rules read only the @heroui imports.
+  if (file.endsWith(".ts") && !src.includes("@heroui/") && !ESCAPED_CHARACTER.test(src)) {
+    return [];
+  }
   const module = Module.load(file, src);
   const found = [];
   for (const stmt of module.ast.program.body) {
@@ -630,6 +655,7 @@ export function heroUsageIn(file, src) {
   let firstColumnLine = null;
   let hasRowHeader = false;
   traverse.default(module.ast, {
+    noScope: true,
     JSXText(nodePath) {
       const text = nodePath.node.value.trim().replace(/\s+/g, " ");
       if (!NOTHING_HERE.test(text) || file === EMPTY_STATE_FILE || !file.startsWith("apps/web/")) return;
