@@ -26,15 +26,15 @@ from app.services.conversation.comms_runner import CommsGraphRunner
 from app.services.conversation.composition import (
     PostHogTurnAnalytics,
     RuntimeEffects,
-    drain_conversation_steps,
-    running_steps,
+    stop_starting_steps,
 )
 from app.services.conversation.log_store import ConversationLogStore
 from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.chat import ChatTurnReacted
 from shared.py.analytics.context import AnalyticsContext, current_analytics_context
-from tests.helpers import WideEventRecorder, captured_wide_event, reaction_answers
+from tests._harness.steps import running_steps
+from tests.helpers import WideEventRecorder, reaction_answers
 from tests.unit.services.conversation.log_helpers import EMPTY, logged, user
 
 USER_ID = "6af8ad62a1e833e183aa7a4d"
@@ -82,37 +82,20 @@ async def test_a_stop_covering_no_work_releases_the_conversations_idle_browser()
     stop.assert_awaited_once_with("c1", USER_ID)
 
 
-async def test_a_drain_with_nothing_running_cuts_off_nothing(
+async def test_a_stopping_process_answers_until_its_time_is_up_then_starts_no_step(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(composition._steps, "draining", composition._steps.draining)
-    assert await drain_conversation_steps(grace_seconds=0) == 0
-
-
-async def test_a_step_still_running_past_the_grace_is_cut_off(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(composition._steps, "draining", composition._steps.draining)
-    _held_steps(monkeypatch)
-    await _effects().kick("c1", USER_ID)
-    (step,) = running_steps()
-    assert await drain_conversation_steps(grace_seconds=0.01) == 1
-    await asyncio.sleep(0)
-    assert step.cancelled()
-
-
-async def test_a_drained_process_starts_no_step_and_waits_for_the_running_ones(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(composition._steps, "draining", composition._steps.draining)
+    monkeypatch.setattr(composition._steps, "stopped", False)
     release = _held_steps(monkeypatch)
     await _effects().kick("c1", USER_ID)
-    (step,) = running_steps()
-    asyncio.get_running_loop().call_later(0.01, release.set)
-    assert await drain_conversation_steps(grace_seconds=5) == 0
-    assert step.done()
+    stop_starting_steps()
     await _effects().kick("c2", USER_ID)
-    assert running_steps() == ()
+    await _effects().fold_history("c2", USER_ID)
+
+    (step,) = running_steps()
+    release.set()
+    await step
+    assert advanced == [(PORTS, "c1", USER_ID)]
 
 
 async def test_a_turn_event_is_captured_under_its_messages_context_and_dedupe(
@@ -133,17 +116,6 @@ async def test_a_turn_event_is_captured_under_its_messages_context_and_dedupe(
     event = ChatTurnReacted(emoji="\U0001f44d")
     PostHogTurnAnalytics().capture(USER_ID, event, context, dedupe)
     assert captured == [(UserId(USER_ID), event, dedupe, context)]
-
-
-async def test_a_drain_logs_how_many_steps_ran_and_how_many_it_cut_off(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(composition._steps, "draining", composition._steps.draining)
-    _held_steps(monkeypatch)
-    await _effects().kick("c1", USER_ID)
-    async with captured_wide_event() as event:
-        await drain_conversation_steps(grace_seconds=0.01)
-    assert event["conversation_drain"] == {"running": 1, "cut_off": 1}
 
 
 async def test_the_instant_reaction_lands_on_the_message_and_reaches_every_client(

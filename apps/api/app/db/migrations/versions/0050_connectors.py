@@ -3,8 +3,8 @@
 The spec lives on the integration row, each user's approved copy on their link so it outlives
 its publisher's, and the connector's credential sealed on the user's credential row.
 
-Revision ID: 0049_connectors
-Revises: 0048_experience_cap
+Revision ID: 0050_connectors
+Revises: 0049_one_live_memory_per_chain
 Create Date: 2026-12-27
 """
 
@@ -14,8 +14,8 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0049_connectors"
-down_revision: str | Sequence[str] | None = "0048_experience_cap"
+revision: str = "0050_connectors"
+down_revision: str | Sequence[str] | None = "0049_one_live_memory_per_chain"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

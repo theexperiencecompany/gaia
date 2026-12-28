@@ -190,10 +190,29 @@ class TestDrainBackgroundTasks:
 
         task = spawn_background_task(stubborn())
         await asyncio.sleep(0)
-        async with asyncio.timeout(1):
-            assert await drain_background_tasks(0) == 1
-        release.set()
-        await task
+        try:
+            async with asyncio.timeout(1):
+                assert await drain_background_tasks(0) == 1
+        finally:
+            # Left ignoring its cancel, it would hang the test loop's own close.
+            release.set()
+            await task
+
+    async def test_other_work_named_for_the_drain_is_waited_for_then_cut_off(self) -> None:
+        """A queue job is no background task, yet a shutdown must not end under it."""
+        job = asyncio.create_task(never())
+        order: list[str] = []
+        job.add_done_callback(lambda _: order.append("job ended"))
+
+        cut = await drain_background_tasks(
+            0.02,
+            also=lambda: set() if job.done() else {job},
+            before_cut=lambda: order.append("before the cut"),
+        )
+
+        assert cut == 1
+        assert job.cancelled()
+        assert order == ["before the cut", "job ended"]
 
     async def test_nothing_running_returns_at_once(self) -> None:
         async with captured_wide_event() as event:
