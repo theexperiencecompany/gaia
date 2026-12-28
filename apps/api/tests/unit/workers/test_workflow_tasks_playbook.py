@@ -3140,7 +3140,7 @@ def _step_seams(on_fire: Callable[..., Awaitable[object]]) -> Generator[None]:
             f"{MODULE}.log_in_workflow_conversation",
             _logged_in(AsyncMock(return_value="c1"), AsyncMock(side_effect=on_fire)),
         ),
-        patch(f"{MODULE}.await_outcome", AsyncMock(return_value=answered)),
+        patch(f"{MODULE}.await_outcome_here", AsyncMock(return_value=answered)),
     ):
         yield
 

@@ -55,6 +55,14 @@ class OAuthStateData(TypedDict):
     replaces_account_id: str
 
 
+class WebLoginState(BaseModel):
+    """What a web sign-in keeps under its state until WorkOS sends the browser back."""
+
+    return_url: str
+    #: Digest of the cookie left in the browser that started it.
+    browser_proof: str
+
+
 @dataclass(frozen=True)
 class ConnectStart:
     """How a connection was started, kept with its OAuth state until it is finished."""

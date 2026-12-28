@@ -13,9 +13,12 @@ import uuid
 import pytest
 
 from app.memory.pg_store.graph import (
+    MemoryEdge,
     _collapse_batch_aliases,
     get_entities_by_type,
     get_graph,
+    insert_edges,
+    link_entities,
     upsert_entities,
 )
 from tests.unit.memory.pg_store.test_memories import (
@@ -134,4 +137,67 @@ class TestUpsertEntities:
         assert params["name_m0"] == "Sam Carter"
         assert _param_values(params, "entity_type") == ["person"]
         assert id_map == {"sam carter": carter_id, "sam": carter_id}
+        session.commit.assert_awaited_once()
+
+
+def _writing_session(*results: MagicMock) -> MagicMock:
+    session = MagicMock()
+    session.execute = AsyncMock(side_effect=list(results))
+    session.commit = AsyncMock()
+    return session
+
+
+class TestLinkEntities:
+    async def test_the_links_of_several_memories_go_in_one_insert(self) -> None:
+        first, second, sam, acme = (uuid.uuid4() for _ in range(4))
+        session = _writing_session(MagicMock())
+        with _patched_graph_session(session):
+            await link_entities([(first, sam), (second, acme)])
+
+        (stmt,) = _executed_stmts(session)
+        sql, params = _compiled(stmt)
+        assert "INSERT INTO memory_entity_links" in sql
+        assert "ON CONFLICT DO NOTHING" in sql
+        assert params == {
+            "memory_id_m0": first,
+            "entity_id_m0": sam,
+            "memory_id_m1": second,
+            "entity_id_m1": acme,
+        }
+        session.commit.assert_awaited_once()
+
+    async def test_no_links_ask_nothing_of_the_database(self) -> None:
+        session = _writing_session()
+        with _patched_graph_session(session) as opened:
+            await link_entities([])
+        opened.assert_not_called()
+
+
+class TestInsertEdges:
+    async def test_the_first_edge_of_each_new_pair_is_written_with_its_own_memory(self) -> None:
+        sam, acme, goa, first, second = (uuid.uuid4() for _ in range(5))
+        written = MagicMock(rowcount=1)
+        session = _writing_session(_all_result([(goa, sam)]), written)
+        with _patched_graph_session(session):
+            added = await insert_edges(
+                USER,
+                [
+                    MemoryEdge(sam, "works at", acme, first),
+                    MemoryEdge(acme, "employs", sam, second),
+                    MemoryEdge(sam, "lives in", goa, second),
+                ],
+            )
+
+        assert added == 1
+        known, insert = _executed_stmts(session)
+        _, asked = _compiled(known)
+        assert set(asked["source_entity_id_1"]) == {sam, acme, goa}
+        assert set(asked["target_entity_id_1"]) == {sam, acme, goa}
+        assert _compiled(insert)[1] == {
+            "user_id_m0": USER,
+            "source_entity_id_m0": sam,
+            "relationship_m0": "works at",
+            "target_entity_id_m0": acme,
+            "memory_id_m0": first,
+        }
         session.commit.assert_awaited_once()

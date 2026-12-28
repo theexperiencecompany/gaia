@@ -15,8 +15,17 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.db.tables.memory import MemoryGraphEdge
-from app.memory.pg_store.graph import _dedupe_edges, get_graph, insert_edges, upsert_entities
+from app.constants.memory import MemoryKind, MemorySourceType
+from app.db.tables.memory import MemoryGraphEdge, MemoryRecord
+from app.memory.pg_store.graph import (
+    MemoryEdge,
+    _dedupe_edges,
+    get_graph,
+    insert_edges,
+    link_entities,
+    upsert_entities,
+)
+from app.memory.pg_store.memories import insert_memories
 from tests.integration.real.memory.conftest import MakeMemoryUser
 
 pytestmark = pytest.mark.memory
@@ -140,11 +149,11 @@ async def test_insert_edges_skips_same_pair_different_wording(
 
     # memory_id is None here: the edge dedup is independent of provenance, and a
     # fake memory_id would violate the memories FK.
-    inserted1 = await insert_edges(user_id, [(alice_id, "knows", bob_id)], None)
+    inserted1 = await insert_edges(user_id, [MemoryEdge(alice_id, "knows", bob_id, None)])
     assert inserted1 == 1
 
     # Different wording, same pair — should be silently dropped.
-    inserted2 = await insert_edges(user_id, [(alice_id, "is friends with", bob_id)], None)
+    inserted2 = await insert_edges(user_id, [MemoryEdge(alice_id, "is friends with", bob_id, None)])
     assert inserted2 == 0
 
 
@@ -156,10 +165,10 @@ async def test_insert_edges_skips_reverse_direction(
     user_id = await make_memory_user()
     alice_id, bob_id = await _seed_two_entities(user_id)
 
-    await insert_edges(user_id, [(alice_id, "is dating", bob_id)], None)
+    await insert_edges(user_id, [MemoryEdge(alice_id, "is dating", bob_id, None)])
 
     # Opposite direction — same unordered pair, must be dropped.
-    inserted = await insert_edges(user_id, [(bob_id, "is boyfriend of", alice_id)], None)
+    inserted = await insert_edges(user_id, [MemoryEdge(bob_id, "is boyfriend of", alice_id, None)])
     assert inserted == 0
 
 
@@ -177,9 +186,6 @@ async def test_get_graph_deduplicates_preexisting_duplicate_edges(
 
     # Insert two edges for the same pair directly (bypassing insert_edges guard)
     # to simulate pre-existing duplicates.
-    from app.constants.memory import MemoryKind, MemorySourceType
-    from app.db.tables.memory import MemoryRecord
-
     # We need a real memory_id so the get_graph join works.
     mem = MemoryRecord(
         user_id=user_id,
@@ -221,3 +227,43 @@ async def test_get_graph_deduplicates_preexisting_duplicate_edges(
     assert len(edges) == 1
     # Longer label wins.
     assert edges[0].relationship == "is colleague of"
+
+
+async def test_edges_of_several_memories_are_written_together_one_per_pair(
+    make_memory_user: MakeMemoryUser,
+) -> None:
+    user_id = await make_memory_user()
+    ids = await upsert_entities(
+        user_id, [("Alice", "person"), ("Bob", "person"), ("Acme", "organization")]
+    )
+    alice, bob, acme = ids["alice"], ids["bob"], ids["acme"]
+    friends, job = (
+        MemoryRecord(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            kind=MemoryKind.FACT.value,
+            content=content,
+            category_path="life",
+            source_type=MemorySourceType.MANUAL.value,
+        )
+        for content in ("Alice knows Bob.", "Alice works at Acme with her friend Bob.")
+    )
+    await insert_memories([friends, job])
+
+    await link_entities([(friends.id, alice), (friends.id, bob), (job.id, alice), (job.id, acme)])
+    inserted = await insert_edges(
+        user_id,
+        [
+            MemoryEdge(alice, "knows", bob, friends.id),
+            MemoryEdge(bob, "is a friend of", alice, job.id),
+            MemoryEdge(alice, "works at", acme, job.id),
+        ],
+    )
+
+    assert inserted == 2
+    entities, edges = await get_graph(user_id)
+    assert {(edge.relationship, edge.memory_id) for edge in edges} == {
+        ("knows", friends.id),
+        ("works at", job.id),
+    }
+    assert {entity.name: count for entity, count in entities} == {"Alice": 2, "Bob": 1, "Acme": 1}

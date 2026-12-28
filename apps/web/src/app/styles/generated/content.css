@@ -5,6 +5,7 @@
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
 @import "@heroui/styles/components/modal.css" layer(components);
+@import "@heroui/styles/components/spinner.css" layer(components);
 @import "@heroui/styles/components/surface.css" layer(components);
 @import "@heroui/styles/components/table.css" layer(components);
 
@@ -51,6 +52,7 @@
 @source "../../../lib/seo.ts";
 @source "../../../lib/serverApiBaseUrl.ts";
 @source "../../../lib/toast.tsx";
+@source "../../../lib/url-safety.ts";
 @source "../../../lib/utils.ts";
 @source "../../../stores/loginModalStore.ts";
 @source "../../[locale]/layout.tsx";
@@ -157,6 +159,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/accordionVariants.ts";
 @source "../../../../../../libs/shared/ts/src/cards/brand-icons.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/favicon.ts";
+@source "../../../../../../libs/shared/ts/src/cards/safeUrl.ts";
 @source "../../../../../../libs/shared/ts/src/cards/surface.ts";
 @source "../../../../../../libs/shared/ts/src/cards/tone.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";

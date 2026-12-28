@@ -8,6 +8,7 @@ import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.core.shutdown_signal import shutdown_requested
 from app.models.conversation_frame_models import EntryFrame, EntryUpdatedFrame, StateFrame
 from app.models.conversation_log_models import (
     ConversationState,
@@ -158,6 +159,27 @@ async def await_outcome(
             if outcome is not None:
                 return outcome
             cursor = await _until_the_log_moves(conversation_id, cursor)
+
+
+class ProcessStopping(TimeoutError):
+    """The process was asked to stop before the outcome was final: another process must wait for it."""
+
+
+async def await_outcome_here(
+    log: ConversationLog, conversation_id: str, user_id: str, logged: LoggedEntry, timeout: float
+) -> EntryOutcome:
+    """await_outcome for a job that hands its wait on: ProcessStopping ends it as a stop request arrives."""
+    outcome = asyncio.ensure_future(await_outcome(log, conversation_id, user_id, logged, timeout))
+    stopping = asyncio.ensure_future(shutdown_requested().wait())
+    try:
+        await asyncio.wait({outcome, stopping}, return_when=asyncio.FIRST_COMPLETED)
+        if outcome.done():
+            return outcome.result()
+        raise ProcessStopping
+    finally:
+        stopping.cancel()
+        outcome.cancel()
+        await asyncio.wait({outcome, stopping})
 
 
 async def _until_the_log_moves(conversation_id: str, cursor: str) -> str:

@@ -169,6 +169,39 @@ class TestUpdateCustomIntegrationClearsThePublicPages:
         invalidate_pages.assert_not_awaited()
 
 
+class TestRenamingClearsTheToolRollUp:
+    """The roll-up names each app beside its tools; an unchanged tool list no longer rebuilds it."""
+
+    @pytest.mark.parametrize(
+        ("edit", "stored", "cleared"),
+        [
+            pytest.param({"name": "Renamed"}, True, 1, id="renamed"),
+            pytest.param({"description": "New words"}, True, 0, id="name untouched"),
+            pytest.param({"name": "Renamed"}, False, 0, id="nothing stored"),
+        ],
+    )
+    async def test_only_a_stored_rename_clears_it(
+        self, edit: dict[str, str], stored: bool, cleared: int
+    ) -> None:
+        with (
+            patch(f"{_MODULE}.integration_repository") as repo,
+            patch(
+                f"{_MODULE}.user_integration_repository.user_ids_with_integration",
+                AsyncMock(return_value=[]),
+            ),
+            patch(f"{_MODULE}.invalidate_mcp_tools_cache", new_callable=AsyncMock) as clear,
+        ):
+            repo.get_custom_for_user = AsyncMock(
+                return_value=MagicMock(is_public=False, mcp_config=None)
+            )
+            repo.update = AsyncMock(return_value=MagicMock(is_public=False) if stored else None)
+            await update_custom_integration(
+                "user-1", "int-1", UpdateCustomIntegrationRequest.model_validate(edit)
+            )
+
+        assert clear.await_count == cleared
+
+
 @pytest.mark.parametrize("field", ["name", "description"])
 async def test_an_edit_to_what_the_catalogue_shows_clears_every_members_cache(field: str) -> None:
     with (

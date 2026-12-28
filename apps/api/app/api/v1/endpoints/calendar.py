@@ -36,6 +36,7 @@ from app.services.calendar_service import (
     delete_calendar_event,
     update_calendar_event,
 )
+from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.calendars import (
     CalendarEventCreated,
@@ -48,9 +49,17 @@ from shared.py.wide_events import log
 INVALID_START_DATE = "Invalid start_date format. Use YYYY-MM-DD"
 INVALID_END_DATE = "Invalid end_date format. Use YYYY-MM-DD"
 BATCH_ITEM_FAILED = "calendar batch item failed"
+BATCH_ITEM_ERROR = "This event could not be processed"
 
 
 router = APIRouter()
+
+
+def _batch_item_error(error: Exception) -> str:
+    """Return what the client may read about one failed item; an unexpected error stays in the logs."""
+    if isinstance(error, HTTPException):
+        return str(error.detail)
+    return error.message if isinstance(error, AppError) else BATCH_ITEM_ERROR
 
 
 @router.get(
@@ -73,10 +82,10 @@ async def get_calendar_list(
             }
         )
         return calendars
-    except HTTPException:
+    except (HTTPException, AppError):
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to list calendars") from e
 
 
 @router.post(
@@ -132,10 +141,10 @@ async def query_events(
             }
         )
         return result
-    except HTTPException:
+    except (HTTPException, AppError):
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to fetch calendar events") from e
 
 
 @router.get(
@@ -202,10 +211,10 @@ async def get_events(
             }
         )
         return result
-    except HTTPException:
+    except (HTTPException, AppError):
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to fetch calendar events") from e
 
 
 @router.get(
@@ -270,10 +279,10 @@ async def get_events_by_calendar(
             }
         )
         return result
-    except HTTPException:
+    except (HTTPException, AppError):
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to fetch calendar events") from e
 
 
 @router.post(
@@ -309,10 +318,10 @@ async def create_event(
             ),
         )
         return created
-    except HTTPException:
+    except (HTTPException, AppError):
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to create calendar event") from e
 
 
 @router.get(
@@ -327,10 +336,10 @@ async def get_calendar_preferences(
     try:
         log.set(user={"id": user_id}, calendar={"operation": "get_preferences"})
         return await calendar_service.get_user_calendar_preferences(user_id)
-    except HTTPException:
+    except (HTTPException, AppError):
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to fetch calendar preferences") from e
 
 
 @router.put(
@@ -351,8 +360,10 @@ async def update_calendar_preferences(
         )
         capture(UserId(user_id), CalendarPreferencesUpdated())
         return result
+    except (HTTPException, AppError):
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to update calendar preferences") from e
 
 
 @router.delete(
@@ -372,10 +383,10 @@ async def delete_event(
         deleted = await delete_calendar_event(event, user_id)
         capture(UserId(user_id), CalendarEventDeleted())
         return deleted
-    except HTTPException:
+    except (HTTPException, AppError):
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to delete calendar event") from e
 
 
 @router.put(
@@ -395,10 +406,10 @@ async def update_event(
         updated = await update_calendar_event(event, user_id)
         capture(UserId(user_id), CalendarEventUpdated())
         return updated
-    except HTTPException:
+    except (HTTPException, AppError):
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to update calendar event") from e
 
 
 @router.post(
@@ -426,8 +437,11 @@ async def create_events_batch(
                     BATCH_ITEM_FAILED,
                     operation="batch_create",
                     error_type=type(e).__name__,
+                    error=str(e),
                 )
-                failed.append(BatchEventCreateFailure(event=event.summary, error=str(e)))
+                failed.append(
+                    BatchEventCreateFailure(event=event.summary, error=_batch_item_error(e))
+                )
                 continue
             successful.append(created_event)
 
@@ -443,7 +457,7 @@ async def create_events_batch(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to create calendar events") from e
 
 
 @router.put(
@@ -472,8 +486,11 @@ async def update_events_batch(
                     operation="batch_update",
                     event_id=event.event_id,
                     error_type=type(e).__name__,
+                    error=str(e),
                 )
-                failed.append(BatchEventFailure(event_id=event.event_id, error=str(e)))
+                failed.append(
+                    BatchEventFailure(event_id=event.event_id, error=_batch_item_error(e))
+                )
                 continue
             successful.append(updated_event)
 
@@ -489,7 +506,7 @@ async def update_events_batch(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to update calendar events") from e
 
 
 @router.delete(
@@ -521,8 +538,11 @@ async def delete_events_batch(
                     operation="batch_delete",
                     event_id=event.event_id,
                     error_type=type(e).__name__,
+                    error=str(e),
                 )
-                failed.append(BatchEventFailure(event_id=event.event_id, error=str(e)))
+                failed.append(
+                    BatchEventFailure(event_id=event.event_id, error=_batch_item_error(e))
+                )
 
         capture(
             UserId(user_id),
@@ -536,4 +556,4 @@ async def delete_events_batch(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Failed to delete calendar events") from e

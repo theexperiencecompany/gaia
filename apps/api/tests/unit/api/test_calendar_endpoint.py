@@ -9,12 +9,14 @@ return True so the authenticated client fixture from conftest.py
 can reach the endpoint logic.
 """
 
-from typing import ClassVar
+from typing import ClassVar, NamedTuple
 from unittest.mock import AsyncMock, patch
 
+from fastapi import HTTPException
 from httpx import AsyncClient
 import pytest
 
+from app.api.v1.endpoints.calendar import BATCH_ITEM_FAILED
 from app.models.calendar_models import (
     CalendarEventPageResponse,
     CalendarEventsResponse,
@@ -25,6 +27,7 @@ from app.models.calendar_models import (
     GoogleCalendarEventResource,
     GoogleCalendarListEntry,
 )
+from app.utils.errors import IntegrationNotConnectedError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.calendars import (
     CalendarEventCreated,
@@ -59,6 +62,7 @@ INTEGRATION_PATCH = "app.api.v1.dependencies.google_scope_dependencies.check_int
 SVC_PATCH = "app.api.v1.endpoints.calendar.calendar_service"
 DELETE_PATCH = "app.api.v1.endpoints.calendar.delete_calendar_event"
 UPDATE_PATCH = "app.api.v1.endpoints.calendar.update_calendar_event"
+BATCH_ITEM_ERROR = "This event could not be processed"
 
 
 # ---------------------------------------------------------------------------
@@ -91,6 +95,7 @@ class TestGetCalendarList:
             mock_svc.list_calendars.side_effect = Exception("boom")
             resp = await client.get(f"{API}/calendar/list")
         assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to list calendars"
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.get(f"{API}/calendar/list")
@@ -178,6 +183,7 @@ class TestQueryEvents:
                 json={"selected_calendars": ["primary"]},
             )
         assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to fetch calendar events"
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.post(
@@ -255,6 +261,7 @@ class TestGetEvents:
             mock_svc.get_calendar_events.side_effect = Exception("Fail")
             resp = await client.get(f"{API}/calendar/events")
         assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to fetch calendar events"
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.get(f"{API}/calendar/events")
@@ -305,6 +312,7 @@ class TestGetEventsByCalendar:
             mock_svc.get_calendar_events_by_id.side_effect = Exception("Fail")
             resp = await client.get(f"{API}/calendar/primary/events")
         assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to fetch calendar events"
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.get(f"{API}/calendar/primary/events")
@@ -355,6 +363,7 @@ class TestCreateEvent:
                 },
             )
         assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to create calendar event"
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.post(
@@ -407,6 +416,7 @@ class TestDeleteEvent:
                 json={"event_id": "ev-001", "calendar_id": "primary"},
             )
         assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to delete calendar event"
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.request(
@@ -453,6 +463,7 @@ class TestUpdateEvent:
                 json={"event_id": "ev-001", "summary": "Updated"},
             )
         assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to update calendar event"
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.put(
@@ -491,6 +502,7 @@ class TestGetCalendarPreferences:
             mock_svc.get_user_calendar_preferences.side_effect = Exception("DB error")
             resp = await client.get(f"{API}/calendar/preferences")
         assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to fetch calendar preferences"
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.get(f"{API}/calendar/preferences")
@@ -530,6 +542,7 @@ class TestUpdateCalendarPreferences:
                 json={"selected_calendars": ["primary"]},
             )
         assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to update calendar preferences"
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.put(
@@ -604,12 +617,10 @@ class TestBatchCreateEvents:
         assert resp.status_code == 200
         data = resp.json()
         assert len(data["successful"]) == 1
-        assert len(data["failed"]) == 1
+        assert data["failed"] == [{"event": "Bad", "error": BATCH_ITEM_ERROR}]
 
     async def test_batch_create_per_event_failure_does_not_500(self, client: AsyncClient) -> None:
-        # Per-event failures land in results["failed"] with a 200; the outer
-        # 500 path (per-event loop setup failing) is no longer reachable now
-        # that token fetching moved into the proxy client.
+        # Per-event failures land in results["failed"] with a 200, never the outer 500.
         with (
             patch(INTEGRATION_PATCH, new_callable=AsyncMock, return_value=True),
             patch(SVC_PATCH, new_callable=AsyncMock) as mock_svc,
@@ -708,7 +719,7 @@ class TestBatchUpdateEvents:
         assert resp.status_code == 200
         data = resp.json()
         assert len(data["successful"]) == 1
-        assert len(data["failed"]) == 1
+        assert data["failed"] == [{"event_id": "ev-002", "error": BATCH_ITEM_ERROR}]
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.put(
@@ -770,7 +781,7 @@ class TestBatchDeleteEvents:
         assert resp.status_code == 200
         data = resp.json()
         assert len(data["successful"]) == 1
-        assert len(data["failed"]) == 1
+        assert data["failed"] == [{"event_id": "ev-002", "error": BATCH_ITEM_ERROR}]
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.request(
@@ -967,3 +978,163 @@ class TestCalendarAnalytics:
             for call in mock_svc.create_calendar_event.await_args_list
             for arg in call.args
         )
+
+
+_NEW_EVENT: dict[str, object] = {
+    "summary": "Lunch",
+    "start": "2026-03-20T12:00:00+00:00",
+    "end": "2026-03-20T13:00:00+00:00",
+}
+_EVENT_REF: dict[str, object] = {"event_id": "ev-1", "calendar_id": "primary"}
+_SELECTION = {"selected_calendars": ["primary"]}
+
+# (service function, method, path, body) for every route that answers from one service call.
+_SINGLE_CALL_ROUTES = [
+    (f"{SVC_PATCH}.list_calendars", "GET", "list", None),
+    (f"{SVC_PATCH}.get_calendar_events", "POST", "events/query", _SELECTION),
+    (f"{SVC_PATCH}.get_calendar_events", "GET", "events", None),
+    (f"{SVC_PATCH}.get_calendar_events_by_id", "GET", "primary/events", None),
+    (f"{SVC_PATCH}.create_calendar_event", "POST", "event", _NEW_EVENT),
+    (DELETE_PATCH, "DELETE", "event", _EVENT_REF),
+    (UPDATE_PATCH, "PUT", "event", _EVENT_REF),
+    (f"{SVC_PATCH}.get_user_calendar_preferences", "GET", "preferences", None),
+    (f"{SVC_PATCH}.update_user_calendar_preferences", "PUT", "preferences", _SELECTION),
+]
+
+
+class _BatchRoute(NamedTuple):
+    target: str
+    method: str
+    event: dict[str, object]
+    operation: str
+    logged_id: dict[str, str]
+
+
+_BATCH_ROUTES = [
+    _BatchRoute(f"{SVC_PATCH}.create_calendar_event", "POST", _NEW_EVENT, "batch_create", {}),
+    _BatchRoute(UPDATE_PATCH, "PUT", _EVENT_REF, "batch_update", {"event_id": "ev-1"}),
+    _BatchRoute(DELETE_PATCH, "DELETE", _EVENT_REF, "batch_delete", {"event_id": "ev-1"}),
+]
+
+
+def _calendar_disconnected() -> IntegrationNotConnectedError:
+    return IntegrationNotConnectedError(
+        integration_id="googlecalendar", integration_name="Google Calendar", why="grant revoked"
+    )
+
+
+class TestFailuresTheUserCanActOn:
+    """A deliberate refusal keeps its status and wording; anything else stays in the logs."""
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(("target", "method", "path", "body"), _SINGLE_CALL_ROUTES)
+    async def test_a_dead_connection_asks_for_a_reconnect(
+        self,
+        client: AsyncClient,
+        target: str,
+        method: str,
+        path: str,
+        body: dict[str, object] | None,
+    ) -> None:
+        with (
+            patch(INTEGRATION_PATCH, new_callable=AsyncMock, return_value=True),
+            patch(target, new_callable=AsyncMock, side_effect=_calendar_disconnected()),
+        ):
+            resp = await client.request(method, f"{API}/calendar/{path}", json=body)
+
+        assert resp.status_code == 403
+        assert resp.json()["message"] == (
+            "Google Calendar is not connected. Reconnect it to continue."
+        )
+
+    @pytest.mark.parametrize(("target", "method", "path", "body"), _SINGLE_CALL_ROUTES)
+    async def test_a_refusal_from_the_service_keeps_its_status_and_message(
+        self,
+        client: AsyncClient,
+        target: str,
+        method: str,
+        path: str,
+        body: dict[str, object] | None,
+    ) -> None:
+        refusal = HTTPException(status_code=404, detail="Calendar not found")
+        with (
+            patch(INTEGRATION_PATCH, new_callable=AsyncMock, return_value=True),
+            patch(target, new_callable=AsyncMock, side_effect=refusal),
+        ):
+            resp = await client.request(method, f"{API}/calendar/{path}", json=body)
+
+        assert resp.status_code == 404
+        assert resp.json()["message"] == "Calendar not found"
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("error", "message"),
+        [
+            (HTTPException(status_code=404, detail="Event not found"), "Event not found"),
+            (
+                _calendar_disconnected(),
+                "Google Calendar is not connected. Reconnect it to continue.",
+            ),
+            (RuntimeError("proxy.internal refused"), BATCH_ITEM_ERROR),
+        ],
+    )
+    @pytest.mark.parametrize("route", _BATCH_ROUTES)
+    async def test_a_failed_batch_item_says_only_what_the_user_can_act_on(
+        self,
+        client: AsyncClient,
+        route: _BatchRoute,
+        error: Exception,
+        message: str,
+    ) -> None:
+        with (
+            patch(INTEGRATION_PATCH, new_callable=AsyncMock, return_value=True),
+            patch(route.target, new_callable=AsyncMock, side_effect=error),
+            patch("app.api.v1.endpoints.calendar.log") as mock_log,
+        ):
+            resp = await client.request(
+                route.method, f"{API}/calendar/events/batch", json={"events": [route.event]}
+            )
+
+        assert resp.status_code == 200
+        assert resp.json()["failed"][0]["error"] == message
+        mock_log.warning.assert_called_once_with(
+            BATCH_ITEM_FAILED,
+            operation=route.operation,
+            **route.logged_id,
+            error_type=type(error).__name__,
+            error=str(error),
+        )
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("target", "method", "event", "message"),
+        [
+            (
+                f"{SVC_PATCH}.create_calendar_event",
+                "POST",
+                _NEW_EVENT,
+                "Failed to create calendar events",
+            ),
+            (UPDATE_PATCH, "PUT", _EVENT_REF, "Failed to update calendar events"),
+            (DELETE_PATCH, "DELETE", _EVENT_REF, "Failed to delete calendar events"),
+        ],
+    )
+    async def test_a_batch_that_fails_as_a_whole_keeps_its_cause_to_the_logs(
+        self,
+        client: AsyncClient,
+        target: str,
+        method: str,
+        event: dict[str, object],
+        message: str,
+    ) -> None:
+        with (
+            patch(INTEGRATION_PATCH, new_callable=AsyncMock, return_value=True),
+            patch(target, new_callable=AsyncMock, side_effect=RuntimeError("item")),
+            patch(ANALYTICS_PATCH, side_effect=RuntimeError("posthog.internal refused")),
+        ):
+            resp = await client.request(
+                method, f"{API}/calendar/events/batch", json={"events": [event]}
+            )
+
+        assert resp.status_code == 500
+        assert resp.json()["message"] == message

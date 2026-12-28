@@ -635,6 +635,27 @@ class TestGetPublicHoloCard:
         assert data["name"] == "Alice"
         assert data["account_number"] == 42
 
+    @patch(
+        "app.api.v1.endpoints.user.user_repository.count_created_before",
+        new_callable=AsyncMock,
+        return_value=0,
+    )
+    @patch("app.api.v1.endpoints.user.user_repository.get", new_callable=AsyncMock)
+    async def test_a_stored_overlay_that_loads_a_url_is_never_served(
+        self, mock_get: AsyncMock, _rank: AsyncMock, client: AsyncClient
+    ):
+        mock_get.return_value = UserDocument(
+            email="user@example.com",
+            id="507f1f77bcf86cd799439011",
+            onboarding=OnboardingSubdocument.model_validate(
+                {"house": "phoenix", "overlay_color": "url(https://tracker.example/p.gif)"}
+            ),
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
+        )
+        response = await client.get(f"{USER_BASE}/holo-card/507f1f77bcf86cd799439011")
+        assert response.status_code == 200
+        assert response.json()["overlay_color"] == "rgba(0,0,0,0)"
+
     async def test_holo_card_invalid_id(self, client: AsyncClient):
         response = await client.get(f"{USER_BASE}/holo-card/not-a-valid-id")
         assert response.status_code == 400
@@ -694,6 +715,17 @@ class TestUpdateHoloCardColors:
             data={"overlay_color": "rgba(0,0,0,1)", "overlay_opacity": 50},
         )
         assert response.status_code == 404
+
+    @patch("app.api.v1.endpoints.user.user_repository.set_holo_card_colors", new_callable=AsyncMock)
+    async def test_an_overlay_that_loads_a_url_is_refused(
+        self, mock_set: AsyncMock, client: AsyncClient
+    ):
+        response = await client.patch(
+            f"{USER_BASE}/holo-card/colors",
+            data={"overlay_color": "url(https://tracker.example/p.gif)", "overlay_opacity": 50},
+        )
+        assert response.status_code == 422
+        mock_set.assert_not_called()
 
     async def test_update_colors_missing_fields(self, client: AsyncClient):
         response = await client.patch(f"{USER_BASE}/holo-card/colors")

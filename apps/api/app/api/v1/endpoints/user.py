@@ -24,6 +24,7 @@ from app.config.workos import get_workos_client, with_shared_signing_keys
 from app.constants.auth import WOS_SESSION_COOKIE
 from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
+from app.models.card_overlay import CardOverlay
 from app.models.chat_channel_models import ChannelPriorityList, ChatChannelOrder
 from app.models.mascot_models import Mascot
 from app.models.quiet_hours_models import QuietHours
@@ -334,7 +335,7 @@ async def get_public_holo_card(card_id: str) -> PublicHoloCardResponse:
     ),
 )
 async def update_holo_card_colors(
-    overlay_color: Annotated[str, Form(description="Overlay color or gradient")],
+    overlay_color: Annotated[CardOverlay, Form(description="Overlay color or gradient")],
     overlay_opacity: Annotated[int, Form(description="Overlay opacity (0-100)")],
     user_id: Annotated[str, Depends(get_user_id)],
 ) -> UpdateHoloCardColorsResponse:

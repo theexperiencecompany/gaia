@@ -318,7 +318,9 @@ _bring_up() {
 
 # ── readiness probes ──────────────────────────────────────────────────────
 
-pg_probe() { docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
+# Over TCP: a new container first runs a setup server that answers on the socket alone,
+# then restarts, and a query sent between the two fails.
+pg_probe() { docker exec "$PG_NAME" pg_isready -h 127.0.0.1 -U gaia -d gaia_test; }
 redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
 # -u rabbitmq is load-bearing: the image has no USER directive, so a plain exec
 # runs as root with HOME=/var/lib/rabbitmq — during boot, a root
