@@ -101,9 +101,7 @@ export default async function MarketplacePage() {
             <PageGaia pose="research" />
             <h1 className="title-page mb-4">Integration Marketplace</h1>
             <p className="mx-auto max-w-2xl text-lg text-ink-muted">
-              Discover and automate your favorite tools with AI. Browse
-              community-built MCP integrations to connect Gmail, Slack, Notion,
-              GitHub, and many more services to your AI assistant.
+              Connect the apps you already use, and hand GAIA the work in them.
             </p>
           </header>
           <MarketplaceBrowser integrations={[...native, ...community]} />

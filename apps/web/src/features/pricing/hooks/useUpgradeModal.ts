@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { ACCOUNT_PATH } from "@/features/auth/constants";
 import { useLogout } from "@/features/auth/hooks/useLogout";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
@@ -27,9 +28,12 @@ export function useUpgradeModal() {
   // The wizard owns payment on its own stage; a 402 from a background request
   // there must not stack this modal on top of it.
   const isOnboardingRoute = pathname === "/onboarding";
-  // The one page where a failed payment is fixed must not be covered by the wall about it.
+  // The one page where a failed payment is fixed must not be covered by the wall about it,
+  // nor the one where an account is deleted.
   const isHidden =
-    isOnboardingRoute || (paymentFailed && pathname === PLAN_PAGE_PATH);
+    isOnboardingRoute ||
+    pathname === ACCOUNT_PATH ||
+    (paymentFailed && pathname === PLAN_PAGE_PATH);
 
   useClearPaywallWhenPaid();
 

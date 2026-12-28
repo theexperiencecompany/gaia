@@ -4,14 +4,12 @@ from __future__ import annotations
 
 from typing import Literal
 
-from cryptography.fernet import Fernet
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
-from app.config.settings import settings
 from app.constants.cache import OAUTH_DISCOVERY_PREFIX, OAUTH_STATE_PREFIX
 from app.constants.integrations import IntegrationStatus
 from app.db.redis import set_cache
@@ -33,11 +31,6 @@ from shared.py.ids import new_object_id
 pytestmark = pytest.mark.usefixtures("pg_engine", "credential_key")
 
 SERVER_URL = "https://mcp.example.com/mcp"
-
-
-@pytest.fixture
-def credential_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", Fernet.generate_key().decode())
 
 
 async def _custom_integration_rows(engine: AsyncEngine) -> int:

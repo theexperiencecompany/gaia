@@ -1,7 +1,7 @@
 """Unit tests for the addable-apps routes in app/api/v1/endpoints/integrations/config.py."""
 
 from collections.abc import Iterator
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 from fastapi import FastAPI
 from httpx import AsyncClient
@@ -54,7 +54,10 @@ class TestListAddableApps:
     @pytest.mark.usefixtures("signed_in")
     async def test_passes_the_search_and_paging_through(self, client: AsyncClient) -> None:
         page = AddableAppsResponse(items=[], total=0)
-        with patch(f"{_CONFIG}.addable_apps", AsyncMock(return_value=page)) as service:
+        with (
+            patch(f"{_CONFIG}.addable_apps", AsyncMock(return_value=page)) as service,
+            patch(f"{_CONFIG}.log") as log,
+        ):
             resp = await client.get(
                 BASE, params={"q": "crm", "category": "sales", "offset": 24, "limit": 12}
             )
@@ -62,6 +65,14 @@ class TestListAddableApps:
         assert resp.status_code == 200
         assert resp.json() == {"items": [], "total": 0}
         service.assert_awaited_once_with(FAKE_USER.user_id, "crm", "sales", 24, 12)
+        assert log.set.call_args_list == [
+            call(
+                operation="list_addable_apps",
+                user={"id": FAKE_USER.user_id},
+                addable_apps={"query_length": 3, "category": "sales", "offset": 24},
+            ),
+            call(result_count=0, outcome="success"),
+        ]
 
     @pytest.mark.usefixtures("signed_in")
     async def test_everything_lists_the_apps_the_user_added_too(self, client: AsyncClient) -> None:
@@ -97,12 +108,19 @@ class TestListAddableAppCategories:
         summary = AddableAppCategoriesResponse(
             categories=[AddableAppCategory(category=IntegrationCategory.SALES, total=40, first=[])]
         )
-        with patch(f"{_CONFIG}.addable_app_categories", AsyncMock(return_value=summary)) as service:
+        with (
+            patch(f"{_CONFIG}.addable_app_categories", AsyncMock(return_value=summary)) as service,
+            patch(f"{_CONFIG}.log") as log,
+        ):
             resp = await client.get(f"{BASE}/categories")
 
         assert resp.status_code == 200
         assert resp.json() == {"categories": [{"category": "sales", "total": 40, "first": []}]}
         service.assert_awaited_once_with(FAKE_USER.user_id)
+        assert log.set.call_args_list == [
+            call(operation="list_addable_app_categories", user={"id": FAKE_USER.user_id}),
+            call(result_count=1, outcome="success"),
+        ]
 
 
 class TestConnectAddableApp:
@@ -121,17 +139,22 @@ class TestConnectAddableApp:
             patch(
                 f"{_CONFIG}.IntegrationResolver.resolve_for_user",
                 AsyncMock(return_value=_resolved()),
-            ),
+            ) as resolve,
             patch(
                 f"{_CONFIG}.initiate_integration_connection", AsyncMock(return_value=started)
             ) as initiate,
             patch(f"{_CONFIG}.capture") as capture,
+            patch(f"{_CONFIG}.log") as log,
         ):
             resp = await client.post(f"{BASE}/Attio/connect", json={"redirect_path": "/x"})
 
         assert resp.status_code == 200
         assert resp.json()["redirectUrl"] == "https://composio.test/link"
         add.assert_awaited_once_with(FAKE_USER.user_id, "attio")
+        resolve.assert_awaited_once_with("attio", FAKE_USER.user_id)
+        assert log.set.call_args_list[0] == call(
+            operation="connect_addable_app", user={"id": FAKE_USER.user_id}, toolkit="Attio"
+        )
         assert initiate.await_args is not None
         assert initiate.await_args.kwargs["redirect_path"] == "/x"
         capture.assert_called_once_with(
@@ -162,6 +185,27 @@ class TestConnectAddableApp:
         assert initiate.await_args is not None
         assert initiate.await_args.args[1].platform_integration is server
         add.assert_not_awaited()
+
+    async def test_an_added_app_this_server_has_not_loaded_says_what_to_do(
+        self, client: AsyncClient
+    ) -> None:
+        with (
+            patch(
+                f"{_CONFIG}.add_toolkit_for_user",
+                AsyncMock(return_value=AddedToolkit("attio", "Attio", True, False)),
+            ),
+            patch(f"{_CONFIG}.IntegrationResolver.resolve_for_user", AsyncMock(return_value=None)),
+        ):
+            resp = await client.post(f"{BASE}/attio/connect", json={"redirect_path": "/x"})
+
+        body = resp.json()
+        assert resp.status_code == 500
+        assert {key: body[key] for key in ("message", "why", "fix", "code")} == {
+            "message": "The app was added but could not be opened",
+            "why": "Toolkit 'attio' is stored but not in this pod's catalog",
+            "fix": "Reload the page and connect it from your apps",
+            "code": "composio_toolkit_not_loaded",
+        }
 
     async def test_the_limit_refusal_reaches_the_caller(self, client: AsyncClient) -> None:
         refusal = AppError(

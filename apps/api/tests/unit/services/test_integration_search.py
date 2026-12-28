@@ -223,8 +223,17 @@ class TestFindIntegrations:
 
         result = await find_integrations(USER, "expense")
 
-        assert [(hit["id"], hit["source"], hit["status"]) for hit in result["integrations"]] == [
-            ("splitwise-mcp", "platform", "not_added"),
+        assert result["integrations"] == [
+            {
+                "id": "splitwise-mcp",
+                "name": "Splitwise",
+                "description": "Split an expense",
+                "category": server.category,
+                "source": "platform",
+                "status": "not_added",
+                "slug": "splitwise-mcp",
+                "icon_url": server.icon_url,
+            }
         ]
 
     async def test_each_source_maps_every_field_of_its_hit(self, seams: _Seams) -> None:
@@ -506,6 +515,16 @@ class TestOneHitPerProvider:
 
         assert [hit["id"] for hit in result["integrations"]] == ["github-cli"]
         assert result["integrations"][0]["alternatives"] == ["github"]
+
+    async def test_a_surface_named_only_by_its_id_wins(self, seams: _Seams) -> None:
+        seams.mine = [
+            _mine("github", name="Code host", description="github cli"),
+            _mine("github-cli", name="Terminal", description="github cli"),
+        ]
+
+        result = await find_integrations(USER, "github cli")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["github-cli"]
 
     async def test_a_catalogue_id_wins_over_the_connector_ranked_first(self, seams: _Seams) -> None:
         seams.mine = [

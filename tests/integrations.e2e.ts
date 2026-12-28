@@ -59,7 +59,7 @@ test("an integration's tool chips keep the bordered pill look", async ({
   await browser.route(/\/integrations\/notion\/tools$/, (route) =>
     route.fulfill({ json: NOTION_TOOLS }),
   );
-  await app.open("/integrations");
+  await app.open("/integrations/marketplace");
   await screen.getByRole("button", "Notion", { exact: false }).first().tap();
   await screen.getByRole("heading", "Available tools").waitFor();
   // The heading renders over skeletons; the chips arrive with the tools request.

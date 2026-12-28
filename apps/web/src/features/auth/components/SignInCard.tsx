@@ -2,10 +2,11 @@
 
 import type { Ways } from "@shared/sign-in/way-in";
 import { RedirectType, redirect } from "next/navigation";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useElectron } from "@/hooks/useElectron";
 import { apiBaseUrl } from "@/lib/api/baseUrl";
 import { DESKTOP_LOGIN_PATH, SIGN_IN_FAILED } from "../constants";
+import { hasSessionHint } from "../utils/sessionHint";
 import { GaiaCard } from "./GaiaCard";
 
 const AFTER_SIGN_IN = "/c";
@@ -31,6 +32,18 @@ export function SignInCard({
   hasFailed,
 }: Readonly<SignInCardProps>) {
   const { isElectron } = useElectron();
+  const next = returnUrl ?? AFTER_SIGN_IN;
+
+  // The site's "Get started" buttons lead here for everyone: somebody signed in goes on instead.
+  useEffect(() => {
+    if (isElectron || hasFailed || !hasSessionHint()) return;
+    void import("../api/signInHost")
+      .then(({ isSignedIn }) => isSignedIn())
+      .then((signedIn) => {
+        if (signedIn) window.location.replace(next);
+      });
+  }, [isElectron, hasFailed, next]);
+
   const ways = useMemo<Ways>(
     () => ({
       google: { href: browserLogin(returnUrl, "google") },
@@ -52,7 +65,7 @@ export function SignInCard({
     <GaiaCard
       ways={ways}
       line={hasFailed ? SIGN_IN_FAILED : undefined}
-      next={returnUrl ?? AFTER_SIGN_IN}
+      next={next}
     />
   );
 }

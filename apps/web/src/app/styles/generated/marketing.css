@@ -236,6 +236,7 @@
 @source "../../../features/briefing/paperMaterial.ts";
 @source "../../../features/browser/constants.ts";
 @source "../../../features/chat/constants.tsx";
+@source "../../../features/connected-apps/constants.ts";
 @source "../../../features/contact/constants.ts";
 @source "../../../features/download/constants.ts";
 @source "../../../features/notification/constants.ts";
@@ -248,6 +249,7 @@
 @source "../../../features/short-links/link-constants.generated.ts";
 @source "../../../features/thanks/faviconFlip.ts";
 @source "../../../features/use-cases/constants.ts";
+@source "../../../hooks/api/usePublicSiteRefusals.ts";
 @source "../../../hooks/providers/GlobalAuth.tsx";
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
 @source "../../../hooks/ui/useCreateConfetti.ts";
@@ -512,6 +514,7 @@
 @source "../../../features/auth/hooks/useCurrentUser.ts";
 @source "../../../features/auth/hooks/useFetchUser.ts";
 @source "../../../features/auth/hooks/useLoginModal.ts";
+@source "../../../features/auth/utils/interruptedLink.ts";
 @source "../../../features/auth/utils/loginHref.ts";
 @source "../../../features/auth/utils/sessionHint.ts";
 @source "../../../features/auth/utils/signupMode.ts";

@@ -3,12 +3,15 @@
 from types import SimpleNamespace
 
 import pytest
+from tests.connector_factories import make_connector_spec
+from tests.helpers import present
 
 from app.config.oauth_config import get_integration_by_id
 from app.services.integrations import catalog_lookup
 from app.services.integrations.catalog_lookup import (
     catalog_connectors_for_provider,
     catalog_connectors_named,
+    is_shipped,
     preferred_surface,
     request_words,
     resolve_catalog_connector,
@@ -177,3 +180,10 @@ def test_the_sibling_surfaces_of_an_integration_are_its_providers_others() -> No
 
 def test_an_unknown_integration_has_no_sibling_surfaces() -> None:
     assert sibling_surfaces("no-such-integration") == []
+
+
+def test_only_a_spec_gaia_wrote_counts_as_shipped() -> None:
+    shipped = present(present(get_integration_by_id("github-cli")).connector_config)
+
+    assert is_shipped(shipped)
+    assert not is_shipped(make_connector_spec("rest", provider_domain="acme.dev"))

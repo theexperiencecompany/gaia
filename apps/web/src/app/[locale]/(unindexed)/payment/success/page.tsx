@@ -12,7 +12,12 @@ import * as m from "motion/react-m";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import {
+  isUnauthorized,
+  useCurrentUser,
+} from "@/features/auth/hooks/useCurrentUser";
+import { readInterruptedLink } from "@/features/auth/utils/interruptedLink";
+import { loginHref } from "@/features/auth/utils/loginHref";
 import { PaymentBackdrop } from "@/features/pricing/components/PaymentBackdrop";
 import { PostPaymentReceipt } from "@/features/pricing/components/PostPaymentReceipt";
 import { LAST_CHECKOUT_PRODUCT_KEY } from "@/features/pricing/constants";
@@ -61,7 +66,9 @@ export default function PaymentSuccessPage() {
   // so they don't land on /c and get bounced by the onboarding guard a couple
   // seconds later (once the user-info fetch resolves). Default to chat.
   const isMidOnboarding = !!user?.onboarding && !user.onboarding.completed;
-  const continueDestination = isMidOnboarding ? "/onboarding" : "/c";
+  // Onboarding also hands them on to a link it interrupted.
+  const continueDestination =
+    isMidOnboarding || readInterruptedLink() ? "/onboarding" : "/c";
 
   const [status, setStatus] = useState<PaymentStatus>("verifying");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -102,6 +109,14 @@ export default function PaymentSuccessPage() {
         );
       })
       .catch((error: unknown) => {
+        // They paid, but their session ended on the way back: sign in, then verify.
+        if (isUnauthorized(error)) {
+          const query = subscriptionId
+            ? `?${new URLSearchParams({ [DODO_RETURN_PARAM.subscriptionId]: subscriptionId })}`
+            : "";
+          router.replace(loginHref(`/payment/success${query}`));
+          return;
+        }
         console.error("Payment verification failed:", error);
         // Every attempt failed — a network the server never heard from, or a
         // verify that kept erroring. Same reason it belongs here.
@@ -111,7 +126,7 @@ export default function PaymentSuccessPage() {
           "We couldn't verify your payment. Please try checking out again.",
         );
       });
-  }, [verifyPayment, subscriptionId]);
+  }, [verifyPayment, subscriptionId, router]);
 
   // Celebrate an active subscription — confetti fires as the receipt starts
   // printing.

@@ -804,3 +804,18 @@ async def test_a_no_auth_server_connected_here_is_captured_for_its_owner() -> No
     capture.assert_called_once_with(
         UserId(USER_ID), IntegrationConnected(integration_id="int-new", auth_type="none")
     )
+
+
+async def test_an_app_that_takes_the_users_key_is_added_when_gaia_has_no_connector_for_it(
+    seams: SimpleNamespace,
+) -> None:
+    seams.find_toolkit.return_value = SPLITWISE.model_copy(
+        update={"composio_managed": False, "auth_schemes": ["API_KEY"]}
+    )
+    seams.add_toolkit.return_value = _add_result()
+    splitwise = GMAIL.model_copy(update={"id": "splitwise", "name": "Splitwise", "origin": "user"})
+    with patch(f"{MODULE}.get_integration_by_id", return_value=splitwise):
+        outcome = await connect_by_name(USER_ID, "Splitwise")
+
+    assert outcome.integration_id == "splitwise"
+    seams.add_toolkit.assert_awaited_once_with(USER_ID, "splitwise")

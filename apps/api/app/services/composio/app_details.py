@@ -26,7 +26,7 @@ class AppDetails(NamedTuple):
 def app_details() -> dict[str, AppDetails]:
     """Return every app GAIA describes itself, by Composio's slug."""
     details: dict[str, AppDetails] = {}
-    with _DETAILS_FILE.open(encoding="utf-8") as lines:
+    with _DETAILS_FILE.open("rb") as lines:
         for line in lines:
             slug, name, category, description = json.loads(line)
             details[slug] = AppDetails(name, IntegrationCategory(category), description)

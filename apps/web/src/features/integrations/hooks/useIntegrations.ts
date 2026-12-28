@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { track } from "@/lib/analytics";
 import { apiErrorMessage } from "@/lib/api/errorMessage";
+import { isPlanRequired } from "@/lib/api/outcome";
 import { openUrl } from "@/lib/open-url";
 import { toast } from "@/lib/toast";
 import { useKeyConnectStore } from "@/stores/keyConnectStore";
@@ -189,10 +190,13 @@ export const useIntegrations = (): UseIntegrationsReturn => {
 
         return result;
       } catch (error) {
-        toast.error(connectFailureMessage(error, integrationName), {
-          id: toastId,
-          ...connectFailureDetail(error),
-        });
+        // The plans are already open over the page.
+        if (isPlanRequired(error)) toast.dismiss(toastId);
+        else
+          toast.error(connectFailureMessage(error, integrationName), {
+            id: toastId,
+            ...connectFailureDetail(error),
+          });
         throw error;
       }
     },

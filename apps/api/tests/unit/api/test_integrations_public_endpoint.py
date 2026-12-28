@@ -1,6 +1,6 @@
 """Tests for app/api/v1/endpoints/integrations/public.py."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from httpx import AsyncClient
 import pytest
@@ -67,7 +67,7 @@ def written_page(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(integration_repository, "page_content", AsyncMock(return_value=PAGE))
 
 
-@pytest.mark.usefixtures("written_page")
+@pytest.mark.usefixtures("written_page", "no_composio_apps")
 class TestGetPublicIntegration:
     """Tests for GET /integrations/public/{identifier}."""
 
@@ -92,7 +92,53 @@ class TestGetPublicIntegration:
             "directory",
         )
         assert page["content"]["headline"] == PAGE.headline
+        assert (page["source"], page["authType"]) == ("platform", "oauth")
+        assert (page["tools"], page["toolCount"]) == ([], 0)
         repo.get_public_by_slug.assert_awaited_once_with(server.id)
+
+    async def test_an_app_someone_has_connected_shows_its_tools(self, client: AsyncClient) -> None:
+        server = MCP_DIRECTORY[0]
+        tool = StoredIntegrationTool(name="find_flights", description="Find flights")
+        with (
+            patch(f"{_PUBLIC}.integration_repository") as repo,
+            patch(f"{_PUBLIC}.get_integration_tools", AsyncMock(return_value=[tool])) as get_tools,
+            patch(f"{_PUBLIC}.log") as log,
+        ):
+            repo.get_public_by_slug = AsyncMock(return_value=None)
+            repo.get_public_by_id_prefix = AsyncMock(return_value=None)
+            repo.page_content = AsyncMock(return_value=PAGE)
+            page = (await client.get(f"{BASE}/public/{server.id}")).json()
+
+        assert page["toolCount"] == 1
+        assert [(t["name"], t["description"]) for t in page["tools"]] == [
+            ("find_flights", "Find flights")
+        ]
+        assert log.set.call_args_list[-1] == call(integration_name=server.name, outcome="success")
+        get_tools.assert_awaited_once_with(server.id)
+        repo.page_content.assert_awaited_once_with(server.id)
+
+    @pytest.mark.parametrize("own", [None, IntegrationContent(headline="Own", intro="Its own.")])
+    async def test_a_built_in_app_shows_its_own_page_else_the_written_one(
+        self, client: AsyncClient, own: IntegrationContent | None
+    ) -> None:
+        native = make_oauth_integration(
+            integration_id="googlecalendar",
+            managed_by="composio",
+            composio_config=ComposioConfig(auth_config_id="ac_1", toolkit="GOOGLECALENDAR"),
+            content=own,
+        )
+        with (
+            patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [native]),
+            patch(f"{_PUBLIC}.get_integration_tools", AsyncMock(return_value=[])),
+            patch.object(
+                integration_repository,
+                "page_content",
+                AsyncMock(side_effect={"googlecalendar": PAGE}.__getitem__),
+            ),
+        ):
+            page = (await client.get(f"{BASE}/public/googlecalendar")).json()
+
+        assert page["content"]["headline"] == (own or PAGE).headline
 
     @pytest.mark.asyncio
     async def test_native_integration_found(self, client: AsyncClient) -> None:

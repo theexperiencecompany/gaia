@@ -53,6 +53,7 @@ from tests.connector_factories import (
     make_connector_spec,
     stored_connectors,
 )
+from tests.factories import make_oauth_integration
 from tests.helpers import last_await
 
 MODULE = "app.agents.tools.connector_tools"
@@ -542,6 +543,18 @@ async def test_a_draft_whose_action_cannot_run_is_sent_back() -> None:
         "Error: not saved. An action's call is not one this connector can run: "
         "unsupported HTTP method 'SEND'."
     )
+    save.assert_not_awaited()
+
+
+async def test_a_draft_for_a_service_gaia_ships_names_every_connector_it_has() -> None:
+    shipped = [
+        make_oauth_integration(integration_id="acme", name="Acme"),
+        make_oauth_integration(integration_id="acme-cli", name="Acme CLI"),
+    ]
+    with patch(f"{MODULE}.catalog_connectors_for_provider", return_value=shipped):
+        answer, save = await _define_with([{"label": "Orders", "call": "GET /orders"}])
+
+    assert "acme.dev: 'acme' (Acme), 'acme-cli' (Acme CLI). Connect it" in answer
     save.assert_not_awaited()
 
 

@@ -205,7 +205,7 @@ def _apps_viewer(
     user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)],
     everything: Annotated[
         bool, Query(description="List the apps the user already added too, as the public page does")
-    ] = False,
+    ] = False,  # pragma: no mutate — FastAPI passes the default itself
 ) -> str | None:
     """Return whose additions the list leaves out; None for a visitor, or when everything is asked for."""
     return None if everything or user is None else user.user_id
@@ -216,9 +216,13 @@ def _apps_viewer(
 async def list_addable_apps(
     request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     user_id: Annotated[str | None, Depends(_apps_viewer)],
-    q: Annotated[str, Query(max_length=100, description="Search text")] = "",
+    q: Annotated[
+        str, Query(max_length=100, description="Search text")
+    ] = "",  # pragma: no mutate — FastAPI passes the default itself
     category: Annotated[IntegrationCategory | None, Query()] = None,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[
+        int, Query(ge=0)
+    ] = 0,  # pragma: no mutate — FastAPI passes the default itself
     limit: Annotated[
         int, Query(ge=1, le=ADDABLE_APPS_MAX_PAGE_SIZE)
     ] = ADDABLE_APPS_DEFAULT_PAGE_SIZE,
@@ -271,7 +275,6 @@ async def connect_addable_app(
             message="The app was added but could not be opened",
             why=f"Toolkit {integration_id!r} is stored but not in this pod's catalog",
             fix="Reload the page and connect it from your apps",
-            status_code=500,
             code="composio_toolkit_not_loaded",
         )
     return await _connect_resolved(user.user_id, resolved, body, request)

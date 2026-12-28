@@ -45,6 +45,9 @@ function stubBackend(): void {
       if (pathname.endsWith("/integrations/config")) {
         return Response.json({ integrations: [] });
       }
+      if (pathname.endsWith("/integrations/public-pages")) {
+        return Response.json({ pages: [] });
+      }
       if (pathname.endsWith("/integrations/community")) {
         return Response.json({
           integrations: [{ ...ARXIV, cloneCount: 0, iconUrl: null }],
@@ -140,6 +143,9 @@ describe("marketplace page dates", () => {
               },
             ],
           });
+        }
+        if (pathname.endsWith("/integrations/public-pages")) {
+          return Response.json({ pages: [] });
         }
         return new Response("not stubbed", { status: 500 });
       }),

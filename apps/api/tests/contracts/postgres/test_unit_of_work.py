@@ -368,6 +368,8 @@ class TestParallelStepsOfARolledBackUnit:
             return pg_engine
 
         monkeypatch.setattr(postgresql_module, "get_postgresql_engine", slow_engine)
+        # Opens the pool's connection, which the reset before this test only sometimes does.
+        assert await _committed_ids(pg_engine) == set()
         idle = pg_engine.pool.status()
 
         @unit_of_work

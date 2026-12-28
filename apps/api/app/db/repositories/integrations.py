@@ -759,8 +759,8 @@ def catalogue_upsert(apps: Sequence[CatalogueApp]) -> Insert:
     insert_rows = pg_insert(IntegrationRow).values(
         [
             {
-                **app.model_dump(mode="json", exclude={"content"}),
-                "content": null() if app.content is None else app.content.model_dump(mode="json"),
+                **app.model_dump(),
+                "content": null() if app.content is None else app.content.model_dump(),
                 "source": _PLATFORM,
                 "created_at": func.now(),
             }

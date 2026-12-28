@@ -26,7 +26,7 @@ def read_pages() -> dict[str, IntegrationContent]:
     """Return the page written for each app, by its id."""
     pages: dict[str, IntegrationContent] = {}
     for file in sorted(_PAGES_DIR.glob("*.jsonl")):
-        with file.open(encoding="utf-8") as lines:
+        with file.open("rb") as lines:
             for line in lines:
                 integration_id, page = json.loads(line)
                 pages[integration_id] = IntegrationContent.model_validate(page)

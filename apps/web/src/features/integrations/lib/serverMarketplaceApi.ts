@@ -104,13 +104,18 @@ export const getAllCommunityIntegrations = sharedAcrossBuild(
   },
 );
 
+const NO_SUCH_ADDRESS: ReadonlySet<number> = new Set([404, 405]);
+
 /** Every app beyond the published ones that has a page of its own, by name. */
 export const getWrittenPages = sharedAcrossBuild(
   async (): Promise<WrittenPage[]> => {
     const client = serverApi();
     if (!client) return [];
-    return serverData(await client.GET("/api/v1/integrations/public-pages", {}))
-      .pages;
+    const answer = await client.GET("/api/v1/integrations/public-pages", {});
+    // The site is built against the live API before the release that adds this address, which
+    // answers 405 (its GET /{integration_id} sibling takes other methods). It has no pages yet.
+    if (NO_SUCH_ADDRESS.has(answer.response.status)) return [];
+    return serverData(answer).pages;
   },
 );
 
