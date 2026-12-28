@@ -125,7 +125,6 @@ dev = [
   "pytest-cov>=6.0",
   "pytest-mock>=3.14.0",
   "respx>=0.22.0",
-  "freezegun>=1.5.0",
   "pyyaml>=6.0.3",
   "fakeredis[lua]>=2.0.0",
   "pytest-xdist>=3.8.0",

@@ -166,10 +166,7 @@ async def disconnect_pool(client: fakeredis.aioredis.FakeRedis) -> None:
 
 
 def clock_at(moment: datetime) -> type[datetime]:
-    """Build a datetime class whose now() is always moment, for a module that must ask for it in UTC.
-
-    freezegun walks every loaded module to do this, which takes minutes with the app imported.
-    """
+    """Build a datetime class whose now() is always moment, for a module that must ask for it in UTC."""
 
     class _Clock(datetime):
         @classmethod
