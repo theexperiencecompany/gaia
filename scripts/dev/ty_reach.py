@@ -4,7 +4,8 @@
 The whole API takes ty 1.5 GB and 50 s of CPU. ty's answer for a file depends on that file and
 on what the modules it imports, directly or not, show the outside: their module and class
 bodies and their functions' signatures. So a file whose interface did not change can break only
-itself, and most edits are inside functions that declare what they return (interface()).
+itself, and most edits are inside functions that declare what they return or add a name
+(shows_a_change()).
 
     ty_reach.py commit <staged .py file>...   the commit hook: the files, and what imports one
                                               directly when its interface changed since HEAD
@@ -17,7 +18,6 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Iterable
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -65,10 +65,46 @@ class _HideBodies(ast.NodeTransformer):
         return self._function(node)
 
 
-def interface(source: str) -> str:
-    """Digest what another file's types can depend on: all of it but the bodies of typed functions."""
-    shown = _HideBodies().visit(ast.parse(source))
-    return hashlib.sha256(ast.dump(shown).encode()).hexdigest()
+def _names_only_new(statement: ast.stmt, known: set[str]) -> bool:
+    """Whether a statement does nothing but bind names the file never mentioned before."""
+    match statement:
+        case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
+            bound = {statement.name}
+        case ast.Import() | ast.ImportFrom():
+            bound = {(alias.asname or alias.name).split(".")[0] for alias in statement.names}
+        case ast.Assign(targets=[ast.Name(id=name)]) | ast.AnnAssign(target=ast.Name(id=name)):
+            bound = {name}
+        case _:
+            return False
+    return "*" not in bound and bound.isdisjoint(known)
+
+
+def shows_a_change(before: str, now: str, *, starred: bool = False) -> bool:
+    """Whether another file's types can depend on what changed between two versions of a module.
+
+    A name the old version never mentions changes nothing for a file that passed without it,
+    unless one takes every name the module has (starred: it is imported with *).
+    """
+    old_tree, new_tree = ast.parse(before), ast.parse(now)
+    known = {node.id for node in ast.walk(old_tree) if isinstance(node, ast.Name)}
+    known |= {
+        name
+        for node in ast.walk(old_tree)
+        for name in (
+            [node.name]
+            if isinstance(node, FunctionNode | ast.ClassDef)
+            else [(alias.asname or alias.name).split(".")[0] for alias in node.names]
+            if isinstance(node, ast.Import | ast.ImportFrom)
+            else []
+        )
+    }
+    left = [ast.dump(s) for s in _HideBodies().visit(old_tree).body]
+    for statement in _HideBodies().visit(new_tree).body:
+        if left and ast.dump(statement) == left[0]:
+            left.pop(0)
+        elif starred or not _names_only_new(statement, known):
+            return True
+    return bool(left)
 
 
 def module_name(path: str) -> str:
@@ -132,16 +168,24 @@ def _git(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _shows_a_change(path: str, base: str) -> bool:
+def _starred() -> set[str]:
+    """Return the last part of every module name an API file imports with *."""
+    found = _git("grep", "--untracked", "-hoE", r"from \S+ import \*", "--", f"{API}/*.py").stdout
+    return {line.split()[1].rpartition(".")[2] for line in found.splitlines()}
+
+
+def _shows_a_change(path: str, base: str, starred: set[str]) -> bool:
     """Whether other code may now see the file differently; a new file counts."""
     before = _git("show", f"{base}:{path}")
     now = (ROOT / path).read_text(encoding="utf-8")
-    return before.returncode != 0 or interface(before.stdout) != interface(now)
+    name = module_name(path).rpartition(".")[2]
+    return before.returncode != 0 or shows_a_change(before.stdout, now, starred=name in starred)
 
 
 def targets(files: set[str], base: str, *, direct: bool) -> list[str]:
     """Return the files to check for these changed ones, sorted."""
-    changed = [path for path in files if _shows_a_change(path, base)]
+    starred = _starred()
+    changed = [path for path in files if _shows_a_change(path, base, starred)]
     if not changed:
         return sorted(files)
     tracked = _git("ls-files", "-co", "--exclude-standard", "--", f"{API}/*.py").stdout.splitlines()

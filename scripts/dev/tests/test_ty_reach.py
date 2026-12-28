@@ -13,7 +13,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
-from ty_reach import interface  # the path insert above must precede this import
+from ty_reach import shows_a_change  # the path insert above must precede this import
 
 A = "apps/api/app/a.py"
 B = "apps/api/app/b.py"
@@ -82,7 +82,8 @@ def _handed(repo: Path, *args: str, cwd: str = ".", **env: str) -> list[str]:
         pytest.param(BODY_EDIT, [A], id="inside-a-typed-function"),
         pytest.param(SIGNATURE_EDIT, [A, B], id="a-signature"),
         pytest.param(BODY_EDIT.replace(" -> int", ""), [A, B], id="an-inferred-return"),
-        pytest.param(SOURCES[A] + "LIMIT = 1\n", [A, B], id="a-module-name"),
+        pytest.param(SOURCES[A] + "load = str\n", [A, B], id="a-name-bound-again"),
+        pytest.param("import json\n" + SOURCES[A] + "def new(): ...\n", [A], id="new-names"),
     ],
 )
 def test_a_commit_checks_direct_importers_only_when_what_they_see_changed(
@@ -96,6 +97,12 @@ def test_a_commit_checks_what_imports_a_new_file(repo: Path) -> None:
     (repo / "apps/api/app/new.py").write_text("def f() -> int:\n    x = 1\n    return x\n")
     (repo / OTHER).write_text("from app import new\n")
     assert _handed(repo, "commit", "apps/api/app/new.py") == ["apps/api/app/new.py", OTHER]
+
+
+def test_a_new_name_reaches_the_file_that_imports_every_name(repo: Path) -> None:
+    (repo / OTHER).write_text("from app.a import *\n")
+    (repo / A).write_text(SOURCES[A] + "def new(): ...\n")
+    assert _handed(repo, "commit", A) == [A, B, OTHER]
 
 
 def test_a_commit_that_deletes_a_file_checks_the_whole_api(repo: Path) -> None:
@@ -159,4 +166,22 @@ def test_ci_checks_the_whole_api(repo: Path) -> None:
     ],
 )
 def test_a_body_ty_reads_from_outside_is_part_of_the_interface(kept: str) -> None:
-    assert interface(kept.replace("{}", "1")) != interface(kept.replace("{}", "2"))
+    assert shows_a_change(kept.replace("{}", "1"), kept.replace("{}", "2"))
+
+
+@pytest.mark.parametrize(
+    "added",
+    [
+        pytest.param("def int(): ...\n", id="shadows-a-builtin-it-uses"),
+        pytest.param("from json import *\n", id="star-import"),
+        pytest.param("if True:\n    def new(): ...\n", id="not-a-plain-binding"),
+        pytest.param("@overload\ndef load(key: bytes) -> str: ...\n", id="an-overload"),
+    ],
+)
+def test_an_added_statement_that_can_change_an_old_name_shows(added: str) -> None:
+    assert shows_a_change(SOURCES[A], SOURCES[A] + added)
+
+
+def test_a_method_added_to_a_class_shows() -> None:
+    before = "class K:\n    def f(self) -> None: ...\n"
+    assert shows_a_change(before, before + "    def g(self) -> None: ...\n")
