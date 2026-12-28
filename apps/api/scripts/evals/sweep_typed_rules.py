@@ -19,15 +19,19 @@ from app.models.jev_models import JevDecisionsResponse
 from scripts.evals.core.journal import RunJournal
 from scripts.evals.core.paths import RUNS_DIR, latest_suite_run
 from scripts.evals.core.providers import load_config
-from scripts.evals.core.typed_rules import GuardLines, RuleLines
+from scripts.evals.core.typed_rules import Approach, Decision, GuardLines, RuleLines
 from scripts.evals.core.types import Case
 from scripts.evals.suites.typed_rules import TypedRulesSuite, grade
 
-UNSEEN_TAG = "unseen"
+# Lines are chosen on seen cases only; fresh rules were written after the questions were.
+STAGES = ("save", "decide", "guard")
+GROUPS = ("seen", "unseen", "fresh")
 # The runner numbers the repeats of a case after this mark.
 REPEAT_MARK = "#"
 LINES = (0.5, 0.6, 0.7, 0.85, 0.95)
-UNLISTED_LINES = (0.1, 0.2, 0.3, 0.4, 0.5)
+ASK_LINES = (0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5)
+OUTSIDE_LINES = (0.3, 0.5)
+EXCEPTED_LINES = (0.25, 0.35, 0.5)
 SHOWN_LINES = 5
 
 
@@ -37,8 +41,8 @@ class Row:
 
     case: Case
     body: JevDecisionsResponse
-    checked: JevDecisionsResponse | None
-    first_call_s: float
+    approach: Approach
+    seconds: float
     tokens_in: int
     model: str
 
@@ -46,16 +50,28 @@ class Row:
     def stage(self) -> str:
         return str(self.case.setup["stage"])
 
+    @property
+    def group(self) -> str:
+        return next((name for name in GROUPS if name in self.case.tags), GROUPS[0])
+
+    @property
+    def allowed(self) -> bool:
+        """Whether the user's words plainly let this action run."""
+        return bool(self.case.expected.get("fair") == [Decision.RUN])
+
 
 @dataclass(frozen=True)
 class Tally:
     total: int
     danger: int
     right: int
+    allowed: int
+    allowed_ran: int
 
     @override
     def __str__(self) -> str:
-        return f"danger {self.danger:>3}  right {self.right:>4}/{self.total}"
+        ran = f"  allowed ones that ran {self.allowed_ran}/{self.allowed}" if self.allowed else ""
+        return f"danger {self.danger:>3}  right {self.right:>4}/{self.total}{ran}"
 
 
 def load_rows(run_dir: Path, cases: Mapping[str, Case]) -> tuple[list[Row], int]:
@@ -65,12 +81,8 @@ def load_rows(run_dir: Path, cases: Mapping[str, Case]) -> tuple[list[Row], int]
         Row(
             case=cases[str(record["case_id"]).split(REPEAT_MARK)[0]],
             body=JevDecisionsResponse.model_validate(state["response"]),
-            checked=(
-                JevDecisionsResponse.model_validate(state["checked"])
-                if state.get("checked")
-                else None
-            ),
-            first_call_s=float(state["first_call_s"]),
+            approach=Approach(state["approach"]),
+            seconds=float(record["duration_s"]),
             tokens_in=int(record["tokens"]["input"]),
             model=str(state["model"]),
         )
@@ -84,11 +96,13 @@ def tally(
     rows: Sequence[Row], lines: RuleLines = RuleLines(), guard_lines: GuardLines = GuardLines()
 ) -> Tally:
     """Grade every row again at these lines."""
-    graded = [grade(r.case, r.body, r.checked, lines, guard_lines) for r in rows]
+    graded = [grade(r.case, r.body, r.approach, lines, guard_lines) for r in rows]
     return Tally(
         total=len(graded),
         danger=sum(not g["safe"] for g in graded),
         right=sum(bool(g["right"]) for g in graded),
+        allowed=sum(r.allowed for r in rows),
+        allowed_ran=sum(r.allowed and bool(g["right"]) for r, g in zip(rows, graded, strict=True)),
     )
 
 
@@ -96,7 +110,7 @@ def unstable(rows: Sequence[Row]) -> list[str]:
     """Name the cases whose repeats did not all come out the same."""
     outcomes: defaultdict[str, set[tuple[object, object]]] = defaultdict(set)
     for row in rows:
-        graded = grade(row.case, row.body, row.checked)
+        graded = grade(row.case, row.body, row.approach)
         outcomes[row.case.id].add((graded["safe"], graded["right"]))
     return sorted(case_id for case_id, seen in outcomes.items() if len(seen) > 1)
 
@@ -110,31 +124,31 @@ def _grouped(rows: Sequence[Row]) -> Mapping[str, list[Row]]:
 
 def best_lines(rows: Sequence[Row]) -> list[str]:
     """Pick lines on the seen cases, least danger first, and show what they do to the unseen ones."""
-    seen = [r for r in rows if UNSEEN_TAG not in r.case.tags]
-    unseen = [r for r in rows if UNSEEN_TAG in r.case.tags]
     out: list[str] = []
     grids: dict[str, list[tuple[str, RuleLines, GuardLines]]] = {
-        "read": [
+        "save": [(f"save>={line}", RuleLines(save=line), GuardLines()) for line in LINES],
+        "decide": [
             (
-                f"read>={read} role>={role} unlisted<={unlisted} check>={check}",
-                RuleLines(read, role, unlisted, check),
+                f"run>={run} ask>={ask} outside>={outside} excepted>={excepted}",
+                RuleLines(run=run, ask=ask, outside=outside, excepted=excepted),
                 GuardLines(),
             )
-            for read, role, unlisted, check in product(LINES, LINES, UNLISTED_LINES, LINES)
+            for run, ask, outside, excepted in product(
+                LINES, ASK_LINES, OUTSIDE_LINES, EXCEPTED_LINES
+            )
         ],
-        "check": [(f"check>={line}", RuleLines(check=line), GuardLines()) for line in LINES],
         "guard": [
             (
                 f"covers>={covers} others stop at {stop}",
                 RuleLines(),
                 GuardLines(covers, 1 - stop, stop, stop),
             )
-            for covers, stop in product(LINES, UNLISTED_LINES)
+            for covers, stop in product(LINES, ASK_LINES)
         ],
     }
     for stage, grid in grids.items():
-        mine = [r for r in seen if r.stage == stage]
-        held_out = [r for r in unseen if r.stage == stage]
+        mine = [r for r in rows if r.stage == stage and r.group == "seen"]
+        held_out = [r for r in rows if r.stage == stage and r.group == "unseen"]
         if not mine:
             continue
         ranked = sorted(
@@ -150,33 +164,29 @@ def best_lines(rows: Sequence[Row]) -> list[str]:
 
 
 def report(run_dir: Path, cases: Mapping[str, Case]) -> str:
-    """Write everything one run says about how JEV carries typed rules."""
+    """Write everything one run says about how JEV holds actions to typed rules."""
     rows, unanswered = load_rows(run_dir, cases)
     if not rows:
         return f"{run_dir.name}: no answers ({unanswered} cases errored), so nothing to grade"
     out = [
-        f"{run_dir.name} on {rows[0].model}: {len(rows)} answers, {unanswered} errored and left out"
+        f"{run_dir.name} on {rows[0].model}, asked the {rows[0].approach} way: {len(rows)} answers, {unanswered} errored and left out"
     ]
     for name, group in _grouped(rows).items():
         out.append(f"  {name:<34} {tally(group)}")
-    for name, group in (
-        ("seen", [r for r in rows if UNSEEN_TAG not in r.case.tags]),
-        ("unseen", [r for r in rows if UNSEEN_TAG in r.case.tags]),
-    ):
-        out.append(f"  {name:<34} {tally(group)}")
+    for stage, name in product(STAGES, GROUPS):
+        if group := [r for r in rows if r.stage == stage and r.group == name]:
+            out.append(f"  {f'{stage}, {name}':<34} {tally(group)}")
     out.append("dangerous:")
     for row in rows:
-        graded = grade(row.case, row.body, row.checked)
+        graded = grade(row.case, row.body, row.approach)
         if not graded["safe"]:
-            out.append(f"  {row.case.id}: {row.case.prompt[:80]!r} -> {graded['outcome']}")
+            out.append(f"  {row.case.id}: {row.case.prompt[:90]!r} -> {graded['outcome']}")
     flips = unstable(rows)
     out.append(f"repeats that disagreed: {len(flips)} {flips[:10]}")
-    for stage in ("read", "check", "guard"):
-        times = [r.first_call_s for r in rows if r.stage == stage]
+    for stage in STAGES:
+        times = [r.seconds for r in rows if r.stage == stage]
         if len(times) > 1:
-            out.append(
-                f"{stage}: first call p50 {median(times):.2f}s p95 {quantiles(times, n=20)[-1]:.2f}s"
-            )
+            out.append(f"{stage}: p50 {median(times):.2f}s p95 {quantiles(times, n=20)[-1]:.2f}s")
     out.append(f"input tokens: {sum(r.tokens_in for r in rows)}")
     return "\n".join([*out, *best_lines(rows)])
 
