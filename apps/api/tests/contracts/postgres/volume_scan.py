@@ -1,7 +1,7 @@
 """Replay every statement the contract suite sends on a database where every table is full.
 
 The volume database holds generated rows of every table, the same ones on every run: each state a
-column can be in, a parent for each child, and 200 users who own ten rows apiece. A statement
+column can be in, a parent for each child, and 100 users who own ten rows apiece. A statement
 that reads most of a table to return almost nothing, or reads more pages than its tables have,
 costs more with every user GAIA gains.
 """
@@ -29,8 +29,9 @@ from tests.helpers import create_test_engine, recreate_migrated_database, worker
 from app.constants.memory import HOSTED_EMBEDDING_MODEL, PASSAGE_VECTOR_DIMS
 from app.db.tables import metadata
 
-ROWS = 2000
-USERS = 200
+#: Every worker holds a copy in the test server's 2 GB of memory.
+ROWS = 1000
+USERS = 100
 #: A read that returns this many rows was asked for a page of them, and stops there.
 FULL_PAGE = 50
 #: Finders, or whole repositories, whose work is to read a whole table, each with who waits for it.
@@ -93,6 +94,7 @@ _PLAIN_INSERT = re.compile(r"\s*INSERT INTO (?!.*\bSELECT\b)", re.IGNORECASE | r
 _WORD = re.compile(r"\w+")
 
 # Rows stand alone here: no triggers or foreign keys run, and a check would refuse made-up words.
+# The vectors are all alike, so compressed they take next to nothing.
 _LOOSEN = """
 DO $$ DECLARE c record; BEGIN
   FOR c IN SELECT conrelid::regclass AS tab, conname FROM pg_constraint
@@ -110,6 +112,10 @@ DO $$ DECLARE c record; BEGIN
            JOIN pg_class ON pg_class.oid = attrelid
            WHERE relnamespace = 'public'::regnamespace AND attgenerated <> '' AND attnotnull
   LOOP EXECUTE format('ALTER TABLE %s ALTER COLUMN %I DROP NOT NULL', c.tab, c.attname); END LOOP;
+  FOR c IN SELECT attrelid::regclass AS tab, attname FROM pg_attribute
+           JOIN pg_class ON pg_class.oid = attrelid
+           WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND atttypid = 'vector'::regtype
+  LOOP EXECUTE format('ALTER TABLE %s ALTER COLUMN %I SET STORAGE EXTENDED', c.tab, c.attname); END LOOP;
 END $$
 """
 _COLUMNS = r"""

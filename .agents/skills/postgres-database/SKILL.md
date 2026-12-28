@@ -83,7 +83,7 @@ below fail when they drift; run them, never hand-check.
 - A full vector (6 kB) is stored out of line, so ranking a row by it costs several page reads.
   Where an owner holds thousands, rank by a short `half_vector()` column and rescore the best few
   (`nearest_memories`).
-- Every statement a contract test sends is replayed on a database where each table holds 2,000
+- Every statement a contract test sends is replayed on a database where each table holds 1,000
   generated rows (`volume_scan.py`), and one that reads half a table to return almost nothing fails
   the test. The fix is an index, or a narrower query. Only work nobody waits for belongs in
   `READS_BY_DESIGN`, with who does it and when.
