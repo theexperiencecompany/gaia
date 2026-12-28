@@ -254,6 +254,7 @@ def after_commit_effects() -> Iterator[None]:
         yield
 
 
+@pytest.mark.usefixtures("pro_plan")
 async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs_them(
     pg_engine: AsyncEngine, make_user: MakeUser, after_commit_effects: None
 ) -> None:
