@@ -73,7 +73,7 @@ from app.models.workflow_models import (
     WorkflowStep,
 )
 from app.services.briefing.held import HeldSource
-from app.services.conversation.outcome import EntryOutcome
+from app.services.conversation.outcome import EntryOutcome, ProcessStopping
 from app.services.conversation_service import OpenedConversation
 from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.services.links.placeholders import link_placeholder
@@ -1024,7 +1024,7 @@ class TestExecuteWorkflowAsChat:
                 )
                 for name in (
                     "log_in_workflow_conversation",
-                    "await_outcome",
+                    "await_outcome_here",
                     "seed_run_record",
                     "read_run_record",
                     "_notify_run_finished",
@@ -1039,7 +1039,7 @@ class TestExecuteWorkflowAsChat:
                 "conv_wf", accepted
             )
             mocks["read_run_record"].return_value = [RecordedCall(tool_name="GMAIL_FETCH")]
-            mocks["await_outcome"].return_value = EntryOutcome(
+            mocks["await_outcome_here"].return_value = EntryOutcome(
                 settled=_answered("workflow:exec_1"), reply=_shown("Your brief"), work=()
             )
             yield mocks
@@ -1090,7 +1090,7 @@ class TestExecuteWorkflowAsChat:
     async def test_the_wait_reads_the_same_log_the_fire_was_appended_to(self, boundaries) -> None:
         await self._run()
         ports = boundaries["runtime_ports"].return_value
-        assert boundaries["await_outcome"].await_args.args == (
+        assert boundaries["await_outcome_here"].await_args.args == (
             ports.log,
             "conv_wf",
             USER_ID,
@@ -1102,7 +1102,7 @@ class TestExecuteWorkflowAsChat:
         self, boundaries
     ) -> None:
         """Regression: the wait's timeout logged a GAIA Stop, so the run died and read "You stopped this"."""
-        boundaries["await_outcome"].side_effect = TimeoutError
+        boundaries["await_outcome_here"].side_effect = TimeoutError
         close = workflow_tasks.FireClose(
             summary=workflow_tasks.HEAL_RUN_SUMMARY,
             checks_fresh_playbook=False,
@@ -1146,11 +1146,8 @@ class TestExecuteWorkflowAsChat:
 
     async def test_a_deploy_hands_the_wait_to_the_next_server(self, boundaries) -> None:
         """Regression: a deploy mid-run closed the fire as failed after a false "30 minutes"."""
-        boundaries["await_outcome"].side_effect = asyncio.CancelledError
-        stopping = asyncio.Event()
-        stopping.set()
+        boundaries["await_outcome_here"].side_effect = ProcessStopping
         with (
-            patch("app.workers.tasks.workflow_tasks.shutdown_requested", return_value=stopping),
             patch("app.workers.tasks.workflow_tasks.FireWait") as wait,
             patch(
                 "app.workers.tasks.workflow_tasks._hand_fire_wait_to_job", new_callable=AsyncMock
@@ -1160,18 +1157,6 @@ class TestExecuteWorkflowAsChat:
             await self._run()
 
         handed.assert_awaited_once_with(wait.return_value)
-
-    async def test_a_cancel_that_is_no_deploy_ends_the_wait(self, boundaries) -> None:
-        boundaries["await_outcome"].side_effect = asyncio.CancelledError
-        with (
-            patch(
-                "app.workers.tasks.workflow_tasks._hand_fire_wait_to_job", new_callable=AsyncMock
-            ) as handed,
-            pytest.raises(asyncio.CancelledError),
-        ):
-            await self._run()
-
-        handed.assert_not_awaited()
 
     async def test_the_record_is_seeded_before_the_fire(self, boundaries) -> None:
         order = MagicMock()
@@ -1204,7 +1189,7 @@ class TestExecuteWorkflowAsChat:
         assert delivered.kwargs == {"delivery": WorkflowDelivery.NOW, "broke_through": False}
 
     async def test_a_silent_run_delivers_nothing(self, boundaries) -> None:
-        boundaries["await_outcome"].return_value = EntryOutcome(
+        boundaries["await_outcome_here"].return_value = EntryOutcome(
             settled=_answered("workflow:exec_1", ReplyOutcome.SILENT), reply=_shown(""), work=()
         )
         await self._run()
@@ -1214,7 +1199,7 @@ class TestExecuteWorkflowAsChat:
         self, boundaries
     ) -> None:
         failed = WorkFinished(id="f", task_id="t1", outcome=WorkOutcome.FAILED, report="down")
-        boundaries["await_outcome"].return_value = EntryOutcome(
+        boundaries["await_outcome_here"].return_value = EntryOutcome(
             settled=_answered("workflow:exec_1"), reply=_shown("It failed"), work=(failed,)
         )
         with pytest.raises(WorkflowTurnFailed, match="work failed") as raised:
@@ -2884,7 +2869,7 @@ class TestAFireWhoseRunOutlivedItsJob:
             mocks: dict[str, Any] = {
                 name: stack.enter_context(patch(f"{MODULE}.{name}", new_callable=AsyncMock))
                 for name in (
-                    "await_outcome",
+                    "await_outcome_here",
                     "_finish_chat_fire",
                     "_record_success",
                     "_record_execution_failure",
@@ -2908,7 +2893,7 @@ class TestAFireWhoseRunOutlivedItsJob:
         assert result == "Workflow wf_morning executed successfully after continuing"
         log.set.assert_any_call(workflow=WorkflowContext(id="wf_morning", execution_id="exec_1"))
         seams["scheduler"].get_task.assert_awaited_once_with("wf_morning")
-        seams["await_outcome"].assert_awaited_once_with(
+        seams["await_outcome_here"].assert_awaited_once_with(
             seams["runtime_ports"].return_value.log,
             "conv_wf",
             USER_ID,
@@ -2917,7 +2902,7 @@ class TestAFireWhoseRunOutlivedItsJob:
         )
         workflow = seams["scheduler"].get_task.return_value
         seams["_finish_chat_fire"].assert_awaited_once_with(
-            workflow, "exec_1", "conv_wf", wait.run, seams["await_outcome"].return_value
+            workflow, "exec_1", "conv_wf", wait.run, seams["await_outcome_here"].return_value
         )
         seams["_record_success"].assert_awaited_once_with(
             workflow,
@@ -2953,7 +2938,7 @@ class TestAFireWhoseRunOutlivedItsJob:
 
     async def test_a_fire_still_running_hands_its_wait_on(self, seams: dict[str, Any]) -> None:
         wait = self._wait()
-        seams["await_outcome"].side_effect = TimeoutError
+        seams["await_outcome_here"].side_effect = TimeoutError
 
         result = await continue_workflow_fire({}, wait)
 
@@ -3068,7 +3053,7 @@ class TestAFireWhoseRunOutlivedItsJob:
         result = await continue_workflow_fire({}, self._wait())
 
         assert result == "Workflow wf_morning gone; its continued fire is dropped"
-        seams["await_outcome"].assert_not_awaited()
+        seams["await_outcome_here"].assert_not_awaited()
 
 
 async def test_a_fire_whose_run_continues_arms_its_next_occurrence_and_records_nothing() -> None:
@@ -3109,7 +3094,7 @@ async def test_a_fire_that_outlived_its_job_closes_as_its_run_kind_said() -> Non
     with (
         patch(f"{MODULE}.workflow_scheduler") as scheduler,
         patch(f"{MODULE}.runtime_ports"),
-        patch(f"{MODULE}.await_outcome", new_callable=AsyncMock),
+        patch(f"{MODULE}.await_outcome_here", new_callable=AsyncMock),
         patch(f"{MODULE}._finish_chat_fire", AsyncMock(return_value=[])),
         patch(f"{MODULE}._record_success", new_callable=AsyncMock) as recorded,
     ):

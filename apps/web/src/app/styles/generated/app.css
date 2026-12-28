@@ -93,6 +93,7 @@
 @source "../../../lib/idle.ts";
 @source "../../../lib/imageDimensions.ts";
 @source "../../../lib/internalApiHeaders.ts";
+@source "../../../lib/open-url.ts";
 @source "../../../lib/privateBlob.ts";
 @source "../../../lib/queryClient.ts";
 @source "../../../lib/selfhost.ts";
@@ -183,6 +184,7 @@
 @source "../../../components/shared/ComboBoxInput.tsx";
 @source "../../../components/shared/ConfirmActionDialog.tsx";
 @source "../../../components/shared/ConfirmationDialog.tsx";
+@source "../../../components/shared/ConsentDetails.tsx";
 @source "../../../components/shared/controlVariants.ts";
 @source "../../../components/shared/EmptyState.tsx";
 @source "../../../components/shared/ErrorBoundary.tsx";
@@ -822,11 +824,13 @@
 @source "../../../features/devices/components/DevicesManager.tsx";
 @source "../../../features/devices/components/FileAccessSection.tsx";
 @source "../../../features/devices/components/PairingCodeInput.tsx";
+@source "../../../features/devices/components/PendingDeviceDetails.tsx";
 @source "../../../features/devices/components/ThisMacCard.tsx";
 @source "../../../features/devices/hooks/useBridge.ts";
 @source "../../../features/devices/hooks/useDesktopPlatform.ts";
 @source "../../../features/devices/hooks/useDevices.ts";
 @source "../../../features/devices/hooks/useFileAccess.ts";
+@source "../../../features/devices/hooks/usePendingDevice.ts";
 @source "../../../features/download/api/desktopApi.ts";
 @source "../../../features/first-steps/api/firstStepsApi.ts";
 @source "../../../features/first-steps/components/FirstStepRow.tsx";
@@ -1565,6 +1569,7 @@
 @source "../../[locale]/(live)/recap/[code]/page.tsx";
 @source "../../[locale]/(main)/auth/link-platform/client.tsx";
 @source "../../[locale]/(main)/auth/link-platform/LinkCard.tsx";
+@source "../../[locale]/(main)/auth/link-platform/LinkConsent.tsx";
 @source "../../[locale]/(main)/auth/link-platform/LinkPlatformStates.tsx";
 @source "../../[locale]/(main)/auth/link-platform/page.tsx";
 @source "../../[locale]/(main)/c/[id]/page.tsx";
