@@ -16,7 +16,7 @@ from langchain_core.tools import tool
 from langgraph.prebuilt import InjectedState
 
 from app.agents.llm.multimodal import extract_text_content
-from app.agents.tools.temporary_chat import MemoryUse, temporary_chat_refusal
+from app.agents.tools.temporary_chat import memory_read_refusal, memory_save_refusal
 from app.constants.memory import (
     CHAT_MORE_RESULTS_NOTE,
     CHAT_NOTHING_NEW_NOTE,
@@ -220,7 +220,7 @@ async def add_memory(
         "Optional folder to file under (e.g. 'work/gaia'); omit to auto-categorize",
     ] = None,
 ) -> str:
-    if refusal := temporary_chat_refusal(config, MemoryUse.SAVE):
+    if refusal := memory_save_refusal(config):
         return refusal
     user_id = get_user_id(config)
 
@@ -298,7 +298,7 @@ async def search_memory(
     since: Annotated[str | None, _SINCE_ARG] = None,
     until: Annotated[str | None, _UNTIL_ARG] = None,
 ) -> str:
-    if refusal := temporary_chat_refusal(config, MemoryUse.READ):
+    if refusal := memory_read_refusal(config):
         return refusal
     user_id = get_user_id(config)
 
@@ -357,7 +357,7 @@ async def update_memory(
     memory_id: Annotated[str, "ID of the memory to correct (from search_memory)"],
     new_content: Annotated[str, "The corrected fact, as one self-contained assertion"],
 ) -> str:
-    if refusal := temporary_chat_refusal(config, MemoryUse.SAVE):
+    if refusal := memory_save_refusal(config):
         return refusal
     user_id = get_user_id(config)
 
@@ -396,7 +396,7 @@ async def forget_memory(
         "'Sam is allergic to peanuts', 'Sam has read Emma'",
     ],
 ) -> str:
-    if refusal := temporary_chat_refusal(config, MemoryUse.READ):
+    if refusal := memory_read_refusal(config):
         return refusal
     user_id = get_user_id(config)
 
@@ -432,7 +432,7 @@ async def search_journal(
     since: Annotated[str | None, _SINCE_ARG] = None,
     until: Annotated[str | None, _UNTIL_ARG] = None,
 ) -> str:
-    if refusal := temporary_chat_refusal(config, MemoryUse.READ):
+    if refusal := memory_read_refusal(config):
         return refusal
     user_id = get_user_id(config)
 
@@ -526,7 +526,7 @@ async def search_conversations(
     they did on Tuesday may have been told on Friday. Pass them only for a time the two of you
     talked ("what did we decide last week").
     """
-    if refusal := temporary_chat_refusal(config, MemoryUse.READ):
+    if refusal := memory_read_refusal(config):
         return refusal
     user_id = get_user_id(config)
     searches = len(_chat_searches(_since_asked(messages)))
@@ -577,7 +577,7 @@ async def get_journal(
     config: RunnableConfig,
     date: Annotated[str, "The day to read, as YYYY-MM-DD; omit for the user's local today"] = "",
 ) -> str:
-    if refusal := temporary_chat_refusal(config, MemoryUse.READ):
+    if refusal := memory_read_refusal(config):
         return refusal
     user_id = get_user_id(config)
 
@@ -655,7 +655,7 @@ async def read_memory_document(
     config: RunnableConfig,
     doc_type: Annotated[str, _DOC_TYPE_ARG_DESCRIPTION],
 ) -> str:
-    if refusal := temporary_chat_refusal(config, MemoryUse.READ):
+    if refusal := memory_read_refusal(config):
         return refusal
     user_id = get_user_id(config)
 
@@ -703,7 +703,7 @@ async def update_memory_document(
     doc_type: Annotated[str, _DOC_TYPE_ARG_DESCRIPTION],
     content: Annotated[str, "The complete new markdown content (full replace)"],
 ) -> str:
-    if refusal := temporary_chat_refusal(config, MemoryUse.SAVE):
+    if refusal := memory_save_refusal(config):
         return refusal
     user_id = get_user_id(config)
 

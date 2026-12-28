@@ -1,19 +1,9 @@
 """What the memory tools may do in a temporary chat, answered by the run they are called in."""
 
-from enum import StrEnum
-
 from langchain_core.runnables import RunnableConfig
 
 from app.models.agent_config import read_agent_configurable
 from app.services.remembered_files import memories_off
-
-
-class MemoryUse(StrEnum):
-    """What a memory tool does with the user's memories."""
-
-    READ = "read"
-    SAVE = "save"
-
 
 _NOT_SAVED = (
     "This is a temporary chat, so nothing from it is saved to memory and this was NOT saved. "
@@ -25,11 +15,11 @@ _NOT_READ = (
 )
 
 
-def temporary_chat_refusal(config: RunnableConfig, use: MemoryUse) -> str | None:
-    """Return why the run's chat does not allow this use of memory; None when it does."""
-    temporary = read_agent_configurable(config).temporary
-    if temporary is None:
-        return None
-    if use is MemoryUse.SAVE:
-        return _NOT_SAVED
+def memory_save_refusal(config: RunnableConfig) -> str | None:
+    """Return why the run's chat saves nothing to memory; None when it may."""
+    return _NOT_SAVED if read_agent_configurable(config).temporary is not None else None
+
+
+def memory_read_refusal(config: RunnableConfig) -> str | None:
+    """Return why the run's chat may not use the user's memories; None when it may."""
     return _NOT_READ if memories_off(config) else None
