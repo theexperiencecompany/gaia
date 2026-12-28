@@ -156,7 +156,7 @@ async def _reconcile(fact: ExtractedFact, row: MemoryRecord | None, *, similarit
     llm = AsyncMock()
     similar = [(row, similarity)] if row is not None else []
     with (
-        patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=similar)),
+        patch.object(memory_vectors, "nearest_to_each", AsyncMock(return_value=[similar])),
         patch.object(reconciliation, "reconcile_facts", llm),
         patch.object(reconciliation, "datetime", wraps=datetime) as clock,
     ):
@@ -190,8 +190,8 @@ class TestReconcileVerdicts:
         with (
             patch.object(
                 memory_vectors,
-                "nearest_memories",
-                AsyncMock(side_effect=[[(dupe_row, 0.99)], []]),
+                "nearest_to_each",
+                AsyncMock(side_effect=[[[(dupe_row, 0.99)]], [[]]]),
             ),
             patch.object(reconciliation, "reconcile_facts", llm),
             patch.object(reconciliation, "datetime", wraps=datetime) as clock,

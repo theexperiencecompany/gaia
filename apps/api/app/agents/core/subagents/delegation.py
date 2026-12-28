@@ -10,6 +10,7 @@ Background needs a live conversation (interactive, with a stream). A headless ru
 blocking and finish inside it; parallel calls in one message still run concurrently.
 """
 
+import asyncio
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 import time
@@ -43,12 +44,14 @@ from app.agents.core.subagents.subagent_runner import (
 from app.agents.prompts.delegation_prompts import (
     BACKGROUND_DELEGATION_ACK,
     STOPPED_BEFORE_START,
+    SUBAGENT_CUT_BY_RESTART,
     SUBAGENT_FAILED_RESULT,
     SUBAGENT_RESULT_ENTRY,
     THREAD_BUSY_REFUSAL,
 )
 from app.constants.agents import AgentTag
 from app.constants.log_tags import LogTag
+from app.core.shutdown_signal import shutdown_requested
 from app.models.agent_models import (
     AgentConfigurable,
     RunningSubagent,
@@ -261,6 +264,13 @@ async def _run_background(delegation: Delegation, record: RunningSubagent, strea
         try:
             outcome = await _execute_on_own_stream(
                 delegation, stream_id, parent_stream_id=record.dispatched_by
+            )
+        except asyncio.CancelledError:  # NOSONAR python:S7497
+            if not shutdown_requested().is_set():
+                raise
+            # Told, or the executor in the next process waits for a result nobody will send.
+            failure = SUBAGENT_FAILED_RESULT.format(
+                name=delegation.display.name, error=SUBAGENT_CUT_BY_RESTART
             )
         except Exception as e:  # the executor must learn its subagent failed
             log.error(

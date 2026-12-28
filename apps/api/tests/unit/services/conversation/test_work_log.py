@@ -12,7 +12,6 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from app.agents.core.background.executor_queue import build_lock_value
 from app.constants.cache import EXECUTOR_ALIVE_GIVE_UP_SECONDS, EXECUTOR_BUSY_PREFIX
 from app.constants.conversation import (
-    STEP_DRAIN_GRACE_SECONDS,
     WORK_ENDED_KEY_PREFIX,
     WORK_ENDED_TTL_SECONDS,
     WORK_FINISH_SAVE_SECONDS,
@@ -20,6 +19,7 @@ from app.constants.conversation import (
     WORK_UNRECORDED_REPORT,
 )
 from app.constants.db import TRANSIENT_STORE_RETRY_ATTEMPTS
+from app.constants.startup import BACKGROUND_CANCEL_SECONDS
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.retry import TRANSIENT_STORE_RETRY
 from app.models.agent_config import StepTurnRef
@@ -318,7 +318,7 @@ async def test_a_finish_the_store_never_answers_is_given_up_on_at_its_deadline(
 
 
 def test_the_finish_saves_budget_fits_a_shutdown_and_a_timed_out_jobs_cleanup() -> None:
-    assert WORK_FINISH_SAVE_SECONDS < STEP_DRAIN_GRACE_SECONDS
+    assert WORK_FINISH_SAVE_SECONDS < BACKGROUND_CANCEL_SECONDS
     assert WORK_FINISH_SAVE_SECONDS < ARQ_BACKSTOP_GRACE_SECONDS
     assert WORK_FINISH_SAVE_SECONDS < EXECUTOR_ALIVE_GIVE_UP_SECONDS
 

@@ -5,14 +5,18 @@ the similarity banding, exact-duplicate collapse and candidate liveness
 filtering under test are real.
 """
 
+import dataclasses
 from datetime import UTC, date, datetime, timedelta
+from typing import Never
 from unittest.mock import AsyncMock, patch
 import uuid
 
 import pytest
 
 from app.constants.memory import (
+    INGEST_DB_CONCURRENCY,
     RECONCILE_CANDIDATES,
+    REPEAT_CANDIDATES,
     MemoryKind,
     MemoryShelfLife,
     ReconcileOutcome,
@@ -70,6 +74,15 @@ def make_row(
     )
 
 
+def _nothing_near(
+    _user: str, _model: str, queries: list[list[float]], _n: int
+) -> list[list[Never]]:
+    return [[] for _ in queries]
+
+
+NOTHING_NEAR = AsyncMock(side_effect=_nothing_near)
+
+
 async def _reconcile_one(
     fact: ExtractedFact,
     row: MemoryRecord,
@@ -82,8 +95,8 @@ async def _reconcile_one(
     with (
         patch.object(
             memory_vectors,
-            "nearest_memories",
-            AsyncMock(return_value=[(row, similarity)]),
+            "nearest_to_each",
+            AsyncMock(return_value=[[(row, similarity)]]),
         ),
         patch.object(reconciliation, "reconcile_facts", llm_mock),
         # The rows' expiry is relative to NOW; read against the real clock, a
@@ -98,14 +111,16 @@ async def _reconcile_one(
 @pytest.mark.unit
 class TestNeighbourLookup:
     async def test_each_fact_is_looked_up_for_its_own_user_model_and_vector(self) -> None:
-        nearest = AsyncMock(return_value=[])
-        with patch.object(memory_vectors, "nearest_memories", nearest):
+        nearest = AsyncMock(return_value=[[]])
+        with patch.object(memory_vectors, "nearest_to_each", nearest):
             await reconciliation.reconcile(USER, [make_fact()], [EMBEDDING])
 
-        nearest.assert_awaited_once_with(USER, active_model().name, EMBEDDING, RECONCILE_CANDIDATES)
+        nearest.assert_awaited_once_with(
+            USER, active_model().name, [EMBEDDING], RECONCILE_CANDIDATES
+        )
 
     async def test_a_fact_with_no_neighbours_is_new(self) -> None:
-        with patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[])):
+        with patch.object(memory_vectors, "nearest_to_each", NOTHING_NEAR):
             (reconciled,) = await reconciliation.reconcile(USER, [make_fact()], [EMBEDDING])
 
         assert reconciled.outcome is ReconcileOutcome.NEW
@@ -172,8 +187,8 @@ class TestNeighbourLookup:
         with (
             patch.object(
                 memory_vectors,
-                "nearest_memories",
-                AsyncMock(return_value=[(near, floor), (future, floor), (far, floor - 0.01)]),
+                "nearest_to_each",
+                AsyncMock(return_value=[[(near, floor), (future, floor), (far, floor - 0.01)]]),
             ),
             patch.object(reconciliation, "reconcile_facts", llm),
             patch.object(reconciliation, "datetime", wraps=datetime) as clock,
@@ -241,7 +256,7 @@ class TestTheSameThingOnAnotherDay:
         llm.assert_not_awaited()
 
     async def test_two_days_told_in_one_message_are_both_kept(self) -> None:
-        with patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[])):
+        with patch.object(memory_vectors, "nearest_to_each", NOTHING_NEAR):
             results = await reconciliation.reconcile(
                 USER, [_dinner(14), _dinner(21), _dinner(21)], [EMBEDDING] * 3
             )
@@ -265,7 +280,7 @@ class TestWhatTheStoreCannotShow:
             make_fact("sam lives in goa"),
             make_fact("Sam has a dog."),
         ]
-        with patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[])):
+        with patch.object(memory_vectors, "nearest_to_each", NOTHING_NEAR):
             results = await reconciliation.reconcile(USER, facts, [EMBEDDING, [0.2], EMBEDDING])
 
         assert [result.outcome for result in results] == [
@@ -294,7 +309,7 @@ class TestWhatTheStoreCannotShow:
             new_fact_index=0, decision=decision, target_memory_id=str(row.id)
         )
         with (
-            patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[(row, 0.9)])),
+            patch.object(memory_vectors, "nearest_to_each", AsyncMock(return_value=[[(row, 0.9)]])),
             patch.object(
                 reconciliation,
                 "reconcile_facts",
@@ -319,7 +334,7 @@ class TestWhatTheStoreCannotShow:
         )
         judge = AsyncMock(return_value=ReconcileBatchResult(decisions=[verdict]))
         with (
-            patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[(row, 0.9)])),
+            patch.object(memory_vectors, "nearest_to_each", AsyncMock(return_value=[[(row, 0.9)]])),
             patch.object(reconciliation, "reconcile_facts", judge),
             patch.object(reconciliation, "datetime", clock_at(NOW)),
         ):
@@ -332,3 +347,150 @@ class TestWhatTheStoreCannotShow:
         row = make_row("Sam lives in Goa.")
         with pytest.raises(ValueError, match="zip"):
             await _reconcile_one(make_fact("Sam lives in Pune."), row, similarity=0.9)
+
+
+@pytest.mark.unit
+async def test_a_long_batch_is_looked_up_on_a_few_connections_and_keeps_its_order() -> None:
+    row = make_row("sam likes green tea")
+    vectors = [[float(number), 1.0] for number in range(10)]
+
+    async def nearest(
+        _user: str, _model: str, queries: list[list[float]], _n: int
+    ) -> list[list[tuple[MemoryRecord, float]]]:
+        return [[(row, 0.99)] if query == vectors[7] else [] for query in queries]
+
+    lookup = AsyncMock(side_effect=nearest)
+    facts = [make_fact(f"fact {number}") for number in range(7)]
+    facts += [make_fact(), make_fact("fact 8"), make_fact("fact 9")]
+    with patch.object(memory_vectors, "nearest_to_each", lookup):
+        results = await reconciliation.reconcile(USER, facts, vectors)
+
+    assert lookup.await_count == INGEST_DB_CONCURRENCY
+    assert [result.fact for result in results] == facts
+    assert [
+        number
+        for number, result in enumerate(results)
+        if result.outcome is ReconcileOutcome.DUPLICATE
+    ] == [7]
+
+
+def _verdicts(*decisions: tuple[ReconcileOutcome, str | None]) -> AsyncMock:
+    return AsyncMock(
+        return_value=ReconcileBatchResult(
+            decisions=[
+                ReconcileDecision(new_fact_index=index, decision=outcome, target_memory_id=target)
+                for index, (outcome, target) in enumerate(decisions)
+            ]
+        )
+    )
+
+
+@pytest.mark.unit
+class TestDropRepeats:
+    """Facts read apart: "lives in Alfama" and "lives in the Alfama district" are one memory."""
+
+    async def test_only_a_repeat_of_a_fact_it_was_shown_is_dropped(self) -> None:
+        facts = [make_fact(f"fact {number}") for number in range(5)]
+        vectors = [[1.0, number / 100] for number in range(5)]
+        judge = _verdicts(
+            (ReconcileOutcome.DUPLICATE, "0"),
+            (ReconcileOutcome.UPDATES, "0"),
+            (ReconcileOutcome.EXTENDS, "0"),
+            (ReconcileOutcome.DUPLICATE, "99"),
+        )
+        with patch.object(reconciliation, "reconcile_facts", judge):
+            kept, kept_vectors = await reconciliation.drop_repeats(USER, facts, vectors)
+
+        assert kept == [facts[0], facts[2], facts[3], facts[4]]
+        assert kept_vectors == [vectors[0], vectors[2], vectors[3], vectors[4]]
+        assert last_await(judge).kwargs == {"user_id": USER}
+
+    async def test_a_fact_is_shown_its_closest_earlier_ones_whatever_their_length(self) -> None:
+        dinner = _dinner(14)
+        facts = [make_fact(f"fact {number}") for number in range(REPEAT_CANDIDATES)]
+        facts += [dinner, make_fact("last")]
+        # The first is the furthest from the last; the vectors are not unit length.
+        vectors = [[3.0, 3.0 - number * 0.3] for number in range(len(facts) - 1)] + [[5.0, 0.0]]
+        judge = _verdicts(*[(ReconcileOutcome.NEW, None)] * (len(facts) - 1))
+        with patch.object(reconciliation, "reconcile_facts", judge):
+            kept, _ = await reconciliation.drop_repeats(USER, facts, vectors)
+
+        assert kept == facts
+        fact, shown = last_await(judge).args[0][-1]
+        assert fact == facts[-1]
+        assert [one.id for one in shown] == [
+            str(number) for number in range(REPEAT_CANDIDATES, 0, -1)
+        ]
+        assert shown[0] == SimilarMemory(
+            id=str(REPEAT_CANDIDATES),
+            content=dinner.content,
+            age_days=0,
+            happened_on=date(2026, 8, 14),
+        )
+
+    @pytest.mark.parametrize(
+        ("offset", "asked"), [(0.001, True), (-0.001, False)], ids=["over", "under"]
+    )
+    async def test_facts_too_far_apart_are_never_judged(self, offset: float, asked: bool) -> None:
+        similarity = active_model().same_item_similarity + offset
+        vectors = [[1.0, 0.0], [similarity, (1 - similarity**2) ** 0.5]]
+        judge = _verdicts((ReconcileOutcome.NEW, None))
+        with patch.object(reconciliation, "reconcile_facts", judge):
+            kept, _ = await reconciliation.drop_repeats(
+                USER, [make_fact("one"), make_fact("two")], vectors
+            )
+
+        assert len(kept) == 2
+        assert judge.await_count == asked
+
+    async def test_facts_exactly_at_the_floor_are_judged(self) -> None:
+        judge = _verdicts((ReconcileOutcome.DUPLICATE, "0"))
+        model = dataclasses.replace(active_model(), same_item_similarity=1.0)
+        with (
+            patch.object(reconciliation, "reconcile_facts", judge),
+            patch.object(reconciliation, "active_model", return_value=model),
+        ):
+            kept, _ = await reconciliation.drop_repeats(
+                USER, [make_fact("one"), make_fact("two")], [[1.0, 0.0], [1.0, 0.0]]
+            )
+
+        assert [fact.content for fact in kept] == ["one"]
+
+    async def test_a_lasting_repeat_makes_the_first_telling_last_through_a_dropped_one(
+        self,
+    ) -> None:
+        passing = {"shelf_life": MemoryShelfLife.STATE}
+        facts = [
+            make_fact("one").model_copy(update=passing),
+            make_fact("two").model_copy(update=passing),
+            make_fact("three"),
+            make_fact("other").model_copy(update=passing),
+            make_fact("four").model_copy(update=passing),
+        ]
+        judge = _verdicts(
+            (ReconcileOutcome.DUPLICATE, "0"),
+            (ReconcileOutcome.DUPLICATE, "1"),
+            (ReconcileOutcome.NEW, None),
+            (ReconcileOutcome.DUPLICATE, "0"),
+        )
+        with patch.object(reconciliation, "reconcile_facts", judge):
+            kept, _ = await reconciliation.drop_repeats(USER, facts, [[1.0, 0.0]] * 5)
+
+        assert [(fact.content, fact.shelf_life) for fact in kept] == [
+            ("one", MemoryShelfLife.DURABLE),
+            ("other", MemoryShelfLife.STATE),
+        ]
+
+    async def test_a_missing_verdict_is_an_error_not_a_guess(self) -> None:
+        with (
+            patch.object(reconciliation, "reconcile_facts", _verdicts()),
+            pytest.raises(ValueError, match="zip"),
+        ):
+            await reconciliation.drop_repeats(
+                USER, [make_fact("one"), make_fact("two")], [[1.0, 0.0]] * 2
+            )
+
+    @pytest.mark.parametrize("count", [0, 1])
+    async def test_a_lone_fact_has_nothing_to_repeat(self, count: int) -> None:
+        facts, vectors = [make_fact()] * count, [EMBEDDING] * count
+        assert await reconciliation.drop_repeats(USER, facts, vectors) == (facts, vectors)

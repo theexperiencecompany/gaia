@@ -196,6 +196,46 @@ async def test_a_run_cancelled_mid_run_is_finalized_stopped_never_done() -> None
 
 
 @pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize("showed_a_frame", [True, False])
+async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(showed_a_frame: bool) -> None:
+    """Prod, 2026-12-25: a deploy cut a run mid-step, logged its work cancelled, and the chat went silent."""
+    run = ExecutorRun(
+        stream_id="stream-1",
+        conversation_id="conv-1",
+        user=AuthenticatedUser(user_id="6812f0b3c9a14e2b7d5a91cc"),
+        kind=RunKind.LIVE,
+        task_id="task-1",
+        user_message_id=None,
+    )
+    session = create_session("stream-1", RunKind.LIVE)
+    session.executor_first_frame_perf = 1.0 if showed_a_frame else None
+    stopping = asyncio.Event()
+    stopping.set()
+    finalize, queued = AsyncMock(), AsyncMock()
+    with (
+        patch.object(er, "shutdown_requested", return_value=stopping),
+        patch.object(er, "keep_alive", AsyncMock(return_value=MagicMock())),
+        patch.object(er, "_execute_executor", AsyncMock(side_effect=asyncio.CancelledError)),
+        patch.object(er, "_finalize_executor_run", finalize),
+        patch.object(er, "queue_continuation", queued),
+        patch("app.services.analytics_service.capture"),
+    ):
+        cut = await er.run_executor_background(run=run, task="do the thing", configurable={})
+
+    assert cut is er.RunCut.PAUSED
+    assert last_await(finalize).kwargs == {"cut": er.RunCut.PAUSED}
+    conversation_id, item = last_await(queued).args
+    assert (conversation_id, item["task"], item["paused_stream_id"]) == (
+        "conv-1",
+        "do the thing",
+        "stream-1",
+    )
+    # With no frame shown the thread never took the task: resuming it would end at once, undone.
+    assert item["resumes"] is showed_a_frame
+
+
+@pytest.mark.unit
 async def test_a_cancel_after_the_run_answered_keeps_its_answer() -> None:
     run = ExecutorRun(
         stream_id="stream-1",
@@ -291,13 +331,12 @@ class TestTheRunsTimeSlot:
         assert ctx.initial_state == {"messages": ["the task"]}
         assert (result.text, result.paused) == ("done", False)
 
-    async def test_a_run_its_owner_continues_is_not_paused_by_a_stopping_process(self) -> None:
-        """The owner's job is cancelled then too, so nothing would continue the pause."""
+    async def test_a_run_its_owner_continues_pauses_with_a_stopping_process_too(self) -> None:
         run = replace(self._run(resumes=False), owner_continues=True)
 
         _, ctx = await self._drive(run, SubagentOutcome(text="done"))
 
-        assert ctx.slot_ends_with_process is False
+        assert ctx.slot_ends_with_process is True
 
     async def test_a_continuation_resumes_its_checkpoint_with_no_new_input(self) -> None:
         _, ctx = await self._drive(self._run(resumes=True), SubagentOutcome(text="done"))

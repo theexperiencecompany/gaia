@@ -955,7 +955,8 @@
 @source "../../../features/memory/components/MemoryTimeline.tsx";
 @source "../../../features/memory/components/MemoryTree.tsx";
 @source "../../../features/memory/hooks/useMemoryActions.ts";
-@source "../../../features/memory/hooks/useMemoryImport.ts";
+@source "../../../features/memory/hooks/useOnMemoriesImported.ts";
+@source "../../../features/memory/stores/memoryImportStore.ts";
 @source "../../../features/memory/utils/graphAdapter.ts";
 @source "../../../features/mobile-connect/api/mobileConnectApi.ts";
 @source "../../../features/mobile-connect/components/PairPhone.tsx";

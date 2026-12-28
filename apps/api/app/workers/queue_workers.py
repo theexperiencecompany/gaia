@@ -8,7 +8,7 @@ stops on its own takes the process down with it.
 """
 
 import asyncio
-from collections.abc import Callable, Iterable, MutableMapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
 import signal
 import socket
@@ -84,21 +84,39 @@ def start_queue_workers(
             worker.async_run(),
             name=f"{worker.queue_name}:worker",
             on_done=_stop_process_if_it_ended,
+            endless=True,
         )
         running.started.append(RunningQueueWorker(worker=worker, task=task))
 
 
+def pause_queue_workers(ctx: Mapping[str, object]) -> None:
+    """Take no more jobs here: they wait on the queue for the next process, while the running ones go on."""
+    for queue in _running(ctx):
+        queue.worker.allow_pick_jobs = False
+
+
+def running_jobs(ctx: Mapping[str, object]) -> set[asyncio.Task[None]]:
+    """Return the jobs every queue worker is still running."""
+    return {job for queue in _running(ctx) for job in queue.worker.tasks.values() if not job.done()}
+
+
+def _running(ctx: Mapping[str, object]) -> list[RunningQueueWorker]:
+    running = ctx.get(QUEUE_WORKERS_CTX_KEY)
+    # Absent when startup failed, or was stopped, before it started any.
+    return running.started if isinstance(running, RunningQueueWorkers) else []
+
+
 async def stop_queue_workers(ctx: MutableMapping[str, object]) -> None:
     """Cancel every queue worker's jobs (each ends through its cancel path) and close it."""
-    running = ctx.pop(QUEUE_WORKERS_CTX_KEY, None)
-    if not isinstance(running, RunningQueueWorkers) or not running.started:
-        # Startup failed before it started any; there is nothing to stop.
+    started = _running(ctx)
+    ctx.pop(QUEUE_WORKERS_CTX_KEY, None)
+    if not started:
         return
-    for queue in running.started:
+    for queue in started:
         await queue.worker.close()
         # close() only cancels a run that had got as far as starting its poll loop.
         queue.task.cancel()
-    await asyncio.wait({queue.task for queue in running.started})
+    await asyncio.wait({queue.task for queue in started})
 
 
 def _stop_process_if_it_ended(task: asyncio.Task[None]) -> None:
