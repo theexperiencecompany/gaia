@@ -9,7 +9,7 @@ result after. A call that only reads just runs again.
 from collections.abc import Awaitable, Callable
 from typing import cast
 
-from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
+from langchain_core.messages import AIMessage, ToolCall, ToolMessage
 from langgraph.errors import GraphBubbleUp
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
@@ -25,6 +25,7 @@ from app.agents.tools.execute.effect_claims import (
 from app.constants.execute import EXECUTE_TOOL_NAME, RESUMABLE_TOOLS
 from app.models.agent_models import AgentConfigurable, runtime_configurable
 from app.models.execute_models import Exposure, ToolEffect
+from app.override.langgraph_bigtool.utils import State
 from shared.py.wide_events import log
 
 ToolCallExecutor = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[str]]]
@@ -87,9 +88,11 @@ def _claim(request: ToolCallRequest) -> EffectClaim | None:
 
 def _asking_message_id(request: ToolCallRequest) -> str:
     """Return the id of the model message that made the call, the same however often its step runs."""
-    messages = cast(list[AnyMessage], request.state["messages"])
+    state: State = cast(State, request.state)
     # A step runs the calls of the newest model message; anything after it is a sibling's result.
-    asking = next(message for message in reversed(messages) if isinstance(message, AIMessage))
+    asking = next(
+        message for message in reversed(state["messages"]) if isinstance(message, AIMessage)
+    )
     return asking.id or ""
 
 
