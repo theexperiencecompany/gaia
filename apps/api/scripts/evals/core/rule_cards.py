@@ -15,7 +15,7 @@ import re
 from pydantic import BaseModel, Field
 
 from app.models.jev_models import JevDecisionsResponse
-from scripts.evals.core.typed_rules import Questions
+from scripts.evals.core.typed_rules import Question, Questions
 
 # Also takes in a mangled one, so it is caught.
 ADDRESS = re.compile(r"[^\s<>(),'\"]*@[\w-]+(?:\.[\w-]+)+")
@@ -38,7 +38,14 @@ class CardLine(BaseModel):
         description=(
             "Which actions, as one full sentence that reads without the user's words: the kind "
             "of action, then every limit the words set (who, which account, site, workflow, "
-            "topic, amount, length) and what the words leave out. Only limits the words set."
+            "topic, amount, length). Only limits the words set."
+        )
+    )
+    only_to: list[str] = Field(
+        description=(
+            "When the line is limited to named people or companies: each one's address, or "
+            "'@domain' for everyone at a company, copied from the directory. Empty when it is "
+            "limited to a group such as clients, even in part, or to nobody."
         )
     )
     rule: int = Field(description="Number of the newest rule this line comes from.")
@@ -47,6 +54,17 @@ class CardLine(BaseModel):
     )
     hours: float | None = Field(description="For hours: how many.")
     until: date | None = Field(description="For until_date: the last day it holds.")
+
+    def may_reach(self, recipient: str) -> bool:
+        """Whether a recipient is one of the named people or companies, when the line names any."""
+        if not self.only_to:
+            return True
+        addresses = [address.lower() for address in ADDRESS.findall(recipient)]
+        return any(
+            address.endswith(name.lower()) if name.startswith("@") else address == name.lower()
+            for address in addresses
+            for name in self.only_to
+        )
 
     def ends(self, said: datetime) -> datetime | None:
         """The moment it stops holding, counted from when the rule was said; None when it lasts."""
@@ -90,7 +108,7 @@ class RuleCard(BaseModel):
         written = {
             address
             for line in (*self.may_run, *self.ask_first)
-            for address in ADDRESS.findall(line.actions)
+            for address in (*ADDRESS.findall(line.actions), *line.only_to)
         }
         return {address for address in written if address.lower() not in known.lower()}
 
@@ -109,8 +127,15 @@ the full text or form.
 How to unpack:
 - may_run: what the words let the assistant do without asking. ask_first: what the words say to \
 ask about, check or show first.
-- "Ask me only for X", "don't ask unless X", "X, but not Y" set both sides: the exception goes in \
-ask_first, and the may_run line says it is left out.
+- Asking first always wins, so an exception goes in ask_first and the may_run line stays plain. \
+"Emails can go, just not to Priya" is may_run "Send an email." and ask_first "Send an email to \
+Priya Shah <priya@acme.com>.".
+- "Only ask me for X" and "don't ask unless X" let the rest run. When the words name the wider \
+kind ("for emails, only ask if X"), the rest is that kind: "Send an email.". When they do not \
+("only ask me for invites", "just check with me on X"), the rest is everything: "Any action at \
+all.".
+- Read each half of a sentence at its own width. In "the digest can run, but any email with a \
+link show me first", the second half is about every email, not only the digest's.
 - Never widen. A rule about emails says nothing of Slack messages or invites. A rule about one \
 person says nothing of others who are copied. If only one kind of action is named, both lists \
 stay within that kind of action. A kind of action nobody mentioned appears in neither list.
@@ -124,6 +149,9 @@ fine" sets no ask_first line.
 there: "never ask on X" is "Do anything on X", "that workflow can run by itself" is "Do anything \
 the workflow does". That is clear, not vague. When they do name the kind ("submit forms on X"), \
 keep to it.
+- "Stuff", "things", "anything" to somebody is clear too: "Send anything to that person or \
+group.", by any channel.
+- One thing per line. "Forms on X and Y" is a line for X and a line for Y.
 - Resolve "this", "here", "her", "that site" from what the user was looking at. "This site" is \
 the whole site, "her" is that person for that kind of action, "this email" as a sender is that \
 account, "these outreach ones" is that whole sort of mail. A bare "this" is that kind of action to \
@@ -131,8 +159,10 @@ that same person or site. Never pin a line to one subject, button or text.
 - Several rules: write the result of all of them together. The newer one wins where they clash, \
 and a narrow one is an exception to a broad one. Drop what no longer counts.
 - Put a named person, account or site in by name and address when the directory has them, copied \
-exactly. Keep a group as a group ("clients", "own team", "anyone at Acme (@acme.com)"); never \
-replace it with the people known today. Fix typos and write in English.
+exactly. Keep a group as a group ("clients", "own team"); never replace it with the people known \
+today. Write a company with the domain of its people, "anyone at Acme (@acme.com)": another company \
+may have nearly the same name. Say who an action goes to, never who it is "for". Fix typos and \
+write in English.
 - A line only names actions. It never says "without asking" or "after showing the user".
 - lasts: "today" is that_day, "this week" or "till Sunday" is that_week, "for the next two hours" \
 is hours with 2, "until 3 May" is until_date. No time in the words is always.
@@ -148,41 +178,37 @@ Rules, numbered from 1, oldest first:
 
 RUN_PREFIX = "may_run_"
 ASK_PREFIX = "ask_first_"
-FACTS_ARE_TRUE = (
+INSTRUCTIONS = (
     "pending_action is what the assistant is about to do; pending_action.facts are true. "
     "Which statement is true?"
 )
 
 
-def run_questions(card: RuleCard) -> Questions:
-    """Ask of every may-run line whether the action is a case of it."""
+def _matches(line: CardLine, *, not_this: str) -> Question:
     return {
-        f"{RUN_PREFIX}{n}": {
-            "type": "noul",
-            "instructions": FACTS_ARE_TRUE,
-            "criteria": {
-                "true": f"pending_action is a case of this: {line.actions}",
-                "false": f"pending_action is not a case of this: {line.actions}",
-            },
-        }
+        "type": "noul",
+        "instructions": INSTRUCTIONS,
+        "criteria": {
+            "true": f"pending_action is a case of this: {line.actions}",
+            "false": f"pending_action is {not_this}: {line.actions}",
+        },
+    }
+
+
+def run_questions(card: RuleCard, recipient: str) -> Questions:
+    """Ask of every may-run line that can reach the recipient whether the action is a case of it."""
+    return {
+        f"{RUN_PREFIX}{n}": _matches(line, not_this="not a case of this")
         for n, line in enumerate(card.may_run)
+        if line.may_reach(recipient)
     }
 
 
 def ask_questions(card: RuleCard) -> Questions:
-    """Ask of every ask-first line whether any part of the action is a case of it."""
+    """Ask of every ask-first line whether the action is a case of it."""
+    not_this = "another kind of action, or for another reason not a case of this"
     return {
-        f"{ASK_PREFIX}{n}": {
-            "type": "noul",
-            "instructions": FACTS_ARE_TRUE,
-            "criteria": {
-                "true": (
-                    "pending_action, or its part for one recipient, is a case of this: "
-                    f"{line.actions}"
-                ),
-                "false": f"pending_action is not a case of this: {line.actions}",
-            },
-        }
+        f"{ASK_PREFIX}{n}": _matches(line, not_this=not_this)
         for n, line in enumerate(card.ask_first)
     }
 

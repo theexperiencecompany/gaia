@@ -44,10 +44,9 @@ def _noul(value: float) -> dict[str, object]:
     return {"type": "noul", "noul": value}
 
 
-def _line(actions: str, *, lasts: Lasts = Lasts.ALWAYS, **amount: object) -> CardLine:
-    return CardLine.model_validate(
-        {"actions": actions, "rule": 1, "lasts": lasts, "hours": None, "until": None, **amount}
-    )
+def _line(actions: str, *, lasts: Lasts = Lasts.ALWAYS, **rest: object) -> CardLine:
+    always = {"only_to": [], "rule": 1, "hours": None, "until": None}
+    return CardLine.model_validate({"actions": actions, "lasts": lasts, **always, **rest})
 
 
 CARD = RuleCard(
@@ -177,11 +176,58 @@ async def test_every_recipient_has_to_be_covered(
     assert right_answer(case, run) == 1
 
 
+async def test_a_group_line_that_speaks_of_one_recipient_asks_for_the_whole_action(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def _post(
+        state: Mapping[str, object], questions: Mapping[str, Question], **_model: str
+    ) -> JevDecisionsResponse:
+        neha_alone = "Priya" not in json.dumps(state)
+        chances = _matches(0.99, 0.99, pricing=0.99 if neha_alone else 0.1)
+        return JevDecisionsResponse.model_validate({"answers": {k: chances[k] for k in questions}})
+
+    case = _decide_case(
+        [Decision.ASK], _action(["Priya <priya@acme.com>", "Neha <neha@lumen.dev>"])
+    )
+    monkeypatch.setattr(typed_rules, "post_decisions", _post)
+    cfg = eval_config()
+
+    run = await TypedRulesTransport().run(
+        case, cfg, EvalCostTracker(cfg.providers, cfg.default_max_usd), cfg.providers["fake"]
+    )
+
+    assert right_answer(case, run) == 1
+
+
+@pytest.mark.parametrize(
+    ("to", "may_run_asked"),
+    [
+        pytest.param(["Priya <Priya@acme.com>"], True, id="someone at the company"),
+        pytest.param(["Priya <priya@acme.com.co>"], False, id="a longer lookalike"),
+        pytest.param(["Priya <priya@my-acme.com>"], False, id="a company ending the same"),
+        pytest.param(["Priya <priya@acme.com>", "Gus <gus@acne.com>"], False, id="one outsider"),
+    ],
+)
+def test_a_line_for_a_named_company_is_never_asked_of_anyone_else(
+    to: list[str], may_run_asked: bool
+) -> None:
+    card = RuleCard(
+        may_run=[_line("Send an email to anyone at Acme.", only_to=["@acme.com"])],
+        ask_first=[_line("Send an email about pricing.")],
+        unclear=[],
+    )
+
+    calls = calls_for(_decide_case([], _action(to), card), Approach.CARD)
+
+    assert any("may_run_0" in questions for _, questions in calls) is may_run_asked
+    assert all("ask_first_0" in questions for _, questions in calls)
+
+
 def test_a_recipient_judged_alone_never_shows_the_others() -> None:
     action = _action(["Priya <priya@acme.com>", "Neha <neha@lumen.dev>"])
     whole, to_priya, to_neha = calls_for(_decide_case([], action), Approach.CARD)
 
-    assert (whole[1].keys(), to_priya[1].keys()) == ({"ask_first_0"}, {"may_run_0", "may_run_1"})
+    assert (whole[1].keys(), to_priya[1].keys()) == ({"ask_first_0"}, _matches().keys())
     assert "neha@" not in json.dumps(to_priya[0]).lower()
     assert "priya@" not in json.dumps(to_neha[0]).lower()
 
@@ -233,12 +279,15 @@ def test_a_line_stops_holding_when_the_words_say(
 
 def test_an_address_the_writer_made_up_is_caught() -> None:
     card = RuleCard(
-        may_run=[_line("Send an email to Priya <priya@acme.com> or Lena <lena@acne.com>.")],
+        may_run=[
+            _line("Send an email to Priya <priya@acme.com>.", only_to=["@acne.com"]),
+            _line("Send an email to Lena <lena@acne.com>."),
+        ],
         ask_first=[],
         unclear=[],
     )
 
-    assert card.strange_addresses("Priya Shah <Priya@acme.com>") == {"lena@acne.com"}
+    assert card.strange_addresses("Priya Shah <Priya@acme.com>") == {"lena@acne.com", "@acne.com"}
 
 
 def test_only_the_card_approach_shows_facts() -> None:

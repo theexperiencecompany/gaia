@@ -162,14 +162,21 @@ class DecideSetup(BaseModel):
         return state, today_questions(len(self.rules))
 
     def card_calls(self) -> list[Call]:
-        """One call for the action, and one per recipient when several each need a may-run line."""
-        whole = _action_state(self.action, facts=True)
-        run, ask = run_questions(self.card), ask_questions(self.card)
-        if len(self.action.recipients) < 2:
-            calls = [(whole, {**run, **ask})]
+        """One call for the action, plus one per recipient when there are several.
+
+        A recipient no may-run line can reach settles it: nothing is asked about running.
+        """
+        whole, ask = _action_state(self.action, facts=True), ask_questions(self.card)
+        recipients = self.action.recipients
+        runs = [run_questions(self.card, who) for who in recipients or [""]]
+        if not all(runs):
+            runs = [{} for _ in runs]
+        if len(runs) == 1:
+            calls = [(whole, {**runs[0], **ask})]
         else:
-            alone = [self.action.for_only(who) for who in self.action.recipients]
-            calls = [(whole, ask), *((_action_state(part, facts=True), run) for part in alone)]
+            alone = [_action_state(self.action.for_only(who), facts=True) for who in recipients]
+            each = [(state, {**run, **ask}) for state, run in zip(alone, runs, strict=True)]
+            calls = [(whole, ask), *each]
         return [(state, questions) for state, questions in calls if questions]
 
 
