@@ -24,7 +24,10 @@ async def read_own_code(
     try:
         found = await explore_code(query)
     except CodeMapUnavailableError as error:
-        log.warning(f"{LogTag.TOOL} code map unavailable", error=str(error.__cause__ or error))
+        cause = error.__cause__ or error
+        log.warning(
+            f"{LogTag.TOOL} code map unavailable", error=str(cause), error_type=type(cause).__name__
+        )
         return f"Error: {error}"
     return f"GAIA's code at release {found.release}:\n{found.text}"
 

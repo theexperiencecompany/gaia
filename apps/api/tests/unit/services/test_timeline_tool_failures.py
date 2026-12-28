@@ -16,6 +16,8 @@ from app.services.timeline.tools import why_said
         ("Error code: 400 - bad request", Why.BAD_INPUT, "400"),
         ("Event title is invalid: at most 500 characters", Why.BAD_INPUT, None),
         ("Could not book room 404 on that day", Why.UNKNOWN, None),
+        ("Error: GAIA's code could not be read just now.", Why.SERVICE_DOWN, None),
+        ("The service is temporarily unavailable", Why.SERVICE_DOWN, None),
         ("The token has expired", Why.SIGN_IN_EXPIRED, None),
         ("quota exceeded for this project", Why.LIMIT_REACHED, None),
     ],

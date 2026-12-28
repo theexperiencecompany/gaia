@@ -137,5 +137,6 @@ def test_from_env_moves_gaia_fortress_latest_with_the_apps_group(tmp_path: Path)
     assert retags == [
         f"{NS}/gaia:latest {NS}/gaia:2612.02.abc",
         f"{NS}/gaia-voice-agent:latest {NS}/gaia-voice-agent:2612.02.abc",
+        f"{NS}/gaia-code-map:latest {NS}/gaia-code-map:2612.02.abc",
         f"{NS}/gaia-fortress:latest {NS}/gaia-fortress:2612.02.abc",
     ]

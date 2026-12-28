@@ -24,6 +24,12 @@ _WORDS: tuple[tuple[re.Pattern[str], Why], ...] = (
     (re.compile(r"(?i)timed? ?out"), Why.TIMED_OUT),
     (re.compile(r"(?i)permission|forbidden|not authori[sz]ed|insufficient scope"), Why.NOT_ALLOWED),
     (re.compile(r"(?i)not connected|no connected account"), Why.NOT_CONNECTED),
+    (
+        re.compile(
+            r"(?i)unavailable|unreachable|connection (refused|reset)|could not be \w+ just now"
+        ),
+        Why.SERVICE_DOWN,
+    ),
     (re.compile(r"(?i)not found|does not exist|invalid|required|validation"), Why.BAD_INPUT),
 )
 _REFUSED_BY_US: dict[DispatchErrorKind, Why] = {
