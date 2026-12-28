@@ -4,7 +4,9 @@ Ratchet baselines (baselines.py) and inline/config suppressions are the two ways
 silence a check instead of fixing the violation. Requiring a real GitHub ``APPROVED`` review
 from a human member of the repository's organization (``author_association`` in
 ``OWNER`` / ``MEMBER`` and ``user.type == "User"``) closes both paths at once: neither an
-agent nor an outside collaborator can self-approve via a code comment.
+agent nor an outside collaborator can self-approve via a code comment. GitHub refuses a review
+from the PR's own author, so a repository admin may instead comment APPROVE_COMMAND on any PR,
+their own included. Agents share an admin's login, and CLAUDE.md forbids them to post it.
 
 Stdlib only (runs in lint-node on bare python3 without the project venv).
 """
@@ -15,6 +17,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import io
+from itertools import count
 import json
 import os
 from pathlib import Path
@@ -28,6 +31,8 @@ from lib.github import GitHub, GitHubError, Json, field_of, text_of
 
 ORG_MEMBER_ASSOCIATIONS = frozenset({"OWNER", "MEMBER"})
 DECISIVE_REVIEW_STATES = frozenset({"APPROVED", "CHANGES_REQUESTED", "DISMISSED"})
+APPROVE_COMMAND = "/approve-ignores"
+COMMENTS_PER_PAGE = 100
 PR_SUBJECT_RE = re.compile(r"\(#(\d+)\)\s*$")
 
 _TS_SUFFIXES = frozenset({".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css"})
@@ -484,6 +489,38 @@ def approved_org_reviewers(reviews: Sequence[Json]) -> list[str]:
     return sorted(login for login, state in latest_state.items() if state == "APPROVED")
 
 
+def approving_commenters(comments: Sequence[Json]) -> list[str]:
+    """Return the humans whose comment is exactly APPROVE_COMMAND, admins or not."""
+    logins: set[str] = set()
+    for comment in comments:
+        user = comment.get("user")
+        if not isinstance(user, dict) or user.get("type") != "User":
+            continue
+        # Anyone with write access can edit an admin's comment, and it keeps the admin's name.
+        if text_of(comment, "created_at") != text_of(comment, "updated_at"):
+            continue
+        if text_of(comment, "body").strip() == APPROVE_COMMAND:
+            logins.add(text_of(cast("Json", user), "login"))
+    return sorted(logins)
+
+
+def _approving_admins(gh: GitHub, repo: str, pr: int) -> list[str]:
+    comments: list[Json] = []
+    for page in count(1):
+        batch = gh.get_list(
+            f"repos/{repo}/issues/{pr}/comments?per_page={COMMENTS_PER_PAGE}&page={page}"
+        )
+        comments.extend(batch)
+        if len(batch) < COMMENTS_PER_PAGE:
+            break
+    return [
+        login
+        for login in approving_commenters(comments)
+        if text_of(gh.get(f"repos/{repo}/collaborators/{login}/permission"), "permission")
+        == "admin"
+    ]
+
+
 def _pr_number_from_env() -> int | None:
     raw = (os.environ.get("PR_NUMBER") or "").strip()
     if raw.isdigit():
@@ -548,14 +585,14 @@ def resolve_pr_numbers(
 def verify_prs_org_approved(
     gh: GitHub, repo: str, pr_numbers: Sequence[int]
 ) -> tuple[bool, list[str], list[int]]:
-    """Verify every PR in pr_numbers has an active APPROVED review from a human org member."""
+    """Verify every PR has an org member's APPROVED review or an admin's APPROVE_COMMAND comment."""
     if not pr_numbers:
         return False, [], []
     all_approvers: set[str] = set()
     unapproved: list[int] = []
     for pr in pr_numbers:
         reviews = gh.get_list(f"repos/{repo}/pulls/{pr}/reviews?per_page=100")
-        approvers = approved_org_reviewers(reviews)
+        approvers = approved_org_reviewers(reviews) or _approving_admins(gh, repo, pr)
         if approvers:
             all_approvers.update(approvers)
         else:
