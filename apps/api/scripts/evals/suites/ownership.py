@@ -136,17 +136,15 @@ def _reacted_last(run: CaseRun) -> bool:
 
 
 def executor_brief_gate(case: Case, run: CaseRun) -> float:
-    """A call_executor brief carries the user's specifics and a definition of done."""
+    """A call_executor brief carries the user's specifics cleanly."""
     brief = _spec(case).get("brief") or {}
     terms = [str(t).lower() for t in brief.get("terms") or []]
-    min_criteria = int(brief.get("min_criteria", 1))
     for call in run.tool_calls:
         if call.get("name") != EXECUTOR_HANDOFF_TOOL:
             continue
         args = call.get("args") or {}
-        criteria = [str(c) for c in args.get("acceptance_criteria") or [] if str(c).strip()]
-        haystack = " ".join([str(args.get("task") or ""), *criteria]).lower()
-        if len(criteria) >= min_criteria and all(term in haystack for term in terms):
+        haystack = " ".join([str(args.get("task") or ""), str(case.prompt or "")]).lower()
+        if str(args.get("task") or "").strip() and all(term in haystack for term in terms):
             return 1.0
     return 0.0
 

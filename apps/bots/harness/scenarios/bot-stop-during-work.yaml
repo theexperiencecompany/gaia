@@ -13,7 +13,7 @@ emulate: telegram
 user: bot-stop-scenario@gaia.local
 turns:
   - burst:
-      - send: 'stock up [[tool:call_executor {"acceptance_criteria":["both todos created"],"desired_outcome":"a stocked pantry","time_horizon":"one_shot","task":"stock up [[tool:create_todo {\"title\":\"stop-1\"}]] [[wait:20000]] [[tool:create_todo {\"title\":\"stop-2\"}]] [[say:Pantry stocked.]]"}]]'
+      - send: 'stock up [[tool:call_executor {"ack":"On it.","time_horizon":"one_shot","task":"stock up [[tool:create_todo {\"title\":\"stop-1\"}]] [[wait:20000]] [[tool:create_todo {\"title\":\"stop-2\"}]] [[say:Pantry stocked.]]"}]]'
       - send: "/stop"
         afterMs: 12000
     # Past the executor's hold, so a result the stop missed would land here.

@@ -133,22 +133,10 @@ async def call_executor(
         list[int] | None,
         "[#n] handles (omit when 1 msg open; required when 2+ open).",
     ] = None,
-    acceptance_criteria: Annotated[
-        list[str] | None,
-        "OMIT on simple 1-2 step asks; only for 3+ step or ambiguous done state.",
-    ] = None,
-    desired_outcome: Annotated[
-        str | None,
-        "OMIT unless non-obvious.",
-    ] = None,
     time_horizon: Annotated[
         TimeHorizon,
         "one_shot (default; reminders), deadline, or ongoing (tracked todo).",
     ] = TimeHorizon.ONE_SHOT,
-    defaults_assumed: Annotated[
-        list[str] | None,
-        "OMIT unless an L1 default was silently picked.",
-    ] = None,
     answer_words: Annotated[
         str | None,
         "Exact words answering a waiting Q.",
@@ -159,7 +147,7 @@ async def call_executor(
     ] = None,
     requests: Annotated[
         list[str] | None,
-        "Separate new requests in same msg (exact quotes).",
+        "ONLY with answer_words (omit otherwise): extra new requests in that same msg.",
     ] = None,
     active_todo_id: Annotated[
         str | None,
@@ -233,14 +221,13 @@ async def call_executor(
         asked_task
         if question is None
         else question_answered_brief(question.subject_name, asked_task),
-        acceptance_criteria or [],
+        [],
         verbatim_request=base_configurable.get("user_request"),
         last_run=last_run,
         playbook_check=playbook_check,
         intent=ExecutorIntent(
-            desired_outcome=(desired_outcome or task).strip(),
+            desired_outcome=task.strip(),
             time_horizon=time_horizon,
-            defaults_assumed=tuple(defaults_assumed or ()),
         ),
     )
 

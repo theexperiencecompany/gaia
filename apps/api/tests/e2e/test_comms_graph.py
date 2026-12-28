@@ -117,7 +117,7 @@ class TestCommsToolSurface:
     async def test_a_handoff_missing_a_required_argument_is_corrected_then_dispatched(
         self, logged_work: AsyncMock
     ):
-        """A dropped acceptance_criteria comes back naming the field to fix, and the retry runs."""
+        """A dropped ack comes back naming the field to fix, and the retry runs."""
         incomplete = {"name": "call_executor", "args": {"task": "sign me in"}, "id": "c1"}
         retry = call("call_executor", {"task": "sign me in"}, call_id="c2")
         async with comms_graph([incomplete, retry, "On it."]) as graph:
@@ -133,7 +133,7 @@ class TestCommsToolSurface:
         rejection = results["c1"]
         assert rejection.status == "error"
         assert str(rejection.content).startswith("Error: ToolInvocationError"), rejection.content
-        assert "acceptance_criteria" in str(rejection.content)
+        assert "ack" in str(rejection.content)
         assert any(
             isinstance(message, ToolMessage) and message.tool_call_id == "c1"
             for message in run.prompts[1]

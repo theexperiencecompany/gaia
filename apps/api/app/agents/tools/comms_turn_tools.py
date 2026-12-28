@@ -69,8 +69,6 @@ class HandedOffArgs(BaseModel):
 
     task: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     for_messages: list[int] | None = None
-    acceptance_criteria: list[str] | None = None
-    desired_outcome: str | None = None
     time_horizon: str = "one_shot"
     ack: str = ""
 

@@ -257,9 +257,7 @@ class RecordingFakeModel(BindableToolsFakeModel):
 
 #: What a scripted hand-off sends for call_executor's required args, filled
 #: here so one schema change doesn't rewrite fifty scripts by hand.
-SCRIPTED_ACCEPTANCE_CRITERIA = ["scripted e2e hand-off"]
 SCRIPTED_HANDOFF_DEFAULTS: dict[str, Any] = {
-    "desired_outcome": "scripted e2e outcome",
     "time_horizon": "one_shot",
     "ack": "On it.",
     "integration_ids": [],
@@ -279,12 +277,10 @@ class ToolCall(TypedDict):
 def call(name: str, args: dict[str, Any] | None = None, call_id: str = "c1") -> ToolCall:
     """One scripted tool call.
 
-    Lived in four e2e modules as identical copies until acceptance_criteria
-    became required and every one of them broke at once.
+    Shared across e2e modules so one schema change doesn't rewrite fifty scripts by hand.
     """
     call_args = dict(args or {})
     if name == "call_executor":
-        call_args.setdefault("acceptance_criteria", list(SCRIPTED_ACCEPTANCE_CRITERIA))
         for key, value in SCRIPTED_HANDOFF_DEFAULTS.items():
             call_args.setdefault(key, value)
     return {"name": name, "args": call_args, "id": call_id}

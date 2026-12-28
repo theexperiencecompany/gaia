@@ -117,7 +117,6 @@ DEFAULT_TEST_INTENT = ExecutorIntent(
 async def call_executor_with(
     config: RunnableConfig,
     task: str,
-    acceptance_criteria: list[str] | None = None,
     **kwargs: Any,
 ) -> str:
     """Call call_executor with its required brief fields provided.
@@ -125,9 +124,6 @@ async def call_executor_with(
     Tests that don't care about them pass generic values so they exercise the
     dispatch path, not the schema.
     """
-    if acceptance_criteria is None:
-        acceptance_criteria = []
-    kwargs.setdefault("desired_outcome", DEFAULT_TEST_INTENT.desired_outcome)
     kwargs.setdefault("time_horizon", DEFAULT_TEST_INTENT.time_horizon)
     kwargs.setdefault("tool_call_id", "call_1")
     kwargs.setdefault("for_messages", [1])
@@ -136,7 +132,6 @@ async def call_executor_with(
     return await run_call_executor(
         config=config,
         task=task,
-        acceptance_criteria=acceptance_criteria,
         **kwargs,
     )
 
@@ -584,7 +579,11 @@ class TestCallExecutorDispatch:
         assert len(spawned_runs) == 1
         run = spawned_runs[0]["run"]
         assert spawned_runs[0]["task"] == compose_executor_brief(
-            "check my calendar", [], intent=DEFAULT_TEST_INTENT
+            "check my calendar",
+            [],
+            intent=ExecutorIntent(
+                desired_outcome="check my calendar", time_horizon=TimeHorizon.ONE_SHOT
+            ),
         )
         assert run.task_id == task_id_from(response)
         assert run.stream_id == "stream-1"
@@ -659,8 +658,6 @@ class TestCallExecutorDispatch:
             args={
                 "task": "x",
                 "for_messages": [9],
-                "acceptance_criteria": [],
-                "desired_outcome": DEFAULT_TEST_INTENT.desired_outcome,
                 "time_horizon": DEFAULT_TEST_INTENT.time_horizon,
                 "ack": "On it.",
                 "integration_ids": [],
@@ -824,7 +821,6 @@ class TestCallExecutorLockContention:
         response = await call_executor_with(
             config=await turn_config("stream-2"),
             task="second",
-            acceptance_criteria=["the draft is saved"],
             active_todo_id="todo-3",
         )
         await drain_background_tasks()
@@ -844,7 +840,11 @@ class TestCallExecutorLockContention:
             InboxEntry(
                 id=handed_id,
                 text=compose_executor_brief(
-                    "second", ["the draft is saved"], intent=DEFAULT_TEST_INTENT
+                    "second",
+                    [],
+                    intent=ExecutorIntent(
+                        desired_outcome="second", time_horizon=TimeHorizon.ONE_SHOT
+                    ),
                 ),
                 tag=AgentTag.USER_INTERJECTION,
             )
@@ -901,7 +901,15 @@ class TestCallExecutorLockContention:
         )
 
         (entry,) = await inbox().read()
-        assert entry.text == compose_executor_brief("b", [], intent=DEFAULT_TEST_INTENT) + told
+        assert (
+            entry.text
+            == compose_executor_brief(
+                "b",
+                [],
+                intent=ExecutorIntent(desired_outcome="b", time_horizon=TimeHorizon.ONE_SHOT),
+            )
+            + told
+        )
 
     @pytest.mark.regression
     async def test_a_lock_whose_run_died_is_reclaimed_and_the_request_runs_live(

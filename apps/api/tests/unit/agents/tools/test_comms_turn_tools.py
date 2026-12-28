@@ -256,10 +256,9 @@ def test_an_attachment_only_call_with_null_handles_ends_the_turn() -> None:
 
 def _handoff_call(**overrides: object) -> ToolCall:
     args: dict[str, object] = {
+        "ack": "On it.",
         "task": "Check unread mail from Acme",
         "for_messages": [1],
-        "acceptance_criteria": ["Acme mail summarized"],
-        "desired_outcome": "Know if Acme needs a reply",
         "time_horizon": "one_shot",
         "integration_ids": ["gmail"],
     }

@@ -118,17 +118,16 @@ class TestIntentInTheBrief:
         dispatched = await _dispatched_brief(
             {
                 "task": "check back tomorrow on the lisbon flights",
-                "acceptance_criteria": ["a check-in fires tomorrow evening"],
-                "desired_outcome": "the lisbon flights get booked",
                 "time_horizon": "ongoing",
-                "defaults_assumed": ["6pm for evening"],
             },
             {"thread_id": "conv-1"},
         )
 
-        assert "Outcome the user actually wants: the lisbon flights get booked" in dispatched
+        assert (
+            "Outcome the user actually wants: check back tomorrow on the lisbon flights"
+            in dispatched
+        )
         assert TIME_HORIZON_BRIEF[TimeHorizon.ONGOING] in dispatched
-        assert "- 6pm for evening" in dispatched
 
 
 #: An attempt that answers a request, so call_executor dispatches instead of refusing.
@@ -138,7 +137,6 @@ _ASKING_STEP = StepTurnRef(epoch=1, batch_start=1, cause_through=1, answers=["m1
 async def _dispatched_brief(tool_args: dict, configurable: dict) -> str:
     """Invoke call_executor and return the brief it handed to _dispatch_executor."""
     tool_args = {
-        "desired_outcome": "it is done",
         "time_horizon": "one_shot",
         "for_messages": [1],
         "ack": "On it.",
@@ -164,20 +162,16 @@ async def _dispatched_brief(tool_args: dict, configurable: dict) -> str:
 
 @pytest.mark.usefixtures("fake_redis")
 class TestCallExecutorComposition:
-    async def test_acceptance_criteria_reach_the_dispatched_task(self):
-        """call_executor must dispatch the COMPOSED brief (task + criteria)."""
+    async def test_redundant_brief_fields_are_gone_from_call_executor_schema(self):
+        """call_executor omits redundant checklist/outcome/defaults args so comms stays lean."""
+        for removed in ("acceptance_criteria", "desired_outcome", "defaults_assumed"):
+            assert removed not in call_executor.args
         dispatched_task = await _dispatched_brief(
-            {
-                "task": "triage my inbox",
-                "acceptance_criteria": ["promos archived", "important flagged"],
-            },
+            {"task": "triage my inbox"},
             {"thread_id": "conv-1", "user_request": "please triage my inbox"},
         )
 
         assert "triage my inbox" in dispatched_task
-        assert "Definition of done" in dispatched_task
-        assert "- promos archived" in dispatched_task
-        assert "- important flagged" in dispatched_task
         assert "please triage my inbox" in dispatched_task
 
 
@@ -194,7 +188,7 @@ class TestVerbatimRequestComesFromTheServer:
 
     async def test_verbatim_request_folds_in_without_the_model_supplying_it(self):
         dispatched_task = await _dispatched_brief(
-            {"task": "triage inbox", "acceptance_criteria": ["promos archived"]},
+            {"task": "triage inbox"},
             {"thread_id": "conv-1", "user_request": "clear my inbox pls"},
         )
 
@@ -212,7 +206,7 @@ class TestVerbatimRequestComesFromTheServer:
         assert len(long_request) > 800
 
         dispatched_task = await _dispatched_brief(
-            {"task": "triage inbox", "acceptance_criteria": ["promos archived"]},
+            {"task": "triage inbox"},
             {"thread_id": "conv-1", "user_request": long_request},
         )
 
@@ -221,7 +215,7 @@ class TestVerbatimRequestComesFromTheServer:
     async def test_absent_user_request_leaves_the_brief_verbatim_free(self):
         """Non-chat roots (workflow triggers) have no literal user turn."""
         dispatched_task = await _dispatched_brief(
-            {"task": "triage inbox", "acceptance_criteria": ["promos archived"]},
+            {"task": "triage inbox"},
             {"thread_id": "conv-1"},
         )
 
@@ -244,7 +238,7 @@ class TestPreviousRunReachesTheExecutor:
             new=AsyncMock(return_value=last_run),
         ) as mock_last_run:
             dispatched_task = await _dispatched_brief(
-                {"task": "run the briefing", "acceptance_criteria": ["digest sent"]},
+                {"task": "run the briefing"},
                 {"thread_id": "conv-1", "workflow_id": "wf-1", "user_id": "u-1"},
             )
 
@@ -264,7 +258,7 @@ class TestPreviousRunReachesTheExecutor:
             ) as mock_check,
         ):
             await _dispatched_brief(
-                {"task": "run the briefing", "acceptance_criteria": ["digest sent"]},
+                {"task": "run the briefing"},
                 {
                     "thread_id": "conv-1",
                     "workflow_id": "wf-1",
@@ -281,7 +275,7 @@ class TestPreviousRunReachesTheExecutor:
             "app.agents.tools.executor_tool.get_last_run_brief", new=AsyncMock(return_value="")
         ) as mock_last_run:
             dispatched_task = await _dispatched_brief(
-                {"task": "triage inbox", "acceptance_criteria": ["promos archived"]},
+                {"task": "triage inbox"},
                 {"thread_id": "conv-1", "user_id": "u-1"},
             )
 
