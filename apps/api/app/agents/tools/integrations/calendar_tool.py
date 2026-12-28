@@ -275,7 +275,7 @@ def _stamp_user_timezone(start_dt: datetime, end_dt: datetime) -> tuple[datetime
     return start_dt, end_dt
 
 
-_BATCH_CONCURRENCY = 10
+_BATCH_CONCURRENCY = 8
 _ItemT = TypeVar("_ItemT")
 _OutT = TypeVar("_OutT")
 

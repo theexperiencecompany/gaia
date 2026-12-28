@@ -42,9 +42,10 @@ GMAIL_METADATA_HEADERS: list[str] = [
 ]
 GMAIL_METADATA_FIELDS = "id,threadId,labelIds,snippet,internalDate,payload/headers"
 
-# Bounded fan-out for per-message GET calls within one page (Gmail allows 250
-# quota units/sec/user; 5 units per messages.get = 50/sec).
-FETCH_CONCURRENCY = 20
+# Bounded fan-out for per-message GET calls within one page. Composio's proxy
+# stalls/retries when slammed with 15-20 simultaneous calls per account, whereas
+# 8 concurrent calls sustain peak throughput (~6s for 24 messages vs 60s+ at 20).
+FETCH_CONCURRENCY = 8
 
 # Absolute ceiling on total messages aggregated by a single tool call.
 # Two pages at the Gmail per-page cap is the hard upper bound, anything

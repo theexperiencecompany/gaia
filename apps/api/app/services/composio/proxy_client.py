@@ -13,9 +13,11 @@ call is scoped to, else the user's primary (see account_scope).
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass
 import re
+import threading
 from typing import Any, Literal, TypedDict
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -33,6 +35,25 @@ ProxyMethod = Literal["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"]
 
 # A Google Calendar id is usually the owner's email, so the path segment is PII.
 _CALENDAR_ID_SEGMENT = re.compile(r"(/calendars/)[^/?#]+")
+
+# Composio's proxy throttles/stalls when >8 calls hit one connected account at once.
+_PER_ACCOUNT_PROXY_CONCURRENCY = 8
+_ACCOUNT_SEMAPHORE_CAP = 2048
+_account_semaphores_lock = threading.Lock()
+_account_semaphores: OrderedDict[str, threading.BoundedSemaphore] = OrderedDict()
+
+
+def _account_semaphore(connected_account_id: str) -> threading.BoundedSemaphore:
+    with _account_semaphores_lock:
+        sem = _account_semaphores.get(connected_account_id)
+        if sem is not None:
+            _account_semaphores.move_to_end(connected_account_id)
+            return sem
+        sem = threading.BoundedSemaphore(_PER_ACCOUNT_PROXY_CONCURRENCY)
+        _account_semaphores[connected_account_id] = sem
+        if len(_account_semaphores) > _ACCOUNT_SEMAPHORE_CAP:
+            _account_semaphores.popitem(last=False)
+        return sem
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -179,7 +200,8 @@ def _proxy_call(request: ProxyRequest) -> ProxyResponse:
         proxy_kwargs["body"] = request.body
 
     try:
-        response = _get_composio().tools.proxy(**proxy_kwargs)
+        with _account_semaphore(connected_account_id):
+            response = _get_composio().tools.proxy(**proxy_kwargs)
     except AppError:
         raise
     except composio_client.NotFoundError as e:

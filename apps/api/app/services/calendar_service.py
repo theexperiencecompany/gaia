@@ -48,7 +48,7 @@ from shared.py.wide_events import log
 CALENDAR_TOOLKIT = "GOOGLECALENDAR"
 _DATE_FORMAT = "%Y-%m-%d"
 _EVENT_NOT_FOUND_DETAIL = "Event not found or access denied"
-_CALENDAR_FETCH_CONCURRENCY = 10
+_CALENDAR_FETCH_CONCURRENCY = 8
 
 QueryParams = dict[str, str | int]
 
