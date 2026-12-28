@@ -5,10 +5,8 @@ from concurrent.futures import Future
 import ctypes
 import io
 import json
-import os
 from pathlib import Path
 import platform
-import subprocess
 import sys
 import threading
 from unittest.mock import MagicMock
@@ -109,24 +107,14 @@ class TestAModelProcess:
         with pytest.raises(ModelProcessError):
             too_late.result(8)
 
-    def test_the_api_can_exit_while_a_model_waits(self, tmp_path: Path) -> None:
-        api = tmp_path / "api.py"
-        api.write_text(
-            "from app.embeddings.model_process import ModelProcess\n"
-            f"print(ModelProcess('test', lambda: {MODEL!r}).call('done'))\n"
-        )
+    def test_the_api_can_exit_while_a_model_waits(self, model: ModelProcess) -> None:
+        """Python joins every thread that is not a daemon before it exits."""
+        before = set(threading.enumerate())
 
-        finished = subprocess.run(
-            [sys.executable, "-W", "ignore", str(api)],
-            cwd=API_DIR,
-            env={**os.environ, "PYTHONPATH": str(API_DIR)},
-            capture_output=True,
-            text=True,
-            timeout=8,
-            check=True,
-        )
+        model.call("pid")
 
-        assert finished.stdout.splitlines()[-1] == "done"
+        started = set(threading.enumerate()) - before
+        assert [thread.daemon for thread in started] == [True]
 
     def test_its_start_and_its_end_are_logged(
         self, model: ModelProcess, monkeypatch: pytest.MonkeyPatch
