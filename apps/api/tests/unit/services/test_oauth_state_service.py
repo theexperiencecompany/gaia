@@ -50,6 +50,30 @@ class TestConnectReturnUrl:
     def test_any_other_path_stays_on_the_web(self, path: str) -> None:
         assert connect_return_url("https://web.example", path) == f"https://web.example{path}"
 
+    def test_merges_callback_params_and_drops_stale_connect_trigger(self) -> None:
+        url = connect_return_url(
+            "http://localhost:3410",
+            "/integrations?connect=posthog&tab=analytics",
+            {"id": "posthog", "status": "connected", "name": "PostHog Cloud"},
+        )
+        assert url == (
+            "http://localhost:3410/integrations"
+            "?tab=analytics&id=posthog&status=connected&name=PostHog%20Cloud"
+        )
+
+    def test_merges_callback_params_without_double_question_mark_on_marketplace_return(
+        self,
+    ) -> None:
+        url = connect_return_url(
+            "http://localhost:3410",
+            "/integrations?id=posthog&refresh=true",
+            {"id": "posthog", "status": "connected", "name": "PostHog"},
+        )
+        assert url == (
+            "http://localhost:3410/integrations"
+            "?refresh=true&id=posthog&status=connected&name=PostHog"
+        )
+
 
 # ---------------------------------------------------------------------------
 # is_safe_redirect_path (synchronous, no mocks needed)

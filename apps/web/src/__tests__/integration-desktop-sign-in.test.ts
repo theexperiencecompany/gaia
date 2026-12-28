@@ -54,4 +54,20 @@ describe("an app's sign-in started in the desktop app", () => {
 
     expect(post.mock.calls[0][1].body.return_to).toBe("web");
   });
+
+  it("strips deep-link connect and callback query params from redirect_path", async () => {
+    vi.unstubAllGlobals();
+    window.history.replaceState(
+      null,
+      "",
+      "/integrations?connect=posthog&account=acc_1&tab=analytics",
+    );
+    post.mockResolvedValue({ status: "connected", name: "PostHog" });
+
+    await integrationsApi.connectIntegration("posthog");
+
+    expect(post.mock.calls[0][1].body.redirect_path).toBe(
+      "/integrations?tab=analytics",
+    );
+  });
 });

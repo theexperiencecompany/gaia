@@ -75,9 +75,22 @@ export const integrationsApi = {
       };
 
     const url = new URL(window.location.href);
-    url.searchParams.delete("integration");
-    url.searchParams.delete("oauth_success");
-    url.searchParams.delete("oauth_error");
+    for (const param of [
+      "integration",
+      "oauth_success",
+      "oauth_error",
+      "account_outcome",
+      "connect",
+      "account",
+      "connect_error",
+      "id",
+      "status",
+      "name",
+      "error",
+      "refresh",
+    ]) {
+      url.searchParams.delete(param);
+    }
     const redirectPath = url.pathname + url.search;
 
     const response = await api.post(

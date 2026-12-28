@@ -7,7 +7,6 @@ Connection/disconnection is handled by the unified /integrations endpoints.
 
 from dataclasses import dataclass
 from typing import Annotated
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
@@ -174,9 +173,10 @@ class _McpCallback:
     frontend_url: str
 
     def failure(self, error: str) -> str:
-        return (
-            f"{connect_return_url(self.frontend_url, self.redirect_path)}"
-            f"?id={self.integration_id}&status=failed&error={error}"
+        return connect_return_url(
+            self.frontend_url,
+            self.redirect_path,
+            {"id": self.integration_id, "status": "failed", "error": error},
         )
 
 
@@ -310,6 +310,9 @@ async def mcp_oauth_callback(
         user_id=user_id,
     )
     return RedirectResponse(
-        url=f"{connect_return_url(frontend_url, redirect_path)}"
-        f"?id={integration_id}&status=connected&name={quote(integration_name)}"
+        url=connect_return_url(
+            frontend_url,
+            redirect_path,
+            {"id": integration_id, "status": "connected", "name": integration_name},
+        )
     )

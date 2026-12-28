@@ -611,8 +611,9 @@ def _composio_failure(
     outcome: OAuthCallbackOutcome = OAuthCallbackOutcome.FAILED,
 ) -> RedirectResponse:
     observe_oauth_callback(OAuthFlow.INTEGRATION, outcome)
-    destination = connect_return_url(settings.FRONTEND_URL, redirect_path)
-    return RedirectResponse(url=f"{destination}?oauth_error={error}")
+    return RedirectResponse(
+        url=connect_return_url(settings.FRONTEND_URL, redirect_path, {"oauth_error": error})
+    )
 
 
 def _broken_path(redirect_path: str) -> str:
@@ -719,9 +720,14 @@ async def composio_callback(
         provider=outcome.provider,
     )
     observe_oauth_callback(OAuthFlow.INTEGRATION, OAuthCallbackOutcome.OK)
-    separator = "?" if "?" not in redirect_path else "&"
     return RedirectResponse(
-        url=f"{connect_return_url(settings.FRONTEND_URL, redirect_path)}{separator}"
-        f"oauth_success=true&integration={outcome.integration_id}"
-        f"&{ACCOUNT_OUTCOME_PARAM}={outcome.outcome}"
+        url=connect_return_url(
+            settings.FRONTEND_URL,
+            redirect_path,
+            {
+                "oauth_success": "true",
+                "integration": outcome.integration_id,
+                ACCOUNT_OUTCOME_PARAM: outcome.outcome,
+            },
+        )
     )

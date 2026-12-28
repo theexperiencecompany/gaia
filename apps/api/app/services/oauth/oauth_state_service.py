@@ -12,6 +12,7 @@ Uses Redis for temporary state storage with automatic expiration.
 import hashlib
 import secrets
 from typing import TypedDict, cast
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -163,11 +164,36 @@ async def validate_and_consume_oauth_state(
         return None
 
 
-def connect_return_url(frontend_url: str, redirect_path: str) -> str:
-    """Return where a connect callback sends the browser: the web page at redirect_path, or the phone app."""
-    if redirect_path == MOBILE_CONNECT_RETURN_PATH:
-        return MOBILE_CONNECT_DEEP_LINK
-    return f"{frontend_url}{redirect_path}"
+_TRANSIENT_CONNECT_PARAMS = frozenset(
+    {"connect", "account", "connect_error", "oauth_success", "oauth_error", "status", "error"}
+)
+
+
+def connect_return_url(
+    frontend_url: str,
+    redirect_path: str,
+    params: dict[str, str] | None = None,
+) -> str:
+    """Return where a connect callback sends the browser: the web page at redirect_path, or the phone app.
+
+    Merges optional query parameters cleanly while dropping one-shot connect triggers and stale
+    callback parameters so the returned URL never contains a duplicate query delimiter or
+    re-triggers a connect flow.
+    """
+    base = (
+        MOBILE_CONNECT_DEEP_LINK
+        if redirect_path == MOBILE_CONNECT_RETURN_PATH
+        else f"{frontend_url}{redirect_path}"
+    )
+    if not params:
+        return base
+    parts = urlsplit(base)
+    override_keys = set(params) | _TRANSIENT_CONNECT_PARAMS
+    kept = [
+        (k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in override_keys
+    ]
+    merged_query = urlencode([*kept, *params.items()], quote_via=quote)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, merged_query, parts.fragment))
 
 
 def is_safe_redirect_path(path: str) -> bool:
