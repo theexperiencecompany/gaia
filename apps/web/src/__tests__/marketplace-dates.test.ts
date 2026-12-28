@@ -13,6 +13,13 @@ vi.mock("next-intl/server", async (importOriginal) => ({
   getLocale: async () => "en",
 }));
 
+// The built-in app list is remembered for minutes: each test starts after the last one's has expired.
+let now = Date.now();
+beforeEach(() => {
+  now += 60 * 60 * 1000;
+  vi.spyOn(Date, "now").mockReturnValue(now);
+});
+
 const SLUG = "arxiv-mcp-education";
 
 /** Trimmed from the production /integrations/public/{slug} record. */
