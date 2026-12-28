@@ -186,3 +186,24 @@ it("shows a signed-out visitor the apps beyond the built-in ones, in panels and 
     everything: true,
   });
 });
+
+it("lists a published app with its maker, and links to its own page", async () => {
+  serve([
+    makeMyIntegration("3f2a", {
+      name: "Ledger",
+      slug: "ledger-mcp-finance",
+      category: "finance",
+      source: "custom",
+      isPublic: true,
+      creator: { name: "Ada" },
+    }),
+  ]);
+  show();
+  fireEvent.change(screen.getByLabelText("Search integrations"), {
+    target: { value: "ledger" },
+  });
+
+  const card = (await screen.findByText("Ledger")).closest("a");
+  expect(card?.getAttribute("href")).toBe("/marketplace/ledger-mcp-finance");
+  expect(card?.textContent).toContain("Ada");
+});

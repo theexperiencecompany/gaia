@@ -5,21 +5,31 @@ import type { CommunityIntegration } from "@/features/integrations/types";
 export function asMarketplaceCard(
   app: Pick<
     MyIntegrationItem,
-    "id" | "name" | "description" | "category" | "iconUrl" | "toolCount"
+    | "id"
+    | "slug"
+    | "name"
+    | "description"
+    | "category"
+    | "iconUrl"
+    | "toolCount"
+    | "source"
+    | "creator"
+    | "cloneCount"
+    | "publishedAt"
   >,
 ): CommunityIntegration {
   return {
     integrationId: app.id,
-    slug: app.id,
+    slug: app.slug ?? app.id,
     name: app.name,
     description: app.description,
     category: app.category,
     iconUrl: app.iconUrl ?? null,
-    cloneCount: 0,
+    cloneCount: app.cloneCount ?? 0,
     toolCount: app.toolCount ?? 0,
     tools: [],
-    publishedAt: null,
-    creator: null,
-    source: "platform",
+    publishedAt: app.publishedAt ?? null,
+    creator: app.creator ?? null,
+    source: app.source,
   };
 }

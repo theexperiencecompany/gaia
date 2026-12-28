@@ -8,9 +8,10 @@ import type {
   PanelApp,
 } from "@/features/integrations/lib/categoryPanels";
 import { IntegrationIcon } from "./IntegrationIcon";
+import { PublisherName } from "./PublisherName";
 
 type ListedApp = PanelApp &
-  Pick<MyIntegrationItem, "name" | "description" | "iconUrl">;
+  Pick<MyIntegrationItem, "name" | "description" | "iconUrl" | "creator">;
 
 interface CategoryPanelsProps<App extends ListedApp> {
   readonly panels: readonly CategoryPanel<App>[];
@@ -49,8 +50,11 @@ function AppRow<App extends ListedApp>({
         />
       </span>
       <span className="min-w-0">
-        <span className="block truncate font-medium text-ink-strong">
-          {app.name}
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate font-medium text-ink-strong">
+            {app.name}
+          </span>
+          <PublisherName creator={app.creator} />
         </span>
         <span className="line-clamp-1 text-sm text-ink-muted">
           {app.description}

@@ -321,6 +321,21 @@ class TestFinders:
         assert custom not in await repo.platform_ids()
 
     @pytest.mark.usefixtures("scans_in_heap_order")
+    async def test_published_at_server_finds_only_another_published_one(self) -> None:
+        host = f"mcp-{uuid.uuid4().hex}.test"
+        mine, theirs, private = _iid("mine"), _iid("theirs"), _iid("private")
+        url = f"https://{host}/mcp"
+        config = MCPConfig(server_url=url, server_url_normalized=url, requires_auth=False)
+        await repo.create(_integration(mine, "Mine", is_public=True, mcp_config=config))
+        await repo.create(_integration(private, "Private", mcp_config=config))
+
+        assert await repo.published_at_server(f"https://{host}/mcp", except_id=mine) is None
+        await repo.create(_integration(theirs, "Theirs", is_public=True, mcp_config=config))
+
+        found = await repo.published_at_server(f"https://{host.upper()}/mcp/", except_id=mine)
+        assert found is not None and found.integration_id == theirs
+        assert await repo.published_at_server("not a url", except_id=mine) is None
+
     async def test_list_public_custom_newest_first_and_by_category(self) -> None:
         for month in (4, 2, 6, 3, 5, 1):
             await repo.create(

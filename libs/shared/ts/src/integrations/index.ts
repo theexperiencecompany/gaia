@@ -13,6 +13,7 @@ export {
   DEVICE_INTEGRATION_CATEGORY,
   EVERY_CATEGORY_OPTION,
   getCategoryLabel,
+  getUniqueCategories,
   isIntegrationCategory,
   sortCategories,
 } from "./categories";

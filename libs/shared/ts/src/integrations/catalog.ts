@@ -35,12 +35,15 @@ export const usesBearerAuth = ({
 
 /** Whether a custom integration is the user's own, or one they added from the marketplace. */
 export function integrationOwnership(
-  { source, createdBy }: MyIntegrationItem,
+  { source, createdBy, isPublic }: MyIntegrationItem,
   userId: string | undefined,
 ) {
-  const isCustom = source === "custom" && !!createdBy;
+  // The marketplace lists a published one without its maker's id: it is somebody's, not the user's.
+  const isOwnIntegration =
+    source === "custom" && !!createdBy && createdBy === userId;
   return {
-    isOwnIntegration: isCustom && createdBy === userId,
-    isForkedIntegration: isCustom && createdBy !== userId,
+    isOwnIntegration,
+    isForkedIntegration:
+      source === "custom" && !isOwnIntegration && (!!createdBy || !!isPublic),
   };
 }

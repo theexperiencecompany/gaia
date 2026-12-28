@@ -164,7 +164,7 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
             <Modal.CloseTrigger aria-label="Close" />
             <Modal.Header className="flex flex-col gap-1">
               <Modal.Heading className="text-xl font-semibold">
-                New Integration
+                Add MCP server
               </Modal.Heading>
               <p className="text-sm font-normal text-ink-muted">
                 Connect a server that gives GAIA new tools

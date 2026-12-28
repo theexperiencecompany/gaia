@@ -7,7 +7,14 @@
 import { ApiError } from "@shared/api";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
@@ -15,6 +22,8 @@ import {
   IntegrationsList,
   type IntegrationsView,
 } from "@/features/integrations/components/IntegrationsList";
+import { useKeyConnectStore } from "@/stores/keyConnectStore";
+import { useIntegrationModalOpen } from "@/stores/uiStore";
 import { makeMyIntegration } from "./fixtures/integration";
 
 const APPS_PATH = "/api/v1/integrations/apps";
@@ -212,6 +221,27 @@ it("lists a search's hits together, built-in ones first", async () => {
   expect(appQueries().map((query) => query.q)).toEqual(["mail"]);
 });
 
+it("puts the app named what was typed above a built-in one that only reads like it", async () => {
+  const answers: Record<string, unknown> = {
+    [APPS_PATH]: { items: [app("strava", "Strava")], total: 1 },
+    [`${APPS_PATH}/categories`]: { categories: [] },
+  };
+  const mine = { integrations: [app("mistral", "Mistral API")], total: 1 };
+  harness.get.mockImplementation((path: string) =>
+    Promise.resolve(answers[path] ?? mine),
+  );
+  show();
+  await screen.findByText("Mistral API");
+
+  search("strava");
+
+  const named = await screen.findByText("Strava");
+  expect(
+    named.compareDocumentPosition(screen.getByText("Mistral API")) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
 it("says nothing matched only once the server has none either", async () => {
   show();
   await screen.findByText("Attio");
@@ -271,6 +301,53 @@ it("adds and connects the app from its row", async () => {
     body: { redirect_path: "/", return_to: "web" },
     silent: true,
   });
+});
+
+it("asks for the key an app needs instead of starting a sign-in", async () => {
+  const ledger = makeMyIntegration("ledger", {
+    name: "Ledger",
+    category: "sales",
+    source: "custom",
+    isPublic: true,
+    creator: { name: "Ada" },
+    connectMethods: [{ kind: "key", fields: [] }] as never,
+  });
+  serve([ledger]);
+  show();
+  await screen.findByText("by Ada");
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Connect" })[1]);
+
+  expect(useKeyConnectStore.getState()).toMatchObject({
+    isOpen: true,
+    integration: ledger,
+  });
+  expect(harness.post).not.toHaveBeenCalled();
+});
+
+it("goes back from a category to every app, and starts each at the top", async () => {
+  show();
+  await screen.findByText("Attio");
+  fireEvent.click(screen.getAllByText("Design")[0]);
+  await waitFor(() => expect(screen.queryByText("Attio")).toBeNull());
+  const trail = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+  expect(trail.getByText("Design").getAttribute("aria-current")).toBe("page");
+
+  fireEvent.click(trail.getByRole("button", { name: "Marketplace" }));
+
+  expect(await screen.findByText("Attio")).toBeTruthy();
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(2);
+});
+
+it("offers to add an app nobody has, when a search finds none", async () => {
+  show();
+  await screen.findByText("Attio");
+  search("zzz");
+  await screen.findByText('No app called "zzz"');
+
+  fireEvent.click(screen.getByRole("button", { name: "Add MCP server" }));
+
+  expect(renderHook(useIntegrationModalOpen).result.current).toBe(true);
 });
 
 it("asks for the apps to add once more after a connect, however often statuses refresh", async () => {

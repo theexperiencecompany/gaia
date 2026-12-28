@@ -11,7 +11,8 @@ from app.config.oauth_config import MCP_DIRECTORY, set_instance_integrations
 from app.constants.integrations import IntegrationCategory, IntegrationStatus
 from app.constants.providers import CredentialProviderName
 from app.models.composio_toolkit_models import ToolkitRecord
-from app.models.integration_models import UserIntegration
+from app.models.integration_models import CreatorInfo, IntegrationWithCreator, UserIntegration
+from app.models.mcp_config import MCPConfig
 from app.schemas.integrations.composio_setup import ComposioToolkit
 from app.schemas.integrations.responses import SimilarApp
 from app.services.composio.instance_toolkits import build_toolkit_integration
@@ -54,6 +55,37 @@ CATALOG = [
 def directory(monkeypatch: pytest.MonkeyPatch) -> None:
     """Empty the MCP directory: a test about it fills it."""
     monkeypatch.setattr(service, "MCP_DIRECTORY", ())
+
+
+@pytest.fixture(autouse=True)
+def published(monkeypatch: pytest.MonkeyPatch) -> list[IntegrationWithCreator]:
+    """Return what users have published: nothing, until a test adds some."""
+    listed: list[IntegrationWithCreator] = []
+    monkeypatch.setattr(
+        service.integration_repository, "community_browse", AsyncMock(return_value=listed)
+    )
+    return listed
+
+
+def _published(
+    integration_id: str, name: str, server_url: str, **overrides: object
+) -> IntegrationWithCreator:
+    return IntegrationWithCreator.model_validate(
+        {
+            "integration_id": integration_id,
+            "name": name,
+            "description": f"{name} description",
+            "category": "sales",
+            "managed_by": "mcp",
+            "source": "custom",
+            "created_by": "9" * 24,
+            "is_public": True,
+            "slug": f"{name.lower()}-mcp-sales",
+            "mcp_config": MCPConfig(server_url=server_url, requires_auth=True, auth_type="bearer"),
+            "creator": CreatorInfo(name="Ada", picture="https://ada.test/me.png"),
+            **overrides,
+        }
+    )
 
 
 @pytest.fixture
@@ -367,3 +399,54 @@ async def test_an_app_with_no_matches_reads_no_catalog(
 
     assert await service.apps_like("copper") == []
     cached.assert_not_awaited()
+
+
+async def test_a_published_app_is_listed_after_gaias_with_its_maker_but_not_their_id(
+    cached: AsyncMock, rows: list[UserIntegration], published: list[IntegrationWithCreator]
+) -> None:
+    published.append(_published("pub-1", "Copper", "https://mcp.ada.test/mcp"))
+
+    page = await service.addable_apps(USER, "", IntegrationCategory.SALES, 0, 50)
+
+    # A namesake on another server keeps its place; the maker's name tells the two apart.
+    assert [i.id for i in page.items] == ["copper", "pipedrive", "enabled", "pub-1"]
+    item = page.items[-1]
+    assert (item.source, item.connection_state, item.slug) == (
+        "custom",
+        "disconnected",
+        "copper-mcp-sales",
+    )
+    assert item.creator is not None and item.creator.name == "Ada"
+    assert item.created_by is None
+    # It asks for a key, so the page opens the key form instead of a sign-in.
+    assert [method.kind for method in item.connect_methods] == ["key"]
+    _, sales = (await service.addable_app_categories(USER)).categories
+    assert sales.total == 4
+
+
+async def test_a_server_is_listed_once_and_never_beside_gaias_own(
+    cached: AsyncMock, rows: list[UserIntegration], published: list[IntegrationWithCreator]
+) -> None:
+    known = next(server for server in MCP_DIRECTORY if server.mcp_config)
+    assert known.mcp_config is not None
+    published += [
+        _published("ours", "Ours again", known.mcp_config.server_url),
+        _published("first", "First", "https://mcp.ada.test/mcp"),
+        _published("second", "Second", "https://MCP.ada.test/mcp/"),
+    ]
+
+    ids, _ = await _page()
+
+    assert ids[-1] == "first"
+    assert not {"ours", "second"} & set(ids)
+
+
+async def test_a_published_app_the_user_added_is_no_longer_offered(
+    cached: AsyncMock, rows: list[UserIntegration], published: list[IntegrationWithCreator]
+) -> None:
+    published.append(_published("pub-1", "Ledger", "https://mcp.ada.test/mcp"))
+    assert await _page(query="ledger") == (["pub-1"], 1)
+
+    rows.append(_row("pub-1"))
+
+    assert await _page(query="ledger") == ([], 0)

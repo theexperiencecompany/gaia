@@ -1,4 +1,6 @@
 /** The marketplace inside the app; /marketplace is the public one. */
+export const MY_INTEGRATIONS_PATH = "/integrations";
+
 export const APP_MARKETPLACE_PATH = "/integrations/marketplace";
 
 /**
@@ -44,11 +46,9 @@ export const APP_SEARCH_DEBOUNCE_MS = 300;
 export const finishInBrowserMessage = (name: string) =>
   `Finish connecting ${name} in your browser.`;
 
-const INTEGRATIONS_PATH = "/integrations";
-
 /** The integrations page with one integration's sidebar open; refresh refetches a list that may not hold it yet. */
 export const integrationPagePath = (
   integrationId: string,
   { refresh = false }: { refresh?: boolean } = {},
 ) =>
-  `${INTEGRATIONS_PATH}?id=${encodeURIComponent(integrationId)}${refresh ? "&refresh=true" : ""}`;
+  `${MY_INTEGRATIONS_PATH}?id=${encodeURIComponent(integrationId)}${refresh ? "&refresh=true" : ""}`;

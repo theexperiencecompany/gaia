@@ -13,7 +13,8 @@ interface MarketplaceSectionsProps {
   builtInByCategory: Partial<Record<string, MyIntegrationItem[]>>;
   /** The built-in apps the search or the picked category leaves, best match first. */
   builtInListed: MyIntegrationItem[];
-  isSearch: boolean;
+  /** What is typed in the search, trimmed. */
+  search: string;
   /** The picked category; null shows every category. */
   category: string | null;
   onCategoryChange: (category: string) => void;
@@ -21,12 +22,19 @@ interface MarketplaceSectionsProps {
   onIntegrationClick?: (integration: MyIntegrationItem) => void;
 }
 
+/** An app named what was typed comes before one that only reads like it, built in or not. */
+function namedFirst(apps: MyIntegrationItem[], search: string) {
+  const isNamed = ({ name }: MyIntegrationItem) =>
+    name.toLowerCase().includes(search.toLowerCase());
+  return [...apps.filter(isNamed), ...apps.filter((app) => !isNamed(app))];
+}
+
 /** Every app there is: a panel for each category, or one list for a search or a picked category. */
 export function MarketplaceSections({
   addable,
   builtInByCategory,
   builtInListed,
-  isSearch,
+  search,
   category,
   onCategoryChange,
   onConnect,
@@ -57,12 +65,13 @@ export function MarketplaceSections({
     </p>
   );
 
+  const isSearch = search !== "";
   if (isSearch || category !== null) {
     return (
       <>
         <IntegrationSection
           title={isSearch ? "Results" : getCategoryLabel(category ?? "")}
-          integrations={[...builtInListed, ...addable.apps]}
+          integrations={namedFirst([...builtInListed, ...addable.apps], search)}
           count={builtInListed.length + addable.total}
           footer={
             addable.hasNextPage && (
