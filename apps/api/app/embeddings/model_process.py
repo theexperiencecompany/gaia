@@ -5,6 +5,7 @@ Its memory, and ONNX Runtime's, stay out of the API, and it can run on a Python 
 
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
+import contextlib
 from itertools import count
 import json
 from pathlib import Path
@@ -29,9 +30,11 @@ class _Running:
 
     def __init__(self, name: str, command: Sequence[str]) -> None:
         self._name = name
-        self._ids = count(1)
+        self._ids = count()
         self._waiting: dict[int, Future[object]] = {}
         self._changing = threading.Lock()
+        self._writing = threading.Lock()
+        self._ended = threading.Event()
         # nosec justification: the command is our own module and a model directory, never user input.
         self._process = subprocess.Popen(  # nosec B603
             command,
@@ -39,10 +42,14 @@ class _Running:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
-            encoding="utf-8",
         )
-        self.ended = False
-        threading.Thread(target=self._read_replies, name=f"model-{name}", daemon=True).start()
+        # Daemon: the API must be able to exit while a model waits for work.
+        threading.Thread(target=self._read_replies, daemon=True).start()
+
+    @property
+    def ended(self) -> bool:
+        """Whether the process is gone, and every call it had failed."""
+        return self._ended.is_set()
 
     def send(self, payload: object) -> Future[object]:
         """Hand the process a call; the future fails if it ends first."""
@@ -53,14 +60,11 @@ class _Running:
                 return future
             call_id = next(self._ids)
             self._waiting[call_id] = future
-            request = ModelRequest(id=call_id, payload=payload)
-            stdin = cast("IO[str]", self._process.stdin)
-            try:
-                stdin.write(json.dumps(request) + "\n")
-                stdin.flush()
-            except BrokenPipeError:
-                # The reader sees the same end and fails every waiting call, this one included.
-                pass
+        stdin = cast("IO[str]", self._process.stdin)
+        # The reader sees the same end and fails every waiting call, this one included.
+        with self._writing, contextlib.suppress(BrokenPipeError):
+            stdin.write(json.dumps(ModelRequest(id=call_id, payload=payload)) + "\n")
+            stdin.flush()
         return future
 
     def _read_replies(self) -> None:
@@ -68,7 +72,7 @@ class _Running:
             self._settle(cast(ModelReply, json.loads(line)))
         code = self._process.wait()
         with self._changing:
-            self.ended = True
+            self._ended.set()
             unanswered = list(self._waiting.values())
             self._waiting.clear()
         log.error(

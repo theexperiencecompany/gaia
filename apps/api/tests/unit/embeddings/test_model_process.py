@@ -5,8 +5,10 @@ from concurrent.futures import Future
 import ctypes
 import io
 import json
+import os
 from pathlib import Path
 import platform
+import subprocess
 import sys
 import threading
 from unittest.mock import MagicMock
@@ -20,13 +22,14 @@ from app.embeddings.model_process import ModelProcess, ModelProcessError
 from app.utils.concurrency import ContextThreadPoolExecutor
 from tests.unit.embeddings import scripted_model
 
+API_DIR = Path(__file__).resolve().parents[3]
 MODEL = [sys.executable, scripted_model.__file__]
 
 
 @pytest.fixture
 def model(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModelProcess]:
     # As the image sets it: the script runs by path, so the app is not found beside it.
-    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[3]))
+    monkeypatch.setenv("PYTHONPATH", str(API_DIR))
     process = ModelProcess("test", lambda: MODEL)
     yield process
     running = process._running
@@ -70,6 +73,42 @@ class TestAModelProcess:
             model.call("refuse")
 
         assert model.call("still here") == "still here"
+
+    def test_it_runs_where_the_app_is_found_wherever_the_api_was_started(
+        self, model: ModelProcess, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+
+        assert model.call("folder") == str(API_DIR)
+
+    def test_a_call_that_reaches_a_process_already_gone_fails(self, model: ModelProcess) -> None:
+        model.call("pid")
+        running = model._running
+        assert running is not None
+        with pytest.raises(ModelProcessError):
+            model.call("die")
+        assert running._ended.wait(8)
+
+        with pytest.raises(ModelProcessError, match="^the test process ended before it"):
+            running.send("too late").result(8)
+
+    def test_the_api_can_exit_while_a_model_waits(self) -> None:
+        api = (
+            "from app.embeddings.model_process import ModelProcess; "
+            f"print(ModelProcess('test', lambda: {MODEL!r}).call('done'))"
+        )
+
+        finished = subprocess.run(
+            [sys.executable, "-W", "ignore", "-c", api],
+            cwd=API_DIR,
+            env={**os.environ, "PYTHONPATH": str(API_DIR)},
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=True,
+        )
+
+        assert finished.stdout.splitlines()[-1] == "done"
 
     def test_its_start_and_its_end_are_logged(
         self, model: ModelProcess, monkeypatch: pytest.MonkeyPatch

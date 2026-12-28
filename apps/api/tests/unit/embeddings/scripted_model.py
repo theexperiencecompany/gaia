@@ -1,6 +1,7 @@
 """A model that does what it is asked: run as a script by test_model_process."""
 
 import os
+from pathlib import Path
 import threading
 
 from app.embeddings.model_serving import serve
@@ -21,6 +22,8 @@ def _answer(payload: object) -> object:
             return "released"
         case "pid":
             return os.getpid()
+        case "folder":
+            return str(Path.cwd())
         case _:
             return payload
 
