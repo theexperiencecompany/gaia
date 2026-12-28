@@ -3,9 +3,11 @@
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
+import composio_client
+import httpx
 import pytest
 
-from app.config.oauth_config import set_instance_integrations
+from app.config.oauth_config import MCP_DIRECTORY, set_instance_integrations
 from app.constants.integrations import IntegrationCategory, IntegrationStatus
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.integration_models import UserIntegration
@@ -13,6 +15,7 @@ from app.schemas.integrations.composio_setup import ComposioToolkit
 from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.integrations import addable_apps as service
 from app.services.providers.provider_credentials_service import ProviderConfig
+from app.utils.errors import AppError
 
 USER = "1" * 24
 
@@ -43,6 +46,12 @@ CATALOG = [
     _toolkit("hackernews", "Hacker News", "news & lifestyle", no_auth=True),
     _toolkit("enabled", "Enabled", "crm"),
 ]
+
+
+@pytest.fixture(autouse=True)
+def directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Empty the MCP directory: a test about it fills it."""
+    monkeypatch.setattr(service, "MCP_DIRECTORY", ())
 
 
 @pytest.fixture
@@ -174,3 +183,50 @@ async def test_without_a_composio_key_the_page_is_empty_and_composio_is_not_aske
     assert (page.items, page.total) == ([], 0)
     assert (await service.addable_app_categories(USER)).categories == []
     cached.assert_not_awaited()
+
+
+async def test_a_companys_own_server_is_listed_first_and_stands_for_its_composio_app(
+    cached: AsyncMock, rows: list[UserIntegration], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = MCP_DIRECTORY[0].model_copy(update={"id": "copper-mcp", "name": "Copper"})
+    monkeypatch.setattr(service, "MCP_DIRECTORY", (server,))
+
+    page = await service.addable_apps(USER, "", None, 0, 50)
+
+    assert [(i.id, i.managed_by, i.origin) for i in page.items][:2] == [
+        ("copper-mcp", "mcp", "directory"),
+        ("pipedrive", "composio", "user"),
+    ]
+    assert "copper" not in [i.id for i in page.items]
+
+
+async def test_the_directory_is_listed_without_a_composio_key_until_the_user_adds_the_server(
+    cached: AsyncMock, rows: list[UserIntegration], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, second = MCP_DIRECTORY[:2]
+    monkeypatch.setattr(service, "MCP_DIRECTORY", (first, second))
+    monkeypatch.setattr(service, "resolve_provider_config", AsyncMock(return_value=None))
+    rows.append(_row(first.id))
+
+    assert await _page() == ([second.id], 1)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        AppError(message="Composio rejected the saved API key", status_code=422),
+        composio_client.APIConnectionError(request=httpx.Request("GET", "https://composio.test")),
+    ],
+    ids=["key refused", "unreachable"],
+)
+async def test_companies_own_servers_stay_listed_while_composio_fails(
+    cached: AsyncMock,
+    rows: list[UserIntegration],
+    monkeypatch: pytest.MonkeyPatch,
+    failure: Exception,
+) -> None:
+    server = MCP_DIRECTORY[0]
+    monkeypatch.setattr(service, "MCP_DIRECTORY", (server,))
+    cached.side_effect = failure
+
+    assert await _page() == ([server.id], 1)

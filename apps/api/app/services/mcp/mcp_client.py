@@ -11,7 +11,7 @@ from langchain_core.tools import BaseTool
 from mcp_use import MCPClient as BaseMCPClient
 from mcp_use.client.session import MCPSession
 
-from app.config.mcp_catalog import MCP_CATALOG_IDS
+from app.config.mcp_directory import INDEXED_ON_CONNECT_IDS
 from app.config.settings import settings
 from app.constants.cache import OAUTH_DISCOVERY_PREFIX
 from app.constants.device_bridge import DEVICE_TRANSPORT
@@ -1035,7 +1035,7 @@ class MCPClient:
         try:
             tools_with_space = [(tool, namespace) for tool in tools]
             await index_tools_to_store(tools_with_space)
-            if integration and integration_id in MCP_CATALOG_IDS:
+            if integration and integration_id in INDEXED_ON_CONNECT_IDS:
                 await index_custom_mcp_as_subagent(
                     store=await get_catalog_store(),
                     request=CustomMcpIndexRequest(

@@ -1,11 +1,17 @@
 """The marketplace's apps beyond the built-in ones: each is added by the user who connects it."""
 
 from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
 
-from app.config.oauth_config import all_integrations
+import composio_client
+
+from app.config.oauth_config import MCP_DIRECTORY, all_integrations
 from app.constants.integrations import MANAGED_BY_COMPOSIO, IntegrationCategory
+from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName
 from app.db.repositories.user_integrations import user_integration_repository
+from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.composio_setup import ComposioToolkit
 from app.schemas.integrations.responses import (
     AddableAppCategoriesResponse,
@@ -23,6 +29,7 @@ from app.services.composio.toolkit_catalog import (
 from app.services.providers.provider_credentials_service import (
     resolve as resolve_provider_config,
 )
+from app.utils.errors import AppError
 from shared.py.wide_events import log
 
 APPS_SHOWN_PER_CATEGORY = 6
@@ -45,8 +52,51 @@ async def _already_listed(user_id: str) -> tuple[set[str], set[str]]:
     return ids, names
 
 
-def _item(toolkit: ComposioToolkit) -> MyIntegrationItem:
-    return MyIntegrationItem(
+@dataclass(frozen=True, slots=True)
+class AddableApp:
+    """An app to add, from the MCP directory or from Composio, with what the search reads of it."""
+
+    item: MyIntegrationItem
+    categories: Sequence[str]
+    takes_key: bool = False
+
+    @property
+    def slug(self) -> str:
+        """Return the id the app is added by."""
+        return self.item.id
+
+    @property
+    def name(self) -> str:
+        """Return the app's name."""
+        return self.item.name
+
+    @property
+    def description(self) -> str:
+        """Return what the user can do with the app."""
+        return self.item.description
+
+
+def directory_app(server: OAuthIntegration) -> AddableApp:
+    """Return a server of the MCP directory as an app to add."""
+    item = MyIntegrationItem(
+        id=server.id,
+        name=server.name,
+        description=server.description,
+        category=server.category,
+        source="platform",
+        managed_by=server.managed_by,
+        status="not_connected",
+        requires_auth=server.requires_auth,
+        auth_type=server.auth_type,
+        slug=server.id,
+        origin=server.origin,
+        icon_url=server.icon_url,
+    )
+    return AddableApp(item, categories=(server.category,))
+
+
+def _composio_app(toolkit: ComposioToolkit) -> AddableApp:
+    item = MyIntegrationItem(
         id=toolkit.slug,
         name=toolkit.name,
         description=toolkit.description,
@@ -61,25 +111,44 @@ def _item(toolkit: ComposioToolkit) -> MyIntegrationItem:
         icon_url=toolkit.logo,
         tool_count=toolkit.tools_count,
     )
+    return AddableApp(item, toolkit.categories, takes_key=takes_users_key(toolkit))
 
 
-async def _addable(user_id: str) -> list[ComposioToolkit]:
-    """Return every app the user can still add, one per name; none without a Composio key.
+async def _composio_apps() -> list[AddableApp]:
+    """Return Composio's apps that need no credential of GAIA's.
+
+    None without a Composio key, and none while Composio refuses it or cannot be reached:
+    the companies' own servers are still there to add.
+    """
+    if await resolve_provider_config(CredentialProviderName.COMPOSIO) is None:
+        log.set_ns("addable_apps", composio=False)
+        return []
+    try:
+        toolkits = await cached_toolkits()
+    except (AppError, composio_client.APIError) as e:
+        log.error(
+            f"{LogTag.COMPOSIO} Listing the marketplace without Composio's apps",
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        return []
+    return [_composio_app(t) for t in toolkits if addable_without_credentials(t)]
+
+
+async def _addable(user_id: str) -> list[AddableApp]:
+    """Return every app the user can still add, one per name, the companies' own servers first.
 
     Of two with one name, the one that signs in without asking for a key is listed.
     """
-    if await resolve_provider_config(CredentialProviderName.COMPOSIO) is None:
-        log.set_ns("addable_apps", configured=False)
-        return []
     ids, names = await _already_listed(user_id)
-    apps: dict[str, ComposioToolkit] = {}
-    for toolkit in await cached_toolkits():
-        name = _name_key(toolkit.name)
-        if name in names or toolkit.slug in ids or not addable_without_credentials(toolkit):
+    apps: dict[str, AddableApp] = {}
+    for app in (*map(directory_app, MCP_DIRECTORY), *await _composio_apps()):
+        name = _name_key(app.name)
+        if name in names or app.slug in ids:
             continue
         listed = apps.get(name)
-        if listed is None or (takes_users_key(listed) and not takes_users_key(toolkit)):
-            apps[name] = toolkit
+        if listed is None or (listed.takes_key and not app.takes_key):
+            apps[name] = app
     return list(apps.values())
 
 
@@ -88,28 +157,28 @@ async def addable_apps(
 ) -> AddableAppsResponse:
     """Return one page of the apps the user can still add, best match first."""
     matches = [
-        toolkit
-        for toolkit in search_toolkits(await _addable(user_id), query, None)
-        if category is None or primary_category(toolkit) == category
+        app
+        for app in search_toolkits(await _addable(user_id), query, None)
+        if category is None or app.item.category == category
     ]
     log.set_ns("addable_apps", matches=len(matches))
     return AddableAppsResponse(
-        items=[_item(toolkit) for toolkit in matches[offset : offset + limit]],
+        items=[app.item for app in matches[offset : offset + limit]],
         total=len(matches),
     )
 
 
 async def addable_app_categories(user_id: str) -> AddableAppCategoriesResponse:
     """Return each category's number of apps to add and its first few, for a page that shows them all."""
-    by_category: defaultdict[IntegrationCategory, list[ComposioToolkit]] = defaultdict(list)
-    for toolkit in await _addable(user_id):
-        by_category[primary_category(toolkit)].append(toolkit)
+    by_category: defaultdict[str, list[MyIntegrationItem]] = defaultdict(list)
+    for app in await _addable(user_id):
+        by_category[app.item.category].append(app.item)
     return AddableAppCategoriesResponse(
         categories=[
             AddableAppCategory(
-                category=category,
+                category=IntegrationCategory(category),
                 total=len(apps),
-                first=[_item(toolkit) for toolkit in apps[:APPS_SHOWN_PER_CATEGORY]],
+                first=apps[:APPS_SHOWN_PER_CATEGORY],
             )
             for category, apps in sorted(by_category.items())
         ]

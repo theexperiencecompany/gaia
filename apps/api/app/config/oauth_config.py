@@ -98,6 +98,7 @@ from app.config.composio_auth_configs import (
 )
 from app.config.connector_catalog import CONNECTOR_CATALOG
 from app.config.mcp_catalog import MCP_SERVERS, McpServer
+from app.config.mcp_directory import MCP_DIRECTORY_SERVERS
 from app.config.oauth_content import (
     AGENTMAIL_CONTENT,
     AIRTABLE_CONTENT,
@@ -191,7 +192,7 @@ from app.models.mcp_config import (
     ToolMetadataConfig,
     VariableExtraction,
 )
-from app.models.oauth_models import OAuthIntegration
+from app.models.oauth_models import IntegrationOrigin, OAuthIntegration
 from app.models.trigger_config import (
     TriggerConfig,
     TriggerConfigFieldSchema,
@@ -204,7 +205,13 @@ REPO_NAME_DESCRIPTION = "Repository name"
 
 
 # Define all integrations dynamically
-def _mcp_server_integration(server: McpServer, category: IntegrationCategory) -> OAuthIntegration:
+def _mcp_server_integration(
+    server: McpServer,
+    category: IntegrationCategory,
+    *,
+    requires_auth: bool = True,
+    origin: IntegrationOrigin = "code",
+) -> OAuthIntegration:
     return OAuthIntegration(
         id=server.id,
         name=server.name,
@@ -214,7 +221,8 @@ def _mcp_server_integration(server: McpServer, category: IntegrationCategory) ->
         provider_domain=server.domain,
         managed_by=MANAGED_BY_MCP,
         icon_url=GOOGLE_FAVICON_URL.format(domain=server.domain, size=GOOGLE_FAVICON_DEFAULT_SIZE),
-        mcp_config=MCPConfig(server_url=server.url, requires_auth=True),
+        origin=origin,
+        mcp_config=MCPConfig(server_url=server.url, requires_auth=requires_auth),
         subagent_config=SubAgentConfig(
             has_subagent=True,
             agent_name=f"{server.id}_agent",
@@ -2230,6 +2238,14 @@ check_auth_config_ids(
 check_mcp_server_ids(settings.COMPOSIO_MCP_SERVER_OVERRIDES, origin="COMPOSIO_MCP_SERVER_OVERRIDES")
 
 
+# Resolved by id like the catalog, but in no list of it: see app/config/mcp_directory.py.
+MCP_DIRECTORY: tuple[OAuthIntegration, ...] = tuple(
+    _mcp_server_integration(
+        entry.server, entry.category, requires_auth=entry.requires_auth, origin="directory"
+    )
+    for entry in MCP_DIRECTORY_SERVERS
+)
+
 _instance_integrations: tuple[OAuthIntegration, ...] = ()
 _user_toolkit_integrations: tuple[OAuthIntegration, ...] = ()
 _instance_catalog_version = 0
@@ -2241,8 +2257,8 @@ def all_integrations() -> tuple[OAuthIntegration, ...]:
 
 
 def known_integrations() -> tuple[OAuthIntegration, ...]:
-    """Return the catalog plus every toolkit any user added; for resolving, never for listing."""
-    return (*all_integrations(), *_user_toolkit_integrations)
+    """Return the catalog, every toolkit any user added and the MCP directory; for resolving, never for listing."""
+    return (*all_integrations(), *_user_toolkit_integrations, *MCP_DIRECTORY)
 
 
 def instance_catalog_version() -> int:

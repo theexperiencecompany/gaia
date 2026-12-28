@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 from httpx import AsyncClient
 
+from app.config.oauth_config import MCP_DIRECTORY
 from app.constants.integrations import IntegrationCategory
 from app.schemas.integrations.responses import (
     AddableAppCategoriesResponse,
@@ -104,6 +105,30 @@ class TestConnectAddableApp:
             UserId(FAKE_USER.user_id),
             IntegrationConnectInitiated(integration_id="attio", managed_by="composio"),
         )
+
+    async def test_a_directory_server_signs_in_without_a_composio_app(
+        self, client: AsyncClient
+    ) -> None:
+        server = MCP_DIRECTORY[0]
+        started = ConnectIntegrationResponse(
+            status="redirect",
+            integration_id=server.id,
+            name=server.name,
+            redirect_url="https://company.test/login",
+        )
+        with (
+            patch(f"{_CONFIG}.add_toolkit_for_user", AsyncMock()) as add,
+            patch(
+                f"{_CONFIG}.initiate_integration_connection", AsyncMock(return_value=started)
+            ) as initiate,
+            patch(f"{_CONFIG}.capture"),
+        ):
+            resp = await client.post(f"{BASE}/{server.id}/connect", json={"redirect_path": "/x"})
+
+        assert resp.json()["redirectUrl"] == "https://company.test/login"
+        assert initiate.await_args is not None
+        assert initiate.await_args.args[1].platform_integration is server
+        add.assert_not_awaited()
 
     async def test_the_limit_refusal_reaches_the_caller(self, client: AsyncClient) -> None:
         refusal = AppError(

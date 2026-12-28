@@ -5,6 +5,7 @@ searched here, so typing in the browser costs no Composio round trip.
 """
 
 from collections.abc import Sequence
+from typing import Protocol, TypeVar
 
 import composio_client
 from composio_client.types.toolkit_list_response import Item as ToolkitListItem
@@ -63,7 +64,23 @@ async def cached_toolkits() -> list[ComposioToolkit]:
     return [_summary(item) for item in items if not item.is_local_toolkit]
 
 
-def _rank(toolkit: ComposioToolkit, query: str) -> int | None:
+class SearchableApp(Protocol):
+    """What the search reads of an app, whichever catalog it is from."""
+
+    @property
+    def slug(self) -> str: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def description(self) -> str: ...
+    @property
+    def categories(self) -> Sequence[str]: ...
+
+
+_App = TypeVar("_App", bound=SearchableApp)
+
+
+def _rank(toolkit: SearchableApp, query: str) -> int | None:
     """Lower ranks first; None drops the toolkit from the results.
 
     The whole query as one phrase ranks first (tiers 0-3). Failing that, the
@@ -88,9 +105,7 @@ def _rank(toolkit: ComposioToolkit, query: str) -> int | None:
     return len(tiers) + len(keywords) - coverage
 
 
-def search_toolkits(
-    toolkits: Sequence[ComposioToolkit], query: str, category: str | None
-) -> list[ComposioToolkit]:
+def search_toolkits(toolkits: Sequence[_App], query: str, category: str | None) -> list[_App]:
     """Filter by category, then order by how closely name, slug, category or description match."""
     in_category = [t for t in toolkits if category is None or category in t.categories]
     needle = query.strip().lower()
