@@ -89,7 +89,7 @@ SETUP_TOKEN = "ab" * 32
 @pytest.fixture(autouse=True)
 def _setup_token(monkeypatch) -> None:
     """Give the self-host this suite runs as the token its first signup must present."""
-    monkeypatch.setattr(settings, "SETUP_TOKEN", SETUP_TOKEN)
+    monkeypatch.setattr(settings, "SETUP_TOKEN", SETUP_TOKEN, raising=False)
 
 
 @pytest.fixture
