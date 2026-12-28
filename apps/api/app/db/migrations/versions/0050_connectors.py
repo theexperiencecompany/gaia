@@ -4,7 +4,7 @@ The spec lives on the integration row, each user's approved copy on their link s
 its publisher's, and the connector's credential sealed on the user's credential row.
 
 Revision ID: 0050_connectors
-Revises: 0049_one_live_memory_per_chain
+Revises: 5c4980b143bb
 Create Date: 2026-12-27
 """
 
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0050_connectors"
-down_revision: str | Sequence[str] | None = "0049_one_live_memory_per_chain"
+down_revision: str | Sequence[str] | None = "5c4980b143bb"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
