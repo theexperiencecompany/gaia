@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, Request, WebSocket
 import pytest
 from starlette.responses import HTMLResponse, Response
 from starlette.testclient import TestClient
@@ -50,6 +50,10 @@ def _app() -> FastAPI:
     @app.get("/bare")
     async def bare() -> Response:
         return Response(status_code=204)
+
+    @app.post("/echo")
+    async def echo(request: Request) -> Response:
+        return Response(await request.body())
 
     @app.websocket("/ws")
     async def ws(socket: WebSocket) -> None:
@@ -105,6 +109,10 @@ def test_a_header_the_route_set_is_kept(client: TestClient) -> None:
     assert headers.get_list("x-frame-options") == ["SAMEORIGIN"]
     assert headers.get_list("strict-transport-security") == ["max-age=1"]
     assert headers.get_list("x-content-type-options") == ["own"]
+
+
+def test_the_request_body_reaches_the_route(client: TestClient) -> None:
+    assert client.post("/echo", content=b"sent").content == b"sent"
 
 
 def test_a_websocket_passes_through(client: TestClient) -> None:

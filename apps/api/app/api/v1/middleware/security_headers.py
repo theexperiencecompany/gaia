@@ -8,7 +8,15 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.v1.middleware.asgi_scope import AsgiMessage, AsgiScope
 from app.config.settings import settings
+from app.constants.http import (
+    CONTENT_TYPE_HEADER,
+    CONTENT_TYPE_OPTIONS_HEADER,
+    CSP_HEADER,
+    FRAME_OPTIONS_HEADER,
+    STRICT_TRANSPORT_SECURITY_HEADER,
+)
 
+_HTML = "text/html"
 _HSTS = "max-age=31536000"
 _FRAME_ANCESTORS = "frame-ancestors"
 
@@ -36,11 +44,11 @@ class SecurityHeadersMiddleware:
 
 
 def _protect(headers: MutableHeaders) -> None:
-    headers.setdefault("X-Content-Type-Options", "nosniff")
+    headers.setdefault(CONTENT_TYPE_OPTIONS_HEADER, "nosniff")
     if settings.deployment.https_only:
-        headers.setdefault("Strict-Transport-Security", _HSTS)
+        headers.setdefault(STRICT_TRANSPORT_SECURITY_HEADER, _HSTS)
+    is_html = any(kind.startswith(_HTML) for kind in headers.getlist(CONTENT_TYPE_HEADER))
     # A page naming its own frame-ancestors (a shared file, framed by the app) has decided already.
-    if headers.get("content-type", "").startswith(
-        "text/html"
-    ) and _FRAME_ANCESTORS not in headers.get("content-security-policy", ""):
-        headers.setdefault("X-Frame-Options", "DENY")
+    names_framer = any(_FRAME_ANCESTORS in csp for csp in headers.getlist(CSP_HEADER))
+    if is_html and not names_framer:
+        headers.setdefault(FRAME_OPTIONS_HEADER, "DENY")
