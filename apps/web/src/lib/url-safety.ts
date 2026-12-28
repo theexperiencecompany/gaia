@@ -29,21 +29,19 @@ export function sanitizeRedirectUrl(url: string): string | null {
   }
 }
 
+/** The URL a redirect may go to, or an error for the caller's own failure path. */
+export function requireSafeUrl(url: string): string {
+  const safeUrl = sanitizeRedirectUrl(url);
+  if (!safeUrl) throw new Error("Invalid redirect URL received from server");
+  return safeUrl;
+}
+
 /**
- * True only for a same-origin relative path: single leading slash, not protocol-relative
- * (`//host`), backslash (`/\host`), or whitespace-smuggled (`/\t/host`).
- *
- * Resolves against a placeholder origin via the URL parser so normalization tricks a
- * manual prefix check would miss are still caught.
+ * True only for a same-origin relative path: one leading slash, and no backslash or
+ * control character anywhere, since a browser reads `\` as `/` and drops a tab or newline.
  */
 export function isSafeInternalPath(url: string): boolean {
-  if (!url.startsWith("/")) return false;
-  const placeholderOrigin = "https://internal.invalid";
-  try {
-    return new URL(url, placeholderOrigin).origin === placeholderOrigin;
-  } catch {
-    return false;
-  }
+  return /^\/(?!\/)[^\\\p{Cc}]*$/u.test(url);
 }
 
 /**
