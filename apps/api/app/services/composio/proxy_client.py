@@ -22,6 +22,8 @@ from typing import Any, Literal, TypedDict
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import composio_client
+from composio_client.types.tool_proxy_response import ToolProxyResponse
+import httpx
 
 from app.constants.log_tags import LogTag
 from app.services.composio.account_scope import scoped_connected_account_id
@@ -39,6 +41,9 @@ _CALENDAR_ID_SEGMENT = re.compile(r"(/calendars/)[^/?#]+")
 # Composio's proxy throttles/stalls when >8 calls hit one user at once across toolkits.
 _PER_USER_PROXY_CONCURRENCY = 8
 _USER_SEMAPHORE_CAP = 2048
+# Short per-call read timeout so a single stalled Composio proxy socket triggers
+# the SDK's automatic retry in ~12s instead of blocking the entire tool for 120s.
+_PROXY_HTTP_TIMEOUT = httpx.Timeout(connect=5.0, read=12.0, write=12.0, pool=12.0)
 _user_semaphores_lock = threading.Lock()
 _user_semaphores: OrderedDict[str, threading.BoundedSemaphore] = OrderedDict()
 
@@ -171,6 +176,13 @@ def _proxy_failure(request: ProxyRequest, error: Exception) -> AppError:
     )
 
 
+def _send_proxy(composio: ComposioClient, proxy_kwargs: dict[str, Any]) -> ToolProxyResponse:
+    raw_client: object = getattr(composio, "client", None)
+    if isinstance(raw_client, composio_client.Composio):
+        return raw_client.tools.proxy(**proxy_kwargs, timeout=_PROXY_HTTP_TIMEOUT)
+    return composio.tools.proxy(**proxy_kwargs)
+
+
 def _proxy_call(request: ProxyRequest) -> ProxyResponse:
     """Send a proxy request and return its status, data and headers."""
     log.set(
@@ -199,9 +211,10 @@ def _proxy_call(request: ProxyRequest) -> ProxyResponse:
     elif request.body is not None:
         proxy_kwargs["body"] = request.body
 
+    composio = _get_composio()
     try:
         with _user_semaphore(request.user_id):
-            response = _get_composio().tools.proxy(**proxy_kwargs)
+            response = _send_proxy(composio, proxy_kwargs)
     except AppError:
         raise
     except composio_client.NotFoundError as e:
