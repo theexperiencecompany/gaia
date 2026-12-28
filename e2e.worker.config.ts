@@ -40,13 +40,13 @@ export default {
   ],
   timeout: 30_000,
   actionTimeout: 10_000,
-  assertionTimeout: 10_000,
+  assertionTimeout: 15_000,
   // Match the Playwright config: a deterministic gate does not retry.
   retries: 0,
-  // Stateless read-only routes against one booted workerd instance; fullyParallel
-  // spreads styled-routes' 23 pages across all 4 cores (~68s -> ~18s).
+  // Stateless read-only routes against one single-threaded workerd instance; 3 workers
+  // keeps 1 core free for workerd while spreading styled-routes' 23 pages across cores.
   fullyParallel: true,
-  workers: 4,
+  workers: 3,
   output: ".e2e/worker",
   reporters: ["list"],
   trace: "off",
