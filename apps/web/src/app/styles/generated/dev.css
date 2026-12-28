@@ -77,6 +77,7 @@
 @source "../../../lib/hubPagination.ts";
 @source "../../../lib/idle.ts";
 @source "../../../lib/imageDimensions.ts";
+@source "../../../lib/open-url.ts";
 @source "../../../lib/privateBlob.ts";
 @source "../../../lib/queryClient.ts";
 @source "../../../lib/selfhost.ts";
@@ -609,7 +610,6 @@
 @source "../../../features/chat/hooks/useWorkflowSelection.ts";
 @source "../../../features/chat/live/connection.ts";
 @source "../../../features/chat/live/liveConversationStore.ts";
-@source "../../../features/chat/live/sendMessage.ts";
 @source "../../../features/chat/live/useLiveChat.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/callToolResult.ts";

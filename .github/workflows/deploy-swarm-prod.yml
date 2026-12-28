@@ -180,6 +180,8 @@ jobs:
           # inputs.action is deploy|verify; the subcommand for a real deploy is
           # `stack` (`verify` is the rehearsal that touches no service).
           STACK_ACTION: ${{ inputs.action == 'verify' && 'verify' || 'stack' }}
+          # Reads what changed since the browser hosts' build, to leave them running when nothing did.
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/deploy.sh "$STACK_ACTION"
 
       - name: Wait for convergence

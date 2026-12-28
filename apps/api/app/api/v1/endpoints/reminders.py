@@ -486,7 +486,7 @@ async def resume_reminder_endpoint(
         ) from e
 
 
-@router.get("/cron/validate")
+@router.get("/cron/validate", dependencies=[Depends(get_user_id)])
 async def validate_cron_endpoint(
     expression: Annotated[str, Query(description="Cron expression to validate")],
 ) -> CronValidationResponse:

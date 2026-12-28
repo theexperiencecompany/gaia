@@ -168,7 +168,7 @@ class TestSendEmailFlow:
         self, client, gmail_boundary
     ):
         """An unresolvable GMAIL_SEND_EMAIL tool is a failure, not a silent success."""
-        gmail_boundary(None, known_tools=set())
+        fake = gmail_boundary(None, known_tools=set())
 
         response = await client.post(
             f"{MAIL_BASE}/gmail/send",
@@ -176,14 +176,15 @@ class TestSendEmailFlow:
         )
 
         assert response.status_code == 500, response.text
-        assert "successfully" not in str(response.json()).lower()
-        assert "GMAIL_SEND_EMAIL" in str(response.json())
+        assert response.json()["message"] == "Failed to send email"
+        assert "GMAIL_SEND_EMAIL" not in response.text
+        assert fake.calls == []
 
     async def test_form_send_route_reports_failure_instead_of_claiming_success(
         self, client, gmail_boundary
     ):
         """A Gmail rejection must not come back as "Email sent successfully"; the composer would tell the user mail went out."""
-        gmail_boundary(
+        fake = gmail_boundary(
             {"data": {}, "error": "Recipient address rejected", "successful": False},
         )
 
@@ -197,8 +198,9 @@ class TestSendEmailFlow:
         )
 
         assert response.status_code == 500, response.text
-        assert "successfully" not in str(response.json()).lower()
-        assert "Recipient address rejected" in str(response.json())
+        assert response.json()["message"] == "Failed to send email"
+        assert "Recipient address rejected" not in response.text
+        assert [slug for slug, _ in fake.calls] == ["GMAIL_SEND_EMAIL"]
 
     async def test_reply_uses_thread_tool_and_returns_message_id(self, client, gmail_boundary):
         """A send with thread_id replies on the thread instead of starting a new one."""

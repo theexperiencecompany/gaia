@@ -23,7 +23,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "verify-python",
+          "job": "verify-ci-pipeline",
           "check": "ci-pipeline",
           "area": "tests",
           "events": ["merge_group", "push", "workflow_dispatch"]

@@ -46,27 +46,31 @@ def _secrets_of(args: Mapping[str, object]) -> dict[str, BrowserSecret]:
     return found
 
 
-def _masked_secrets(raw: object) -> object:
+def _masked_secrets(raw: object, *, validated: bool) -> object:
     try:
         secrets = _SECRETS.validate_python(raw)
     except ValidationError:
-        return SECRET_MASK
+        return raw if validated else SECRET_MASK
     masked = {
         name: secret.model_copy(update={"value": SECRET_MASK}) for name, secret in secrets.items()
     }
     return _SECRETS.dump_python(masked)
 
 
-def _masked(value: object, secrets: RunSecrets) -> object:
+def _masked(value: object, secrets: RunSecrets, *, validated: bool) -> object:
     if _is_secret_map(value):
-        return _masked_secrets(value)
+        return _masked_secrets(value, validated=validated)
     return secrets.mask(value) if isinstance(value, str) else value
 
 
-def shown_args(args: Mapping[str, object]) -> dict[str, object]:
-    """Return a real tool's args as a card or record may show them, every credential masked."""
+def shown_args(args: Mapping[str, object], *, validated: bool = False) -> dict[str, object]:
+    """Return a real tool's args as a card or record may show them, every credential masked.
+
+    validated says the args passed the tool's own schema, so a map that does not parse
+    as secrets is another tool's field map and is kept: an approval must show it.
+    """
     secrets = RunSecrets(_secrets_of(args))
-    return {name: _masked(value, secrets) for name, value in args.items()}
+    return {name: _masked(value, secrets, validated=validated) for name, value in args.items()}
 
 
 def shown_tool_args(tool_name: str, args: Mapping[str, object]) -> dict[str, object]:
