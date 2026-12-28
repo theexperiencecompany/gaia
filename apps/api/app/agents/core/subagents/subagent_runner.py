@@ -1170,7 +1170,8 @@ class _ExecutorThreadPrep(NamedTuple):
 
 _TRACKED_TODO_SIGNAL = re.compile(
     r"\b("
-    r"tracked todo|tracker|follow[\s-]?up|keep an eye|watch for|check back|monitor|"
+    r"tracked todo|tracker|follow[\s-]?up\s+(?:on|with|later|tomorrow|next|in\s+\d)|"
+    r"keep an eye|watch for|check back|monitor|"
     r"ongoing|canvas|canvas\.md|activity\.md|claude code|opencode|run_todo_id|"
     r"time horizon:\s*ongoing"
     r")\b",
@@ -1264,11 +1265,26 @@ _CONNECTED_DOMAIN_SIGNALS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] =
     ),
     (
         re.compile(
-            r"\b(calendar|meeting|meetings|standup|1:1|schedule|event|events|invite|free time|"
-            r"am i free|busy tomorrow|busy today|offsite)\b",
+            r"\b(calendar|meeting|meetings|standup|1:1|schedule|"
+            r"(?:calendar|upcoming|my|today'?s|tomorrow'?s|scheduled|all-day)\s+events?|"
+            r"invite|free time|am i free|busy tomorrow|busy today|offsite)\b",
             re.IGNORECASE,
         ),
         ("googlecalendar", "outlook", "calcom", "calendly"),
+    ),
+    (
+        re.compile(
+            r"\b(posthog|hogql|feature flags?|funnels?|experiments?|active users?|dau|wau|mau)\b",
+            re.IGNORECASE,
+        ),
+        ("posthog",),
+    ),
+    (
+        re.compile(
+            r"\b(twitter|tweets?|retweets?|x posts?|x mentions?)\b",
+            re.IGNORECASE,
+        ),
+        ("twitter",),
     ),
     (
         re.compile(
@@ -1387,15 +1403,20 @@ def _inject_todo_guide_if_needed(
         insert_at = 1 if messages and isinstance(messages[0], SystemMessage) else 0
         messages.insert(insert_at, guide)
         return
-    messages.append(
-        SystemMessage(
-            content=guide_text,
-            additional_kwargs={
-                SECTION_DEDUPE_MARKER: TODO_GUIDE_DEDUPE_KEY,
-                SECTION_DIGEST_MARKER: section_digest(guide_text),
-            },
-        )
+    warm_guide = SystemMessage(
+        content=guide_text,
+        additional_kwargs={
+            SECTION_DEDUPE_MARKER: TODO_GUIDE_DEDUPE_KEY,
+            SECTION_DIGEST_MARKER: section_digest(guide_text),
+        },
     )
+    # Insert before the turn's HumanMessage(s) so the Responses API request never
+    # ends on a trailing role="system" item (which OpenAI skips caching on Step 1).
+    first_human = next((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), None)
+    if first_human is not None:
+        messages.insert(first_human, warm_guide)
+    else:
+        messages.append(warm_guide)
 
 
 async def _executor_thread_prep(

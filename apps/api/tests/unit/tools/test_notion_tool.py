@@ -667,39 +667,53 @@ def test_execute_notion_action_passes_version_through_from_credentials() -> None
     assert result == ComposioResponse(successful=True, error=None, data={"ok": 1})
 
 
-def test_fetch_page_blocks_returns_results_list_and_sends_exact_execute_call() -> None:
-    composio = _composio_returning(
-        {"successful": True, "data": {"results": [{"type": "paragraph"}]}}
-    )
+def test_fetch_page_blocks_returns_results_and_skips_child_page_recursion() -> None:
+    top_level = {
+        "results": [
+            {"id": "blk-p", "type": "paragraph", "has_children": False},
+            {"id": "blk-toggle", "type": "toggle", "has_children": True},
+            {"id": "blk-subpage", "type": "child_page", "has_children": True},
+        ],
+        "has_more": False,
+    }
+    toggle_children = {
+        "results": [{"id": "blk-inner", "type": "paragraph", "has_children": False}],
+        "has_more": False,
+    }
+
+    def fake_proxy(req: ProxyRequest) -> dict[str, Any]:
+        if "/blocks/pg-7/children" in req.endpoint:
+            return top_level
+        if "/blocks/blk-toggle/children" in req.endpoint:
+            return toggle_children
+        raise AssertionError(f"Unexpected proxy endpoint: {req.endpoint}")
+
     request = FetchPageAsMarkdownInput(page_id="pg-7", recursive=True)
+    with patch(f"{MODULE}.proxy_request_sync", side_effect=fake_proxy) as proxy:
+        blocks = _fetch_page_blocks(MagicMock(), request, CREDS)
 
-    blocks = _fetch_page_blocks(composio, request, CREDS)
-
-    assert blocks == [NotionBlock(type="paragraph")]
-    composio.tools.execute.assert_called_once_with(
-        slug="NOTION_FETCH_ALL_BLOCK_CONTENTS",
-        arguments={"block_id": "pg-7", "recursive": True, "page_size": 100},
-        version=None,
-        dangerously_skip_version_check=True,
-        user_id="user_test_123",
-        connected_account_id="ca_scoped",
-    )
+    assert len(blocks) == 3
+    assert blocks[1].children == [NotionBlock(id="blk-inner", type="paragraph", has_children=False)]
+    # child_page must NOT be crawled recursively
+    assert blocks[2].children == []
+    assert proxy.call_count == 2
 
 
 def test_fetch_page_blocks_falls_back_to_blocks_key_when_results_missing() -> None:
-    composio = _composio_returning(
-        {"successful": True, "data": {"blocks": [{"type": "paragraph"}]}}
-    )
-
-    blocks = _fetch_page_blocks(composio, FetchPageAsMarkdownInput(page_id="pg-8"), CREDS)
+    with patch(
+        f"{MODULE}.proxy_request_sync",
+        return_value={"blocks": [{"type": "paragraph"}], "has_more": False},
+    ):
+        blocks = _fetch_page_blocks(MagicMock(), FetchPageAsMarkdownInput(page_id="pg-8"), CREDS)
 
     assert blocks == [NotionBlock(type="paragraph")]
 
 
 def test_fetch_page_blocks_without_either_key_is_empty() -> None:
-    composio = _composio_returning({"successful": True, "data": {}})
-
-    assert _fetch_page_blocks(composio, FetchPageAsMarkdownInput(page_id="pg-8"), CREDS) == []
+    with patch(f"{MODULE}.proxy_request_sync", return_value={}):
+        assert (
+            _fetch_page_blocks(MagicMock(), FetchPageAsMarkdownInput(page_id="pg-8"), CREDS) == []
+        )
 
 
 @patch(f"{MODULE}.blocks_to_markdown", return_value="# Body")
@@ -744,12 +758,11 @@ def test_fetch_page_title_unsuccessful_raises_app_error_with_502() -> None:
 
 
 def test_fetch_page_blocks_unsuccessful_raises_value_error() -> None:
-    composio = _composio_returning({"successful": False, "error": "no blocks for you"})
-
-    with pytest.raises(ValueError) as excinfo:
-        _fetch_page_blocks(composio, FetchPageAsMarkdownInput(page_id="pg-1"), CREDS)
-
-    assert str(excinfo.value) == "Failed to fetch blocks: no blocks for you"
+    with (
+        patch(f"{MODULE}.proxy_request_sync", side_effect=ValueError("no blocks for you")),
+        pytest.raises(ValueError, match="no blocks for you"),
+    ):
+        _fetch_page_blocks(MagicMock(), FetchPageAsMarkdownInput(page_id="pg-1"), CREDS)
 
 
 def test_fetch_page_title_returns_first_title_segment() -> None:

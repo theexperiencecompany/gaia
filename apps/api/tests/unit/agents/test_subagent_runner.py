@@ -3993,19 +3993,22 @@ def test_inject_todo_guide_uses_app_guide_on_fresh_and_deduped_tail_on_warm() ->
     assert TODO_SYSTEM_PROMPT in fresh_msgs[1].content
     assert "do NOT call read_manual('tracked-todos')" in fresh_msgs[1].content
 
-    # Path 2B: warm thread appends deduped MEMORY_CORE guide at tail so Turn-1 prefix stays cached.
+    # Path 2B: warm thread inserts deduped MEMORY_CORE guide right before the turn's
+    # HumanMessage so Turn-1 prefix stays cached AND the request never ends on a
+    # trailing SystemMessage (which OpenAI Responses skips caching on Step 1).
     warm_msgs: list[AnyMessage | RemoveMessage] = [
         SystemMessage(content="static"),
-        HumanMessage(content="turn 2 follow up"),
+        HumanMessage(content="turn 2 follow up on the tracker"),
     ]
     _inject_todo_guide_if_needed(
         warm_msgs,
         needs_tracked_todos=True,
         prep=_ExecutorThreadPrep([], [], thread_is_fresh=False, has_todo_guide=False),
     )
-    assert isinstance(warm_msgs[-1], SystemMessage)
-    assert warm_msgs[-1].additional_kwargs.get(SECTION_DEDUPE_MARKER) == TODO_GUIDE_DEDUPE_KEY
-    assert TODO_SYSTEM_PROMPT in warm_msgs[-1].content
+    assert isinstance(warm_msgs[1], SystemMessage)
+    assert warm_msgs[1].additional_kwargs.get(SECTION_DEDUPE_MARKER) == TODO_GUIDE_DEDUPE_KEY
+    assert TODO_SYSTEM_PROMPT in warm_msgs[1].content
+    assert isinstance(warm_msgs[-1], HumanMessage)
 
     # Path 2C: retrieve_tools binding a tracked-todo tool appends TODO_SYSTEM_PROMPT.
     from app.agents.tools.core.retrieval import _render_binding_response

@@ -9,6 +9,7 @@ These tools wrap existing Composio Notion tools and add markdown conversion:
 Note: Errors are raised as exceptions - Composio wraps responses automatically.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 from composio.types import ExecuteRequestFn
@@ -23,7 +24,6 @@ from app.models.integrations.notion import (
     NotionAddPageContentArgs,
     NotionAppendTableBlocksArgs,
     NotionBlockChildren,
-    NotionFetchBlockContentsArgs,
     NotionGetPagePropertyArgs,
     NotionMovePageRequest,
     NotionPage,
@@ -63,6 +63,12 @@ from shared.py.wide_events import log
 NOTION_API_BASE = "https://api.notion.com/v1"
 NOTION_TOOLKIT = "NOTION"
 _NOTION_HEADERS = {"Notion-Version": "2022-06-28"}
+# Separate Notion pages/databases linked inside a page; never recurse across them
+# when reading a single page (their titles and page_ids are already rendered as headings).
+_NON_INLINE_CHILD_TYPES = frozenset({"child_page", "child_database"})
+_MAX_BLOCK_DEPTH = 4
+_MAX_PAGE_BLOCKS = 300
+_NOTION_CHILDREN_WORKERS = 4
 
 # ``fetch_type`` is the tool's plural noun; Notion's search filter wants the object name.
 _SEARCH_OBJECT: dict[Literal["databases", "pages"], Literal["page", "database"]] = {
@@ -152,26 +158,101 @@ def _fetch_page_title(
     return ""
 
 
+def _fetch_direct_children(
+    block_id: str,
+    user_id: str,
+    *,
+    remaining_budget: int,
+) -> tuple[list[NotionBlock], bool]:
+    """Fetch paginated direct child blocks of one Notion block via the Composio proxy."""
+    collected: list[NotionBlock] = []
+    cursor: str | None = None
+    truncated = False
+    while len(collected) < remaining_budget:
+        page_size = min(100, remaining_budget - len(collected))
+        endpoint = f"{NOTION_API_BASE}/blocks/{block_id}/children?page_size={page_size}"
+        if cursor:
+            endpoint = f"{endpoint}&start_cursor={cursor}"
+        raw = proxy_request_sync(
+            ProxyRequest(
+                user_id=user_id,
+                toolkit=NOTION_TOOLKIT,
+                endpoint=endpoint,
+                method="GET",
+                headers=_NOTION_HEADERS,
+            )
+        )
+        page = NotionBlockChildren.model_validate(raw)
+        batch = page.results if page.results is not None else page.blocks
+        if not batch:
+            break
+        collected.extend(batch)
+        if not page.has_more or not page.next_cursor:
+            break
+        cursor = page.next_cursor
+    else:
+        truncated = True
+    return collected, truncated
+
+
+def _populate_inline_children(
+    blocks: list[NotionBlock],
+    user_id: str,
+    *,
+    depth: int,
+    budget: list[int],
+    pool: ThreadPoolExecutor,
+) -> bool:
+    """Concurrently populate nested inline blocks (lists, toggles, tables, callouts), skipping subpages."""
+    if depth >= _MAX_BLOCK_DEPTH or budget[0] <= 0:
+        return any(b.has_children and b.type not in _NON_INLINE_CHILD_TYPES for b in blocks)
+    expandable = [
+        b for b in blocks if b.has_children and b.id and b.type not in _NON_INLINE_CHILD_TYPES
+    ]
+    if not expandable:
+        return False
+
+    per_branch = max(20, budget[0] // len(expandable))
+    futures = [
+        (
+            block,
+            pool.submit(_fetch_direct_children, block.id, user_id, remaining_budget=per_branch),
+        )
+        for block in expandable
+    ]
+    truncated = False
+    for block, future in futures:
+        children, branch_truncated = future.result()
+        block.children = children
+        budget[0] = max(0, budget[0] - len(children))
+        truncated = truncated or branch_truncated
+
+    for block in expandable:
+        if block.children and _populate_inline_children(
+            block.children, user_id, depth=depth + 1, budget=budget, pool=pool
+        ):
+            truncated = True
+    return truncated
+
+
 def _fetch_page_blocks(
-    composio: ComposioClient,
+    _composio: ComposioClient,
     request: FetchPageAsMarkdownInput,
     auth_credentials: CustomToolAuthCredentials,
 ) -> list[NotionBlock]:
-    blocks_response = _execute_notion_action(
-        composio,
-        "NOTION_FETCH_ALL_BLOCK_CONTENTS",
-        NotionFetchBlockContentsArgs(
-            block_id=request.page_id, recursive=request.recursive, page_size=100
-        ),
-        auth_credentials,
+    """Fetch a Notion page's blocks directly via proxy, recursing concurrently only into inline children."""
+    blocks, _truncated = _fetch_direct_children(
+        request.page_id,
+        auth_credentials.user_id,
+        remaining_budget=_MAX_PAGE_BLOCKS,
     )
-
-    if not blocks_response.successful:
-        raise ValueError(f"Failed to fetch blocks: {blocks_response.error}")
-
-    children = NotionBlockChildren.model_validate(blocks_response.data)
-    blocks = children.results if children.results is not None else children.blocks
-    return blocks or []
+    if request.recursive and blocks:
+        budget = [max(0, _MAX_PAGE_BLOCKS - len(blocks))]
+        with ThreadPoolExecutor(max_workers=_NOTION_CHILDREN_WORKERS) as pool:
+            _populate_inline_children(
+                blocks, auth_credentials.user_id, depth=1, budget=budget, pool=pool
+            )
+    return blocks
 
 
 def _fetch_page_as_markdown(
@@ -179,8 +260,11 @@ def _fetch_page_as_markdown(
     request: FetchPageAsMarkdownInput,
     auth_credentials: CustomToolAuthCredentials,
 ) -> dict[str, object]:
-    title = _fetch_page_title(composio, request.page_id, auth_credentials)
-    blocks = _fetch_page_blocks(composio, request, auth_credentials)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        title_future = pool.submit(_fetch_page_title, composio, request.page_id, auth_credentials)
+        blocks_future = pool.submit(_fetch_page_blocks, composio, request, auth_credentials)
+        title = title_future.result()
+        blocks = blocks_future.result()
 
     markdown = blocks_to_markdown(blocks, include_block_ids=request.include_block_ids)
     if title:

@@ -684,3 +684,85 @@ senders = {m["from"] for m in mail["messages"]}
         )
         assert len(big_out.content) <= READ_SCRIPT_MAX_OUTPUT_CHARS
         assert "run_read_script output truncated" in big_out.content
+
+
+class TestBatchReadErrorIsolation:
+    async def test_validation_error_and_runtime_exception_preserve_sibling_results(self) -> None:
+        from pydantic import BaseModel
+
+        class _StrictArgs(BaseModel):
+            limit: int
+
+        ok_tool = _fake_tool("GITHUB_GET_USER", {"login": "aryan"})
+        bad_val_tool = _fake_tool("LINEAR_CUSTOM_GET_MY_TASKS")
+
+        async def _raise_val(
+            args: dict[str, object], config: RunnableConfig | None = None
+        ) -> object:
+            del config
+            _StrictArgs.model_validate(args)
+            return {}
+
+        bad_val_tool.ainvoke = AsyncMock(side_effect=_raise_val)
+
+        crash_tool = _fake_tool("BROKEN_TOOL")
+        crash_tool.ainvoke = AsyncMock(side_effect=RuntimeError("boom"))
+
+        by_name = {
+            "GITHUB_GET_USER": ResolvedTool(
+                "GITHUB_GET_USER", ok_tool, is_integration=True, declared_effect=ToolEffect.READ
+            ),
+            "LINEAR_CUSTOM_GET_MY_TASKS": ResolvedTool(
+                "LINEAR_CUSTOM_GET_MY_TASKS",
+                bad_val_tool,
+                is_integration=True,
+                declared_effect=ToolEffect.READ,
+            ),
+            "BROKEN_TOOL": ResolvedTool(
+                "BROKEN_TOOL", crash_tool, is_integration=True, declared_effect=ToolEffect.READ
+            ),
+        }
+
+        async def _resolve(
+            _user_id: str | None, name: str, *_args: object, **_kwargs: object
+        ) -> ResolvedTool:
+            return by_name[name]
+
+        batch = build_batch_read_tool()
+        with (
+            patch(f"{DISPATCH_MOD}.resolve_tool", new=AsyncMock(side_effect=_resolve)),
+            patch(f"{DISPATCH_MOD}.choose_account", new=AsyncMock(return_value=None)),
+            patch(f"{DISPATCH_MOD}.record_observed_shape", new=AsyncMock()),
+            patch(f"{DISPATCH_MOD}.capture"),
+            patch(f"{POLICY_MOD}.call_policy", new=AsyncMock(return_value="allow")),
+        ):
+            raw = await batch.ainvoke(
+                make_tool_call(
+                    "batch_read",
+                    {
+                        "calls": [
+                            {"tool_name": "GITHUB_GET_USER", "data": {}},
+                            {
+                                "tool_name": "LINEAR_CUSTOM_GET_MY_TASKS",
+                                "data": {"limit": "not-an-int"},
+                            },
+                            {"tool_name": "BROKEN_TOOL", "data": {}},
+                        ]
+                    },
+                ),
+                config=CONFIG,
+            )
+
+        body = json.loads(raw.content)
+        assert body["ok"] is False
+        assert len(body["results"]) == 3
+        assert body["results"][0] == {
+            "index": 0,
+            "tool_name": "GITHUB_GET_USER",
+            "ok": True,
+            "output": {"login": "aryan"},
+        }
+        assert body["results"][1]["ok"] is False
+        assert body["results"][1]["error"] == str(DispatchErrorKind.INVALID_ARGS)
+        assert body["results"][2]["ok"] is False
+        assert body["results"][2]["error"] == "RuntimeError"

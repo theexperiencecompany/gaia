@@ -29,8 +29,10 @@ exec-write({"command": "call <tool_name> <json>"})    # run a tool that changes 
 
 Rules the server itself states:
 - Find unknown tools with `search` (or `tools` as a fallback). **Never guess a tool name.**
+- **Batch discovery in ONE parallel turn**: use a single regex alternation for `search` (e.g. `search query|error|insight|flag|experiment`), then issue ALL needed `info <tool>` calls together in ONE parallel turn — **NEVER run `info` sequentially one tool per turn**.
 - Run `info` **once** per tool when its schema isn't already in context. Reuse it
   unless the tool changes or you hit a schema error. Never run `info` before every call.
+- **Batch reads in ONE parallel turn**: once schemas are known, issue ALL independent `call` queries concurrently in one turn (via parallel `execute` calls or `batch_read`). For simple HogQL aggregates (e.g. top events AND total unique active users), run them in parallel or combine into a single HogQL query instead of serial turns.
 - **Never guess a schema.** Any field `info` marks with a `hint` must be drilled with
   `schema <tool> <field.path>` before you call.
 

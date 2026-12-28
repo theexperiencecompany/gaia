@@ -412,6 +412,8 @@ async def _run(call: _Call) -> ToolExecutionResult:
         )
     try:
         output = await _invoke_bounded(call.resolved, call.data, call.config, choice)
+    except ValidationError as e:
+        return _failure(user_id, resolved_name, _invalid_args_error(call.resolved.tool, e))
     except TimeoutError:
         # The only failure whose effect is unknown — the provider may have
         # applied it after we stopped waiting. Bounded here so the model gets
@@ -685,6 +687,18 @@ def _failure(
     return ToolExecutionResult(ok=False, resolved_name=tool_name, error=error, approval=approval)
 
 
+def _invalid_args_error(tool: BaseTool, exc: ValidationError) -> DispatchError:
+    """Build a structured INVALID_ARGS correction naming each failing field and the tool's schema."""
+    return DispatchError(
+        kind=DispatchErrorKind.INVALID_ARGS,
+        detail=invalid_argument_lines(exc.errors()),
+        hint=(
+            f"Nothing ran. Fix `data` and retry once. {tool.name} takes (? = optional):\n"
+            f"{render_args_budgeted(args_schema_of(tool), ARGS_SCHEMA_MAX_CHARS)}"
+        ),
+    )
+
+
 def _validate_args(tool: BaseTool, data: dict[str, object]) -> dict[str, object] | DispatchError:
     """``data`` coerced through the tool's model-facing schema, or the correction to return.
 
@@ -700,14 +714,7 @@ def _validate_args(tool: BaseTool, data: dict[str, object]) -> dict[str, object]
     try:
         model = schema.model_validate(data)
     except ValidationError as e:
-        return DispatchError(
-            kind=DispatchErrorKind.INVALID_ARGS,
-            detail=invalid_argument_lines(e.errors()),
-            hint=(
-                f"Nothing ran. Fix `data` and retry once. {tool.name} takes (? = optional):\n"
-                f"{render_args_budgeted(args_schema_of(tool), ARGS_SCHEMA_MAX_CHARS)}"
-            ),
-        )
+        return _invalid_args_error(tool, e)
     # exclude_unset so tool-side defaults stay the tool's own — mirrors the
     # bind path, which forwards only the args the model actually supplied.
     return cast("dict[str, object]", model.model_dump(mode="json", exclude_unset=True))

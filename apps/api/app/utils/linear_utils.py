@@ -155,6 +155,8 @@ def format_issue_summary(issue: LinearIssueSummary) -> dict[str, object]:
         "team": issue.team.key,
         "cycle": issue.cycle.name if issue.cycle else None,
         "parent": issue.parent.identifier if issue.parent else None,
+        "createdAt": issue.created_at,
+        "updatedAt": issue.updated_at,
     }
 
 
@@ -268,6 +270,8 @@ query MyIssues($filter: IssueFilter, $first: Int!) {
             cycle { id name }
             parent { id identifier title }
             assignee { id name }
+            createdAt
+            updatedAt
             slaBreachesAt
         }
     }
@@ -288,6 +292,7 @@ query SearchIssues($query: String!, $first: Int!, $filter: IssueFilter) {
             cycle { id name }
             assignee { id name }
             createdAt
+            updatedAt
         }
     }
 }
@@ -303,6 +308,8 @@ query IssueById($id: String!) {
         priority
         state { id name type }
         dueDate
+        createdAt
+        updatedAt
         estimate
         team { id key name }
         cycle { id name }

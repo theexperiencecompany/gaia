@@ -146,6 +146,8 @@ class NotionBlockChildren(BaseModel):
 
     results: list[NotionBlock] | None = None
     blocks: list[NotionBlock] | None = None
+    has_more: bool = False
+    next_cursor: str | None = None
 
 
 class NotionPageSummary(BaseModel):

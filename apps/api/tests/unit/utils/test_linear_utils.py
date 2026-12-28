@@ -146,6 +146,8 @@ class TestFormatIssueSummary:
                 "cycle": {"id": "c1", "name": "Sprint 1"},
                 "parent": {"id": "i0", "identifier": "ENG-0", "title": "Epic"},
                 "assignee": {"id": "u1", "name": "Ada"},
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-02T00:00:00Z",
             }
         )
 
@@ -160,6 +162,8 @@ class TestFormatIssueSummary:
             "team": "ENG",
             "cycle": "Sprint 1",
             "parent": "ENG-0",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-02T00:00:00Z",
         }
 
     def test_null_relations_summarise_as_none(self):
@@ -189,4 +193,6 @@ class TestFormatIssueSummary:
             "team": "ENG",
             "cycle": None,
             "parent": None,
+            "createdAt": None,
+            "updatedAt": None,
         }

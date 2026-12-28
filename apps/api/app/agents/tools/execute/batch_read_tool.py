@@ -26,10 +26,12 @@ from app.agents.tools.execute.dispatch import ToolSpace, dispatch_tool
 from app.agents.tools.execute.execute_tool import build_tool_space
 from app.agents.tools.execute.exposure import ASK_GRANT_ENDED
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
+from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.execute_models import DispatchError
 from app.utils.json_args import decode_json_container
 from shared.py.analytics.catalog.properties import Identifier
+from shared.py.wide_events import log
 
 BATCH_READ_TOOL_NAME = "batch_read"
 BATCH_READ_MAX_CALLS = 8
@@ -306,14 +308,30 @@ async def _run_batch_item(
             "execute_call_id": f"{tool_call_id}:{index}",
         },
     }
-    result = await dispatch_tool(
-        user_id=user_id,
-        tool_name=item.tool_name,
-        data=item.data,
-        config=item_config,
-        account=item.account,
-        space=space,
-    )
+    try:
+        result = await dispatch_tool(
+            user_id=user_id,
+            tool_name=item.tool_name,
+            data=item.data,
+            config=item_config,
+            account=item.account,
+            space=space,
+        )
+    except Exception as exc:
+        log.warning(
+            f"{LogTag.TOOL} batch_read item raised unexpectedly; preserving sibling results",
+            tool_name=item.tool_name,
+            index=index,
+            error_type=type(exc).__name__,
+            error=str(exc),
+        )
+        return {
+            "index": index,
+            "tool_name": item.tool_name,
+            "ok": False,
+            "error": type(exc).__name__,
+            "detail": str(exc),
+        }
     if result.error is not None:
         return {
             "index": index,

@@ -388,6 +388,8 @@ def _run_get_issue_full_context(
         "priority": priority_to_str(issue.priority),
         "state": issue.state.name,
         "dueDate": issue.due_date,
+        "createdAt": issue.created_at,
+        "updatedAt": issue.updated_at,
         "estimate": issue.estimate,
         "team": issue.team.name,
         "project": issue.project.name if issue.project else None,

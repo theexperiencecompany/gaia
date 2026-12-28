@@ -410,6 +410,8 @@ class TestLinearGetMyTasks:
             "team": "ENG",
             "cycle": None,
             "parent": None,
+            "createdAt": None,
+            "updatedAt": None,
         }
         assert _bodies(proxy)[1]["variables"] == {
             "filter": {
@@ -539,6 +541,8 @@ class TestLinearGetIssueFullContext:
                 "priority": "urgent",
                 "state": "In Progress",
                 "dueDate": None,
+                "createdAt": None,
+                "updatedAt": None,
                 "estimate": 3,
                 "team": "Eng",
                 "project": "GAIA",

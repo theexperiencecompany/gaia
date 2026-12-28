@@ -350,6 +350,7 @@ class LinearIssueSummary(LinearNode):
     parent: LinearIssueRef | None = None
     assignee: LinearUserRef | None = None
     created_at: str | None = None
+    updated_at: str | None = None
     sla_breaches_at: str | None = None
 
 
@@ -412,6 +413,8 @@ class LinearIssue(LinearNode):
     priority: int
     state: LinearStateRef
     due_date: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
     estimate: float | None = None
     team: LinearTeamRef
     cycle: LinearCycleRef | None = None
