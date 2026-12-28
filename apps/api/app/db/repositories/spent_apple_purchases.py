@@ -5,8 +5,10 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import Insert, insert as pg_insert
 
+from app.constants.db import APPLE_PURCHASE_LOCK_CLASS
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.billing import SpentApplePurchaseRow, SubscriptionRow
+from app.db.unit_of_work import current_unit
 from app.models.payment_models import SpentApplePurchaseDocument, SpentApplePurchaseUpdate
 
 
@@ -18,6 +20,20 @@ class SpentApplePurchasesRepository(
     update_model = SpentApplePurchaseUpdate
     uses_object_id = False
     identity_field = "original_transaction_id"
+
+    async def lock(self, original_transaction_id: str) -> None:
+        """Hold the purchase until the open unit ends, so reports of it are taken one at a time.
+
+        Taken before reading what is known of it: no row need exist yet, so no row lock can do this.
+        """
+        current_unit()
+        await self._scalars(
+            select(
+                func.pg_advisory_xact_lock(
+                    APPLE_PURCHASE_LOCK_CLASS, func.hashtext(original_transaction_id)
+                )
+            )
+        )
 
     async def spend(self, original_transaction_id: str, period_start: datetime) -> None:
         """Mark the purchase spent up to the period that began at period_start."""

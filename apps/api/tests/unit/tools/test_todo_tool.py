@@ -1778,6 +1778,7 @@ _LIST_TOOL_CASES = [
 class TestWhatTheUserWroteStaysOutOfTheLogs:
     """Titles, project names and labels are logged by their shape."""
 
+    @pytest.mark.regression
     @pytest.mark.parametrize(
         ("tool", "service", "argument", "field"),
         [

@@ -1280,6 +1280,7 @@ class TestGetPublicWorkflow:
         # the join scaffolding must not leak into the response
         assert "creator_info" not in data
 
+    @pytest.mark.regression
     async def test_get_public_workflow_hides_the_owners_account_and_their_runs(
         self, client: AsyncClient
     ):

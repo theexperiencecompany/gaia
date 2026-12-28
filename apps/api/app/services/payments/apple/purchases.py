@@ -167,7 +167,6 @@ def _is_new_period(purchase: ApplePurchase, row: SubscriptionDocument | None) ->
     )
 
 
-@unit_of_work
 async def _apply(
     kind: SubscriptionEventKind,
     purchase: ApplePurchase,
@@ -214,6 +213,23 @@ async def _is_spent(purchase: ApplePurchase) -> bool:
     )
 
 
+@unit_of_work
+async def _take_from_phone(user_id: str, purchase: ApplePurchase) -> str:
+    """Write an active purchase nobody has spent, and return the account it belongs to."""
+    await spent_apple_purchase_repository.lock(purchase.original_transaction_id)
+    row = await _row_of(purchase)
+    owner = await _owner(purchase, row) or user_id
+    if purchase.status is SubscriptionStatus.ACTIVE and not await _is_spent(purchase):
+        is_new_period = _is_new_period(purchase, row)
+        kind = (
+            SubscriptionEventKind.RENEWED
+            if is_new_period and row is not None and row.status == SubscriptionStatus.ACTIVE
+            else SubscriptionEventKind.ACTIVATED
+        )
+        await _apply(kind, purchase, _PAID_ANEW if is_new_period else None, row, owner)
+    return owner
+
+
 async def record_purchase(user_id: str, signed_transaction: str) -> ApplePurchaseResponse:
     """Take a purchase from the phone that made or restored it, and say what it did for user_id.
 
@@ -231,16 +247,7 @@ async def record_purchase(user_id: str, signed_transaction: str) -> ApplePurchas
     if purchase.is_family_shared:
         return ApplePurchaseResponse(outcome=ApplePurchaseOutcome.NOT_ACTIVE)
 
-    row = await _row_of(purchase)
-    owner = await _owner(purchase, row) or user_id
-    if purchase.status is SubscriptionStatus.ACTIVE and not await _is_spent(purchase):
-        is_new_period = _is_new_period(purchase, row)
-        kind = (
-            SubscriptionEventKind.RENEWED
-            if is_new_period and row is not None and row.status == SubscriptionStatus.ACTIVE
-            else SubscriptionEventKind.ACTIVATED
-        )
-        await _apply(kind, purchase, _PAID_ANEW if is_new_period else None, row, owner)
+    owner = await _take_from_phone(user_id, purchase)
     if owner != user_id:
         holder = await user_repository.get(owner)
         return ApplePurchaseResponse(
@@ -291,6 +298,7 @@ async def _handle(notification: AppleNotification) -> HandledDelivery:
     purchase = notification.purchase
     if purchase is None or purchase.is_family_shared:
         return _ignored(notification, "Not about a purchase GAIA sells")
+    await spent_apple_purchase_repository.lock(purchase.original_transaction_id)
     row = await _row_of(purchase)
     if await _is_spent(purchase):
         return _ignored(notification, "The account that had this purchase was erased")

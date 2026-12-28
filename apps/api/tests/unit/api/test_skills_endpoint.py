@@ -21,6 +21,7 @@ from httpx import AsyncClient
 import pytest
 
 from app.agents.skills.models import SkillAuthor
+from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import SkillUninstalled
@@ -204,20 +205,28 @@ class TestDiscoverSkills:
 class TestInstallFromGitHub:
     """Tests for the install skill from GitHub endpoint."""
 
+    @pytest.mark.regression
+    @pytest.mark.parametrize("refused", [False, True])
     async def test_an_install_counts_against_the_callers_skill_limit(
-        self, client: AsyncClient
+        self, client: AsyncClient, refused: bool
     ) -> None:
+        refusal = RateLimitExceededException("skill_operations") if refused else None
         with (
-            patch(_INSTALL_GITHUB, new_callable=AsyncMock, return_value=_make_skill_mock()),
+            patch(_GET_SKILL_TARGETS, new_callable=AsyncMock, return_value=[]),
+            patch(
+                _INSTALL_GITHUB, new_callable=AsyncMock, return_value=_make_skill_mock()
+            ) as install,
             patch(_GET_AUTHENTICATED_USER, return_value=FAKE_USER),
-            patch(_ENFORCE_LIMIT, new_callable=AsyncMock) as enforce,
+            patch(_ENFORCE_LIMIT, new_callable=AsyncMock, side_effect=refusal) as enforce,
         ):
-            await client.post(
+            response = await client.post(
                 INSTALL_GITHUB_URL,
                 params={"repo_url": "owner/repo", "skill_path": "skills/my-skill"},
             )
 
-        assert last_await(enforce).args == (FAKE_USER.user_id, "skill_operations")
+        [limit] = enforce.await_args_list
+        assert limit.args == (FAKE_USER.user_id, "skill_operations")
+        assert (response.status_code, install.await_count) == ((429, 0) if refused else (201, 1))
 
     async def test_install_with_skill_path_returns_201(self, client: AsyncClient):
         mock_skill = _make_skill_mock(integration_id="gmail")

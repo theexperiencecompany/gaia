@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from fastapi import HTTPException
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests._harness.waits import until
 from tests.apple_signing import FakeApple, ms, notice, renewal_info, transaction, trusted_apple
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.test_payment_webhook_claim import _delivery, _rows
@@ -21,7 +22,7 @@ from tests.helpers import present
 
 from app.config.deployment import DeploymentKind, baseline_profile
 from app.db.repositories.users import user_repository
-from app.models.apple_purchase_models import ApplePurchaseOutcome
+from app.models.apple_purchase_models import ApplePurchase, ApplePurchaseOutcome
 from app.models.payment_models import (
     PlanDuration,
     PlanResponse,
@@ -953,3 +954,37 @@ async def test_what_an_erased_account_leaves_of_its_purchase_names_nobody(
     await _erase(erased)
 
     assert await _rows(pg_engine, "SELECT * FROM spent_apple_purchases") == [("2000000001", NOW)]
+
+
+@pytest.mark.regression
+async def test_a_refund_reported_while_a_phone_restores_the_purchase_ends_it(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    """The refund came between the restore's look at what is spent and its write, and was lost."""
+    erased, joined = await make_user(new_object_id()), await make_user(new_object_id())
+    await _erase(erased)
+    looked, resume = asyncio.Event(), asyncio.Event()
+    is_spent = purchases._is_spent
+
+    async def pause_after_looking(purchase: ApplePurchase) -> bool:
+        spent = await is_spent(purchase)
+        if not looked.is_set():
+            looked.set()
+            await resume.wait()
+        return spent
+
+    async def waits_or_is_done() -> bool:
+        waiting = "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+        return refund.done() or bool(await _rows(pg_engine, waiting))
+
+    with patch.object(purchases, "_is_spent", pause_after_looking):
+        restore = asyncio.create_task(
+            purchases.record_purchase(joined, apple.sign(_bought(erased, 1)))
+        )
+        await looked.wait()
+        refund = asyncio.create_task(_notify(apple, erased, "REFUND", 2, status=5))
+        await until(waits_or_is_done, "the refund is taken or waits for the restore")
+        resume.set()
+        await asyncio.gather(restore, refund)
+
+    assert await _rows(pg_engine, "SELECT status FROM subscriptions") == [("cancelled",)]

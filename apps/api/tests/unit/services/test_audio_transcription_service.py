@@ -221,6 +221,7 @@ class TestTranscriptionIsMetered:
             0,
         )
 
+    @pytest.mark.regression
     async def test_the_clips_file_name_is_never_logged(self) -> None:
         async with captured_wide_event() as event:
             await self._transcribe(UsageDuration(seconds=1.0, type="duration"))

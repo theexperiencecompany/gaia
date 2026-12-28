@@ -113,6 +113,7 @@ class TestReplyParsing:
         assert result.parse_error.startswith("Invalid finalized output: ")
         assert result.raw_response == reply
 
+    @pytest.mark.regression
     @pytest.mark.parametrize(
         ("fields", "message"),
         [

@@ -54,6 +54,7 @@ async def test_decompose_parses_llm_json_response() -> None:
     assert f"Topic: {query}" in message.content
 
 
+@pytest.mark.regression
 async def test_what_is_researched_is_logged_by_its_shape() -> None:
     query, scope = f"my divorce {uuid4()}", "custody in Ohio"
     with patch("app.agents.tools.research_utils.ainvoke_llm", new_callable=AsyncMock) as llm:
