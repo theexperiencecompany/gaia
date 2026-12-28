@@ -136,14 +136,20 @@ export const useConfirmedEmail = (): string | undefined => {
 /**
  * Merge a server-confirmed partial payload into the cached user. A no-op when
  * nothing is cached yet — there is no user to patch, and inventing one would
- * fabricate a half-empty record the server never sent.
+ * fabricate a half-empty record the server never sent. The entry keeps its age:
+ * a patch does not say which account `/me` would answer with.
  */
 export const patchCurrentUser = (
   queryClient: QueryClient,
   patch: Partial<UserInfo>,
 ): void => {
-  queryClient.setQueryData<UserInfo>(CURRENT_USER_QUERY_KEY, (previous) =>
-    previous ? { ...previous, ...patch } : previous,
+  queryClient.setQueryData<UserInfo>(
+    CURRENT_USER_QUERY_KEY,
+    (previous) => (previous ? { ...previous, ...patch } : previous),
+    {
+      updatedAt: queryClient.getQueryState(CURRENT_USER_QUERY_KEY)
+        ?.dataUpdatedAt,
+    },
   );
 };
 

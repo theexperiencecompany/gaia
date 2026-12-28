@@ -8,9 +8,18 @@
 import { ApiError } from "@shared/api";
 import { DeviceApprovalCard } from "@shared/cards/DeviceApprovalCard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
+import {
+  CURRENT_USER_QUERY_KEY,
+  patchCurrentUser,
+} from "@/features/auth/hooks/useCurrentUser";
 import { ApproveDeviceForm } from "@/features/devices/components/ApproveDeviceForm";
 
 const LOOKUP = "/api/v1/device/pair/lookup";
@@ -160,6 +169,31 @@ describe("approve device page", () => {
     await Promise.resolve();
     expect(screen.queryByText("alex@example.com")).toBeNull();
     expect(approveButton().disabled).toBe(true);
+  });
+
+  it("still waits for /me when another change patches the remembered account", async () => {
+    mocks.userUpdatedAt = 1;
+    const client = pageClient();
+    renderForm(client);
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      patchCurrentUser(client, { name: "Alex" });
+      // The query cache tells its readers in a later task.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(client.getQueryData(CURRENT_USER_QUERY_KEY)).toMatchObject({
+      name: "Alex",
+    });
+    expect(screen.queryByText("alex@example.com")).toBeNull();
+    expect(approveButton().disabled).toBe(true);
+
+    act(() => {
+      client.setQueryData(CURRENT_USER_QUERY_KEY, { email: "sam@example.com" });
+    });
+    expect(await screen.findByText("sam@example.com")).toBeTruthy();
+    expect(approveButton().disabled).toBe(false);
   });
 
   it("shows a long account email whole", async () => {
