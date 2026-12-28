@@ -167,6 +167,7 @@ def _is_new_period(purchase: ApplePurchase, row: SubscriptionDocument | None) ->
     )
 
 
+@unit_of_work
 async def _apply(
     kind: SubscriptionEventKind,
     purchase: ApplePurchase,
