@@ -6,10 +6,11 @@ parse back) are the boundaries worth probing.
 """
 
 from collections.abc import Generator
+import json
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import BaseModel, ValidationError
 import pytest
 from redis.exceptions import RedisError
 
@@ -22,6 +23,7 @@ from app.constants.cache import (
     PLATFORM_LINK_CODE_TTL,
     PLATFORM_LINK_OFFER_TTL,
 )
+from app.db.redis import serialize_any
 from app.models.bot_models import OfferLinkCodeRequest
 from app.models.user_models import OnboardingNeed, OnboardingPreferences
 import app.services.platform_link_code_service as svc
@@ -58,7 +60,7 @@ def fake_store(redis_set: AsyncMock) -> Generator[dict[str, tuple[object, int | 
     async def _set(
         key: str, value: object, ttl: int | None = None, model: type[BaseModel] | None = None
     ) -> bool:
-        stored = TypeAdapter(model).dump_python(value, mode="json") if model else value
+        stored = json.loads(serialize_any(value, model)) if model else value
         store[key] = (stored, ttl)
         return True
 
