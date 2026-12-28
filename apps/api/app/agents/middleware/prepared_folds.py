@@ -1,11 +1,14 @@
 """History summaries started ahead of a worker run's fold, held until the run reaches its trigger.
 
 In memory, not Redis: a run lives in one process, and a lost entry only costs an inline fold.
+A timer and a task each keep the context they were made in, and a run's context holds the whole
+run: every message and streamed chunk. So the timer gets an empty one, and the task is let go.
 """
 
 from __future__ import annotations
 
 import asyncio
+from contextvars import Context
 from dataclasses import dataclass
 
 from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
@@ -18,7 +21,7 @@ class PreparedFold:
     """The messages a fold will take out and the running summary of them."""
 
     folded: list[AnyMessage]
-    summary: asyncio.Task[str | None]
+    summary: asyncio.Future[str | None]
 
     def fits(self, conversation: list[AnyMessage], verbatim: frozenset[str]) -> bool:
         """Return whether the fold can still replace its messages in conversation.
@@ -39,11 +42,37 @@ class PreparedFold:
         )
 
 
+def outcome_of(task: asyncio.Task[str | None]) -> asyncio.Future[str | None]:
+    """Return a future for the task's outcome that lets go of the task, and so its run, once it ends; cancelling it cancels the task."""
+    outcome = asyncio.Future[str | None]()
+
+    def copy(done: asyncio.Task[str | None]) -> None:
+        if outcome.done():
+            return
+        if done.cancelled():
+            outcome.cancel()
+        elif (error := done.exception()) is not None:
+            outcome.set_exception(error)
+            # Read here, so a fold nobody takes is not reported twice: the task's spawner reports it.
+            outcome.exception()
+        else:
+            outcome.set_result(done.result())
+
+    def pass_cancel(asked: asyncio.Future[str | None]) -> None:
+        if asked.cancelled():
+            task.cancel()
+
+    task.add_done_callback(copy)
+    outcome.add_done_callback(pass_cancel)
+    return outcome
+
+
 class PreparedFolds:
     """One prepared fold per thread, each dropped once taken or PREPARED_FOLD_TTL_SECONDS after it was added."""
 
     def __init__(self) -> None:
         self._by_thread: dict[str, PreparedFold] = {}
+        self._expiries: dict[str, asyncio.TimerHandle] = {}
 
     def get(self, thread_id: str) -> PreparedFold | None:
         """Return the thread's prepared fold, leaving it in place."""
@@ -51,15 +80,15 @@ class PreparedFolds:
 
     def add(self, thread_id: str, fold: PreparedFold) -> None:
         """Hold fold for the thread, replacing an earlier one."""
+        self.take(thread_id)
         self._by_thread[thread_id] = fold
-        asyncio.get_running_loop().call_later(
-            PREPARED_FOLD_TTL_SECONDS, self._expire, thread_id, fold
+        self._expiries[thread_id] = asyncio.get_running_loop().call_later(
+            PREPARED_FOLD_TTL_SECONDS, self.take, thread_id, context=Context()
         )
 
     def take(self, thread_id: str) -> PreparedFold | None:
         """Remove and return the thread's prepared fold."""
+        expiry = self._expiries.pop(thread_id, None)
+        if expiry is not None:
+            expiry.cancel()
         return self._by_thread.pop(thread_id, None)
-
-    def _expire(self, thread_id: str, fold: PreparedFold) -> None:
-        if self._by_thread.get(thread_id) is fold:
-            del self._by_thread[thread_id]

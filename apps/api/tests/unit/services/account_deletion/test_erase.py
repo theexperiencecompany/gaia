@@ -311,6 +311,7 @@ async def test_every_sandbox_is_killed_in_e2b_and_on_this_machine(
     key: str | None, local: bool
 ) -> None:
     mine = SimpleNamespace(kill=AsyncMock())
+    memoryless = SimpleNamespace(kill=AsyncMock())
     deployment = SimpleNamespace(local_code_sandbox=local)
     with (
         patch.object(
@@ -319,6 +320,7 @@ async def test_every_sandbox_is_killed_in_e2b_and_on_this_machine(
         patch.object(erase.AsyncSandbox, "kill", AsyncMock()) as kill,
         patch.object(erase, "resolve_provider", _provider(CredentialProviderName.E2B, key)),
         patch.object(erase, "get_local_sandbox", return_value=mine) as found,
+        patch.object(erase, "MemorylessDockerSandbox", return_value=memoryless) as beside,
         patch.object(
             erase, "settings", SimpleNamespace(E2B_DOMAIN="e2b.test", deployment=deployment)
         ),
@@ -329,7 +331,8 @@ async def test_every_sandbox_is_killed_in_e2b_and_on_this_machine(
         call(sandbox, api_key=key, domain="e2b.test") for sandbox in ("a", "b")
     ]
     assert mine.kill.await_count == int(local)
-    assert found.call_args_list == ([call(UID)] if local else [])
+    assert memoryless.kill.await_count == int(local)
+    assert found.call_args_list == beside.call_args_list == ([call(UID)] if local else [])
 
 
 @pytest.mark.parametrize("configured", [True, False])

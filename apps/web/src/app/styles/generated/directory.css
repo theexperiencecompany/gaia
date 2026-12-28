@@ -68,6 +68,7 @@
 @source "../../../lib/seo.ts";
 @source "../../../lib/serverApiBaseUrl.ts";
 @source "../../../lib/toast.tsx";
+@source "../../../lib/unsavedChat.ts";
 @source "../../../lib/url-safety.ts";
 @source "../../../lib/urlMetadata.ts";
 @source "../../../lib/utils.ts";

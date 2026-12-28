@@ -10,7 +10,7 @@ import {
   marketplaceDirectoryPages,
 } from "@/features/integrations/lib/marketplaceDirectoryPages";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
-import { relatedIntegrations } from "@/features/integrations/lib/relatedIntegrations";
+import { similarApps } from "@/features/integrations/lib/relatedIntegrations";
 import {
   getAllCommunityIntegrations,
   getIntegrationWorkflows,
@@ -208,8 +208,7 @@ export default async function IntegrationPage({ params }: Props) {
     getAutomateCombos(slug),
     getTranslatedAlternative(slug),
   ]);
-  // A native page relates only to natives (community is empty for it).
-  const related = relatedIntegrations(integration, native, community);
+  const related = similarApps(integration, native, community);
   const directoryHref = marketplaceDirectoryHref(
     marketplaceDirectoryPages(native, community, written),
     integration.slug,

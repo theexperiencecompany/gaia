@@ -14875,6 +14875,7 @@ export interface components {
             starred: boolean;
             state: components["schemas"]["StateFrame"];
             system_purpose: components["schemas"]["SystemPurpose"] | null;
+            temporary: components["schemas"]["TemporaryChat"] | null;
             /** Todo Id */
             todo_id: string | null;
             /** Updatedat */
@@ -16066,7 +16067,7 @@ export interface components {
         };
         /**
          * MessageFeedbackResponse
-         * @description `scored=False` with `reason="langfuse_disabled"` is a successful ack.
+         * @description `scored=False` with a `reason` (langfuse_disabled, temporary_chat) is a successful ack.
          */
         MessageFeedbackResponse: {
             /** Reason */
@@ -18297,6 +18298,11 @@ export interface components {
             origin?: ("code" | "instance" | "user" | "directory") | null;
             /** Publishedat */
             publishedAt?: string | null;
+            /**
+             * Similar
+             * @default []
+             */
+            similar?: components["schemas"]["SimilarApp"][];
             /** Slug */
             slug: string;
             /** Source */
@@ -19546,6 +19552,35 @@ export interface components {
          */
         ReportReason: "phishing" | "malware" | "harassment" | "illegal" | "other";
         /**
+         * ResetSessionRequest
+         * @description Starts a fresh conversation in a bot session; a temporary one when it says which kind.
+         */
+        ResetSessionRequest: {
+            /**
+             * Channel Id
+             * @description Channel/group ID (None for DM)
+             */
+            channel_id?: string | null;
+            /**
+             * Is Dm
+             * @description Whether this conversation is a direct message. Discord and Slack DM channel ids differ from the user id, so the server cannot tell a DM from a channel without this.
+             * @default false
+             */
+            is_dm?: boolean;
+            /**
+             * Platform
+             * @description Platform name (discord, slack, etc.)
+             */
+            platform: string;
+            /**
+             * Platform User Id
+             * @description User's ID on the platform
+             */
+            platform_user_id: string;
+            /** @description Start a temporary chat of this kind; None starts an ordinary one */
+            temporary?: components["schemas"]["TemporaryChat"] | null;
+        };
+        /**
          * ResetSessionResponse
          * @description Response model for a bot session reset.
          */
@@ -19555,6 +19590,12 @@ export interface components {
              * @description The new conversation ID
              */
             conversation_id: string;
+            /**
+             * Deleted Temporary
+             * @description Whether the conversation left was a temporary one, now deleted
+             * @default false
+             */
+            deleted_temporary?: boolean;
             /**
              * Success
              * @description Whether the session reset succeeded
@@ -20166,6 +20207,7 @@ export interface components {
             /** Selected Tool */
             selected_tool?: string | null;
             selected_workflow?: components["schemas"]["SelectedWorkflowDataInput"] | null;
+            temporary?: components["schemas"]["TemporarySend"] | null;
             /** Text */
             text: string;
             /** Tool Category */
@@ -20380,6 +20422,24 @@ export interface components {
             name?: string | null;
             /** Password */
             password: string;
+        };
+        /**
+         * SimilarApp
+         * @description An app that does a similar job, as its card on another app's page shows it.
+         */
+        SimilarApp: {
+            /** Category */
+            category: string;
+            /** Description */
+            description: string;
+            /** Iconurl */
+            iconUrl?: string | null;
+            /** Integrationid */
+            integrationId: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
         };
         /**
          * Skill
@@ -21461,6 +21521,18 @@ export interface components {
              */
             kind: "system_workflows_provisioned";
         };
+        /**
+         * TemporaryChat
+         * @description A chat GAIA never learns from and deletes when it ends, by whether it may read the user's memories.
+         * @enum {string}
+         */
+        TemporaryChat: "without_memory" | "with_memory";
+        /**
+         * TemporarySend
+         * @description What a message asks of a temporary chat: open one, or go on in the one it names.
+         * @enum {string}
+         */
+        TemporarySend: "without_memory" | "with_memory" | "continue";
         /**
          * TimelineCard
          * @description A card rendered on its own below the thread; a grouped tool's calls arrive as one card.
@@ -25311,6 +25383,7 @@ export type ReplyItem = components['schemas']['ReplyItem'];
 export type ReplyOutcome = components['schemas']['ReplyOutcome'];
 export type ReplyToMessageData = components['schemas']['ReplyToMessageData'];
 export type ReportReason = components['schemas']['ReportReason'];
+export type ResetSessionRequest = components['schemas']['ResetSessionRequest'];
 export type ResetSessionResponse = components['schemas']['ResetSessionResponse'];
 export type ResetWorkflowResponse = components['schemas']['ResetWorkflowResponse'];
 export type RetractFrame = components['schemas']['RetractFrame'];
@@ -25367,6 +25440,7 @@ export type ShortLinkShareState = components['schemas']['ShortLinkShareState'];
 export type ShortLinkTargetRequest = components['schemas']['ShortLinkTargetRequest'];
 export type ShortLinkTargetType = components['schemas']['ShortLinkTargetType'];
 export type SignupRequest = components['schemas']['SignupRequest'];
+export type SimilarApp = components['schemas']['SimilarApp'];
 export type Skill = components['schemas']['Skill'];
 export type SkillInlineCreateRequest = components['schemas']['SkillInlineCreateRequest'];
 export type SkillListResponse = components['schemas']['SkillListResponse'];
@@ -25424,6 +25498,8 @@ export type SystemGatePreset = components['schemas']['SystemGatePreset'];
 export type SystemGateView = components['schemas']['SystemGateView'];
 export type SystemPurpose = components['schemas']['SystemPurpose'];
 export type SystemWorkflowsProvisionedNotification = components['schemas']['SystemWorkflowsProvisionedNotification'];
+export type TemporaryChat = components['schemas']['TemporaryChat'];
+export type TemporarySend = components['schemas']['TemporarySend'];
 export type TimelineCard = components['schemas']['TimelineCard'];
 export type TimelineDelta = components['schemas']['TimelineDelta'];
 export type TimelineStep = components['schemas']['TimelineStep'];
@@ -26851,7 +26927,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BotSessionRequest"];
+                "application/json": components["schemas"]["ResetSessionRequest"];
             };
         };
         responses: {
@@ -43911,6 +43987,7 @@ export interface operations {
         parameters: {
             query?: {
                 conversationId?: string | null;
+                temporary?: components["schemas"]["TemporarySend"] | null;
             };
             header?: never;
             path?: never;

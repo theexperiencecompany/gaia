@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
+from langchain_core.runnables import RunnableConfig
 from pydantic import ValidationError
 import pytest
 
@@ -20,11 +21,13 @@ from app.api.v1.endpoints.sandbox_execute import (
     sandbox_execute,
     sandbox_tool_schema,
 )
+from app.constants.chat import TemporaryChat
 from app.constants.execute import (
     SANDBOX_EXECUTE_BUDGET_WINDOW_SECONDS,
     SANDBOX_EXECUTE_MAX_CALLS_PER_MINUTE,
     SANDBOX_EXECUTE_MAX_CALLS_PER_TOKEN,
 )
+from app.models.agent_config import read_agent_configurable
 from app.models.connected_app_models import ConnectedAppScope
 from app.models.execute_models import (
     AllowedEffect,
@@ -35,6 +38,7 @@ from app.models.execute_models import (
 )
 from app.schemas.errors import ErrorEnvelope
 from app.services.sandbox import execute_token
+from app.services.sandbox.execute_client import agent_run_grant
 from app.services.sandbox.execute_token import AppRun, ExecuteGrant, mint_execute_token
 from app.utils.errors import AppError
 from tests.helpers import captured_wide_event, last_await
@@ -718,3 +722,20 @@ class TestReadOnlyToken:
         assert response.error is not None
         assert response.error.kind is DispatchErrorKind.READ_ONLY
         send.ainvoke.assert_not_awaited()
+
+
+@pytest.mark.parametrize("temporary", [None, TemporaryChat.WITHOUT_MEMORY])
+async def test_a_scripts_app_action_is_held_to_the_kind_of_chat_it_ran_in(
+    temporary: TemporaryChat | None,
+) -> None:
+    run: RunnableConfig = {"configurable": {"user_id": USER_ID, "temporary": temporary}}
+    grant = agent_run_grant(run, user_id=USER_ID, run_id="run-1", scoped_tool_names=None)
+    ran = ToolExecutionResult(ok=True, resolved_name="GMAIL_FETCH_EMAILS", output={})
+    with (
+        patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=ran)) as dispatch,
+        patch(f"{MODULE}.enforce_token_budget", new=AsyncMock()),
+    ):
+        token = mint_execute_token(grant, ttl_seconds=60)
+        await sandbox_execute(_payload(), authorization=f"Bearer {token}")
+    config = last_await(dispatch).kwargs["config"]
+    assert read_agent_configurable(config).temporary is temporary

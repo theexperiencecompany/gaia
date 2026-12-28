@@ -28,6 +28,7 @@ import {
   VoiceSessionProvider,
   type VoiceSessionValue,
 } from "@/features/chat/components/voice-agent/VoiceSessionContext";
+import { temporaryChats } from "@/features/chat/live/temporaryChat";
 import { track } from "@/lib/analytics";
 import { db, type IConversation } from "@/lib/db/chatDb";
 import { toast } from "@/lib/toast";
@@ -164,6 +165,10 @@ function VoiceSessionInner({
   useEffect(() => {
     if (!discoveredConversationId || globalThis.window === undefined) return;
     if (lastAppliedConvoIdRef.current === discoveredConversationId) return;
+    if (temporaryChats.begin(discoveredConversationId))
+      temporaryChats.accepted(discoveredConversationId);
+    // Its id stays out of the browser's history.
+    if (temporaryChats.isTemporary(discoveredConversationId)) return;
 
     const path = globalThis.location.pathname;
     const segments = path.split("/").filter(Boolean);
@@ -240,6 +245,7 @@ function VoiceSessionInner({
 
   useEffect(() => {
     if (!discoveredConversationId || !conversationDescription) return;
+    if (temporaryChats.isTemporary(discoveredConversationId)) return;
     const sync = async () => {
       try {
         const existing = await db.getConversation(discoveredConversationId);

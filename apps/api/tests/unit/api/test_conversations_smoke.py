@@ -194,13 +194,17 @@ class TestDeleteConversation:
         )
         with (
             patch(
-                f"{CONV_SERVICE}.delete_conversation",
+                f"{CONV_SERVICE}.end_or_delete_conversation",
                 new_callable=AsyncMock,
                 return_value=mock_resp,
-            ),
+            ) as deleted,
             patch(f"{CONV_SERVICE}.log") as mock_log,
         ):
             resp = await client.delete("/api/v1/conversations/conv_123")
+
+        assert deleted.await_args is not None
+        conversation_id, user = deleted.await_args.args
+        assert (conversation_id, user.user_id) == ("conv_123", FAKE_USER.user_id)
 
         assert resp.status_code == 200
         assert resp.json()["conversation_id"] == "conv_123"
@@ -213,13 +217,16 @@ class TestDeleteConversation:
         mock_resp = DeleteAllConversationsResponse(message="All conversations deleted successfully")
         with (
             patch(
-                f"{CONV_SERVICE}.delete_all_conversations",
+                f"{CONV_SERVICE}.end_or_delete_all_conversations",
                 new_callable=AsyncMock,
                 return_value=mock_resp,
-            ),
+            ) as deleted,
             patch(f"{CONV_SERVICE}.log") as mock_log,
         ):
             resp = await client.delete("/api/v1/conversations")
+
+        assert deleted.await_args is not None
+        assert deleted.await_args.args[0].user_id == FAKE_USER.user_id
 
         assert resp.status_code == 200
         assert resp.json()["message"] == "All conversations deleted successfully"

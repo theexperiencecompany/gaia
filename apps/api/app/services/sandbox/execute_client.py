@@ -181,6 +181,7 @@ def agent_run_grant(
         stream_id=configurable.get("stream_id"),
         workflow_id=configurable.get("workflow_id"),
         subagent_id=configurable.get("subagent_id"),
+        temporary=configurable.get("temporary"),
         scoped_tool_names=scoped_tool_names,
         effect=run_effect(configurable),
         apps_read_only=bool(configurable.get("apps_read_only")),

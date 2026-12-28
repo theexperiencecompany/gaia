@@ -2510,6 +2510,23 @@
             ],
             "default": null,
             "title": "System Purpose"
+          },
+          "is_temporary": {
+            "default": false,
+            "title": "Is Temporary",
+            "type": "boolean"
+          },
+          "uses_memory": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Uses Memory"
           }
         },
         "required": [

@@ -7,6 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.constants.chat import TemporaryChat
+from app.constants.fixed_messages import REPLY_WITHOUT_WORDS
 from app.constants.push_policy import (
     ChatNews,
     Loudness,
@@ -48,6 +50,7 @@ class World:
     quiet: AsyncMock
     push: AsyncMock
     tell: AsyncMock
+    temporary: AsyncMock
 
 
 def _said(text: str) -> list[LoggedEntry]:
@@ -66,10 +69,15 @@ def world() -> Iterator[World]:
         quiet=AsyncMock(return_value=None),
         push=AsyncMock(),
         tell=AsyncMock(),
+        temporary=AsyncMock(return_value=None),
     )
     with (
         patch.object(ring_tasks, "is_phone_reachable", w.reachable),
-        patch.object(ring_tasks, "conversation_repository", MagicMock(unread_chat_title=w.title)),
+        patch.object(
+            ring_tasks,
+            "conversation_repository",
+            MagicMock(unread_chat_title=w.title, temporary_kind=w.temporary),
+        ),
         patch.object(ring_tasks, "conversation_log_repository", MagicMock(read_log=w.read_log)),
         patch.object(
             ring_tasks, "approval_ledger_repository", MagicMock(get_by_approval_id=w.approval)
@@ -79,6 +87,15 @@ def world() -> Iterator[World]:
         patch.object(ring_tasks, "tell_user", w.tell),
     ):
         yield w
+
+
+async def test_a_temporary_chats_words_never_reach_a_lock_screen(world: World) -> None:
+    world.temporary.return_value = TemporaryChat.WITH_MEMORY
+    assert await ring_for_reply({}, RING) == "rung"
+    assert world.push.await_args is not None
+    assert world.push.await_args.args[0].body == REPLY_WITHOUT_WORDS
+    world.read_log.assert_not_awaited()
+    world.temporary.assert_awaited_once_with(RING.conversation_id, user_id=RING.user_id)
 
 
 async def test_an_unread_reply_rings_with_its_first_words_under_its_chats_title(
