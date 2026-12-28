@@ -1,18 +1,14 @@
 """Artifact + user-uploaded listing, stat, path resolution, pinning.
 
-Covers the read paths driving GET /sessions/<id>/artifacts and the
-artifact watcher's resync. Path resolution goes through _contained from
-the juicefs primitives so a malicious rel_path cannot escape the
-session root.
+Covers the read paths driving GET /sessions/<id>/artifacts. Every path is a
+WorkspacePath, so no rel_path and no link reaches outside the user's folder.
 """
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-import os
-from pathlib import Path
-import shutil
+import posixpath
 import stat as stat_module
 from typing import Literal
 
@@ -21,9 +17,10 @@ from app.agents.workspace.paths import (
     USER_UPLOADED_DIRNAME,
     detect_content_type,
 )
-from app.services.storage.juicefs import _contained, _require_mount
+from app.services.storage.juicefs import user_workspace_path
 from app.services.storage.metrics import FsOps, fs_timer
 from app.services.storage.sessions._paths import session_base
+from app.services.storage.workspace_path import WorkspacePath
 
 SessionRole = Literal["artifacts", "uploaded"]
 _ROLE_DIRNAMES: dict[SessionRole, str] = {
@@ -47,7 +44,7 @@ class ArtifactInfo:
     inode: int = 0
 
 
-def _list_files(base: Path, *, complete_required: bool = False) -> list[ArtifactInfo]:
+def _list_files(base: WorkspacePath, *, complete_required: bool = False) -> list[ArtifactInfo]:
     """List regular files under base.
 
     Walks with os.scandir, not Path.rglob: a DirEntry's cached d_type/stat costs
@@ -56,7 +53,7 @@ def _list_files(base: Path, *, complete_required: bool = False) -> list[Artifact
     listing.
     """
     out: list[ArtifactInfo] = []
-    stack = [str(base)]
+    stack = [base]
     while stack:
         _scan_one_dir(stack.pop(), base, stack, out, complete_required=complete_required)
     out.sort(key=lambda a: a.path)
@@ -64,9 +61,9 @@ def _list_files(base: Path, *, complete_required: bool = False) -> list[Artifact
 
 
 def _scan_one_dir(
-    dir_path: str,
-    base: Path,
-    stack: list[str],
+    folder: WorkspacePath,
+    base: WorkspacePath,
+    stack: list[WorkspacePath],
     out: list[ArtifactInfo],
     *,
     complete_required: bool,
@@ -78,26 +75,27 @@ def _scan_one_dir(
     error rather than returning an incomplete listing.
     """
     try:
-        with os.scandir(dir_path) as it:
+        with folder.scan() as it:
             for entry in it:
+                path = folder / entry.name
                 try:
                     if entry.is_symlink():
                         continue
                     if entry.is_dir(follow_symlinks=False):
-                        stack.append(entry.path)
+                        stack.append(path)
                         continue
                     if not entry.is_file(follow_symlinks=False):
                         continue
-                    st = entry.stat()
+                    st = entry.stat(follow_symlinks=False)
                 except FileNotFoundError:
                     continue
                 except OSError as error:
                     if complete_required:
-                        raise ArtifactsScanIncomplete(entry.path) from error
+                        raise ArtifactsScanIncomplete(str(path.rel)) from error
                     continue
                 out.append(
                     ArtifactInfo(
-                        path=os.path.relpath(entry.path, base),
+                        path=str(path.rel.relative_to(base.rel)),
                         size_bytes=st.st_size,
                         mtime=st.st_mtime,
                         content_type=detect_content_type(entry.name),
@@ -106,9 +104,9 @@ def _scan_one_dir(
                 )
     except FileNotFoundError:
         return
-    except OSError as error:
+    except (OSError, ValueError) as error:  # ValueError: not a place in the user's folder
         if complete_required:
-            raise ArtifactsScanIncomplete(dir_path) from error
+            raise ArtifactsScanIncomplete(str(folder.rel)) from error
 
 
 async def list_artifacts(
@@ -136,47 +134,19 @@ async def list_user_uploaded(user_id: str, conv_id: str) -> list[ArtifactInfo]:
         return await asyncio.to_thread(_go)
 
 
-def _safe_inode(path: Path) -> int | None:
-    try:
-        return path.stat().st_ino
-    except OSError:
-        return None
-
-
-async def session_dir_inodes(user_id: str, conv_id: str) -> tuple[int | None, int | None]:
-    """(conv_dir_inode, artifacts_dir_inode) for the watcher's scope index.
-
-    Lets a mutating-op inode from the FUSE accesslog (a create/unlink under
-    artifacts/, or the session dir itself) resolve back to this conversation.
-    """
-
-    def _go() -> tuple[int | None, int | None]:
-        base = session_base(user_id, conv_id)
-        return _safe_inode(base), _safe_inode(base / ARTIFACTS_DIRNAME)
-
-    return await asyncio.to_thread(_go)
-
-
 async def stat_artifact(user_id: str, conv_id: str, rel_path: str) -> ArtifactInfo | None:
     """Stat a single file under artifacts/. Returns None if not a file."""
 
     def _stat() -> ArtifactInfo | None:
-        base = session_base(user_id, conv_id) / ARTIFACTS_DIRNAME
-        # _contained already resolves + containment-checks (one walk); a single
-        # stat avoids the old is_file()+stat() double round-trip on the
-        # watcher's hottest per-event path.
-        target = _contained(base, rel_path)
+        target = session_base(user_id, conv_id) / ARTIFACTS_DIRNAME / rel_path
         try:
             st = target.stat()
         except OSError:
             return None
         if not stat_module.S_ISREG(st.st_mode):
             return None
-        # Anchor the relative path on the RESOLVED base: `_contained` resolves
-        # `target` (follows symlinks), so anchoring on an unresolved base would
-        # emit a `../`-laden path if the mount root is itself a symlink.
         return ArtifactInfo(
-            path=os.path.relpath(target, base.resolve()),
+            path=posixpath.normpath(rel_path),
             size_bytes=st.st_size,
             mtime=st.st_mtime,
             content_type=detect_content_type(target.name),
@@ -189,17 +159,15 @@ async def stat_artifact(user_id: str, conv_id: str, rel_path: str) -> ArtifactIn
 
 async def resolve_session_path(
     user_id: str, conv_id: str, role: SessionRole, rel_path: str
-) -> Path:
+) -> WorkspacePath:
     """Resolve a request path under a session's artifacts/ or user-uploaded/ root.
 
     Raises JuiceFSUnavailable if the mount is missing, ValueError if
-    rel_path escapes the root. Existence is the caller's concern (so it
-    can distinguish 404 from 400).
+    rel_path escapes the root. Opening the file says whether it exists.
     """
 
-    def _resolve() -> Path:
-        base = session_base(user_id, conv_id) / _ROLE_DIRNAMES[role]
-        return _contained(base, rel_path)
+    def _resolve() -> WorkspacePath:
+        return session_base(user_id, conv_id) / _ROLE_DIRNAMES[role] / rel_path
 
     async with fs_timer(FsOps.RESOLVE_SESSION_PATH, role=role):
         return await asyncio.to_thread(_resolve)
@@ -214,15 +182,12 @@ async def pin_session_artifact(
     """
 
     def _pin() -> str:
-        root = _require_mount()
-        src = _contained(session_base(user_id, conv_id) / ARTIFACTS_DIRNAME, rel_path)
-        if not src.is_file():
-            raise FileNotFoundError(rel_path)
-        pinned_root = root / "users" / user_id / "pinned"
-        dest = _contained(pinned_root, target_name or src.name)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dest)
-        return f"/workspace/pinned/{dest.relative_to(pinned_root.resolve())}"
+        src = session_base(user_id, conv_id) / ARTIFACTS_DIRNAME / rel_path
+        dest = user_workspace_path(user_id) / "pinned" / (target_name or src.name)
+        with src.open() as artifact:
+            dest.parent.mkdir()
+            dest.copy_from(artifact)
+        return f"/workspace/{dest.rel}"
 
     async with fs_timer(FsOps.PIN_ARTIFACT):
         return await asyncio.to_thread(_pin)

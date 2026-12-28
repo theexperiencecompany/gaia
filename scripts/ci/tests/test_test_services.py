@@ -695,6 +695,15 @@ def test_the_readiness_check_asks_the_broker_once(tmp_path: Path) -> None:
     assert len(calls) == 1, calls
 
 
+def test_the_readiness_check_writes_nothing_while_the_broker_boots(tmp_path: Path) -> None:
+    """Regression: a vhost added during boot left the broker without its guest user, and every import failed."""
+    run(tmp_path, "up")
+    probes = [line for line in docker_log(tmp_path).splitlines() if "rabbit_vhost:add" in line]
+    assert probes
+    for line in probes:
+        assert "true = rabbit:is_running()" in line.split("rabbit_vhost:add")[0], line
+
+
 def test_up_waits_past_the_setup_server_a_new_postgres_runs_first(tmp_path: Path) -> None:
     """Regression: the socket said ready, Postgres restarted, and creating gaia_test failed."""
     (tmp_path / "pg-setup-probes").write_text("2")

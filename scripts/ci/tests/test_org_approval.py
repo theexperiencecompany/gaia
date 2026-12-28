@@ -10,8 +10,9 @@ import subprocess
 import sys
 import threading
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
-from lib.org_approval import approved_org_reviewers, find_new_ignores
+from lib.org_approval import approved_org_reviewers, approving_commenters, find_new_ignores
 import pytest
 
 CI = Path(__file__).resolve().parent.parent
@@ -68,22 +69,34 @@ def repo(tmp_path: Path) -> Path:
 
 
 class _MockGitHub:
-    def __init__(self, reviews_by_pr: dict[int, list[dict[str, Any]]]) -> None:
+    def __init__(
+        self,
+        reviews_by_pr: dict[int, list[dict[str, Any]]],
+        comments_by_pr: dict[int, list[dict[str, Any]]] | None = None,
+        admins: frozenset[str] = frozenset(),
+    ) -> None:
         self.reviews_by_pr = reviews_by_pr
+        self.comments_by_pr = comments_by_pr or {}
+        self.admins = admins
         parent = self
 
         class Handler(BaseHTTPRequestHandler):
+            def _answer(self) -> object:
+                parts = self.path.partition("?")[0].split("/")
+                if parts[-3] == "pulls":
+                    return parent.reviews_by_pr.get(int(parts[-2]), [])
+                if parts[-3] == "issues":
+                    page = int(parse_qs(urlsplit(self.path).query)["page"][0])
+                    comments = parent.comments_by_pr.get(int(parts[-2]), [])
+                    return comments[(page - 1) * 100 : page * 100]
+                return {"permission": "admin" if parts[-2] in parent.admins else "write"}
+
             def do_GET(self) -> None:
-                for pr, reviews in parent.reviews_by_pr.items():
-                    if f"/pulls/{pr}/reviews" in self.path:
-                        body = json.dumps(reviews).encode()
-                        self.send_response(200)
-                        self.send_header("Content-Type", "application/json")
-                        self.end_headers()
-                        self.wfile.write(body)
-                        return
-                self.send_response(404)
+                body = json.dumps(self._answer()).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
                 self.end_headers()
+                self.wfile.write(body)
 
             def log_message(self, *args: object, **kwargs: object) -> None:
                 _ = (args, kwargs)
@@ -268,3 +281,53 @@ def test_ci_requires_live_org_approval_for_comment_approved_baseline_and_new_ign
         assert "approved by `theexperiencecompany` org member(s): sankalpaacharya" in granted.stdout
     finally:
         mock_gh.close()
+
+
+def _comment(login: str, body: str, *, kind: str = "User", edited: bool = False) -> dict[str, Any]:
+    return {
+        "user": {"login": login, "type": kind},
+        "body": body,
+        "created_at": "2026-12-28T19:00:00Z",
+        "updated_at": "2026-12-28T19:05:00Z" if edited else "2026-12-28T19:00:00Z",
+    }
+
+
+def test_only_the_exact_unedited_command_from_a_person_approves() -> None:
+    comments = [
+        _comment("founder", " /approve-ignores\n"),
+        _comment("quoting", "comment `/approve-ignores` to approve"),
+        _comment("bot[bot]", "/approve-ignores", kind="Bot"),
+        # Someone else with write access can edit an admin's comment into an approval.
+        _comment("edited", "/approve-ignores", edited=True),
+    ]
+    assert approving_commenters(comments) == ["founder"]
+
+
+@pytest.mark.parametrize(("author", "code"), [("founder", 0), ("writer", 1)])
+def test_an_admin_approves_their_own_pr_by_comment_and_a_writer_cannot(
+    repo: Path, author: str, code: int
+) -> None:
+    (repo / "app.py").write_text((repo / "app.py").read_text() + "z = 1  # noqa: F841 sneaky\n")
+    # The approval is on the second page of a long thread.
+    thread = [*[_comment("someone", "hi")] * 100, _comment(author, "/approve-ignores")]
+    mock_gh = _MockGitHub({}, {42: thread}, frozenset({"founder"}))
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPT), "growth", "--base", "master", "--root", str(repo)],
+            env={
+                **os.environ,
+                "GITHUB_ACTIONS": "true",
+                "GITHUB_EVENT_NAME": "pull_request",
+                "GITHUB_REPOSITORY": "theexperiencecompany/gaia",
+                "GITHUB_API_URL": mock_gh.url,
+                "GH_TOKEN": "test-token",
+                "PR_NUMBER": "42",
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        mock_gh.close()
+    assert proc.returncode == code, proc.stdout + proc.stderr
+    assert ("org member(s): founder" if code == 0 else "/approve-ignores") in proc.stdout

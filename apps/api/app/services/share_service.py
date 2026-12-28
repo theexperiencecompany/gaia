@@ -15,6 +15,7 @@ redeem side is async because it reads file bytes.
 """
 
 import mimetypes
+from pathlib import PurePosixPath
 import time
 from urllib.parse import quote
 import uuid
@@ -32,8 +33,8 @@ from app.models.share_models import ShareGrantPayload
 from app.services.remembered_files import require_open_to_current_run
 from app.services.storage.juicefs import (
     JuiceFSUnavailable,
+    open_user_file,
     read_user_file_bytes,
-    resolve_user_file_sync,
     to_workspace_relative_path,
 )
 from app.utils.errors import AppError
@@ -106,12 +107,13 @@ def mint_share_url(
     _assert_secure_host()
     rel = to_workspace_relative_path(workspace_path)
     require_open_to_current_run(user_id, rel)
-    host_path = resolve_user_file_sync(user_id, rel)
+    open_user_file(user_id, rel).close()
+    filename = PurePosixPath(rel).name
     payload = ShareGrantPayload(
         user_id=user_id,
         workspace_rel_path=rel,
-        filename=host_path.name,
-        mimetype=mimetypes.guess_type(host_path.name)[0] or "application/octet-stream",
+        filename=filename,
+        mimetype=mimetypes.guess_type(filename)[0] or "application/octet-stream",
         max_bytes=max_bytes,
         expires_at=time.time() + min(ttl_seconds, SHARE_GRANT_MAX_TTL_SECONDS),
         nonce=uuid.uuid4().hex,
@@ -119,7 +121,7 @@ def mint_share_url(
         toolkit=toolkit,
     )
     token = _serializer().dumps(payload.model_dump())
-    # `safe=''` is defence in depth: the filename is a Path.name, so a path
+    # `safe=''` is defence in depth: the filename is a path's last name, so a
     # separator cannot reach here in the first place.
     return f"{settings.HOST}/api/v1/files/s/{quote(payload.filename, safe='')}?token={token}"  # pragma: no mutate -- quote() sees a Path.name, which holds no separator
 

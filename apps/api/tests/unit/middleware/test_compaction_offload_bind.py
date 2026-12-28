@@ -251,9 +251,7 @@ async def test_persist_writes_raw_jsonl_and_query_json_can_mine_it(
     assert info is not None and info["fmt"] == "jsonl"
 
     # THE POINT: query_json can actually query the file compaction produced.
-    with patch.object(
-        query_json_tool, "resolve_user_file", AsyncMock(return_value=captured["path"])
-    ):
+    with patch.object(query_json_tool, "open_user_file", lambda *_: captured["path"].open("rb")):
         q = await query_json.ainvoke(
             {
                 "path": "tool_outputs/x.jsonl",

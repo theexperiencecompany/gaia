@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 import json
-from pathlib import Path
 
 from pydantic import BaseModel
 
+from app.services.storage.workspace_path import WorkspacePath
 from app.utils.narrowing import is_json_object
 
 SESSION_META_FILENAME = ".meta.json"
@@ -31,7 +31,7 @@ def now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def read_session_meta(meta: Path) -> dict[str, object]:
+def read_session_meta(meta: WorkspacePath) -> dict[str, object]:
     """Best-effort read of a session .meta.json.
 
     Returns an empty dict for missing files, malformed JSON, or non-object
@@ -40,19 +40,19 @@ def read_session_meta(meta: Path) -> dict[str, object]:
     if not meta.exists():
         return {}
     try:
-        loaded = json.loads(meta.read_text(encoding="utf-8"))
+        loaded = json.loads(meta.read_text())
     except (ValueError, OSError):
         return {}
     return loaded if is_json_object(loaded) else {}
 
 
-def write_session_meta(meta: Path, data: dict[str, object]) -> None:
+def write_session_meta(meta: WorkspacePath, data: dict[str, object]) -> None:
     """Stamp schema_version and write compactly. Caller owns the dict."""
     data["schema_version"] = SESSION_META_SCHEMA_VERSION
-    meta.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    meta.write_text(json.dumps(data, separators=(",", ":")))
 
 
-def parse_last_active(meta: Path) -> datetime | None:
+def parse_last_active(meta: WorkspacePath) -> datetime | None:
     """Return the parsed last_active timestamp or None if unparseable.
 
     Used by the stale-session scanner — naive values are coerced to UTC so

@@ -1,6 +1,6 @@
 """Attaching a file through an app action: the run's chat decides whether it may come from the memory folders."""
 
-from pathlib import Path
+from io import BytesIO
 from unittest.mock import MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
@@ -34,12 +34,12 @@ def _share(path: str) -> str:
 
 @pytest.fixture(autouse=True)
 def files():
-    found = MagicMock(return_value=Path("/mnt/jfs/users/u1/file"))
+    found = MagicMock(side_effect=lambda *_: BytesIO(b"x"))
     uploaded = MagicMock(name="file", mimetype="text/plain", s3key="k")
     uploaded.name = "file"
     with (
-        patch.object(attachments, "resolve_user_file_sync", found),
-        patch.object(share_service, "resolve_user_file_sync", found),
+        patch.object(attachments, "open_user_file", found),
+        patch.object(share_service, "open_user_file", found),
         patch.object(share_service, "_assert_secure_host"),
         patch.object(share_service, "_serializer"),
         patch.object(attachments, "FileUploadable") as uploadable,

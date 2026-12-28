@@ -332,11 +332,12 @@ redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
 # suite then dies after 30 vhost attempts; declaring and deleting a vhost is what the
 # suite's setup needs, so that is what ready means. One call: each starts an Erlang VM, and
 # three took 9.4 s of PROBE_TIMEOUT_SECS on an ordinary laptop, so under load a healthy
-# broker never passed and was deleted for it.
+# broker never passed and was deleted for it. It asks is_running first: a vhost added during
+# boot makes the broker skip creating guest, because its database is no longer empty.
 rabbitmq_probe() {
   local vhost="gaia_readiness_$$"
   docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q eval \
-    "V = <<\"${vhost}\">>, ok = rabbit_vhost:add(V, <<\"probe\">>), ok = rabbit_vhost:delete(V, <<\"probe\">>)."
+    "true = rabbit:is_running(), V = <<\"${vhost}\">>, ok = rabbit_vhost:add(V, <<\"probe\">>), ok = rabbit_vhost:delete(V, <<\"probe\">>)."
 }
 
 # rabbit_exec <step> <command...>: run command in the broker as rabbitmq, bounded by

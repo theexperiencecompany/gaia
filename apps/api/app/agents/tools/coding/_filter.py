@@ -6,12 +6,12 @@ not the sandbox):
 
 - **No shell.** ``create_subprocess_exec`` takes an argv list, so the model's
   pattern is data, never parsed by a shell (`;`, `|`, `$()`, backticks, redirects
-  cannot escape). The file is a separate, absolute-path arg, so it can't be read
-  as a flag.
+  cannot escape).
 - **No inherited environment.** The child gets a minimal, secret-free env, so it
   can't exfiltrate the process environment (DB creds, Infisical secrets).
-- **No stdin, absolute binary.** stdin is closed; the binary is resolved to an
-  absolute path so PATH can't be hijacked.
+- **The file is handed over open.** It is the child's stdin, so the child needs no
+  path and cannot be led to another file. The binary is resolved to an absolute
+  path so PATH can't be hijacked.
 - **Bounded.** A wall-clock timeout, a hard output cap, and child rlimits stop a
   pathological pattern (ReDoS) from hanging or OOMing the process.
 """
@@ -24,6 +24,7 @@ from dataclasses import dataclass
 import resource
 import shutil
 import sys
+from typing import BinaryIO
 
 from langchain_core.runnables.config import RunnableConfig
 
@@ -39,7 +40,7 @@ from app.constants.offload import (
     MAX_FILTER_OUTPUT_CHARS,
 )
 from app.services.remembered_files import require_open_path
-from app.services.storage import resolve_user_file
+from app.services.storage import open_user_file
 from shared.py.wide_events import log
 
 # Read a little past the char cap (bytes ≈ chars) so multibyte output still fills
@@ -112,7 +113,7 @@ class FilterSpec:
 async def run_file_filter(
     *, config: RunnableConfig, args: list[str], path: str, spec: FilterSpec
 ) -> str:
-    """Run ``binary args… <file>`` over ONE workspace file and return its output.
+    """Run ``binary args… -`` with ONE workspace file as its stdin and return its output.
 
     ``spec.ok_returncodes`` lists non-error exit codes (e.g. grep returns 1 for "no
     match"); ``spec.empty_message`` is returned when the run succeeds with no output.
@@ -126,10 +127,10 @@ async def run_file_filter(
 
     try:
         program = _resolve_binary(spec.binary)
-        target = await resolve_user_file(user_id, rel)
-        return await _run(
-            program, args, str(target), spec.ok_returncodes, spec.empty_message, spec.error_label
-        )
+        with await asyncio.to_thread(open_user_file, user_id, rel) as file:
+            return await _run(
+                program, args, file, spec.ok_returncodes, spec.empty_message, spec.error_label
+            )
     except FileNotFoundError as e:
         # Either the binary or the file is missing; the message says which.
         return f"Error: {e}"
@@ -146,7 +147,7 @@ async def run_file_filter(
 async def _run(
     program: str,
     args: list[str],
-    target: str,
+    file: BinaryIO,
     ok_returncodes: tuple[int, ...],
     empty_message: str,
     error_label: str,
@@ -154,8 +155,8 @@ async def _run(
     proc = await asyncio.create_subprocess_exec(
         program,
         *args,
-        target,
-        stdin=asyncio.subprocess.DEVNULL,
+        "-",
+        stdin=file,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         env=_SAFE_ENV,

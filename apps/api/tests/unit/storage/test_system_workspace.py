@@ -22,6 +22,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from tests.workspace_paths import in_workspace
 
 from app.agents.workspace.system_files import SystemFile
 from app.services.storage import system_workspace as sw
@@ -30,7 +31,6 @@ from app.services.storage.system_workspace import (
     SANDBOX_SYSTEM_DIR,
     SYSTEM_SUBDIR,
     _library_signature,
-    _link_location,
     _link_target,
     _place_symlink,
     _prune_orphan_system_files,
@@ -380,7 +380,7 @@ def test_an_exploding_mount_lookup_reports_unavailable(
     assert system_subtree_available() is False
 
 
-# ── _link_target / _link_location ────────────────────────────────────
+# ── _link_target ─────────────────────────────────────────────────────
 
 
 def test_the_link_target_is_the_in_sandbox_path_not_a_host_path() -> None:
@@ -390,27 +390,13 @@ def test_the_link_target_is_the_in_sandbox_path_not_a_host_path() -> None:
     assert _link_target("sessions/GUIDE.md").startswith("/workspace/")
 
 
-def test_a_skill_body_links_into_the_skills_overlay_subtree(mount: Path) -> None:
-    # /workspace/skills is a SEPARATE JuiceFS subtree (/skills/<uid>). Placing the
-    # link under users/<uid>/skills instead puts it where nothing ever reads it.
-    assert _link_location(USER, "skills/writing/SKILL.md") == (
-        mount / "skills" / USER / "writing" / "SKILL.md"
-    )
-
-
-def test_a_non_skill_doc_links_under_the_users_subtree(mount: Path) -> None:
-    assert _link_location(USER, "sessions/GUIDE.md") == (
-        mount / "users" / USER / "sessions" / "GUIDE.md"
-    )
-
-
 # ── _place_symlink ───────────────────────────────────────────────────
 
 
 def test_placing_a_link_where_nothing_exists_creates_it(tmp_path: Path) -> None:
     link = tmp_path / "nested" / "INDEX.md"
 
-    assert _place_symlink(link, f"{SANDBOX_SYSTEM_DIR}/INDEX.md") is True
+    assert _place_symlink(in_workspace(link), f"{SANDBOX_SYSTEM_DIR}/INDEX.md") is True
 
     assert link.is_symlink()
     assert link.readlink() == Path(f"{SANDBOX_SYSTEM_DIR}/INDEX.md")
@@ -422,9 +408,9 @@ def test_an_already_correct_link_is_reported_as_unchanged(tmp_path: Path) -> Non
     # link on every provisioning pass and report spurious churn.
     target = f"{SANDBOX_SYSTEM_DIR}/INDEX.md"
     link = tmp_path / "INDEX.md"
-    _place_symlink(link, target)
+    _place_symlink(in_workspace(link), target)
 
-    assert _place_symlink(link, target) is False
+    assert _place_symlink(in_workspace(link), target) is False
     assert link.readlink() == Path(target)
 
 
@@ -435,7 +421,7 @@ def test_a_link_pointing_somewhere_stale_is_repointed(tmp_path: Path) -> None:
     link.symlink_to(f"{SANDBOX_SYSTEM_DIR}/skills/old-name/SKILL.md")
 
     new_target = f"{SANDBOX_SYSTEM_DIR}/skills/writing/SKILL.md"
-    assert _place_symlink(link, new_target) is True
+    assert _place_symlink(in_workspace(link), new_target) is True
     assert link.readlink() == Path(new_target)
 
 
@@ -447,7 +433,7 @@ def test_a_real_per_user_copy_is_replaced_by_the_link(tmp_path: Path) -> None:
     link.write_text("old per-user copy")
 
     target = f"{SANDBOX_SYSTEM_DIR}/INDEX.md"
-    assert _place_symlink(link, target) is True
+    assert _place_symlink(in_workspace(link), target) is True
     assert link.is_symlink()
     assert link.readlink() == Path(target)
 
@@ -472,9 +458,13 @@ async def test_every_system_file_gets_a_link_in_the_users_workspace(
 
     assert await link_system_files_into_workspace(USER) == len(MANIFEST)
 
-    assert (mount / "users" / USER / "INDEX.md").is_symlink()
-    assert (mount / "users" / USER / "sessions" / "GUIDE.md").is_symlink()
-    assert (mount / "skills" / USER / "writing" / "SKILL.md").is_symlink()
+    links = {
+        mount / "users" / USER / "INDEX.md": "INDEX.md",
+        mount / "users" / USER / "sessions" / "GUIDE.md": "sessions/GUIDE.md",
+        mount / "skills" / USER / "writing" / "SKILL.md": "skills/writing/SKILL.md",
+    }
+    for link, rel in links.items():
+        assert link.readlink() == Path(SANDBOX_SYSTEM_DIR) / rel
 
 
 async def test_relinking_an_already_linked_workspace_changes_nothing(

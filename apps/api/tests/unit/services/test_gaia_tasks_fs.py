@@ -20,6 +20,7 @@ from app.services.gaia_tasks_fs import (
     load_stale_bodies,
     sync_user_gaia_tasks,
 )
+from app.services.storage.workspace_path import WorkspacePath
 from tests.helpers import present
 
 pytestmark = pytest.mark.unit
@@ -84,8 +85,10 @@ def todos(tmp_path: Path):
     with (
         patch(f"{MODULE}.todo_repository", repo),
         patch("app.services._vfs_scheduler._is_mounted", return_value=True),
-        patch("app.services._vfs_scheduler.user_workspace_path", return_value=tmp_path),
-        patch(f"{MODULE}.user_workspace_path", return_value=tmp_path),
+        patch(
+            "app.services._vfs_scheduler.user_workspace_path", return_value=WorkspacePath(tmp_path)
+        ),
+        patch(f"{MODULE}.user_workspace_path", return_value=WorkspacePath(tmp_path)),
     ):
         yield repo
 
@@ -148,7 +151,7 @@ async def test_staleness_is_read_from_the_users_own_workspace(tmp_path: Path) ->
     repo = _Todos()
     with (
         patch(f"{MODULE}.todo_repository", repo),
-        patch(f"{MODULE}.user_workspace_path", return_value=tmp_path) as workspace,
+        patch(f"{MODULE}.user_workspace_path", return_value=WorkspacePath(tmp_path)) as workspace,
     ):
         await load_stale_bodies(USER_ID, await fetch_active_projections(USER_ID))
 
