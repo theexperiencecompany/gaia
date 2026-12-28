@@ -52,7 +52,7 @@ Use `GOOGLECALENDAR_CUSTOM_CREATE_EVENT` and include the participants as `attend
 Use `ZOOM_CREATE_A_MEETING` or `MICROSOFT_TEAMS_CREATE_MEETING` to generate the meeting link.
 
 ### Step 4: Share the Meeting Link (Only if Option B OR explicitly requested)
-- **Drafting Email:** Use `GMAIL_CREATE_EMAIL_DRAFT(to="...", subject="...", body="Here is the meeting link: [LINK]")`; call `GMAIL_SEND_DRAFT` only when the user asked to send the email.
+- **Email:** `GMAIL_SEND_EMAIL(recipient_email="...", subject="...", body="Here is the meeting link: [LINK]")` when the user asked to send it, else `GMAIL_CREATE_EMAIL_DRAFT` with the same fields.
 - **Slack:** Use `SLACK_SEND_MESSAGE` to share via Slack.
 
 ### Step 5: Confirm to User

@@ -671,15 +671,19 @@ class TestCallIdentityResolution:
 class TestGmailSchemaModifiers:
     """Tests for Gmail schema modifier hooks."""
 
-    def test_send_email_schema_adds_draft_guidance(self) -> None:
+    def test_send_email_schema_says_when_to_send_draft_or_send_a_saved_draft(self) -> None:
         from app.services.composio.hooks.gmail_hooks import (
             gmail_send_email_schema_modifier,
         )
 
         schema = _make_tool_schema()
         result = gmail_send_email_schema_modifier("GMAIL_SEND_EMAIL", "GMAIL", schema)
-        assert "GMAIL_CREATE_EMAIL_DRAFT" in result.description
-        assert "GMAIL_SEND_DRAFT" in result.description
+        assert result.description.endswith(
+            "\n\nUse this when the user asked for the email to be sent; their approval, when needed, "
+            "shows them the whole email. When they asked only for a draft, use "
+            "GMAIL_CREATE_EMAIL_DRAFT instead. If a draft was already created in the current "
+            "conversation, use GMAIL_SEND_DRAFT with the draft_id instead of this tool."
+        )
 
     def test_compose_schema_requires_a_subject_and_says_what_to_write(self) -> None:
         schema = _make_tool_schema(

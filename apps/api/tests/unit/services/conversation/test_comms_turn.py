@@ -439,7 +439,7 @@ async def test_finished_works_cards_on_the_app_screen_are_named_so_the_reply_doe
 
 
 @pytest.mark.parametrize("surface", [ConversationSource.TELEGRAM, ConversationSource.VOICE])
-async def test_finished_works_cards_are_not_named_where_the_reply_is_not_read_beside_them(
+async def test_cards_a_surface_draws_in_part_or_not_at_all_are_not_named(
     seams: Seams, surface: ConversationSource
 ) -> None:
     seams.conversations.get_source.return_value = surface
@@ -447,6 +447,29 @@ async def test_finished_works_cards_are_not_named_where_the_reply_is_not_read_be
     turn = await build_comms_turn(CLAIM, _batch(6, [_with_cards()]))
 
     assert turn.closing == [seams.context.clock]
+
+
+@pytest.mark.regression
+async def test_a_draft_a_chat_app_posts_whole_is_named_and_what_it_draws_in_part_is_not(
+    seams: Seams,
+) -> None:
+    """Telegram posted the draft card, then the reply typed the same email out under it."""
+    seams.conversations.get_source.return_value = ConversationSource.TELEGRAM
+    work = finished("w6", "t1").model_copy(
+        update={
+            "tool_data": (
+                {"tool_name": "email_compose_data", "data": [{"subject": "Prep call"}]},
+                {"tool_name": "weather_data", "data": {"city": "Pune"}},
+            )
+        }
+    )
+
+    turn = await build_comms_turn(CLAIM, _batch(6, [work]))
+
+    assert turn.closing == [
+        HumanMessage(content=WORK_CARDS_NOTE.format(cards="- email_compose_data: 1")),
+        seams.context.clock,
+    ]
 
 
 async def test_finished_works_cards_are_not_named_to_an_outside_app_that_cannot_show_them(

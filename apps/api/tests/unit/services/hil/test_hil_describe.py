@@ -70,7 +70,7 @@ class TestEmail:
 
         assert described.headline == f"Email bob@x.com, jane@y.com about {quoted('Q3 numbers')}"
 
-    def test_only_the_body_is_a_detail_and_it_sits_behind_the_toggle(self) -> None:
+    def test_only_the_body_is_a_detail_and_it_is_marked_as_long_text(self) -> None:
         assert describe("GMAIL_SEND_EMAIL", EMAIL_ARGS, "Gmail").details == [
             ApprovalDetail(
                 label="Message",
@@ -90,6 +90,13 @@ class TestEmail:
         assert details[0] == ApprovalDetail(
             label=details[0].label, value=quoted(("word " * 100).strip()), expandable=True
         )
+
+    def test_an_email_keeps_its_paragraphs_so_it_is_approved_as_it_will_be_read(self) -> None:
+        body = "Hi Priya,\n\nI can't  make Monday.\n\n\n\nBest,\nAryan\n"
+
+        [detail] = describe("GMAIL_SEND_EMAIL", {"body": body}, "Gmail").details
+
+        assert detail.value == quoted("Hi Priya,\n\nI can't make Monday.\n\nBest,\nAryan")
 
     def test_a_long_recipient_list_is_capped_with_a_count(self) -> None:
         to = [f"p{i}@x.com" for i in range(7)]
@@ -635,7 +642,7 @@ class TestSkillWrites:
                 ApprovalDetail(label="Used by", value="slack_agent"),
                 ApprovalDetail(
                     label="Instructions",
-                    value=quoted("# Standup List blockers first."),
+                    value=quoted("# Standup\nList blockers first."),
                     expandable=True,
                 ),
             ],

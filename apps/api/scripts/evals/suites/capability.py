@@ -94,8 +94,10 @@ def _patch_agent_callbacks() -> None:
     def _with_tracker(
         usage_metadata_callback: UsageMetadataCallbackHandler | None,
         trace_seed: str | None = None,
+        *,
+        traced: bool = True,
     ) -> list[BaseCallbackHandler]:
-        callbacks = original(usage_metadata_callback, trace_seed)
+        callbacks = original(usage_metadata_callback, trace_seed, traced=traced)
         if _ACTIVE_TRACKER is not None:
             callbacks.append(_ACTIVE_TRACKER)
         return callbacks

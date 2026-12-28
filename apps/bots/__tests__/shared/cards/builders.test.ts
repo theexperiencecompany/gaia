@@ -411,6 +411,18 @@ describe("email_compose_data card", () => {
     });
   });
 
+  it("shows the whole email open, since the reply no longer types it out again", () => {
+    const body = `Hi Priya,\n\n${"The numbers moved again. ".repeat(80)}\n\nAryan`;
+    const card = postedCard({
+      tool_name: "email_compose_data",
+      data: [{ to: ["a@test.com"], subject: "S", body }],
+    });
+
+    const quote = card.blocks.find((block) => block.kind === "quote");
+    expect(quote?.markdown).toBe(body);
+    expect(quote?.collapsible).toBeFalsy();
+  });
+
   it("has no Open button before Gmail saved the draft", () => {
     const card = postedCard({
       tool_name: "email_compose_data",

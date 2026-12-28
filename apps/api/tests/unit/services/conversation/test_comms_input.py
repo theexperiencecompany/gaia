@@ -1,6 +1,7 @@
 """What a comms attempt shows the model: stable-id messages for log entries, and the context notes."""
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+import pytest
 
 from app.agents.core.interruption import INTERRUPTION_MARKER, INTERRUPTION_SOURCE
 from app.constants.chat import ConversationSource
@@ -11,6 +12,7 @@ from app.constants.conversation import (
     NOTICE_DELIVERED_NOTE,
     REACTION_NOTE,
     SERVER_RESTART_NOTE,
+    WORK_CARDS_NOTE,
     WORK_DONE_NOTE,
     WORK_FILES_NOTE,
     WORK_MADE_LINE,
@@ -51,6 +53,8 @@ from tests.unit.services.conversation.log_helpers import (
     user,
     wait_met,
 )
+
+WEB = ConversationSource.WEB
 
 
 def batch(*entries: LoggedEntry) -> Batch:
@@ -203,21 +207,21 @@ def test_a_chat_runs_finish_its_approvals_decision_carries_on_is_not_reported_ag
 def test_messages_handed_to_a_working_run_say_the_earlier_request_is_still_owed() -> None:
     """Regression for conversation ac1f090c: a side question mid-research got "36" and no research."""
     u2, u3 = logged(2, user("u2")), logged(3, user("u3"))
-    messages, _ = absorbed_messages([u2, u3], AS_TYPED)
+    messages, _ = absorbed_messages([u2, u3], AS_TYPED, WEB)
     assert ids(messages) == ["log:u2", "log:u3", "log:u3:absorbed"]
     assert messages[-1].content == ABSORBED_NOTE
     assert messages[-1].additional_kwargs == {LOG_SEQ: 3}
-    work, _ = absorbed_messages([logged(4, finished("f", "t1"))], AS_TYPED)
+    work, _ = absorbed_messages([logged(4, finished("f", "t1"))], AS_TYPED, WEB)
     assert ids(work) == ["log:f"]
 
 
 def test_absorbing_stops_at_the_first_stop() -> None:
     u2, u5 = logged(2, user("u2")), logged(5, user("u5"))
     messages, joined = absorbed_messages(
-        [u2, logged(3, stop("s3", 2)), logged(4, user("u4"))], AS_TYPED
+        [u2, logged(3, stop("s3", 2)), logged(4, user("u4"))], AS_TYPED, WEB
     )
     assert (ids(messages), joined) == (["log:u2", "log:u2:absorbed"], (u2,))
-    assert absorbed_messages([u5], AS_TYPED)[1] == (u5,)
+    assert absorbed_messages([u5], AS_TYPED, WEB)[1] == (u5,)
 
 
 def test_a_user_message_reads_as_its_reframed_content_when_it_has_one() -> None:
@@ -241,7 +245,7 @@ def test_a_workflow_fire_reads_as_its_run_request_or_what_was_said_for_it() -> N
 def test_what_was_said_for_a_message_reaches_both_the_attempt_and_an_absorbed_input() -> None:
     reframed = {"u1": "text of u1\n\nFiles: a.pdf"}
     [attempt] = attempt_messages(batch(logged(1, user("u1"))), [], [], reframed)
-    absorbed, _ = absorbed_messages([logged(1, user("u1"))], reframed)
+    absorbed, _ = absorbed_messages([logged(1, user("u1"))], reframed, WEB)
     assert [attempt.content, absorbed[0].content] == [f"[#1] {reframed['u1']}"] * 2
 
 
@@ -400,9 +404,41 @@ def test_work_that_finishes_into_a_running_attempt_names_its_files_too() -> None
         tool_data=(_file("upsert", "summary.md"),),
     )
 
-    messages, _ = absorbed_messages([logged(3, work)], AS_TYPED)
+    messages, _ = absorbed_messages([logged(3, work)], AS_TYPED, WEB)
 
     assert HumanMessage(content=WORK_FILES_NOTE.format(paths="summary.md")) in messages
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("source", "named"),
+    [
+        (ConversationSource.WEB, "- email_compose_data: 1\n- weather_data: 1"),
+        (ConversationSource.IMESSAGE, "- email_compose_data: 1"),
+        (ConversationSource.TELEGRAM, "- email_compose_data: 1"),
+        (ConversationSource.VOICE, None),
+        (ConversationSource.MCP, None),
+    ],
+)
+def test_a_draft_that_finishes_into_a_running_attempt_names_its_card_wherever_it_shows(
+    source: ConversationSource, named: str | None
+) -> None:
+    """Unnamed, the reply retyped the whole email beside the card already holding it."""
+    work = finished("w", "t").model_copy(
+        update={
+            "tool_data": (
+                {"tool_name": "email_compose_data", "data": [{"subject": "Prep call"}]},
+                {"tool_name": "weather_data", "data": {"city": "Pune"}},
+                _file("remove", "old.txt"),
+            )
+        }
+    )
+
+    messages, _ = absorbed_messages([logged(3, work)], AS_TYPED, source)
+
+    notes = [m for m in messages if str(m.content).startswith("[The work above already shows")]
+    expected = [] if named is None else [HumanMessage(content=WORK_CARDS_NOTE.format(cards=named))]
+    assert notes == expected
 
 
 def test_a_pinned_reply_keeps_only_the_words_of_its_own_turn() -> None:

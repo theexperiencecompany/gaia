@@ -12,8 +12,6 @@ from app.agents.core.messages import MessageScope, build_turn_context
 from app.agents.llm.lane import AgentRole
 from app.agents.prompts.comms_prompts import PLATFORM_DELIVERY_NOTE
 from app.constants.chat import (
-    BOT_CONVERSATION_SOURCES,
-    UNRENDERED_SOURCES,
     USER_CHAT_SOURCES,
     ConversationSource,
 )
@@ -44,7 +42,7 @@ from app.models.conversation_log_models import (
     WorkflowRun,
 )
 from app.models.trigger_gate_models import QuietHoursBypass
-from app.services.conversation.comms_input import work_cards_note, work_files_note
+from app.services.conversation.comms_input import delivery_notes
 from app.services.conversation.comms_runner import CommsTurn, step_turn_ref
 from app.services.conversation.log_store_base import not_found
 from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
@@ -241,15 +239,7 @@ async def _delivery_note(
         return [HumanMessage(content=await write_up_note(run)) for _work, run in reported]
     if await conversation_repository.is_workflow_execution(claim.conversation_id):
         return [HumanMessage(content=PLATFORM_DELIVERY_NOTE)]
-    files: list[AnyMessage] = [
-        HumanMessage(content=note) for work in finished if (note := work_files_note(work))
-    ]
-    if source in BOT_CONVERSATION_SOURCES or source in UNRENDERED_SOURCES:
-        return files
-    cards: list[AnyMessage] = [
-        HumanMessage(content=note) for work in finished if (note := work_cards_note(work))
-    ]
-    return files + cards
+    return delivery_notes(finished, source)
 
 
 def _workflow_run(batch: Batch) -> WorkflowRun | None:
