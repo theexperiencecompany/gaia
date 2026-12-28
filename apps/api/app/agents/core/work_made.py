@@ -5,18 +5,20 @@ event's time); the calls cannot. Each write to a connected app is recorded with 
 the call sent and the ids and links the app gave back.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 import re
 
-from pydantic import JsonValue, TypeAdapter
+from pydantic import BaseModel, JsonValue, TypeAdapter
 
 from app.agents.core.outcome_review import effective_call, work_calls
 from app.agents.tools.execute.effect import writes_to_an_app
 from app.agents.tools.execute.resolver import resolve_tool
+from app.constants.connectors import RUN_CONNECTOR_TOOL
 from app.constants.conversation import MADE_ARGUMENT_TEXT_LIMIT, MADE_ARGUMENT_TEXT_TRIMMED
 from app.models.conversation_log_models import MadeInApp
 from app.models.workflow_execution_models import parse_result
 from app.override.langgraph_bigtool.utils import State
+from app.services.hil.connector_risk import read_connector_call
 from app.utils.narrowing import is_json_object
 
 _JSON_OBJECT: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
@@ -27,6 +29,12 @@ _LINK_PREFIXES = ("https://", "http://")
 _RESULT_DATA_KEY = "data"
 
 
+class _ConnectorAnswer(BaseModel):
+    """What run_connector says of a call that ran."""
+
+    ok: bool = False
+
+
 async def made_in_apps(user_id: str, state: State) -> tuple[MadeInApp, ...]:
     """Return every write the delegation made in a connected app, in the order it ran."""
     made: list[MadeInApp] = []
@@ -34,6 +42,10 @@ async def made_in_apps(user_id: str, state: State) -> tuple[MadeInApp, ...]:
         name, arguments = effective_call(call)
         resolved = await resolve_tool(user_id, name)
         if resolved is None or not await writes_to_an_app(resolved):
+            continue
+        if resolved.name == RUN_CONNECTOR_TOOL and not await _connector_made(
+            user_id, arguments, result
+        ):
             continue
         made.append(
             MadeInApp(
@@ -46,6 +58,15 @@ async def made_in_apps(user_id: str, state: State) -> tuple[MadeInApp, ...]:
             )
         )
     return tuple(made)
+
+
+async def _connector_made(user_id: str, arguments: Mapping[str, object], result: str) -> bool:
+    """Return whether a run_connector call wrote and worked: one tool reads and writes, and answers a refusal in words."""
+    answer = parse_result(result)
+    if not isinstance(answer, dict) or not _ConnectorAnswer.model_validate(answer).ok:
+        return False
+    call = await read_connector_call(user_id, RUN_CONNECTOR_TOOL, arguments)
+    return call is not None and call.plan.is_write
 
 
 def returned_ids_and_links(result: str) -> dict[str, str]:

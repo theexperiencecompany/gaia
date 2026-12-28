@@ -16,6 +16,7 @@ from app.constants.browser import (
     SUBMIT_STEP_ARGUMENT,
     BrowserTool,
 )
+from app.constants.connectors import DEFINE_CONNECTOR_TOOL
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 
 _TO_RECIPIENTS = " to {recipients}"
@@ -78,6 +79,14 @@ _SKILL_TARGET = "Used by"
 _SAVE_SKILL = ("save the skill", _TITLE, " for later runs")
 
 HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
+    DEFINE_CONNECTOR_TOOL: ToolDescription(
+        "Replace a connector",
+        ("replace your", " {title}", " connector"),
+        (
+            DetailField("Connector", ("name",), DetailRole.TITLE),
+            DetailField("What it does", ("description",), DetailRole.CONTENT),
+        ),
+    ),
     "GMAIL_SEND_EMAIL": ToolDescription(
         "Send an email",
         ("email", " {recipients}", " about {title}"),

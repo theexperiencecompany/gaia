@@ -73,6 +73,33 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+describe("getNativeIntegrations", () => {
+  it("keeps the logo address the API sends, and is null for an app without one", async () => {
+    const [withLogo, withoutLogo] = NATIVE_CONFIG.integrations;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          integrations: [
+            { ...withLogo, iconUrl: "https://logos.test/gmail.png" },
+            withoutLogo,
+          ],
+        }),
+      ),
+    );
+
+    const icons = (await getNativeIntegrations()).map((app) => [
+      app.slug,
+      app.iconUrl,
+    ]);
+
+    expect(Object.fromEntries(icons)).toEqual({
+      gmail: "https://logos.test/gmail.png",
+      slack: null,
+    });
+  });
+});
+
 describe("marketplaceSlugsToPrerender", () => {
   const CATALOG_SIZE = 200;
 

@@ -13,7 +13,7 @@ directly and never sees builtins.
 
 import re
 
-from app.config.oauth_config import CatalogCached, known_integrations
+from app.config.oauth_config import MCP_DIRECTORY, CatalogCached, known_integrations
 from app.models.oauth_models import OAuthIntegration
 from app.models.subagent_models import Subagent
 
@@ -33,6 +33,9 @@ def _from_oauth(integ: OAuthIntegration) -> Subagent:
         mcp_config=integ.mcp_config,
         available=integ.available,
     )
+
+
+_DIRECTORY_IDS = frozenset(integration.id for integration in MCP_DIRECTORY)
 
 
 @CatalogCached
@@ -67,13 +70,13 @@ def get_subagent_by_id(subagent_id: str) -> Subagent | None:
 def _third_party_name_matchers() -> tuple[tuple[Subagent, re.Pattern[str]], ...]:
     """One whole-word matcher per third-party provider, over its name and its id.
 
-    Internal subagents and short_name are excluded: "todos", "skills", and Google
-    Tasks' "tasks" are ordinary words that appear in task prose constantly. Cached
+    Internal subagents, short_name and the MCP directory are excluded: "todos", "skills",
+    Google Tasks' "tasks", and names like "Craft" or "Motion" are ordinary words. Cached
     with all_subagents(); clear both together if a test injects a fake subagent.
     """
     matchers: list[tuple[Subagent, re.Pattern[str]]] = []
     for sa in all_subagents():
-        if sa.managed_by == "internal":
+        if sa.managed_by == "internal" or sa.id in _DIRECTORY_IDS:
             continue
         # Sorted only so the compiled pattern is stable across runs (set order is
         # not); alternation order cannot change whether it matches, and the only

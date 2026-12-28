@@ -37,8 +37,6 @@ libs/shared/ts/src/chat/types.ts:ToolName
 libs/shared/ts/src/chat/types.ts:WebResult
 libs/shared/ts/src/types/integrations.ts:Integration
 libs/shared/ts/src/types/integrations.ts:IntegrationAuthType
-libs/shared/ts/src/types/integrations.ts:IntegrationCategory
-libs/shared/ts/src/types/integrations.ts:IntegrationManagedBy
 libs/shared/ts/src/types/integrations.ts:IntegrationStatusRecord
 libs/shared/ts/src/types/integrations.ts:IntegrationStatusValue
 libs/shared/ts/src/types/notification.ts:ChannelPlatform

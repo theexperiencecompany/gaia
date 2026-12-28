@@ -56,7 +56,7 @@ function Details({
     name,
     (key: string | undefined) =>
       integration.source === "platform"
-        ? connectIntegration(integrationId, { bearerToken: key })
+        ? connectIntegration(integrationId, { bearer_token: key })
         : addIntegration(integrationId, key),
   );
   const [asksForKey, setAsksForKey] = useState(false);

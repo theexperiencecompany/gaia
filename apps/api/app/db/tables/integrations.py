@@ -16,6 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped
 
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.constants.providers import CredentialProviderName
 from app.db.postgresql import Base
@@ -94,6 +95,11 @@ class IntegrationRow(Base):
         Text, **external_id(IdIssuer.COMPOSIO)
     )
     composio_toolkit: Mapped[str | None] = mapped_column(Text)
+    connector_config: Mapped[dict[str, object] | None] = mapped_column(
+        jsonb(),
+        comment="A connector's spec (what to install and run, its auth and hosts), read and written whole",
+    )
+    connector_verified_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     icon_url: Mapped[str | None] = mapped_column(Text)
     display_priority: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     is_featured: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
@@ -130,6 +136,30 @@ class IntegrationRow(Base):
             "slug",
             unique=True,
             postgresql_where=text("slug IS NOT NULL AND is_public"),
+        ),
+        CheckConstraint(
+            # A platform connector's spec lives in the code catalogue, not on its identity row.
+            f"(connector_config IS NOT NULL) = (source = 'custom' AND managed_by = '{MANAGED_BY_CONNECTOR}')",
+            name="connector_config_iff_connector",
+        ),
+        CheckConstraint(
+            # The unique index below ignores a NULL domain, so a spec without one would slip past it.
+            "connector_config IS NULL OR (connector_config ->> 'provider_domain') IS NOT NULL",
+            name="connector_config_has_domain",
+        ),
+        CheckConstraint(
+            "connector_verified_at IS NULL OR connector_config IS NOT NULL",
+            name="connector_verified_at_needs_connector",
+        ),
+        # One custom connector per creator and provider: the backstop behind define_connector's upsert.
+        Index(
+            "ix_integrations_created_by_connector_domain",
+            "created_by",
+            text("(connector_config ->> 'provider_domain')"),
+            unique=True,
+            postgresql_where=text(
+                "source = 'custom' AND managed_by = 'connector' AND created_by IS NOT NULL"
+            ),
         ),
         Index(
             "ix_integrations_created_by_mcp_server_url_normalized",
@@ -189,6 +219,10 @@ class UserIntegrationRow(Base):
     #: When GAIA first read it: the read before it is an app's backlog, never news.
     first_read_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     primary_account_id: Mapped[str | None] = mapped_column(Text)
+    approved_connector: Mapped[dict[str, object] | None] = mapped_column(
+        jsonb(),
+        comment="The connector spec this user's connect approved, kept whole so it outlives its publisher's copy",
+    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

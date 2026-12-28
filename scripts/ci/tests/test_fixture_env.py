@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from base64 import urlsafe_b64decode
 import os
 from pathlib import Path
 import shutil
@@ -40,6 +41,11 @@ def test_a_bare_environment_gets_every_key_settings_validation_needs() -> None:
     assert all(exported.get(key) for key in KEYS), [k for k in KEYS if not exported.get(k)]
     assert len(exported["BROWSER_TAKEOVER_TOKEN_SECRET"]) >= 32
     assert len(exported["WORKOS_COOKIE_PASSWORD"]) >= 32
+
+
+def test_the_credential_key_is_one_the_api_boots_with() -> None:
+    """Regression: a 28-byte key stopped every sim stack at startup, where the API checks the key it seals with."""
+    assert len(urlsafe_b64decode(_sourced(SCRIPT)["MCP_ENCRYPTION_KEY"])) == 32
 
 
 def test_a_key_the_caller_already_has_is_kept() -> None:

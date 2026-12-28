@@ -128,6 +128,12 @@ def _clear_registry_cache() -> None:
     all_subagents.cache_clear()
 
 
+@pytest.fixture(autouse=True)
+def _no_mcp_directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve only what a test puts in the catalog; the directory's hundreds of servers join it otherwise."""
+    monkeypatch.setattr("app.config.oauth_config.MCP_DIRECTORY", ())
+
+
 @pytest.fixture
 def _fake_provider_registry():
     """Five composio providers incl. the three common-word ids; clears both caches around the test."""

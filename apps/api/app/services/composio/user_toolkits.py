@@ -67,7 +67,10 @@ async def save_user_toolkit(
         )
     )
     await load_user_toolkits()
-    await integration_repository.register_platform(known_integrations())
+    # A toolkit Composio added since the release has no row yet.
+    await integration_repository.register_platform(
+        [i for i in known_integrations() if i.id == record.slug]
+    )
     uow.after_commit(lambda: publish_config_update(USER_TOOLKITS_SCOPE))
     return outcome
 
