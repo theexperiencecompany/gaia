@@ -60,6 +60,7 @@ from app.models.agent_models import (
 )
 from app.models.stream_events import SubagentAgentType
 from app.services.conversation.work_deltas import WorkDeltas
+from app.utils.auth_utils import require_owner
 from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import get_trace_id, log, wide_task
 
@@ -209,9 +210,10 @@ async def _drive(
     """Drive the run; one cut off, by a crash here or with an earlier process, goes on from its own thread, never redone."""
     # The call's thread is its own: anything on it is this run's, from before its process ended.
     cut_before = bool(await thread_messages(ctx))
+    entered = resume_subagent(ctx) if cut_before else ctx
     try:
         outcome = await execute_subagent_stream(
-            ctx=resume_subagent(ctx) if cut_before else ctx,
+            ctx=entered,
             stream_writer=writer,
             integration_metadata=delegation.integration_metadata,
             subagent_id=delegation.subagent_id,
@@ -350,6 +352,30 @@ async def _land(delegation: Delegation, result: str) -> None:
             name=delegation.display.name, subagent_id=delegation.subagent_id, result=result
         ),
     )
+
+
+async def land_lost_run(conversation_id: str, user_id: str, stream_id: str) -> bool:
+    """End a background run whose process died as a stopping one ends its own: the executor is told.
+
+    False when no background run was on stream_id.
+    """
+    registry = RunningSubagents(conversation_id)
+    record = next((each for each in await registry.live() if each.stream_id == stream_id), None)
+    if record is None:
+        return False
+    if not await stop_requested(stream_id):
+        name = record.task_summary or record.agent_name
+        failure = SUBAGENT_FAILED_RESULT.format(name=name, error=SUBAGENT_CUT_BY_RESTART)
+        await leave_for_executor(
+            conversation_id,
+            await require_owner(user_id),
+            SUBAGENT_RESULT_ENTRY.format(name=name, subagent_id=record.subagent_id, result=failure),
+            tag=AgentTag.SUBAGENT_RESULT,
+        )
+    # Last, so a sweep that fails before here finds the record and tells the executor again.
+    await registry.deregister(record)
+    await close_folded_stream(stream_id, conversation_id=conversation_id, user_id=user_id)
+    return True
 
 
 async def _announce(delegation: Delegation, text: str) -> None:

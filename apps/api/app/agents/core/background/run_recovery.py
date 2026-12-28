@@ -43,7 +43,9 @@ async def lost_run(conversation_id: str, task_id: str) -> ExecutorRunItem | None
     kept = await redis_cache.client.hgetall(key)
     if _ITEM not in kept:
         return None
-    if int(kept.get(_RECOVERIES, 0)) >= MAX_EXECUTOR_RECOVERIES:
+    # Equivalent under mutation: a default of 1 is still below the limit of 2.
+    recoveries = int(kept.get(_RECOVERIES, 0))  # pragma: no mutate
+    if recoveries >= MAX_EXECUTOR_RECOVERIES:
         await redis_cache.client.delete(key)
         return None
     return cast(ExecutorRunItem, json.loads(kept[_ITEM]))

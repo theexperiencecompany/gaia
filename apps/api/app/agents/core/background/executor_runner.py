@@ -169,10 +169,10 @@ async def run_executor_background(
         return await _run_until_cut(run, task, configurable)
     task_id = run.task_id or ""
     continuation = _continuation(run, task, configurable)
-    await remember_run(run.conversation_id, task_id, continuation)
-    cut: RunCut | None = None
+    # Equivalent under mutation: read only when the run raised, where all but PAUSED mean ended.
+    cut: RunCut | None = None  # pragma: no mutate
     try:
-        cut = await _run_until_cut(run, task, configurable)
+        cut = await _run_until_cut(run, task, configurable, kept=continuation)
     finally:
         # Ended, however it did, and its work with it. A crash never gets here.
         if cut is not RunCut.PAUSED:
@@ -183,10 +183,16 @@ async def run_executor_background(
 
 
 async def _run_until_cut(
-    run: ExecutorRun, task: str, configurable: AgentConfigurable
+    run: ExecutorRun,
+    task: str,
+    configurable: AgentConfigurable,
+    *,
+    kept: ExecutorRunItem | None = None,
 ) -> RunCut | None:
     """Run it here; a cancel from this process stopping reads as the pause it is, the work going on in the next one."""
     try:
+        if kept is not None:
+            await remember_run(run.conversation_id, run.task_id or "", kept)
         with analytics_context(run_analytics_context(configurable)):
             return await _run_executor(run, task, configurable)
     except asyncio.CancelledError:  # NOSONAR python:S7497

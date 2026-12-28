@@ -1,5 +1,6 @@
 """A run whose process died is continued from what it wrote down before its first step."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -74,6 +75,20 @@ async def test_a_paused_run_stays_kept_for_a_crash_before_its_continuation_start
         await er.run_executor_background(_run("t1"), "file it", {})
 
     assert last_await(queued).args == ("c1", await lost_run("c1", "t1"))
+
+
+async def test_a_stop_that_lands_before_the_run_is_written_down_still_hands_it_on() -> None:
+    stopping = asyncio.Event()
+    stopping.set()
+    with (
+        patch.object(er, "shutdown_requested", return_value=stopping),
+        patch.object(er, "remember_run", AsyncMock(side_effect=asyncio.CancelledError)),
+        patch.object(er, "queue_continuation", new_callable=AsyncMock) as queued,
+    ):
+        cut = await er.run_executor_background(_run("t1"), "file it", {})
+
+    assert cut is er.RunCut.PAUSED
+    assert last_await(queued).args[1]["task"] == "file it"
 
 
 async def test_a_run_that_takes_down_every_process_running_it_is_given_up(redis: Any) -> None:

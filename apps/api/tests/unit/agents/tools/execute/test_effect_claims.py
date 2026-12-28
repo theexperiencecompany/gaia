@@ -1,7 +1,9 @@
 """doc_create_key identity derivation and keep_doc_create boundaries."""
 
 import hashlib
+from http import HTTPStatus
 import json
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -26,6 +28,14 @@ def _digest(text: str) -> str:
 
 def _key(args: dict[str, object]) -> str:
     return doc_create_key("user1", "wf1", "GOOGLEDOCS_CREATE_DOCUMENT", args)
+
+
+def test_what_came_beside_the_text_is_kept_in_its_json_form() -> None:
+    kept = StoredEffect.of(
+        "fetch", "a page", None, artifact={"seen": Path("a/b"), "by": HTTPStatus}
+    )
+
+    assert kept.artifact == {"seen": "a/b", "by": str(HTTPStatus)}
 
 
 class TestDocText:

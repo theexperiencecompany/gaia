@@ -22,6 +22,7 @@ from app.models.stream_events import ToolRunOutcome
 from app.override.langgraph_bigtool import dynamic_tool_node
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from tests._harness.loop_clock import LoopClock
 from tests._harness.waits import never, quiet
 
 pytestmark = pytest.mark.unit
@@ -81,10 +82,11 @@ async def _step(
     call_id: str = "call_1",
     thread: str = "t1",
     asked_in: str = "m1",
+    to: str = "ann",
 ) -> Any:
     """Run one step holding the call, on a node of its own, as a new process would."""
     node = DynamicToolNode({t.name: t for t in world.tools()})
-    call = {"name": name, "args": {"to": "ann"}, "id": call_id, "type": "tool_call"}
+    call = {"name": name, "args": {"to": to}, "id": call_id, "type": "tool_call"}
     config: Any = {"configurable": {"thread_id": thread}}
     return await node._afunc(
         {"messages": [AIMessage(content="", id=asked_in, tool_calls=[call])]},
@@ -140,11 +142,22 @@ async def test_an_answer_from_the_earlier_run_keeps_what_came_beside_its_text(
     assert again.artifact == artifact
 
 
-async def test_a_call_no_thread_could_run_again_just_runs(world: _World, redis: Any) -> None:
+async def test_a_call_nothing_could_name_again_just_runs(world: _World, redis: Any) -> None:
     await _call(world, thread="")
+    await _call(world, call_id="")
+    unknown = await _call(world, "no_such_tool")
 
-    assert world.sent == ["ann"]
+    assert world.sent == ["ann", "ann"]
+    assert "no_such_tool is not a valid tool" in str(unknown.content)
     assert await redis.keys("*") == []
+
+
+async def test_two_calls_of_one_message_under_one_id_both_run(world: _World) -> None:
+    await _call(world, to="ann")
+    await _call(world, to="bob")
+    await _call(world, "spawn_subagent", to="ann")
+
+    assert world.sent == ["ann", "bob", "ann"]
 
 
 @pytest.mark.regression
@@ -158,10 +171,15 @@ async def test_a_call_cut_off_midway_is_not_repeated_but_checked(world: _World) 
     assert "Check its effect" in str(again.content)
 
 
-async def test_a_call_past_the_nodes_time_limit_keeps_its_claim(world: _World) -> None:
+async def test_a_call_past_the_nodes_time_limit_keeps_its_claim(
+    world: _World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = LoopClock(monkeypatch)
     world.ends = never
-    with patch.object(dynamic_tool_node, "TOOL_EXECUTION_TIMEOUT_SECONDS", 0.02):
-        assert "timed out" in str((await _call(world)).content)
+    late = asyncio.create_task(_call(world))
+    await quiet()
+    clock.move(dynamic_tool_node.TOOL_EXECUTION_TIMEOUT_SECONDS + 1)
+    assert "timed out" in str((await late).content)
     world.ends = None
 
     assert "Check its effect" in str((await _call(world)).content)

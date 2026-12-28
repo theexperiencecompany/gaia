@@ -81,11 +81,10 @@ def _claim(request: ToolCallRequest) -> EffectClaim | None:
     if declared_effect(request.tool) is ToolEffect.READ:
         return None
     state: State = cast(State, request.state)
-    return EffectClaim(
-        scope=thread_id,
-        call_id=call_key(state["messages"], call_id),
-        call_digest=call_digest(call["name"], call["args"], None),
-    )
+    digest = call_digest(call["name"], call["args"], None)
+    # With the digest: a model that gives two calls of one message the same id means both.
+    key = f"{call_key(state['messages'], call_id)}:{digest}"
+    return EffectClaim(scope=thread_id, call_id=key, call_digest=digest)
 
 
 def call_key(messages: Sequence[AnyMessage], call_id: str) -> str:
@@ -94,7 +93,7 @@ def call_key(messages: Sequence[AnyMessage], call_id: str) -> str:
     The id alone does not: some models number their calls anew in every message. A step runs the
     calls of the newest model message; anything after that one is a sibling's result.
     """
-    asked_in = next((m.id for m in reversed(messages) if isinstance(m, AIMessage)), None)
+    asked_in = next(m.id for m in reversed(messages) if isinstance(m, AIMessage))
     return f"{asked_in}:{call_id}"
 
 
