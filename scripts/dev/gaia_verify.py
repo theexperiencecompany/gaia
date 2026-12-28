@@ -27,7 +27,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 from lib import local_passes, nx_affected
@@ -273,6 +272,27 @@ def print_summary(report: list[dict[str, object]], counts: dict[str, int], logs:
         print(f"NEXT: fix them, then: mise ci:local --only {','.join(failing)}")
 
 
+def json_summary(
+    base: str,
+    started_at: datetime,
+    files: list[str],
+    report: list[dict[str, object]],
+    counts: dict[str, int],
+    logs: Path,
+) -> dict[str, object]:
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "base": base,
+        "started_at": started_at.isoformat(),
+        "totalMs": int((datetime.now(UTC) - started_at).total_seconds() * 1000),
+        "changedFileCount": len(files),
+        "summary": counts,
+        "checks": report,
+        "ciOnly": ci_only_checks(),
+        "logDir": str(logs),
+    }
+
+
 def hand_off(
     selection: nx_affected.Selection, base: str, log_dir: Path, *, whole_tree: bool
 ) -> None:
@@ -325,17 +345,20 @@ def main() -> int:
 
     if selection is None:
         selection = select_changes(files, args)
+        passes = local_passes.Passes.of(root, base, selection.tasks)
     started_at = datetime.now(UTC)
-    t0 = time.monotonic()
     log_dir = root / LOG_ROOT / (started_at.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}")
     log_dir.mkdir(parents=True, exist_ok=True)
     hand_off(selection, base, log_dir, whole_tree=args.all)
     tasks = [task for check_tasks in to_run.values() for task in check_tasks]
+    for task in tasks:
+        passes.forget(task)
     results: dict[str, nx_affected.TaskResult] = {}
 
     def on_done(task: str, result: nx_affected.TaskResult) -> None:
         results[task] = result
-        if result["status"] in nx_affected.PASSED:
+        # A file that became changed while the check ran is one its key does not name.
+        if result["status"] in nx_affected.PASSED and changed_files(root, base) == files:
             passes.record(task)
         verdict = "pass" if result["status"] in nx_affected.PASSED else "FAIL"
         took = f"{result['seconds']:6.1f}s" if "seconds" in result else " " * 7
@@ -347,18 +370,8 @@ def main() -> int:
     counts = {
         k: sum(r["status"] == k for r in report) for k in ("passed", "failed", "error", "skipped")
     }
-    summary = {
-        "schema_version": SCHEMA_VERSION,
-        "base": base,
-        "started_at": started_at.isoformat(),
-        "totalMs": int((time.monotonic() - t0) * 1000),
-        "changedFileCount": len(files),
-        "summary": counts,
-        "checks": report,
-        "ciOnly": ci_only_checks(),
-        "logDir": str(log_dir.relative_to(root)),
-    }
     if args.json:
+        summary = json_summary(base, started_at, files, report, counts, log_dir.relative_to(root))
         print(json.dumps(summary, indent=2))
     else:
         print_summary(report, counts, log_dir.relative_to(root))

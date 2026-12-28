@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 from typing import ClassVar
+import unicodedata
 
 from pydantic import TypeAdapter, ValidationError, create_model
 import pytest
@@ -164,7 +165,8 @@ def _event_sources(roots: tuple[str, ...]) -> list[tuple[str, str]]:
     return [
         (relative, text)
         for relative, text in _source_texts(roots, (".py",))
-        if _EVENT_CLASS_NAMES.search(text)
+        # NFKC as the parser does it: a full-width spelling is the same identifier.
+        if _EVENT_CLASS_NAMES.search(unicodedata.normalize("NFKC", text))
     ]
 
 
