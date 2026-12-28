@@ -140,7 +140,7 @@ def _longest_first(mutant_name: str) -> float:
     return -_worst_case_time(mutant_name)
 
 
-mutmut_main.estimated_worst_case_time = _longest_first
+vars(mutmut_main)["estimated_worst_case_time"] = _longest_first
 mutmut_main.tests_for_mutant_names = _tests_for_mutant_names  # ty: ignore[invalid-assignment]  # replacing mutmut's function is the patch
 mutmut_main.PytestRunner.run_stats = _run_mapped_stats  # ty: ignore[invalid-assignment]  # replacing mutmut's method is the patch
 mutmut_main.PytestRunner.run_tests = _run_tests  # ty: ignore[invalid-assignment]  # replacing mutmut's method is the patch
