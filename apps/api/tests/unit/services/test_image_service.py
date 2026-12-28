@@ -1,5 +1,6 @@
 """Unit tests for image service operations."""
 
+from collections.abc import Iterator
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -24,6 +25,14 @@ from app.services.image_utils import (
 )
 from shared.py.conversation_wire import ImageData
 from tests.helpers import captured_wide_event, last_await
+
+
+@pytest.fixture(autouse=True)
+def file_rows() -> Iterator[AsyncMock]:
+    """Stand in for the files table; yields the insert of an image's row."""
+    with patch("app.services.image_service.file_repository.create", AsyncMock()) as create:
+        yield create
+
 
 # ---------------------------------------------------------------------------
 # generate_public_id
@@ -354,6 +363,53 @@ class TestGenerateImageStream:
         assert "generation failed" in error_data["error"]
         # Third chunk: DONE
         assert "[DONE]" in chunks[2]
+
+
+class TestTheImagesRow:
+    """An image is deleted by the row that names it, so none is kept without one."""
+
+    async def test_the_image_is_a_file_of_the_chat_it_was_made_in(
+        self, file_rows: AsyncMock
+    ) -> None:
+        with (
+            patch("app.services.image_service.generate_image", AsyncMock(return_value=b"png!")),
+            patch(
+                "app.services.blob_store.cloudinary.uploader.upload",
+                return_value={"secure_url": "https://cdn.example.com/cat.png"},
+            ) as upload,
+        ):
+            await api_generate_image(
+                "a cat", "user-1", improve_prompt=False, conversation_id="conv-1"
+            )
+
+        [row] = last_await(file_rows).args
+        public_id = upload.call_args.kwargs["public_id"]
+        assert (row.kind, row.url, row.public_id, row.filename, row.type, row.size) == (
+            BlobKind.GENERATED_IMAGE,
+            "https://cdn.example.com/cat.png",
+            public_id,
+            f"{public_id}.png",
+            "image/png",
+            4,
+        )
+        assert (row.user_id, row.conversation_id) == ("user-1", "conv-1")
+
+    async def test_an_image_whose_row_cannot_be_written_is_deleted_again(
+        self, file_rows: AsyncMock
+    ) -> None:
+        file_rows.side_effect = RuntimeError("its chat was deleted meanwhile")
+        with (
+            patch("app.services.image_service.generate_image", AsyncMock(return_value=b"png!")),
+            patch("app.services.blob_store.cloudinary.uploader") as cloud,
+        ):
+            cloud.upload.return_value = {"secure_url": "https://cdn.example.com/cat.png"}
+            cloud.destroy.return_value = {"result": "ok"}
+            with pytest.raises(HTTPException):
+                await api_generate_image("a cat", "user-1", improve_prompt=False)
+
+        cloud.destroy.assert_called_once_with(
+            cloud.upload.call_args.kwargs["public_id"], resource_type="image", invalidate=True
+        )
 
 
 class TestApiGenerateImagePins:

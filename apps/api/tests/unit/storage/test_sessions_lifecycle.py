@@ -22,6 +22,7 @@ from pathlib import Path
 import stat
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -232,14 +233,32 @@ async def test_a_conversation_id_that_could_escape_the_session_root_deletes_noth
     assert (mount / "users").is_dir()
 
 
-async def test_delete_touches_nothing_when_the_mount_is_gone(
+async def test_a_deletion_with_the_mount_away_fails_and_touches_nothing(
     mount: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Without the guard this would rmtree the container's local disk path, which
-    # is not the data the sandbox sees.
+    # The files are still in the bucket, so saying they are gone would leave them there; and
+    # without the guard this would rmtree the container's local disk path.
     session = make_session(mount, CONV)
     set_mounted(monkeypatch, False)
+    with pytest.raises(JuiceFSUnavailable):
+        await lc.delete_session_dir(USER, CONV)
+    assert session.is_dir()
+
+
+async def test_a_host_with_no_mount_point_has_no_session_to_delete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "JUICEFS_HOST_MOUNT_PATH", str(tmp_path / "never-made"))
     await lc.delete_session_dir(USER, CONV)
+
+
+async def test_a_file_that_will_not_go_fails_the_deletion(mount: Path) -> None:
+    session = make_session(mount, CONV)
+    with (
+        patch.object(lc.shutil, "rmtree", side_effect=PermissionError("busy")),
+        pytest.raises(PermissionError),
+    ):
+        await lc.delete_session_dir(USER, CONV)
     assert session.is_dir()
 
 

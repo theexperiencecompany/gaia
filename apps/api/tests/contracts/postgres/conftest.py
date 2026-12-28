@@ -32,6 +32,7 @@ from tests.helpers import (
 from tests.unit.services.conversation.runtime_doubles import FakeClock
 from tests.unit.services.conversation.test_conversation_log_contract import UID
 
+from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.config.settings import settings
 import app.db.postgresql as postgresql_module
@@ -292,6 +293,18 @@ async def conversation(pg_engine: AsyncEngine) -> str:
     conversation_id = f"c-{uuid.uuid4().hex}"
     await ensure_postgres_conversation(pg_engine, conversation_id, UID)
     return conversation_id
+
+
+@pytest.fixture
+async def checkpointer(pg_engine: AsyncEngine) -> AsyncIterator[CheckpointerManager]:
+    """Yield a checkpointer over this worker's database."""
+    del pg_engine
+    manager = CheckpointerManager(
+        conninfo=worker_database_url("pgrepo").replace("postgresql+asyncpg", "postgresql")
+    )
+    await manager.setup()
+    yield manager
+    await manager.close()
 
 
 @pytest.fixture

@@ -8,6 +8,9 @@ from types import MappingProxyType
 # a freshly created conversation's sandbox).
 BLOB_DOWNLOAD_TIMEOUT_SECONDS = 30.0
 
+# Files deleted from a store at the same time; each is one request on a worker thread.
+BLOB_DELETES_AT_ONCE = 10
+
 # MIME types of upload-allowed office documents, routed to local extraction.
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -94,9 +97,10 @@ BLOB_ROUTE_RESPONSE_HEADERS = {
 BLOB_ROUTE_INLINE_TYPE_PREFIXES = ("image/", "audio/", "video/", "application/pdf", "text/plain")
 
 
-#: Where Cloudinary serves every asset from, and the resource type whose public id keeps its extension.
+#: Where Cloudinary serves every asset from, and its resource types: a raw one's public id keeps its extension.
 CLOUDINARY_DELIVERY_HOST = "res.cloudinary.com"
 CLOUDINARY_RAW = "raw"
+CLOUDINARY_IMAGE = "image"
 
 
 class BlobKind(StrEnum):
@@ -108,6 +112,10 @@ class BlobKind(StrEnum):
     SUPPORT_ATTACHMENT = "support_attachment"
     # A shared link's pinned file; recipients get it through the content origin, never the blob route.
     LINK_SNAPSHOT = "link_snapshot"
+
+
+#: What the files table holds a row for: every blob that belongs to a chat.
+FILE_KINDS = (BlobKind.CHAT_UPLOAD, BlobKind.GENERATED_IMAGE)
 
 
 class BlobAudience(StrEnum):

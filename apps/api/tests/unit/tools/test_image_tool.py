@@ -21,7 +21,7 @@ MODULE = "app.agents.tools.image_tool"
 
 def _make_config(user_id: str = FAKE_USER_ID) -> dict[str, Any]:
     """Return a minimal RunnableConfig-like dict."""
-    return {"metadata": {"user_id": user_id}}
+    return {"metadata": {"user_id": user_id}, "configurable": {"conversation_id": "conv-1"}}
 
 
 def _writer_mock() -> MagicMock:
@@ -66,6 +66,7 @@ class TestGenerateImage:
             message="A beautiful sunset over the ocean",
             user_id=FAKE_USER_ID,
             improve_prompt=False,
+            conversation_id="conv-1",
         )
 
     @patch(f"{MODULE}.current_stream_writer")

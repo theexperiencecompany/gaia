@@ -3,8 +3,8 @@
 Billing ends first, or nothing is erased. After it, every step is safe to repeat and every step is
 tried even when another failed. The Postgres rows
 go last, in one transaction with the anonymous summary: they hold what a repeat needs (the
-sandbox ids, the file URLs, the record that the account waits), so a step that failed is found
-and done again. The WorkOS login goes just before them. The account is locked while its row
+sandbox ids, the file URLs, what deleted chats still owe, the record that the account waits), so
+a step that failed is found and done again. The WorkOS login goes just before them. The account is locked while its row
 stands, so signing in again meanwhile opens nothing.
 """
 
@@ -23,6 +23,7 @@ from app.constants.platform_links import Platform
 from app.constants.providers import CredentialProviderName
 from app.db.redis import redis_cache
 from app.db.repositories.account_deletions import account_deletion_repository
+from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deleted_account_summaries import deleted_account_summary_repository
 from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
@@ -44,9 +45,11 @@ from app.services.account_deletion.summary import (
     summarise,
 )
 from app.services.account_deletion.trackers import forget_langfuse_traces, forget_posthog_person
-from app.services.blob_store import delete_owner_blobs
+from app.services.blob_store import delete_each, delete_owner_blobs
+from app.services.browser.screenshots import delete_step_screenshots
 from app.services.composio.composio_service import get_composio_service
 from app.services.conversation_service import delete_checkpoint_threads
+from app.services.deleted_chats import delete_leftovers
 from app.services.email import forget_recipient
 from app.services.payments.dodo_cancel import cancel_all_for_deletion
 from app.services.payments.payment_service import payment_service
@@ -118,6 +121,21 @@ async def _delete_blobs(user: UserDocument) -> None:
     )
 
 
+async def _finish_deleted_chats(user: UserDocument) -> None:
+    """Delete what chats deleted before the account still owe: only the outbox names it, and that goes too."""
+    owed = await outbox_repository.unfinished_deleted_chats(user.id)
+    await delete_each(owed, delete_leftovers)
+
+
+async def _delete_screenshots(user: UserDocument) -> None:
+    await delete_step_screenshots(
+        {
+            *await browser_task_repository.screenshot_urls(user.id),
+            *await conversation_repository.step_screenshot_urls(user.id),
+        }
+    )
+
+
 async def _delete_checkpoints(user: UserDocument) -> None:
     await delete_checkpoint_threads(await conversation_repository.ids_for_user(user.id))
 
@@ -168,7 +186,9 @@ STEPS: Final = (
     Step("composio", _revoke_apps),
     Step("chat_accounts", unlink_chat_accounts),
     Step("sandbox", _kill_sandboxes),
+    Step("deleted_chats", _finish_deleted_chats),
     Step("files", _delete_blobs),
+    Step("screenshots", _delete_screenshots),
     Step("checkpoints", _delete_checkpoints),
     Step("juicefs", _delete_workspace),
     Step("emails", _forget_emails),

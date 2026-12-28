@@ -2652,6 +2652,18 @@
         "title": "BatchSyncResponse",
         "type": "object"
       },
+      "BlobKind": {
+        "description": "What a stored blob is; its kind decides who may read it (BLOB_AUDIENCE).",
+        "enum": [
+          "avatar",
+          "chat_upload",
+          "generated_image",
+          "support_attachment",
+          "link_snapshot"
+        ],
+        "title": "BlobKind",
+        "type": "string"
+      },
       "BlobStoreKind": {
         "description": "Where uploaded and generated files live; the value is the BLOB_STORE setting.",
         "enum": [
@@ -13277,7 +13289,7 @@
         "type": "object"
       },
       "FileDocument": {
-        "description": "An uploaded file's metadata as stored in the ``files`` table.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID), which keys the\nrow. The touch_updated_at trigger stamps ``updated_at`` on every write.",
+        "description": "A file of a chat as stored in the ``files`` table: an upload, or an image GAIA made there.\n\nUser-scoped and addressed by the business ``file_id`` (a UUID), which keys the\nrow. The touch_updated_at trigger stamps ``updated_at`` on every write.",
         "properties": {
           "conversation_id": {
             "anyOf": [
@@ -13314,6 +13326,10 @@
           "filename": {
             "title": "Filename",
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BlobKind",
+            "default": "chat_upload"
           },
           "page_wise_summary": {
             "anyOf": [

@@ -481,7 +481,7 @@ class TestFileServiceUpload:
             await FileService.upload(file=_upload_file_mock(), user_id=USER_ID)
 
         public_id = store.put.await_args.args[1]
-        store.delete.assert_awaited_once_with(USER_ID, public_id)
+        store.delete.assert_awaited_once_with(USER_ID, public_id, resource_type="raw")
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_a_failed_row_write_discards_the_workspace_copy_nothing_references(
@@ -754,7 +754,7 @@ class TestFileServiceDelete:
     ):
         mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id="pub-id"))
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
-        store = MagicMock(delete=AsyncMock(side_effect=OSError("blob store is down")))
+        store = MagicMock(delete_urls=AsyncMock(side_effect=OSError("blob store is down")))
 
         with (
             patch("app.services.files.service.blob_store", return_value=store),
@@ -773,18 +773,19 @@ class TestFileServiceDelete:
         mock_vector_index,
     ):
         mock_file_repo.get_by_file_id = AsyncMock(
-            return_value=_file_doc(file_id="f-1", filename="doc.pdf", public_id="file_f-1_doc.pdf")
+            return_value=_file_doc(file_id="f-1", filename="doc.pdf", url="https://files.test/f-1")
         )
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
-        mock_cloudinary_destroy.return_value = {"result": "ok"}
+        store = MagicMock(delete_urls=AsyncMock())
 
-        result = await FileService.delete(file_id="f-1", user_id=USER_ID)
+        with patch("app.services.files.service.blob_store", return_value=store):
+            result = await FileService.delete(file_id="f-1", user_id=USER_ID)
 
         assert result.message == "File deleted successfully"
         assert result.file_id == "f-1"
         assert result.filename == "doc.pdf"
         mock_file_repo.delete_by_file_id.assert_awaited_once_with("f-1", USER_ID)
-        mock_cloudinary_destroy.assert_called_once_with("file_f-1_doc.pdf")
+        store.delete_urls.assert_awaited_once_with(USER_ID, ["https://files.test/f-1"])
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_delete_removes_the_workspace_copy(
@@ -864,37 +865,6 @@ class TestFileServiceDelete:
         assert exc_info.value.detail == "File not found"
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
-    async def test_cloudinary_fails_continues(
-        self,
-        mock_del_cache,
-        mock_file_repo,
-        mock_cloudinary_destroy,
-        mock_vector_index,
-    ):
-        mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id="pub-id"))
-        mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
-        mock_cloudinary_destroy.side_effect = Exception("Cloudinary error")
-
-        # Should NOT raise
-        result = await FileService.delete(file_id="f-1", user_id=USER_ID)
-        assert result.message == "File deleted successfully"
-
-    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
-    async def test_cloudinary_non_ok_result_continues(
-        self,
-        mock_del_cache,
-        mock_file_repo,
-        mock_cloudinary_destroy,
-        mock_vector_index,
-    ):
-        mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id="pub-id"))
-        mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
-        mock_cloudinary_destroy.return_value = {"result": "not found"}
-
-        result = await FileService.delete(file_id="f-1", user_id=USER_ID)
-        assert result.message == "File deleted successfully"
-
-    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_vector_index_fails_continues(
         self,
         mock_del_cache,
@@ -911,36 +881,6 @@ class TestFileServiceDelete:
 
         result = await FileService.delete(file_id="f-1", user_id=USER_ID)
         assert result.message == "File deleted successfully"
-
-    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
-    async def test_no_public_id_skips_cloudinary(
-        self,
-        mock_del_cache,
-        mock_file_repo,
-        mock_cloudinary_destroy,
-        mock_vector_index,
-    ):
-        mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id=None))
-        mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
-
-        result = await FileService.delete(file_id="f-1", user_id=USER_ID)
-        assert result.message == "File deleted successfully"
-        mock_cloudinary_destroy.assert_not_called()
-
-    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
-    async def test_missing_public_id_key_skips_cloudinary(
-        self,
-        mock_del_cache,
-        mock_file_repo,
-        mock_cloudinary_destroy,
-        mock_vector_index,
-    ):
-        mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id=None))
-        mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
-
-        result = await FileService.delete(file_id="f-1", user_id=USER_ID)
-        assert result.message == "File deleted successfully"
-        mock_cloudinary_destroy.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -1311,7 +1251,7 @@ class TestFileServiceOnSelfHost:
         blob.mkdir(parents=True)
         (blob / "data").write_bytes(b"x")
         mock_file_repo.get_by_file_id = AsyncMock(
-            return_value=_file_doc(public_id="file_f-1_doc.pdf")
+            return_value=_file_doc(url=f"/api/v1/blobs/{USER_ID}/file_f-1_doc.pdf")
         )
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
 

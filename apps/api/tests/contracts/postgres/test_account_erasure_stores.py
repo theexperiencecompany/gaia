@@ -8,7 +8,7 @@ the workspace mount.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 from datetime import UTC, datetime
 import json
 from pathlib import Path
@@ -24,7 +24,7 @@ from redis.asyncio import Redis
 import respx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.helpers import ensure_postgres_conversation, present, worker_database_url
+from tests.helpers import ensure_postgres_conversation, present
 from workos import AsyncWorkOSClient
 
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
@@ -120,17 +120,6 @@ def dodo_subscription(user: UserDocument, status: str, **fields: object) -> dict
         "trial_period_days": 0,
         **fields,
     }
-
-
-@pytest.fixture
-async def checkpointer(pg_engine: AsyncEngine) -> AsyncIterator[CheckpointerManager]:
-    del pg_engine
-    manager = CheckpointerManager(
-        conninfo=worker_database_url("pgrepo").replace("postgresql+asyncpg", "postgresql")
-    )
-    await manager.setup()
-    yield manager
-    await manager.close()
 
 
 @pytest.fixture

@@ -9,14 +9,15 @@ critical path (cards.py). Without credentials they go to Redis and
 are served back through a short code (see shot_store), so a run with no object
 store still produces real URLs for web and bots alike.
 
-Best-effort throughout: a failed upload falls back to Redis, and only a frame
+Publishing is best-effort: a failed upload falls back to Redis, and only a frame
 neither took returns None, which leaves the step without a photo rather than
 failing the run. A frame is published as the driver captured it: a JPEG at
 BROWSER_SHOT_WIDTH.
 """
 
 import asyncio
-from functools import lru_cache
+from collections.abc import Collection
+from functools import lru_cache, partial
 from time import perf_counter
 from typing import Protocol, cast
 
@@ -24,7 +25,9 @@ import boto3
 from botocore.config import Config
 
 from app.config.settings import settings
+from app.constants.browser import BROWSER_SHOT_OBJECT_PREFIX
 from app.constants.log_tags import LogTag
+from app.services.blob_store import delete_each
 from app.services.browser.shot_store import SHOT_SUFFIX, store_step_screenshot
 from app.utils.configured import configured
 from shared.py.wide_events import log
@@ -33,10 +36,12 @@ _UPLOAD_TIMEOUT_SECONDS = 15
 _CONTENT_TYPE = "image/jpeg"
 
 
-class _S3Putter(Protocol):
-    """The one boto3 S3 method we use (its clients are dynamically generated and have no static type, so we narrow to exactly what we call)."""
+class _ShotBucket(Protocol):
+    """The boto3 S3 methods we use (its clients are dynamically generated and have no static type, so we narrow to exactly what we call)."""
 
     def put_object(self, *, Bucket: str, Key: str, Body: bytes, ContentType: str) -> object: ...
+
+    def delete_object(self, *, Bucket: str, Key: str) -> object: ...
 
 
 def _r2_public_base() -> str | None:
@@ -54,7 +59,7 @@ def _r2_public_base() -> str | None:
 
 
 @lru_cache(maxsize=1)
-def _r2_client() -> _S3Putter:
+def _r2_client() -> _ShotBucket:
     client = boto3.client(
         "s3",
         endpoint_url=f"https://{settings.CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com",
@@ -68,7 +73,7 @@ def _r2_client() -> _S3Putter:
             retries={"max_attempts": 1},
         ),
     )
-    return cast(_S3Putter, client)
+    return cast(_ShotBucket, client)
 
 
 def _put(image: bytes, key: str) -> None:
@@ -90,7 +95,7 @@ async def publish_step_screenshot(jpeg: bytes, session_id: str, index: int) -> s
         url = await store_step_screenshot(jpeg, session_id, index)
         _log_published(index, size_bytes, "redis", url is not None, started)
         return url
-    key = f"browser_steps/{session_id}/step_{index}{SHOT_SUFFIX}"
+    key = f"{BROWSER_SHOT_OBJECT_PREFIX}{session_id}/step_{index}{SHOT_SUFFIX}"
     try:
         # boto3 is blocking — run it off the event loop.
         await asyncio.to_thread(_put, jpeg, key)
@@ -105,6 +110,26 @@ async def publish_step_screenshot(jpeg: bytes, session_id: str, index: int) -> s
         return url
     _log_published(index, size_bytes, "r2", True, started)
     return f"{base}/{key}"
+
+
+async def delete_step_screenshots(urls: Collection[str]) -> None:
+    """Delete the screenshots the URLs name from R2; raise while any stays.
+
+    A frame kept in Redis expires with its code, so its URL, like any other, is left alone.
+    """
+    base = _r2_public_base()
+    if base is None:
+        return
+    served = f"{base}/{BROWSER_SHOT_OBJECT_PREFIX}"
+    await delete_each([url for url in urls if url.startswith(served)], partial(_delete, base))
+
+
+async def _delete(base: str, url: str) -> None:
+    await asyncio.to_thread(
+        _r2_client().delete_object,
+        Bucket=configured(settings.R2_BUCKET, "R2_BUCKET"),
+        Key=url.removeprefix(f"{base}/"),
+    )
 
 
 def _log_published(index: int, size_bytes: int, backend: str, ok: bool, started: float) -> None:

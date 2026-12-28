@@ -162,14 +162,6 @@ class TestConversationDeletionCleanup:
         with (
             patch("app.services.conversation_service.conversation_repository.delete", mock_delete),
             patch("app.services.conversation_service.revoke_conversation_links", revoke_links),
-            patch(
-                "app.services.conversation_service.delete_session_dir",
-                AsyncMock(),
-            ),
-            patch(
-                "app.services.conversation_service._cleanup_checkpoint_threads",
-                AsyncMock(),
-            ),
         ):
             result = await delete_conversation(conv_id, FAKE_USER)
 
@@ -208,10 +200,6 @@ class TestConversationDeletionCleanup:
                 mock_delete_all,
             ),
             patch("app.services.conversation_service.revoke_conversation_links", revoke_links),
-            patch(
-                "app.services.conversation_service._cleanup_checkpoint_threads",
-                AsyncMock(),
-            ),
         ):
             result = await delete_all_conversations(FAKE_USER)
 

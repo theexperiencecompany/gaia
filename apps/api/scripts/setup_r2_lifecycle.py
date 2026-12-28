@@ -1,8 +1,8 @@
 """Apply the R2 lifecycle rule that expires browser step screenshots.
 
 Browser task recaps are backed by step screenshots in R2 under ``browser_steps/``
-(see ``app/services/browser/screenshots.py``). Nothing deletes them, so they
-accumulate forever. This applies a bucket lifecycle rule that expires those
+(see ``app/services/browser/screenshots.py``), deleted with their chat or their
+account and otherwise kept. This applies a bucket lifecycle rule that expires those
 objects after the retention window, keeping storage bounded. A task's recap stops
 working once its screenshots expire — the history is expected to degrade
 gracefully past the window.
@@ -16,11 +16,11 @@ per environment (or after changing the retention):
 import boto3
 
 from app.config.settings import settings
+from app.constants.browser import BROWSER_SHOT_OBJECT_PREFIX
 
 # Keep recaps replayable for this long; screenshots older than this are reclaimed.
 RETENTION_DAYS = 90
 _LIFECYCLE_RULE_ID = "expire-browser-step-screenshots"
-_SCREENSHOT_PREFIX = "browser_steps/"
 
 
 def main() -> None:
@@ -50,7 +50,7 @@ def main() -> None:
             "Rules": [
                 {
                     "ID": _LIFECYCLE_RULE_ID,
-                    "Filter": {"Prefix": _SCREENSHOT_PREFIX},
+                    "Filter": {"Prefix": BROWSER_SHOT_OBJECT_PREFIX},
                     "Status": "Enabled",
                     "Expiration": {"Days": RETENTION_DAYS},
                 }
@@ -59,7 +59,7 @@ def main() -> None:
     )
     print(
         f"Applied R2 lifecycle rule '{_LIFECYCLE_RULE_ID}' on bucket "
-        f"'{settings.R2_BUCKET}': {_SCREENSHOT_PREFIX}* expire after {RETENTION_DAYS} days."
+        f"'{settings.R2_BUCKET}': {BROWSER_SHOT_OBJECT_PREFIX}* expire after {RETENTION_DAYS} days."
     )
 
 

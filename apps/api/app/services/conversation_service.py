@@ -10,7 +10,6 @@ from psycopg_pool import AsyncConnectionPool
 from app.agents.core.graph_builder.checkpointer_manager import get_checkpointer_manager
 from app.constants.chat import ConversationSource
 from app.constants.error_codes import CONVERSATION_NOT_FOUND
-from app.constants.log_tags import LogTag
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.unit_of_work import current_unit, unit_of_work
@@ -44,7 +43,6 @@ from app.services.conversation.ports import Appended, RuntimePorts
 from app.services.conversation.screen_patches import ScreenTracker
 from app.services.conversation.shown_links import shown_items
 from app.services.links.service import revoke_conversation_links
-from app.services.storage import JuiceFSUnavailable, delete_session_dir
 from app.utils.checkpoint_threads import is_conversation_id, threads_owned_by
 from app.utils.errors import AppError, InvalidConversationIdError
 from shared.py.analytics import UserId
@@ -56,7 +54,6 @@ from shared.py.analytics.catalog.chat import (
     ChatMessagePinned,
     ChatMessageUnpinned,
 )
-from shared.py.wide_events import log
 
 NOT_AUTHENTICATED = "Not authenticated"
 CONVERSATION_NOT_OWNED = "Conversation not found or does not belong to the user"
@@ -95,21 +92,6 @@ async def delete_checkpoint_threads(conversation_ids: Sequence[str]) -> int:
     for thread_id in thread_ids:
         await checkpointer.adelete_thread(thread_id)
     return len(thread_ids)
-
-
-async def _cleanup_checkpoint_threads(conversation_id: str) -> None:
-    """Best-effort wrapper around delete_checkpoint_threads for delete paths.
-
-    Mirrors the session-dir cleanup contract: a failure is logged and swallowed
-    so a Postgres hiccup never fails an already-committed conversation delete;
-    the nightly orphan sweep cleans up anything left behind.
-    """
-    try:
-        await delete_checkpoint_threads([conversation_id])
-    except Exception as e:
-        log.warning(
-            f"{LogTag.AGENT} checkpoint thread cleanup failed", conv=conversation_id, error=str(e)
-        )
 
 
 @unit_of_work
@@ -251,8 +233,6 @@ async def star_conversation(
 async def delete_all_conversations(user: AuthenticatedUser) -> DeleteAllConversationsResponse:
     """Delete all conversations for the authenticated user."""
     user_id = user.user_id
-    # The repository returns the deleted ids so their (non-user-scoped) checkpoint
-    # threads can be cleaned up afterwards.
     chat_ids = await conversation_repository.chat_ids_for_user(user_id)
     if not chat_ids:
         raise HTTPException(status_code=404, detail="No conversations found for the user")
@@ -261,9 +241,6 @@ async def delete_all_conversations(user: AuthenticatedUser) -> DeleteAllConversa
     for conversation_id in chat_ids:
         await revoke_conversation_links(user_id, conversation_id)
     conversation_ids = await conversation_repository.delete_all_chats_for_user(user_id)
-
-    for conversation_id in conversation_ids:
-        await _cleanup_conversation_storage(user_id, conversation_id)
 
     capture(UserId(user_id), ChatConversationDeleted(count=len(conversation_ids)))
     return DeleteAllConversationsResponse(message="All conversations deleted successfully")
@@ -284,29 +261,11 @@ async def delete_conversation(
             detail=CONVERSATION_NOT_OWNED,
         )
 
-    await _cleanup_conversation_storage(user_id, conversation_id)
-
     capture(UserId(user_id), ChatConversationDeleted(conversation_id=conversation_id))
     return ConversationActionResponse(
         message="Conversation deleted successfully",
         conversation_id=conversation_id,
     )
-
-
-async def _cleanup_conversation_storage(user_id: str, conversation_id: str) -> None:
-    """Delete what outlives a deleted conversation's rows (its artifacts, bot sessions and question waits went with them).
-
-    The files and checkpoints are best-effort, with the ARQ prune task and the nightly
-    checkpoint sweep as backstops."""
-    if user_id:
-        try:
-            await delete_session_dir(user_id, conversation_id)
-        except JuiceFSUnavailable as e:
-            log.warning("[conversation] juicefs cleanup skipped", error=str(e))
-        except Exception as e:
-            log.warning("[conversation] session dir cleanup failed", error=str(e))
-
-    await _cleanup_checkpoint_threads(conversation_id)
 
 
 async def get_or_create_todo_conversation(user_id: str, todo_id: str, title: str) -> str:
@@ -337,12 +296,11 @@ async def get_or_create_todo_conversation(user_id: str, todo_id: str, title: str
 
 
 async def delete_todo_conversations(user_id: str, todo_ids: list[str]) -> None:
-    """Delete the chats of deleted tracked todos, with the storage each one left behind."""
+    """Delete the chats of deleted tracked todos."""
     for todo_id in todo_ids:
         if chat_id := await conversation_repository.find_todo_conversation_id(user_id, todo_id):
             await revoke_conversation_links(user_id, chat_id)
-    for conversation_id in await conversation_repository.delete_for_todos(user_id, todo_ids):
-        await _cleanup_conversation_storage(user_id, conversation_id)
+    await conversation_repository.delete_for_todos(user_id, todo_ids)
 
 
 async def pin_message(

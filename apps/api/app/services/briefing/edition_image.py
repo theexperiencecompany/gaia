@@ -38,6 +38,7 @@ EDITION_CONTENT_TYPES: dict[EditionVariant, str] = {
     EditionVariant.PNG: "image/png",
     EditionVariant.JPG: "image/jpeg",
 }
+_RESOURCE_TYPE = "image"  # pragma: no mutate — every served store discards it
 _DAY_SECONDS = 86_400
 #: What a URL's token signs: the edition key, the variant and when it stops loading (epoch seconds).
 _SIGNED = TypeAdapter(tuple[str, EditionVariant, int])
@@ -87,7 +88,7 @@ async def store_edition(owner_id: str, briefing_id: str, png: bytes) -> str:
             owner_id,
             _blob(key, variant),
             content,
-            resource_type="image",  # pragma: no mutate — every served store discards it
+            resource_type=_RESOURCE_TYPE,
             kind=BlobKind.GENERATED_IMAGE,
             content_type=EDITION_CONTENT_TYPES[variant],
         )
@@ -98,7 +99,7 @@ async def delete_edition(owner_id: str, key: str) -> None:
     """Delete every variant of an edition, once its brief is past its retention."""
     store = link_content_store()
     for variant in EditionVariant:
-        await store.delete(owner_id, _blob(key, variant))
+        await store.delete(owner_id, _blob(key, variant), resource_type=_RESOURCE_TYPE)
 
 
 async def _signer() -> URLSafeSerializer | None:

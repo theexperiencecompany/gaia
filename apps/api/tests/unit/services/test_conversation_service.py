@@ -9,11 +9,10 @@ repository's own behaviour (user-scoping, source persistence, message stripping,
 pin semantics) is covered by the real-DB contract suite.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -397,35 +396,15 @@ class TestStarConversation:
         )
 
 
-@dataclass
-class Leftovers:
-    """What outlives a conversation's document, each cleanup patched at its seam."""
-
-    links: AsyncMock
-    sessions: AsyncMock
-    threads: AsyncMock
-
-    def cleaned(self) -> list[tuple[object, ...]]:
-        """Return the conversations each cleanup ran for, one row per cleanup."""
-        return [
-            tuple(c.args for c in mock.await_args_list)
-            for mock in (self.links, self.sessions, self.threads)
-        ]
-
-
 @pytest.fixture
-def leftovers():
-    found = Leftovers(*(AsyncMock() for _ in range(3)))
-    with (
-        patch.object(conversation_service, "revoke_conversation_links", new=found.links),
-        patch.object(conversation_service, "delete_session_dir", new=found.sessions),
-        patch.object(conversation_service, "_cleanup_checkpoint_threads", new=found.threads),
-    ):
-        yield found
+def links_revoked() -> Iterator[AsyncMock]:
+    """Stand in for the links a deleted conversation takes with it; its files are the repository's to owe."""
+    with patch.object(conversation_service, "revoke_conversation_links", new=AsyncMock()) as revoke:
+        yield revoke
 
 
 class TestDeleteConversation:
-    async def test_deletes_single(self, mock_repo, test_user, leftovers):
+    async def test_deletes_single(self, mock_repo, test_user, links_revoked):
         mock_repo.delete.return_value = True
         with patch("app.services.conversation_service.capture") as mock_capture:
             result = await delete_conversation("conv_abc", test_user)
@@ -433,24 +412,19 @@ class TestDeleteConversation:
             "conv_abc",
             "Conversation deleted successfully",
         )
-        # What outlives the rows goes with it: links, session dir, checkpoints.
-        assert leftovers.cleaned() == [
-            ((USER_ID, "conv_abc"),),
-            ((USER_ID, "conv_abc"),),
-            (("conv_abc",),),
-        ]
+        links_revoked.assert_awaited_once_with(USER_ID, "conv_abc")
         mock_capture.assert_called_once_with(
             UserId(USER_ID), ChatConversationDeleted(conversation_id="conv_abc")
         )
 
-    async def test_raises_404_when_not_found(self, mock_repo, test_user, leftovers):
+    async def test_raises_404_when_not_found(self, mock_repo, test_user, links_revoked):
         mock_repo.delete.return_value = False
         with pytest.raises(HTTPException) as exc_info:
             await delete_conversation("nonexistent", test_user)
         assert exc_info.value.status_code == 404
 
-    async def test_delete_all_cleans_up_each_conversation_like_a_single_delete(
-        self, mock_repo, test_user, leftovers
+    async def test_delete_all_revokes_each_conversations_links_like_a_single_delete(
+        self, mock_repo, test_user, links_revoked
     ):
         mock_repo.chat_ids_for_user.return_value = ["conv_1", "conv_2"]
         mock_repo.delete_all_chats_for_user.return_value = ["conv_1", "conv_2"]
@@ -459,9 +433,7 @@ class TestDeleteConversation:
         assert result.message == "All conversations deleted successfully"
         mock_repo.chat_ids_for_user.assert_awaited_once_with(USER_ID)
         mock_repo.delete_all_chats_for_user.assert_awaited_once_with(USER_ID)
-        owned = ((USER_ID, "conv_1"), (USER_ID, "conv_2"))
-        unowned = (("conv_1",), ("conv_2",))
-        assert leftovers.cleaned() == [owned, owned, unowned]
+        assert links_revoked.await_args_list == [call(USER_ID, "conv_1"), call(USER_ID, "conv_2")]
         mock_capture.assert_called_once_with(UserId(USER_ID), ChatConversationDeleted(count=2))
 
     async def test_delete_all_raises_404_when_none(self, mock_repo, test_user):
@@ -788,7 +760,9 @@ class TestTrackedTodoChat:
         with pytest.raises(RuntimeError, match="todo-1"):
             await get_or_create_todo_conversation(USER_ID, "todo-1", "Watch")
 
-    async def test_deleting_todos_cleans_up_after_each_of_their_chats(self, mock_repo, leftovers):
+    async def test_deleting_todos_deletes_their_chats_and_the_links_to_them(
+        self, mock_repo, links_revoked
+    ):
         mock_repo.find_todo_conversation_id.side_effect = ["conv-1", "conv-2"]
         mock_repo.delete_for_todos.return_value = ["conv-1", "conv-2"]
         with patch("app.services.conversation_service.capture") as mock_capture:
@@ -799,9 +773,7 @@ class TestTrackedTodoChat:
             (USER_ID, "todo-2"),
         ]
         mock_repo.delete_for_todos.assert_awaited_once_with(USER_ID, ["todo-1", "todo-2"])
-        owned = ((USER_ID, "conv-1"), (USER_ID, "conv-2"))
-        unowned = (("conv-1",), ("conv-2",))
-        assert leftovers.cleaned() == [owned, owned, unowned]
+        assert links_revoked.await_args_list == [call(USER_ID, "conv-1"), call(USER_ID, "conv-2")]
         # Not a conversation the user deleted: no chat analytics for it.
         mock_capture.assert_not_called()
 

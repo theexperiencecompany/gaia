@@ -9,7 +9,7 @@ Local and S3 blobs stay private and are served by the authenticated blob route.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Collection, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 import io
@@ -17,7 +17,7 @@ import os
 from pathlib import Path
 import re
 import shutil
-from typing import Protocol, TypedDict, assert_never, cast
+from typing import Protocol, TypedDict, TypeVar, assert_never, cast
 from urllib.parse import unquote, urlsplit
 
 import boto3
@@ -32,6 +32,7 @@ from app.config.deployment import BlobStoreKind
 from app.config.settings import settings
 from app.constants.files import (
     BLOB_AUDIENCE,
+    BLOB_DELETES_AT_ONCE,
     BLOB_DOWNLOAD_TIMEOUT_SECONDS,
     BLOB_ROUTE_URL_PREFIX,
     CLOUDINARY_DELIVERY_HOST,
@@ -59,6 +60,7 @@ _UNSAFE_KEY_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
 _CLOUDINARY_PATH = re.compile(
     r"/(?P<cloud>[^/]+)/(?P<resource_type>[^/]+)/upload/(?:v\d+/)?(?P<public_id>.+)"
 )
+_T = TypeVar("_T")
 #: What Cloudinary answers a destroy with once the asset is not there.
 _CLOUDINARY_GONE = frozenset({"ok", "not found"})
 
@@ -85,8 +87,15 @@ class BlobStore(Protocol):
         """Return a stored blob's bytes; url is what put returned for it."""
         ...
 
-    async def delete(self, owner_id: str, public_id: str) -> None:
+    async def delete(self, owner_id: str, public_id: str, *, resource_type: str) -> None:
         """Best-effort removal: a failure is logged, never raised."""
+        ...
+
+    async def delete_urls(self, owner_id: str, urls: Collection[str]) -> None:
+        """Delete the owner's blobs the URLs name, trying each; raise while any stays.
+
+        One already gone is done, and a URL this store does not serve is left alone.
+        """
         ...
 
 
@@ -127,10 +136,15 @@ class CloudinaryBlobStore:
             response.raise_for_status()
             return response.content
 
-    async def delete(self, owner_id: str, public_id: str) -> None:
+    async def delete(self, owner_id: str, public_id: str, *, resource_type: str) -> None:
         del owner_id
         try:
-            response = await asyncio.to_thread(cloudinary.uploader.destroy, public_id)
+            response = await asyncio.to_thread(
+                cloudinary.uploader.destroy,
+                public_id,
+                resource_type=resource_type,
+                invalidate=True,
+            )
             if CloudinaryDestroyResult.model_validate(response).result != "ok":
                 log.warning("[blobs] cloudinary delete did not confirm", public_id=public_id)
         except Exception as e:
@@ -141,25 +155,41 @@ class CloudinaryBlobStore:
                 error_type=type(e).__name__,
             )
 
-    async def delete_urls(self, urls: Collection[str]) -> int:
-        """Delete the assets of this Cloudinary account the URLs name, CDN copies included; return how many.
-
-        Raises when Cloudinary keeps one. A URL of any other host is not ours and is left alone.
-        """
-        assets = [asset for url in urls if (asset := _cloudinary_asset(url)) is not None]
-        if assets:
+    async def delete_urls(self, owner_id: str, urls: Collection[str]) -> None:
+        """Delete the assets of this Cloudinary account the URLs name, CDN copies included."""
+        del owner_id
+        hosted = [url for url in urls if urlsplit(url).hostname == CLOUDINARY_DELIVERY_HOST]
+        if hosted:
+            # Before the account is read: while it is not set up, no URL would look like ours.
             require_cloudinary()
-        for asset in assets:
-            response = await asyncio.to_thread(
-                cloudinary.uploader.destroy,
-                asset.public_id,
-                resource_type=asset.resource_type,
-                invalidate=True,
-            )
-            result = CloudinaryDestroyResult.model_validate(response).result
-            if result not in _CLOUDINARY_GONE:
-                raise RuntimeError(f"Cloudinary kept an asset it was asked to delete: {result}")
-        return len(assets)
+        assets = [asset for url in hosted if (asset := _cloudinary_asset(url)) is not None]
+        await delete_each(assets, _destroy)
+
+
+async def _destroy(asset: _CloudinaryAsset) -> None:
+    response = await asyncio.to_thread(
+        cloudinary.uploader.destroy,
+        asset.public_id,
+        resource_type=asset.resource_type,
+        invalidate=True,
+    )
+    result = CloudinaryDestroyResult.model_validate(response).result
+    if result not in _CLOUDINARY_GONE:
+        raise RuntimeError(f"Cloudinary kept an asset it was asked to delete: {result}")
+
+
+async def delete_each(items: Collection[_T], delete: Callable[[_T], Awaitable[None]]) -> None:
+    """Delete every item, a few at a time; raise them all together when any failed."""
+    turn = asyncio.Semaphore(BLOB_DELETES_AT_ONCE)
+
+    async def in_turn(item: _T) -> None:
+        async with turn:
+            await delete(item)
+
+    ended = await asyncio.gather(*(in_turn(item) for item in items), return_exceptions=True)
+    failures = [error for error in ended if isinstance(error, Exception)]
+    if failures:
+        raise ExceptionGroup(f"{len(failures)} of {len(items)} files were not deleted", failures)
 
 
 class _S3ListedObject(BaseModel):
@@ -262,6 +292,13 @@ def _blob_route_url(owner_id: str, key: str) -> str:
     return f"{BLOB_ROUTE_URL_PREFIX}/{owner_id}/{key}"
 
 
+def _served_keys(owner_id: str, urls: Collection[str]) -> list[str]:
+    """Return the keys of the owner's own blobs the URLs name on the blob route."""
+    prefix = _blob_route_url(owner_id, "")
+    keys = [url.removeprefix(prefix) for url in urls if url.startswith(prefix)]
+    return [key for key in keys if _is_safe_key(key)]
+
+
 class LocalVolumeBlobStore:
     """Blobs under <root>/<owner_id>/<key>/, served by the authenticated blob route."""
 
@@ -327,7 +364,8 @@ class LocalVolumeBlobStore:
             raise FileNotFoundError(f"no local blob {public_id!r} for owner {owner_id}")
         return await asyncio.to_thread(blob.path.read_bytes)
 
-    async def delete(self, owner_id: str, public_id: str) -> None:
+    async def delete(self, owner_id: str, public_id: str, *, resource_type: str) -> None:
+        del resource_type
         blob_dir = self._blob_dir(owner_id, blob_key(public_id))
         if not blob_dir.is_dir():
             log.warning(
@@ -335,6 +373,19 @@ class LocalVolumeBlobStore:
             )
             return
         await asyncio.to_thread(shutil.rmtree, blob_dir)
+
+    async def delete_urls(self, owner_id: str, urls: Collection[str]) -> None:
+        """Delete the owner's blobs the URLs name; raise while any stays."""
+        keys = _served_keys(owner_id, urls)
+        if keys:
+            self.ensure_ready()
+
+        async def remove(key: str) -> None:
+            blob_dir = self._blob_dir(owner_id, key)
+            if blob_dir.is_dir():
+                await asyncio.to_thread(shutil.rmtree, blob_dir)
+
+        await delete_each(keys, remove)
 
     async def delete_owner(self, owner_id: str) -> None:
         """Delete everything stored under an owner; raises when any of it stays."""
@@ -530,7 +581,8 @@ class S3BlobStore:
             raise FileNotFoundError(f"no S3 blob {public_id!r} for owner {owner_id}")
         return blob.content
 
-    async def delete(self, owner_id: str, public_id: str) -> None:
+    async def delete(self, owner_id: str, public_id: str, *, resource_type: str) -> None:
+        del resource_type
         object_key = self._object_key(owner_id, blob_key(public_id))
         try:
             await asyncio.to_thread(self.client.delete_object, Bucket=self.bucket, Key=object_key)
@@ -542,6 +594,16 @@ class S3BlobStore:
                 error=str(e),
                 error_type=type(e).__name__,
             )
+
+    async def delete_urls(self, owner_id: str, urls: Collection[str]) -> None:
+        """Delete the owner's objects the URLs name; raise while any stays."""
+
+        async def remove(key: str) -> None:
+            await asyncio.to_thread(
+                self.client.delete_object, Bucket=self.bucket, Key=self._object_key(owner_id, key)
+            )
+
+        await delete_each(_served_keys(owner_id, urls), remove)
 
     async def delete_owner(self, owner_id: str) -> None:
         """Delete everything stored under an owner; raises when any of it stays."""
@@ -687,7 +749,7 @@ async def delete_owner_blobs(owner_id: str, urls: Collection[str]) -> None:
     if served is not None:
         await served.delete_owner(owner_id)
         return
-    await CloudinaryBlobStore().delete_urls(urls)
+    await CloudinaryBlobStore().delete_urls(owner_id, urls)
     if settings.LINK_CONTENT_BUCKET:
         await _r2_link_content_store().delete_owner(owner_id)
 
