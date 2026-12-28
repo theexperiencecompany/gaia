@@ -150,6 +150,7 @@ services:
       retries: 5
       start_period: 10m
       start_interval: 5s
+    stop_grace_period: 75s
 
   migrate:
     image: ghcr.io/theexperiencecompany/gaia:${GAIA_VERSION:-latest}

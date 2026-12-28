@@ -261,6 +261,8 @@ def _coolify_service(name: str, service: YamlMap, shared_env: Anchored) -> YamlM
             **service["healthcheck"],
             "test": Flow(service["healthcheck"]["test"]),
         }
+    if "stop_grace_period" in service:
+        out["stop_grace_period"] = service["stop_grace_period"]
     if service.get("restart") == ONE_SHOT_RESTART:
         # Coolify restarts every service unless told not to, and counts an exited one as down.
         out["restart"] = ONE_SHOT_RESTART

@@ -8,8 +8,8 @@ from app.agents.core.background.executor_runner import (
     DETACHED_EXECUTOR_TASK_NAME,
 )
 from app.agents.core.subagents.delegation import BACKGROUND_SUBAGENT_TASK_NAME
-from app.services.conversation.composition import running_steps
 from app.utils import background_tasks
+from tests._harness.steps import running_steps
 
 #: call_executor spawns its live run unnamed, so the task carries the coroutine's name.
 LIVE_EXECUTOR_TASK_NAME = "run_executor_background"

@@ -222,7 +222,7 @@ WORK_LOST_REPORT = (
 WORK_UNRECORDED_REPORT = (
     "The background work ended, but its result could not be saved, so it cannot be shown."
 )
-# The finish save's whole budget, retries included: under the 20 s a shutdown drains steps for and
+# The finish save's whole budget, retries included: under the 20 s a shutdown gives cut-off work and
 # the 60 s a timed-out job has to clean up, with no single store call left to wait its own 30 s.
 WORK_FINISH_SAVE_SECONDS = 15.0
 #: conv:work_ended:{conversation_id}:{task_id} exists once a finish its own process could not save was given up on.
@@ -235,8 +235,6 @@ WORK_ENDED_MARK_SECONDS = 2.0
 APPROVAL_EXPIRY_GRACE = timedelta(minutes=5)
 # The gate asks in the log, then registers the row: a request older than this with no row never will have one.
 APPROVAL_REGISTER_GRACE = timedelta(minutes=1)
-# How long a shutting-down process lets its running conversation steps finish.
-STEP_DRAIN_GRACE_SECONDS = 20.0
 
 # The WebSocket push a user's clients get after a change to a conversation's list row
 # (title, last activity, unread, star), so the conversation list re-syncs.
