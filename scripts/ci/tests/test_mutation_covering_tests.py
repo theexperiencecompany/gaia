@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import shutil
 import time
@@ -111,3 +112,74 @@ def test_a_batch_judges_each_module_by_its_own_tests_alone(
     assert not isinstance(results, mutation.Outcome)
     judged = {(str(name).rpartition(".")[0], status) for name, status in results}
     assert judged == {("app.m", "survived"), ("app.n", "killed")}
+
+
+FUNCTIONS = """\
+def near(value):
+    return value * 2
+
+
+def far(value):
+    return value * 3
+
+
+def untested(value):
+    return value * 4
+"""
+
+
+@pytest.fixture
+def checkout(
+    workspace: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Stand the workspace in for apps/api, with a module two test files reach; return a workdir."""
+    (workspace / "app/m.py").write_text(FUNCTIONS)
+    (workspace / "tests/test_m.py").write_text(
+        "from app.m import far, near\n\n\ndef test_near():\n    far(1)\n    assert near(3) == 6\n"
+    )
+    monkeypatch.setattr(mutation, "API_ROOT", workspace)
+    monkeypatch.setenv("MUTMUT_MAX_CHILDREN", "2")
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
+    return tmp_path_factory.mktemp("work") / "tree"
+
+
+@pytest.mark.parametrize(("far_is", "status"), [("9", "pass"), ("far(3)", "survivors")])
+def test_the_nearest_tests_settle_what_they_kill_and_every_test_judges_the_rest(
+    workspace: Path, checkout: Path, tmp_path: Path, far_is: str, status: str
+) -> None:
+    """Six in seven mapped tests of a database module reach no mutant, and cost most of its time."""
+    (workspace / "tests/test_all.py").write_text(
+        f"from app.m import far\n\n\ndef test_far():\n    assert far(3) == {far_is}\n"
+    )
+    venv = mutation.venv_python()
+    records = tmp_path / "records"
+    records.mkdir()
+    request = mutation.ModuleRequest(
+        "app/m.py", ("tests/test_all.py", "tests/test_m.py"), "[[1,10]]", "[[1,10]]"
+    )
+
+    (rest,) = mutation.settle_nearest([request], venv, checkout, records)
+
+    # Only near() is settled: far() survived the nearest test, and nothing reaches untested().
+    assert rest.scope == "[[3,10]]"
+    assert rest.testfiles == request.testfiles
+    assert not list(records.iterdir())
+
+    assert mutation.mutate_batch([rest], venv, checkout, records) == []
+    (record,) = records.iterdir()
+    assert json.loads(record.read_text())["status"] == status
+
+
+def test_a_module_its_nearest_tests_kill_outright_is_done(
+    workspace: Path, checkout: Path, tmp_path: Path
+) -> None:
+    (workspace / "tests/test_all.py").write_text("def test_slow():\n    raise SystemExit(1)\n")
+    request = mutation.ModuleRequest(
+        "app/m.py", ("tests/test_all.py", "tests/test_m.py"), "[[2,2]]", "[[2,2]]"
+    )
+
+    left = mutation.settle_nearest([request], mutation.venv_python(), checkout, tmp_path)
+
+    assert left == []
+    record = tmp_path / mutation.report.record_name("app/m.py", "")
+    assert json.loads(record.read_text())["status"] == "pass"
