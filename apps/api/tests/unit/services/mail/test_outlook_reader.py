@@ -66,7 +66,12 @@ def _message(**changes: object) -> dict[str, object]:
         "conversationId": "c'1",
         "isDraft": True,
         "attachments": [
-            {"name": "deck.pdf", "size": 9, "lastModifiedDateTime": "2026-12-28T10:00:00Z"}
+            {
+                "id": "att-1",
+                "name": "deck.pdf",
+                "size": 9,
+                "lastModifiedDateTime": "2026-12-28T10:00:00Z",
+            }
         ],
         **changes,
     }
@@ -113,7 +118,7 @@ async def test_the_draft_reads_as_everything_it_would_send(proxy: MagicMock) -> 
         thread_participants=["dhruv@acme.com", "vee@fund.com"],
         html="<p>Hi <b>Vee</b></p>",
         attachment_sizes=[9],
-        attachment_versions=["2026-12-28T10:00:00Z"],
+        attachment_versions=["att-1 2026-12-28T10:00:00Z"],
     )
     read, conversation = proxy.call_args_list
     assert read.kwargs["endpoint"] == f"{GRAPH}/me/messages/AAMk%2F1%3D"
@@ -121,7 +126,7 @@ async def test_the_draft_reads_as_everything_it_would_send(proxy: MagicMock) -> 
     assert _query(read) == {
         "$select": "from,toRecipients,ccRecipients,isDraft,bccRecipients,replyTo,subject,body,"
         "conversationId",
-        "$expand": "attachments($select=name,size,lastModifiedDateTime)",
+        "$expand": "attachments($select=id,name,size,lastModifiedDateTime)",
     }
     assert conversation.kwargs["endpoint"] == f"{GRAPH}/me/messages"
     assert _query(conversation) == {
@@ -131,6 +136,18 @@ async def test_the_draft_reads_as_everything_it_would_send(proxy: MagicMock) -> 
     }
     assert read.kwargs["connected_account_id"] == provider_account_id("ca_2")
     assert conversation.kwargs["connected_account_id"] == provider_account_id("ca_2")
+
+
+async def test_a_replaced_file_shows_even_when_outlook_gives_no_modified_time(
+    proxy: MagicMock,
+) -> None:
+    drafts = []
+    for attachment_id in ("att-1", "att-2"):
+        file = {"id": attachment_id, "name": "deck.pdf", "size": 9, "lastModifiedDateTime": None}
+        proxy.side_effect = _answer(_message(attachments=[file]))
+        drafts.append(await read_outlook_draft(USER_ID, SEND, account=None))
+
+    assert drafts[0] != drafts[1]
 
 
 async def test_a_new_plain_text_draft_reads_without_a_sender_subject_or_conversation(

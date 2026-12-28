@@ -19,7 +19,7 @@ OUTLOOK_TOOLKIT = "OUTLOOK"
 _PARTY_FIELDS = "from,toRecipients,ccRecipients,isDraft"
 _MESSAGE_QUERY = {
     "$select": f"{_PARTY_FIELDS},bccRecipients,replyTo,subject,body,conversationId",
-    "$expand": "attachments($select=name,size,lastModifiedDateTime)",
+    "$expand": "attachments($select=id,name,size,lastModifiedDateTime)",
 }
 _CONVERSATION_MESSAGES = 50
 
@@ -54,7 +54,10 @@ async def read_outlook_draft(
         ),
         html=content if is_html else "",
         attachment_sizes=[attachment.size for attachment in message.attachments],
-        attachment_versions=[attachment.last_modified for attachment in message.attachments],
+        # Outlook may leave the modified time out, so the attachment's own id counts too.
+        attachment_versions=[
+            f"{attachment.id} {attachment.last_modified}" for attachment in message.attachments
+        ],
     )
 
 

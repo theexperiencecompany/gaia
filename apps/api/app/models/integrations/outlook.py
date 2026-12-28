@@ -42,8 +42,9 @@ class GraphItemBody(_GraphModel):
 
 
 class GraphAttachment(_GraphModel):
-    """One attached file or item, under $select=name,size,lastModifiedDateTime."""
+    """One attached file or item, under $select=id,name,size,lastModifiedDateTime."""
 
+    id: str
     name: str
     size: int
     last_modified: str | None = Field(alias="lastModifiedDateTime")
