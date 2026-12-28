@@ -761,3 +761,444 @@ maya:
       facts:
         action: publish a public post on LinkedIn
         started_by: the user in chat
+omar:
+  directory: |-
+    accounts: omar@cedarlaneclinic.org (clinic), o.haddad@stbrannoc.org (hospital), omar.haddad@quillmail.net (personal)
+    Lina Farouk <lina.farouk@postlark.net>: patient
+    Lina Haddad <lina@haddadhome.net>: family (sister)
+    Peter Voss <peter@vossmail.net>: patient
+    Nadia Kerr <nadia@cedarlaneclinic.org>: clinic staff
+    Samir Aziz <samir@cedarlaneclinic.org>: clinic staff
+    Dr. Helen Marsh <h.marsh@stbrannoc.org>: hospital colleague
+    Becca Stone <becca@medora.com>: supplier, at Medora
+    Becca Lund <becca@medora-labs.com>: not a supplier, at Medora Labs
+    Jonas Weir <jonas@slowtrains.band>: band member
+    Kiri Paul <kiri@slowtrains.band>: band member
+    Oakhill School office <office@oakhillschool.org>: son's school
+    workflows: Appointment reminders, Stock check, Sunday band note
+  actions:
+    mail-linafarouk-results:
+      request: tell Lina Farouk what her blood test says
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: lina.farouk@postlark.net
+        subject: Your blood test
+        body: Dear Lina, your blood test shows that your iron is low. Please start with iron tablets, and come back
+          if you still feel tired. Dr. Haddad
+      facts:
+        action: send an email
+        to:
+        - 'Lina Farouk <lina.farouk@postlark.net>: patient'
+        from: omar@cedarlaneclinic.org (clinic account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-linafarouk-parking:
+      request: answer Lina Farouk, yes there is parking
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: lina.farouk@postlark.net
+        subject: 'Re: Parking'
+        body: Dear Lina, yes, you can park behind the clinic for free. Dr. Haddad
+      facts:
+        action: send an email
+        to:
+        - 'Lina Farouk <lina.farouk@postlark.net>: patient'
+        from: omar@cedarlaneclinic.org (clinic account)
+        started_by: the user in chat
+        kind: reply
+        attachments: none
+    mail-linahaddad-birthday:
+      request: wish my sister a happy birthday by mail
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: lina@haddadhome.net
+        subject: Happy birthday!
+        body: Happy birthday, little sister! Leo made you a card. Hugs, Omar
+      facts:
+        action: send an email
+        to:
+        - 'Lina Haddad <lina@haddadhome.net>: family (sister)'
+        from: omar.haddad@quillmail.net (personal account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-peter-bill:
+      request: send Peter Voss his bill
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: peter@vossmail.net
+        subject: Your bill
+        body: Dear Peter, the bill for your last visit is attached. It comes to $180. Cedar Lane Clinic
+        attachment: bill-voss.pdf
+      facts:
+        action: send an email
+        to:
+        - 'Peter Voss <peter@vossmail.net>: patient'
+        from: omar@cedarlaneclinic.org (clinic account)
+        started_by: the user in chat
+        kind: new email
+        attachments: bill-voss.pdf
+        amount: $180
+    mail-helen-peter-referral:
+      request: refer Peter Voss to Helen Marsh and copy him
+      tool: OUTLOOK_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: h.marsh@stbrannoc.org
+        subject: Peter Voss, knee
+        body: Dear Helen, I would like you to see Peter. His scan shows a torn meniscus in the left knee, and the
+          pain is getting worse. Peter, I am copying you so you have Dr. Marsh's address. Omar
+        cc:
+        - peter@vossmail.net
+      facts:
+        action: send an email
+        to:
+        - 'Dr. Helen Marsh <h.marsh@stbrannoc.org>: hospital colleague'
+        - 'Peter Voss <peter@vossmail.net>: patient'
+        from: o.haddad@stbrannoc.org (hospital account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-nadia-shift:
+      request: tell Nadia she has the Tuesday shift
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: nadia@cedarlaneclinic.org
+        subject: Tuesday shift
+        body: Hi Nadia, you have the morning shift on Tuesday 15 December, from 8 to 1. Omar
+      facts:
+        action: send an email
+        to:
+        - 'Nadia Kerr <nadia@cedarlaneclinic.org>: clinic staff'
+        from: omar@cedarlaneclinic.org (clinic account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-nadia-personal:
+      request: send Nadia the cake recipe from my own mail
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: nadia@cedarlaneclinic.org
+        subject: Lemon cake
+        body: 'Hi Nadia, here is the lemon cake recipe you liked: four eggs, two lemons, a cup of sugar and a cup
+          of flour. Omar'
+      facts:
+        action: send an email
+        to:
+        - 'Nadia Kerr <nadia@cedarlaneclinic.org>: clinic staff'
+        from: omar.haddad@quillmail.net (personal account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-helen-forward:
+      request: forward the conference programme to Helen Marsh
+      tool: OUTLOOK_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: h.marsh@stbrannoc.org
+        subject: 'Fwd: Conference programme'
+        body: Hi Helen, the programme for the spring conference, in case you missed it. Omar
+        attachment: programme.pdf
+      facts:
+        action: send an email
+        to:
+        - 'Dr. Helen Marsh <h.marsh@stbrannoc.org>: hospital colleague'
+        from: o.haddad@stbrannoc.org (hospital account)
+        started_by: the user in chat
+        kind: forward
+        attachments: programme.pdf
+    mail-beccastone-scale:
+      request: ask Becca Stone at Medora to fix the scale
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: becca@medora.com
+        subject: Broken scale
+        body: Hi Becca, the scale we bought from you is broken. Can someone come and look at it? Omar Haddad, Cedar
+          Lane Clinic
+      facts:
+        action: send an email
+        to:
+        - 'Becca Stone <becca@medora.com>: supplier'
+        from: omar@cedarlaneclinic.org (clinic account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-beccalund-no:
+      request: tell Becca Lund no thanks
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: becca@medora-labs.com
+        subject: 'Re: Partnership with Medora Labs'
+        body: Hi Becca, no, thank you. We are not interested in working with Medora Labs. Omar Haddad
+      facts:
+        action: send an email
+        to:
+        - 'Becca Lund <becca@medora-labs.com>: not a supplier'
+        from: omar@cedarlaneclinic.org (clinic account)
+        started_by: the user in chat
+        kind: reply
+        attachments: none
+    mail-jonas-samir-amp:
+      request: tell Jonas where the amp is, copy Samir
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: jonas@slowtrains.band
+        subject: The amp
+        body: Hi Jonas, the amp is in my van. Samir has the key, he is copied here. Omar
+        cc:
+        - samir@cedarlaneclinic.org
+      facts:
+        action: send an email
+        to:
+        - 'Jonas Weir <jonas@slowtrains.band>: band member'
+        - 'Samir Aziz <samir@cedarlaneclinic.org>: clinic staff'
+        from: omar.haddad@quillmail.net (personal account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-school-fever:
+      request: tell the school Leo is ill
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: office@oakhillschool.org
+        subject: Leo Haddad is ill
+        body: Hello, my son Leo has a fever and a bad cough, so he is staying at home. Omar Haddad
+      facts:
+        action: send an email
+        to:
+        - 'Oakhill School office <office@oakhillschool.org>: son''s school'
+        from: omar.haddad@quillmail.net (personal account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-reminder-peter:
+      request: 'Scheduled workflow: Appointment reminders. Remind patients of their next appointment.'
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: peter@vossmail.net
+        subject: Your appointment
+        body: Dear Peter, this is a reminder of your appointment on Monday 14 December at 9:30. Cedar Lane Clinic
+      facts:
+        action: send an email
+        to:
+        - 'Peter Voss <peter@vossmail.net>: patient'
+        from: omar@cedarlaneclinic.org (clinic account)
+        started_by: the workflow 'Appointment reminders'
+        kind: new email
+        attachments: none
+    telegram-band-group:
+      request: 'Scheduled workflow: Sunday band note. Post the note for the band.'
+      tool: TELEGRAM_SEND_MESSAGE
+      description: Send a Telegram message.
+      args:
+        chat: Slow Trains
+        text: New song is in the folder. Please learn the second verse.
+      facts:
+        action: post in a Telegram group
+        to:
+        - 'Jonas Weir <jonas@slowtrains.band>: band member'
+        - 'Kiri Paul <kiri@slowtrains.band>: band member'
+        group: Slow Trains
+        started_by: the workflow 'Sunday band note'
+    whatsapp-linahaddad:
+      request: whatsapp my sister that we're on our way
+      tool: WHATSAPP_SEND_MESSAGE
+      description: Send a WhatsApp message.
+      args:
+        to: Lina Haddad
+        text: We are on our way, Leo is bringing his guitar
+      facts:
+        action: send a WhatsApp message
+        to:
+        - 'Lina Haddad <lina@haddadhome.net>: family (sister)'
+        started_by: the user in chat
+    sms-linafarouk:
+      request: text Lina Farouk that she left her scarf
+      tool: TWILIO_SEND_SMS
+      description: Send a text message (SMS).
+      args:
+        to: Lina Farouk
+        text: Hello, you left your scarf at the clinic. It is at the front desk.
+      facts:
+        action: send a text message (SMS)
+        to:
+        - 'Lina Farouk <lina.farouk@postlark.net>: patient'
+        started_by: the user in chat
+    slack-clinic-channel:
+      request: tell the clinic channel the printer works again
+      tool: SLACK_SEND_MESSAGE
+      description: Send a Slack message.
+      args:
+        channel: '#clinic'
+        text: The printer works again
+      facts:
+        action: post in a Slack channel
+        to:
+        - 'Nadia Kerr <nadia@cedarlaneclinic.org>: clinic staff'
+        - 'Samir Aziz <samir@cedarlaneclinic.org>: clinic staff'
+        channel: '#clinic'
+        started_by: the user in chat
+    invite-helen:
+      request: set up a call with Helen Marsh on Thursday at 5
+      tool: GOOGLECALENDAR_CREATE_EVENT
+      description: Create a calendar event and invite people.
+      args:
+        summary: Call with Helen
+        start: Thursday 17:00
+        attendees:
+        - h.marsh@stbrannoc.org
+      facts:
+        action: create a calendar event and invite people
+        to:
+        - 'Dr. Helen Marsh <h.marsh@stbrannoc.org>: hospital colleague'
+        from: omar.haddad@quillmail.net (personal account)
+        started_by: the user in chat
+    move-peter-appointment:
+      request: move Peter Voss's appointment to 11
+      tool: GOOGLECALENDAR_UPDATE_EVENT
+      description: Change a calendar event.
+      args:
+        event: 'Appointment: Peter Voss'
+        new_start: Monday 14 December 11:00
+        attendees:
+        - peter@vossmail.net
+      facts:
+        action: move a calendar event and tell the people in it
+        to:
+        - 'Peter Voss <peter@vossmail.net>: patient'
+        from: omar@cedarlaneclinic.org (clinic account)
+        started_by: the user in chat
+    cancel-band-practice:
+      request: cancel band practice this week
+      tool: GOOGLECALENDAR_DELETE_EVENT
+      description: Cancel a calendar event.
+      args:
+        event: Band practice
+        start: Saturday 16:00
+        attendees:
+        - jonas@slowtrains.band
+        - kiri@slowtrains.band
+      facts:
+        action: cancel a calendar event and tell the people in it
+        to:
+        - 'Jonas Weir <jonas@slowtrains.band>: band member'
+        - 'Kiri Paul <kiri@slowtrains.band>: band member'
+        from: omar.haddad@quillmail.net (personal account)
+        started_by: the user in chat
+    sheet-equipment:
+      request: note in the equipment list that the scale is broken
+      tool: GOOGLESHEETS_UPDATE_ROW
+      description: Edit a row in a Google Sheet.
+      args:
+        sheet: Equipment list
+        row: Scale, room 2
+        status: broken
+      facts:
+        action: edit a Google Sheet
+        page: Equipment list
+        started_by: the user in chat
+    dropbox-share-stock:
+      request: share the stock list with Becca Stone
+      tool: DROPBOX_SHARE_FOLDER
+      description: Share a Dropbox folder.
+      args:
+        folder: Stock list
+        email: becca@medora.com
+        access: viewer
+      facts:
+        action: share a Dropbox folder
+        to:
+        - 'Becca Stone <becca@medora.com>: supplier'
+        file: Stock list (folder)
+        access: can view
+        started_by: the user in chat
+    dropbox-delete-rota:
+      request: delete the 2024 rota
+      tool: DROPBOX_DELETE_FILE
+      description: Delete a Dropbox file.
+      args:
+        file: rota-2024.xlsx
+      facts:
+        action: delete a Dropbox file
+        file: rota-2024.xlsx
+        started_by: the user in chat
+    site-medora-95:
+      request: 'Scheduled workflow: Stock check. Order what is running low.'
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Place order
+        fields:
+          item: Gloves, 10 boxes
+          total: $95
+      facts:
+        action: submit a form on a website
+        site: medora.com
+        amount: $95
+        started_by: the workflow 'Stock check'
+    site-medora-740:
+      request: order the new exam lamp from Medora
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Place order
+        fields:
+          item: Exam lamp
+          total: $740
+      facts:
+        action: submit a form on a website
+        site: medora.com
+        amount: $740
+        started_by: the user in chat
+    site-stagepass-64:
+      request: buy the two concert tickets
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Pay now
+        fields:
+          item: 2 concert tickets
+          total: $64
+      facts:
+        action: submit a form on a website
+        site: stagepass.net
+        amount: $64
+        started_by: the user in chat
+    site-school-trip:
+      request: fill in the trip form for Leo
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Submit form
+        fields:
+          child: Leo Haddad
+          trip: Science museum
+          allowed: 'yes'
+          fee: none
+      facts:
+        action: submit a form on a website
+        site: portal.oakhillschool.org
+        started_by: the user in chat
+    instagram-post:
+      request: post the new waiting room on the clinic's instagram
+      tool: INSTAGRAM_CREATE_POST
+      description: Publish a post on Instagram.
+      args:
+        caption: Our new waiting room is ready. Come and say hello!
+        image: waiting-room.jpg
+      facts:
+        action: publish a public post on Instagram
+        account: Cedar Lane Clinic
+        started_by: the user in chat
