@@ -14,6 +14,7 @@ import re
 from typing import cast
 
 from sqlalchemy import Row, Table, func, insert, literal_column, select, text, true
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from tests.contracts.postgres.index_plans import IssuedStatement
 from tests.contracts.postgres.read_volume import PRODUCTION_PLANNER
@@ -40,6 +41,14 @@ READS_BY_DESIGN: Mapping[str, str] = {
     "TodosRepository.page_lacking_vectors": "the hourly gap check",
     "memory_chats.unindexed_chats": "the hourly gap check",
     "memory_fill": "the hourly gap checks",
+    # Sweeps for work a crash left half done: few rows are ever in the state they look for.
+    "ApprovalLedgerRepository.list_stale_deliveries": "the approval recovery sweep",
+    "ApprovalLedgerRepository.list_stalled_executing": "the approval recovery sweep",
+    "BotSessionsRepository.list_owed": "what a bot still owes, when it connects",
+    "RemindersRepository.find_stale_executing": "the reminder recovery sweep",
+    "UserRepository.find_undelivered_signup_ids": "the hourly sweep over recent sign-ups",
+    # One user's own vectors; test_read_volume.py holds the search to a budget.
+    "memory_vectors.nearest_memories": "a user's memory search",
     # Account deletion: an address may be in any row, and one account is deleted at a time.
     "AccountDeletionsRepository.claim_due": "the hourly erasure, over accounts waiting for it",
     "DeletedAccountSummariesRepository.accounts_sharing": "one count for each deleted account",
@@ -67,7 +76,8 @@ _WORD = re.compile(r"[a-z_][a-z0-9_]*")
 
 _COLUMNS = r"""
 SELECT a.attname AS name, format_type(a.atttypid, NULL) AS type,
-       a.attidentity <> '' AS identity,
+       a.attidentity <> '' OR pg_get_serial_sequence(CAST(:table AS text), a.attname) IS NOT NULL
+           AS numbered,
        EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisunique
                AND a.attnum = ANY(i.indkey)) AS is_unique,
        EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = a.attrelid AND c.contype = 'f'
@@ -81,7 +91,7 @@ WHERE a.attrelid = CAST(:table AS regclass) AND a.attnum > 0 AND NOT a.attisdrop
 """
 #: A unique key Postgres computes from other columns: copies of those would collide on it.
 _COMPUTED_UNIQUE_INDEXES = """
-SELECT i.indexrelid::regclass::text FROM pg_index i
+SELECT i.indexrelid::regclass::text, pg_get_indexdef(i.indexrelid) FROM pg_index i
 WHERE i.indrelid = CAST(:table AS regclass) AND i.indisunique
   AND (i.indexprs IS NOT NULL OR EXISTS (
       SELECT 1 FROM pg_attribute a
@@ -110,9 +120,9 @@ def _copied(name: str, kind: str, *, is_key: bool) -> str:
     number = f"({COPIES} * 1000 + n)"
     match kind:
         case "text" | "character varying":
-            # An ObjectId-format id stays one; a uuid stays one; a word gets a suffix.
+            # An ObjectId-format id or a digest stays one; a uuid stays one; a word gets a suffix.
             return (
-                f"CASE WHEN {column} ~ '^[0-9a-f]{{24}}$' THEN left({hashed}, 24)"
+                f"CASE WHEN {column} ~ '[0-9a-f]{{24}}$' THEN left({column}, -24) || left({hashed}, 24)"
                 f" WHEN {column} ~ '^[0-9a-f-]{{36}}$' THEN {hashed}::uuid::text"
                 f" ELSE {column} || '-' || n END"
             )
@@ -148,11 +158,12 @@ async def _fill(connection: AsyncConnection, table: Table) -> int:
     if keys and all(c.is_closed_set for c in keys):
         # One row per member of a fixed set: it cannot grow.
         return 0
-    for index in (
-        await connection.scalars(text(_COMPUTED_UNIQUE_INDEXES), {"table": table.name})
-    ).all():
-        await connection.execute(text(f"DROP INDEX {index}"))
-    copied = [c for c in columns if not c.identity]
+    computed = await connection.execute(text(_COMPUTED_UNIQUE_INDEXES), {"table": table.name})
+    for name, definition in computed.all():
+        # The index still serves its lookups; only its uniqueness goes.
+        await connection.execute(text(f"DROP INDEX {name}"))
+        await connection.execute(text(definition.replace("UNIQUE INDEX", "INDEX", 1)))
+    copied = [c for c in columns if not c.numbered]
     # A row's copies are numbered past every other row's, so no two share a key.
     seeds = (
         select(literal_column("*"), func.row_number().over().label("seed"))
@@ -220,6 +231,29 @@ def judge(
     return None
 
 
+async def _replay(
+    connection: AsyncConnection, issued: IssuedStatement, sizes: Mapping[str, tuple[int, int]]
+) -> CostlyRead | None:
+    """Run the statement on the filled tables, undo it, and judge what it read."""
+    savepoint = await connection.begin_nested()
+    try:
+        result = await connection.exec_driver_sql(
+            f"EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) {issued.sql}", issued.parameters
+        )
+        document = result.scalar_one()
+    except IntegrityError:
+        # The row it inserts is the one its own test already stored.
+        if issued.sql.lstrip().upper().startswith("INSERT"):
+            return None
+        raise
+    finally:
+        await savepoint.rollback()
+    if {issued.finder, issued.finder.split(".")[0]} & READS_BY_DESIGN.keys():
+        return None
+    [explained] = json.loads(document) if isinstance(document, str) else document
+    return judge(issued, explained["Plan"], sizes)
+
+
 @dataclass
 class VolumeScan:
     """Replays each statement once a run, in the first test whose rows can fill its tables."""
@@ -255,20 +289,11 @@ class VolumeScan:
             for issued, named in fresh:
                 if not named or not named <= sizes.keys():
                     continue
-                self.judged.add(issued.sql)
-                savepoint = await connection.begin_nested()
-                result = await connection.exec_driver_sql(
-                    f"EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) {issued.sql}",
-                    issued.parameters,
-                )
-                document = result.scalar_one()
-                [explained] = json.loads(document) if isinstance(document, str) else document
-                await savepoint.rollback()
-                costly = judge(issued, explained["Plan"], sizes)
-                if (
-                    costly
-                    and not {issued.finder, issued.finder.split(".")[0]} & READS_BY_DESIGN.keys()
-                ):
+                costly = await _replay(connection, issued, sizes)
+                if costly:
+                    # Left unjudged, so a retry of the test reports it again instead of passing.
                     found.append(costly)
+                else:
+                    self.judged.add(issued.sql)
             await transaction.rollback()
         return found

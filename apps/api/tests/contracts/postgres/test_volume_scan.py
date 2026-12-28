@@ -42,6 +42,17 @@ async def test_a_filter_on_a_column_everyone_shares_is_costly(
     assert costly.reason == f"reads {COPIES + 1} rows of todos to return 0"
 
 
+async def test_a_retried_test_reports_the_same_query_again(
+    pg_engine: AsyncEngine, owner: str, scan: VolumeScan
+) -> None:
+    """CI reruns a failed test: the scan once skipped what it had seen, so the rerun passed."""
+    issued = IssuedStatement("Probe.by_title", "SELECT id FROM todos WHERE title = $1", ("x",))
+
+    first = await scan.costly_reads(pg_engine, [issued])
+
+    assert await scan.costly_reads(pg_engine, [issued]) == first != []
+
+
 async def test_a_users_own_rows_are_cheap_however_many_others_have(
     pg_engine: AsyncEngine, owner: str, scan: VolumeScan
 ) -> None:
