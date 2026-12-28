@@ -21,6 +21,7 @@ from app.api.v1.middleware.rate_limiter import (
     limiter,
     rate_limit_handler,
 )
+from app.api.v1.middleware.security_headers import SecurityHeadersMiddleware
 from app.api.v1.middleware.timeline import TimelineMiddleware
 from app.api.v1.middleware.timeout import RequestTimeoutMiddleware
 from app.api.v1.middleware.unhandled_exception import UnhandledExceptionMiddleware
@@ -105,6 +106,9 @@ def configure_middleware(app: FastAPI) -> None:
         allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
         allow_headers=["*"],
     )
+
+    # Outside CORS so preflights, maintenance and refused requests carry the headers too.
+    app.add_middleware(SecurityHeadersMiddleware)
 
     # Wide-event boundary — outermost (see block comment above).
     app.add_middleware(LoggingMiddleware)

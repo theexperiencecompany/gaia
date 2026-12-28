@@ -9,6 +9,12 @@ API_V1_PREFIX = "/api/v1"
 #: client reading it can never miss one of them.
 RETRY_AFTER_HEADER = "Retry-After"
 
+CONTENT_TYPE_HEADER = "Content-Type"
+CSP_HEADER = "Content-Security-Policy"
+CONTENT_TYPE_OPTIONS_HEADER = "X-Content-Type-Options"
+FRAME_OPTIONS_HEADER = "X-Frame-Options"
+STRICT_TRANSPORT_SECURITY_HEADER = "Strict-Transport-Security"
+
 #: The ErrorEnvelope code of every rate-limit refusal, the per-route limiter's and the tiered one's.
 RATE_LIMIT_EXCEEDED_CODE = "rate_limit_exceeded"
 

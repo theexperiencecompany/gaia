@@ -88,7 +88,8 @@ def _decode_session(token: str, secret: str) -> _Session | None:
 async def resolve_session_token(token: str) -> str | None:
     """Warm the secret cache, then verify a request-path token.
 
-    Returns the user id, or None for an invalid, expired, or revoked token.
+    Returns the user id, or None for an invalid, expired, or revoked token. A failed
+    lookup raises: a token whose revocation could not be checked is never accepted.
     """
     secret = await _session_secret()
     session = _decode_session(token, secret) if secret is not None else None
@@ -98,18 +99,7 @@ async def resolve_session_token(token: str) -> str | None:
     # Version check — stateless JWTs are revoked by bumping
     # auth_credentials.token_version on password change.
     # Credential lookup is the revocation source.
-    try:
-        credential = await local_credentials_repository.get_by_user_id(user_id)
-    except Exception as exc:
-        # DB unavailable must not turn a revoked token valid. For legacy
-        # ver-0 tokens we keep the old behaviour (they pre-date the version
-        # field and may exist before any credential row), otherwise fail closed.
-        log.warning(
-            "local session version check failed — DB unavailable",
-            error=str(exc),
-            error_type=type(exc).__name__,
-        )
-        return user_id if session.version == 0 else None
+    credential = await local_credentials_repository.get_by_user_id(user_id)
     if credential is None:
         # No credential row: only honour legacy ver 0 tokens (pre-migration).
         return user_id if session.version == 0 else None
