@@ -34,6 +34,7 @@ from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, 
 from app.agents.prompts import delegation_prompts
 from app.agents.prompts.delegation_prompts import (
     BACKGROUND_DELEGATION_ACK,
+    SUBAGENT_CUT_BY_RESTART,
     SUBAGENT_FAILED_RESULT,
     SUBAGENT_RESULT_ENTRY,
     THREAD_BUSY_REFUSAL,
@@ -55,6 +56,7 @@ from app.services.conversation.tool_cards import FoldedCards
 from app.utils import background_tasks
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log
+from tests._harness.waits import never, quiet
 from tests.helpers import WideEventRecorder, captured_wide_event, last_await
 from tests.unit.services.conversation.log_helpers import user
 from tests.unit.services.conversation.runtime_doubles import Runtime
@@ -707,6 +709,27 @@ class TestABackgroundRunsBoundary:
             "error": "graph exploded",
         }
         assert await RunningSubagents(CONVERSATION).get("row-1") is None
+        assert not await _thread_held()
+
+    @pytest.mark.regression
+    async def test_a_run_cut_off_by_a_deploy_tells_the_executor(
+        self, redis: Any, client_edges: SimpleNamespace
+    ) -> None:
+        """It landed nothing, so the executor waited for a result nobody would send."""
+        stopping = asyncio.Event()
+        stopping.set()
+        with (
+            patch(f"{MODULE}.execute_subagent_stream", new=AsyncMock(side_effect=never)),
+            patch(f"{MODULE}.shutdown_requested", return_value=stopping),
+        ):
+            await delegate(_delegation(), background=True)
+            await quiet()
+            assert await background_tasks.drain_background_tasks(0) >= 1
+
+        cut = SUBAGENT_FAILED_RESULT.format(
+            name="summarise the report", error=SUBAGENT_CUT_BY_RESTART
+        )
+        assert _landings(client_edges.deliver) == [_landing(cut)]
         assert not await _thread_held()
 
     async def test_a_landing_that_cannot_be_delivered_is_recorded(
