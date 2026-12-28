@@ -1,3 +1,4 @@
+import type { TemporaryChat } from "@shared/api/generated";
 import {
   type ConversationView,
   DISPLAY_STATE,
@@ -13,6 +14,8 @@ import { type MadeUpTool, TOOLS, timelineOf } from "./tools";
 export interface ChatMoment {
   view?: ConversationView;
   opening?: Opening;
+  /** The conversation is a temporary chat of this kind. */
+  temporary?: TemporaryChat;
   /** What is in the message box. */
   draft?: string;
   /** How long before the next; absent stays. */
@@ -246,7 +249,32 @@ const LONG: MadeUpTool = {
 const LONG_ANSWER = [ANSWER, ANSWER, "Want me to book it?"].join("\n\n");
 
 /** What stretches the layout: many tools, long words, long answers. */
+const SECRET: ConversationView = {
+  ...EMPTY_CONVERSATION_VIEW,
+  items: [
+    userItem("u1", 1, "What do I get my sister for her 30th?"),
+    replyItem(
+      "r1",
+      2,
+      ["Depends on her. What does she do on a free Sunday?"],
+      REPLY_OUTCOME.ANSWERED,
+    ),
+  ].map(today),
+};
+
 const LAYOUTS: readonly ChatState[] = [
+  {
+    id: "temporary",
+    name: "Temporary chat",
+    group: "Layout",
+    moments: () => [{ view: SECRET, temporary: "without_memory" }],
+  },
+  {
+    id: "temporary-memories",
+    name: "Temporary chat, memories on",
+    group: "Layout",
+    moments: () => [{ view: SECRET, temporary: "with_memory" }],
+  },
   {
     id: "layout-one",
     name: "One tool done",
@@ -314,6 +342,14 @@ const newChat = (
 const LETTER = "Book a table for four on Friday, somewhere quiet";
 
 const NEW_CHATS: readonly ChatState[] = [
+  {
+    id: "new-temporary",
+    name: "Temporary",
+    group: "New chat",
+    moments: () => [
+      { opening: opens(at("14:00")), temporary: "without_memory" },
+    ],
+  },
   newChat("morning", "Morning", () => opens(at("08:30"))),
   newChat("day", "Afternoon", () => opens(at("14:00"))),
   newChat("evening", "Evening", () => opens(at("19:00"))),
