@@ -1541,6 +1541,8 @@ def remember_clean(store: Path, work: ModuleWork, key: str) -> None:
 def _with_services(args: list[str]) -> None:
     """Start over as a command of this machine's test-services lane, which exports the endpoints."""
     sys.stdout.flush()
+    # What CI's contract slices start: no contract test talks to RabbitMQ.
+    os.environ.setdefault("GAIA_TEST_SERVICES_ONLY", "postgres,redis")
     services = [str(SCRIPT_DIR / "test-services.sh"), "exec", "--"]
     os.execvp("bash", ["bash", *services, sys.executable, str(SCRIPT_DIR / "mutation.py"), *args])
 

@@ -330,12 +330,13 @@ redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
 #
 # `ping` and `check_running` alone pass while the metadata store is broken, and every
 # suite then dies after 30 vhost attempts; declaring and deleting a vhost is what the
-# suite's setup needs, so that is what ready means.
+# suite's setup needs, so that is what ready means. One call: each starts an Erlang VM, and
+# three took 9.4 s of PROBE_TIMEOUT_SECS on an ordinary laptop, so under load a healthy
+# broker never passed and was deleted for it.
 rabbitmq_probe() {
   local vhost="gaia_readiness_$$"
-  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmq-diagnostics -q check_running \
-    && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q add_vhost "$vhost" \
-    && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"
+  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q eval \
+    "V = <<\"${vhost}\">>, ok = rabbit_vhost:add(V, <<\"probe\">>), ok = rabbit_vhost:delete(V, <<\"probe\">>)."
 }
 
 # rabbit_exec <step> <command...>: run command in the broker as rabbitmq, bounded by
@@ -597,12 +598,17 @@ flush_redis_stripe() {
     "for db in \$(seq $base $((base + REDIS_DATABASES - 1))); do redis-cli -n \$db flushdb >/dev/null; done"
 }
 
+# About 16 MB each of the server's 2 GB, one per checkout that ran tests since it started.
+KEPT_TEMPLATES=8
+
 # The per-worker databases the suite creates beside the lane's (<db>_pgrepo_*,
 # <db>_browser_*: tests/helpers.py worker_database_url), so no lane inherits
-# another run's. Returns 1 when one could not be listed or dropped.
+# another run's. The newest migrated templates stay: each says which schema built it, and
+# ensure_migrated_database rebuilds one another schema built. Returns 1 when a database
+# could not be listed or dropped.
 drop_worker_databases() {
   local pg_db="$1" names name keep_schema="${GAIA_KEEP_SCHEMA_DB:-0}"
-  names="$(psql_exec "SELECT datname FROM pg_database WHERE datname LIKE '${pg_db}\_%'")" || return 1
+  names="$(psql_exec "SELECT datname FROM pg_database WHERE datname LIKE '${pg_db}\_%' AND datname NOT IN (SELECT datname FROM pg_database WHERE datname LIKE '${pg_db}\_tpl\_%' ORDER BY oid DESC LIMIT ${KEPT_TEMPLATES})")" || return 1
   for name in $names; do
     if [ "$keep_schema" = "1" ] && [ "$name" = "${pg_db}_schema" ]; then
       continue

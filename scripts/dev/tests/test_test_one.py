@@ -194,3 +194,35 @@ def test_other_tests_install_no_browser(tmp_path_factory: pytest.TempPathFactory
     calls = _uv_calls(["apps/api/tests/conftest.py"], tmp_path_factory)
     assert len(calls) == 1
     assert calls[0].startswith("run --frozen --group backend --group dev pytest")
+
+
+@pytest.mark.parametrize(
+    ("args", "started"),
+    [
+        (["apps/api/tests/contracts/postgres/test_x.py", "-k", "a b"], "postgres,redis"),
+        (["tests/contracts/test_x.py::test_a"], "postgres,redis"),
+        (
+            ["tests/contracts/test_x.py", "tests/integration/real/test_y.py"],
+            "postgres,redis,rabbitmq",
+        ),
+    ],
+)
+def test_services_start_rabbitmq_only_for_a_test_outside_the_contracts(
+    tmp_path: Path, args: list[str], started: str
+) -> None:
+    for name in ("ci", "dev"):
+        (tmp_path / "scripts" / name).mkdir(parents=True)
+    shutil.copy(SCRIPT.with_name("test-one-services.sh"), tmp_path / "scripts/dev")
+    (tmp_path / "scripts/ci/test-services.sh").write_text(
+        'echo "$GAIA_TEST_SERVICES_ONLY"; printf "%s\\n" "$@"\n'
+    )
+    done = subprocess.run(
+        ["bash", str(tmp_path / "scripts/dev/test-one-services.sh"), *args],
+        env={k: v for k, v in os.environ.items() if k != "GAIA_TEST_SERVICES_ONLY"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    services, *command = done.stdout.splitlines()
+    assert services == started
+    assert command[-len(args) :] == args
