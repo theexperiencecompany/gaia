@@ -20,6 +20,7 @@ from typing import TypeVar, cast
 
 from pydantic import BaseModel, ConfigDict
 
+from app.agents.core.subagents.call_record import reports_failure
 from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
 from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME
 from app.constants.openui_artifacts import ARTIFACT_DONE_EVENT
@@ -50,6 +51,7 @@ from app.models.stream_events import (
     ToolOutputPayload,
 )
 from app.models.tool_card_registry import tool_card_data
+from app.models.workflow_execution_models import parse_result
 from app.utils.bash_command import summarize_bash_failure
 from app.utils.narrowing import is_json_object
 from shared.py.conversation_wire import ImageData, ToolDataEntry
@@ -414,7 +416,7 @@ def _run_outcome(output: ToolOutputPayload) -> _Json:
         outcome["duration_ms"] = output.duration_ms
     if output.exit_code is not None:
         outcome["exit_code"] = output.exit_code
-    if output.failed:
+    if output.failed or reports_failure(parse_result(output.output)):
         outcome["failed"] = True
         outcome["failure_summary"] = _summarize_tool_failure(output.output)
     return outcome

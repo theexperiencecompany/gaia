@@ -214,6 +214,23 @@ def test_failed_non_bash_tool_calls_carry_concise_failure_summary() -> None:
     assert folded.tool_data[1]["data"]["failed"] is True
     assert folded.tool_data[1]["data"]["failure_summary"] == "bad filter"
 
+    # Even when a ToolOutputPayload arrives with failed=False (e.g. legacy/workflow emitter),
+    # a Composio {"successful": false} body still marks the folded card failed.
+    notion_call = {"tool_call_id": "c3", "tool_name": "NOTION_SEARCH_NOTION_PAGE"}
+    folded_notion = fold_cards(
+        [
+            ToolDataEvent(tool_data=card(TOOL_CALLS_CARD, notion_call)),
+            ToolOutputEvent(
+                tool_output=ToolOutputPayload(
+                    tool_call_id="c3",
+                    output='{"successful": false, "error": "Invalid request data provided\\n- bad param"}',
+                )
+            ),
+        ]
+    )
+    assert folded_notion.tool_data[0]["data"]["failed"] is True
+    assert folded_notion.tool_data[0]["data"]["failure_summary"] == "Invalid request data provided"
+
 
 def test_thinking_merges_into_one_step_until_a_tool_call_follows_it() -> None:
     folded = fold_cards([reasoning("let me "), reasoning(""), reasoning("think")])

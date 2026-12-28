@@ -54,6 +54,7 @@ from app.agents.core.interruption import record_interruption
 from app.agents.core.run_progress import StallSignal, stuck_cycle, turn_signature
 from app.agents.core.run_watcher import RunWatcher, WatchAction, WatchState, watcher_for
 from app.agents.core.stream_utils import extract_tool_entries_from_update
+from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.core.subagents.integration_activation import (
     OpeningPreloadResult,
     opens_the_thread,
@@ -446,6 +447,7 @@ def _process_messages_payload(
                 chunk.artifact,
                 run.subagent_id,
                 duration_ms=duration_ms,
+                failed=tool_call_failed(chunk),
             )
             run.stream_writer({"tool_output": tool_output_payload.model_dump(exclude_none=True)})
 
