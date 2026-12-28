@@ -1408,7 +1408,11 @@ class TestLocalSessionDispatch:
                 signed_out = await client.get("/api/v1/account")
 
         assert unchecked.status_code == 503
-        assert unchecked.json()["code"] == "session_check_unavailable"
+        assert {
+            "code": "session_check_unavailable",
+            "message": "Your session could not be checked right now",
+            "fix": "Try again in a moment",
+        }.items() <= unchecked.json().items()
         assert signed_out.status_code == 401
 
     def test_a_token_naming_a_malformed_id_is_an_unknown_user(self) -> None:
