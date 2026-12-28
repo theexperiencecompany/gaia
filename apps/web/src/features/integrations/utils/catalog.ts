@@ -5,8 +5,8 @@ import type { IntegrationStatus } from "../types";
  * The connection status of one integration, for surfaces outside the
  * integrations page.
  *
- * Carries the raw `status`, not just `connected`: without it a caller cannot
- * tell an integration that was never set up from one whose grant died, and
+ * Carries the server's `connectionState`, not just `connected`: without it a caller
+ * cannot tell an integration that was never set up from one whose grant died, and
  * renders a first-time "Connect" for both.
  */
 export function findIntegrationStatus(
@@ -20,7 +20,8 @@ export function findIntegrationStatus(
 
   return {
     integrationId: item.id,
-    connected: item.status === "connected",
+    connected: item.connectionState === "connected",
     status: item.status,
+    connectionState: item.connectionState,
   };
 }

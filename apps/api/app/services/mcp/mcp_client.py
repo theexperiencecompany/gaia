@@ -11,6 +11,7 @@ from langchain_core.tools import BaseTool
 from mcp_use import MCPClient as BaseMCPClient
 from mcp_use.client.session import MCPSession
 
+from app.config.mcp_directory import INDEXED_ON_CONNECT_IDS
 from app.config.settings import settings
 from app.constants.cache import OAUTH_DISCOVERY_PREFIX
 from app.constants.device_bridge import DEVICE_TRANSPORT
@@ -47,10 +48,12 @@ from app.services.integrations.user_integrations import (
     get_connected_integration_ids,
     invalidate_user_integration_caches,
 )
+from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.custom_mcp_index import (
     CustomMcpIndexRequest,
     index_custom_mcp_as_subagent,
 )
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.device_connector import DeviceConnector
 from app.services.mcp.mcp_client_pool import get_mcp_client_pool
 from app.services.mcp.mcp_errors import (
@@ -254,7 +257,9 @@ class MCPClient:
         self, server_config: MCPUseServerConfig, integration_id: str, mcp_config: MCPConfig
     ) -> None:
         """Set the session's auth: a user's bearer token, else OAuth read per request, else none."""
-        bearer_token = await self.token_store.get_bearer_token(integration_id)
+        bearer_token = await self.token_store.get_bearer_token(
+            integration_id, CredentialPurpose.RUN
+        )
         if bearer_token:
             # Strip Bearer prefix if present - mcp-use adds it automatically
             raw_token = (
@@ -484,7 +489,7 @@ class MCPClient:
             "credential delete",
         )
         await _swallow(
-            self.token_store.delete_dcr_client(integration_id),
+            DCRRegistrationStore(self.user_id).delete(integration_id),
             "dcr client delete",
         )
         await _swallow(
@@ -683,10 +688,10 @@ class MCPClient:
     ) -> Callable[[], Awaitable[bool]]:
         async def _renew_rejected_grant() -> bool:
             """Renew the grant; False when it was kept for a retry, MCPAuthorizationRequiredError when it is dead."""
-            rejected = await self.token_store.get_oauth_token(iid)
+            rejected = await self.token_store.get_oauth_token(iid, CredentialPurpose.RUN)
             if await self.refresh_oauth_grant(iid, mcp_config, rejected):
                 return True
-            if await self.token_store.get_refresh_token(iid) is None:
+            if not await self.token_store.has_refresh_token(iid):
                 raise MCPAuthorizationRequiredError(iid)
             return False
 
@@ -817,7 +822,7 @@ class MCPClient:
             error_type=type(e).__name__,
         )
         if isinstance(e, MCPAuthorizationRequiredError):
-            if await self.token_store.get_refresh_token(integration_id) is not None:
+            if await self.token_store.has_refresh_token(integration_id):
                 # Refresh retained: the grant may still recover, so keep the
                 # saved status (a dead refresh is cleared separately).
                 log.warning(
@@ -1007,12 +1012,10 @@ class MCPClient:
             raise
 
     async def _index_platform_mcp_tools(self, integration_id: str, tools: list[BaseTool]) -> None:
-        """Index platform MCP tools (e.g. posthog, deepwiki) into the catalog.
+        """Index a platform MCP's tools under its tool_space, never its id, which a custom MCP's namespace can equal.
 
-        Uses subagent_config.tool_space as the namespace; skips indexing if
-        absent rather than falling back to integration_id, which can collide
-        with a URL-derived custom-MCP namespace and silently corrupt
-        retrieve_tools for the other integration.
+        A catalog server gets its discovery pointer here, not at boot: one for each server nobody
+        connected would crowd out the ones the user has.
         """
         from app.config.oauth_config import (  # noqa: PLC0415 -- oauth_config transitively imports the langchain tool subgraphs, far too heavy on this module's import path
             get_integration_by_id,
@@ -1034,6 +1037,16 @@ class MCPClient:
         try:
             tools_with_space = [(tool, namespace) for tool in tools]
             await index_tools_to_store(tools_with_space)
+            if integration and integration_id in INDEXED_ON_CONNECT_IDS:
+                await index_custom_mcp_as_subagent(
+                    store=await get_catalog_store(),
+                    request=CustomMcpIndexRequest(
+                        integration_id=integration_id,
+                        name=integration.name,
+                        description=integration.description,
+                        tools=tools,
+                    ),
+                )
             log.info(
                 f"{LogTag.MCP} indexed platform MCP tools to catalog namespace",
                 integration_id=integration_id,
@@ -1176,13 +1189,17 @@ class MCPClient:
         replaced it while this waited for the lock already spent the rotating refresh
         token, so its token is reused instead of refreshing again.
         """
-        failed = rejected or await self.token_store.get_oauth_token(integration_id)
+        failed = rejected or await self.token_store.get_oauth_token(
+            integration_id, CredentialPurpose.REFRESH
+        )
         # Discovery runs before the lease so the critical section is the 30s token POST alone.
         oauth_config = await discover_oauth_config(self.token_store, integration_id, mcp_config)
         async with self.token_store.grant_lock(integration_id).hold() as held:
             if not held:
                 raise OAuthGrantLockUnavailableError(integration_id)
-            current = await self.token_store.get_oauth_token(integration_id)
+            current = await self.token_store.get_oauth_token(
+                integration_id, CredentialPurpose.REFRESH
+            )
             if current is not None and current != failed:
                 return True
             return await try_refresh_token(
@@ -1197,10 +1214,10 @@ class MCPClient:
         rejected is a token the server just answered 401 to; any other stored token is
         returned as is.
         """
-        current = await self.token_store.get_oauth_token(integration_id)
+        current = await self.token_store.get_oauth_token(integration_id, CredentialPurpose.RUN)
         if current is not None and current != rejected:
             return current
-        if await self.token_store.get_refresh_token(integration_id) is None:
+        if not await self.token_store.has_refresh_token(integration_id):
             return None
         log.info(
             f"{LogTag.MCP} Access token expired or rejected, refreshing",
@@ -1208,7 +1225,7 @@ class MCPClient:
             rejected=rejected is not None,
         )
         await self.refresh_oauth_grant(integration_id, mcp_config, current)
-        return await self.token_store.get_oauth_token(integration_id)
+        return await self.token_store.get_oauth_token(integration_id, CredentialPurpose.RUN)
 
     async def drop_local(self, integration_id: str) -> None:
         """Close this process's session for an integration and rename the peers it forced a prefix on.

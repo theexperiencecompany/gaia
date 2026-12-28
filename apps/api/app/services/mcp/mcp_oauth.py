@@ -47,6 +47,8 @@ from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
 )
+from app.services.mcp.credential_cipher import CredentialPurpose
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_errors import (
     DCRNotSupportedError,
     DCRRegistrationError,
@@ -107,7 +109,9 @@ async def _obtain_auth_client_id(
     redirect_uri: str,
 ) -> str:
     """Resolve the client to authorize as, registering one via DCR when none exists yet."""
-    client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+    client = await resolve_oauth_client(
+        token_store, integration_id, mcp_config, oauth_config, CredentialPurpose.AUTHORIZE
+    )
     client_id = client.client_id if client else None
 
     if client_id is None and oauth_config.as_metadata.registration_endpoint:
@@ -272,7 +276,9 @@ async def build_oauth_auth_url(
         await token_store.store_oauth_nonce(integration_id, nonce)
         log.debug(f"{LogTag.MCP} Added OIDC nonce for", integration_id=integration_id)
 
-    return f"{auth_endpoint}?{urllib.parse.urlencode(params)}"
+    # Some servers publish an endpoint that already carries a query (Ramp, Morningstar).
+    separator = "&" if urllib.parse.urlsplit(auth_endpoint).query else "?"
+    return f"{auth_endpoint}{separator}{urllib.parse.urlencode(params)}"
 
 
 async def build_scope_retry_url(
@@ -352,7 +358,7 @@ async def _register_client(
             # create_client_registration_request above — keeps DCR handling
             # spec-aligned in one place instead of hand-rolling status/body checks.
             client_info = await handle_registration_response(response)
-            await token_store.store_dcr_client(
+            await DCRRegistrationStore(token_store.user_id).store(
                 integration_id, client_info.model_dump(mode="json", exclude_none=True)
             )
             log.info(
@@ -376,7 +382,7 @@ async def _register_client(
         )
         raise DCRRegistrationError(f"Dynamic Client Registration failed: {e}") from e
     except Exception as e:
-        # Transport, parsing, or store_dcr_client failures are internal and
+        # Transport, parsing, or client registration storage failures are internal and
         # may silently block OAuth, so keep error-level monitoring on them.
         log.error(
             f"{LogTag.MCP} DCR failed unexpectedly",
@@ -516,7 +522,9 @@ async def handle_oauth_callback(
     # The code, the PKCE verifier and any client secret go to it.
     await assert_may_carry_credentials(token_endpoint)
 
-    client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+    client = await resolve_oauth_client(
+        token_store, integration_id, mcp_config, oauth_config, CredentialPurpose.AUTHORIZE
+    )
     if client is None:
         raise ValueError(
             f"Could not resolve client_id for token exchange ({integration_id}). "

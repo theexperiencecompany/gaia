@@ -886,6 +886,15 @@ def test_a_stale_discord_invite_fails(tmp_path: Path) -> None:
     assert "gaia" in process.stderr
 
 
+def test_a_domain_that_only_ends_like_a_chat_link_is_not_one(tmp_path: Path) -> None:
+    repo = _handles_repo(tmp_path)
+    _add_text(repo, "servers.jsonl", '"https://api.diffit.me/mcp" "https://aqwa.me/123"\n')
+
+    process = _run(repo, "bot-handles")
+
+    assert process.returncode == 0, process.stderr
+
+
 def test_telegram_usernames_compare_case_insensitively(tmp_path: Path) -> None:
     repo = _handles_repo(tmp_path)
     _add_text(repo, "README.md", "[Telegram](https://t.me/HeyGaia_Bot)\n")

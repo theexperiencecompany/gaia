@@ -20,11 +20,11 @@ from app.constants.integrations import (
     DEFAULT_INTEGRATION_CATEGORY,
     FAQ_COUNT,
     HOW_IT_WORKS_COUNT,
-    INTEGRATION_CATEGORIES,
     TOOL_DESCRIPTION_MAX_CHARS,
     TOOL_DESCRIPTION_MIN_CHARS,
     TOOLS_PROMPT_CHAR_BUDGET,
     USE_CASES_COUNT,
+    IntegrationCategory,
 )
 from app.constants.log_tags import LogTag
 from app.models.integration_models import Integration, StoredIntegrationTool
@@ -87,13 +87,13 @@ async def infer_integration_category(
     server_url: str,
     user_id: str,
 ) -> str:
-    """Classify an integration into one INTEGRATION_CATEGORIES value.
+    """Classify an integration into one IntegrationCategory.
 
     Falls back to "other" on any error or an unrecognized response.
     """
     log.set(integration={"provider": name, "action": "infer_category"})
     prompt = CATEGORY_INFERENCE_PROMPT.format(
-        categories=", ".join(INTEGRATION_CATEGORIES),
+        categories=", ".join(IntegrationCategory),
         name=name,
         description=description or "No description provided",
         tools=_tools_catalog(tools),
@@ -120,7 +120,7 @@ async def infer_integration_category(
     # ``.text`` flattens the message's content blocks to a string; ``.content``
     # may be a list (Gemini), whose repr would never match a category.
     category = cast(BaseMessage, response).text.strip().lower()
-    if category not in INTEGRATION_CATEGORIES:
+    if category not in set(IntegrationCategory):
         log.warning(
             f"{LogTag.INTEGRATION} LLM returned an invalid category for integration, falling back",
             category=category,

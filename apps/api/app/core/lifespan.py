@@ -30,6 +30,7 @@ from app.services.account_deletion.metrics import create_erasure_series
 from app.services.briefing.metrics import create_brief_run_series
 from app.services.briefing.scouts.metrics import create_alerted_scout_series
 from app.services.composio.webhook_metrics import create_composio_webhook_series
+from app.services.connectors.limits import create_connector_runner_series
 from app.services.conversation.composition import (
     build_runtime_ports,
     stop_starting_steps,
@@ -124,6 +125,7 @@ def _create_alerted_series() -> None:
     create_chat_turn_series()
     create_events_stream_series()
     create_llm_series()
+    create_connector_runner_series()
     create_scheduled_task_series()
     create_memory_job_series()
     create_payment_webhook_series()
