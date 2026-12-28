@@ -4,13 +4,14 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import cast
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import Table, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from app.db import postgresql
 from app.db.tables.oauth import MCPCredential
 from app.models.mcp_config import DCRClientRegistration
 from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
@@ -30,7 +31,10 @@ async def session_factory():
         async with AsyncSession(engine) as session:
             yield session
 
-    with patch.object(mcp_token_store, "get_db_session", factory):
+    with (
+        patch.object(mcp_token_store, "get_db_session", factory),
+        patch.object(postgresql, "get_postgresql_engine", AsyncMock(return_value=engine)),
+    ):
         yield factory
     await engine.dispose()
 
@@ -179,3 +183,14 @@ async def test_a_grant_is_due_only_when_its_stored_expiry_is_within_a_day(
 
     assert [grant.integration_id for grant in due] == ["already-expired", "expires-soon"]
     assert {grant.user_id for grant in due} == {"user-1"}
+
+
+async def test_deleting_an_integrations_credentials_keeps_every_other_one(session_factory) -> None:
+    await _add_grant(session_factory, "moved")
+    await _add_grant(session_factory, "untouched")
+
+    await mcp_token_store.delete_every_credential("moved")
+
+    async with session_factory() as session:
+        kept = (await session.execute(select(MCPCredential.integration_id))).scalars().all()
+    assert kept == ["untouched"]

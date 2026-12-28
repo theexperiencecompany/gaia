@@ -618,3 +618,15 @@ class TestCredentials:
         args: dict[str, object] = {"fields": {"priority": {"value": "High"}}}
 
         assert readable_args("JIRA_EDIT_ISSUE", args) == args
+
+    def test_a_field_map_never_reads_as_a_hidden_credential_on_the_card(self) -> None:
+        args: dict[str, object] = {"fields": {"priority": {"value": "High"}}}
+
+        assert describe("JIRA_EDIT_ISSUE", args).details == []
+
+    def test_text_that_replaces_a_field_map_is_a_change_whatever_it_says(self) -> None:
+        before: dict[str, object] = {"fields": {"priority": {"value": "Low"}}}
+
+        described = describe("JIRA_EDIT_ISSUE", {"fields": SECRET_MASK}, amended=before)
+
+        assert described.changes == [ApprovalDetail(label="Fields", value=SECRET_MASK)]

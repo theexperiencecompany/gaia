@@ -167,3 +167,24 @@ class TestUpdateCustomIntegrationClearsThePublicPages:
             )
 
         invalidate_pages.assert_not_awaited()
+
+
+@pytest.mark.parametrize("field", ["name", "description"])
+async def test_an_edit_to_what_the_catalogue_shows_clears_every_members_cache(field: str) -> None:
+    with (
+        patch(f"{_MODULE}.integration_repository") as repo,
+        patch(
+            f"{_MODULE}.user_integration_repository.user_ids_with_integration",
+            AsyncMock(return_value=["user-1", "user-2"]),
+        ),
+        patch(f"{_MODULE}.invalidate_user_integration_caches", new_callable=AsyncMock) as clear,
+    ):
+        repo.get_custom_for_user = AsyncMock(
+            return_value=MagicMock(is_public=False, mcp_config=None)
+        )
+        repo.update = AsyncMock(return_value=MagicMock(is_public=False))
+        await update_custom_integration(
+            "user-1", "int-1", UpdateCustomIntegrationRequest.model_validate({field: "New"})
+        )
+
+    assert [call.args for call in clear.await_args_list] == [("user-1",), ("user-2",)]
