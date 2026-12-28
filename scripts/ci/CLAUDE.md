@@ -22,6 +22,7 @@ lane without grepping the workflow first.
 | The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up` |
 | Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `db-tools`, `ratchet`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
 | The PostHog project: the event catalog contract, the CSP soak its violation reports measure, and real visitors' page speed, and the "What stopped you?" totals | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak`, `page-speed`, `why-left` |
+| Is the production database doing more work than it did | `database.py` | `slow-queries` |
 | Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `passed-jobs`, `queue-verified`, `flaky-tests`, `flaky-issues` |
 | Publishing what a green master produced | `release.sh` | `mirror-semgrep`, `image-tag`, `image`, `published`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |

@@ -19,7 +19,5 @@ PROD_PROVIDER_WARMUP_CONCURRENCY = 5
 # We run these with similar concurrency so they complete quickly.
 AUTO_PROVIDER_CONCURRENCY = 5
 
-# How long a shutting-down process lets its detached tasks (a memory being stored, a cost
-# record, a title) finish, then how long a cancelled one gets to clean up.
-BACKGROUND_DRAIN_GRACE_SECONDS = 10.0
-BACKGROUND_CANCEL_SECONDS = 2.0
+# How long work cut off by a shutdown gets to hand itself to the next process and clean up.
+BACKGROUND_CANCEL_SECONDS = 20.0

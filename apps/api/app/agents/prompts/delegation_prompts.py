@@ -25,6 +25,10 @@ THREAD_BUSY_REFUSAL = (
 SUBAGENT_RESULT_ENTRY = "{name} (subagent {subagent_id}): {result}"
 
 SUBAGENT_FAILED_RESULT = "Error from {name}: {error}"
+SUBAGENT_CUT_BY_RESTART = (
+    "the server restarted before it finished, so its result is lost and part of its work may "
+    "already have happened. Check what it did before you run the rest."
+)
 
 SUBAGENT_NARRATION_ONLY_RESULT = (
     "The {name} subagent ended without running any tool; it only produced planning text: "

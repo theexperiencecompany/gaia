@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 import signal
 import threading
+import time
 from types import FrameType
 
 _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
@@ -21,6 +22,7 @@ SignalHandler = Callable[[int, FrameType | None], object]
 @dataclass
 class _Installed:
     event: asyncio.Event | None = None
+    requested_at: float | None = None
     server_handlers: dict[signal.Signals, SignalHandler] = field(default_factory=dict)
 
 
@@ -31,6 +33,8 @@ def _chained(
     loop: asyncio.AbstractEventLoop, requested: asyncio.Event, server_handler: SignalHandler
 ) -> SignalHandler:
     def raise_requested(signum: int, frame: FrameType | None) -> None:
+        if _installed.requested_at is None:
+            _installed.requested_at = time.monotonic()
         loop.call_soon_threadsafe(requested.set)
         server_handler(signum, frame)
 
@@ -45,6 +49,7 @@ def install_shutdown_signal() -> None:
     """
     requested = asyncio.Event()
     _installed.event = requested
+    _installed.requested_at = None
     if threading.current_thread() is not threading.main_thread():
         return
     loop = asyncio.get_running_loop()
@@ -66,3 +71,10 @@ def remove_shutdown_signal() -> None:
 def shutdown_requested() -> asyncio.Event:
     """Return the event a stop request sets; outside a served process nothing ever sets it."""
     return _installed.event if _installed.event is not None else asyncio.Event()
+
+
+def seconds_since_shutdown_request() -> float:
+    """Return how long ago the stop request arrived; 0 when nothing asked this process to stop."""
+    if _installed.requested_at is None:
+        return 0.0
+    return time.monotonic() - _installed.requested_at

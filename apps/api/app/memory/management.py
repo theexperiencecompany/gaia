@@ -233,7 +233,7 @@ async def update_memory(user_id: str, memory_id: str, content: str) -> MemoryEnt
 
     entities_by_memory = await pg_store.get_entities_for_memories([old.id])
     entities = entities_by_memory.get(old.id, [])
-    await pg_store.link_entities(row.id, [entity.id for entity in entities])
+    await pg_store.link_entities([(row.id, entity.id) for entity in entities])
 
     await memory_vectors.upsert_memories(user_id, active_model().name, [(row.id, embedding)])
     await vector_index.index_memories(user_id, [(row.id, row.content)])

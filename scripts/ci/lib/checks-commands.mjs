@@ -820,7 +820,8 @@ function cmdHeroUsage(argv) {
         " spreads onto the DOM, a v2 variant falls back to the default look, a control without" +
         " its parts draws nothing, and a bare component skips the GAIA behaviour its wrapper adds.",
     );
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   console.log(`✅ HeroUI usage is v3 and goes through the GAIA wrappers (${scanned.length} file(s)).`);
 }
