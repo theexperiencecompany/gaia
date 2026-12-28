@@ -223,7 +223,7 @@ jobs:
 
           # Force a group's build when one of its images has no :latest in GHCR
           # yet (first-time bootstrap); the repos come from lib/image-repos.sh.
-          if [ "${{ github.ref }}" = "refs/heads/master" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/master" ]; then
             missing="$(bash scripts/ci/release.sh missing-latest)"
             if [[ "$missing" == *apps* && "$api" = "false" ]]; then
               echo "⚠️ An apps image is missing from GHCR — forcing build"
