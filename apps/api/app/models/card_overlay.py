@@ -4,7 +4,7 @@ A card is public and its overlay is rendered as a CSS background, so anything th
 URL is refused on write, and an older stored value outside the grammar reads as no overlay.
 """
 
-from typing import Annotated
+from typing import Annotated, cast
 
 from pydantic import StringConstraints, ValidationError, ValidatorFunctionWrapHandler, WrapValidator
 
@@ -30,10 +30,9 @@ CardOverlay = Annotated[
 
 def _no_overlay_if_refused(value: object, validate: ValidatorFunctionWrapHandler) -> str:
     try:
-        overlay: str = validate(value)
+        return cast(str, validate(value))
     except ValidationError:
         return NO_OVERLAY
-    return overlay
 
 
 #: An overlay as stored: rows written before the grammar existed may hold any text.

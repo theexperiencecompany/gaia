@@ -9,7 +9,7 @@ return True so the authenticated client fixture from conftest.py
 can reach the endpoint logic.
 """
 
-from typing import ClassVar
+from typing import ClassVar, NamedTuple
 from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
@@ -980,12 +980,12 @@ class TestCalendarAnalytics:
         )
 
 
-_NEW_EVENT = {
+_NEW_EVENT: dict[str, object] = {
     "summary": "Lunch",
     "start": "2026-03-20T12:00:00+00:00",
     "end": "2026-03-20T13:00:00+00:00",
 }
-_EVENT_REF = {"event_id": "ev-1", "calendar_id": "primary"}
+_EVENT_REF: dict[str, object] = {"event_id": "ev-1", "calendar_id": "primary"}
 _SELECTION = {"selected_calendars": ["primary"]}
 
 # (service function, method, path, body) for every route that answers from one service call.
@@ -1000,10 +1000,20 @@ _SINGLE_CALL_ROUTES = [
     (f"{SVC_PATCH}.get_user_calendar_preferences", "GET", "preferences", None),
     (f"{SVC_PATCH}.update_user_calendar_preferences", "PUT", "preferences", _SELECTION),
 ]
+
+
+class _BatchRoute(NamedTuple):
+    target: str
+    method: str
+    event: dict[str, object]
+    operation: str
+    logged_id: dict[str, str]
+
+
 _BATCH_ROUTES = [
-    (f"{SVC_PATCH}.create_calendar_event", "POST", _NEW_EVENT, "batch_create", {}),
-    (UPDATE_PATCH, "PUT", _EVENT_REF, "batch_update", {"event_id": "ev-1"}),
-    (DELETE_PATCH, "DELETE", _EVENT_REF, "batch_delete", {"event_id": "ev-1"}),
+    _BatchRoute(f"{SVC_PATCH}.create_calendar_event", "POST", _NEW_EVENT, "batch_create", {}),
+    _BatchRoute(UPDATE_PATCH, "PUT", _EVENT_REF, "batch_update", {"event_id": "ev-1"}),
+    _BatchRoute(DELETE_PATCH, "DELETE", _EVENT_REF, "batch_delete", {"event_id": "ev-1"}),
 ]
 
 
@@ -1068,33 +1078,29 @@ class TestFailuresTheUserCanActOn:
             (RuntimeError("proxy.internal refused"), BATCH_ITEM_ERROR),
         ],
     )
-    @pytest.mark.parametrize(("target", "method", "event", "operation", "logged_id"), _BATCH_ROUTES)
+    @pytest.mark.parametrize("route", _BATCH_ROUTES)
     async def test_a_failed_batch_item_says_only_what_the_user_can_act_on(
         self,
         client: AsyncClient,
-        target: str,
-        method: str,
-        event: dict[str, object],
-        operation: str,
-        logged_id: dict[str, str],
+        route: _BatchRoute,
         error: Exception,
         message: str,
     ) -> None:
         with (
             patch(INTEGRATION_PATCH, new_callable=AsyncMock, return_value=True),
-            patch(target, new_callable=AsyncMock, side_effect=error),
+            patch(route.target, new_callable=AsyncMock, side_effect=error),
             patch("app.api.v1.endpoints.calendar.log") as mock_log,
         ):
             resp = await client.request(
-                method, f"{API}/calendar/events/batch", json={"events": [event]}
+                route.method, f"{API}/calendar/events/batch", json={"events": [route.event]}
             )
 
         assert resp.status_code == 200
         assert resp.json()["failed"][0]["error"] == message
         mock_log.warning.assert_called_once_with(
             BATCH_ITEM_FAILED,
-            operation=operation,
-            **logged_id,
+            operation=route.operation,
+            **route.logged_id,
             error_type=type(error).__name__,
             error=str(error),
         )
