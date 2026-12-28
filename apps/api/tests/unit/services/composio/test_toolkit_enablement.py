@@ -40,6 +40,7 @@ from app.services.composio.toolkit_catalog import (
     addable_without_credentials,
     catalog_page,
     search_toolkits,
+    takes_users_key,
 )
 from app.services.composio.toolkit_enablement import (
     AddedToolkit,
@@ -241,6 +242,21 @@ def test_an_unmanaged_oauth_toolkit_asks_for_exactly_its_creation_fields() -> No
         ("client_secret", True, True),
         ("scopes", False, False),
     ]
+
+
+def test_a_sign_in_that_needs_nothing_from_gaia_wins_over_an_earlier_one_that_does() -> None:
+    needs_an_app = _retrieved(managed=[], mode="DCR_OAUTH", required=[_field("client_id")])
+    needs_nothing = _retrieved(managed=[], mode="API_KEY")
+    both = needs_an_app.model_copy(
+        update={
+            "auth_config_details": [
+                *(needs_an_app.auth_config_details or []),
+                *(needs_nothing.auth_config_details or []),
+            ]
+        }
+    )
+
+    assert plan_auth(both) == AuthPlan(scheme="API_KEY", composio_managed=False, fields=[])
 
 
 def test_a_no_auth_toolkit_has_no_plan() -> None:
@@ -1082,3 +1098,33 @@ def test_a_toolkit_is_addable_unless_it_needs_an_app_or_credential_of_ours(
     )
 
     assert addable_without_credentials(toolkit) is expected
+
+
+@pytest.mark.parametrize(
+    ("managed", "schemes", "expected"),
+    [
+        (True, ["OAUTH2"], False),
+        (False, ["DCR_OAUTH", "API_KEY"], False),
+        (False, ["API_KEY"], True),
+    ],
+)
+def test_only_an_app_with_no_sign_in_page_asks_for_the_users_key(
+    managed: bool, schemes: list[str], expected: bool
+) -> None:
+    toolkit = _toolkit("Acme", "acme", "crm", "Acme.").model_copy(
+        update={"composio_managed": managed, "auth_schemes": schemes}
+    )
+
+    assert takes_users_key(toolkit) is expected
+
+
+async def test_an_app_whose_outside_logo_is_no_good_is_listed_with_gaias_own(
+    composio: FakeComposio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        composio,
+        "list_toolkits",
+        AsyncMock(return_value=[_item("44API", "44API", managed=True, schemes=["OAUTH2"])]),
+    )
+
+    assert [t.logo for t in await toolkit_catalog.cached_toolkits()] == ["/images/apps/44api.webp"]

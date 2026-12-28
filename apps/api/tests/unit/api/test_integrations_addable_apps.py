@@ -121,7 +121,7 @@ class TestConnectAddableApp:
             patch(
                 f"{_CONFIG}.IntegrationResolver.resolve_for_user",
                 AsyncMock(return_value=_resolved()),
-            ),
+            ) as resolve,
             patch(
                 f"{_CONFIG}.initiate_integration_connection", AsyncMock(return_value=started)
             ) as initiate,
@@ -132,6 +132,7 @@ class TestConnectAddableApp:
         assert resp.status_code == 200
         assert resp.json()["redirectUrl"] == "https://composio.test/link"
         add.assert_awaited_once_with(FAKE_USER.user_id, "attio")
+        resolve.assert_awaited_once_with("attio", FAKE_USER.user_id)
         assert initiate.await_args is not None
         assert initiate.await_args.kwargs["redirect_path"] == "/x"
         capture.assert_called_once_with(
@@ -162,6 +163,27 @@ class TestConnectAddableApp:
         assert initiate.await_args is not None
         assert initiate.await_args.args[1].platform_integration is server
         add.assert_not_awaited()
+
+    async def test_an_added_app_this_server_has_not_loaded_says_what_to_do(
+        self, client: AsyncClient
+    ) -> None:
+        with (
+            patch(
+                f"{_CONFIG}.add_toolkit_for_user",
+                AsyncMock(return_value=AddedToolkit("attio", "Attio", True, False)),
+            ),
+            patch(f"{_CONFIG}.IntegrationResolver.resolve_for_user", AsyncMock(return_value=None)),
+        ):
+            resp = await client.post(f"{BASE}/attio/connect", json={"redirect_path": "/x"})
+
+        body = resp.json()
+        assert resp.status_code == 500
+        assert {key: body[key] for key in ("message", "why", "fix", "code")} == {
+            "message": "The app was added but could not be opened",
+            "why": "Toolkit 'attio' is stored but not in this pod's catalog",
+            "fix": "Reload the page and connect it from your apps",
+            "code": "composio_toolkit_not_loaded",
+        }
 
     async def test_the_limit_refusal_reaches_the_caller(self, client: AsyncClient) -> None:
         refusal = AppError(

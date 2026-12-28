@@ -128,6 +128,12 @@ async def test_a_loaded_toolkit_reaches_every_catalog_reader(
     assert config_item.icon_url == ATTIO.logo
 
 
+def test_a_toolkit_whose_outside_logo_is_no_good_shows_gaias_own() -> None:
+    record = ATTIO.model_copy(update={"slug": "44api"})
+
+    assert build_toolkit_integration(record, origin="user").icon_url == "/images/apps/44api.webp"
+
+
 async def test_a_stored_toolkit_now_defined_in_code_yields_to_the_code_entry(
     store: FakeInstanceSettings, selfhost: None
 ) -> None:
