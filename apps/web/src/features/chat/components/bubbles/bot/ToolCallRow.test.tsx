@@ -65,6 +65,65 @@ describe("ToolCallRow output the server cut", () => {
   });
 });
 
+describe("ToolCallRow terminal", () => {
+  const terminal = {
+    command: "gh pr view 9999",
+    stdout: "",
+    stderr: "no pull request found",
+    exit_code: 1,
+    connector_name: "GitHub CLI",
+    icon_url: "https://icons.example/github.png",
+  };
+
+  it("shows the command and its error output in place, and says in words that it failed", () => {
+    renderRow(call({ output: "{}", terminal }));
+
+    expect(screen.getByText("$ gh pr view 9999")).toBeDefined();
+    expect(screen.getByText("no pull request found")).toBeDefined();
+    expect(screen.getByText(/The command failed/)).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: "Show the full output" }),
+    ).toBeNull();
+  });
+
+  it("replaces the raw arguments the model sent, so nothing is left to expand", () => {
+    renderRow(
+      call({ output: "{}", terminal, inputs: { argv: ["pr", "view"] } }),
+    );
+
+    fireEvent.click(screen.getByText("Get forecast"));
+
+    expect(screen.queryByText("Input")).toBeNull();
+  });
+
+  it("opens output too long for the row whole, titled with the connector", () => {
+    const stdout = Array.from({ length: 40 }, (_, n) => `repo-${n}`).join("\n");
+    renderRow(call({ output: "{}", terminal: { ...terminal, stdout } }));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show the full output" }),
+    );
+
+    expect(screen.getByRole("dialog")).toBeDefined();
+    expect(screen.getByText("GitHub CLI")).toBeDefined();
+  });
+
+  it("wears the connector's icon on an approval's row, whose own icon is another", () => {
+    const { container } = renderRow(
+      call({
+        tool_name: "approve",
+        tool_category: "approvals",
+        output: "{}",
+        terminal,
+      }),
+    );
+
+    expect(container.querySelector("img")?.getAttribute("src")).toContain(
+      "github.png",
+    );
+  });
+});
+
 const bashCall = (
   command: string,
   overrides: Partial<ToolCallsDataEntryData> = {},

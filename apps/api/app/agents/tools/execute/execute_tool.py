@@ -51,7 +51,7 @@ def build_execute_tool(
     a spawn of the executor reaches the registry less the executor's own tools.
     """
 
-    @tool
+    @tool(response_format="content_and_artifact")
     async def execute(
         config: RunnableConfig,
         tool_call_id: Annotated[str, InjectedToolCallId],
@@ -83,7 +83,7 @@ def build_execute_tool(
             "Only when redoing a call the user approved with a change: that approval's id "
             "(e.g. 'ap_1a2b3c4d5e'), so the new approval shows what changed. Omit otherwise.",
         ] = None,
-    ) -> str:
+    ) -> tuple[str, object]:
         """Run an integration tool (Gmail, GitHub, Notion, MCP, ...) by name.
 
         Integration tools are not called directly, only through execute. When you have
@@ -98,7 +98,7 @@ def build_execute_tool(
         configurable: AgentConfigurable = agent_configurable(config)
         space = await _tool_space(configurable, scoped_tools, excluded_tool_names)
         if space is None:
-            return _error_for_model(ASK_GRANT_ENDED)
+            return _error_for_model(ASK_GRANT_ENDED), None
         result = await dispatch_tool(
             user_id=configurable.get("user_id"),
             tool_name=tool_name,
@@ -111,8 +111,8 @@ def build_execute_tool(
             space=space,
         )
         if result.error is not None:
-            return _error_for_model(result.error)
-        return output_for_model(result.output, result.account)
+            return _error_for_model(result.error), None
+        return output_for_model(result.output, result.account), result.artifact
 
     return execute
 

@@ -1,5 +1,6 @@
 import type {
-  AddIntegrationResponse,
+  ConnectIntegrationRequest,
+  ConnectIntegrationResponse,
   MyIntegrationItem,
 } from "@gaia/shared/api/generated";
 import {
@@ -8,7 +9,8 @@ import {
 } from "@gaia/shared/utils/connectReturn";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as WebBrowser from "expo-web-browser";
-import { CONNECT_RETURN_URI } from "@/lib/constants";
+import { Linking } from "react-native";
+import { CONNECT_RETURN_URI, webUrl } from "@/lib/constants";
 import { hold } from "@/lib/holds";
 import {
   removeIntegration as deleteIntegration,
@@ -24,13 +26,19 @@ export const INTEGRATIONS_QUERY = {
 };
 const NONE: MyIntegrationItem[] = [];
 
-export interface ConnectOptions {
-  bearerToken?: string;
-  accountId?: string;
-}
+/** An MCP server's token, or a connector's key fields by name, and the account to sign back in. */
+export type ConnectOptions = Partial<
+  Pick<
+    ConnectIntegrationRequest,
+    "bearer_token" | "connector_fields" | "account_id"
+  >
+>;
 
 /** Its error is why the server refused, in its own words; NEEDS_KEY when it wants an API key. */
-type ConnectOutcome = Pick<AddIntegrationResponse, "toolsCount" | "error"> & {
+type ConnectOutcome = Pick<
+  ConnectIntegrationResponse,
+  "toolsCount" | "error" | "accountLabel" | "message" | "credentialRefused"
+> & {
   /** "dismissed" when the service's sign-in closed before it finished. */
   status: "connected" | "dismissed" | "error";
 };
@@ -38,10 +46,20 @@ type ConnectOutcome = Pick<AddIntegrationResponse, "toolsCount" | "error"> & {
 /** The server's answer to connecting an integration that takes an API key without one. */
 export const NEEDS_KEY = "bearer_required";
 
-type StartedConnect = Pick<
-  AddIntegrationResponse,
-  "status" | "redirectUrl" | "toolsCount" | "error"
->;
+/** The server's answer to a connect or an add; only a connect names the account. */
+type StartedConnect = Omit<ConnectOutcome, "status" | "accountLabel"> &
+  Pick<ConnectIntegrationResponse, "status" | "redirectUrl"> &
+  Partial<Pick<ConnectIntegrationResponse, "accountLabel">>;
+
+/** What a sign-in that ended outside the server's own answer has to say: nothing. */
+const NO_ANSWER = {
+  toolsCount: null,
+  error: null,
+  accountLabel: null,
+  message: null,
+  credentialRefused: false,
+};
+const DISMISSED = { ...NO_ANSWER, status: "dismissed" } as const;
 
 /** One sign-in at a time: the system shows only one, whichever button started it. */
 let isSigningIn = false;
@@ -49,8 +67,7 @@ let isSigningIn = false;
 async function oneSignIn(
   connect: () => Promise<ConnectOutcome>,
 ): Promise<ConnectOutcome> {
-  if (isSigningIn)
-    return { status: "dismissed", toolsCount: null, error: null };
+  if (isSigningIn) return DISMISSED;
   isSigningIn = true;
   const letGo = hold();
   try {
@@ -112,9 +129,8 @@ export function useIntegrations({
     refreshTools(id);
     if (signIn?.type === "success")
       return {
+        ...NO_ANSWER,
         status: handback ? "connected" : readConnectReturn(signIn.url),
-        toolsCount: null,
-        error: null,
       };
     if (started.status === "redirect") {
       // Closed by hand: the sign-in may still have finished first.
@@ -122,31 +138,34 @@ export function useIntegrations({
         (item) => item.id === id && item.status === "connected",
       );
       return {
+        ...NO_ANSWER,
         status: isConnected ? "connected" : "dismissed",
-        toolsCount: null,
-        error: null,
       };
     }
     return {
       status: started.status === "connected" ? "connected" : "error",
       toolsCount: started.toolsCount,
       error: started.error,
+      accountLabel: started.accountLabel ?? null,
+      message: started.error ?? started.message,
+      credentialRefused: started.credentialRefused,
     };
   };
 
-  const connectIntegration = async (
-    id: string,
-    { bearerToken, accountId }: ConnectOptions = {},
-  ) =>
-    oneSignIn(async () =>
-      finish(
-        id,
-        await postConnect(id, {
-          bearer_token: bearerToken,
-          account_id: accountId,
-        }),
-      ),
-    );
+  const connectIntegration = async (id: string, options: ConnectOptions = {}) =>
+    oneSignIn(async () => {
+      const takesKey = integrations.some(
+        (item) => item.id === id && item.connectMethods.length > 0,
+      );
+      if (takesKey && !options.connector_fields && !options.bearer_token) {
+        // Only a chat card asks for a connector's key on the phone; every other button opens the web's form.
+        await Linking.openURL(
+          webUrl(`/integrations?connect=${encodeURIComponent(id)}`),
+        );
+        return DISMISSED;
+      }
+      return finish(id, await postConnect(id, options));
+    });
   const addIntegration = async (id: string, bearerToken?: string) =>
     oneSignIn(async () => finish(id, await postAdd(id, bearerToken)));
   const removeIntegration = async (id: string) => {

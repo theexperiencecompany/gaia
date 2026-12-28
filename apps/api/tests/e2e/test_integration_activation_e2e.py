@@ -284,7 +284,7 @@ class TestActivationThroughRealExecutorGraph:
         resolver_registry = MagicMock()
         resolver_registry.get_tool_meta.return_value = None
         resolver_registry.get_tool_names.return_value = []
-        custom = CustomMcpSubagent(id="abc123", name="Scholar", managed_by="mcp")
+        custom = CustomMcpSubagent(id="abc123", name="Scholar")
         docs = "1 integration tool(s) preloaded below.\n## lookup_paper"
 
         p1, p2, p3, p4 = _run_executor(model, registry)

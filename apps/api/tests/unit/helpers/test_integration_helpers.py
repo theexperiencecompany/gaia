@@ -13,6 +13,7 @@ from app.helpers.integration_helpers import (
 from app.helpers.slug_helpers import generate_integration_slug
 from app.models.integration_models import IntegrationWithCreator
 from app.models.oauth_models import IntegrationContent
+from tests.connector_factories import make_connector_spec
 
 
 @pytest.mark.parametrize(
@@ -218,3 +219,50 @@ class TestBuildSearchPatterns:
     def test_empty_query(self) -> None:
         result = build_search_patterns("")
         assert result == []
+
+
+def _published(**config: object) -> IntegrationWithCreator:
+    return IntegrationWithCreator.model_validate(
+        {
+            "integration_id": "int-1",
+            "name": "My Tool",
+            "description": "Does things",
+            "category": "developer",
+            "is_public": True,
+            **config,
+        }
+    )
+
+
+def test_a_published_connector_carries_the_ways_to_connect_it() -> None:
+    """With none, adding it from its marketplace page opens a form that has nothing to ask."""
+    result = format_public_integration_response(
+        _published(managed_by="connector", connector_config=make_connector_spec("cli").model_dump())
+    )
+
+    assert (result.auth_type, [m.kind for m in result.connect_methods]) == ("bearer", ["key"])
+    assert result.connector is not None
+    assert result.connector.allowed_hosts == make_connector_spec("cli").allowed_hosts
+    # Someone else wrote it, so the card names the command it runs.
+    assert result.connector.command is not None
+
+
+def test_a_published_cli_that_signs_in_offers_its_own_ways_not_a_token() -> None:
+    spec = make_connector_spec("cli_login")
+    result = format_public_integration_response(
+        _published(managed_by="connector", connector_config=spec.model_dump())
+    )
+
+    assert [m.kind for m in result.connect_methods] == [m.kind for m in spec.auth]
+
+
+def test_a_published_server_behind_a_token_asks_for_it_and_an_oauth_one_does_not() -> None:
+    def methods(auth_type: str) -> int:
+        config = {"server_url": "https://x.io/mcp", "requires_auth": True, "auth_type": auth_type}
+        return len(
+            format_public_integration_response(
+                _published(managed_by="mcp", mcp_config=config)
+            ).connect_methods
+        )
+
+    assert (methods("bearer"), methods("oauth")) == (1, 0)

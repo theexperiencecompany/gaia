@@ -55,9 +55,6 @@ describe("PricingCard — CTA vs. plan status unknown", () => {
         removeEventListener: vi.fn(),
         dispatchEvent: vi.fn(),
       }));
-    if (!Element.prototype.getAnimations) {
-      Element.prototype.getAnimations = () => [];
-    }
   });
 
   beforeEach(() => {

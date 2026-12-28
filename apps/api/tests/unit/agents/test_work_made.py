@@ -13,11 +13,13 @@ import pytest
 
 from app.agents.core.work_made import made_in_apps, returned_ids_and_links
 from app.agents.tools.execute.resolver import ResolvedTool
+from app.constants.connectors import RUN_CONNECTOR_TOOL
 from app.constants.conversation import MADE_ARGUMENT_TEXT_LIMIT, MADE_ARGUMENT_TEXT_TRIMMED
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_STATUS_KWARG, MCP_READ_ONLY_HINT
 from app.models.conversation_log_models import MadeInApp
 from app.override.langgraph_bigtool.utils import State
+from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 
 pytestmark = pytest.mark.unit
 
@@ -53,6 +55,9 @@ RESOLVED = {
     DRAFT: ResolvedTool(DRAFT, _tool(DRAFT, ["gmail"]), is_integration=True),
     EVENT: ResolvedTool(EVENT, _tool(EVENT, ["googlecalendar"]), is_integration=True),
     LIST: ResolvedTool(LIST, _tool(LIST, ["gmail", MCP_READ_ONLY_HINT]), is_integration=True),
+    RUN_CONNECTOR_TOOL: ResolvedTool(
+        RUN_CONNECTOR_TOOL, _tool(RUN_CONNECTOR_TOOL, []), is_integration=True
+    ),
     GAIA_TOOL: ResolvedTool(GAIA_TOOL, _tool(GAIA_TOOL, []), is_integration=False),
 }
 
@@ -140,6 +145,43 @@ class TestMadeInApps:
         )
 
         assert made == ()
+
+    @pytest.mark.parametrize(
+        ("argv", "result", "recorded"),
+        [
+            pytest.param(["POST", "/emails"], '{"ok": true}', True, id="a write that worked"),
+            pytest.param(["GET", "/domains"], '{"ok": true}', False, id="a read"),
+            pytest.param(["POST", "/emails"], '{"ok": false}', False, id="a write that failed"),
+            pytest.param(
+                ["POST", "/emails"], "Resend needs to be connected.", False, id="never connected"
+            ),
+            pytest.param([], '{"ok": true}', False, id="a call nothing could run"),
+        ],
+    )
+    async def test_a_connector_call_is_made_only_when_it_wrote_and_worked(
+        self, argv: list[str], result: str, recorded: bool
+    ) -> None:
+        """Regression: asking for a connect was handed off as a thing made in the app."""
+        args: dict[str, JsonValue] = {"connector_id": "conn-1", "argv": list(argv)}
+        doc = make_connector_doc("conn-1", USER_ID, make_connector_spec("rest"))
+
+        with stored_connectors(doc):
+            made = await _made(_ran(RUN_CONNECTOR_TOOL, args, "c1", result))
+
+        expected = (MadeInApp(tool=RUN_CONNECTOR_TOOL, arguments=args, returned={}),)
+        assert made == (expected if recorded else ())
+
+    async def test_a_write_after_a_connector_read_is_still_recorded(self) -> None:
+        read = {"connector_id": "conn-1", "argv": ["GET", "/domains"]}
+        doc = make_connector_doc("conn-1", USER_ID, make_connector_spec("rest"))
+
+        with stored_connectors(doc):
+            made = await _made(
+                _ran(RUN_CONNECTOR_TOOL, read, "c1", '{"ok": true}'),
+                _ran(DRAFT, {"subject": "Monday"}, "c2", SAVED),
+            )
+
+        assert [thing.tool for thing in made] == [DRAFT]
 
     async def test_every_write_is_kept_in_the_order_it_ran_past_the_reads_between(self) -> None:
         made = await _made(

@@ -144,7 +144,7 @@ def _resolve_context(kwargs: Mapping[str, object]) -> UserRateLimitContext | Non
     return context
 
 
-def _limit_hit_exception(
+def limit_hit_exception(
     user_id: str,
     actual_feature_key: str,
     user_plan: PlanType,
@@ -203,7 +203,7 @@ async def _enforce_feature_limit(user_id: str, actual_feature_key: str) -> None:
             )
         except RateLimitExceededException as e:
             # Convert to agent-friendly exception
-            raise _limit_hit_exception(user_id, actual_feature_key, user_plan, e) from e
+            raise limit_hit_exception(user_id, actual_feature_key, user_plan, e) from e
 
         # Store rate limit context for response metadata
         rate_limit_context.set(

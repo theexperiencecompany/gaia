@@ -10,13 +10,10 @@ import { HeaderTitle } from "@/components/layout/headers/HeaderTitle";
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { IntegrationSidebar } from "@/components/layout/sidebar/right-variants/IntegrationSidebar";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { integrationsApi } from "@/features/integrations/api/integrationsApi";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
-import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
 import { IntegrationsList } from "@/features/integrations/components/IntegrationsList";
 import { IntegrationsSearchInput } from "@/features/integrations/components/IntegrationsSearchInput";
 import { CONNECT_LINK_ERROR_MESSAGES } from "@/features/integrations/constants/connect";
-import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerTokenModal";
 import { useIntegrationDeepLink } from "@/features/integrations/hooks/useIntegrationDeepLink";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { usePendingDeepLink } from "@/features/integrations/hooks/usePendingDeepLink";
@@ -24,6 +21,7 @@ import ContactSupportModal from "@/features/support/components/ContactSupportMod
 import { useHeader } from "@/hooks/layout/useHeader";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 import { toast } from "@/lib/toast";
+import { useKeyConnectStore } from "@/stores/keyConnectStore";
 
 export default function IntegrationsPage() {
   const queryClient = useQueryClient();
@@ -63,14 +61,7 @@ export default function IntegrationsPage() {
   const clearSelection = useCallback(() => setSelectedIntegrationId(null), []);
   const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
 
-  // Bearer-token connect modal (MCP `status=bearer_required` flow).
-  const bearer = useBearerTokenModal({
-    connect: (id, token) => integrationsApi.addIntegration(id, token),
-    onConnected: (_id, result) => {
-      toast.success(`Connected to ${result.name}`);
-      invalidateIntegrationCaches(queryClient);
-    },
-  });
+  const openKeyConnect = useKeyConnectStore((s) => s.open);
 
   const selectedIntegration = useMemo(
     () => integrations.find((i) => i.id === selectedIntegrationId) ?? null,
@@ -132,7 +123,16 @@ export default function IntegrationsPage() {
       // Open the sidebar for the freshly-connected integration; it settles when its tools land.
       markPending(integrationId);
     },
-    onBearerRequired: (integrationId, name) => bearer.open(integrationId, name),
+    onBearerRequired: (integrationId, name) => {
+      const integration = integrations.find((i) => i.id === integrationId);
+      if (!integration) {
+        toast.error(
+          `Couldn't open the connect form for ${name}. Refresh and try again.`,
+        );
+        return;
+      }
+      openKeyConnect(integration);
+    },
     onFailed: (error) =>
       toast.error(`Connection failed: ${error || "Unknown error"}`),
     onOpen: (integrationId, { refresh }) => {
@@ -145,9 +145,10 @@ export default function IntegrationsPage() {
       }
     },
     onConnectRequested: (integrationId, accountId) => {
-      void connectIntegration(integrationId, {
-        accountId: accountId ?? undefined,
-      });
+      // A failed connect has already told the user why.
+      connectIntegration(integrationId, { account_id: accountId }).catch(
+        () => undefined,
+      );
     },
     onConnectLinkFailed: (reason) => {
       const messages: Partial<Record<string, string>> =
@@ -240,14 +241,6 @@ export default function IntegrationsPage() {
           description:
             "I would like to request a new integration for:\n\n[Please describe the integration you need and how you plan to use it]",
         }}
-      />
-
-      <BearerTokenModal
-        isOpen={bearer.isOpen}
-        onClose={bearer.close}
-        integrationId={bearer.integrationId}
-        integrationName={bearer.integrationName}
-        onSubmit={bearer.submit}
       />
     </div>
   );

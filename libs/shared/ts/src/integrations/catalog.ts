@@ -1,8 +1,5 @@
 import type { MyIntegrationItem } from "../api/generated";
-import {
-  INTEGRATION_STATE_ORDER,
-  integrationConnectionState,
-} from "../utils/integrationStatus";
+import { INTEGRATION_STATE_ORDER } from "../utils/integrationStatus";
 
 /** Whether a connected integration is still discovering its tools, as the server reports it. */
 export function isSettingUpTools(integration: MyIntegrationItem): boolean {
@@ -16,10 +13,8 @@ export function byConnectionStateThenName(
   a: MyIntegrationItem,
   b: MyIntegrationItem,
 ): number {
-  const priorityA =
-    INTEGRATION_STATE_ORDER[integrationConnectionState(a.status)];
-  const priorityB =
-    INTEGRATION_STATE_ORDER[integrationConnectionState(b.status)];
+  const priorityA = INTEGRATION_STATE_ORDER[a.connectionState];
+  const priorityB = INTEGRATION_STATE_ORDER[b.connectionState];
 
   if (priorityA !== priorityB) return priorityA - priorityB;
   return a.name.localeCompare(b.name);

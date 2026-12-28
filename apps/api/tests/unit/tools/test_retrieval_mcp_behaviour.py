@@ -20,7 +20,6 @@ def _mcp(integration_id: str) -> CustomMcpSubagent:
     return CustomMcpSubagent(
         id=integration_id,
         name=integration_id.title(),
-        managed_by="mcp",
         mcp_config=MCPConfig(
             server_url=f"https://{integration_id}.example.com", requires_auth=True
         ),

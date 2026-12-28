@@ -15,6 +15,7 @@ import {
   renderCardText,
 } from "@gaia/shared/bots";
 import { describe, expect, it } from "vitest";
+import type { BotIntegrationConnectionData } from "../../../../../libs/shared/ts/src/bots/cards/builders/integration-connection";
 import {
   type CardSourceEntry,
   cardAfterTap,
@@ -31,7 +32,7 @@ function postedCard(entry: CardSourceEntry): Card {
 const connectFixture = getFixture("integration_connection_required")
   ?.data as IntegrationConnectionData;
 
-function connectCard(overrides: Partial<IntegrationConnectionData> = {}) {
+function connectCard(overrides: Partial<BotIntegrationConnectionData> = {}) {
   return postedCard({
     tool_name: "integration_connection_required",
     data: { ...connectFixture, ...overrides },
@@ -78,6 +79,48 @@ describe("integration_connection_required card", () => {
       },
     ]);
     expect(card.footer).toBeUndefined();
+  });
+
+  it("names a key once when the integration's own name ends in API", () => {
+    const card = connectCard({
+      integration_name: "Resend API",
+      needs_api_key: true,
+      connect_url: "https://heygaia.io/c/conv-1",
+      connect_url_valid_minutes: null,
+    });
+    expect(card.title).toBe("Add your Resend API key");
+    expect(card.actions).toEqual([
+      {
+        kind: "link",
+        label: "Add API key",
+        url: "https://heygaia.io/c/conv-1",
+      },
+    ]);
+  });
+
+  it("says a refused key expired and asks for a new one", () => {
+    const card = connectCard({
+      integration_name: "Resend",
+      needs_api_key: true,
+      expired: true,
+    });
+    expect(card.title).toBe("Add a new Resend API key");
+    expect(card.status).toEqual({
+      label: "Connection expired",
+      tone: "warning",
+    });
+  });
+
+  it("posts nothing when the sign-in sends its own link in the chat", () => {
+    expect(
+      toolCardsFor({
+        tool_name: "integration_connection_required",
+        data: {
+          ...connectFixture,
+          connect_sent_in_chat: true,
+        },
+      }),
+    ).toEqual([]);
   });
 
   it("carries no button when the payload has no link (a UI-run card)", () => {

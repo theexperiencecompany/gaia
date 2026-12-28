@@ -2,23 +2,21 @@ import { Chip } from "@heroui/react";
 import { RedoIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { READ_ISSUE_CHIPS, SIGNED_OUT_CHIP } from "@shared/integrations";
-import {
-  CONNECT_ACTION_LABEL,
-  formatRelativeTime,
-  integrationConnectionState,
-} from "@shared/utils";
+import { CONNECT_ACTION_LABEL, formatRelativeTime } from "@shared/utils";
 import type React from "react";
 import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
 
 const IntegrationRow: React.FC<{
   integration: MyIntegrationItem;
   onConnect: (id: string) => void;
   onClick: (id: string) => void;
 }> = ({ integration, onConnect, onClick }) => {
-  const state = integrationConnectionState(integration.status);
+  const state = integration.connectionState;
   const isConnected = state === "connected";
   // Custom integrations are always available, platform integrations use available field
   const isAvailable = integration.source === "custom" || integration.available;
@@ -64,9 +62,13 @@ const IntegrationRow: React.FC<{
             )}
           </div>
           <div className="flex min-w-0 items-center gap-2">
-            <div className="truncate text-sm font-light text-ink-muted">
-              {integration.description}
-            </div>
+            {integration.noLongerPublished ? (
+              <NoLongerPublishedNote integration={integration} />
+            ) : (
+              <div className="min-w-0 text-sm font-light text-ink-muted">
+                <TruncatedText>{integration.description}</TruncatedText>
+              </div>
+            )}
             {disconnectedAgo && (
               <span className="shrink-0 text-xs text-ink-faint">
                 Disconnected {disconnectedAgo}

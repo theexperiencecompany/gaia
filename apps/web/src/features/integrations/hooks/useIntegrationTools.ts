@@ -1,4 +1,7 @@
-import type { MyIntegrationItem } from "@shared/api/generated";
+import type {
+  ConnectorToolEntry,
+  MyIntegrationItem,
+} from "@shared/api/generated";
 import {
   type IntegrationToolEntry,
   integrationToolEntries,
@@ -11,6 +14,8 @@ import { integrationQueries } from "../api/queries";
 export interface UseIntegrationToolsReturn {
   tools: IntegrationToolEntry[];
   mentionNames: string[];
+  /** A connector's commands or endpoints, grouped by the server; empty for any other integration. */
+  connectorTools: ConnectorToolEntry[];
   isLoading: boolean;
 }
 
@@ -42,5 +47,10 @@ export const useIntegrationTools = (
     return { tools: entries, mentionNames };
   }, [data, categoryPrefix]);
 
-  return { tools, mentionNames, isLoading };
+  return {
+    tools,
+    mentionNames,
+    connectorTools: data?.connectorTools ?? [],
+    isLoading,
+  };
 };

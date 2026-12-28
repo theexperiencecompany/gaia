@@ -38,11 +38,11 @@ from app.services.composio.dead_account import (
     is_dead_account_error,
     message_mentions_dead_account,
 )
+from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.integration_accounts import (
     get_account_record,
     primary_account,
 )
-from app.services.integrations.integration_checker import request_integration_connection
 from app.services.integrations.integration_expiry import expire_account
 from app.utils.errors import IntegrationNotConnectedError
 from shared.py.wide_events import log, log_context

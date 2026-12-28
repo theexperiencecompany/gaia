@@ -7,6 +7,7 @@ import {
   Paragraph,
   Press,
   Text,
+  TruncatedText,
 } from "@card-kit";
 import {
   InstanceSetupNotice,
@@ -122,9 +123,9 @@ export function SuggestedIntegrationRow({
               Community
             </Chip>
           </Box>
-          <Paragraph className="mt-1 line-clamp-2 text-xs text-ink-muted">
+          <TruncatedText lines={2} className="mt-1 text-xs text-ink-muted">
             {suggestion.description}
-          </Paragraph>
+          </TruncatedText>
         </Box>
       </Press>
 

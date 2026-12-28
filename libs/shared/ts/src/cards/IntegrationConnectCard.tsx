@@ -6,22 +6,27 @@ import {
   Paragraph,
   Spinner,
   Text,
-  TextEntry,
+  TruncatedText,
 } from "@card-kit";
-import { useIntegrations } from "@card-kit/app";
+import {
+  ConnectorConnect,
+  useConnectorAccount,
+  useIntegrations,
+  useRefreshIntegrations,
+} from "@card-kit/app";
 import { AlertCircleIcon } from "@icons";
-import type {
-  IntegrationConnectionData,
-  MyIntegrationItem,
-} from "../api/generated";
+import { useEffect, useState } from "react";
+import type { MyIntegrationItem } from "../api/generated";
+import { connectedAsLabel } from "../settings/platformLinks";
+import type { IntegrationConnectionData } from "../types";
 import {
   type ConnectionPromptState,
   connectionPromptState,
   PROMPT_ACTION_LABEL,
 } from "../utils/integrationStatus";
-import { CollapsibleList } from "./CollapsibleList";
+import { IntegrationStatusChip } from "./IntegrationStatusChip";
 import { surfaceVariants } from "./surface";
-import { useInlineConnect } from "./useInlineConnect";
+import { type KeyCredentials, useInlineConnect } from "./useInlineConnect";
 
 interface IntegrationConnectCardProps {
   integration_connection_required: IntegrationConnectionData;
@@ -35,95 +40,89 @@ interface ConnectPanelProps {
   reconnectAccountId?: string;
 }
 
-function StatusChip({
-  isConnected,
-  failed,
-  state,
-}: Readonly<{
+interface SubtitleProps {
+  integration: MyIntegrationItem;
   isConnected: boolean;
-  failed: boolean;
-  state: ConnectionPromptState;
-}>) {
-  // Adding an account leaves the integration connected while the card asks for more.
-  if (isConnected || (state === "add_account" && !failed)) {
-    return (
-      <Chip size="sm" variant="soft" color="success">
-        Connected
-      </Chip>
-    );
-  }
-  if (failed || state === "expired") {
-    return (
-      <Chip size="sm" variant="soft" color="danger">
-        {failed ? "Failed" : "Disconnected"}
-      </Chip>
-    );
-  }
-  return (
-    <Chip size="sm" variant="soft" color="warning">
-      Not Connected
-    </Chip>
-  );
+  toolsCount: number | null;
+  account: string | null;
+}
+
+/** The line under the name: who it connected as, its tools once connected, else what it does. */
+function subtitleOf({
+  integration,
+  isConnected,
+  toolsCount,
+  account,
+}: SubtitleProps): string {
+  if (isConnected && account) return connectedAsLabel(account);
+  if (isConnected && toolsCount != null) return `${toolsCount} tools available`;
+  return integration.connector?.capability ?? integration.description;
 }
 
 interface InlineConnectActionProps {
-  error: string | undefined;
-  failed: boolean;
+  integration: MyIntegrationItem;
   state: ConnectionPromptState;
-  needsBearerToken: boolean;
-  token: string;
-  setToken: (value: string) => void;
+  /** The last attempt's failure; null at rest. */
+  error: string | null;
+  /** That failure was the service refusing the key. */
+  refused: boolean;
   connecting: boolean;
-  connect: (token?: string) => void;
+  connect: (credentials?: KeyCredentials) => void;
+  signedIn: (accountLabel: string) => void;
 }
 
 function InlineConnectAction({
-  error,
-  failed,
+  integration,
   state,
-  needsBearerToken,
-  token,
-  setToken,
+  error,
+  refused,
   connecting,
   connect,
+  signedIn,
 }: Readonly<InlineConnectActionProps>) {
-  const isDanger = failed || state === "expired";
+  // A connector, or an MCP server behind a bearer token, takes its credential in-card;
+  // the value is POSTed straight to the API and never enters chat or the LLM.
+  if (integration.connectMethods.length > 0) {
+    return (
+      <ConnectorConnect
+        integrationId={integration.id}
+        integrationName={integration.name}
+        methods={integration.connectMethods}
+        connector={integration.connector ?? null}
+        size="sm"
+        submitLabel={PROMPT_ACTION_LABEL[state]}
+        isPending={connecting}
+        error={error}
+        isRefused={refused}
+        onSubmitKey={connect}
+        onSignedIn={signedIn}
+      />
+    );
+  }
   return (
-    <Box className="flex w-full flex-col gap-2">
+    <Box className="flex w-full flex-col gap-2.5">
       {/* The chat reply says why; the card only reports a connect that failed. */}
-      {failed && (
+      {error && (
         <Box className="flex w-fit items-center gap-2 rounded-xl bg-warning-soft p-3">
           <AlertCircleIcon className="mt-0.5 shrink-0 text-warning" size={16} />
           <Paragraph className="text-xs text-warning">{error}</Paragraph>
         </Box>
       )}
-
-      <Box className="flex items-center gap-2">
-        {needsBearerToken && (
-          <TextEntry
-            isSecret
-            className="max-w-xs"
-            placeholder="Paste API token"
-            value={token}
-            onChange={setToken}
-            isDisabled={connecting}
-          />
-        )}
+      <Box className="flex">
         <Button
-          variant={isDanger ? "danger-soft" : "primary"}
+          variant="primary"
           isPending={connecting}
-          isDisabled={needsBearerToken && !token.trim()}
-          onPress={() => connect(needsBearerToken ? token : undefined)}
+          onPress={() => connect()}
         >
-          {failed ? "Retry" : PROMPT_ACTION_LABEL[state]}
+          {PROMPT_ACTION_LABEL[state]}
         </Button>
       </Box>
     </Box>
   );
 }
 
-// Owns the inline connect flow so the token stays local component state, cleared
-// on success — never a chat message, a tool argument, or persisted anywhere.
+// Owns the inline connect flow; the credential stays in the card's form, never a
+// chat message, a tool argument, or persisted anywhere.
 function ConnectPanel({
   integration,
   expired,
@@ -131,28 +130,24 @@ function ConnectPanel({
   connectedAccounts,
   reconnectAccountId,
 }: Readonly<ConnectPanelProps>) {
-  const { phase, token, setToken, toolsCount, error, connect } =
+  const { phase, toolsCount, accountLabel, error, refused, connect, signedIn } =
     useInlineConnect(integration.id, reconnectAccountId);
 
   const state = connectionPromptState(
     { expired, add_account: addAccount },
-    integration.status,
+    integration.connectionState,
   );
   const isConnected = phase === "connected" || state === "connected";
   const isAvailable = integration.source === "custom" || integration.available;
-  // Bearer/API-key servers collect their token in-card; the value is POSTed
-  // straight to the API and never enters chat or the LLM.
-  const needsBearerToken = Boolean(
-    integration.authType === "bearer" && integration.requiresAuth,
+  const { isSigningIn, storedAccount } = useConnectorAccount(
+    integration.id,
+    Boolean(integration.connector) && isConnected,
   );
-  const connecting = phase === "connecting";
-  const failed = phase === "failed";
 
   return (
     <Box
       className={surfaceVariants({
-        tone: "panel",
-        className: "w-fit max-w-2xl text-ink-strong",
+        className: "w-full max-w-md text-ink-strong",
       })}
     >
       <Box className="flex flex-col gap-3">
@@ -166,19 +161,30 @@ function ConnectPanel({
             />
           </Box>
           <Box className="flex min-w-0 flex-1 flex-col gap-1">
-            <Box className="flex items-center gap-2">
-              <Text className="text-sm font-medium">{integration.name}</Text>
-              <StatusChip
-                isConnected={isConnected}
-                failed={failed}
-                state={state}
+            <Box className="flex min-w-0 items-center gap-2">
+              <TruncatedText className="text-sm font-medium">
+                {integration.name}
+              </TruncatedText>
+              <IntegrationStatusChip
+                // Adding an account leaves the integration connected while the card asks for more.
+                state={
+                  isConnected || state === "add_account" ? "connected" : state
+                }
+                failed={phase === "failed" && !isConnected}
+                connecting={isSigningIn && !isConnected}
               />
             </Box>
-            <Paragraph className="text-xs font-light text-ink-muted">
-              {isConnected && toolsCount != null
-                ? `${toolsCount} tools available`
-                : integration.description}
-            </Paragraph>
+            <TruncatedText
+              lines={2}
+              className="text-xs font-light text-ink-muted"
+            >
+              {subtitleOf({
+                integration,
+                isConnected,
+                toolsCount,
+                account: accountLabel ?? storedAccount,
+              })}
+            </TruncatedText>
           </Box>
         </Box>
 
@@ -197,14 +203,13 @@ function ConnectPanel({
 
         {!isConnected && isAvailable && (
           <InlineConnectAction
-            error={error}
-            failed={failed}
+            integration={integration}
             state={state}
-            needsBearerToken={needsBearerToken}
-            token={token}
-            setToken={setToken}
-            connecting={connecting}
+            error={error}
+            refused={refused}
+            connecting={phase === "connecting"}
             connect={connect}
+            signedIn={signedIn}
           />
         )}
       </Box>
@@ -223,47 +228,44 @@ export function IntegrationConnectCard({
     reconnect_account,
     integration_name,
   } = integration_connection_required;
-  const { integrations } = useIntegrations();
+  const refresh = useRefreshIntegrations();
+  const { integrations, isPending } = useIntegrations();
+  const [hasLookedAgain, setHasLookedAgain] = useState(false);
   const integration = integrations.find((i) => i.id === integration_id);
-  const connectLabel = add_account ? "Add Account" : "Integration Required";
+  // A connector the agent defined this turn is newer than the loaded list.
+  const missing = !isPending && !integration;
+  useEffect(() => {
+    if (!missing || hasLookedAgain) return;
+    void refresh().finally(() => setHasLookedAgain(true));
+  }, [missing, hasLookedAgain, refresh]);
 
-  return (
-    <CollapsibleList
-      icon={
-        <IntegrationIcon
-          integrationId={integration_id}
-          iconUrl={integration?.iconUrl}
-          category={integration?.category}
-          size={22}
-        />
-      }
-      count={1}
-      label={expired ? "Reconnect Required" : connectLabel}
-      isCollapsible={true}
+  return integration ? (
+    <ConnectPanel
+      integration={integration}
+      expired={expired}
+      addAccount={add_account}
+      connectedAccounts={connected_accounts}
+      reconnectAccountId={reconnect_account?.id}
+    />
+  ) : (
+    // Catalog still loading: the streamed name + spinner, rather than flashing
+    // empty until the integrations snapshot resolves.
+    <Box
+      className={surfaceVariants({
+        className: "flex w-full max-w-md items-center gap-3 text-ink-strong",
+      })}
     >
-      {integration ? (
-        <ConnectPanel
-          integration={integration}
-          expired={expired}
-          addAccount={add_account}
-          connectedAccounts={connected_accounts}
-          reconnectAccountId={reconnect_account?.id}
-        />
-      ) : (
-        // Catalog still loading: header from the streamed name + spinner, rather
-        // than flashing empty until the integrations snapshot resolves.
-        <Box
-          className={surfaceVariants({
-            tone: "panel",
-            className: "flex w-fit items-center gap-3 text-ink-strong",
-          })}
-        >
-          <Spinner size="sm" />
-          <Text className="text-sm font-medium">
-            {integration_name ?? "Integration"}
+      {missing && hasLookedAgain ? null : <Spinner size="sm" />}
+      <Box className="flex min-w-0 flex-col gap-1">
+        <TruncatedText className="text-sm font-medium">
+          {integration_name ?? "Integration"}
+        </TruncatedText>
+        {missing && hasLookedAgain && (
+          <Text className="text-xs text-ink-muted">
+            Couldn't find it in your integrations.
           </Text>
-        </Box>
-      )}
-    </CollapsibleList>
+        )}
+      </Box>
+    </Box>
   );
 }

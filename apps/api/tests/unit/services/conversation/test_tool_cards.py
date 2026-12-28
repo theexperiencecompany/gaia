@@ -9,6 +9,7 @@ from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
 from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME
 from app.constants.openui_artifacts import ARTIFACT_DONE_EVENT
 from app.constants.summarization import MAX_OUTPUT_CHARS
+from app.models.connector_terminal import ConnectorTerminal
 from app.models.conversation_frame_models import (
     ArtifactDeltaEvent,
     ImageEvent,
@@ -166,6 +167,60 @@ def test_an_output_fills_the_card_of_its_call_and_an_mcp_apps_tool_result() -> N
         card(MCP_APP_CARD, {"tool_call_id": "c2", "tool_result": "<html>"}),
         card("plain", "not a dict"),
     )
+
+
+def test_a_connector_calls_terminal_rides_its_call_in_a_group_or_alone() -> None:
+    terminal = ConnectorTerminal(command="gh api user", stdout="{}", stderr="", exit_code=0)
+    ran = ToolOutputEvent(
+        tool_output=ToolOutputPayload(tool_call_id="c1", output="ok", terminal=terminal)
+    )
+    shown = {**terminal.model_dump()}
+    alone = fold_cards(
+        [ToolDataEvent(tool_data=card(TOOL_CALLS_CARD, {"tool_call_id": "c1"})), ran]
+    )
+    assert alone.tool_data == (
+        card(TOOL_CALLS_CARD, {"tool_call_id": "c1", "output": "ok", "terminal": shown}),
+    )
+
+    in_group = fold_cards(
+        [
+            start("s1"),
+            ToolDataEvent(
+                tool_data=card(TOOL_CALLS_CARD, {"tool_call_id": "c1"}, subagent_id="s1")
+            ),
+            ToolOutputEvent(
+                tool_output=ToolOutputPayload(
+                    tool_call_id="c1", output="ok", terminal=terminal, subagent_id="s1"
+                )
+            ),
+        ]
+    )
+    assert in_group.tool_data == (
+        group_card(
+            group("s1", tool_calls=[{"tool_call_id": "c1", "output": "ok", "terminal": shown}])
+        ),
+    )
+
+
+def test_a_terminal_is_cut_with_the_output_and_dropped_past_retention() -> None:
+    long = "x" * (MAX_OUTPUT_CHARS + 5)
+    terminal = ConnectorTerminal(command="gh api user", stdout=long, stderr="e", exit_code=1)
+    ran = ToolOutputEvent(
+        tool_output=ToolOutputPayload(tool_call_id="c1", output="ok", terminal=terminal)
+    )
+    (kept,) = fold_cards(
+        [ToolDataEvent(tool_data=card(TOOL_CALLS_CARD, {"tool_call_id": "c1"})), ran]
+    ).tool_data
+    stored = cast(dict[str, dict[str, object]], kept["data"])["terminal"]
+    assert (stored["command"], stored["stdout"], stored["stderr"]) == (
+        "gh api user",
+        "x" * MAX_OUTPUT_CHARS,
+        "e",
+    )
+
+    (gone,) = dropped_outputs([kept])
+    emptied = cast(dict[str, dict[str, object]], gone["data"])["terminal"]
+    assert (emptied["command"], emptied["stdout"], emptied["stderr"]) == ("gh api user", "", "")
 
 
 def test_a_subagents_output_fills_only_its_own_call() -> None:

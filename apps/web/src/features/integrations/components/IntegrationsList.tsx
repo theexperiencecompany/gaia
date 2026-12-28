@@ -77,7 +77,6 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
   } = useIntegrationsList({
     searchQuery,
     selectedCategory,
-    onIntegrationClick,
   });
 
   return (

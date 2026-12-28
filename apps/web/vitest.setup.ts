@@ -30,6 +30,12 @@ if (typeof window !== "undefined" && !("ResizeObserver" in globalThis)) {
   };
 }
 
+// jsdom has no Web Animations API; HeroUI's Tabs indicator and TextMorph read
+// Element.getAnimations to wait out their transitions.
+if (typeof Element !== "undefined" && !Element.prototype.getAnimations) {
+  Element.prototype.getAnimations = () => [];
+}
+
 // Nor can it tell what is on screen or what a visitor's system prefers. Here nothing scrolls into
 // view and motion is unwanted, so no GAIA comes to life. A test that needs either stubs its own.
 if (typeof window !== "undefined") {

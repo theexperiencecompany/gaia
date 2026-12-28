@@ -82,6 +82,12 @@ export function useHilPreferences() {
     setToolApprovals: (updates: ToolApprovalUpdate[]) => {
       if (updates.length > 0) bulkMutation.mutate(updates);
     },
+    /** Drop a tool's stored choice so it falls back to its default; `onCleared` runs once saved. */
+    clearToolApproval: (approvalKey: string, onCleared: () => void) =>
+      overrideMutation.mutate(
+        { approvalKey, ask: null },
+        { onSuccess: onCleared },
+      ),
     /** Set whether a tool needs approval, storing only diffs from its default. */
     setToolApproval: (
       approvalKey: string,

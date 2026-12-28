@@ -44,6 +44,7 @@ const NOTION_TOOLS = {
       description: "Add one content block to a Notion page.",
     },
   ],
+  connectorTools: [],
 } satisfies IntegrationToolsResponse;
 
 // HeroUI v3's secondary chip ships no border, so a bare `border-1` fell through

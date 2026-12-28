@@ -14,6 +14,7 @@ const CARD = {
   cards: [
     {
       key: "screenshot_data-c1",
+      after_text: false,
       card: {
         tool_name: "screenshot_data" as const,
         data: { thumbnail: "", width: null, height: null },

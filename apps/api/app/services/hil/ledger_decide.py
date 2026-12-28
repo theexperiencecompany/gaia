@@ -69,6 +69,7 @@ from app.services.conversation.work_log import (
     record_approved_action_ended,
     stopped_since_decided,
 )
+from app.services.hil.connector_risk import read_connector_call
 from app.services.hil.draft_send import draft_digest
 from app.services.hil.editable_args import edited_args
 from app.services.hil.errors import (
@@ -156,7 +157,8 @@ async def decide_ledger_card(
     bad edit commits nothing; the edit replaces the pending call, and the approval runs it.
     """
     row = await _owned_row(approval_id, user_id)
-    if tap.scope == "always_tool" and asks_every_time(row.tool_name, row.args):
+    connector = await read_connector_call(user_id, row.tool_name, row.args)
+    if tap.scope == "always_tool" and asks_every_time(row.tool_name, row.args, connector):
         raise ToolAlwaysAsksError()
     stops_asking = (
         tap.scope == "always_tool"

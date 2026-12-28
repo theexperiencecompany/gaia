@@ -26,7 +26,7 @@ from pydantic_core import to_jsonable_python
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.dispatch import _validate_args
 from app.agents.tools.execute.effect import effect_refusal, run_effect, writes_to_an_app
-from app.agents.tools.execute.resolver import resolve_tool
+from app.agents.tools.execute.resolver import canonical_tool_name, resolve_tool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.browser import BROWSER_TOOLS
@@ -65,6 +65,12 @@ from app.services.conversation.work_log import (
 )
 from app.services.hil.bridge import (
     announce_approval,
+)
+from app.services.hil.connector_describe import describe_connector_call
+from app.services.hil.connector_risk import (
+    ConnectorCall,
+    UnreadableConnectorCallError,
+    read_connector_call,
 )
 from app.services.hil.containment import can_be_contained, only_tells_them
 from app.services.hil.describe import describe_call, readable_args
@@ -212,6 +218,17 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
     refused = await _read_only_refusal(request, call, configurable)
     if refused is not None:
         return refused
+    try:
+        # Dispatch runs a dashed name as its registry tool, so every rule below reads that tool's name.
+        call = replace(call, name=await canonical_tool_name(configurable.get("user_id"), call.name))
+    except Exception as e:  # an approval gate must fail closed
+        log.error(
+            f"{LogTag.HIL} Gate could not resolve the tool's name; denying",
+            name=call.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return _gate_error_message(call)
     if call.name in HIL_EXEMPT_TOOLS:
         return None
 
@@ -253,7 +270,13 @@ async def _policy_verdict(
         return _tool_message(call, RULE_NOT_ASKED_REFUSAL, "denied")
 
     try:
-        policy = await resolve_policy(request, context.user_id, call.name)
+        connector = await read_connector_call(context.user_id, call.name, call.args)
+        policy = await resolve_policy(request, context.user_id, call.name, connector)
+    except UnreadableConnectorCallError:
+        # The model gets the schema's own correction; nothing the gate cannot read ever runs.
+        return await _invalid_args_message(request, context.user_id, call) or _gate_error_message(
+            call
+        )
     except Exception as e:  # an approval gate must fail closed
         log.error(
             f"{LogTag.HIL} Gate policy check failed; denying",
@@ -274,7 +297,7 @@ async def _policy_verdict(
         return _tool_message(
             call, READ_ONLY_GATED_REFUSAL_TEMPLATE.format(tool=call.name), "denied"
         )
-    return await _decide_ledger(request, context, call, policy)
+    return await _decide_ledger(request, context, call, policy, connector)
 
 
 async def _decide_ledger(
@@ -282,6 +305,7 @@ async def _decide_ledger(
     context: GateContext,
     call: GatedCall,
     policy: GatingPolicy,
+    connector: ConnectorCall | None,
 ) -> ToolMessage | None:
     """Ledger verdict: register PENDING and return, or clear an auto-aligned call.
 
@@ -316,6 +340,7 @@ async def _decide_ledger(
                 owner_id=context.owner_id,
                 answered=configurable.get("answered") if context.owner_run_type else None,
                 auto_reason=(auto.user_reason or AUTO_ASK_NOTE) if auto.asked else None,
+                connector=connector,
             ),
             refuses=lambda denied: denied.proposing_run_id == context.stream_id,
             work=lambda _headline: work_of_run(
@@ -647,7 +672,10 @@ async def _auto_ledger_verdict(
     policy: GatingPolicy,
     sent: SentDraft | None,
 ) -> _AutoVerdict:
-    """Let auto mode run a ledger-path call, or say why it still needs the user."""
+    """Let auto mode run a ledger-path call, or say why it still needs the user.
+
+    Never a connector call: the policy decides those itself and never returns auto.
+    """
     if policy != "auto":
         return _AutoVerdict()
     integration_name = await _integration_name_for(request, context.user_id, call.name)
@@ -838,6 +866,7 @@ class Ask:
     background: bool
     #: Why auto mode did not cover the call, in the user's words; None when it was not judged.
     auto_reason: str | None = None
+    connector: ConnectorCall | None = None
 
 
 async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
@@ -864,7 +893,7 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
                 readable_args(ask.call.name, ask.call.args)
             ),
             auto_reason=ask.auto_reason,
-            always_asks=asks_every_time(ask.call.name, ask.call.args),
+            always_asks=asks_every_time(ask.call.name, ask.call.args, ask.connector),
         ),
     )
     registered = await approval_ledger_repository.register(
@@ -926,6 +955,8 @@ class LedgerCall:
     #: Which ended asks of the same call the caller may still refuse it with.
     refused_outcomes: frozenset[ApprovalOutcome] = _DENIED_ONLY
     auto_reason: str | None = None
+    #: A connector call: its card reads as its spec says and its rule keys by command type.
+    connector: ConnectorCall | None = None
 
 
 @dataclass(frozen=True)
@@ -993,7 +1024,12 @@ async def ask_once(
     )
     if ended is not None and refuses(ended):
         return Refused(ended)
-    integration_name = await integration_name_of(call.name, ledger_call.tool)
+    connector = ledger_call.connector
+    integration_name = (
+        connector.connector_name
+        if connector is not None
+        else await integration_name_of(call.name, ledger_call.tool)
+    )
     amended = (
         await approval_ledger_repository.find_amended(call.amends, conversation_id)
         if call.amends
@@ -1005,13 +1041,17 @@ async def ask_once(
         if amended is not None and amended.tool_name == call.name and sent is None
         else None
     )
-    description = describe_call(
-        call.name,
-        shown_args(call, sent),
-        integration_name,
-        call.account,
-        amended_args=amended_args,
-        clock=ledger_call.clock,
+    description = (
+        describe_connector_call(connector.plan, connector.connector_name)
+        if connector is not None
+        else describe_call(
+            call.name,
+            shown_args(call, sent),
+            integration_name,
+            call.account,
+            amended_args=amended_args,
+            clock=ledger_call.clock,
+        )
     )
     task_id = await work(description.headline)
     asked = await ask_on_ledger(
@@ -1021,8 +1061,12 @@ async def ask_once(
                 user_id=ledger_call.user_id,
                 fingerprint=fingerprint,
                 tool_name=call.name,
-                tool_key=hil_call_key(
-                    call.name, mcp_tool_identity(await ledger_call.tool()), call.args
+                tool_key=(
+                    connector.key
+                    if connector is not None
+                    else hil_call_key(
+                        call.name, mcp_tool_identity(await ledger_call.tool()), call.args
+                    )
                 ),
                 args=call.args,
                 account=call.account,
@@ -1043,6 +1087,7 @@ async def ask_once(
             stream_id=ledger_call.stream_id,
             background=ledger_call.background,
             auto_reason=ledger_call.auto_reason,
+            connector=connector,
         )
     )
     if isinstance(asked, ApprovalLedgerDocument):
