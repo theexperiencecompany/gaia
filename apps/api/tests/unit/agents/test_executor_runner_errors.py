@@ -7,6 +7,7 @@ invitation to re-run work that may have half-landed.
 """
 
 import asyncio
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any, cast
@@ -24,20 +25,29 @@ from app.agents.core.background.session import (
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, SubagentOutcome
 from app.constants import executor as executor_constants
 from app.constants.cache import EXECUTOR_TIME_SLOT_SECONDS
+from app.constants.chat import TOOL_CALLS_CARD
 from app.constants.executor import EXECUTOR_ERROR_PREP_FAILED
 from app.models.user_models import AuthenticatedUser
 from shared.py.analytics.catalog.agents import AgentRunFailed, AgentRunStarted
 from tests.helpers import last_await
 
 
+def _step(goal: str) -> dict[str, object]:
+    """One browser step, as the run streams its card."""
+    data = {"tool_name": "browser_python", "message": "Python", "inputs": {"goal": goal}}
+    return {"tool_data": {"tool_name": TOOL_CALLS_CARD, "data": data}}
+
+
 async def _run_with(
     side_effect: BaseException | SubagentOutcome,
     conversation_id: str = "conv-1",
     prepared: tuple[object, str | None] | None = None,
+    streamed: Sequence[dict[str, object]] = (),
 ) -> er._ExecutorResult:
     """Run _execute_executor with the graph execution raising side_effect, or returning it.
 
-    prepared overrides what prepare_executor_execution returns as (ctx, error).
+    prepared overrides what prepare_executor_execution returns as (ctx, error); streamed is
+    what the run streams before it ends.
     """
     ctx = SimpleNamespace(config={}, configurable={})
     run = ExecutorRun(
@@ -49,18 +59,22 @@ async def _run_with(
         user_message_id=None,
         bot_message_id=None,
     )
+
+    async def stream(
+        *, ctx: object, stream_writer: Callable[[dict[str, object]], None]
+    ) -> SubagentOutcome:
+        for frame in streamed:
+            stream_writer(frame)
+        if isinstance(side_effect, SubagentOutcome):
+            return side_effect
+        raise side_effect
+
     with (
         patch.object(
             er, "prepare_executor_execution", AsyncMock(return_value=prepared or (ctx, None))
         ),
-        patch.object(er, "make_session_writer", lambda _sid: None),
-        patch.object(
-            er,
-            "execute_subagent_stream",
-            AsyncMock(return_value=side_effect)
-            if isinstance(side_effect, SubagentOutcome)
-            else AsyncMock(side_effect=side_effect),
-        ),
+        patch.object(er, "make_session_writer", lambda _sid: lambda _frame: None),
+        patch.object(er, "execute_subagent_stream", stream),
     ):
         return await er._execute_executor("do the thing", {}, run)
 
@@ -72,6 +86,22 @@ class TestExecutorCrashText:
 
         assert result.type == "error"
         assert "Watchdog timed out" not in result.text
+
+    @pytest.mark.parametrize(
+        "ends", [RuntimeError("boom"), SubagentOutcome(text="", answered=False)]
+    )
+    async def test_a_run_that_died_says_how_far_it_got(
+        self, ends: BaseException | SubagentOutcome
+    ) -> None:
+        """A browser run died after six steps, and the user was told only that some of it may have happened."""
+        steps = [_step("Opened the Goa results"), _step("Sorted by rating")]
+
+        result = await _run_with(ends, streamed=steps)
+
+        assert result.type == "error"
+        assert result.text.startswith(executor_constants.EXECUTOR_CRASH_MESSAGE)
+        first, last = (result.text.index(s) for s in ("Opened the Goa results", "Sorted by rating"))
+        assert first < last
 
     async def test_a_crash_tells_comms_not_to_offer_a_re_run(self) -> None:
         result = await _run_with(RuntimeError("boom"))

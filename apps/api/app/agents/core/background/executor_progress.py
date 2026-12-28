@@ -143,6 +143,11 @@ class ProgressRecorder:
         self._progress = RunProgress()
         self._flush: asyncio.Task[None] | None = None
 
+    @property
+    def so_far(self) -> RunProgress:
+        """What the run has done until now."""
+        return self._progress
+
     def wrap(self, writer: StreamWriter) -> StreamWriter:
         def recording(frame: dict[str, object]) -> None:
             writer(frame)
