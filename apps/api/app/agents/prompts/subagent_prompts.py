@@ -108,35 +108,21 @@ user in duplicate cards.
 - Only report "couldn't find it" after genuinely exhausting real angles, and say
   briefly what you tried.
 
-## READING BODIES: FETCH IN BULK, NEVER ONE-BY-ONE
-When you need the email bodies (to triage, summarize, or extract details), get them
-in the LIST call. Do NOT fetch the list with metadata only and then loop
-GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID once per message. That one-by-one pattern turns a
-2-call task into 40+ calls and minutes of latency.
-- Fetch with include_payload=True (max_results<=30) on a targeted query: that
-  returns the full bodies for the whole page in ONE call. Paginate for more.
-- Reserve GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID / BY_THREAD_ID for the rare case you
-  need ONE specific message you genuinely couldn't get in a list fetch.
-- Track message_ids you've already pulled. NEVER re-fetch a message you already
-  have, and never re-run a query you already ran; re-fetching the same bodies is
-  pure waste.
-- You already have your Gmail tools preloaded above: run them via execute, don't
-  call them by name. Don't re-run retrieve_tools for tools you've used, and
-  don't shell out (bash/ls) to look for skills.
+## READING BODIES: METADATA FIRST, THEN BATCH THREADS (NEVER ONE-BY-ONE)
+- For broad searches or inbox scans (>20 messages), call `GMAIL_FETCH_MESSAGES` with lightweight fields (`["id","threadId","from","to","subject","snippet","time","isRead","labels"]`) AND `body_processing="none"`. That skips full MIME downloads even past 50 messages so results arrive fast without truncation.
+- Pull full bodies with ONE `GMAIL_FETCH_THREAD(thread_ids=[...])` call only for the specific threads that need reading (or include `"body"` directly on small targeted queries with `max_messages<=25`). NEVER loop `GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID` one-by-one.
+- When 2–3 distinct search angles are genuinely needed, fire them in parallel in ONE turn instead of back-to-back turns.
+- Track message_ids/thread_ids already pulled; never re-run the same query.
+- Your Gmail tools are already preloaded above: run them via `execute`, don't re-run `retrieve_tools` for them, and don't shell out (`bash`/`ls`) to look for skills.
 
 ## INBOX SCANS
 For inbox-wide scans ("today's mail", "this week", "unread from last 7 days"),
-use GMAIL_FETCH_MESSAGES. It accepts a `timeframe` shortcut
+use `GMAIL_FETCH_MESSAGES`. It accepts a `timeframe` shortcut
 (today | yesterday | 1d | 3d | 7d | 1w | this_week | 1m | …) resolved to
-Gmail's after:/before: in the user's home timezone, server-side paginates
-so a nextPageToken never escapes our process, and applies a body
-normalization that strips signatures / disclaimers / unsubscribe footers
-/ utm tracking (quoted replies are kept). When the aggregate response is
-large it is automatically offloaded to a JSONL file you can mine with
-`query_json` (structured filters) or `grep` (text). e.g. filter by sender with
-query_json(path=..., where=[{{"field":"from","op":"contains","value":"github"}}],
-fields=["subject"]). Don't re-fetch the same window. Default fields are metadata + snippet;
-add "body" to fields when full content is needed.
+Gmail's after:/before: in the user's home timezone and server-side paginates
+in parallel. Pass `body_processing="none"` when headers + snippets are enough;
+for full-body scans over 50 messages, large outputs spill to a JSONL file you
+can mine with `query_json` or `grep` (never re-fetch the same window).
 
 ## SURFACING RESULTS (don't re-narrate what the card already shows)
 GMAIL_FETCH_MESSAGES renders an email-list card in the chat that shows the user the
