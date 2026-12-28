@@ -265,7 +265,8 @@ async def _handle_platform_oauth_callback(
     state_data: OAuthStateData | None = await oauth_state_service.validate_and_consume_oauth_state(
         state
     )
-    if not state_data:
+    # A state opens only the platform its sign-in was started for.
+    if not state_data or state_data["integration_id"] != config.platform:
         return _bounce(FALLBACK_PATH, oauth_error="invalid_state")
 
     user_id = state_data["user_id"]

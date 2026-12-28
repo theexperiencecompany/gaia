@@ -9,6 +9,7 @@ import { useAuth } from "@/features/auth/hooks/useAuth";
 import { track } from "@/lib/analytics";
 import { apiErrorMessage } from "@/lib/api/errorMessage";
 import { isPlanRequired } from "@/lib/api/outcome";
+import { openUrl } from "@/lib/open-url";
 import { toast } from "@/lib/toast";
 import { useKeyConnectStore } from "@/stores/keyConnectStore";
 import { integrationsApi } from "../api/integrationsApi";
@@ -325,7 +326,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         if (typeof window !== "undefined") {
           // Navigate to the published integration's marketplace page. The full
           // reload refetches data, so an explicit refetch here would be wasted.
-          window.location.href = publicUrl;
+          openUrl(publicUrl, { newTab: false });
         }
       } catch (error) {
         toast.error(

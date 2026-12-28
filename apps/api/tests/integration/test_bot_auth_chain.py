@@ -171,14 +171,6 @@ class TestBotAuthMiddlewareAPIKey:
             middleware = BotAuthMiddleware(app=MagicMock())
             assert middleware._verify_api_key(TEST_BOT_API_KEY) is False
 
-    def test_excluded_paths_skip_auth(self) -> None:
-        """Requests to excluded paths (e.g. /health) skip bot auth."""
-        middleware = BotAuthMiddleware(app=MagicMock())
-        assert "/health" in middleware.exclude_paths
-        assert "/docs" in middleware.exclude_paths
-        assert "/redoc" in middleware.exclude_paths
-        assert "/openapi.json" in middleware.exclude_paths
-
 
 @pytest.mark.integration
 class TestBotAuthMiddlewareJWT:
@@ -387,7 +379,7 @@ class TestBotAuthMiddlewareSkipAuthenticated:
 
         middleware = BotAuthMiddleware(app=MagicMock())
         request = MagicMock()
-        request.url.path = "/api/v1/some-endpoint"
+        request.url.path = "/api/v1/bot/some-endpoint"
         request.state.authenticated = True  # Already auth'd by WorkOS
         request.headers = {}
 

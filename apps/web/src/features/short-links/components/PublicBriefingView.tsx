@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { sanitizeRedirectUrl } from "@/lib/url-safety";
 
 import type { LinkViewProps } from "../types";
 
@@ -14,7 +15,8 @@ export function PublicBriefingView({
   const fullUrl = view.full_url;
 
   useEffect(() => {
-    if (fullUrl) window.location.replace(fullUrl);
+    const safeUrl = fullUrl && sanitizeRedirectUrl(fullUrl);
+    if (safeUrl) window.location.replace(safeUrl);
   }, [fullUrl]);
 
   return (
