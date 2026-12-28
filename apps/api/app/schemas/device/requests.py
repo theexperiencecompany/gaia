@@ -20,8 +20,8 @@ class PollPairingRequest(BaseModel):
     device_code: str = Field(min_length=1)
 
 
-class ApprovePairingRequest(BaseModel):
-    """The signed-in browser approves a pairing by its short user_code."""
+class PairingCodeRequest(BaseModel):
+    """The signed-in browser names a pending pairing by its short user_code."""
 
     user_code: str = Field(min_length=1, max_length=32)
 

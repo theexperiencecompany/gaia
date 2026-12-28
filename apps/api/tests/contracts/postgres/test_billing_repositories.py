@@ -437,6 +437,27 @@ class TestPlans:
         assert await plans.get_by_name_and_duration("Pro", PlanDuration.YEARLY) == yearly
         assert await plans.get_by_name_and_duration("Team", PlanDuration.MONTHLY) is None
 
+    async def test_get_by_name_and_duration_skips_a_retired_product(self) -> None:
+        await plans.create(_plan("Pro", 2000, dodo_product_id="pdt_old", is_active=False))
+        assert await plans.get_by_name_and_duration("Pro", PlanDuration.MONTHLY) is None
+
+        on_sale = await plans.create(_plan("Pro", 3000, dodo_product_id="pdt_new"))
+        assert await plans.get_by_name_and_duration("Pro", PlanDuration.MONTHLY) == on_sale
+
+    async def test_get_pro_by_product_id_finds_plans_on_sale_and_retired(self) -> None:
+        on_sale = await plans.create(_plan("Pro", 3000, dodo_product_id="pdt_new"))
+        retired = await plans.create(_plan("Pro", 2000, dodo_product_id="pdt_old", is_active=False))
+        await plans.create(
+            _plan("Team", 9000, dodo_product_id="pdt_team", plan_type=PlanTier.ENTERPRISE)
+        )
+        await plans.create(_plan("Unlisted", 9000))
+
+        assert await plans.get_pro_by_product_id("pdt_new") == on_sale
+        assert await plans.get_pro_by_product_id("pdt_old") == retired
+        assert await plans.get_pro_by_product_id("pdt_team") is None
+        assert await plans.get_pro_by_product_id("pdt_other") is None
+        assert await plans.get_pro_by_product_id("") is None
+
 
 class TestCheckoutSessions:
     async def test_list_recent_for_user_is_newest_first_and_bounded(

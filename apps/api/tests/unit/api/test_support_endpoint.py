@@ -185,10 +185,11 @@ class TestSubmitSupportRequest:
         assert kwargs["user_name"] == "Test User"
         assert isinstance(kwargs["attachments"], list) and len(kwargs["attachments"]) == 1
 
-    async def test_submit_with_attachments_service_error_wraps_as_500_exact_detail(
+    @pytest.mark.regression
+    async def test_submit_with_attachments_service_error_is_a_500_without_the_cause(
         self, client: AsyncClient
     ) -> None:
-        """A non-HTTP failure from the service becomes a 500 with the cause appended."""
+        """A non-HTTP failure from the service becomes a 500 that keeps the cause to the logs."""
         with (
             patch(
                 f"{SUPPORT_ENDPOINT}.create_support_request_with_attachments",
@@ -203,7 +204,7 @@ class TestSubmitSupportRequest:
             )
 
         assert resp.status_code == 500
-        assert resp.json()["message"] == "Failed to submit support request: cloudinary down"
+        assert resp.json()["message"] == "Failed to submit support request"
 
     async def test_attachments_endpoint_requires_user_id_and_email(self, test_app: FastAPI) -> None:
         """Missing user_id OR email each yield 401 with the exact detail string."""
@@ -231,6 +232,45 @@ class TestSubmitSupportRequest:
 
             assert resp.status_code == 401
             assert resp.json()["message"] == "User authentication required"
+
+
+@pytest.mark.regression
+class TestFailuresKeepTheirCauseToTheLogs:
+    """An unexpected failure answers with a fixed message; the exception text is not in it."""
+
+    async def test_submit(self, client: AsyncClient) -> None:
+        with patch(
+            f"{SUPPORT_ENDPOINT}.create_support_request",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("db.internal refused"),
+        ):
+            resp = await client.post(
+                "/api/v1/support/requests",
+                json={"type": "support", "title": "T", "description": "Something broke badly"},
+            )
+
+        assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to submit support request"
+
+    async def test_my_requests(self, client: AsyncClient) -> None:
+        with patch(
+            f"{SUPPORT_ENDPOINT}.get_user_support_requests",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("db.internal refused"),
+        ):
+            resp = await client.get("/api/v1/support/requests/my")
+
+        assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to fetch support requests"
+
+    async def test_rate_limit_status(self, client: AsyncClient) -> None:
+        with patch(
+            f"{SUPPORT_ENDPOINT}.SupportRateLimits", side_effect=RuntimeError("db.internal refused")
+        ):
+            resp = await client.get("/api/v1/support/rate-limit-status")
+
+        assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to get rate limit status"
 
 
 class TestSubmitSupportRequestLogPins:

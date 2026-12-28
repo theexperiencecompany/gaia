@@ -36,6 +36,8 @@ from app.services.payments.payment_webhook_service import payment_webhook_servic
 from shared.py.analytics.catalog.billing import PaymentSucceeded
 from shared.py.ids import new_object_id
 
+pytestmark = pytest.mark.usefixtures("pro_plan")
+
 NOW = datetime.now(UTC).replace(microsecond=0)
 ENDS = NOW + timedelta(days=30)
 YEARLY = "io.heygaia.gaiamobile.pro.yearly"

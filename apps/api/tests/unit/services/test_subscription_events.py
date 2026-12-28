@@ -476,6 +476,49 @@ class TestActivationCreatesTheRow:
             }
         ]
 
+    async def test_a_product_outside_the_catalogue_is_not_written(
+        self,
+        mock_webhook_subscription_repository,
+        mock_webhook_plan_repository,
+        mock_track_subscription,
+        owed,
+    ) -> None:
+        """Any product sold on the Dodo account reaches this webhook; only a Pro plan grants Pro."""
+        mock_webhook_plan_repository.get_pro_by_product_id.return_value = None
+
+        async with captured_wide_event() as wide:
+            result = await _apply(SubscriptionEventKind.ACTIVATED)
+
+        mock_webhook_plan_repository.get_pro_by_product_id.assert_awaited_once_with("prod_abc123")
+        mock_webhook_subscription_repository.create_if_absent.assert_not_awaited()
+        mock_track_subscription.assert_not_called()
+        assert owed.payloads == []
+        assert result == SubscriptionEventResult(SubscriptionEventOutcome.UNKNOWN_PRODUCT, None)
+        assert wide["errors"] == [
+            {
+                "msg": f"{LogTag.PAYMENT} Subscription is for a product outside the plan catalogue",
+                "subscription_id": "sub_xyz789",
+                "product_id": "prod_abc123",
+            }
+        ]
+
+    async def test_an_apple_purchase_is_not_looked_up_in_the_dodo_catalogue(
+        self,
+        mock_webhook_subscription_repository,
+        mock_webhook_plan_repository,
+        mock_webhook_user_repository,
+    ) -> None:
+        mock_webhook_plan_repository.get_pro_by_product_id.return_value = None
+        purchase = _sub_data().model_copy(update={"seller": Seller.APPLE})
+
+        result = await apply_subscription_event(
+            SubscriptionEvent(kind=SubscriptionEventKind.ACTIVATED, occurred_at=NOW, data=purchase)
+        )
+
+        created = mock_webhook_subscription_repository.create_if_absent.await_args.args[0]
+        assert created.seller is Seller.APPLE
+        assert result == SubscriptionEventResult(SubscriptionEventOutcome.CREATED, FAKE_USER_ID)
+
     async def test_a_lifecycle_event_never_creates_a_row(
         self, mock_webhook_subscription_repository, mock_track_subscription
     ) -> None:

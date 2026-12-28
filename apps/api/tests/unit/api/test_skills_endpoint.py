@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, patch
 
 from httpx import AsyncClient
+import pytest
 
 from app.agents.skills.models import SkillAuthor
 from app.utils.errors import AppError
@@ -53,6 +54,8 @@ _GET_CONNECTED_INTEGRATION_IDS_ENDPOINT = (
 )
 _UPDATE_SKILL_INLINE = "app.api.v1.endpoints.skills.update_skill_inline"
 _CAPTURE = "app.api.v1.endpoints.skills.capture"
+_ENFORCE_LIMIT = "app.decorators.rate_limiting.enforce_tiered_limit"
+_GET_AUTHENTICATED_USER = "app.core.request_context.get_authenticated_user"
 
 
 def _make_skill_mock(**overrides) -> Skill:
@@ -101,6 +104,34 @@ def _make_discovered_skill(**overrides) -> DiscoveredSkill:
 
 class TestDiscoverSkills:
     """Tests for the discover skills endpoint."""
+
+    @pytest.mark.regression
+    async def test_a_signed_out_caller_never_reaches_github(
+        self, unauthed_client: AsyncClient
+    ) -> None:
+        with patch(_DISCOVER_SKILLS, new_callable=AsyncMock, return_value=[]) as discover:
+            response = await unauthed_client.get(DISCOVER_URL, params={"repo": "owner/repo"})
+
+        assert response.status_code == 401
+        discover.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_a_discovery_counts_against_the_callers_skill_limit(
+        self, client: AsyncClient
+    ) -> None:
+        with (
+            patch(_DISCOVER_SKILLS, new_callable=AsyncMock, return_value=[]),
+            patch(_GET_AUTHENTICATED_USER, return_value=FAKE_USER),
+            patch(_ENFORCE_LIMIT, new_callable=AsyncMock) as enforce,
+            patch("app.api.v1.endpoints.skills.log") as mock_log,
+        ):
+            response = await client.get(DISCOVER_URL, params={"repo": "owner/repo"})
+
+        assert response.status_code == 200
+        assert last_await(enforce).args == (FAKE_USER.user_id, "skill_operations")
+        mock_log.set.assert_any_call(
+            user={"id": FAKE_USER.user_id}, operation="discover_skills", skill_name="owner/repo"
+        )
 
     async def test_discover_skills_returns_200(self, client: AsyncClient):
         mock_skills = [_make_discovered_skill()]
