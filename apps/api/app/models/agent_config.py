@@ -242,6 +242,10 @@ class AgentConfigurable(TypedDict, total=False):
     #: model switcher, since the executor builds its own configurable.
     dev_executor_model: str
 
+    #: The task an executor run carries out. LangGraph keeps it with every checkpoint the run
+    #: writes, which is how a continuation knows the thread took the task (thread_took_task).
+    executor_task_id: str
+
 
 def agent_configurable(config: AgentRunConfig | None) -> AgentConfigurable:
     """The GAIA-owned keys of a run's ``configurable``, typed.

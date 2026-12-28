@@ -883,6 +883,7 @@ async def test_a_pro_call_in_the_monthly_heads_up_band_sends_the_heads_up(
     spawned: list[str] = []
 
     def _spawn(coro: Any, *, if_cut: IfCut) -> None:
+        assert if_cut is IfCut.LOST
         spawned.append(f"{coro.__qualname__}:{coro.cr_frame.f_locals['user_id']}")
         coro.close()
 

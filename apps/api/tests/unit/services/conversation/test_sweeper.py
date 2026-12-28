@@ -162,15 +162,16 @@ async def test_it_ends_lost_work_and_kicks_unsettled_inputs(seams: Seams) -> Non
 
 async def test_work_whose_server_died_goes_on_instead_of_ending(seams: Seams) -> None:
     """A crash ended the work and only told the user so, where a deploy handed it on."""
-    seams.repo.list_heads_to_sweep.side_effect = [[_head("a", work=(_work("dead"),))]]
+    head = _head("a", work=(_work("dead-1"), _work("dead-2")))
+    seams.repo.list_heads_to_sweep.side_effect = [[head]]
     seams.lost.return_value = True
     seams.continued.return_value = True
 
     report = await sweep_conversations()
 
-    seams.continued.assert_awaited_once_with("c-a", "dead")
+    assert seams.continued.await_args_list == [call("c-a", "dead-1"), call("c-a", "dead-2")]
     seams.finished.assert_not_awaited()
-    assert report == SweepReport(recovered=1)
+    assert report == SweepReport(recovered=2)
 
 
 async def test_every_piece_of_lost_work_on_a_head_is_counted(seams: Seams) -> None:

@@ -1,7 +1,7 @@
 """Shared logic for subagent invocation, used by delegation.py and executor_tool.py."""
 
 import asyncio
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from enum import Enum
@@ -210,8 +210,6 @@ class SubagentExecutionContext:
     slot_ends_at: float | None = None
     #: A stop of this process ends the slot too: a fresh job elsewhere continues the run.
     slot_ends_with_process: bool = False
-    #: Awaited once the run's thread holds its task: from then on a cut-off run resumes.
-    on_started: Callable[[], Awaitable[None]] | None = None
 
 
 @dataclass(frozen=True)
@@ -924,9 +922,6 @@ async def _drive_segment(
     try:
         async with aclosing(stream) as events:
             async for event in events:
-                if ctx.on_started is not None:
-                    await ctx.on_started()
-                    ctx.on_started = None
                 if await _stream_cancelled(ctx):
                     log.info(
                         f"{LogTag.AGENT} Subagent stream cancelled by user",
@@ -1029,6 +1024,16 @@ def resume_subagent(ctx: SubagentExecutionContext) -> SubagentExecutionContext:
     that finished in it, and effect claims answer the calls that already ran.
     """
     return replace(ctx, initial_state=None)
+
+
+async def thread_took_task(ctx: SubagentExecutionContext, task_id: str | None) -> bool:
+    """Return whether the newest checkpoint on the thread is from a run of this task.
+
+    The checkpoint is the task's own arrival, so no crash can fall between the two.
+    """
+    snapshot = await ctx.subagent_graph.aget_state(cast(RunnableConfig, ctx.config))
+    kept: AgentConfigurable = cast(AgentConfigurable, snapshot.metadata or {})
+    return task_id is not None and kept.get("executor_task_id") == task_id
 
 
 async def thread_messages(ctx: SubagentExecutionContext) -> list[AnyMessage]:

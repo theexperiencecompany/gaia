@@ -10,20 +10,20 @@ import pytest
 from app.agents.core.background import executor_runner as er
 from app.agents.core.background.run_recovery import (
     forget_run,
-    note_run_started,
+    lost_run,
     remember_run,
-    run_started,
-    take_lost_run,
 )
+from app.agents.core.background.session import ExecutorRun, RunKind
 from app.constants.cache import EXECUTOR_RECOVERY_TTL, MAX_EXECUTOR_RECOVERIES
 from app.db.redis import redis_cache
 from app.models.agent_config import ExecutorRunItem
+from app.models.user_models import AuthenticatedUser
 from app.workers.tasks import executor_tasks
 from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
-ITEM: ExecutorRunItem = {"task": "file it", "task_id": "t1", "resumes": False}
+ITEM: ExecutorRunItem = {"task": "file it", "task_id": "t1", "resumes": True}
 
 
 @pytest.fixture(autouse=True)
@@ -34,33 +34,72 @@ async def redis() -> AsyncIterator[Any]:
     await client.aclose()
 
 
-async def test_a_run_that_took_its_task_resumes_and_one_that_had_not_starts_over() -> None:
-    await remember_run("c1", "t1", ITEM)
-    assert await take_lost_run("c1", "t1") == ITEM
+def _run(task_id: str | None) -> ExecutorRun:
+    return ExecutorRun(
+        stream_id="s1",
+        conversation_id="c1",
+        user=AuthenticatedUser(user_id="u1"),
+        kind=RunKind.LIVE,
+        task_id=task_id,
+        user_message_id=None,
+    )
 
-    await note_run_started("c1", "t1")
-    assert await take_lost_run("c1", "t1") == {**ITEM, "resumes": True}
+
+@pytest.mark.parametrize("task_id", ["t1", None])
+async def test_a_run_can_be_continued_from_before_its_first_step_until_it_ends(
+    redis: Any, task_id: str | None
+) -> None:
+    during: list[ExecutorRunItem | None] = []
+
+    async def run_it(*_: object) -> None:
+        during.append(await lost_run("c1", task_id or ""))
+        (key,) = await redis.keys("*")
+        assert 0 < await redis.ttl(key) <= EXECUTOR_RECOVERY_TTL
+
+    with patch.object(er, "_run_executor", run_it):
+        await er.run_executor_background(_run(task_id), "file it", {"user_id": "u1"})
+
+    (item,) = during
+    assert item is not None
+    assert (item["task"], item["task_id"], item["resumes"]) == ("file it", task_id, True)
+    assert (item["paused_stream_id"], item["configurable"]) == ("s1", {"user_id": "u1"})
+    assert await redis.keys("*") == []
 
 
-async def test_a_continuation_that_dies_before_its_first_step_still_resumes(redis: Any) -> None:
-    """Its thread already holds the task from the run it continues."""
-    await remember_run("c1", "t1", ITEM)
-    await note_run_started("c1", "t1")
-    await remember_run("c1", "t1", {**ITEM, "paused_stream_id": "s2"})
+async def test_a_paused_run_stays_kept_for_a_crash_before_its_continuation_starts() -> None:
+    with (
+        patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
+        patch.object(er, "queue_continuation", new_callable=AsyncMock) as queued,
+    ):
+        await er.run_executor_background(_run("t1"), "file it", {})
 
-    assert await run_started("c1", "t1")
-    assert await take_lost_run("c1", "t1") == {**ITEM, "paused_stream_id": "s2", "resumes": True}
-    (key,) = await redis.keys("*")
-    assert 0 < await redis.ttl(key) <= EXECUTOR_RECOVERY_TTL
+    assert last_await(queued).args == ("c1", await lost_run("c1", "t1"))
 
 
 async def test_a_run_that_takes_down_every_process_running_it_is_given_up(redis: Any) -> None:
     await remember_run("c1", "t1", ITEM)
-    for _ in range(MAX_EXECUTOR_RECOVERIES):
-        assert await take_lost_run("c1", "t1") is not None
+    with patch.object(er, "queue_continuation", new_callable=AsyncMock) as queued:
+        for _ in range(MAX_EXECUTOR_RECOVERIES):
+            assert await er.continue_lost_run("c1", "t1")
+            # Its continuation starts, and writes down anew how to go on.
+            await remember_run("c1", "t1", ITEM)
+        (key,) = await redis.keys("*")
+        assert 0 < await redis.ttl(key) <= EXECUTOR_RECOVERY_TTL
 
-    assert await take_lost_run("c1", "t1") is None
+        assert not await er.continue_lost_run("c1", "t1")
+    assert queued.await_count == MAX_EXECUTOR_RECOVERIES
     assert await redis.keys("*") == []
+
+
+async def test_a_queue_that_is_down_takes_no_chance_from_the_run() -> None:
+    await remember_run("c1", "t1", ITEM)
+    down = AsyncMock(side_effect=ConnectionError)
+    with patch.object(er, "queue_continuation", down):
+        for _ in range(MAX_EXECUTOR_RECOVERIES + 1):
+            with pytest.raises(ConnectionError):
+                await er.continue_lost_run("c1", "t1")
+
+    assert await lost_run("c1", "t1") == ITEM
 
 
 async def test_a_run_with_an_outcome_or_never_written_down_is_not_continued() -> None:

@@ -171,6 +171,9 @@ class SpawnRun:
 
 #: The spawn call every harness run makes; it names the spawn's thread and its subagent id.
 SPAWN_CALL_ID = "tc-long-run"
+SPAWN_ASKED_IN = "m-long-run"
+#: What names the call, and so its thread (run_once.call_key).
+SPAWN_CALL_KEY = f"{SPAWN_ASKED_IN}:{SPAWN_CALL_ID}"
 
 
 @dataclass
@@ -185,7 +188,7 @@ class SpawnHarness:
 
     @property
     def thread_id(self) -> str:
-        return f"spawn_{self.conversation_id}_{SPAWN_CALL_ID}"
+        return f"spawn_{self.conversation_id}_{SPAWN_CALL_KEY}"
 
     async def spawn(self, task: str) -> str:
         """Run one blocking spawn of task; return the spawn tool's result."""
@@ -206,7 +209,11 @@ class SpawnHarness:
     async def _call(self, tool: BaseTool, *, call_id: str = SPAWN_CALL_ID, **args: Any) -> str:
         assert isinstance(tool, StructuredTool) and tool.coroutine is not None
         command = await tool.coroutine(
-            tool_call_id=call_id, config=self.config, background=False, **args
+            tool_call_id=call_id,
+            messages=[AIMessage(content="", id=SPAWN_ASKED_IN)],
+            config=self.config,
+            background=False,
+            **args,
         )
         return str(command.update["messages"][0].content)
 

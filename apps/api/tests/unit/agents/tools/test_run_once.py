@@ -18,6 +18,7 @@ from app.agents.tools.core.registry import Tool
 from app.constants.hil import MCP_READ_ONLY_HINT
 from app.db.redis import redis_cache
 from app.models.execute_models import ToolEffect
+from app.models.stream_events import ToolRunOutcome
 from app.override.langgraph_bigtool import dynamic_tool_node
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
@@ -115,7 +116,35 @@ async def test_a_step_run_again_answers_a_finished_call_without_acting_twice(wor
     again = await _call(world)
 
     assert world.sent == ["ann"]
-    assert (again.content, again.status, again.tool_call_id) == (first.content, "success", "call_1")
+    assert again == first
+
+
+@pytest.mark.parametrize("artifact", [ToolRunOutcome(exit_code=3, failed=True), {"kept": ["a"]}])
+async def test_an_answer_from_the_earlier_run_keeps_what_came_beside_its_text(
+    world: _World, artifact: object
+) -> None:
+    """A command that failed read as one that ran fine once its step was run again."""
+
+    @tool(response_format="content_and_artifact")
+    async def run_command(to: str) -> tuple[str, object]:
+        """Run a command."""
+        world.sent.append(to)
+        return "no such file", artifact
+
+    with patch.object(world, "tools", return_value=[run_command]):
+        first = await _call(world, "run_command")
+        again = await _call(world, "run_command")
+
+    assert world.sent == ["ann"]
+    assert again == first
+    assert again.artifact == artifact
+
+
+async def test_a_call_no_thread_could_run_again_just_runs(world: _World, redis: Any) -> None:
+    await _call(world, thread="")
+
+    assert world.sent == ["ann"]
+    assert await redis.keys("*") == []
 
 
 @pytest.mark.regression
@@ -124,7 +153,8 @@ async def test_a_call_cut_off_midway_is_not_repeated_but_checked(world: _World) 
     again = await _call(world)
 
     assert world.sent == ["ann"]
-    assert again.status == "error"
+    assert (again.status, again.name, again.artifact) == ("error", "send_note", None)
+    assert "'send_note' was sent before this run restarted" in str(again.content)
     assert "Check its effect" in str(again.content)
 
 

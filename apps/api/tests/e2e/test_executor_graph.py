@@ -986,3 +986,30 @@ class TestARunPastItsTimeSlot:
         assert continued.paused is False
         assert continued.text == "read both manuals"
         assert [c.args[0] for c in reads.call_args_list] == ["goals", "integrations"]
+
+    @pytest.mark.regression
+    async def test_a_run_that_died_before_its_thread_took_the_task_starts_from_it(self):
+        """The chat's thread holds the task before it: resuming that one ends with this one undone."""
+        script: list[Any] = [
+            call("read_manual", {"topic": "goals"}, call_id="r0"),
+            finished("did the first"),
+            call("read_manual", {"topic": "integrations"}, call_id="r1"),
+            finished("did the second"),
+        ]
+        model = streaming_model(script)
+        first = ExecutorRun(
+            stream_id="slot-stream",
+            conversation_id="slot-run",
+            user=AuthenticatedUser(user_id="u-1", email="u@test.local"),
+            kind=RunKind.LIVE,
+            task_id="first-task",
+            user_message_id=None,
+        )
+        redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+        with patch.object(redis_cache, "redis", redis):
+            async with executor_graph([], model=model) as graph:
+                await self._slot(graph, first, slot_seconds=3600)
+                second = replace(first, task_id="second-task", resumes=True)
+                continued = await self._slot(graph, second, slot_seconds=3600)
+
+        assert continued.text == "did the second"

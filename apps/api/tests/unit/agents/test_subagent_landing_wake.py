@@ -72,7 +72,7 @@ def _delegation() -> Delegation:
             user_id="u1",
         ),
         subagent_id="row-1",
-        tool_call_id="call-1",
+        call_key="call-1",
         task="summarize",
         display=SubagentDisplay(name="summarize", agent_type="spawned"),
         parent_configurable=SUBAGENT_CONFIGURABLE.copy(),

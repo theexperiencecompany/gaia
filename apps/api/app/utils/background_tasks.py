@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Callable, Coroutine
 from enum import StrEnum
 from types import CoroutineType
-from typing import TypeVar, cast
+from typing import TypeVar, assert_never, cast
 from weakref import WeakSet
 
 from app.constants.startup import BACKGROUND_CANCEL_SECONDS
@@ -61,8 +61,13 @@ def spawn_background_task(
         coro.close()
         raise
     guard_task(task)
-    if if_cut is IfCut.ENDLESS:
-        _endless_tasks.add(task)
+    match if_cut:
+        case IfCut.ENDLESS:
+            _endless_tasks.add(task)
+        case IfCut.LOST | IfCut.GOES_ON:
+            pass
+        case _:
+            assert_never(if_cut)
     task.add_done_callback(_failure_reporter(task_name, get_trace_id()))
     if on_done is not None:
         task.add_done_callback(on_done)

@@ -41,7 +41,6 @@ from app.agents.core.background.executor_queue import (
     build_lock_value,
     build_run_item,
 )
-from app.agents.core.background.run_recovery import note_run_started
 from app.agents.core.background.run_stop import request_stop
 from app.agents.core.background.session import (
     ExecutorRun,
@@ -1506,7 +1505,6 @@ class TestARunPausedAtItsTimeSlot:
         self, fake_redis: Any
     ) -> None:
         run = replace(_run(RunKind.LIVE), workflow_execution_id="exec-9")
-        await note_run_started(run.conversation_id, run.task_id or "")
         with (
             patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
             patch.object(er, "queue_continuation", new_callable=AsyncMock) as queued,

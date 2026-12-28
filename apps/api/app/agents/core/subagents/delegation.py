@@ -96,7 +96,7 @@ class Delegation:
 
     ctx: SubagentExecutionContext
     subagent_id: str
-    tool_call_id: str
+    call_key: str
     task: str
     display: SubagentDisplay
     parent_configurable: AgentConfigurable
@@ -176,18 +176,18 @@ async def _run_blocking(delegation: Delegation) -> str:
 
 async def _dispatch_background(delegation: Delegation) -> str:
     """Start the run as a detached task and return the acknowledgement the executor keeps working from."""
-    conversation_id, tool_call_id = delegation.conversation_id, delegation.tool_call_id
+    conversation_id, call_key = delegation.conversation_id, delegation.call_key
     ack = BACKGROUND_DELEGATION_ACK.format(
         name=delegation.display.name, subagent_id=delegation.subagent_id
     )
     # A replay of the node that dispatched this call must not dispatch it twice.
-    if tool_call_id and not await try_claim_bg_dispatch(conversation_id, tool_call_id):
+    if call_key and not await try_claim_bg_dispatch(conversation_id, call_key):
         return ack
     stream_id = _new_stream_id()
     record = delegation.running_record(stream_id=stream_id, dispatched_by=delegation.ctx.stream_id)
     if not await RunningSubagents(conversation_id).claim(record):
-        if tool_call_id:
-            await release_bg_dispatch(conversation_id, tool_call_id)
+        if call_key:
+            await release_bg_dispatch(conversation_id, call_key)
         return THREAD_BUSY_REFUSAL.format(name=delegation.display.name)
     # Read after the claim: a stop that read the registry before it could not see this run.
     dispatcher = delegation.ctx.stream_id
@@ -207,16 +207,17 @@ async def _drive(
     delegation: Delegation, ctx: SubagentExecutionContext, writer: StreamWriterCallable
 ) -> SubagentOutcome:
     """Drive the run; one cut off, by a crash here or with an earlier process, goes on from its own thread, never redone."""
-    if await thread_messages(ctx):
-        # The call's thread is its own: anything on it is this run's, from before its process ended.
-        ctx = resume_subagent(ctx)
+    # The call's thread is its own: anything on it is this run's, from before its process ended.
+    cut_before = bool(await thread_messages(ctx))
     try:
-        return await execute_subagent_stream(
-            ctx=ctx,
+        outcome = await execute_subagent_stream(
+            ctx=resume_subagent(ctx) if cut_before else ctx,
             stream_writer=writer,
             integration_metadata=delegation.integration_metadata,
             subagent_id=delegation.subagent_id,
         )
+        if not cut_before:
+            return outcome
     except Exception as e:
         log.warning(
             f"{LogTag.AGENT} Subagent run crashed; resuming it on its own thread",
@@ -224,13 +225,13 @@ async def _drive(
             subagent_id=delegation.subagent_id,
             error_type=type(e).__name__,
         )
-    outcome = await execute_subagent_stream(
-        ctx=resume_subagent(ctx),
-        stream_writer=writer,
-        integration_metadata=delegation.integration_metadata,
-        subagent_id=delegation.subagent_id,
-    )
-    # The crashed attempt's calls are on the thread, not in the resumed stream: the call
+        outcome = await execute_subagent_stream(
+            ctx=resume_subagent(ctx),
+            stream_writer=writer,
+            integration_metadata=delegation.integration_metadata,
+            subagent_id=delegation.subagent_id,
+        )
+    # The cut-off attempt's calls are on the thread, not in the resumed stream: the call
     # record is read from the whole thread, so it keeps every call exactly once.
     return replace(outcome, run_messages=tuple(await thread_messages(ctx)))
 

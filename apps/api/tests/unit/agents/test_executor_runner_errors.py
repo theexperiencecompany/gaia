@@ -15,7 +15,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.agents.core.background import executor_runner as er
-from app.agents.core.background.run_recovery import note_run_started
 from app.agents.core.background.session import (
     ExecutorRun,
     RunKind,
@@ -198,10 +197,7 @@ async def test_a_run_cancelled_mid_run_is_finalized_stopped_never_done() -> None
 
 @pytest.mark.unit
 @pytest.mark.regression
-@pytest.mark.parametrize("started", [True, False])
-async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(
-    started: bool, fake_redis: Any
-) -> None:
+async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(fake_redis: Any) -> None:
     """Prod, 2026-12-25: a deploy cut a run mid-step, logged its work cancelled, and the chat went silent."""
     run = ExecutorRun(
         stream_id="stream-1",
@@ -212,18 +208,13 @@ async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(
         user_message_id=None,
     )
 
-    async def cut_off(*_: object) -> None:
-        if started:
-            await note_run_started("conv-1", "task-1")
-        raise asyncio.CancelledError
-
     stopping = asyncio.Event()
     stopping.set()
     finalize, queued = AsyncMock(), AsyncMock()
     with (
         patch.object(er, "shutdown_requested", return_value=stopping),
         patch.object(er, "keep_alive", AsyncMock(return_value=MagicMock())),
-        patch.object(er, "_execute_executor", cut_off),
+        patch.object(er, "_execute_executor", AsyncMock(side_effect=asyncio.CancelledError)),
         patch.object(er, "_finalize_executor_run", finalize),
         patch.object(er, "queue_continuation", queued),
         patch("app.services.analytics_service.capture"),
@@ -238,8 +229,7 @@ async def test_a_run_cut_off_by_a_deploy_goes_on_in_the_next_process(
         "do the thing",
         "stream-1",
     )
-    # A thread that never took the task has nothing to resume: it would end at once, undone.
-    assert item["resumes"] is started
+    assert item["resumes"] is True
 
 
 @pytest.mark.unit
@@ -300,9 +290,13 @@ async def test_a_run_its_owner_cut_at_its_time_slot_is_finalized_paused() -> Non
 class TestTheRunsTimeSlot:
     """The runner gives every run a time slot, and a continuation resumes its checkpoint."""
 
-    async def _drive(self, run: ExecutorRun, outcome: SubagentOutcome) -> tuple[Any, Any]:
+    async def _drive(
+        self, run: ExecutorRun, outcome: SubagentOutcome, *, kept: dict[str, str] | None = None
+    ) -> tuple[Any, Any]:
+        snapshot = SimpleNamespace(metadata=kept)
+        graph = MagicMock(aget_state=AsyncMock(return_value=snapshot))
         ctx = SubagentExecutionContext(
-            subagent_graph=MagicMock(),
+            subagent_graph=graph,
             agent_name="executor_agent",
             config=cast(Any, {"configurable": {}}),
             configurable=cast(Any, {}),
@@ -346,10 +340,33 @@ class TestTheRunsTimeSlot:
         assert ctx.slot_ends_with_process is True
 
     async def test_a_continuation_resumes_its_checkpoint_with_no_new_input(self) -> None:
-        _, ctx = await self._drive(self._run(resumes=True), SubagentOutcome(text="done"))
+        _, ctx = await self._drive(
+            self._run(resumes=True),
+            SubagentOutcome(text="done"),
+            kept={"executor_task_id": "task-1"},
+        )
 
         assert ctx.initial_state is None
         assert ctx.slot_ends_at == 1_000.0 + EXECUTOR_TIME_SLOT_SECONDS
+        ctx.subagent_graph.aget_state.assert_awaited_once_with(ctx.config)
+        # What the next continuation will read back.
+        assert ctx.config["configurable"]["executor_task_id"] == "task-1"
+
+    @pytest.mark.parametrize("kept", [None, {}, {"executor_task_id": "task-0"}])
+    async def test_a_continuation_whose_thread_never_took_the_task_starts_from_it(
+        self, kept: dict[str, str] | None
+    ) -> None:
+        """Resuming a thread that never got the task would end at once, undone."""
+        _, ctx = await self._drive(self._run(resumes=True), SubagentOutcome(text="done"), kept=kept)
+
+        assert ctx.initial_state == {"messages": ["the task"]}
+
+    async def test_a_run_with_no_task_id_never_takes_a_thread_for_its_own(self) -> None:
+        run = replace(self._run(resumes=True), task_id=None)
+        _, ctx = await self._drive(run, SubagentOutcome(text="done"), kept={})
+
+        assert ctx.initial_state == {"messages": ["the task"]}
+        assert "executor_task_id" not in ctx.config["configurable"]
 
     async def test_a_run_whose_slot_ended_says_it_paused(self) -> None:
         result, _ = await self._drive(

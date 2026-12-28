@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import fakeredis.aioredis
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -104,7 +104,7 @@ def _delegation(parent: AgentConfigurable | None = None) -> Delegation:
             stream_id=parent.get("stream_id"),
         ),
         subagent_id="row-1",
-        tool_call_id="call-1",
+        call_key="call-1",
         task="summarise the report",
         display=SubagentDisplay(name="summarise the report", agent_type="spawned"),
         parent_configurable=parent,
@@ -330,12 +330,27 @@ class TestABlockingRun:
         await RunningSubagents(CONVERSATION).claim(
             first.running_record(stream_id="dead", dispatched_by="dead")
         )
-        on_thread.return_value = [HumanMessage("summarise the report")]
+        thread = [HumanMessage("summarise the report"), AIMessage("read it before the crash")]
+        on_thread.return_value = thread
         run = AsyncMock(return_value=SubagentOutcome(text="done"))
+        again = _delegation()
         with patch(f"{MODULE}.execute_subagent_stream", new=run):
+            outcome = await _drive(again, again.ctx, MagicMock())
             assert await delegate(_delegation(), background=False) == "done"
 
-        assert last_await(run).kwargs["ctx"].initial_state is None
+        assert [each.kwargs["ctx"].initial_state for each in run.await_args_list] == [None, None]
+        assert on_thread.await_args_list[:2] == [call(again.ctx), call(again.ctx)]
+        # The workflow's call record keeps what was done before the server died.
+        assert outcome.run_messages == tuple(thread)
+
+    async def test_a_thread_two_runs_wait_for_goes_to_neither_twice(self, redis: Any) -> None:
+        """The dead run's hold is freed, but another run takes the thread before this call can."""
+        registry = MagicMock(claim=AsyncMock(return_value=False), left_by_dead_run=AsyncMock())
+        registry.left_by_dead_run.return_value = True
+        with patch(f"{MODULE}.RunningSubagents", return_value=registry):
+            result = await delegate(_delegation(), background=False)
+
+        assert "is already running" in result
 
 
 class TestABackgroundDispatch:
