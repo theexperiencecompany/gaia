@@ -14,7 +14,7 @@ from app.services.composio import proxy_client
 from app.services.composio.account_scope import account_scope
 from app.services.composio.proxy_client import (
     ProxyRequest,
-    _build_parameters,
+    _build_parameters_and_endpoint,
     _resolve_connected_account_id,
     proxy_request,
     proxy_request_sync,
@@ -50,30 +50,39 @@ def _patch_primary(account_id: str = "acc_active"):
 
 class TestBuildParameters:
     def test_returns_empty_when_no_inputs(self) -> None:
-        assert _build_parameters(None, None) == []
+        endpoint, params = _build_parameters_and_endpoint("https://api.example/x", None, None)
+        assert endpoint == "https://api.example/x"
+        assert params == []
 
     def test_builds_header_entries(self) -> None:
-        params = _build_parameters({"X-Foo": "bar"}, None)
+        endpoint, params = _build_parameters_and_endpoint(
+            "https://api.example/x", {"X-Foo": "bar"}, None
+        )
+        assert endpoint == "https://api.example/x"
         assert params == [{"name": "X-Foo", "type": "header", "value": "bar"}]
 
     def test_builds_query_entries(self) -> None:
-        params = _build_parameters(None, {"q": "abc", "n": 5})
+        _, params = _build_parameters_and_endpoint(
+            "https://api.example/x", None, {"q": "abc", "n": 5}
+        )
         assert {"name": "q", "type": "query", "value": "abc"} in params
         assert {"name": "n", "type": "query", "value": "5"} in params
 
     def test_skips_none_query_values(self) -> None:
-        params = _build_parameters(None, {"q": None, "k": "v"})
+        _, params = _build_parameters_and_endpoint(
+            "https://api.example/x", None, {"q": None, "k": "v"}
+        )
         assert params == [{"name": "k", "type": "query", "value": "v"}]
 
-    def test_expands_list_query_values(self) -> None:
-        params = _build_parameters(None, {"ids": ["a", "b"]})
-        assert params == [
-            {"name": "ids", "type": "query", "value": "a"},
-            {"name": "ids", "type": "query", "value": "b"},
-        ]
+    def test_encodes_repeated_list_query_values_on_endpoint_url(self) -> None:
+        endpoint, params = _build_parameters_and_endpoint(
+            "https://api.example/x", None, {"ids": ["a", "b"]}
+        )
+        assert endpoint == "https://api.example/x?ids=a&ids=b"
+        assert params == []
 
     def test_combines_headers_and_query(self) -> None:
-        params = _build_parameters({"H": "1"}, {"q": "x"})
+        _, params = _build_parameters_and_endpoint("https://api.example/x", {"H": "1"}, {"q": "x"})
         assert params == [
             {"name": "H", "type": "header", "value": "1"},
             {"name": "q", "type": "query", "value": "x"},

@@ -193,7 +193,9 @@ async def test_the_people_already_on_the_drafts_thread_are_its_participants(
 
     assert sorted(draft.thread_participants) == ["ca_1@acme.com", "ops@fund.com", "vee@fund.com"]
     thread_read = composio.proxy.call_args_list[1].kwargs
-    assert thread_read["endpoint"].endswith("/users/me/threads/t1")
+    from urllib.parse import urlsplit
+
+    assert urlsplit(thread_read["endpoint"]).path.endswith("/users/me/threads/t1")
     assert thread_read["connected_account_id"] == provider_account_id("ca_1")
 
 
@@ -210,9 +212,23 @@ async def test_a_new_draft_alone_on_its_thread_has_no_participants(
     assert draft.thread_participants == []
 
 
-def _query(parameters: list[dict[str, str]]) -> list[tuple[str, str]]:
-    """Return the query string Gmail receives, as (name, value) pairs in order."""
-    return [(p["name"], p["value"]) for p in parameters if p["type"] == "query"]
+def _query(call_kwargs: dict[str, object]) -> list[tuple[str, str]]:
+    """Return the query pairs Gmail receives (both proxy parameters and URL query string)."""
+    from urllib.parse import parse_qsl, urlsplit
+
+    parameters = call_kwargs.get("parameters")
+    endpoint = str(call_kwargs.get("endpoint") or "")
+    from_params = (
+        [
+            (str(p.get("name")), str(p.get("value")))
+            for p in parameters
+            if isinstance(p, dict) and p.get("type") == "query"
+        ]
+        if isinstance(parameters, list)
+        else []
+    )
+    from_url = parse_qsl(urlsplit(endpoint).query, keep_blank_values=True)
+    return [*from_params, *from_url]
 
 
 async def test_the_draft_is_read_whole_and_its_thread_only_for_who_is_on_it(
@@ -223,8 +239,8 @@ async def test_the_draft_is_read_whole_and_its_thread_only_for_who_is_on_it(
     await read_gmail_draft(USER_ID, "r-77", account=None)
 
     draft_read, thread_read = composio.proxy.call_args_list
-    assert _query(draft_read.kwargs["parameters"]) == [("format", "full")]
-    assert _query(thread_read.kwargs["parameters"]) == [
+    assert _query(draft_read.kwargs) == [("format", "full")]
+    assert _query(thread_read.kwargs) == [
         ("format", "metadata"),
         ("metadataHeaders", "From"),
         ("metadataHeaders", "To"),
@@ -233,16 +249,16 @@ async def test_the_draft_is_read_whole_and_its_thread_only_for_who_is_on_it(
 
 
 async def test_a_thread_id_cannot_reach_another_endpoint(composio: SimpleNamespace) -> None:
+    from urllib.parse import urlsplit
+
     draft = _draft({"To": "vee@fund.com"})
     draft.data["message"]["threadId"] = "../drafts/r-9"
     composio.proxy.side_effect = _answer(draft)
 
     await read_gmail_draft(USER_ID, "r-77", account=None)
 
-    assert (
-        composio.proxy.call_args_list[1]
-        .kwargs["endpoint"]
-        .endswith("/users/me/threads/..%2Fdrafts%2Fr-9")
+    assert urlsplit(composio.proxy.call_args_list[1].kwargs["endpoint"]).path.endswith(
+        "/users/me/threads/..%2Fdrafts%2Fr-9"
     )
 
 

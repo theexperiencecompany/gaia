@@ -574,3 +574,87 @@ async def test_250kb_github_json_offload_skips_blocking_llm_digest_when_spilled(
     assert "of 400 records" in text
     assert "/workspace/sessions/c1/tool_outputs/github.jsonl" in text
     assert "full_name" in text
+
+
+@pytest.mark.regression
+async def test_280kb_github_json_skips_llm_digest_even_when_juicefs_unavailable() -> None:
+    """Degraded/local runs without JuiceFS must still use 0ms deterministic preview for JSON dumps."""
+    from app.services.storage.juicefs import JuiceFSUnavailable
+
+    issues = [
+        {"number": i, "title": f"PR #{i}: perf fix " + ("x" * 600), "state": "open"}
+        for i in range(420)
+    ]
+    payload = json.dumps({"data": {"items": issues, "total_count": 420}})
+    assert len(payload) > 250_000 > COMPACTION_LLM_DIGEST_MIN_CHARS
+
+    summary_llm = MagicMock()
+    summary_llm.ainvoke = AsyncMock(side_effect=AssertionError("LLM digest must not be called!"))
+
+    with patch(
+        "app.agents.middleware.compaction.write_session_file",
+        AsyncMock(side_effect=JuiceFSUnavailable("local dev without juicefs")),
+    ):
+        compacted = await compact_tool_output(
+            ToolOutput(
+                content=payload,
+                tool_name="GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS",
+                tool_call_id="tc_gh_unspilled",
+            ),
+            Workspace(user_id="u1", conversation_id="c1"),
+            CompactionPolicy(
+                max_output_chars=16_000,
+                compaction_threshold=0.65,
+                llm_digest_min_chars=COMPACTION_LLM_DIGEST_MIN_CHARS,
+            ),
+            context_usage=0.4,
+            summary_llm=summary_llm,
+        )
+
+    assert compacted is not None
+    summary_llm.ainvoke.assert_not_called()
+    assert compacted.additional_kwargs["compaction_strategy"] == "inline_preview_truncated"
+    assert '"total_count": 420' in str(compacted.content)
+
+
+@pytest.mark.regression
+def test_proxy_client_encodes_repeated_query_params_on_endpoint_url() -> None:
+    """Composio proxy collapses duplicate parameter names; repeated query keys must go on the URL."""
+    from urllib.parse import parse_qsl, urlsplit
+
+    from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
+
+    composio = MagicMock()
+    composio.tools.proxy.return_value = MagicMock(status=200, data={"ok": True}, headers={})
+    with (
+        patch("app.services.composio.proxy_client._get_composio", return_value=composio),
+        patch(
+            "app.services.composio.proxy_client.scoped_connected_account_id",
+            return_value="ca_gmail_1",
+        ),
+    ):
+        proxy_request_sync(
+            ProxyRequest(
+                user_id="u1",
+                toolkit="GMAIL",
+                endpoint="https://gmail.googleapis.com/gmail/v1/users/me/messages/m1",
+                method="GET",
+                query={
+                    "format": "metadata",
+                    "metadataHeaders": ["From", "To", "Subject", "Date"],
+                    "fields": "id,payload/headers",
+                },
+            )
+        )
+
+    kwargs = composio.tools.proxy.call_args.kwargs
+    url_pairs = parse_qsl(urlsplit(kwargs["endpoint"]).query)
+    assert url_pairs == [
+        ("metadataHeaders", "From"),
+        ("metadataHeaders", "To"),
+        ("metadataHeaders", "Subject"),
+        ("metadataHeaders", "Date"),
+    ]
+    param_names = [p["name"] for p in kwargs["parameters"]]
+    assert "metadataHeaders" not in param_names
+    assert set(param_names) == {"format", "fields"}

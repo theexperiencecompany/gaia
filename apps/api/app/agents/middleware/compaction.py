@@ -764,6 +764,20 @@ def _inline_preview_spill_message(
     )
 
 
+def _is_structured_json_payload(content_str: str) -> bool:
+    """Return True when content_str is structured JSON (array, enveloped records, or JSON object)."""
+    if extract_offload_records(content_str) is not None:
+        return True
+    stripped = content_str.lstrip()
+    if not stripped or stripped[0] not in ("{", "["):
+        return False
+    try:
+        parsed = json.loads(content_str)
+    except (json.JSONDecodeError, TypeError, RecursionError):
+        return False
+    return isinstance(parsed, (dict, list))
+
+
 async def compact_tool_output(
     output: ToolOutput,
     workspace: Workspace,
@@ -803,11 +817,12 @@ async def compact_tool_output(
     )
 
     # Outputs under the LLM-digest threshold — or structured JSON/JSONL records
-    # already spilled losslessly to disk (where query_json/grep mine the exact
-    # file) — return a deterministic inline preview with zero extra model calls.
+    # (whether spilled to disk or previewed inline when JuiceFS is unavailable) —
+    # return a deterministic inline preview with zero extra model calls.
     if policy.llm_digest_min_chars > 0 and (
         len(content_str) <= policy.llm_digest_min_chars
         or (spilled is not None and spilled[0] in ("json", "jsonl"))
+        or _is_structured_json_payload(content_str)
     ):
         if spilled is not None:
             return _inline_preview_spill_message(target, fmt=spilled[0], sandbox_path=spilled[1])

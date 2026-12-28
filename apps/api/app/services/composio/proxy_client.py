@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 import re
 from typing import Any, Literal, TypedDict
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import composio_client
 
@@ -90,11 +91,18 @@ def _resolve_connected_account_id(user_id: str, toolkit: str) -> str:
     return scoped_connected_account_id(user_id, toolkit)
 
 
-def _build_parameters(
+def _build_parameters_and_endpoint(
+    endpoint: str,
     headers: dict[str, str] | None,
     query: Mapping[str, object] | None,
-) -> list[dict[str, str]]:
+) -> tuple[str, list[dict[str, str]]]:
+    """Encode proxy headers and query params.
+
+    Composio collapses duplicate parameter names in parameters (keeping only the
+    last value), so multi-value query keys are encoded onto the endpoint URL.
+    """
     params: list[dict[str, str]] = []
+    repeated_query: list[tuple[str, str]] = []
     if headers:
         for name, value in headers.items():
             params.append({"name": name, "type": "header", "value": str(value)})
@@ -102,11 +110,20 @@ def _build_parameters(
         for name, query_value in query.items():
             narrowed: object = query_value
             if isinstance(narrowed, (list, tuple)):
-                for item in narrowed:
-                    params.append({"name": name, "type": "query", "value": str(item)})
+                values = [str(item) for item in narrowed if item is not None]
+                if len(values) > 1:
+                    repeated_query.extend((name, value) for value in values)
+                elif len(values) == 1:
+                    params.append({"name": name, "type": "query", "value": values[0]})
             elif narrowed is not None:
                 params.append({"name": name, "type": "query", "value": str(narrowed)})
-    return params
+    if repeated_query:
+        parts = urlsplit(endpoint)
+        merged = [*parse_qsl(parts.query, keep_blank_values=True), *repeated_query]
+        endpoint = urlunsplit(
+            (parts.scheme, parts.netloc, parts.path, urlencode(merged, doseq=True), parts.fragment)
+        )
+    return endpoint, params
 
 
 def _proxy_failure(request: ProxyRequest, error: Exception) -> AppError:
@@ -145,10 +162,12 @@ def _proxy_call(request: ProxyRequest) -> ProxyResponse:
     )
 
     connected_account_id = _resolve_connected_account_id(request.user_id, request.toolkit)
-    parameters = _build_parameters(request.headers, request.query)
+    endpoint, parameters = _build_parameters_and_endpoint(
+        request.endpoint, request.headers, request.query
+    )
 
     proxy_kwargs: dict[str, Any] = {
-        "endpoint": request.endpoint,
+        "endpoint": endpoint,
         "method": request.method,
         "connected_account_id": connected_account_id,
     }
