@@ -16,6 +16,7 @@ from tests.cloudinary_fakes import CLOUD, FakeCloudinary, asset_url
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import ensure_postgres_conversation
 
+from app.config.settings import settings
 from app.db.repositories.files import file_repository
 from app.models.files_models import FileDocument
 from app.scripts import delete_orphaned_files
@@ -42,7 +43,8 @@ NOT_CHAT_FILES = {
 
 
 @pytest.fixture
-def cloud(pg_engine: AsyncEngine) -> Iterator[FakeCloudinary]:
+def cloud(pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeCloudinary]:
+    monkeypatch.setattr(settings, "ENV", "production")
     account = FakeCloudinary(dict.fromkeys(ORPHANS | NOT_CHAT_FILES, LONG_AGO))
     with (
         account.behind_the_sdk(),
@@ -147,6 +149,40 @@ async def test_nothing_goes_unless_the_dry_runs_numbers_are_repeated(
     with pytest.raises(SystemExit, match="must repeat"):
         await _run(execute=True, **confirmed)
     assert cloud.assets == before
+
+
+async def test_nothing_is_deleted_outside_production(
+    cloud: FakeCloudinary,
+    pg_engine: AsyncEngine,
+    make_user: MakeUser,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner = await make_user(new_object_id())
+    chat = new_object_id()
+    await ensure_postgres_conversation(pg_engine, chat, owner)
+    known = ("raw", f"file_{uuid.uuid4()}_mine.pdf")
+    unknown = ("raw", f"file_{uuid.uuid4()}_someone-elses.pdf")
+    await file_repository.create(
+        FileDocument(
+            file_id=known[1][5:41],
+            filename="mine.pdf",
+            type="application/pdf",
+            size=1,
+            url=asset_url(*known),
+            public_id=known[1],
+            user_id=owner,
+            conversation_id=chat,
+            created_at=LONG_AGO,
+        )
+    )
+    cloud.assets.clear()
+    cloud.assets.update(dict.fromkeys([known, unknown], LONG_AGO))
+    monkeypatch.setattr(settings, "ENV", "development")
+
+    with pytest.raises(SystemExit, match="outside production"):
+        await _run(execute=True, cloud=CLOUD, expect=1)
+
+    assert set(cloud.assets) == {known, unknown}
 
 
 async def test_a_database_that_names_no_file_is_not_the_accounts(cloud: FakeCloudinary) -> None:

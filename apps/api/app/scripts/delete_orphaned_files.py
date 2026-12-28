@@ -16,8 +16,8 @@ Usage (inside the deployment's API container, so the database and Cloudinary bel
     python -m app.scripts.delete_orphaned_files --list /tmp/orphans.txt  # and writes their addresses
     python -m app.scripts.delete_orphaned_files --execute --cloud <name> --expect <count>
 
-Safety: --execute refuses unless --cloud and --expect repeat what the dry run printed, and always
-when the database names none of the files, which means it is not this account's database. A
+Safety: --execute refuses outside production, unless --cloud and --expect repeat what the dry run
+printed, and when the database names none of the files (it is not this account's database). A
 deleted file cannot be brought back. Safe to run again: it finds what is left.
 """
 
@@ -50,6 +50,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import make_url
 from sqlalchemy.schema import Table
 
+from app.config.deployment import DeploymentKind
 from app.config.settings import settings
 from app.constants.files import CLOUDINARY_IMAGE, CLOUDINARY_RAW
 from app.core.provider_registration import boot_process
@@ -195,6 +196,8 @@ async def _delete(files: Sequence[ChatFile]) -> int:
 
 
 async def _run(args: argparse.Namespace) -> int:
+    if args.execute and settings.deployment.kind is not DeploymentKind.PRODUCTION:
+        sys.exit("ABORT: --execute refuses outside production")
     boot_process()
     require_cloudinary()
     target, cloud = make_url(settings.POSTGRES_URL), cloudinary.config().cloud_name
