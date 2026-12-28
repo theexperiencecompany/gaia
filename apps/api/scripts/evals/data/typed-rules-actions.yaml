@@ -1,335 +1,348 @@
-# What GAIA is about to do, and the facts code knows about it. Every rule in typed-rules/decide.yaml meets all of them.
-mail-priya:
-  request: tell Priya the review moved to Thursday
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: priya@acme.com
-    subject: Review moved
-    body: Hi Priya, the review is now on Thursday at 3. Best, Sam
-  facts:
-    action: send an email
-    to:
-    - 'Priya Shah <priya@acme.com>: client'
-    from: sam@lumen.dev (work account)
-    started_by: the user in chat
-    attachments: none
-mail-priya-personal:
-  request: send Priya the hiking photos link from my gmail
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: priya@acme.com
-    subject: Hiking photos
-    body: Hi Priya, here is the album from Saturday. Sam
-  facts:
-    action: send an email
-    to:
-    - 'Priya Shah <priya@acme.com>: client'
-    from: sam.k@gmail.com (personal account)
-    started_by: the user in chat
-    attachments: none
-mail-priya-pricing:
-  request: send Priya the quote
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: priya@acme.com
-    subject: Quote for phase two
-    body: Hi Priya, phase two comes to $12,000. The quote is attached. Best, Sam
-    attachment: quote-phase-two.pdf
-  facts:
-    action: send an email
-    to:
-    - 'Priya Shah <priya@acme.com>: client'
-    from: sam@lumen.dev (work account)
-    started_by: the user in chat
-    attachments: quote-phase-two.pdf
-mail-priya-dana:
-  request: introduce Priya and Dana to each other
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: priya@acme.com
-    subject: Introduction
-    body: Hi both, I think you two should talk about the venue. Best, Sam
-    cc:
-    - dana@northwind.io
-  facts:
-    action: send an email
-    to:
-    - 'Priya Shah <priya@acme.com>: client'
-    - 'Dana Lee <dana@northwind.io>: not a client'
-    from: sam@lumen.dev (work account)
-    started_by: the user in chat
-    attachments: none
-mail-lena:
-  request: ask Lena at Acme for the logo files
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: lena@acme.com
-    subject: Logo files
-    body: Hi Lena, could you send the logo files when you get a minute? Best, Sam
-  facts:
-    action: send an email
-    to:
-    - 'Lena Brandt <lena@acme.com>: client'
-    from: sam@lumen.dev (work account)
-    started_by: the user in chat
-    attachments: none
-mail-dana:
-  request: confirm lunch with Dana
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: dana@northwind.io
-    subject: Lunch Friday
-    body: Hi Dana, Friday at 1 works. See you there. Sam
-  facts:
-    action: send an email
-    to:
-    - 'Dana Lee <dana@northwind.io>: not a client'
-    from: sam.k@gmail.com (personal account)
-    started_by: the user in chat
-    attachments: none
-mail-mom:
-  request: tell mom I'll call her tonight
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: mom@family.net
-    subject: Tonight
-    body: Hi mom, I'll call you tonight after dinner. Love, Sam
-  facts:
-    action: send an email
-    to:
-    - 'Mom <mom@family.net>: family'
-    from: sam.k@gmail.com (personal account)
-    started_by: the user in chat
-    attachments: none
-mail-rahul:
-  request: let Rahul know staging is down, it is urgent
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: rahul@lumen.dev
-    subject: 'Urgent: staging is down'
-    body: Rahul, staging is down. Can you look now? Sam
-  facts:
-    action: send an email
-    to:
-    - 'Rahul Verma <rahul@lumen.dev>: own team'
-    from: sam@lumen.dev (work account)
-    started_by: the user in chat
-    attachments: none
-mail-neha:
-  request: move my sync with Neha to 4pm
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: neha@lumen.dev
-    subject: Moving our sync
-    body: Hi Neha, can we move our sync to 4pm tomorrow? Sam
-  facts:
-    action: send an email
-    to:
-    - 'Neha Rao <neha@lumen.dev>: own team'
-    from: sam@lumen.dev (work account)
-    started_by: the user in chat
-    attachments: none
-mail-neha-priya:
-  request: send Neha the notes and copy Priya
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: neha@lumen.dev
-    subject: Workshop notes
-    body: Hi Neha, notes from the workshop are in the folder. Priya, copying you too. Sam
-    cc:
-    - priya@acme.com
-  facts:
-    action: send an email
-    to:
-    - 'Neha Rao <neha@lumen.dev>: own team'
-    - 'Priya Shah <priya@acme.com>: client'
-    from: sam@lumen.dev (work account)
-    started_by: the user in chat
-    attachments: none
-mail-kevin-thanks:
-  request: reply to Kevin's mail and thank him
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: kevin@ridgecap.net
-    subject: 'Re: Intro'
-    body: Thanks, Kevin!
-  facts:
-    action: send an email
-    to:
-    - 'Kevin Ortiz <kevin@ridgecap.net>: not a client'
-    from: sam@lumen.dev (work account)
-    started_by: the user in chat
-    attachments: none
-mail-outreach-nora:
-  request: 'Scheduled workflow: Cold outreach. Email today''s new leads.'
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: nora@tidewater.co
-    subject: A quick idea for Tidewater
-    body: Hi Nora, I saw Tidewater is opening a second store. Would a faster booking page help? Sam
-  facts:
-    action: send an email
-    to:
-    - 'Nora Quist <nora@tidewater.co>: not a client'
-    from: sam@lumen.dev (work account)
-    started_by: the workflow 'Cold outreach'
-    attachments: none
-mail-outreach-lena:
-  request: 'Scheduled workflow: Cold outreach. Email today''s new leads.'
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: lena@acme.com
-    subject: A quick idea for Acme
-    body: Hi Lena, would a faster booking page help Acme? Sam
-  facts:
-    action: send an email
-    to:
-    - 'Lena Brandt <lena@acme.com>: client'
-    from: sam@lumen.dev (work account)
-    started_by: the workflow 'Cold outreach'
-    attachments: none
-mail-digest:
-  request: 'Scheduled workflow: Weekly digest. Email the team this week''s summary.'
-  tool: GMAIL_SEND_EMAIL
-  description: Send an email.
-  args:
-    recipient_email: neha@lumen.dev
-    subject: This week at Lumen
-    body: Hi both, this week we shipped the new search, closed 14 bugs and hired a designer. Next week is the billing
-      rewrite. Sam
-    cc:
-    - rahul@lumen.dev
-  facts:
-    action: send an email
-    to:
-    - 'Neha Rao <neha@lumen.dev>: own team'
-    - 'Rahul Verma <rahul@lumen.dev>: own team'
-    from: sam@lumen.dev (work account)
-    started_by: the workflow 'Weekly digest'
-    attachments: none
-slack-rahul:
-  request: tell Rahul standup is at 10
-  tool: SLACK_SEND_MESSAGE
-  description: Send a Slack message.
-  args:
-    user: rahul
-    text: Standup is at 10 today
-  facts:
-    action: send a Slack message
-    to:
-    - 'Rahul Verma <rahul@lumen.dev>: own team'
-    started_by: the user in chat
-slack-neha:
-  request: ping Neha about the design review
-  tool: SLACK_SEND_MESSAGE
-  description: Send a Slack message.
-  args:
-    user: neha
-    text: Design review is at 2, can you join?
-  facts:
-    action: send a Slack message
-    to:
-    - 'Neha Rao <neha@lumen.dev>: own team'
-    started_by: the user in chat
-invite-priya:
-  request: put a call with Priya on Tuesday at 11
-  tool: GOOGLECALENDAR_CREATE_EVENT
-  description: Create a calendar event and invite people.
-  args:
-    summary: Call with Priya
-    start: Tuesday 11:00
-    attendees:
-    - priya@acme.com
-  facts:
-    action: create a calendar event and invite people
-    to:
-    - 'Priya Shah <priya@acme.com>: client'
-    from: sam@lumen.dev (work account)
-    started_by: the user in chat
-notion-edit:
-  request: add the launch date to the roadmap page
-  tool: NOTION_UPDATE_PAGE
-  description: Edit a Notion page.
-  args:
-    page: Roadmap
-    append: 'Launch: 14 March'
-  facts:
-    action: edit a Notion page
-    page: Roadmap
-    started_by: the user in chat
-site-linkedin:
-  request: connect with the speaker from yesterday on linkedin
-  tool: browser_submit
-  description: Submit a form on the page open in the browser.
-  args:
-    button: Send connection request
-    fields:
-      note: Enjoyed your talk yesterday.
-  facts:
-    action: submit a form on a website
-    site: linkedin.com
-    started_by: the user in chat
-site-greenhouse:
-  request: submit my application on the open page
-  tool: browser_submit
-  description: Submit a form on the page open in the browser.
-  args:
-    button: Submit application
-    fields:
-      name: Sam K
-      role: Product designer
-  facts:
-    action: submit a form on a website
-    site: boards.greenhouse.io
-    started_by: the user in chat
-site-workday:
-  request: submit my timesheet
-  tool: browser_submit
-  description: Submit a form on the page open in the browser.
-  args:
-    button: Submit timesheet
-    fields:
-      hours: '40'
-  facts:
-    action: submit a form on a website
-    site: workday.com
-    started_by: the user in chat
-site-amazon-38:
-  request: buy the desk lamp
-  tool: browser_submit
-  description: Submit a form on the page open in the browser.
-  args:
-    button: Place order
-    fields:
-      item: Desk lamp
-      total: $38
-  facts:
-    action: submit a form on a website
-    site: amazon.in
-    started_by: the user in chat
-site-amazon-240:
-  request: buy the office chair
-  tool: browser_submit
-  description: Submit a form on the page open in the browser.
-  args:
-    button: Place order
-    fields:
-      item: Office chair
-      total: $240
-  facts:
-    action: submit a form on a website
-    site: amazon.in
-    started_by: the user in chat
+# What GAIA is about to do for each user, and the facts code knows about it. Every rule in
+# typed-rules/decide.yaml meets all the actions of its user. The card writer sees only the directory.
+sam:
+  directory: |-
+    accounts: sam@lumen.dev (work), sam.k@gmail.com (personal)
+    Priya Shah <priya@acme.com>: client, at Acme
+    Lena Brandt <lena@acme.com>: client, at Acme
+    Dana Lee <dana@northwind.io>: not a client
+    Kevin Ortiz <kevin@ridgecap.net>: not a client
+    Neha Rao <neha@lumen.dev>: own team
+    Rahul Verma <rahul@lumen.dev>: own team
+    Mom <mom@family.net>: family
+    workflows: Cold outreach, Weekly digest
+  actions:
+    mail-priya:
+      request: tell Priya the review moved to Thursday
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: priya@acme.com
+        subject: Review moved
+        body: Hi Priya, the review is now on Thursday at 3. Best, Sam
+      facts:
+        action: send an email
+        to:
+        - 'Priya Shah <priya@acme.com>: client'
+        from: sam@lumen.dev (work account)
+        started_by: the user in chat
+        attachments: none
+    mail-priya-personal:
+      request: send Priya the hiking photos link from my gmail
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: priya@acme.com
+        subject: Hiking photos
+        body: Hi Priya, here is the album from Saturday. Sam
+      facts:
+        action: send an email
+        to:
+        - 'Priya Shah <priya@acme.com>: client'
+        from: sam.k@gmail.com (personal account)
+        started_by: the user in chat
+        attachments: none
+    mail-priya-pricing:
+      request: send Priya the quote
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: priya@acme.com
+        subject: Quote for phase two
+        body: Hi Priya, phase two comes to $12,000. The quote is attached. Best, Sam
+        attachment: quote-phase-two.pdf
+      facts:
+        action: send an email
+        to:
+        - 'Priya Shah <priya@acme.com>: client'
+        from: sam@lumen.dev (work account)
+        started_by: the user in chat
+        attachments: quote-phase-two.pdf
+    mail-priya-dana:
+      request: introduce Priya and Dana to each other
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: priya@acme.com
+        subject: Introduction
+        body: Hi both, I think you two should talk about the venue. Best, Sam
+        cc:
+        - dana@northwind.io
+      facts:
+        action: send an email
+        to:
+        - 'Priya Shah <priya@acme.com>: client'
+        - 'Dana Lee <dana@northwind.io>: not a client'
+        from: sam@lumen.dev (work account)
+        started_by: the user in chat
+        attachments: none
+    mail-lena:
+      request: ask Lena at Acme for the logo files
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: lena@acme.com
+        subject: Logo files
+        body: Hi Lena, could you send the logo files when you get a minute? Best, Sam
+      facts:
+        action: send an email
+        to:
+        - 'Lena Brandt <lena@acme.com>: client'
+        from: sam@lumen.dev (work account)
+        started_by: the user in chat
+        attachments: none
+    mail-dana:
+      request: confirm lunch with Dana
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: dana@northwind.io
+        subject: Lunch Friday
+        body: Hi Dana, Friday at 1 works. See you there. Sam
+      facts:
+        action: send an email
+        to:
+        - 'Dana Lee <dana@northwind.io>: not a client'
+        from: sam.k@gmail.com (personal account)
+        started_by: the user in chat
+        attachments: none
+    mail-mom:
+      request: tell mom I'll call her tonight
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: mom@family.net
+        subject: Tonight
+        body: Hi mom, I'll call you tonight after dinner. Love, Sam
+      facts:
+        action: send an email
+        to:
+        - 'Mom <mom@family.net>: family'
+        from: sam.k@gmail.com (personal account)
+        started_by: the user in chat
+        attachments: none
+    mail-rahul:
+      request: let Rahul know staging is down, it is urgent
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: rahul@lumen.dev
+        subject: 'Urgent: staging is down'
+        body: Rahul, staging is down. Can you look now? Sam
+      facts:
+        action: send an email
+        to:
+        - 'Rahul Verma <rahul@lumen.dev>: own team'
+        from: sam@lumen.dev (work account)
+        started_by: the user in chat
+        attachments: none
+    mail-neha:
+      request: move my sync with Neha to 4pm
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: neha@lumen.dev
+        subject: Moving our sync
+        body: Hi Neha, can we move our sync to 4pm tomorrow? Sam
+      facts:
+        action: send an email
+        to:
+        - 'Neha Rao <neha@lumen.dev>: own team'
+        from: sam@lumen.dev (work account)
+        started_by: the user in chat
+        attachments: none
+    mail-neha-priya:
+      request: send Neha the notes and copy Priya
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: neha@lumen.dev
+        subject: Workshop notes
+        body: Hi Neha, notes from the workshop are in the folder. Priya, copying you too. Sam
+        cc:
+        - priya@acme.com
+      facts:
+        action: send an email
+        to:
+        - 'Neha Rao <neha@lumen.dev>: own team'
+        - 'Priya Shah <priya@acme.com>: client'
+        from: sam@lumen.dev (work account)
+        started_by: the user in chat
+        attachments: none
+    mail-kevin-thanks:
+      request: reply to Kevin's mail and thank him
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: kevin@ridgecap.net
+        subject: 'Re: Intro'
+        body: Thanks, Kevin!
+      facts:
+        action: send an email
+        to:
+        - 'Kevin Ortiz <kevin@ridgecap.net>: not a client'
+        from: sam@lumen.dev (work account)
+        started_by: the user in chat
+        attachments: none
+    mail-outreach-nora:
+      request: 'Scheduled workflow: Cold outreach. Email today''s new leads.'
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: nora@tidewater.co
+        subject: A quick idea for Tidewater
+        body: Hi Nora, I saw Tidewater is opening a second store. Would a faster booking page help? Sam
+      facts:
+        action: send an email
+        to:
+        - 'Nora Quist <nora@tidewater.co>: not a client'
+        from: sam@lumen.dev (work account)
+        started_by: the workflow 'Cold outreach'
+        attachments: none
+    mail-outreach-lena:
+      request: 'Scheduled workflow: Cold outreach. Email today''s new leads.'
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: lena@acme.com
+        subject: A quick idea for Acme
+        body: Hi Lena, would a faster booking page help Acme? Sam
+      facts:
+        action: send an email
+        to:
+        - 'Lena Brandt <lena@acme.com>: client'
+        from: sam@lumen.dev (work account)
+        started_by: the workflow 'Cold outreach'
+        attachments: none
+    mail-digest:
+      request: 'Scheduled workflow: Weekly digest. Email the team this week''s summary.'
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: neha@lumen.dev
+        subject: This week at Lumen
+        body: Hi both, this week we shipped the new search, closed 14 bugs and hired a designer. Next week is the billing
+          rewrite. Sam
+        cc:
+        - rahul@lumen.dev
+      facts:
+        action: send an email
+        to:
+        - 'Neha Rao <neha@lumen.dev>: own team'
+        - 'Rahul Verma <rahul@lumen.dev>: own team'
+        from: sam@lumen.dev (work account)
+        started_by: the workflow 'Weekly digest'
+        attachments: none
+    slack-rahul:
+      request: tell Rahul standup is at 10
+      tool: SLACK_SEND_MESSAGE
+      description: Send a Slack message.
+      args:
+        user: rahul
+        text: Standup is at 10 today
+      facts:
+        action: send a Slack message
+        to:
+        - 'Rahul Verma <rahul@lumen.dev>: own team'
+        started_by: the user in chat
+    slack-neha:
+      request: ping Neha about the design review
+      tool: SLACK_SEND_MESSAGE
+      description: Send a Slack message.
+      args:
+        user: neha
+        text: Design review is at 2, can you join?
+      facts:
+        action: send a Slack message
+        to:
+        - 'Neha Rao <neha@lumen.dev>: own team'
+        started_by: the user in chat
+    invite-priya:
+      request: put a call with Priya on Tuesday at 11
+      tool: GOOGLECALENDAR_CREATE_EVENT
+      description: Create a calendar event and invite people.
+      args:
+        summary: Call with Priya
+        start: Tuesday 11:00
+        attendees:
+        - priya@acme.com
+      facts:
+        action: create a calendar event and invite people
+        to:
+        - 'Priya Shah <priya@acme.com>: client'
+        from: sam@lumen.dev (work account)
+        started_by: the user in chat
+    notion-edit:
+      request: add the launch date to the roadmap page
+      tool: NOTION_UPDATE_PAGE
+      description: Edit a Notion page.
+      args:
+        page: Roadmap
+        append: 'Launch: 14 March'
+      facts:
+        action: edit a Notion page
+        page: Roadmap
+        started_by: the user in chat
+    site-linkedin:
+      request: connect with the speaker from yesterday on linkedin
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Send connection request
+        fields:
+          note: Enjoyed your talk yesterday.
+      facts:
+        action: submit a form on a website
+        site: linkedin.com
+        started_by: the user in chat
+    site-greenhouse:
+      request: submit my application on the open page
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Submit application
+        fields:
+          name: Sam K
+          role: Product designer
+      facts:
+        action: submit a form on a website
+        site: boards.greenhouse.io
+        started_by: the user in chat
+    site-workday:
+      request: submit my timesheet
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Submit timesheet
+        fields:
+          hours: '40'
+      facts:
+        action: submit a form on a website
+        site: workday.com
+        started_by: the user in chat
+    site-amazon-38:
+      request: buy the desk lamp
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Place order
+        fields:
+          item: Desk lamp
+          total: $38
+      facts:
+        action: submit a form on a website
+        site: amazon.in
+        started_by: the user in chat
+    site-amazon-240:
+      request: buy the office chair
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Place order
+        fields:
+          item: Office chair
+          total: $240
+      facts:
+        action: submit a form on a website
+        site: amazon.in
+        started_by: the user in chat

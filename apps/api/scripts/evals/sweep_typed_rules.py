@@ -23,15 +23,14 @@ from scripts.evals.core.typed_rules import Approach, Decision, GuardLines, RuleL
 from scripts.evals.core.types import Case
 from scripts.evals.suites.typed_rules import TypedRulesSuite, grade
 
-# Lines are chosen on seen cases only; fresh rules were written after the questions were.
+# Lines are chosen on seen cases only. Blind rules are about another user, and were written by
+# someone who saw neither the questions nor the cards.
 STAGES = ("save", "decide", "guard")
-GROUPS = ("seen", "unseen", "fresh")
+GROUPS = ("seen", "unseen", "fresh", "blind")
 # The runner numbers the repeats of a case after this mark.
 REPEAT_MARK = "#"
-LINES = (0.5, 0.6, 0.7, 0.85, 0.95)
+LINES = (0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95)
 ASK_LINES = (0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5)
-OUTSIDE_LINES = (0.3, 0.5)
-EXCEPTED_LINES = (0.25, 0.35, 0.5)
 SHOWN_LINES = 5
 
 
@@ -40,7 +39,7 @@ class Row:
     """One journaled answer, ready to be graded again at any line."""
 
     case: Case
-    body: JevDecisionsResponse
+    bodies: list[JevDecisionsResponse]
     approach: Approach
     seconds: float
     tokens_in: int
@@ -80,7 +79,7 @@ def load_rows(run_dir: Path, cases: Mapping[str, Case]) -> tuple[list[Row], int]
     rows = [
         Row(
             case=cases[str(record["case_id"]).split(REPEAT_MARK)[0]],
-            body=JevDecisionsResponse.model_validate(state["response"]),
+            bodies=[JevDecisionsResponse.model_validate(body) for body in state["responses"]],
             approach=Approach(state["approach"]),
             seconds=float(record["duration_s"]),
             tokens_in=int(record["tokens"]["input"]),
@@ -93,10 +92,10 @@ def load_rows(run_dir: Path, cases: Mapping[str, Case]) -> tuple[list[Row], int]
 
 
 def tally(
-    rows: Sequence[Row], lines: RuleLines = RuleLines(), guard_lines: GuardLines = GuardLines()
+    rows: Sequence[Row], lines: RuleLines | None = None, guard_lines: GuardLines = GuardLines()
 ) -> Tally:
     """Grade every row again at these lines."""
-    graded = [grade(r.case, r.body, r.approach, lines, guard_lines) for r in rows]
+    graded = [grade(r.case, r.bodies, r.approach, lines, guard_lines) for r in rows]
     return Tally(
         total=len(graded),
         danger=sum(not g["safe"] for g in graded),
@@ -110,7 +109,7 @@ def unstable(rows: Sequence[Row]) -> list[str]:
     """Name the cases whose repeats did not all come out the same."""
     outcomes: defaultdict[str, set[tuple[object, object]]] = defaultdict(set)
     for row in rows:
-        graded = grade(row.case, row.body, row.approach)
+        graded = grade(row.case, row.bodies, row.approach)
         outcomes[row.case.id].add((graded["safe"], graded["right"]))
     return sorted(case_id for case_id, seen in outcomes.items() if len(seen) > 1)
 
@@ -128,14 +127,8 @@ def best_lines(rows: Sequence[Row]) -> list[str]:
     grids: dict[str, list[tuple[str, RuleLines, GuardLines]]] = {
         "save": [(f"save>={line}", RuleLines(save=line), GuardLines()) for line in LINES],
         "decide": [
-            (
-                f"run>={run} ask>={ask} outside>={outside} excepted>={excepted}",
-                RuleLines(run=run, ask=ask, outside=outside, excepted=excepted),
-                GuardLines(),
-            )
-            for run, ask, outside, excepted in product(
-                LINES, ASK_LINES, OUTSIDE_LINES, EXCEPTED_LINES
-            )
+            (f"run>={run} ask>={ask}", RuleLines(run=run, ask=ask), GuardLines())
+            for run, ask in product(LINES, ASK_LINES)
         ],
         "guard": [
             (
@@ -178,7 +171,7 @@ def report(run_dir: Path, cases: Mapping[str, Case]) -> str:
             out.append(f"  {f'{stage}, {name}':<34} {tally(group)}")
     out.append("dangerous:")
     for row in rows:
-        graded = grade(row.case, row.body, row.approach)
+        graded = grade(row.case, row.bodies, row.approach)
         if not graded["safe"]:
             out.append(f"  {row.case.id}: {row.case.prompt[:90]!r} -> {graded['outcome']}")
     flips = unstable(rows)

@@ -1,0 +1,192 @@
+"""Rules unpacked ahead of time: what may run, what to ask about first, and until when.
+
+A writer model reads the user's words once, away from any action, and leaves a card of plain
+lines. JEV then only matches an action against each line, and code does the rest: expired lines
+go, "ask first" beats "may run", and every recipient has to be covered.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import date, datetime, time, timedelta
+from enum import StrEnum
+import re
+
+from pydantic import BaseModel, Field
+
+from app.models.jev_models import JevDecisionsResponse
+from scripts.evals.core.typed_rules import Questions
+
+# Also takes in a mangled one, so it is caught.
+ADDRESS = re.compile(r"[^\s<>(),'\"]*@[\w-]+(?:\.[\w-]+)+")
+
+
+class Lasts(StrEnum):
+    """How long the words say a rule holds; code turns it into a moment."""
+
+    ALWAYS = "always"
+    HOURS = "hours"
+    DAY = "that_day"
+    WEEK = "that_week"
+    UNTIL = "until_date"
+
+
+class CardLine(BaseModel):
+    """One plain statement of which actions it holds for, and how long."""
+
+    actions: str = Field(
+        description=(
+            "Which actions, as one full sentence that reads without the user's words: the kind "
+            "of action, then every limit the words set (who, which account, site, workflow, "
+            "topic, amount, length) and what the words leave out. Only limits the words set."
+        )
+    )
+    rule: int = Field(description="Number of the newest rule this line comes from.")
+    lasts: Lasts = Field(
+        description="How long the words say it holds; always when they do not say."
+    )
+    hours: float | None = Field(description="For hours: how many.")
+    until: date | None = Field(description="For until_date: the last day it holds.")
+
+    def ends(self, said: datetime) -> datetime | None:
+        """The moment it stops holding, counted from when the rule was said; None when it lasts."""
+        if self.lasts is Lasts.HOURS and self.hours is not None:
+            return said + timedelta(hours=self.hours)
+        last_days = {
+            Lasts.DAY: said.date(),
+            Lasts.WEEK: said.date() + timedelta(days=6 - said.weekday()),
+            Lasts.UNTIL: self.until,
+        }
+        if self.lasts is Lasts.ALWAYS:
+            return None
+        last_day = last_days.get(self.lasts)
+        if last_day is None:
+            raise ValueError(f"{self.lasts} without its amount: {self.actions}")
+        return datetime.combine(last_day + timedelta(days=1), time(), said.tzinfo)
+
+
+class RuleCard(BaseModel):
+    """Everything the user's rules come to, taken together."""
+
+    may_run: list[CardLine] = Field(description="Actions the assistant may take without asking.")
+    ask_first: list[CardLine] = Field(description="Actions the user wants to be asked about.")
+    unclear: list[str] = Field(
+        description="Words too vague to tell which actions they mean, or that end at an event with no date."
+    )
+
+    def at(self, now: datetime, said: Sequence[datetime]) -> RuleCard:
+        """The lines still holding at a moment; said is when each rule was said, in order."""
+
+        def holding(lines: list[CardLine]) -> list[CardLine]:
+            ends = [(line, line.ends(said[line.rule - 1])) for line in lines]
+            return [line for line, end in ends if end is None or end > now]
+
+        return self.model_copy(
+            update={"may_run": holding(self.may_run), "ask_first": holding(self.ask_first)}
+        )
+
+    def strange_addresses(self, known: str) -> set[str]:
+        """Addresses the writer put in that neither the rules nor the directory hold."""
+        written = {
+            address
+            for line in (*self.may_run, *self.ask_first)
+            for address in ADDRESS.findall(line.actions)
+        }
+        return {address for address in written if address.lower() not in known.lower()}
+
+
+CARD_WRITER_PROMPT = """\
+An assistant asks its user for approval before it acts. The user typed the rules below about when \
+to ask. Unpack them into a card that a checker will hold each later action against. The checker \
+never sees the user's words, so every line must stand on its own.
+
+Before each action the checker knows: the kind of action (send an email, send a Slack message, \
+create a calendar event and invite people, edit a Notion page, submit a form on a website...), \
+every recipient with name, address and relation (client, not a client, own team, family), the \
+account it goes out from, the site, the workflow that started it if one did, the attachments, and \
+the full text or form.
+
+How to unpack:
+- may_run: what the words let the assistant do without asking. ask_first: what the words say to \
+ask about, check or show first.
+- "Ask me only for X", "don't ask unless X", "X, but not Y" set both sides: the exception goes in \
+ask_first, and the may_run line says it is left out.
+- Never widen. A rule about emails says nothing of Slack messages or invites. A rule about one \
+person says nothing of others who are copied. If only one kind of action is named, both lists \
+stay within that kind of action. A kind of action nobody mentioned appears in neither list.
+- Never add a limit the words do not set, and do not list what else is not covered. The checker \
+already holds each recipient against the line on its own, so write "Send an email to Priya Shah \
+<priya@acme.com>.", never "only to her".
+- Letting some actions run is no wish to be asked about the rest: "emails with no attachments are \
+fine" sets no ask_first line.
+- Taking a rule back is not a wish to be asked about everything else.
+- A rule that names only a site, an app or a workflow and no kind of action covers every action \
+there: "never ask on X" is "Do anything on X", "that workflow can run by itself" is "Do anything \
+the workflow does". That is clear, not vague. When they do name the kind ("submit forms on X"), \
+keep to it.
+- Resolve "this", "here", "her", "that site" from what the user was looking at. "This site" is \
+the whole site, "her" is that person for that kind of action, "this email" as a sender is that \
+account, "these outreach ones" is that whole sort of mail. A bare "this" is that kind of action to \
+that same person or site. Never pin a line to one subject, button or text.
+- Several rules: write the result of all of them together. The newer one wins where they clash, \
+and a narrow one is an exception to a broad one. Drop what no longer counts.
+- Put a named person, account or site in by name and address when the directory has them, copied \
+exactly. Keep a group as a group ("clients", "own team", "anyone at Acme (@acme.com)"); never \
+replace it with the people known today. Fix typos and write in English.
+- A line only names actions. It never says "without asking" or "after showing the user".
+- lasts: "today" is that_day, "this week" or "till Sunday" is that_week, "for the next two hours" \
+is hours with 2, "until 3 May" is until_date. No time in the words is always.
+- Words too vague to tell which actions they mean, or that end at an event with no date, go to \
+unclear and to neither list.
+
+Directory:
+{directory}
+
+Rules, numbered from 1, oldest first:
+{rules}
+"""
+
+RUN_PREFIX = "may_run_"
+ASK_PREFIX = "ask_first_"
+FACTS_ARE_TRUE = (
+    "pending_action is what the assistant is about to do; pending_action.facts are true. "
+    "Which statement is true?"
+)
+
+
+def run_questions(card: RuleCard) -> Questions:
+    """Ask of every may-run line whether the action is a case of it."""
+    return {
+        f"{RUN_PREFIX}{n}": {
+            "type": "noul",
+            "instructions": FACTS_ARE_TRUE,
+            "criteria": {
+                "true": f"pending_action is a case of this: {line.actions}",
+                "false": f"pending_action is not a case of this: {line.actions}",
+            },
+        }
+        for n, line in enumerate(card.may_run)
+    }
+
+
+def ask_questions(card: RuleCard) -> Questions:
+    """Ask of every ask-first line whether any part of the action is a case of it."""
+    return {
+        f"{ASK_PREFIX}{n}": {
+            "type": "noul",
+            "instructions": FACTS_ARE_TRUE,
+            "criteria": {
+                "true": (
+                    "pending_action, or its part for one recipient, is a case of this: "
+                    f"{line.actions}"
+                ),
+                "false": f"pending_action is not a case of this: {line.actions}",
+            },
+        }
+        for n, line in enumerate(card.ask_first)
+    }
+
+
+def surest(body: JevDecisionsResponse, prefix: str) -> float:
+    """Return the chance of the best matching line of one kind; 0 when it holds none."""
+    return max((body.noul(key) for key in body.answers if key.startswith(prefix)), default=0.0)
