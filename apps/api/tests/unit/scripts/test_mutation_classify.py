@@ -1184,12 +1184,15 @@ class TestWideEventLogArguments:
 
     def test_every_field_app_code_reads_back_stays_gated(self) -> None:
         sources = [
-            path
+            path.read_text()
             for root in ("apps/api/app", "libs/shared/py")
             for path in (REPO_ROOT / root).rglob("*.py")
             if "tests" not in path.relative_to(REPO_ROOT).parts
         ]
-        reads = set().union(*(_wide_event_reads(ast.parse(p.read_text())) for p in sources))
+        # Only log.get() with no arguments reads the event; parsing every module took 12 s in CI.
+        reads = set().union(
+            *(_wide_event_reads(ast.parse(source)) for source in sources if ".get()" in source)
+        )
 
         assert reads <= _read_back_fields()
         assert reads >= {"job_id", "task", "conversation_source", "model", "user", "composio"}
