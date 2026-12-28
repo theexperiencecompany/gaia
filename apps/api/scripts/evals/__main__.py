@@ -58,6 +58,7 @@ def _load_suites() -> None:
         "trigger_gate",
         "reaction_ack",
         "page_check",
+        "typed_rules",
         "longmemeval",
         "regression",
     ):
