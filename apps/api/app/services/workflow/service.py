@@ -30,6 +30,7 @@ from app.models.workflow_models import (
     WorkflowUpdate,
     WorkflowWithIntegrations,
     new_workflow_id,
+    public_trigger_config,
     public_workflow_steps,
 )
 from app.services.analytics_service import capture
@@ -547,10 +548,6 @@ class WorkflowService:
                     else apply_gate_edit(current_workflow.gate, request.gate)
                 )
 
-            effective_activated = (
-                current_workflow.activated if request.activated is None else request.activated
-            )
-
             # Handle trigger config changes
             if "trigger_config" in provided:
                 if request.trigger_config is None:
@@ -593,13 +590,12 @@ class WorkflowService:
                     old_config.type != new_trigger_config.type
                     or old_config.cron_expression != new_trigger_config.cron_expression
                     or old_config.timezone != new_trigger_config.timezone
-                    or current_workflow.activated != effective_activated
                 )
 
                 if schedule_changed and (
                     new_trigger_config.type == "schedule"
                     and new_trigger_config.next_run
-                    and effective_activated
+                    and current_workflow.activated
                 ):
                     # No teardown needed when disabling instead: liveness is
                     # governed by `activated`, so a stale fire is rejected by the claim gate.
@@ -1172,7 +1168,7 @@ class WorkflowService:
             icon_color=row.icon_color,
             system_workflow_key=row.system_workflow_key,
             source_integration=row.source_integration,
-            trigger_config=row.trigger_config,
+            trigger_config=public_trigger_config(row.trigger_config),
             steps=public_workflow_steps(row),
             created_at=row.created_at,
             creator=format_creator(row),

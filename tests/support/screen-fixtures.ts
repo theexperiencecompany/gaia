@@ -90,27 +90,31 @@ export async function answerInEach(
     (await serverScreen(account, id)).filter((item) => item.kind === "reply")
       .length;
   const before = new Map<string, number>();
-  for (const [n, id] of ids.entries()) {
-    before.set(
-      id,
-      (await conversationExists(account, id)) ? await replies(id) : 0,
-    );
-    await api(account, `/conversations/${id}/messages`, {
-      method: "POST",
-      body: JSON.stringify({
-        message_id: crypto.randomUUID(),
-        text: `${label} ${n} [[say:${label} answer ${n}.]]`,
-      }),
-    });
-  }
+  await Promise.all(
+    ids.map(async (id, n) => {
+      before.set(
+        id,
+        (await conversationExists(account, id)) ? await replies(id) : 0,
+      );
+      await api(account, `/conversations/${id}/messages`, {
+        method: "POST",
+        body: JSON.stringify({
+          message_id: crypto.randomUUID(),
+          text: `${label} ${n} [[say:${label} answer ${n}.]]`,
+        }),
+      });
+    }),
+  );
   const deadline = Date.now() + 120_000;
-  for (const id of ids) {
-    while ((await replies(id)) <= (before.get(id) ?? 0)) {
-      if (Date.now() > deadline)
-        throw new Error(`conversation ${id} never answered "${label}"`);
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-  }
+  await Promise.all(
+    ids.map(async (id) => {
+      while ((await replies(id)) <= (before.get(id) ?? 0)) {
+        if (Date.now() > deadline)
+          throw new Error(`conversation ${id} never answered "${label}"`);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    }),
+  );
 }
 
 async function conversationExists(

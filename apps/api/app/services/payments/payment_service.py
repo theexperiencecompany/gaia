@@ -272,6 +272,16 @@ class DodoPaymentService:
         if existing and not existing.is_test_purchase:
             raise HTTPException(409, "Active subscription exists")
 
+        # The cached catalogue may predate a product that just went on sale or was retired.
+        plan = await plan_repository.get_pro_by_product_id(product_id)
+        if plan is None or not plan.is_active:
+            log.warning(
+                f"{LogTag.PAYMENT} Checkout refused: not an active Pro plan",
+                product_id=product_id,
+                user_id=user_id,
+            )
+            raise HTTPException(400, "Plan not available")
+
         # Create hosted checkout session (preferred over deprecated subscriptions.create)
         try:
             customer: dict[str, str] = {
@@ -328,20 +338,10 @@ class DodoPaymentService:
             )
             raise HTTPException(502, f"Payment service error: {e!s}") from e
 
-        # Look up plan name for richer logging
-        plan_name: str | None = None
-        try:
-            plans = await self.get_plans(active_only=False)
-            matched_plan = next((p for p in plans if p.dodo_product_id == product_id), None)
-            if matched_plan:
-                plan_name = matched_plan.name
-        except Exception as e:  # nosec B110
-            log.warning(f"{LogTag.PAYMENT} Failed to resolve plan name for logging", error=str(e))
-
         log.set(
             payment={
                 "subscription_id": checkout_session.session_id,
-                "plan_name": plan_name,
+                "plan_name": plan.name,
                 "status": "created",
                 "provider": "dodo",
             }

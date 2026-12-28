@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from app.constants.log_tags import LogTag
 from app.db.repositories.user_integrations import user_integration_repository
+from app.models.mcp_config import McpGrant
 from app.services.analytics_service import capture
 from app.services.integrations.user_integration_status import reconnect_or_unknown
 from app.services.integrations.user_integrations import invalidate_user_integration_caches
@@ -108,8 +109,7 @@ async def complete_oauth(
     *,
     user_id: str,
     integration_id: str,
-    code: str,
-    state_token: str,
+    grant: McpGrant,
     redirect_uri: str,
 ) -> None:
     """Exchange the code, then dispatch the full connect to the background."""
@@ -122,8 +122,7 @@ async def complete_oauth(
     await handle_oauth_callback(
         client.token_store,
         integration_id=integration_id,
-        code=code,
-        state=state_token,
+        grant=grant,
         redirect_uri=redirect_uri,
         connect_after_oauth=client.connect_after_oauth,
     )

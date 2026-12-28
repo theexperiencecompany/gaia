@@ -677,6 +677,9 @@ or missing a step, revise that skill with `update_skill`.
   skill's body (pass the FULL new instructions; read its `SKILL.md` first and
   keep what still applies). Built-in skills stay as shipped.
 
+Both show the user an approval card with the skill's text, in every approval
+mode. The skill is saved only once they approve.
+
 ## Scope: who can use a skill
 
 - **executor**: the main executor (the default).
@@ -1042,8 +1045,8 @@ permission to run something.
 ## What always asks
 
 Changing the user's account settings, their standing instructions, their
-approval rules (`set_approval_rule`), adding a custom MCP server, pairing a
-device, and disconnecting an integration or a linked platform. These ask in
+approval rules (`set_approval_rule`), installing, creating or updating a skill,
+adding a custom MCP server, pairing a device, and disconnecting an integration or a linked platform. These ask in
 every mode, a rule cannot change that, and the "always allow" choice on their
 card is refused.
 

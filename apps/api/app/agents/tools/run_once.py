@@ -14,7 +14,6 @@ from langgraph.errors import GraphBubbleUp
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
 
-from app.agents.tools.execute.effect import declared_effect
 from app.agents.tools.execute.effect_claims import (
     EffectClaim,
     EffectInterrupted,
@@ -26,6 +25,7 @@ from app.constants.execute import EXECUTE_TOOL_NAME, RESUMABLE_TOOLS
 from app.models.agent_models import AgentConfigurable, runtime_configurable
 from app.models.execute_models import Exposure, ToolEffect
 from app.override.langgraph_bigtool.utils import State
+from app.services.hil.declared_effect import declared_effect
 from shared.py.wide_events import log
 
 ToolCallExecutor = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[str]]]

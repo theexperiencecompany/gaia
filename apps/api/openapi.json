@@ -1574,6 +1574,7 @@
         "type": "object"
       },
       "ArtifactInfo": {
+        "description": "A single listed artifact/upload: relative path, size, mtime, MIME type.",
         "properties": {
           "content_type": {
             "anyOf": [
@@ -8582,11 +8583,6 @@
             ],
             "title": "Description"
           },
-          "is_public": {
-            "default": false,
-            "title": "Is Public",
-            "type": "boolean"
-          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -8883,8 +8879,9 @@
             "type": "string"
           },
           "quantity": {
+            "const": 1,
             "default": 1,
-            "description": "Quantity of subscriptions",
+            "description": "Always 1: a plan covers one person",
             "title": "Quantity",
             "type": "integer"
           },
@@ -34657,17 +34654,6 @@
             ],
             "title": "Description"
           },
-          "is_public": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Public"
-          },
           "name": {
             "anyOf": [
               {
@@ -35128,17 +35114,6 @@
       "UpdateWorkflowRequest": {
         "description": "Request model for updating an existing workflow.",
         "properties": {
-          "activated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Activated"
-          },
           "delivery": {
             "anyOf": [
               {
@@ -48880,6 +48855,7 @@
             }
           },
           {
+            "description": "Missing when the server answers an error",
             "in": "query",
             "name": "code",
             "required": false,
@@ -48892,10 +48868,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Missing when the server answers an error",
               "title": "Code"
             }
           },
           {
+            "description": "OAuth error code",
             "in": "query",
             "name": "error",
             "required": false,
@@ -48908,10 +48886,12 @@
                   "type": "null"
                 }
               ],
+              "description": "OAuth error code",
               "title": "Error"
             }
           },
           {
+            "description": "OAuth error description",
             "in": "query",
             "name": "error_description",
             "required": false,
@@ -48924,7 +48904,26 @@
                   "type": "null"
                 }
               ],
+              "description": "OAuth error description",
               "title": "Error Description"
+            }
+          },
+          {
+            "description": "The answering authorization server (RFC 9207)",
+            "in": "query",
+            "name": "iss",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The answering authorization server (RFC 9207)",
+              "title": "Iss"
             }
           }
         ],
@@ -49331,6 +49330,16 @@
               }
             },
             "description": "User ID not found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The server does not offer the tool or does not declare it read-only"
           },
           "422": {
             "content": {
