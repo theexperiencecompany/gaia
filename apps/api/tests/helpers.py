@@ -441,6 +441,7 @@ def _schema_digest() -> str:
     sources = [
         *sorted((app / "db").rglob("*.py")),
         app / "agents/core/graph_builder/checkpointer_manager.py",
+        app / "constants/db.py",
     ]
     digest = hashlib.sha256(version("langgraph-checkpoint-postgres").encode())
     for source in sources:

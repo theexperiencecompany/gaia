@@ -217,6 +217,8 @@ LOCAL_SERVICES_WORKERS = 15
 LOCAL_MAX_SERVICES_LANES = 7
 # Held for a whole local run: each run clears LOCAL_LOG_DIR, which a second one would do mid-run.
 LOCAL_LOCK = Path("verify-logs/mutation.lock")
+# Set by `test-services.sh exec`: the endpoints are this machine's disposable test lane.
+SERVICES_LANE_ENV = "GAIA_TEST_SERVICES_LANE"
 # Below the editor and the browser: a push's mutants must not freeze the laptop.
 LOCAL_NICENESS = 10
 # Modules one process mutates together. Their passes are remembered when it ends, so this is
@@ -898,11 +900,9 @@ def _ranges_over(lines: set[int]) -> list[list[int]]:
     return ranges
 
 
-def _write_proofs(path: Path, proofs: dict[str, list[LineProof]]) -> None:
-    path.write_text(
-        json.dumps(
-            {module: [dataclasses.asdict(p) for p in found] for module, found in proofs.items()}
-        )
+def _proofs_json(proofs: dict[str, list[LineProof]]) -> str:
+    return json.dumps(
+        {module: [dataclasses.asdict(p) for p in found] for module, found in proofs.items()}
     )
 
 
@@ -1041,7 +1041,7 @@ def unproven(modules: list[ModuleWork], recorded: dict[str, list[LineProof]]) ->
     carried = os.environ.get("MUTATION_PROOFS_OUT")
     if carried:
         # Re-published by this run, so a proof never ages out of the HISTORY_RUNS window.
-        _write_proofs(Path(carried), reused)
+        Path(carried).write_text(_proofs_json(reused))
     if told:
         print(
             f"{len(told)} module(s) with lines already proven clean by an earlier run, with the "
@@ -1329,8 +1329,8 @@ def write_history(
     for run, verdict in pairs:
         if verdict.status == Status.PASS:
             proofs.setdefault(run.work.module, []).append(LineProof.of(run.work))
-    _write_proofs(
-        Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + PROOFS_SUFFIX), proofs
+    Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + PROOFS_SUFFIX).write_text(
+        _proofs_json(proofs)
     )
 
 
@@ -1533,10 +1533,25 @@ def remember_clean(store: Path, work: ModuleWork, key: str) -> None:
     proof = LineProof.of(work)
     if proof.key != key:
         return
-    store.mkdir(exist_ok=True)
     name = hashlib.sha256(_compact([work.module, dataclasses.asdict(proof)]).encode()).hexdigest()
-    _write_proofs(store / f"{name}{PROOFS_SUFFIX}", {work.module: [proof]})
+    local_store.publish(store / f"{name}{PROOFS_SUFFIX}", _proofs_json({work.module: [proof]}))
     local_store.forget_old(store)
+
+
+def recall_clean(store: Path) -> dict[Path, dict[str, list[LineProof]]]:
+    """Read every kept record; one another worktree has just dropped is no record."""
+    kept: dict[Path, dict[str, list[LineProof]]] = {}
+    for path in sorted(store.glob(f"*{PROOFS_SUFFIX}")):
+        with suppress(FileNotFoundError):
+            kept[path] = _read_proofs([path])
+    return kept
+
+
+def forget_clean(store: Path, work: ModuleWork, key: str) -> None:
+    """Drop what earlier runs proved of a module that has just not come back clean."""
+    for path, proofs in recall_clean(store).items():
+        if any(proof.key == key for proof in proofs.get(work.module, [])):
+            path.unlink(missing_ok=True)
 
 
 def _with_services(args: list[str]) -> None:
@@ -1599,9 +1614,6 @@ def run_batches(
         for i in range(0, len(pool), LOCAL_BATCH_MODULES)
     ]
     for number, batch in enumerate(batches, start=1):
-        if len(batch) == 1:
-            alone += batch
-            continue
         keys = {work.module: work.proof_key() for work in batch}
         started = time.monotonic()
         judged = run_batch(batch, number, children)
@@ -1616,7 +1628,10 @@ def run_batches(
                 alone.append(work)
                 continue
             if status == "pass":
+                # A batch's only skip is a module with nothing on its lines to mutate, as sure as a pass.
                 remember_clean(local_proofs(), work, keys[work.module])
+            else:
+                forget_clean(local_proofs(), work, keys[work.module])
             print(f"  {'pass     ' if status == 'pass' else 'SURVIVORS'} {work.module}", flush=True)
             outcomes.append((work, status))
     return outcomes, alone
@@ -1657,8 +1672,12 @@ def run_alone(alone: list[ModuleWork], budget: int) -> list[tuple[ModuleWork, st
             ).returncode
         seconds = int(time.monotonic() - started)
         status = _local_status(work, rc, LOCAL_LOG_DIR)
-        if status == "pass":
+        # The shard's own proofs, not its exit code: a skip passes without proving a line.
+        proven = LOCAL_LOG_DIR / f"{slug}{PROOFS_SUFFIX}"
+        if status == "pass" and proven.exists() and work.module in json.loads(proven.read_text()):
             remember_clean(local_proofs(), work, key)
+        elif status != "pass":
+            forget_clean(local_proofs(), work, key)
         log = LOCAL_LOG_DIR / f"{slug}.log"
         line = {
             "pass": f"  pass      {work.module}  ({seconds}s)",
@@ -1722,13 +1741,16 @@ def _run_local(args: list[str]) -> int:
     if args:
         modules = _parse_matrix(_detector_output(_repo_paths(args)))
     else:
-        store = local_proofs()
-        proofs = _read_proofs(sorted(store.glob(f"*{PROOFS_SUFFIX}")))
+        proofs: dict[str, list[LineProof]] = {}
+        for recorded in recall_clean(local_proofs()).values():
+            for module, found in recorded.items():
+                proofs.setdefault(module, []).extend(found)
         modules = unproven(_parse_matrix(changed_matrix()), proofs)
     if not modules:
         print("mutation: nothing left to mutate on the changed app modules")
         return 0
-    if os.environ.get("USE_REAL_SERVICES") != "1" and any(m.needs_services for m in modules):
+    # Its own lane or nothing: the fixtures reset tables on whatever server the endpoints name.
+    if not os.environ.get(SERVICES_LANE_ENV) and any(m.needs_services for m in modules):
         _with_services(["local", *args])
     print(f"mutation: {len(modules)} module(s), logs in {LOCAL_LOG_DIR}/")
 
@@ -2201,6 +2223,12 @@ def _incomplete_run(module: str, workdir: Path, counts: Counter[str], total: int
             f"MUTATION RUN INCOMPLETE — {counts['not checked']} mutant(s) were never checked; "
             "the run was interrupted."
         )
+    if counts["suspicious"]:
+        return _error(
+            f"MUTATION RUN INCOMPLETE — {counts['suspicious']} of {total} mutant(s) reached no "
+            "verdict: their tests could not be run at all (see the log), so nothing says whether "
+            "a test would catch them."
+        )
     unbucketed = sum(n for status, n in counts.items() if status not in COUNTED_STATUSES)
     if unbucketed or (counts["segfault"] and not crashes_count_as_detected(counts)):
         return _error(
@@ -2298,11 +2326,6 @@ def graded_outcome(
     incomplete = _incomplete_run(request.module, workdir, counts, total)
     if incomplete is not None:
         return incomplete
-    if counts["suspicious"]:
-        _say(
-            f"NOTE: {counts['suspicious']} of {total} mutant(s) came back 'suspicious' — the test "
-            "process exited in none of the ways mutmut reads, so they prove NOTHING either way."
-        )
     if not counts["killed"] and not counts["survived"]:
         return _ungraded_outcome(request, workdir, counts, total)
     crashed = _crash_note(counts) if counts["segfault"] else ""
@@ -2404,8 +2427,6 @@ def judge_in_batch(
     own = [(name, status) for name, status in results if name.rpartition(".")[0] == dotted]
     if all(status == "no tests" for _name, status in own):
         return uncovered_outcome(request, venv, workdir)
-    if any(status == "suspicious" for _name, status in own):
-        return None
     outcome = graded_outcome(request, venv, workdir, phase, own)
     return outcome if outcome.status in (Status.PASS, Status.SURVIVORS) else None
 

@@ -88,3 +88,29 @@ def test_a_red_check_or_a_surviving_mutant_stops_the_push(
     assert pushed.returncode != 0
     assert (tmp_path / "ran").read_text().split() == ran
     assert not git(tmp_path / "remote.git", "for-each-ref")
+
+
+def test_pushing_a_branch_that_is_not_checked_out_says_it_is_not_checked(tmp_path: Path) -> None:
+    """The checks read the checkout, so a green run would vouch for a commit nothing read."""
+    _, tree = _pushing_repository(tmp_path)
+    git(tree, "branch", "other")
+    git(tree, "commit", "-q", "--allow-empty", "-m", "second")
+    remote = str(tmp_path / "remote.git")
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    (fake_bin / "mise").write_text("#!/bin/sh\n")
+    (fake_bin / "mise").chmod(0o755)
+    env = CLEAN_ENV | {"PATH": f"{fake_bin}:{os.environ['PATH']}"}
+
+    def pushed(ref: str) -> str:
+        return subprocess.run(
+            ["git", "push", remote, ref],
+            cwd=tree,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stderr
+
+    assert "refs/heads/other is not what is checked out" in pushed("other")
+    assert "is not what is checked out" not in pushed("HEAD:refs/heads/mine")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
 from pathlib import Path
 import subprocess
 import time
@@ -21,8 +23,18 @@ def shared_store(root: Path, name: str) -> Path:
     return (root / common).resolve() / name
 
 
+def publish(path: Path, text: str) -> None:
+    """Write a record another worktree may read at any moment: it sees all of it or none."""
+    path.parent.mkdir(exist_ok=True)
+    partial = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    partial.write_text(text)
+    partial.replace(path)
+
+
 def forget_old(store: Path) -> None:
     """Drop the records no run has written for KEPT_SECONDS."""
     for old in store.iterdir():
-        if time.time() - old.stat().st_mtime > KEPT_SECONDS:
-            old.unlink(missing_ok=True)
+        # Another worktree's cleanup may take it between the listing and the look.
+        with contextlib.suppress(FileNotFoundError):
+            if time.time() - old.stat().st_mtime > KEPT_SECONDS:
+                old.unlink()

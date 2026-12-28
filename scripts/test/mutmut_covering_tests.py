@@ -36,6 +36,9 @@ WORKER_ENV = "PYTEST_XDIST_WORKER"
 FUNCTIONS_PROPERTY = "mutmut_functions"
 #: mutmut's "suspicious": the mutant is neither killed nor survived.
 TESTS_DID_NOT_RUN = 35
+MUTANT_KILLED = 1
+#: Names no function, so every one runs unmutated, in a child that still holds its worker slot.
+NO_SUCH_MUTANT = "unmutated.__mutmut_0"
 
 _named_tests = mutmut_main.tests_for_mutant_names
 _worst_case_time = mutmut_main.estimated_worst_case_time
@@ -114,6 +117,16 @@ def _tests_for_mutant_names(mutant_names: tuple[str, ...] | list[str]) -> set[st
     return _named_tests(mutant_names) if mutant_names else covering_tests()
 
 
+def _killed_the_setup(runner: mutmut_main.PytestRunner, tests: Iterable[str]) -> int:
+    """Say what a mutant's unusable test run means: killed only if the same run works without it."""
+    os.environ["MUTANT_UNDER_TEST"] = NO_SUCH_MUTANT
+    try:
+        passed = runner.execute_pytest(runner._pytest_args_regular_run(tests)) == 0
+    except mutmut_main.BadTestExecutionCommandsException:
+        passed = False
+    return MUTANT_KILLED if passed else TESTS_DID_NOT_RUN
+
+
 def _run_tests(
     runner: mutmut_main.PytestRunner, *, mutant_name: str | None, tests: Iterable[str]
 ) -> int:
@@ -126,7 +139,7 @@ def _run_tests(
             if not mutant_name:
                 raise
             # Left to escape, it ends the child with exit code 1, which reads as a test failing.
-            return TESTS_DID_NOT_RUN
+            return _killed_the_setup(runner, tests)
 
 
 def _run_forced_fail(runner: mutmut_main.PytestRunner) -> int:

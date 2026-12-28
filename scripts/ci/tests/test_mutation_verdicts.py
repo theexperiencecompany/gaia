@@ -233,7 +233,8 @@ def _command(root: Path, verb: str) -> list[str]:
 def _env(tmp_path: Path, **extra: str) -> dict[str, str]:
     work = tmp_path / "work"
     work.mkdir(exist_ok=True)
-    env = {k: v for k, v in os.environ.items() if k != "USE_REAL_SERVICES"}
+    env = dict(os.environ)
+    env.pop("GAIA_TEST_SERVICES_LANE", None)
     env.update(
         MUTATION_SCENARIOS=str(tmp_path / "scenarios"),
         MUTMUT_WORKDIR_BASE=str(work),
@@ -356,6 +357,12 @@ OUTCOMES = [
     (
         "status-outside-every-bucket",
         Run(results={KILLED: "killed", OTHER: "check was interrupted by user"}),
+        "error",
+        1,
+    ),
+    (
+        "tests-of-one-mutant-could-not-run",
+        Run(results={KILLED: "killed", OTHER: "suspicious"}),
         "error",
         1,
     ),
@@ -654,10 +661,7 @@ def test_local_mutates_a_clean_module_again_only_once_it_or_its_test_changed(
     tmp_path: Path,
 ) -> None:
     root = _local_sandbox(tmp_path)
-    for module, name in ((MODULE, KILLED), (SECOND, Y_KILLED)):
-        _write_scenario(
-            tmp_path / "scenarios", module, Run(output=STARTED, results={name: "killed"})
-        )
+    _clean_scenarios(tmp_path)
     assert _local(tmp_path, root)[0] == 0
 
     returncode, output = _local(tmp_path, root)
@@ -675,16 +679,58 @@ def test_local_mutates_a_clean_module_again_only_once_it_or_its_test_changed(
     assert f"  pass      {MODULE}" in _local(tmp_path, root, MODULE)[1]
 
 
-def test_local_starts_the_services_only_when_a_module_needs_them(tmp_path: Path) -> None:
+def _clean_scenarios(tmp_path: Path) -> None:
+    for module, name in ((MODULE, KILLED), (SECOND, Y_KILLED)):
+        _write_scenario(
+            tmp_path / "scenarios", module, Run(output=STARTED, results={name: "killed"})
+        )
+
+
+def test_a_skip_is_not_remembered_as_a_pass(tmp_path: Path) -> None:
+    """The tests pass outside mutmut and fail in its clean run: nothing was proved of the lines."""
+    root = _local_sandbox(tmp_path)
+    for module in (MODULE, SECOND):
+        _write_scenario(
+            tmp_path / "scenarios", module, Run(output="Failed to run clean test\n", rc=1)
+        )
+
+    assert _local(tmp_path, root)[0] == 0
+    returncode, output = _local(tmp_path, root)
+
+    assert returncode == 0, output
+    assert f"  pass      {MODULE}" in output
+
+
+def test_a_module_that_fails_when_named_loses_what_was_remembered_of_it(tmp_path: Path) -> None:
+    root = _local_sandbox(tmp_path)
+    _clean_scenarios(tmp_path)
+    assert _local(tmp_path, root)[0] == 0
+    plan = tmp_path / "scenarios" / SECOND.removesuffix(".py").replace("/", "_")
+    (plan / "results").write_text(f"    {Y_KILLED}: survived\n")
+    (plan / "classify").write_text(f"{Y_KILLED}\tCHANGED:2\n")
+
+    assert _local(tmp_path, root, SECOND)[0] == 1
+    returncode, output = _local(tmp_path, root)
+
+    assert returncode == 1, output
+    assert f"  SURVIVORS {SECOND}" in output
+    assert f"  pass      {MODULE}" not in output
+
+
+def test_local_starts_the_services_only_when_a_module_needs_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The unit tests above have no test-services.sh to start; a contract-mapped module asks for it."""
     root = _local_sandbox(tmp_path, tests="tests/contracts")
     services = root / "scripts" / "ci" / "test-services.sh"
     services.write_text(
-        "#!/bin/sh\nshift 2\nexport USE_REAL_SERVICES=1\n"
+        "#!/bin/sh\nshift 2\nexport USE_REAL_SERVICES=1 GAIA_TEST_SERVICES_LANE=12\n"
         "export POSTGRES_URL=postgresql://localhost:1/x REDIS_URL=redis://localhost:1/0\n"
         'exec "$@"\n'
     )
 
+    # Endpoints from anywhere else are not a disposable lane, whatever the shell says.
+    monkeypatch.setenv("USE_REAL_SERVICES", "1")
     returncode, output = _local(tmp_path, root)
 
     assert returncode == 1, output
