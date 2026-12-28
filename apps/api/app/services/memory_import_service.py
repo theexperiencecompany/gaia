@@ -99,22 +99,23 @@ async def get_memory_import(user_id: str, import_id: UUID) -> MemoryImportRespon
 async def run_memory_import(
     user_id: str, source: MemoryImportSource, content: str
 ) -> ImportedMemories:
-    """Read the pasted list into the user's memory, one part at a time.
+    """Read the pasted list into the user's memory: every part at once, then saved together.
 
-    Safe to run again after a part failed: what is already saved comes back a duplicate.
+    Safe to run again after it failed: what is already saved comes back a duplicate.
     """
     user = await user_repository.get(user_id)
-    imported = ImportedMemories()
-    for part in chunk_markdown(content, max_chunk_chars=MEMORY_IMPORT_PART_CHARS):
-        retained = await memory_engine.retain(
-            user_id,
-            [{"role": "user", "content": part}],
-            source_type=MemorySourceType.MANUAL,
-            user_name=user.name if user else None,
-            extraction_hints=_EXTRACTION_HINTS,
-        )
-        imported.added += retained.new
-        imported.updated += retained.updated + retained.extended
+    retained = await memory_engine.retain(
+        user_id,
+        [
+            {"role": "user", "content": part}
+            for part in chunk_markdown(content, max_chunk_chars=MEMORY_IMPORT_PART_CHARS)
+        ],
+        source_type=MemorySourceType.MANUAL,
+        user_name=user.name if user else None,
+        extraction_hints=_EXTRACTION_HINTS,
+        read_apart=True,
+    )
+    imported = ImportedMemories(added=retained.new, updated=retained.updated + retained.extended)
     capture(
         UserId(user_id),
         MemoryImported(source=source, added_count=imported.added, updated_count=imported.updated),

@@ -17,6 +17,7 @@ from app.memory.pg_store.episodes import (
     set_episode_summary,
 )
 from app.memory.pg_store.graph import (
+    MemoryEdge,
     get_entities_by_type,
     get_entities_for_memories,
     get_graph,
@@ -55,6 +56,7 @@ from app.memory.pg_store.memories import (
 )
 
 __all__ = [
+    "MemoryEdge",
     "EpisodeEntry",
     "MemoryOverviewCounts",
     "SweptMemory",

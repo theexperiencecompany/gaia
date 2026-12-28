@@ -221,7 +221,6 @@ from app.services.conversation.comms_turn import build_comms_turn
 from app.services.conversation.composition import (
     PostHogTurnAnalytics,
     RuntimeEffects,
-    running_steps,
 )
 from app.services.conversation.event_stream import (
     RedisStreamFrames,
@@ -327,6 +326,7 @@ from shared.py.conversation_wire import (
 )
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
+from tests._harness.steps import running_steps
 from tests._harness.worker_redis import WorkerRedis
 from tests.e2e._harness.graph_run import call as graph_call, comms_graph
 from tests.factories import stable_object_id
