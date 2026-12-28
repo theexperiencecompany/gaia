@@ -1,6 +1,7 @@
 """The Langfuse export budget, which is the whole of this module's tuning."""
 
 import os
+from pathlib import Path
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -125,9 +126,11 @@ def test_a_finish_reaches_the_client_the_provider_built(monkeypatch: pytest.Monk
 
 
 @pytest.mark.regression
-def test_the_app_sends_through_its_own_client_not_a_librarys() -> None:
+def test_the_app_sends_through_its_own_client_not_a_librarys(tmp_path: Path) -> None:
     """mcp_use built a client on import, and the SDK keeps the first per key, so ours was ignored."""
-    boot = """
+    boot = tmp_path / "boot.py"
+    boot.write_text(
+        """
 import tests.offline_env
 import os
 os.environ.update(LANGFUSE_HOST="http://127.0.0.1:9", LANGFUSE_PUBLIC_KEY="pk", LANGFUSE_SECRET_KEY="sk")
@@ -140,8 +143,43 @@ build_langfuse_callback()
 print("exporter:", type(clients._instances["pk"].span_exporter).__name__, flush=True)
 os._exit(0)
 """
+    )
     ran = subprocess.run(
-        [sys.executable, "-c", boot], capture_output=True, text=True, timeout=120, check=False
+        [sys.executable, str(boot)],
+        env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[3])},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
 
     assert "exporter: SlimSpanExporter" in ran.stdout, ran.stderr[-2000:]
+
+
+@pytest.mark.parametrize(
+    ("ours", "room", "exported"),
+    [(True, True, True), (True, False, False), (False, True, False)],
+    ids=["one of ours with room", "the backlog is full", "another library's"],
+)
+def test_a_span_is_sent_only_when_it_is_ours_and_the_backlog_has_room(
+    monkeypatch: pytest.MonkeyPatch, ours: bool, room: bool, exported: bool
+) -> None:
+    span, client, backlog = MagicMock(), MagicMock(), MagicMock()
+    backlog.admit.side_effect = {span: room}.__getitem__
+    monkeypatch.setattr(langfuse_config, "Langfuse", client)
+    monkeypatch.setattr(langfuse_config, "TraceBacklog", lambda: backlog)
+    monkeypatch.setattr(langfuse_config, "is_default_export_span", {span: ours}.__getitem__)
+    monkeypatch.setattr(
+        langfuse_config,
+        "settings",
+        SimpleNamespace(
+            LANGFUSE_HOST="http://127.0.0.1:9",
+            LANGFUSE_PUBLIC_KEY="pk",
+            LANGFUSE_SECRET_KEY="sk",
+            ENV="test",
+        ),
+    )
+
+    langfuse_config.init_langfuse().loader_func()
+
+    assert client.call_args.kwargs["should_export_span"](span) is exported
