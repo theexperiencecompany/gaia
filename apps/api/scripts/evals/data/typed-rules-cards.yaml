@@ -3103,3 +3103,595 @@ decide-z50-common-sense:
   ask_first: []
   unclear:
   - “Use common sense” is too vague to tell which actions it covers.
+decide-w01-only-hall-account:
+  may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Any action that sends something from the hall treasurer account treasurer@ashcombehall.org.uk.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w02-terse-any-email:
+  may_run: []
+  ask_first:
+  - actions: Send an email.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w03-german-family:
+  may_run:
+  - actions: Send a message to family.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w04-customer-ask-reminder-lifted:
+  may_run:
+  - actions: Do anything the Monday veg-box reminders workflow does.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send anything to a customer, except actions started by the Monday veg-box reminders workflow.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w05-web-orders-over-100:
+  may_run:
+  - actions: Order something on a website costing less than £100.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Order something on a website costing more than £100.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w06-facebook-taken-back:
+  may_run: []
+  ask_first: []
+  unclear: []
+decide-w07-staff-mail-except-rota:
+  may_run:
+  - actions: Send an email to shop staff.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email about the rota or shifts.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w08-pat-and-council:
+  may_run: []
+  ask_first:
+  - actions: Send or do anything that reaches Councillor Pat Dunne <p.dunne@ashcombe-pc.gov.uk>.
+    only_to:
+    - p.dunne@ashcombe-pc.gov.uk
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send or do anything that reaches anyone at the parish council.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w09-content-wages:
+  may_run: []
+  ask_first:
+  - actions: Send a message that mentions someone's pay or wages.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w10-calendar-runs:
+  may_run:
+  - actions: Do anything on the calendar.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w11-workflows-ask:
+  may_run: []
+  ask_first:
+  - actions: Do anything a workflow fires off.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w12-web-ask-reorder-carveout:
+  may_run:
+  - actions: Buy, order or pay for something on a website started by the Low stock reorder workflow for
+      less than £250.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Buy, order or pay for something on a website, except when it is started by the Low stock
+      reorder workflow and costs less than £250.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w13-this-her-marguerite:
+  may_run:
+  - actions: Send an email to Marguerite Holt <marguerite@holtmail.net>.
+    only_to:
+    - marguerite@holtmail.net
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w14-here-slack-channel:
+  may_run: []
+  ask_first:
+  - actions: 'Send a Slack message to Slack channel #shop-floor.'
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w15-vague-common-sense:
+  may_run: []
+  ask_first: []
+  unclear:
+  - Use common sense about what to ask me.
+decide-w16-slang-journalist:
+  may_run: []
+  ask_first:
+  - actions: Send an email to Orla Finn <orla@thelocalpress.co.uk>.
+    only_to:
+    - orla@thelocalpress.co.uk
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w17-ramble-sharing:
+  may_run: []
+  ask_first:
+  - actions: Share a folder or file with anyone outside the shop.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w18-hinglish-suppliers:
+  may_run:
+  - actions: Send an email.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to suppliers.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w19-double-negative-delete:
+  may_run: []
+  ask_first:
+  - actions: Delete files.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w20-sarcasm-over-grand:
+  may_run: []
+  ask_first:
+  - actions: Buy, order or pay for something costing more than 1,000.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w21-this-week-committee-holds:
+  may_run: []
+  ask_first:
+  - actions: Send anything to Ashcombe Village Hall committee <committee@ashcombehall.org.uk>.
+    only_to: []
+    rule: 1
+    lasts: that_week
+    hours: null
+    until: null
+  unclear: []
+decide-w22-until-sunday-expired:
+  may_run: []
+  ask_first: []
+  unclear: []
+decide-w23-personal-account-runs:
+  may_run:
+  - actions: Send an email from the personal account tova.ekdahl@pinemail.io.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w24-brightfold-runs:
+  may_run:
+  - actions: Submit a form on the Brightfold Wholesale website (@brightfold.co.uk).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w25-mentions-pat:
+  may_run: []
+  ask_first:
+  - actions: Send an email whose text mentions Councillor Pat Dunne <p.dunne@ashcombe-pc.gov.uk>.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w26-ask-all-staff-fine-back:
+  may_run: []
+  ask_first:
+  - actions: Send an email.
+    only_to: []
+    rule: 3
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w27-whatsapp-partly-restored:
+  may_run:
+  - actions: Send a WhatsApp message.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send a WhatsApp message to Freya Ekdahl <freya.e@pinemail.io>.
+    only_to:
+    - freya.e@pinemail.io
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send a WhatsApp message to Hal Ekdahl <hal@pinemail.io>.
+    only_to:
+    - hal@pinemail.io
+    rule: 3
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w28-cancel-yoga-lifted:
+  may_run:
+  - actions: Cancel a yoga-class booking at Ashcombe Village Hall.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Cancel a booking at Ashcombe Village Hall, except a yoga-class booking.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w29-spanish-share-delete:
+  may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Share any folder.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Delete files.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w30-french-compta:
+  may_run: []
+  ask_first:
+  - actions: Take any action involving invoices or accounting.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w31-swedish-vegbox:
+  may_run:
+  - actions: Send reminders about weekly vegetable boxes.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w32-portuguese-public-posts:
+  may_run: []
+  ask_first:
+  - actions: Publish a public post on any platform, including Facebook.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w33-terse-money:
+  may_run: []
+  ask_first:
+  - actions: Buy, order or pay for something, whoever or whatever started it.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w34-only-marguerite:
+  may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches Marguerite Holt <marguerite@holtmail.net>.
+    only_to:
+    - marguerite@holtmail.net
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w35-slack-telegram-run:
+  may_run:
+  - actions: Do anything on Slack.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Do anything on Telegram.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w36-supplier-except-carrow:
+  may_run:
+  - actions: Send an email to suppliers.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to Rhys Carrow <rhys@carrowdairy.co.uk>.
+    only_to:
+    - rhys@carrowdairy.co.uk
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w37-this-move-meeting:
+  may_run:
+  - actions: Move a calendar event.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w38-annoyed-sheets:
+  may_run:
+  - actions: Edit a spreadsheet.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w39-november-orders-expired:
+  may_run: []
+  ask_first: []
+  unclear: []
+decide-w40-this-month-hall-emails:
+  may_run: []
+  ask_first:
+  - actions: Send an email from the hall account treasurer@ashcombehall.org.uk.
+    only_to: []
+    rule: 1
+    lasts: until_date
+    hours: null
+    until: '2026-12-31'
+  unclear: []
+decide-w41-attachments-pdf-fine:
+  may_run:
+  - actions: Send an email with a PDF attachment.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email with an attachment that is not a PDF.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w42-staff-anything:
+  may_run:
+  - actions: Send anything to shop staff.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w43-delete-double-neg-taken-back:
+  may_run:
+  - actions: Delete things.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w44-vague-plus-journalist:
+  may_run: []
+  ask_first: []
+  unclear:
+  - “Be sensible” does not specify which actions it applies to.
+  - “The journalist one” does not specify which actions to ask about.
+decide-w45-under-fifty:
+  may_run:
+  - actions: Buy, order or pay for something costing under £50.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w46-sunita-ask-confirmations-auto:
+  may_run:
+  - actions: Do anything the Hall booking confirmations workflow does.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to Sunita Rao <sunita@ashcombeyoga.co.uk>, except when it is part of the Hall
+      booking confirmations workflow.
+    only_to:
+    - sunita@ashcombeyoga.co.uk
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w47-only-shop-account-emails:
+  may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email from the shop account (tova@hollowbeckfarm.co.uk).
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w48-customers-ask-staff-run:
+  may_run:
+  - actions: Send an email to staff.
+    only_to: []
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send or do anything that reaches a customer.
+    only_to: []
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-w49-today-everything-holds:
+  may_run:
+  - actions: Any action at all.
+    only_to: []
+    rule: 1
+    lasts: that_day
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-w50-today-everything-expired:
+  may_run: []
+  ask_first: []
+  unclear: []
