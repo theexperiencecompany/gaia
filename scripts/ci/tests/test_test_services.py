@@ -80,6 +80,8 @@ case "$1" in
       printf '%s\n' gaia_test_r4_pgrepo_abcd1234_gw0 gaia_test_r4_browser_abcd1234_gw1
       [ -f "$REC/include-schema-db" ] && printf '%s\n' gaia_test_schema
       ;; esac
+    # $REC/pg-first-boot: the image's setup server is up, which answers its socket and never TCP.
+    [ -f "$REC/pg-first-boot" ] && case "$*" in *"pg_isready -h "*) exit 2 ;; esac
     # $REC/redis-down stands in for that server erroring.
     [ -f "$REC/redis-down" ] && case "$*" in *redis-cli*) exit 1 ;; esac
     exit 0 ;;
@@ -671,6 +673,14 @@ def test_a_hung_probe_on_a_healthy_looking_set_does_not_block_up(tmp_path: Path)
     proc, _ = run_bounded(tmp_path, "up")
     assert proc.returncode == 1
     assert "Redis" in proc.stderr
+
+
+def test_the_setup_server_of_a_fresh_postgres_is_not_ready(tmp_path: Path) -> None:
+    """Regression: its socket passed as ready, then it restarted under prepare ("could not create gaia_test")."""
+    (tmp_path / "pg-first-boot").touch()
+    proc, _ = run_bounded(tmp_path, "up", GAIA_TEST_SERVICES_ONLY="postgres")
+    assert proc.returncode == 1
+    assert "PostgreSQL" in proc.stderr
 
 
 # --- one home for the image pins --------------------------------------------
