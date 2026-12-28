@@ -737,6 +737,28 @@ async def test_a_file_a_user_attached_is_deleted_with_its_session(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("stopped", [False, True], ids=["session-ends", "host-stops"])
+async def test_on_chrome_a_session_downloads_into_a_folder_that_ends_with_it(
+    engine: FakeEngine, stopped: bool
+) -> None:
+    host = make_host(StubEngine(kind=BrowserEngine.CHROMIUM), mux=engine)
+
+    session = await host.create_context(None)
+
+    allowed = [p for m, p, _ in engine.calls if m == "Browser.setDownloadBehavior" and p]
+    assert [(p["behavior"], p["browserContextId"]) for p in allowed] == [
+        ("allowAndName", session.context_id)
+    ]
+    folder = Path(allowed[0]["downloadPath"])
+    assert folder.is_dir()
+    assert session.downloads is not None
+
+    await (host.stop() if stopped else host.dispose_context(session.session_id))
+
+    assert not folder.exists()
+
+
+@pytest.mark.unit
 async def test_a_dispose_logs_the_lost_login_when_the_dump_fails(
     engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:

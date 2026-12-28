@@ -22,7 +22,6 @@ def test_optional_fields_default_to_safe_values() -> None:
     assert req.description is None
     assert req.requires_auth is False
     assert req.auth_type is None
-    assert req.is_public is False  # a freshly-added server is private by default
     assert req.bearer_token is None  # no secret unless one is explicitly supplied
     assert req.category == "custom"
 

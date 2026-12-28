@@ -1,10 +1,10 @@
 import { SiteLink } from "@/components/seo/SiteLink";
-import { hubPagePath } from "@/lib/hubPagination";
+import { hubPagePath, linkedHubPages } from "@/lib/hubPagination";
 
 const NAV_ITEM_CLASS =
   "flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition";
 
-/** Links to every page of a hub, so each child stays one crawlable link from the hub. */
+/** Links between a hub's pages: every one of a short hub's, a spread of a long one's. */
 export function HubPagination({
   hubPath,
   current,
@@ -19,7 +19,7 @@ export function HubPagination({
   readonly pageLabel: (page: number) => string;
 }) {
   if (total <= 1) return null;
-  const pages = Array.from({ length: total }, (_, index) => index + 1);
+  const pages = linkedHubPages(current, total);
   return (
     <nav aria-label={label} className="mt-4 mb-12 flex flex-wrap gap-2">
       {pages.map((page) =>

@@ -13,11 +13,14 @@ export function getDisconnectDialogCopy(
   isCustom: boolean,
   isOwnIntegration: boolean,
   isConnected: boolean,
+  noLongerPublished = false,
 ): DialogCopy {
   if (isCustom) {
-    const message = isOwnIntegration
-      ? `Remove ${name}? This permanently deletes the integration and its tools, and can't be undone.`
-      : `Remove ${name} from your workspace? You can add it again from the marketplace later.`;
+    let message = `Remove ${name} from your workspace? You can add it again from the marketplace later.`;
+    if (noLongerPublished)
+      message = `Remove ${name} from your workspace? Its creator no longer publishes it, so you can't add it again.`;
+    if (isOwnIntegration)
+      message = `Remove ${name}? This permanently deletes the integration and its tools, and can't be undone.`;
     return { title: "Remove Integration", message, confirmText: "Remove" };
   }
   if (!isConnected) {

@@ -6,12 +6,15 @@ import { E164_PHONE_PATTERN } from "@shared/settings";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
+import { ScanWithPhone } from "@/components/shared/ScanWithPhone";
 import CopyButton from "@/components/ui/CopyButton";
 
 export interface PhoneLinkTarget {
   contactNumber: string;
   command: string;
   actionLink?: string;
+  /** The same text as a QR code; null while its code is on its way. */
+  qrValue?: string | null;
 }
 
 interface PhoneLinkModalProps {
@@ -68,8 +71,7 @@ function PhoneNumberForm({
       <Modal.Header>Your phone number</Modal.Header>
       <Modal.Body>
         <p className="text-sm text-ink-muted">
-          {platformName} delivers to registered numbers only, so GAIA needs the
-          number you text from.
+          The one you use for {platformName}.
         </p>
         <TextField isInvalid={isInvalid}>
           <Input
@@ -121,11 +123,21 @@ export function PhoneLinkModal({
             <Modal.CloseTrigger aria-label="Close" />
             {target ? (
               <>
-                <Modal.Header>Text GAIA to finish linking</Modal.Header>
+                <Modal.Header>Connect {platformName}</Modal.Header>
                 <Modal.Body className="flex flex-col gap-2">
+                  {target.qrValue !== undefined && (
+                    <ScanWithPhone
+                      value={target.qrValue}
+                      platform="imessage"
+                      label={`QR code to text GAIA on ${platformName}`}
+                    >
+                      Scan with your iPhone, then press send.
+                    </ScanWithPhone>
+                  )}
                   <p className="text-sm text-ink-muted">
-                    Send {target.command} to this number from the phone you just
-                    registered.
+                    {target.qrValue === undefined
+                      ? "Text this to GAIA:"
+                      : "Or text it yourself:"}
                   </p>
                   <CopyableValue label="Number" value={target.contactNumber} />
                   <CopyableValue label="Send" value={target.command} />
@@ -141,7 +153,7 @@ export function PhoneLinkModal({
                         Open in Messages
                       </LinkButton>
                       <p className="pt-1.5 text-xs text-ink-faint">
-                        Opens the Messages app on iPhone and Mac only.
+                        iPhone and Mac only
                       </p>
                     </div>
                   )}

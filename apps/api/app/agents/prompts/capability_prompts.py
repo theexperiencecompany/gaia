@@ -115,20 +115,24 @@ def _integration_name(integration_id: str) -> str:
     return integration.name if integration else integration_id
 
 
+_CATEGORIES_NAMED = 3
+
+
 def _integrations_line() -> str:
     by_category = Counter(integration.category for integration in all_integrations())
     categories = ", ".join(
-        f"{count} {category.replace('_', ' ')}" for category, count in by_category.most_common()
+        f"{count} {category.replace('-', ' ')}"
+        for category, count in by_category.most_common(_CATEGORIES_NAMED)
     )
     return (
-        f"INTEGRATIONS: {len(all_integrations())} services the user can connect ({categories}). "
+        f"INTEGRATIONS: {len(all_integrations())} services the user can connect ({categories} and more). "
         "GAIA can search them for what the user needs and show a connect card in chat. Nothing "
         "runs on a service before it is connected; once it is, GAIA gets that service's tools, "
         "and the built-in workflows below switch on by themselves. Beyond the catalog, GAIA can "
         "add any remote MCP server by its URL (a vendor's official server or the user's own; "
         "no auth, OAuth, or a token entered in a secure form, never in chat) and use its tools "
         "the same way, and custom servers can be published to a community marketplace that "
-        "integration search also covers."
+        "integration search also covers. Any service with a CLI, REST API or SDK connects too, through a card."
     )
 
 

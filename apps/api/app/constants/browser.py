@@ -201,6 +201,10 @@ SECRET_MASK = "[hidden]"  # nosec B105 -- the placeholder shown in place of a ty
 # The host answers a liveness read inside its own budget, whatever the engine is
 # doing, and the client allows it a little more before calling it unanswered.
 BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS = 3.0
+#: How long the API keeps an idle connection to a browser host, and how long the host does. The host's is
+#: longer, so the API never sends on a connection the host is closing.
+BROWSER_HOST_CLIENT_IDLE_SECONDS = 5.0
+BROWSER_HOST_SERVER_IDLE_SECONDS = 30
 BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS = 5.0
 
 
@@ -382,6 +386,7 @@ class PageMove(StrEnum):
     NEXT_STEP = "next_step"
     SET_CHOICE = "set_choice"
     LOOK_UP = "look_up"
+    ADD_ENTRY = "add_entry"
     SIGN_IN = "sign_in"
 
 
@@ -528,6 +533,9 @@ BROWSER_BLANK_URL = "about:blank"
 SERVER_ERROR_STATUS = 500
 #: What a run answers once the user's own site failed its open and its retry; it ends there.
 UNREACHABLE = "I couldn't reach {host}: {error}"
+#: The answers of a site that turned the request away, and what browser_open says under such a page.
+SITE_REFUSED_STATUSES = frozenset({403, 429})
+SITE_REFUSED = "[{host} answered HTTP {status}]"
 #: What browser_open says of a browser already on its URL: nothing reloaded, its fields kept.
 ALREADY_ON_PAGE = (
     "The browser is already on {url}; it was not reloaded, so what its fields hold is kept."

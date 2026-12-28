@@ -15,6 +15,8 @@ from app.browser_host.sandbox_wire import (
     BATCH_METHOD,
     CALL_FUNCTION_METHOD,
     DIALOG_METHOD,
+    DOWNLOAD_PART_METHOD,
+    DOWNLOADS_METHOD,
     EVALUATE_METHOD,
     FILE_PART_METHOD,
     FOCUS_METHOD,
@@ -47,6 +49,8 @@ class CdpRule(StrEnum):
     BATCH = "batch"
     #: A file GAIA attaches: its parts are kept on the host, and which field it goes in is the user's to allow.
     FILE = "file"
+    #: The session's downloads, answered from the host's own directory.
+    DOWNLOADS = "downloads"
     #: Never reaches the engine.
     REFUSE = "refuse"
 
@@ -142,12 +146,19 @@ _RULES: dict[str, CdpRule] = {
     BATCH_METHOD: CdpRule.BATCH,
     FILE_PART_METHOD: CdpRule.FILE,
     ATTACH_FILE_METHOD: CdpRule.FILE,
+    DOWNLOADS_METHOD: CdpRule.DOWNLOADS,
+    DOWNLOAD_PART_METHOD: CdpRule.DOWNLOADS,
 }
 
-#: Engine events the sandbox never sees: their raw headers carry the context's cookies,
-#: HttpOnly ones included, which page JavaScript itself cannot read.
+#: A download starting and moving on: Chrome sends every session's to every connection.
+DOWNLOAD_BEGINS = "Browser.downloadWillBegin"
+DOWNLOAD_PROGRESS = "Browser.downloadProgress"
+#: Engine events the sandbox never sees: raw headers carrying the context's cookies, HttpOnly ones
+#: included, which page JavaScript itself cannot read, and the names of other users' downloads.
 WITHHELD_EVENTS = frozenset(
     {
+        DOWNLOAD_BEGINS,
+        DOWNLOAD_PROGRESS,
         "Network.requestWillBeSentExtraInfo",
         "Network.responseReceivedExtraInfo",
     }

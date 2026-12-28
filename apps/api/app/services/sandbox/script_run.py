@@ -290,6 +290,7 @@ async def run_script(
         run_id=run_id,
         scoped_tool_names=None,
         effect=None,
+        apps_read_only=False,
         app=AppRun(grant_id=grant_id),
     )
     try:

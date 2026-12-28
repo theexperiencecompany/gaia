@@ -35,7 +35,7 @@ from app.memory.engine import memory_engine
 from app.memory.retrieval import build_entries, tokenize
 from app.models.memory_models import MemoryEntry
 from app.services.latency_metrics import observe_fast_recall_semantic_missed
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 _PINNED_IDS = TypeAdapter(list[str])
@@ -70,7 +70,9 @@ async def _semantic_in_time(user_id: str, query: str) -> list[tuple[MemoryRecord
     keeps running, so the embedding is ready for the next turn, and a failure is
     reported whichever way the lane exits.
     """
-    step = spawn_background_task(_semantic_rows(user_id, query), name=SEMANTIC_STEP_TASK)
+    step = spawn_background_task(
+        _semantic_rows(user_id, query), name=SEMANTIC_STEP_TASK, if_cut=IfCut.LOST
+    )
     try:
         return await asyncio.wait_for(asyncio.shield(step), FAST_RECALL_SEMANTIC_BUDGET_SECONDS)
     except TimeoutError:

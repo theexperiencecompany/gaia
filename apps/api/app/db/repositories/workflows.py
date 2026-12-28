@@ -30,6 +30,7 @@ from sqlalchemy import (
     null,
     or_,
     select,
+    true,
     update as sql_update,
 )
 from sqlalchemy.dialects.postgresql import Insert, aggregate_order_by
@@ -106,6 +107,7 @@ _RECURRING = (
 )
 # The community marketplace lists public workflows that are not explore templates; the same
 # clause drives its page and its total, so the two cannot diverge.
+# A slug lookup says is_public = true: Postgres does not match IS TRUE to the slug's partial index.
 _COMMUNITY = (WorkflowRow.is_public.is_(True), WorkflowRow.is_explore.is_(False))
 _PUBLIC_OR_EXPLORE = or_(WorkflowRow.is_public.is_(True), WorkflowRow.is_explore.is_(True))
 _LIVE_INTEGRATION = (
@@ -631,7 +633,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         self, slug: str, *, exclude_id: str | None = None
     ) -> WorkflowDocument | None:
         """Return a public workflow already holding slug (other than exclude_id), or None if free."""
-        where = [WorkflowRow.slug == slug, WorkflowRow.is_public.is_(True)]
+        where = [WorkflowRow.slug == slug, WorkflowRow.is_public == true()]
         if exclude_id:
             where.append(WorkflowRow.id != exclude_id)
         return await self._find_one(*where)
@@ -641,7 +643,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
     async def get_public_with_creator(self, ref: str, *, by_slug: bool) -> PublicWorkflowRow | None:
         """Return a public workflow by id (by_slug=False) or slug, with its creator; None when none matches."""
         key = WorkflowRow.slug if by_slug else WorkflowRow.id
-        rows = await self._find_public(key == ref, WorkflowRow.is_public.is_(True))
+        rows = await self._find_public(key == ref, WorkflowRow.is_public == true())
         return rows[0] if rows else None
 
     async def find_community(self, *, limit: int, offset: int) -> list[PublicWorkflowRow]:
@@ -700,6 +702,13 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             limit=limit,
             offset=offset,
         )
+
+    async def public_step_categories(self) -> list[str]:
+        """Return each distinct step category of the public and explore workflows."""
+        found = await self._scalars(
+            select(_Step.category).join(WorkflowRow).where(_PUBLIC_OR_EXPLORE).distinct()
+        )
+        return [str(category) for category in found]
 
     async def count_public_by_step_category(self, category: str) -> int:
         """Total workflows matching find_public_by_step_category."""

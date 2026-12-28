@@ -17,8 +17,11 @@ from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_opt
 from app.api.v1.endpoints.mcp import mcp_oauth_callback
 from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.log_tags import LogTag
+from app.models.mcp_config import McpGrant
+from app.schemas.mcp import McpOAuthRedirect
 from app.services.mcp import mcp_token_store
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.utils.mcp_oauth_utils import OAuthDiscoveryError, OAuthSecurityError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 from tests.conftest import FAKE_USER
@@ -27,9 +30,12 @@ from tests.helpers import captured_wide_event
 pytestmark = pytest.mark.unit
 
 MCP_BASE = "/api/v1/mcp"
+ISSUER = "https://auth.example.com"
 CALLBACK_URL = f"{MCP_BASE}/oauth/callback"
 _MODULE = "app.api.v1.endpoints.mcp"
 _CALLBACK = "app.services.mcp.oauth_callback"
+_FINISH = "app.services.oauth.connect_finish"
+HANDBACK_URL = "/api/v1/integrations/connect-handback"
 USER_ID = FAKE_USER.user_id
 REDIRECT_URI = "http://api/api/v1/mcp/oauth/callback"
 
@@ -95,6 +101,25 @@ def _callback_seams(
             "exchange": exchange,
             "scope_retry": scope_retry,
         }
+
+
+async def _handed_to_the_phone(browser: AsyncClient) -> tuple[str, str]:
+    """Land the phone's MCP callback in its browser; return the state and the handback code."""
+    state = await MCPTokenStore(USER_ID).create_oauth_state("github", "verifier")
+    with _callback_seams(_mcp_client(), real_owner_lookup=True) as seams:
+        resp = await browser.get(
+            CALLBACK_URL,
+            params={
+                "state": f"{state}:github:{MOBILE_CONNECT_RETURN_PATH}",
+                "code": "code1",
+                "iss": ISSUER,
+            },
+            follow_redirects=False,
+        )
+        seams["exchange"].assert_not_awaited()
+    address, code = resp.headers["location"].split("?handback=")
+    assert address == "gaiamobile://integrations/connected"
+    return state, code
 
 
 class TestMCPOAuthCallbackWithoutASession:
@@ -247,34 +272,47 @@ class TestMCPOAuthCallbackFromAnotherBrowser:
     async def test_the_phones_sign_in_is_handed_to_the_app_that_started_it(
         self, client: AsyncClient, unauthed_client: AsyncClient, test_app: FastAPI
     ) -> None:
-        state = await MCPTokenStore(USER_ID).create_oauth_state("github", "verifier")
-        finish = "app.services.oauth.connect_finish"
-
-        with _callback_seams(_mcp_client(), real_owner_lookup=True) as seams:
-            resp = await unauthed_client.get(
-                CALLBACK_URL,
-                params={"state": f"{state}:github:{MOBILE_CONNECT_RETURN_PATH}", "code": "code1"},
-                follow_redirects=False,
-            )
-            seams["exchange"].assert_not_awaited()
-
-        code = resp.headers["location"].split("gaiamobile://integrations/connected?handback=")[1]
+        state, code = await _handed_to_the_phone(unauthed_client)
         test_app.dependency_overrides[get_current_user] = lambda: FAKE_USER
         with (
-            patch(f"{finish}.get_mcp_client", new_callable=AsyncMock) as get_client,
-            patch(f"{finish}.complete_oauth", new_callable=AsyncMock) as complete,
+            patch(f"{_FINISH}.get_mcp_client", new_callable=AsyncMock) as get_client,
+            patch(f"{_FINISH}.complete_oauth", new_callable=AsyncMock) as complete,
         ):
-            finished = await client.post(
-                "/api/v1/integrations/connect-handback", json={"code": code}
-            )
+            finished = await client.post(HANDBACK_URL, json={"code": code})
 
         assert finished.json() == {"integrationId": "github"}
         get_client.assert_awaited_once_with(user_id=USER_ID)
         assert complete.await_args is not None
         sent = complete.await_args.kwargs
         assert (sent["user_id"], sent["integration_id"]) == (USER_ID, "github")
-        assert (sent["code"], sent["state_token"]) == ("code1", state)
+        assert sent["grant"] == McpGrant(state=state, code="code1", iss=ISSUER)
         assert sent["redirect_uri"].endswith("/api/v1/mcp/oauth/callback")
+
+    @pytest.mark.usefixtures("fake_redis")
+    @pytest.mark.parametrize("error", [OAuthSecurityError, OAuthDiscoveryError])
+    async def test_a_refused_phone_sign_in_asks_for_a_retry(
+        self,
+        client: AsyncClient,
+        unauthed_client: AsyncClient,
+        test_app: FastAPI,
+        error: type[Exception],
+    ) -> None:
+        _, code = await _handed_to_the_phone(unauthed_client)
+        test_app.dependency_overrides[get_current_user] = lambda: FAKE_USER
+
+        with (
+            patch(f"{_FINISH}.get_mcp_client", new_callable=AsyncMock),
+            patch(f"{_FINISH}.complete_oauth", AsyncMock(side_effect=error("wrong issuer"))),
+            patch(f"{_FINISH}.log") as log,
+        ):
+            finished = await client.post(HANDBACK_URL, json={"code": code})
+
+        assert finished.status_code == 400
+        log.warning.assert_called_once_with(
+            f"{LogTag.OAUTH} MCP sign-in refused",
+            integration_id="github",
+            error="wrong issuer",
+        )
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_a_browser_signed_in_as_someone_else_is_refused(
@@ -312,7 +350,7 @@ class TestMCPOAuthCallback:
         with _callback_seams(mcp_client, _resolved("My MCP Server")) as seams:
             resp = await client.get(
                 CALLBACK_URL,
-                params={"state": "tok:github:/integrations", "code": "code1"},
+                params={"state": "tok:github:/integrations", "code": "code1", "iss": ISSUER},
                 follow_redirects=False,
             )
 
@@ -324,8 +362,7 @@ class TestMCPOAuthCallback:
         seams["exchange"].assert_awaited_once_with(
             mcp_client.token_store,
             integration_id="github",
-            code="code1",
-            state="tok",
+            grant=McpGrant(state="tok", code="code1", iss=ISSUER),
             redirect_uri=REDIRECT_URI,
             connect_after_oauth=mcp_client.connect_after_oauth,
         )
@@ -344,13 +381,13 @@ class TestMCPOAuthCallback:
         with _callback_seams(_mcp_client(), _resolved("GitHub")):
             resp = await client.get(
                 CALLBACK_URL,
-                params={"state": "tok:github:/settings/integrations", "code": "code1"},
+                params={"state": "tok:github:/settings/integrations:mine", "code": "code1"},
                 follow_redirects=False,
             )
 
         assert (
             resp.headers["location"]
-            == "http://frontend/settings/integrations?id=github&status=connected&name=GitHub"
+            == "http://frontend/settings/integrations:mine?id=github&status=connected&name=GitHub"
         )
 
     async def test_a_connect_started_on_the_phone_ends_back_in_the_app(
@@ -386,10 +423,7 @@ class TestMCPOAuthCallback:
         with _callback_seams(_mcp_client(), _resolved("GitHub")):
             async with captured_wide_event() as event:
                 await mcp_oauth_callback(
-                    state="tok:github:/integrations",
-                    code="code1",
-                    error=None,
-                    error_description=None,
+                    answer=McpOAuthRedirect(state="tok:github:/integrations", code="code1"),
                     user=FAKE_USER,
                     request=MagicMock(cookies={}),
                 )
@@ -569,10 +603,7 @@ class TestMCPOAuthCallback:
         ):
             async with captured_wide_event() as event:
                 resp = await mcp_oauth_callback(
-                    state="tok:github:/integrations",
-                    code="code1",
-                    error=None,
-                    error_description=None,
+                    answer=McpOAuthRedirect(state="tok:github:/integrations", code="code1"),
                     user=FAKE_USER,
                     request=MagicMock(cookies={}),
                 )

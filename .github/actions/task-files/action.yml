@@ -1,9 +1,9 @@
-name: Read detect's task files
+name: Read detect's task files and project graph
 description: >-
-  Download the changed files nx matched to each affected task (detect's
-  task-files artifact) and export TASK_FILES_PATH, which changes.sh files
-  --task reads. A file, not an env var: one env string over 128 KiB stops
-  every process in the job from starting.
+  Download the changed files nx matched to each affected task plus detect's
+  precomputed nx project graph (task-files artifact) and export TASK_FILES_PATH
+  and NX_GRAPH_FILE so downstream jobs never spawn cold `nx graph` calls or
+  install nx solely to read check metadata.
 runs:
   using: composite
   steps:
@@ -11,6 +11,10 @@ runs:
       with:
         name: task-files
         path: ${{ runner.temp }}/task-files
-    - name: Export TASK_FILES_PATH
+    - name: Export TASK_FILES_PATH and NX_GRAPH_FILE
       shell: bash
-      run: echo "TASK_FILES_PATH=$RUNNER_TEMP/task-files/task-files.json" >> "$GITHUB_ENV"
+      run: |
+        echo "TASK_FILES_PATH=$RUNNER_TEMP/task-files/task-files.json" >> "$GITHUB_ENV"
+        if [ -f "$RUNNER_TEMP/task-files/nx-graph.json" ]; then
+          echo "NX_GRAPH_FILE=$RUNNER_TEMP/task-files/nx-graph.json" >> "$GITHUB_ENV"
+        fi

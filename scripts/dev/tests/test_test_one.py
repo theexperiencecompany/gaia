@@ -15,6 +15,7 @@ SCRIPT = REPO_ROOT / "scripts" / "dev" / "test-one.sh"
 API_DIR = REPO_ROOT / "apps" / "api"
 PYTEST_PREFIX = [
     "run",
+    "--frozen",
     "--group",
     "backend",
     "--group",
@@ -133,13 +134,19 @@ def test_a_mise_shim_is_bypassed_for_the_real_uv(tmp_path_factory: pytest.TempPa
 
 def test_a_db_migration_test_runs_with_its_conftest_and_extras() -> None:
     """Regression: tools/db-migration's conftest imports tests.offline_env and faker, which test:one could not see."""
-    env = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in {"PYTHONPATH", "VIRTUAL_ENV"}
+    }
     env["MISE_ORIGINAL_CWD"] = str(REPO_ROOT)
     done = subprocess.run(
         [
             "bash",
             str(SCRIPT),
             "tools/db-migration/tests/test_deploy_steps.py",
+            "-k",
+            "test_an_applied_step",
             "-p",
             "no:cacheprovider",
         ],
@@ -177,13 +184,13 @@ def test_a_render_test_gets_the_chromium_shell_ci_installs_first(
     browser = REPO_ROOT / "scripts/ci/browser.sh"
     assert (
         calls[0]
-        == f"run --group backend --group dev bash {browser} install-playwright-chromium python"
+        == f"run --frozen --group backend --group dev bash {browser} install-playwright-chromium python"
     )
-    assert calls[1].startswith("run --group backend --group dev pytest")
+    assert calls[1].startswith("run --frozen --group backend --group dev pytest")
     assert len(calls) == 2
 
 
 def test_other_tests_install_no_browser(tmp_path_factory: pytest.TempPathFactory) -> None:
     calls = _uv_calls(["apps/api/tests/conftest.py"], tmp_path_factory)
     assert len(calls) == 1
-    assert calls[0].startswith("run --group backend --group dev pytest")
+    assert calls[0].startswith("run --frozen --group backend --group dev pytest")

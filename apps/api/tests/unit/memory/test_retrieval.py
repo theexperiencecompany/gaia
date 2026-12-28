@@ -15,9 +15,9 @@ import math
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 
-from freezegun import freeze_time as _freeze_time
 import httpx
 import pytest
+import time_machine
 
 from app.constants.memory import (
     ANN_CANDIDATES,
@@ -81,12 +81,6 @@ pytestmark = pytest.mark.usefixtures("fake_redis")
 
 USER = "507f1f77bcf86cd799439011"
 MARCH = TimeWindow(date_type(2026, 3, 1), date_type(2026, 3, 31))
-
-
-def freeze_time(*args, **kwargs):
-    """Freeze time while skipping transformers, whose lazy attributes trip the module-restore walk."""
-    kwargs.setdefault("ignore", ["transformers"])
-    return _freeze_time(*args, **kwargs)
 
 
 def make_row(content: str = "a fact", **overrides: object) -> MemoryRecord:
@@ -728,7 +722,7 @@ class TestBuildEntries:
             "successor", parent_id=parent.id, relation_type=MemoryRelationType.UPDATES.value
         )
         with (
-            freeze_time(now),
+            time_machine.travel(now, tick=False),
             patch.object(pg_store, "get_entities_for_memories", new=AsyncMock(return_value={})),
             patch.object(
                 pg_store, "get_memories_by_ids", new=AsyncMock(return_value=[parent])

@@ -842,7 +842,7 @@ def configure_file_logging(log_dir: str | Path | None = None) -> None:
         retention="90 days",
         compression="zip",
         backtrace=True,
-        diagnose=True,
+        diagnose=LOG_CONFIG["diagnose"],
         enqueue=False,
         catch=True,
     )
@@ -864,7 +864,7 @@ def configure_file_logging(log_dir: str | Path | None = None) -> None:
         retention="1 year",
         compression="zip",
         backtrace=True,
-        diagnose=True,
+        diagnose=LOG_CONFIG["diagnose"],
         enqueue=False,
         catch=True,
     )

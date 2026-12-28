@@ -50,7 +50,11 @@ from app.models.device_models import DeviceDocument, DeviceServerStatus, DeviceS
 from app.models.integration_models import Integration
 from app.models.mcp_config import MCPConfig
 from app.schemas.device.manifest import DeviceManifestEntry
-from app.schemas.device.responses import PollPairingResponse, StartPairingResponse
+from app.schemas.device.responses import (
+    PendingDeviceResponse,
+    PollPairingResponse,
+    StartPairingResponse,
+)
 from app.services.device.bridge import request_revoke, send_down
 from app.services.integrations.user_integrations import (
     add_user_integration,
@@ -69,6 +73,7 @@ from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log
 
 PAIRING_VERIFICATION_PATH = "/settings/devices/approve"
+_UNKNOWN_CODE = "Pairing code is invalid or expired"
 
 
 class PairingError(Exception):
@@ -83,6 +88,7 @@ class PairingRecord(TypedDict, total=False):
     platform: str | None
     daemon_version: str | None
     user_code: str
+    requested_at: str
     device_id: str | None
     refresh_token: str | None
 
@@ -123,6 +129,7 @@ async def start_pairing(
         "platform": platform,
         "daemon_version": daemon_version,
         "user_code": user_code,
+        "requested_at": datetime.now(UTC).isoformat(),
         "device_id": None,
         # "refresh_token" is a schema placeholder overwritten on approval, not a
         # hardcoded credential (bandit B105 false positive).
@@ -141,8 +148,8 @@ async def start_pairing(
     return StartPairingResponse(
         device_code=device_code,
         user_code=user_code,
-        # Prefill the code so an approver just confirms; they must still be signed
-        # in and click Approve (the code alone grants nothing).
+        # Prefilled so an approver only checks the device shown and clicks Approve,
+        # signed in (the code alone grants nothing).
         verification_url=f"{base}{PAIRING_VERIFICATION_PATH}?code={quote(user_code)}",
         expires_in=PAIRING_TTL_SECONDS,
         interval=PAIRING_POLL_INTERVAL_SECONDS,
@@ -174,6 +181,19 @@ async def lookup_pending_by_user_code(user_code: str) -> PendingPairing | None:
     if record.get("status") != "pending":
         return None
     return {"device_code": device_code, **record}
+
+
+async def describe_pending_pairing(user_code: str) -> PendingDeviceResponse:
+    """Return what the device behind a pending code said about itself; the code stays usable."""
+    pending: PendingPairing | None = await lookup_pending_by_user_code(user_code)
+    # A pairing started before the request time was kept cannot say when it asked.
+    if not pending or "requested_at" not in pending:
+        raise PairingError(_UNKNOWN_CODE)
+    return PendingDeviceResponse(
+        name=pending["name"],
+        platform=pending["platform"],
+        requested_at=datetime.fromisoformat(pending["requested_at"]),
+    )
 
 
 async def _create_device(
@@ -233,13 +253,13 @@ async def approve_pairing(user_id: str, user_code: str) -> tuple[str, str]:
     normalized = user_code.strip().upper()
     pending: PendingPairing | None = await lookup_pending_by_user_code(normalized)
     if not pending:
-        raise PairingError("Pairing code is invalid or expired")
+        raise PairingError(_UNKNOWN_CODE)
 
     # Taking the code is what admits this approval: of two racing on it, one gets it.
     code_key = _user_code_key(normalized)
     taken = await get_and_delete_cache(code_key)
     if taken is None:
-        raise PairingError("Pairing code is invalid or expired")
+        raise PairingError(_UNKNOWN_CODE)
 
     device_code = pending["device_code"]
     name = pending.get("name") or "Device"

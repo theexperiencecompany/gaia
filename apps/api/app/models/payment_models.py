@@ -4,7 +4,7 @@ Payment and subscription related models for Dodo Payments integration.
 
 from datetime import UTC, datetime
 from enum import Enum, StrEnum
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -108,7 +108,7 @@ class CreateSubscriptionRequest(BaseModel):
     """Simplified request model for creating a subscription - backend handles security."""
 
     product_id: Identifier = Field(..., description="Product ID to subscribe to")
-    quantity: int = Field(1, description="Quantity of subscriptions")
+    quantity: Literal[1] = Field(1, description="Always 1: a plan covers one person")
     discount_code: str | None = Field(
         None, description="Discount code pre-applied on the hosted checkout page"
     )

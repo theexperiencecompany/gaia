@@ -5890,6 +5890,16 @@ class TestContinueTrackedTodo:
         assert pool.set.await_args.args[0] == RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id)
         pool.delete.assert_awaited_once_with(RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id))
 
+    @pytest.mark.regression
+    async def test_a_todo_that_may_only_read_the_apps_stays_so_when_continued(self) -> None:
+        """The continuation dropped the limit, so past a pause the run could write to the user's apps."""
+        agent = AsyncMock()
+        doc = _doc(user_id="user-7", reads_only_from_apps=True)
+        with self._patched(_pool(), agent, doc=doc):
+            await continue_tracked_todo({}, _paused_run())
+
+        assert last_await(agent).args[0].apps_read_only is True
+
     async def test_a_first_continuation_that_waits_takes_the_first_backoff_step(self) -> None:
         pool = _pool()
         pool.set = AsyncMock(return_value=None)

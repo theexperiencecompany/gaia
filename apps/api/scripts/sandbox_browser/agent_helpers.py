@@ -19,6 +19,7 @@ import mimetypes
 import os
 from pathlib import Path
 import socket
+import time
 from typing import TypedDict, TypeVar, cast
 
 from browser_harness import helpers as _harness
@@ -41,6 +42,7 @@ __all__ = [
     "look",
     "new_tab",
     "press_key",
+    "save_download",
     "type_text",
 ]
 #: The runner's socket: questions a cell asks GAIA (a check, a secret to type) go through it.
@@ -60,6 +62,11 @@ _REACHES = """function(hit) {
 #: The roles whose value is picked, not typed: a select, and Chrome's date, time, color and slider controls.
 _PICKED_ROLES = frozenset({"select", "Date", "DateTime", "InputTime", "ColorWell", "slider"})
 
+#: How long a file may take to come down before a cell gives up on it.
+_DOWNLOAD_WAIT_SECONDS = 60.0
+_DOWNLOAD_POLL_SECONDS = 0.3
+#: The downloads already told to the executor.
+_said_downloads: set[str] = set()
 #: The file field a control stands for: itself, its label's, or the one an upload button sits beside. Null when none or several do.
 _FILE_FIELD = """function() {
   const files = 'input[type=file]';
@@ -410,22 +417,66 @@ def attach(number: int, path: str) -> str:
 
 
 def goto_url(url: str) -> object:
-    """Open url in the attached tab."""
+    """Open url in the attached tab and return once it shows what it holds."""
     _acted.add(True)
-    return _stock_goto_url(url)
+    reply = _stock_goto_url(url)
+    _pages.await_opened()
+    return reply
 
 
 def new_tab(url: str = "about:blank") -> object:
-    """Open url in a new tab and attach to it."""
+    """Open url in a new tab, attach to it and return once it shows what it holds."""
     _acted.add(True)
-    return _stock_new_tab(url)
+    tab = _stock_new_tab(url)
+    _pages.await_opened()
+    return tab
+
+
+def _downloads() -> list[_wire.SavedDownload]:
+    reply = cast("dict[str, list[_wire.SavedDownload]]", cdp(_wire.DOWNLOADS_METHOD))
+    return reply["downloads"]
+
+
+def save_download(folder: str) -> str:
+    """Write the newest file the page downloaded into folder, made when it is not there; wait for one still coming."""
+    into = Path(folder).expanduser()
+    if not into.is_absolute():
+        raise RuntimeError("give the full path: a relative one lands where nobody looks")
+    deadline = time.monotonic() + _DOWNLOAD_WAIT_SECONDS
+    found = _downloads()
+    while time.monotonic() < deadline and (
+        not found or found[-1]["state"] == _wire.DownloadState.RUNNING
+    ):
+        time.sleep(_DOWNLOAD_POLL_SECONDS)
+        found = _downloads()
+    if not found:
+        raise RuntimeError("the page has downloaded nothing: press what downloads the file first")
+    newest = found[-1]
+    if newest["state"] != _wire.DownloadState.COMPLETED:
+        raise RuntimeError(f"{newest['name']} did not finish downloading: {newest['state']}")
+    into.mkdir(parents=True, exist_ok=True)
+    target = into / Path(newest["name"]).name
+    with target.open("wb") as file:
+        while part := _download_part(newest["id"], file.tell()):
+            file.write(part)
+    return f"saved {newest['name']} ({newest['size']} bytes) to {target}"
+
+
+def _download_part(download: str, offset: int) -> bytes:
+    reply = cast("dict[str, str]", cdp(_wire.DOWNLOAD_PART_METHOD, id=download, offset=offset))
+    return base64.b64decode(reply["data"])
 
 
 def gaia_after_cell() -> None:
     """Print what the cell's actions did to the page; nothing when it only read, or looked after them."""
-    if _acted:
-        _acted.clear()
-        print(_pages.changes())
+    if not _acted:
+        return
+    _acted.clear()
+    print(_pages.changes())
+    for download in _downloads():
+        if download["id"] not in _said_downloads:
+            _said_downloads.add(download["id"])
+            print(f"[download] {download['name']}: save_download(folder) takes it")
 
 
 def gaia_type_secret(name: str, field: str | int | None = None) -> str:

@@ -39,7 +39,7 @@ const NATIVE = [
   card("slack", "communication", "platform"),
   card("todoist", "productivity", "platform"),
   card("zoom", "communication", "platform"),
-  card("yelp", "lifestyle", "platform"),
+  card("yelp", "places", "platform"),
 ];
 const COMMUNITY = [
   card("granola-mcp-productivity", "productivity"),

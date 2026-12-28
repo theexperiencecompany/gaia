@@ -544,8 +544,9 @@ PLR ratchet.
 ## import-cost
 
 Not an AST rule — it imports the real modules in fresh subprocesses under
-`python -X importtime`, so it is a standalone script/hook rather than
-something through `run.py`:
+`python -X importtime`, so it is a standalone script rather than
+something through `run.py`. CI runs it, never the commit hook: it imports about 230 modules,
+125 s of a commit on a laptop:
 
 ```bash
 python3 tools/lints/check_import_cost.py            # check (exits 1 over budget)

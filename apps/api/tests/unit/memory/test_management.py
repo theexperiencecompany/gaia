@@ -14,7 +14,7 @@ import pytest
 
 from app.constants.memory import MemoryDocType, MemoryKind, MemoryShelfLife, MemorySourceType
 from app.db import memory_patterns
-from app.db.tables.memory import MemoryRecord
+from app.db.tables.memory import MemoryEntity, MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import cap_counter, consolidation, management, pg_store, vector_index
@@ -123,6 +123,26 @@ def boundaries() -> Iterator[Boundaries]:
 
 @pytest.mark.unit
 class TestUpdateMemoryResolvesTheChainHead:
+    async def test_a_correction_stays_linked_to_what_the_memory_was_about(
+        self, boundaries: Boundaries
+    ) -> None:
+        old, corrected = make_row(), make_row()
+        boundaries.get_memory.return_value = old
+        boundaries.supersede_memory.return_value = corrected
+        acme = MemoryEntity(id=uuid.uuid4(), name="Acme", name_lower="acme", entity_type="other")
+        link = AsyncMock()
+        with (
+            patch.object(
+                pg_store,
+                "get_entities_for_memories",
+                AsyncMock(return_value={old.id: [acme]}),
+            ),
+            patch.object(pg_store, "link_entities", link),
+        ):
+            await update_memory(USER, str(old.id), "now at Acme")
+
+        link.assert_awaited_once_with([(corrected.id, acme.id)])
+
     async def test_a_superseded_id_is_resolved_to_the_live_head(
         self, boundaries: Boundaries
     ) -> None:

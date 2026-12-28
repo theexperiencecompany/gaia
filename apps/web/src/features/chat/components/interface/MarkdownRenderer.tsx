@@ -1,7 +1,6 @@
 import { surfaceVariants } from "@shared/cards/surface";
 import "./markdown.css";
 import { MESSAGE_REMARK_PLUGINS } from "@shared/markdown/plugins";
-import Image from "next/image";
 import type React from "react";
 import { useMemo } from "react";
 import {
@@ -17,7 +16,7 @@ import { ChatCodeBlock } from "@/features/chat/components/code-block/ChatCodeBlo
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
 import { useMathPlugins } from "@/features/chat/hooks/useMathPlugins";
 import { cn } from "@/lib/utils";
-import { useImageDialog } from "@/stores/uiStore";
+import { MarkdownImage } from "./MarkdownImage";
 
 // Streamdown's sanitize pass isn't user-replaceable; allowedTags merges
 // into it to keep: span/div `className` (remark-math's math placeholders,
@@ -37,38 +36,6 @@ const ANIMATION: AnimateOptions = {
   easing: "ease-out",
   // Custom stagger disabled — fall back to streamdown's 40ms default.
   // stagger: 80,
-};
-
-interface MarkdownImageProps {
-  src?: string;
-  alt?: string;
-  onOpen: (src: string) => void;
-}
-
-const MarkdownImage: React.FC<MarkdownImageProps> = ({ src, alt, onOpen }) => {
-  if (!src) return null;
-  return (
-    <Image
-      width={500}
-      height={500}
-      alt={alt || "image"}
-      className="mx-auto my-4 cursor-pointer rounded-xl bg-inset object-contain transition hover:opacity-80"
-      src={src}
-      onClick={() => onOpen(src)}
-      unoptimized
-    />
-  );
-};
-
-const MarkdownImageNode: React.FC<{ src?: string | Blob; alt?: string }> = ({
-  src,
-  alt,
-}) => {
-  const { openDialog } = useImageDialog();
-  // Markdown image sources are always URL strings; ignore the Blob case the
-  // react-markdown prop type technically allows.
-  const imageSrc = typeof src === "string" ? src : undefined;
-  return <MarkdownImage src={imageSrc} alt={alt} onOpen={openDialog} />;
 };
 
 // Built at module scope, not inside the component, so renderers aren't
@@ -127,7 +94,9 @@ function buildMarkdownComponents(
     ),
     p: ({ ...props }) => <p className="mb-4 last:mb-0" {...props} />,
     li: ({ ...props }) => <li className="mb-2 last:mb-0" {...props} />,
-    img: MarkdownImageNode,
+    img: MarkdownImage,
+    // A <source> beside an image would load past the check the image goes through.
+    source: () => null,
     pre: ({ ...props }) => <pre className="font-serif! text-wrap" {...props} />,
     table: ({ ...props }) => (
       <div

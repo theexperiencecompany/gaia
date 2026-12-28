@@ -487,7 +487,7 @@ export interface paths {
         put?: never;
         /**
          * Redeem Platform Link Code
-         * @description Link a platform account using a one-tap code minted by the web at onboarding.
+         * @description Link a platform account using a one-tap code minted by the web.
          */
         post: operations["bot_redeem_link_code"];
         delete?: never;
@@ -1669,6 +1669,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/device/pair/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair Lookup
+         * @description Show a signed-in user which device is behind a code, before they approve it.
+         */
+        post: operations["device_bridge_pair_lookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/device/pair/poll": {
         parameters: {
             query?: never;
@@ -2080,6 +2100,42 @@ export interface paths {
         patch: operations["integrations_update_integration_account"];
         trace?: never;
     };
+    "/api/v1/integrations/{integration_id}/cli-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Connector Login */
+        get: operations["integrations_get_connector_login"];
+        put?: never;
+        /** Start Connector Login */
+        post: operations["integrations_start_connector_login"];
+        /** Cancel Connector Login */
+        delete: operations["integrations_cancel_connector_login"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/{integration_id}/cli-login/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Connector Login Code */
+        post: operations["integrations_submit_connector_login_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/{integration_id}/tools": {
         parameters: {
             query?: never;
@@ -2095,6 +2151,66 @@ export interface paths {
          *     handled by the global exception handler.
          */
         get: operations["integrations_get_integration_tools_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Addable Apps
+         * @description Search the apps beyond the built-in ones: those the user can still add, or all of them for a visitor.
+         */
+        get: operations["integrations_list_addable_apps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/apps/{slug}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Addable App
+         * @description Add an app to the user's account and start its sign-in.
+         */
+        post: operations["integrations_connect_addable_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/apps/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Addable App Categories
+         * @description Count the apps beyond the built-in ones in each category, with the first few of each.
+         */
+        get: operations["integrations_list_addable_app_categories"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2345,6 +2461,26 @@ export interface paths {
          * @description The current user's full integration catalog (platform + their custom), each with its one connection status.
          */
         get: operations["integrations_get_my_integrations_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/public-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Written Pages
+         * @description List every app with a page of its own, for the sitemap and the A to Z.
+         */
+        get: operations["integrations_list_written_pages"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3140,6 +3276,46 @@ export interface paths {
          * @description The entity graph: nodes, labeled edges, and their provenance memories.
          */
         get: operations["memory_get_memory_graph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Memories
+         * @description Start saving what another assistant remembers about the user, pasted as text.
+         */
+        post: operations["memory_import_memories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memory/import/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Memory Import Status
+         * @description How far an import has got, and what it changed once done.
+         */
+        get: operations["memory_get_memory_import_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4617,9 +4793,9 @@ export interface paths {
          * Mint Link Code
          * @description Mint a single-use code that links the user on their first bot message.
          *
-         *     The code carries the opening message composed from their onboarding answers,
+         *     An onboarding code carries the opening message composed from their answers,
          *     so the platform they pick starts a real conversation instead of asking them
-         *     to type /auth.
+         *     to type /auth. A settings code only links: GAIA does not introduce itself again.
          */
         post: operations["platform_links_mint_link_code"];
         delete?: never;
@@ -7102,10 +7278,50 @@ export interface components {
             tokens: number;
         };
         /**
+         * AddableAppCategoriesResponse
+         * @description Every category that holds an app the user can still add.
+         */
+        AddableAppCategoriesResponse: {
+            /** Categories */
+            categories: components["schemas"]["AddableAppCategory"][];
+        };
+        /**
+         * AddableAppCategory
+         * @description One category's apps the user can still add.
+         */
+        AddableAppCategory: {
+            category: components["schemas"]["IntegrationCategory"];
+            /**
+             * First
+             * @description The first few, most used first
+             */
+            first: components["schemas"]["MyIntegrationItem"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * AddableAppsResponse
+         * @description One page of the apps the user can still add.
+         */
+        AddableAppsResponse: {
+            /** Items */
+            items: components["schemas"]["MyIntegrationItem"][];
+            /**
+             * Total
+             * @description Matches across all pages
+             */
+            total: number;
+        };
+        /**
          * AddIntegrationResponse
          * @description Response for adding a public integration to user's workspace.
          */
         AddIntegrationResponse: {
+            /**
+             * Credentialrefused
+             * @default false
+             */
+            credentialRefused: boolean;
             /** Error */
             error: string | null;
             /** Integrationid */
@@ -7292,6 +7508,11 @@ export interface components {
             action: string;
             /** Changes */
             changes?: components["schemas"]["ApprovalDetail"][];
+            /**
+             * Covers Call
+             * @default false
+             */
+            covers_call?: boolean;
             /** Details */
             details: components["schemas"]["ApprovalDetail"][];
             /** Headline */
@@ -7302,6 +7523,11 @@ export interface components {
          * @description One labelled fact about a gated call, e.g. To: bob@x.com.
          */
         ApprovalDetail: {
+            /**
+             * Code
+             * @default false
+             */
+            code?: boolean;
             /**
              * Expandable
              * @default false
@@ -7499,14 +7725,6 @@ export interface components {
             request_id: string;
         };
         /**
-         * ApprovePairingRequest
-         * @description The signed-in browser approves a pairing by its short user_code.
-         */
-        ApprovePairingRequest: {
-            /** User Code */
-            user_code: string;
-        };
-        /**
          * ArtifactCard
          * @description Where a create_artifact run stands: the artifact_done tool_data entry's data.
          */
@@ -7642,7 +7860,10 @@ export interface components {
             /** Size Bytes */
             size_bytes: number;
         };
-        /** ArtifactInfo */
+        /**
+         * ArtifactInfo
+         * @description A single listed artifact/upload: relative path, size, mtime, MIME type.
+         */
         ArtifactInfo: {
             /** Content Type */
             content_type: string | null;
@@ -9780,6 +10001,172 @@ export interface components {
             /** Pnpm */
             pnpm: string;
         };
+        /** CliLoginCancelled */
+        CliLoginCancelled: {
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            phase: "cancelled";
+            /** Sessionid */
+            sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
+        };
+        /**
+         * CliLoginCodeRequest
+         * @description The code the provider showed after approval, for GAIA to type into the waiting CLI.
+         */
+        CliLoginCodeRequest: {
+            /** Code */
+            code: string;
+            /** Sessionid */
+            sessionId: string;
+        };
+        /**
+         * CliLoginCompleting
+         * @description The CLI finished; GAIA is keeping its sign-in and checking it works.
+         */
+        CliLoginCompleting: {
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            phase: "completing";
+            /** Sessionid */
+            sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
+        };
+        /** CliLoginConnected */
+        CliLoginConnected: {
+            /** Accountlabel */
+            accountLabel: string;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            phase: "connected";
+            /** Sessionid */
+            sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
+        };
+        /** CliLoginFailed */
+        CliLoginFailed: {
+            /** Error */
+            error: string;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            failure: components["schemas"]["CliLoginFailure"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            phase: "failed";
+            /** Sessionid */
+            sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
+        };
+        /**
+         * CliLoginFailure
+         * @description Why a sign-in failed: the CLI quit, GAIA couldn't run or keep it, or the provider refused it.
+         * @enum {string}
+         */
+        CliLoginFailure: "exited" | "install" | "runner" | "limit" | "capture_limit" | "nothing_captured" | "refused" | "crashed" | "interrupted";
+        /**
+         * CliLoginMethodCard
+         * @description A CLI login as the card names it: the command GAIA runs for the user.
+         */
+        CliLoginMethodCard: {
+            /** Command */
+            command: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "cli_login";
+        };
+        /**
+         * CliLoginStarting
+         * @description GAIA is installing the CLI and starting its login.
+         */
+        CliLoginStarting: {
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            phase: "starting";
+            /** Sessionid */
+            sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
+        };
+        /** CliLoginTimedOut */
+        CliLoginTimedOut: {
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            phase: "timed_out";
+            /** Sessionid */
+            sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
+        };
+        /**
+         * CliLoginWaiting
+         * @description The CLI printed where to approve the sign-in; the user is doing it.
+         */
+        CliLoginWaiting: {
+            /** Codeerror */
+            codeError?: string | null;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Needscode
+             * @default false
+             */
+            needsCode?: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            phase: "waiting";
+            /** Sessionid */
+            sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
+            /** Usercode */
+            userCode?: string | null;
+            /** Verificationurl */
+            verificationUrl: string;
+        };
         /**
          * CommunityIntegrationCreator
          * @description Creator info for community integration display.
@@ -9979,7 +10366,7 @@ export interface components {
              * @description instance: a toolkit the admin enabled from the catalog; user: a toolkit a user added from chat
              * @enum {string}
              */
-            origin: "code" | "instance" | "user";
+            origin: "code" | "instance" | "user" | "directory";
             /** @description Where the id in effect comes from */
             source: components["schemas"]["ComposioAuthConfigSource"] | null;
             /**
@@ -10170,6 +10557,13 @@ export interface components {
             /** Bearer Token */
             bearer_token?: string | null;
             /**
+             * Connector Fields
+             * @description A connector's key method, each field the user entered by its name
+             */
+            connector_fields?: {
+                [key: string]: string;
+            } | null;
+            /**
              * Redirect Path
              * @description Frontend path to redirect after OAuth completes
              * @default /integrations
@@ -10188,6 +10582,13 @@ export interface components {
          * @description The outcome of starting an integration's connect flow.
          */
         ConnectIntegrationResponse: {
+            /** Accountlabel */
+            accountLabel: string | null;
+            /**
+             * Credentialrefused
+             * @default false
+             */
+            credentialRefused: boolean;
             /** Error */
             error: string | null;
             /** Integrationid */
@@ -10286,6 +10687,64 @@ export interface components {
             /** Options */
             options: components["schemas"]["ConnectOption"][];
         };
+        /**
+         * ConnectorCardInfo
+         * @description What a connector's connect card shows before the user hands over a credential.
+         */
+        ConnectorCardInfo: {
+            /** Allowedhosts */
+            allowedHosts: string[];
+            /** Capability */
+            capability: string;
+            /** Command */
+            command?: string | null;
+            /** Installs */
+            installs?: string[];
+            /** Methods */
+            methods: (components["schemas"]["KeyMethodCard"] | components["schemas"]["CliLoginMethodCard"])[];
+        };
+        /**
+         * ConnectorTerminal
+         * @description One command and what it printed, scrubbed of the connector's secrets before it is built.
+         */
+        ConnectorTerminal: {
+            /** Command */
+            command: string;
+            /** Connector Name */
+            connector_name: string | null;
+            /** Exit Code */
+            exit_code: number | null;
+            /** Icon Url */
+            icon_url: string | null;
+            /** Stderr */
+            stderr: string;
+            /** Stdout */
+            stdout: string;
+        };
+        /**
+         * ConnectorToolEntry
+         * @description One command or endpoint a connector runs, and how GAIA treats it for this user.
+         */
+        ConnectorToolEntry: {
+            /**
+             * Approval Key
+             * @description Key of the user's stored approval for this row; clearing it revokes the choice.
+             */
+            approval_key?: string | null;
+            /**
+             * Command
+             * @description The raw command or endpoint behind a worded row, or its other spellings.
+             */
+            command?: string | null;
+            group: components["schemas"]["ConnectorToolGroup"];
+            /** Name */
+            name: string;
+        };
+        /**
+         * ConnectorToolGroup
+         * @enum {string}
+         */
+        ConnectorToolGroup: "runs_freely" | "asks_first" | "always_allowed";
         /**
          * ConsentPromptResponse
          * @description What the consent page shows for a pending request.
@@ -10658,11 +11117,6 @@ export interface components {
             category?: string;
             /** Description */
             description?: string | null;
-            /**
-             * Is Public
-             * @default false
-             */
-            is_public?: boolean;
             /** Name */
             name: string;
             /**
@@ -10820,10 +11274,11 @@ export interface components {
             product_id: string;
             /**
              * Quantity
-             * @description Quantity of subscriptions
+             * @description Always 1: a plan covers one person
              * @default 1
+             * @constant
              */
-            quantity?: number;
+            quantity?: 1;
             /** @description Where in the product this checkout was started */
             source?: components["schemas"]["CheckoutSource"] | null;
         };
@@ -10932,6 +11387,29 @@ export interface components {
             title: string;
             /** @description Trigger configuration */
             trigger_config: components["schemas"]["TriggerConfig"];
+        };
+        /**
+         * CredentialField
+         * @description One value the user enters for a key method.
+         */
+        CredentialField: {
+            /** @default secret */
+            input?: components["schemas"]["FieldInput"];
+            /**
+             * Label
+             * @description The provider's own name, e.g. 'Access key ID'
+             */
+            label: string;
+            /**
+             * Name
+             * @description How templates name it: {name}
+             */
+            name: string;
+            /**
+             * Placeholder
+             * @description A shape hint for the empty field, e.g. 'AKIA...'
+             */
+            placeholder?: string | null;
         };
         /**
          * CredentialProviderName
@@ -11728,7 +12206,7 @@ export interface components {
          * DispatchErrorKind
          * @enum {string}
          */
-        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "read_only" | "not_exposed" | "not_connected" | "unknown_account" | "account_expired" | "timeout" | "interrupted" | "idempotency_key_reused" | "approval_pending" | "approval_denied" | "approval_expired" | "approval_not_run" | "app_disconnected";
+        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "read_only" | "not_exposed" | "not_connected" | "unknown_account" | "account_expired" | "approval_required" | "timeout" | "interrupted" | "idempotency_key_reused" | "approval_pending" | "approval_denied" | "approval_expired" | "approval_not_run" | "app_disconnected";
         /**
          * DisplayState
          * @description The one status a client shows for a conversation.
@@ -12476,6 +12954,12 @@ export interface components {
             title: string;
             upgrade: components["schemas"]["FeatureUpgrade"];
         };
+        /**
+         * FieldInput
+         * @description How the connect form asks for a credential field.
+         * @enum {string}
+         */
+        FieldInput: "secret" | "text" | "file";
         /**
          * FileData
          * @description Uploaded-file reference attached to a chat message.
@@ -13376,6 +13860,19 @@ export interface components {
             origin: string;
         };
         /**
+         * ImportMemoriesRequest
+         * @description What another assistant remembers about the user, as they pasted it.
+         */
+        ImportMemoriesRequest: {
+            /**
+             * Content
+             * @description The assistant's reply, pasted whole
+             */
+            content: string;
+            /** @description The assistant the list came from */
+            source: components["schemas"]["MemoryImportSource"];
+        };
+        /**
          * ImportTokenResponse
          * @description The short-lived code the CLI presents, and how long it lives.
          */
@@ -13519,6 +14016,22 @@ export interface components {
             maxAccounts: number;
         };
         /**
+         * IntegrationAction
+         * @description One thing an app can do, as its page lists it before anyone has connected the app.
+         */
+        IntegrationAction: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * IntegrationCategory
+         * @description What an app is for: how the marketplace files it. The web and phone order and label these.
+         * @enum {string}
+         */
+        IntegrationCategory: "email-calendar" | "communication" | "tasks" | "files-notes" | "productivity" | "social" | "sales" | "marketing" | "support" | "finance" | "design" | "developer" | "analytics" | "ai-ml" | "education" | "news" | "places" | "travel" | "health" | "hr" | "legal" | "personal" | "capabilities" | "other";
+        /**
          * IntegrationConfigItem
          * @description One integration in the platform's integration catalog.
          */
@@ -13528,7 +14041,8 @@ export interface components {
             /** Available */
             available: boolean;
             /** Category */
-            category: string;
+            category: components["schemas"]["IntegrationCategory"] | string;
+            connector?: components["schemas"]["ConnectorCardInfo"] | null;
             /** Description */
             description: string;
             /** Displaypriority */
@@ -13547,7 +14061,7 @@ export interface components {
              * Managedby
              * @enum {string}
              */
-            managedBy: "composio" | "mcp" | "internal";
+            managedBy: "composio" | "mcp" | "internal" | "connector";
             /** Name */
             name: string;
             /**
@@ -13555,7 +14069,7 @@ export interface components {
              * @default code
              * @enum {string}
              */
-            origin?: "code" | "instance" | "user";
+            origin?: "code" | "instance" | "user" | "directory";
             /** Provider */
             provider: string;
             /**
@@ -13644,6 +14158,12 @@ export interface components {
             tool_name: "integration_connection_required";
         };
         /**
+         * IntegrationConnectionState
+         * @description How every surface presents one integration's connection, decided on the server alone.
+         * @enum {string}
+         */
+        IntegrationConnectionState: "connected" | "pending" | "expired" | "disconnected";
+        /**
          * IntegrationContent
          * @description Rich marketplace content shown only on the integration detail page.
          *
@@ -13654,15 +14174,24 @@ export interface components {
          */
         IntegrationContent: {
             /**
+             * Actions
+             * @default []
+             */
+            actions?: components["schemas"]["IntegrationAction"][];
+            /**
              * Faqs
              * @default []
              */
             faqs?: components["schemas"]["IntegrationFAQ"][];
+            /** Headline */
+            headline?: string | null;
             /**
              * Howitworks
              * @default []
              */
             howItWorks?: components["schemas"]["IntegrationHowItWorksStep"][];
+            /** Intro */
+            intro?: string | null;
             /**
              * Usecases
              * @default []
@@ -13808,8 +14337,7 @@ export interface components {
              * @default 0
              */
             cloneCount?: number;
-            /** Createdby */
-            createdBy?: string | null;
+            connector?: components["schemas"]["ConnectorCardInfo"] | null;
             /** Creator */
             creator?: {
                 [key: string]: string | null;
@@ -13830,7 +14358,7 @@ export interface components {
              * Managedby
              * @enum {string}
              */
-            managedBy: "composio" | "mcp" | "internal";
+            managedBy: "composio" | "mcp" | "internal" | "connector";
             /** Name */
             name: string;
             /** Publishedat */
@@ -13926,6 +14454,11 @@ export interface components {
          */
         IntegrationToolsResponse: {
             /**
+             * Connectortools
+             * @default []
+             */
+            connectorTools: components["schemas"]["ConnectorToolEntry"][];
+            /**
              * Count
              * @default 0
              */
@@ -13981,6 +14514,23 @@ export interface components {
          */
         ItemState: "gaia" | "you" | "lookback" | "failed" | "note";
         JsonValue: unknown;
+        /**
+         * KeyMethodCard
+         * @description A key method as the card draws it: one input per field, and where the user gets the key.
+         */
+        KeyMethodCard: {
+            /** Fields */
+            fields: components["schemas"]["CredentialField"][];
+            /** Hostfield */
+            hostField?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "key";
+            /** Tokenurl */
+            tokenUrl?: string | null;
+        };
         /**
          * LabEventResponse
          * @description Accepted; the payload itself is never echoed back.
@@ -14048,6 +14598,12 @@ export interface components {
          * @enum {string}
          */
         LinkAccess: "public" | "unlisted" | "owner";
+        /**
+         * LinkCodeOrigin
+         * @description Where a one-tap link code was minted, which decides what linking with it says.
+         * @enum {string}
+         */
+        LinkCodeOrigin: "onboarding" | "settings";
         /**
          * LinkContent
          * @description The bytes a link frames from the content origin; the page asks for a content token to load them.
@@ -15214,6 +15770,44 @@ export interface components {
             nodes: components["schemas"]["MemoryGraphNode"][];
         };
         /**
+         * MemoryImportResponse
+         * @description An import and how far it has got.
+         */
+        MemoryImportResponse: {
+            /**
+             * Added
+             * @description Memories GAIA did not have; set once done
+             * @default 0
+             */
+            added: number;
+            /**
+             * Import Id
+             * Format: uuid
+             * @description Names this import when asking how it is going
+             */
+            import_id: string;
+            /** @description Whether it is running, done or failed */
+            status: components["schemas"]["MemoryImportStatus"];
+            /**
+             * Updated
+             * @description Memories the import corrected or completed; set once done
+             * @default 0
+             */
+            updated: number;
+        };
+        /**
+         * MemoryImportSource
+         * @description The assistant an imported list of memories came from.
+         * @enum {string}
+         */
+        MemoryImportSource: "chatgpt" | "claude" | "other";
+        /**
+         * MemoryImportStatus
+         * @description How far an import of another assistant's memories has got.
+         * @enum {string}
+         */
+        MemoryImportStatus: "running" | "done" | "failed";
+        /**
          * MemoryJournalCard
          * @description Journal days read or searched; query is set only for a search.
          */
@@ -15528,8 +16122,13 @@ export interface components {
              */
             code: string;
             /**
+             * Expires In
+             * @description Seconds until the code stops working
+             */
+            expires_in: number;
+            /**
              * First Message
-             * @description Opening message composed from the user's onboarding answers
+             * @description What the user sends to link: an opener composed from their onboarding answers, or a plain request when the code was minted in settings
              */
             first_message: string;
             /**
@@ -15607,11 +16206,26 @@ export interface components {
              * @default 0
              */
             cloneCount?: number;
+            /** @description The state every surface renders; a connector added but never connected is not a pending sign-in. */
+            readonly connectionState: components["schemas"]["IntegrationConnectionState"];
+            /**
+             * Connectmethods
+             * @description The ways to connect, best first, for a connector and a bearer MCP server alike.
+             */
+            readonly connectMethods: (components["schemas"]["KeyMethodCard"] | components["schemas"]["CliLoginMethodCard"])[];
+            connector?: components["schemas"]["ConnectorCardInfo"] | null;
             /** Createdby */
             createdBy?: string | null;
             creator?: components["schemas"]["CommunityIntegrationCreator"] | null;
             /** Description */
             description: string;
+            /**
+             * Disconnectremoves
+             * @description Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect.
+             *
+             *     A connector no longer published goes too: nobody can add it again.
+             */
+            readonly disconnectRemoves: boolean;
             /**
              * Displaypriority
              * @default 0
@@ -15641,15 +16255,20 @@ export interface components {
              * Managedby
              * @enum {string}
              */
-            managedBy: "composio" | "mcp" | "internal";
+            managedBy: "composio" | "mcp" | "internal" | "connector";
             /** Name */
             name: string;
+            /**
+             * Nolongerpublished
+             * @default false
+             */
+            noLongerPublished?: boolean;
             /**
              * Origin
              * @default code
              * @enum {string}
              */
-            origin?: "code" | "instance" | "user";
+            origin?: "code" | "instance" | "user" | "directory";
             /** Publishedat */
             publishedAt?: string | null;
             readIssue?: components["schemas"]["ReadIssue"] | null;
@@ -16659,6 +17278,14 @@ export interface components {
             total: number;
         };
         /**
+         * PairingCodeRequest
+         * @description The signed-in browser names a pending pairing by its short user_code.
+         */
+        PairingCodeRequest: {
+            /** User Code */
+            user_code: string;
+        };
+        /**
          * PartialReply
          * @description A reply a bot follower had put only part of on the platform.
          *
@@ -16744,6 +17371,21 @@ export interface components {
              * @description Conversation holding the card
              */
             conversation_id: string;
+        };
+        /**
+         * PendingDeviceResponse
+         * @description What the device asking to be paired said about itself, and when it asked.
+         */
+        PendingDeviceResponse: {
+            /** Name */
+            name: string;
+            /** Platform */
+            platform: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
         };
         /**
          * PeopleSearchDataCard
@@ -17634,6 +18276,12 @@ export interface components {
              * @default 0
              */
             cloneCount?: number;
+            /**
+             * Connectmethods
+             * @description The ways to connect, best first, for a connector and a bearer MCP server alike.
+             */
+            readonly connectMethods: (components["schemas"]["KeyMethodCard"] | components["schemas"]["CliLoginMethodCard"])[];
+            connector?: components["schemas"]["ConnectorCardInfo"] | null;
             content?: components["schemas"]["IntegrationContent"] | null;
             creator?: components["schemas"]["CommunityIntegrationCreator"] | null;
             /** Description */
@@ -17645,6 +18293,8 @@ export interface components {
             mcpConfig?: components["schemas"]["MCPConfigDetail"] | null;
             /** Name */
             name: string;
+            /** Origin */
+            origin?: ("code" | "instance" | "user" | "directory") | null;
             /** Publishedat */
             publishedAt?: string | null;
             /** Slug */
@@ -18536,7 +19186,7 @@ export interface components {
         RedeemLinkCodeRequest: {
             /**
              * Code
-             * @description Single-use code minted by the web at onboarding
+             * @description Single-use code minted by the web
              */
             code: string;
             /**
@@ -20816,6 +21466,11 @@ export interface components {
          * @description A card rendered on its own below the thread; a grouped tool's calls arrive as one card.
          */
         TimelineCard: {
+            /**
+             * After Text
+             * @default false
+             */
+            after_text: boolean;
             card: components["schemas"]["TimelineToolCard"];
             /** Key */
             key: string;
@@ -21667,6 +22322,8 @@ export interface components {
             program?: string | null;
             /** Show Category */
             show_category: boolean;
+            /** @default null */
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
             /** Tool Call Id */
             tool_call_id: string | null;
             /** Tool Category */
@@ -22263,8 +22920,6 @@ export interface components {
             auth_type?: ("none" | "oauth" | "bearer") | null;
             /** Description */
             description?: string | null;
-            /** Is Public */
-            is_public?: boolean | null;
             /** Name */
             name?: string | null;
             /** Requires Auth */
@@ -22480,8 +23135,6 @@ export interface components {
          * @description Request model for updating an existing workflow.
          */
         UpdateWorkflowRequest: {
-            /** Activated */
-            activated?: boolean | null;
             delivery?: components["schemas"]["WorkflowDelivery"] | null;
             /** @description Where a 'now' result is sent; explicit null sends it where the user is reached */
             delivery_channel?: components["schemas"]["NotificationChannel"] | null;
@@ -23899,6 +24552,31 @@ export interface components {
              */
             profession?: string;
         };
+        /**
+         * WrittenPage
+         * @description An app with a marketplace page of its own.
+         */
+        WrittenPage: {
+            /** Description */
+            description: string;
+            /** Integrationid */
+            integrationId: string;
+            /** Name */
+            name: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+        };
+        /**
+         * WrittenPagesResponse
+         * @description Every app beyond the published ones that has a marketplace page of its own.
+         */
+        WrittenPagesResponse: {
+            /** Pages */
+            pages: components["schemas"]["WrittenPage"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -23916,6 +24594,9 @@ export type ActionStyle = components['schemas']['ActionStyle'];
 export type ActionType = components['schemas']['ActionType'];
 export type ActiveBotConversation = components['schemas']['ActiveBotConversation'];
 export type ActivityDay = components['schemas']['ActivityDay'];
+export type AddableAppCategoriesResponse = components['schemas']['AddableAppCategoriesResponse'];
+export type AddableAppCategory = components['schemas']['AddableAppCategory'];
+export type AddableAppsResponse = components['schemas']['AddableAppsResponse'];
 export type AddIntegrationResponse = components['schemas']['AddIntegrationResponse'];
 export type AddUserIntegrationRequest = components['schemas']['AddUserIntegrationRequest'];
 export type AddUserIntegrationResponse = components['schemas']['AddUserIntegrationResponse'];
@@ -23940,7 +24621,6 @@ export type ApprovalRequestEntryData = components['schemas']['ApprovalRequestEnt
 export type ApprovalRequestGroupCard = components['schemas']['ApprovalRequestGroupCard'];
 export type ApprovalStatus = components['schemas']['ApprovalStatus'];
 export type ApproveConsentRequest = components['schemas']['ApproveConsentRequest'];
-export type ApprovePairingRequest = components['schemas']['ApprovePairingRequest'];
 export type ArtifactCard = components['schemas']['ArtifactCard'];
 export type ArtifactDataCard = components['schemas']['ArtifactDataCard'];
 export type ArtifactDataGroupCard = components['schemas']['ArtifactDataGroupCard'];
@@ -24083,6 +24763,16 @@ export type ChatChannelOrder = components['schemas']['ChatChannelOrder'];
 export type ChatNews = components['schemas']['ChatNews'];
 export type CheckoutSource = components['schemas']['CheckoutSource'];
 export type CliInstallCommands = components['schemas']['CliInstallCommands'];
+export type CliLoginCancelled = components['schemas']['CliLoginCancelled'];
+export type CliLoginCodeRequest = components['schemas']['CliLoginCodeRequest'];
+export type CliLoginCompleting = components['schemas']['CliLoginCompleting'];
+export type CliLoginConnected = components['schemas']['CliLoginConnected'];
+export type CliLoginFailed = components['schemas']['CliLoginFailed'];
+export type CliLoginFailure = components['schemas']['CliLoginFailure'];
+export type CliLoginMethodCard = components['schemas']['CliLoginMethodCard'];
+export type CliLoginStarting = components['schemas']['CliLoginStarting'];
+export type CliLoginTimedOut = components['schemas']['CliLoginTimedOut'];
+export type CliLoginWaiting = components['schemas']['CliLoginWaiting'];
 export type CommunityIntegrationCreator = components['schemas']['CommunityIntegrationCreator'];
 export type CommunityIntegrationItem = components['schemas']['CommunityIntegrationItem'];
 export type CommunityListResponse = components['schemas']['CommunityListResponse'];
@@ -24112,6 +24802,10 @@ export type ConnectLinkPreviewResponse = components['schemas']['ConnectLinkPrevi
 export type ConnectOption = components['schemas']['ConnectOption'];
 export type ConnectOptionsCard = components['schemas']['ConnectOptionsCard'];
 export type ConnectOptionsData = components['schemas']['ConnectOptionsData'];
+export type ConnectorCardInfo = components['schemas']['ConnectorCardInfo'];
+export type ConnectorTerminal = components['schemas']['ConnectorTerminal'];
+export type ConnectorToolEntry = components['schemas']['ConnectorToolEntry'];
+export type ConnectorToolGroup = components['schemas']['ConnectorToolGroup'];
 export type ConsentPromptResponse = components['schemas']['ConsentPromptResponse'];
 export type ConsentRedirectResponse = components['schemas']['ConsentRedirectResponse'];
 export type ContactCard = components['schemas']['ContactCard'];
@@ -24143,6 +24837,7 @@ export type CreateSubscriptionRequest = components['schemas']['CreateSubscriptio
 export type CreateSubscriptionResponse = components['schemas']['CreateSubscriptionResponse'];
 export type CreateWorkflowFromTodoRequest = components['schemas']['CreateWorkflowFromTodoRequest'];
 export type CreateWorkflowRequest = components['schemas']['CreateWorkflowRequest'];
+export type CredentialField = components['schemas']['CredentialField'];
 export type CredentialProviderName = components['schemas']['CredentialProviderName'];
 export type CredentialSource = components['schemas']['CredentialSource'];
 export type CronValidationResponse = components['schemas']['CronValidationResponse'];
@@ -24231,6 +24926,7 @@ export type FeatureStage = components['schemas']['FeatureStage'];
 export type FeatureStatus = components['schemas']['FeatureStatus'];
 export type FeatureUpgrade = components['schemas']['FeatureUpgrade'];
 export type FeatureUsageSummary = components['schemas']['FeatureUsageSummary'];
+export type FieldInput = components['schemas']['FieldInput'];
 export type FileData = components['schemas']['FileData'];
 export type FileDeletedResponse = components['schemas']['FileDeletedResponse'];
 export type FileDocument = components['schemas']['FileDocument'];
@@ -24286,6 +24982,7 @@ export type Impersonator = components['schemas']['Impersonator'];
 export type ImportedCookie = components['schemas']['ImportedCookie'];
 export type ImportedLocalStorageItem = components['schemas']['ImportedLocalStorageItem'];
 export type ImportedOrigin = components['schemas']['ImportedOrigin'];
+export type ImportMemoriesRequest = components['schemas']['ImportMemoriesRequest'];
 export type ImportTokenResponse = components['schemas']['ImportTokenResponse'];
 export type InitiatePlatformConnectRequest = components['schemas']['InitiatePlatformConnectRequest'];
 export type InitiatePlatformConnectResponse = components['schemas']['InitiatePlatformConnectResponse'];
@@ -24295,10 +24992,13 @@ export type InstructionsEditor = components['schemas']['InstructionsEditor'];
 export type InstructionsResponse = components['schemas']['InstructionsResponse'];
 export type IntegrationAccountResponse = components['schemas']['IntegrationAccountResponse'];
 export type IntegrationAccountsResponse = components['schemas']['IntegrationAccountsResponse'];
+export type IntegrationAction = components['schemas']['IntegrationAction'];
+export type IntegrationCategory = components['schemas']['IntegrationCategory'];
 export type IntegrationConfigItem = components['schemas']['IntegrationConfigItem'];
 export type IntegrationConnectionData = components['schemas']['IntegrationConnectionData'];
 export type IntegrationConnectionRequiredCard = components['schemas']['IntegrationConnectionRequiredCard'];
 export type IntegrationConnectionRequiredGroupCard = components['schemas']['IntegrationConnectionRequiredGroupCard'];
+export type IntegrationConnectionState = components['schemas']['IntegrationConnectionState'];
 export type IntegrationContent = components['schemas']['IntegrationContent'];
 export type IntegrationExpiredNotification = components['schemas']['IntegrationExpiredNotification'];
 export type IntegrationFAQ = components['schemas']['IntegrationFAQ'];
@@ -24320,11 +25020,13 @@ export type InviteResponse = components['schemas']['InviteResponse'];
 export type ItemChange = components['schemas']['ItemChange'];
 export type ItemState = components['schemas']['ItemState'];
 export type JsonValue = components['schemas']['JsonValue'];
+export type KeyMethodCard = components['schemas']['KeyMethodCard'];
 export type LabEventResponse = components['schemas']['LabEventResponse'];
 export type LinearCommentAddedConfig = components['schemas']['LinearCommentAddedConfig'];
 export type LinearIssueCreatedConfig = components['schemas']['LinearIssueCreatedConfig'];
 export type LinearIssueUpdatedConfig = components['schemas']['LinearIssueUpdatedConfig'];
 export type LinkAccess = components['schemas']['LinkAccess'];
+export type LinkCodeOrigin = components['schemas']['LinkCodeOrigin'];
 export type LinkContent = components['schemas']['LinkContent'];
 export type LinkDenial = components['schemas']['LinkDenial'];
 export type LinkDenialEnvelope = components['schemas']['LinkDenialEnvelope'];
@@ -24395,6 +25097,9 @@ export type MemoryForgetCard = components['schemas']['MemoryForgetCard'];
 export type MemoryGraphEdge = components['schemas']['MemoryGraphEdge'];
 export type MemoryGraphNode = components['schemas']['MemoryGraphNode'];
 export type MemoryGraphResponse = components['schemas']['MemoryGraphResponse'];
+export type MemoryImportResponse = components['schemas']['MemoryImportResponse'];
+export type MemoryImportSource = components['schemas']['MemoryImportSource'];
+export type MemoryImportStatus = components['schemas']['MemoryImportStatus'];
 export type MemoryJournalCard = components['schemas']['MemoryJournalCard'];
 export type MemoryJournalDay = components['schemas']['MemoryJournalDay'];
 export type MemoryJournalLine = components['schemas']['MemoryJournalLine'];
@@ -24478,11 +25183,13 @@ export type OpenWeatherWind = components['schemas']['OpenWeatherWind'];
 export type OwnOnboardingStatus = components['schemas']['OwnOnboardingStatus'];
 export type PaginatedNotificationsResponse = components['schemas']['PaginatedNotificationsResponse'];
 export type PaginationMeta = components['schemas']['PaginationMeta'];
+export type PairingCodeRequest = components['schemas']['PairingCodeRequest'];
 export type PartialReply = components['schemas']['PartialReply'];
 export type PaymentHistoryEntry = components['schemas']['PaymentHistoryEntry'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
 export type PaymentWebhookAckResponse = components['schemas']['PaymentWebhookAckResponse'];
 export type PendingApprovalRef = components['schemas']['PendingApprovalRef'];
+export type PendingDeviceResponse = components['schemas']['PendingDeviceResponse'];
 export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard'];
 export type PermissionScope = components['schemas']['PermissionScope'];
 export type PersistedTriageSummary = components['schemas']['PersistedTriageSummary'];
@@ -24856,6 +25563,8 @@ export type WorkStatus = components['schemas']['WorkStatus'];
 export type WritingStyleEditRequest = components['schemas']['WritingStyleEditRequest'];
 export type WritingStyleExampleBlocks = components['schemas']['WritingStyleExampleBlocks'];
 export type WritingStyleRegenerateRequest = components['schemas']['WritingStyleRegenerateRequest'];
+export type WrittenPage = components['schemas']['WrittenPage'];
+export type WrittenPagesResponse = components['schemas']['WrittenPagesResponse'];
 export type $defs = Record<string, never>;
 export interface operations {
     file_update_file_endpoint: {
@@ -29677,7 +30386,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ApprovePairingRequest"];
+                "application/json": components["schemas"]["PairingCodeRequest"];
             };
         };
         responses: {
@@ -29706,6 +30415,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DevicePairApproveResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    device_bridge_pair_lookup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairingCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingDeviceResponse"];
                 };
             };
             /** @description Bad Request */
@@ -30928,6 +31697,206 @@ export interface operations {
             };
         };
     };
+    integrations_get_connector_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": (components["schemas"]["CliLoginStarting"] | components["schemas"]["CliLoginWaiting"] | components["schemas"]["CliLoginCompleting"] | components["schemas"]["CliLoginConnected"] | components["schemas"]["CliLoginFailed"] | components["schemas"]["CliLoginTimedOut"] | components["schemas"]["CliLoginCancelled"]) | null;
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_start_connector_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliLoginStarting"] | components["schemas"]["CliLoginWaiting"] | components["schemas"]["CliLoginCompleting"] | components["schemas"]["CliLoginConnected"] | components["schemas"]["CliLoginFailed"] | components["schemas"]["CliLoginTimedOut"] | components["schemas"]["CliLoginCancelled"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_cancel_connector_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": (components["schemas"]["CliLoginStarting"] | components["schemas"]["CliLoginWaiting"] | components["schemas"]["CliLoginCompleting"] | components["schemas"]["CliLoginConnected"] | components["schemas"]["CliLoginFailed"] | components["schemas"]["CliLoginTimedOut"] | components["schemas"]["CliLoginCancelled"]) | null;
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_submit_connector_login_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CliLoginCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": (components["schemas"]["CliLoginStarting"] | components["schemas"]["CliLoginWaiting"] | components["schemas"]["CliLoginCompleting"] | components["schemas"]["CliLoginConnected"] | components["schemas"]["CliLoginFailed"] | components["schemas"]["CliLoginTimedOut"] | components["schemas"]["CliLoginCancelled"]) | null;
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     integrations_get_integration_tools_endpoint: {
         parameters: {
             query?: never;
@@ -30964,6 +31933,173 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntegrationToolsResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_list_addable_apps: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["IntegrationCategory"] | null;
+                /** @description List the apps the user already added too, as the public page does */
+                everything?: boolean;
+                limit?: number;
+                offset?: number;
+                /** @description Search text */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddableAppsResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_connect_addable_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectIntegrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectIntegrationResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The app cannot be added */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_list_addable_app_categories: {
+        parameters: {
+            query?: {
+                /** @description List the apps the user already added too, as the public page does */
+                everything?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddableAppCategoriesResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -31799,6 +32935,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyIntegrationsResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    integrations_list_written_pages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WrittenPagesResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -33156,9 +34339,14 @@ export interface operations {
     mcp_mcp_oauth_callback: {
         parameters: {
             query: {
+                /** @description Missing when the server answers an error */
                 code?: string | null;
+                /** @description OAuth error code */
                 error?: string | null;
+                /** @description OAuth error description */
                 error_description?: string | null;
+                /** @description The answering authorization server (RFC 9207) */
+                iss?: string | null;
                 state: string;
             };
             header?: never;
@@ -33521,6 +34709,15 @@ export interface operations {
             };
             /** @description User ID not found */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The server does not offer the tool or does not declare it read-only */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34370,6 +35567,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoryGraphResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    memory_import_memories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportMemoriesRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryImportResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    memory_get_memory_import_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryImportResponse"];
+                };
+            };
+            /** @description No such import, or its result has expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -38789,7 +40095,10 @@ export interface operations {
     };
     platform_links_mint_link_code: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The screen that asks for the code */
+                origin?: components["schemas"]["LinkCodeOrigin"];
+            };
             header?: never;
             path?: never;
             cookie?: never;

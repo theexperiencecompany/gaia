@@ -48,7 +48,7 @@ PRO_USER = "6812f0b3c9a14e2b7d5a9103"
 
 @contextmanager
 def frozen_time(iso: str) -> Generator[datetime, None, None]:
-    """Patch datetime.now in the rate_limits and tiered_rate_limiter modules to a fixed UTC datetime, avoiding freezegun's transformers/torch NameError."""
+    """Patch datetime.now in the rate_limits and tiered_rate_limiter modules to a fixed UTC datetime."""
     frozen = datetime.fromisoformat(iso).replace(tzinfo=UTC)
 
     _original_rate_limits_datetime = __import__(

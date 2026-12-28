@@ -217,8 +217,8 @@ async def _cell(sbx: AsyncSandbox, session_id: str, code: str, answer: Answerer)
 
 
 def navigation_cell(url: str) -> str:
-    """Return the cell that opens url and waits for it to load."""
-    return f"goto_url({json.dumps(url)})\n_ = wait_for_load()"
+    """Return the cell that opens url; goto_url itself waits until the page shows what it holds."""
+    return f"_ = goto_url({json.dumps(url)})"
 
 
 async def prepare_sandbox(user_id: str) -> None:

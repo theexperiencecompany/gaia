@@ -54,6 +54,15 @@ class RunningSubagents:
         await client.expire(self._key, RUNNING_SUBAGENTS_TTL)
         return True
 
+    async def left_by_dead_run(self, subagent: RunningSubagent) -> bool:
+        """Free the thread when the same blocking call held it; only a run whose process died is entered again."""
+        client = redis_cache.client
+        thread_key = f"{RUNNING_SUBAGENT_THREAD_PREFIX}{subagent.subagent_thread_id}"
+        if await client.get(thread_key) != subagent.subagent_id:
+            return False
+        await self.deregister(subagent)
+        return True
+
     async def deregister(self, subagent: RunningSubagent) -> None:
         """Drop a subagent that finished or parked, freeing its thread."""
         client = redis_cache.client

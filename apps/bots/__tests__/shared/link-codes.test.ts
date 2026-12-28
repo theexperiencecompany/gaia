@@ -7,11 +7,12 @@
  * redemption is attempted at all.
  */
 
-import type { GaiaClient, MessageTarget } from "@gaia/shared/bots";
+import type { MessageTarget } from "@gaia/shared/bots";
 import {
   buildLinkCodeFailureMessage,
   consumeInboundLinkCode,
   GaiaApiError,
+  GaiaClient,
   LINK_CODE_LENGTH,
   parseTrailingLinkCode,
   redeemLinkCode,
@@ -210,6 +211,10 @@ describe("redeemLinkCode", () => {
       buildLinkCodeFailureMessage("expired", FRONTEND_URL),
     ]);
     expect(target.sent[0]).toContain("expired");
+    // Settings, the one page that leads back for an existing user and a new one.
+    expect(target.sent[0]).toContain(
+      `${FRONTEND_URL}/settings/linked-accounts`,
+    );
   });
 
   it("explains an account already linked elsewhere", async () => {
@@ -539,5 +544,55 @@ describe("consumeInboundLinkCode", () => {
     expect(result).toBeNull();
     expect(redeem).toHaveBeenCalledOnce();
     expect(target.sent).toEqual([]);
+  });
+});
+
+/** The API refuses a link request whose headers do not name the account in its body. */
+describe("GaiaClient link requests", () => {
+  const HEADERS = {
+    "X-Bot-API-Key": "bot-key",
+    "X-Bot-Platform": "telegram",
+    "X-Bot-Platform-User-Id": "TG42",
+  };
+
+  function clientPosting(data: unknown) {
+    const gaia = new GaiaClient(
+      "http://gaia.test",
+      "bot-key",
+      "http://web.test",
+    );
+    const post = vi.fn(async () => ({ data }));
+    (gaia as unknown as { client: unknown }).client = { post };
+    return { gaia, post };
+  }
+
+  it("names the account when asking for a link token", async () => {
+    const { gaia, post } = clientPosting({
+      token: "tok",
+      auth_url: "https://gaia.test/link",
+    });
+
+    await expect(gaia.createLinkToken("telegram", "TG42")).resolves.toEqual({
+      token: "tok",
+      authUrl: "https://gaia.test/link",
+    });
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/api/v1/bot/create-link-token",
+      { platform: "telegram", platform_user_id: "TG42" },
+      { headers: HEADERS },
+    );
+  });
+
+  it("names the account when redeeming a code", async () => {
+    const { gaia, post } = clientPosting({ linked: true });
+
+    await gaia.redeemLinkCode("telegram", "TG42", CODE);
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/api/v1/bot/redeem-link-code",
+      { platform: "telegram", platform_user_id: "TG42", code: CODE },
+      { headers: HEADERS },
+    );
   });
 });

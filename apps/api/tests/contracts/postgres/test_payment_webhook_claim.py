@@ -37,6 +37,9 @@ from shared.py.ids import new_object_id
 DODO_ID = "sub_claim_regression"
 
 
+pytestmark = pytest.mark.usefixtures("pro_plan")
+
+
 def _subscription(
     user_id: str, metadata: dict[str, JsonValue] | None = None
 ) -> dict[str, JsonValue]:
@@ -66,6 +69,7 @@ def _delivery(
     *,
     metadata: dict[str, JsonValue] | None = None,
     is_ending: bool = False,
+    product_id: str = "pdt_pro",
 ) -> DodoWebhookPayload:
     return {
         "business_id": "biz_1",
@@ -73,6 +77,7 @@ def _delivery(
         "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "data": {
             **_subscription(user_id, metadata),
+            "product_id": product_id,
             "cancel_at_next_billing_date": is_ending,
         },
     }
@@ -227,6 +232,19 @@ async def test_an_activation_for_no_known_user_is_abandoned_and_keeps_no_claim(
 
     assert result.status == WebhookProcessingStatus.ABANDONED
     assert await _rows(pg_engine, "SELECT webhook_id FROM processed_webhooks") == []
+
+
+async def test_an_activation_for_a_product_that_is_not_a_plan_writes_no_subscription(
+    pg_engine: AsyncEngine, effects: dict[str, MagicMock]
+) -> None:
+    delivery = _delivery(new_object_id(), product_id="pdt_sticker_pack")
+
+    result = await payment_webhook_service.process_webhook(delivery, "wh_sticker")
+
+    assert result.status == WebhookProcessingStatus.ABANDONED
+    assert await _rows(pg_engine, "SELECT id FROM subscriptions") == []
+    assert await _rows(pg_engine, "SELECT webhook_id FROM processed_webhooks") == []
+    effects["activation"].assert_not_awaited()
 
 
 async def test_the_cancel_path_keeps_every_timestamp_a_timestamp(

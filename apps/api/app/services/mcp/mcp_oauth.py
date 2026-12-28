@@ -38,6 +38,7 @@ from app.helpers.mcp_helpers import get_frontend_url
 from app.models.mcp_config import (
     McpAuthChallenge,
     MCPConfig,
+    McpGrant,
     OAuthDiscovery,
     OAuthErrorResponse,
     OidcTokenResponse,
@@ -46,6 +47,8 @@ from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
 )
+from app.services.mcp.credential_cipher import CredentialPurpose
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_errors import (
     DCRNotSupportedError,
     DCRRegistrationError,
@@ -57,6 +60,7 @@ from app.services.mcp.oauth_discovery import discover_oauth_config
 from app.services.oauth.oauth_state_service import is_safe_redirect_path
 from app.utils.mcp_oauth_utils import (
     MCP_PROTOCOL_VERSION,
+    OAuthSecurityError,
     basic_auth_header,
     mcp_http_client,
     oauth_token_expiry,
@@ -105,7 +109,9 @@ async def _obtain_auth_client_id(
     redirect_uri: str,
 ) -> str:
     """Resolve the client to authorize as, registering one via DCR when none exists yet."""
-    client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+    client = await resolve_oauth_client(
+        token_store, integration_id, mcp_config, oauth_config, CredentialPurpose.AUTHORIZE
+    )
     client_id = client.client_id if client else None
 
     if client_id is None and oauth_config.as_metadata.registration_endpoint:
@@ -270,7 +276,9 @@ async def build_oauth_auth_url(
         await token_store.store_oauth_nonce(integration_id, nonce)
         log.debug(f"{LogTag.MCP} Added OIDC nonce for", integration_id=integration_id)
 
-    return f"{auth_endpoint}?{urllib.parse.urlencode(params)}"
+    # Some servers publish an endpoint that already carries a query (Ramp, Morningstar).
+    separator = "&" if urllib.parse.urlsplit(auth_endpoint).query else "?"
+    return f"{auth_endpoint}{separator}{urllib.parse.urlencode(params)}"
 
 
 async def build_scope_retry_url(
@@ -350,7 +358,7 @@ async def _register_client(
             # create_client_registration_request above — keeps DCR handling
             # spec-aligned in one place instead of hand-rolling status/body checks.
             client_info = await handle_registration_response(response)
-            await token_store.store_dcr_client(
+            await DCRRegistrationStore(token_store.user_id).store(
                 integration_id, client_info.model_dump(mode="json", exclude_none=True)
             )
             log.info(
@@ -374,7 +382,7 @@ async def _register_client(
         )
         raise DCRRegistrationError(f"Dynamic Client Registration failed: {e}") from e
     except Exception as e:
-        # Transport, parsing, or store_dcr_client failures are internal and
+        # Transport, parsing, or client registration storage failures are internal and
         # may silently block OAuth, so keep error-level monitoring on them.
         log.error(
             f"{LogTag.MCP} DCR failed unexpectedly",
@@ -477,8 +485,7 @@ def _validate_oidc_nonce(
 async def handle_oauth_callback(
     token_store: MCPTokenStore,
     integration_id: str,
-    code: str,
-    state: str,
+    grant: McpGrant,
     redirect_uri: str,
     connect_after_oauth: Callable[[str], Awaitable[None]],
 ) -> None:
@@ -486,9 +493,10 @@ async def handle_oauth_callback(
 
     Implements RFC 6749 token exchange with PKCE (RFC 7636), resource
     binding (RFC 8707), structured error parsing, response validation,
-    and JWT issuer validation when applicable.
+    and JWT issuer validation when applicable. A redirect that names its
+    issuer (RFC 9207) must name the discovered one.
     """
-    is_valid, code_verifier = await token_store.verify_oauth_state(integration_id, state)
+    is_valid, code_verifier = await token_store.verify_oauth_state(integration_id, grant.state)
     if not is_valid:
         raise ValueError("Invalid OAuth state - possible CSRF attack or expired state")
 
@@ -501,11 +509,22 @@ async def handle_oauth_callback(
 
     # Get OAuth config (should be cached from build_oauth_auth_url)
     oauth_config = await discover_oauth_config(token_store, integration_id, mcp_config)
+    issuer = str(oauth_config.as_metadata.issuer)
+    # A server that borrowed another's sign-in page would be sent that one's code.
+    if grant.iss is not None and (
+        str(AnyHttpUrl(grant.iss)).removesuffix("/") != issuer.removesuffix("/")
+    ):
+        raise OAuthSecurityError(
+            f"Authorization response for {integration_id} came from an issuer the server did not name"
+        )
+
     token_endpoint = str(oauth_config.as_metadata.token_endpoint)
     # The code, the PKCE verifier and any client secret go to it.
     await assert_may_carry_credentials(token_endpoint)
 
-    client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+    client = await resolve_oauth_client(
+        token_store, integration_id, mcp_config, oauth_config, CredentialPurpose.AUTHORIZE
+    )
     if client is None:
         raise ValueError(
             f"Could not resolve client_id for token exchange ({integration_id}). "
@@ -526,7 +545,7 @@ async def handle_oauth_callback(
         integration_id=integration_id,
         token_endpoint=token_endpoint,
         exchange={
-            "code": code,
+            "code": grant.code,
             "redirect_uri": redirect_uri,
             "resource": resource,
             "client_id": client.client_id,
@@ -538,7 +557,6 @@ async def handle_oauth_callback(
     access_token = token.access_token
 
     # Validate JWT issuer if applicable
-    issuer = str(oauth_config.as_metadata.issuer)
     if not validate_jwt_issuer(access_token, issuer, integration_id):
         log.warning(f"{LogTag.MCP} JWT issuer validation failed for", integration_id=integration_id)
         # Continue anyway - some tokens are opaque, not JWTs

@@ -16,3 +16,10 @@ export const DEVICE_BRIDGE_DOCS_URL =
 
 /** How long the "device paired" screen stays up before returning to the list. */
 export const DEVICE_APPROVED_REDIRECT_MS = 4000;
+
+/** What people call the systems the CLI reports by their Node.js platform id. */
+export const PLATFORM_NAMES: ReadonlyMap<string, string> = new Map([
+  ["darwin", "macOS"],
+  ["linux", "Linux"],
+  ["win32", "Windows"],
+]);

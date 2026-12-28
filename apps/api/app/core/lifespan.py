@@ -13,22 +13,27 @@ from app.api.v1.middleware.internal_caller_metrics import create_internal_caller
 from app.config.settings import settings
 from app.constants.analytics import POSTHOG_PROVIDER_KEY
 from app.constants.log_tags import LogTag
-from app.constants.startup import BACKGROUND_DRAIN_GRACE_SECONDS
 from app.core.lazy_loader import providers
 from app.core.provider_registration import (
     unified_shutdown,
     unified_startup,
 )
 from app.core.runtime_config_subscriber import runtime_config_listener
-from app.core.shutdown_signal import install_shutdown_signal, remove_shutdown_signal
+from app.core.shutdown_signal import (
+    install_shutdown_signal,
+    remove_shutdown_signal,
+    seconds_since_shutdown_request,
+    shutdown_requested,
+)
 from app.memory.metrics import create_memory_job_series
 from app.services.account_deletion.metrics import create_erasure_series
 from app.services.briefing.metrics import create_brief_run_series
 from app.services.briefing.scouts.metrics import create_alerted_scout_series
 from app.services.composio.webhook_metrics import create_composio_webhook_series
+from app.services.connectors.limits import create_connector_runner_series
 from app.services.conversation.composition import (
     build_runtime_ports,
-    drain_conversation_steps,
+    stop_starting_steps,
 )
 from app.services.conversation.metrics import create_tell_series
 from app.services.conversation.runtime import install_runtime_ports
@@ -47,14 +52,19 @@ from app.services.payments.webhook_metrics import create_payment_webhook_series
 from app.services.render.chromium import close_chromium
 from app.services.scheduler_metrics import create_scheduled_task_series
 from app.services.workflow.playbook.metrics import create_alerted_series
-from app.utils.background_tasks import drain_background_tasks, spawn_background_task
+from app.utils.background_tasks import IfCut, drain_background_tasks, spawn_background_task
 from app.utils.browser_reaper import start_browser_reaper, stop_browser_reaper
 from app.utils.context_utils import _CONTEXT_EXECUTOR
 from app.utils.crawl_obscura import shutdown_crawl_obscura
 from app.worker import build_main_worker
 from app.workers.brief_workers import build_brief_worker, build_scout_worker
 from app.workers.composio_webhook_worker import build_composio_webhook_worker
-from app.workers.queue_workers import start_queue_workers, stop_queue_workers
+from app.workers.queue_workers import (
+    pause_queue_workers,
+    running_jobs,
+    start_queue_workers,
+    stop_queue_workers,
+)
 from shared.py.wide_events import log, log_context
 
 
@@ -63,6 +73,9 @@ async def _start_background_jobs(
 ) -> None:
     """Once the required services are up, start the dead-letter tap and a queue worker per ARQ queue."""
     await services_ready.wait()
+    if shutdown_requested().is_set():
+        # Asked to stop before it was ready: its jobs are the next process's.
+        return
     start_dead_letter_tap(background_jobs)
     start_queue_workers(
         background_jobs,
@@ -75,13 +88,29 @@ async def _start_background_jobs(
     )
 
 
-async def _stop_background_jobs(
+async def _pause_jobs_at_stop_request(background_jobs: MutableMapping[str, object]) -> None:
+    """Leave new jobs to the next process from the stop request on, not from when the last request ends."""
+    await shutdown_requested().wait()
+    pause_queue_workers(background_jobs)
+
+
+async def _finish_running_work(
     jobs_starter: asyncio.Task[None] | None, background_jobs: MutableMapping[str, object]
 ) -> None:
-    """Stop the jobs from starting if they have not yet, then stop every queue worker and the tap."""
+    """Let everything this process runs finish or hand itself on, cut off what is left, then stop the workers.
+
+    One deadline for all of it, as jobs, steps and runs wait on each other. The workers and the
+    tap outlive the wait: a running job still renews its claim and can be aborted.
+    """
     if jobs_starter is not None:
         jobs_starter.cancel()
         await asyncio.wait({jobs_starter})
+    pause_queue_workers(background_jobs)
+    await drain_background_tasks(
+        settings.SHUTDOWN_DRAIN_SECONDS - seconds_since_shutdown_request(),
+        also=lambda: running_jobs(background_jobs),
+        before_cut=stop_starting_steps,
+    )
     await stop_queue_workers(background_jobs)
     await stop_dead_letter_tap(background_jobs)
 
@@ -96,6 +125,7 @@ def _create_alerted_series() -> None:
     create_chat_turn_series()
     create_events_stream_series()
     create_llm_series()
+    create_connector_runner_series()
     create_scheduled_task_series()
     create_memory_job_series()
     create_payment_webhook_series()
@@ -163,10 +193,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             # Last: jobs run on everything above. On a non-blocking boot they wait
             # for the background init to bring the required services up.
             if settings.background_work_enabled:
+                spawn_background_task(
+                    _pause_jobs_at_stop_request(background_jobs),
+                    name="background_jobs_pause",
+                    if_cut=IfCut.ENDLESS,
+                )
                 jobs_starter = spawn_background_task(
                     _start_background_jobs(services_ready, background_jobs),
                     name="background_jobs_start",
                     on_done=_stop_process_if_jobs_failed_to_start,
+                    if_cut=IfCut.LOST,
                 )
             else:
                 log.warning(
@@ -180,12 +216,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         raise RuntimeError("Startup failed") from e
 
     finally:
-        # First: a cancelled job's cleanup still needs the services torn down below.
-        await _stop_background_jobs(jobs_starter, background_jobs)
-        # While Postgres and Redis are still up: running steps settle, none start.
-        await drain_conversation_steps()
-        # After the steps, which leave the most behind: a memory to store, a cost record.
-        await drain_background_tasks(BACKGROUND_DRAIN_GRACE_SECONDS)
+        # First: running work, and the cleanup of what is cut off, needs the services torn down below.
+        await _finish_running_work(jobs_starter, background_jobs)
         remove_shutdown_signal()
         await device_up_listener.stop()
         await device_revoke_listener.stop()

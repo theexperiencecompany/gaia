@@ -77,11 +77,19 @@ below fail when they drift; run them, never hand-check.
 
 - Embedding columns are `Vector()` (no fixed size) in `app/db/tables/vectors.py`, keyed by
   `(owner id, model)`. Query through `app/db/pgvector.py`: `model_vector()` casts to the
-  model's size, which is what each per-model partial HNSW index covers, and
-  `cosine_distance()` orders by it.
-- An HNSW index is per model: `Index(..., cast(col, Vector(dims)).label(...),
-  postgresql_using="hnsw", postgresql_ops={...: "vector_cosine_ops"},
-  postgresql_where=Table.model == name)`.
+  model's size and `cosine_distance()` orders by it.
+- Every search is one owner's rows, scanned exactly. Do not add an HNSW index: with the owner
+  filter Postgres never picked the one memories had, and it made each insert take 500 ms.
+- A full vector (6 kB) is stored out of line, so ranking a row by it costs several page reads.
+  Where an owner holds thousands, rank by a short `half_vector()` column and rescore the best few
+  (`nearest_memories`).
+- Every statement a contract test sends is replayed on a database where each table holds 1,000
+  generated rows (`volume_scan.py`), and one that reads half a table to return almost nothing fails
+  the test. The fix is an index, or a narrower query. Only work nobody waits for belongs in
+  `READS_BY_DESIGN`, with who does it and when.
+- The scan gives each user ten rows and every child a parent, so it does not see a query that is
+  slow for one user with thousands of rows, or a plan that depends on how production's rows are
+  mixed. Hold those to a page budget with `pages_read` (`read_volume.py`).
 
 ## Gates
 

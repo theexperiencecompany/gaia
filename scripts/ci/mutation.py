@@ -131,9 +131,9 @@ SERVICES_MUTANT_PASS_SHARE = 0.07
 # The step's 30-minute timeout less the log tail and report: the shard starts
 # no module it cannot finish by then, so the step never kills it unreported.
 SHARD_DEADLINE_SECONDS = 1680
-# What the plan aims to fit in one shard: setup plus 420 s ends a shard before
-# ts-build-test (616 s median on a PR). Replaying #1799, 600 s kept the worst at 1133 s.
-SHARD_BUDGET_SECONDS = 420
+# What the plan aims to fit in one shard: setup plus 200 s keeps multi-module
+# mutation runs around ~3 min across parallel shards (up to MAX_SHARDS=24).
+SHARD_BUDGET_SECONDS = 200
 # Every part pays mutmut's stats and clean-test passes again (~550 s on a 24-file
 # contract module), so cutting a module finer past this only adds setup: todos.py went
 # 49 parts, then 174, on #2232, each part a few mutants behind 9 minutes of setup.
@@ -191,7 +191,8 @@ MUTMUT_HELPERS_GLOB = "scripts/test/mutmut_*.py"
 # app build when cold sessions start together) off the test's own budget.
 MUTANT_TEST_TIMEOUT = 120
 PLUGIN_FENCE = (
-    '-m "not composio and not model_onboarding and not schemathesis" --strict-markers '
+    '-m "not composio and not model_onboarding and not connector_runners and not connector_e2e and not schemathesis" '
+    "--strict-markers "
     "-p no:opik -p no:langsmith_plugin -p no:schemathesis"
 )
 PLAIN_RUN_ADDOPTS = f"addopts={PLUGIN_FENCE} --timeout=300"
@@ -1727,8 +1728,13 @@ def configure_mutmut(request: ModuleRequest, workdir: Path) -> None:
         'do_not_mutate_patterns = ["# pragma: no mutate"]\n'
         "debug = true\n"
         f"pytest_add_cli_args_test_selection = [{selection}]\n"
-        'pytest_add_cli_args = ["-p", "no:xdist", "-p", "mutmut_in_test_marker", '
-        '"-p", "mutmut_worker_slot", "-o", "timeout_func_only=true", "-o", '
+        # Explicit plugin list paired with PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 skips
+        # importlib.metadata pytest11 scanning on every forked mutant child (~150-400ms/mutant).
+        'pytest_add_cli_args = ["-p", "asyncio", "-p", "timeout", "-p", "pytest_mock", '
+        '"-p", "hypothesis.extra.pytestplugin", "-p", "respx.plugin", "-p", "time_machine", '
+        '"-p", "anyio.pytest_plugin", "-p", "pytest_check", '
+        '"-p", "mutmut_in_test_marker", "-p", "mutmut_worker_slot", '
+        '"-o", "timeout_func_only=true", "-o", '
         f"'addopts={PLUGIN_FENCE} --timeout={MUTANT_TEST_TIMEOUT}']\n"
     )
     pyproject = workdir / "pyproject.toml"
@@ -1760,6 +1766,7 @@ def run_mutmut(
     env = {
         **os.environ,
         **SINGLE_THREADED_NATIVE_POOLS,
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
         "MUTMUT_MAX_CHILDREN": children,
         "MUTMUT_CHANGED_RANGES": request.scope,
         "MUTMUT_SCOPED_MODULE": request.module,

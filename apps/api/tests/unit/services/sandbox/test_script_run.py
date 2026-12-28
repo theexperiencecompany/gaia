@@ -181,6 +181,7 @@ class TestRunScript:
             last_await(run).kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims
         )
         assert claims.effect is None
+        assert claims.apps_read_only is False
         assert claims.app == AppRun(grant_id=GRANT_ID)
         assert claims.user_id == USER_ID
         assert claims.run_id == "run-1"
@@ -223,7 +224,7 @@ class TestRunScript:
         sbx = fake_sandbox(AsyncMock(side_effect=TimeoutException("deadline")))
         with (
             patch.object(lifecycle, "use_local_sandbox", AsyncMock(return_value=False)),
-            patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value="key")),
+            patch.object(lifecycle, "resolved_e2b_api_key", AsyncMock(return_value="key")),
             patch.object(settings, "E2B_TEMPLATE_ID", "tmpl"),
             patch.object(AsyncSandbox, "create", AsyncMock(return_value=sbx)),
             patch.object(lifecycle, "enforce_rate_limit", AsyncMock(return_value={})),
@@ -287,7 +288,12 @@ class TestArmCodeMode:
     ) -> None:
         sbx = fake_sandbox()
         grant = ExecuteGrant(
-            user_id=USER_ID, run_id="run-1", scoped_tool_names=None, effect=effect, app=None
+            user_id=USER_ID,
+            run_id="run-1",
+            scoped_tool_names=None,
+            effect=effect,
+            app=None,
+            apps_read_only=False,
         )
 
         envs = await arm_code_mode(sbx, grant, command_timeout_seconds=60, layout=WORKSPACE_LAYOUT)

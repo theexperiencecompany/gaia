@@ -10,6 +10,7 @@ from typing import Literal, Self
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
+from app.constants.connectors import MAX_CREDENTIAL_FIELDS, MCP_TOKEN_FIELD
 from app.helpers.mcp_helpers import dialable_mcp_server_url
 
 
@@ -28,7 +29,6 @@ class CreateCustomIntegrationRequest(BaseModel):
     server_url: str = Field(..., description="MCP server URL")
     requires_auth: bool = Field(False)
     auth_type: Literal["none", "oauth", "bearer"] | None = Field(None)
-    is_public: bool = Field(False)
     bearer_token: str | None = Field(None)
 
     @field_validator("server_url")
@@ -57,7 +57,6 @@ class UpdateCustomIntegrationRequest(BaseModel):
     server_url: str | None = None
     requires_auth: bool | None = None
     auth_type: Literal["none", "oauth", "bearer"] | None = None
-    is_public: bool | None = None
 
     @field_validator("server_url")
     @classmethod
@@ -88,10 +87,20 @@ class ConnectIntegrationRequest(BaseModel):
         ),
     )
     bearer_token: str | None = Field(None)
+    connector_fields: dict[str, str] | None = Field(
+        None,
+        description="A connector's key method, each field the user entered by its name",
+        max_length=MAX_CREDENTIAL_FIELDS,
+    )
     account_id: str | None = Field(
         None,
         description="An expired account to sign back in, in place, instead of adding one",
     )
+
+    @property
+    def mcp_token(self) -> str | None:
+        """An MCP server's bearer token: its key field, else the top-level one older clients send."""
+        return (self.connector_fields or {}).get(MCP_TOKEN_FIELD) or self.bearer_token
 
     @property
     def return_path(self) -> str:

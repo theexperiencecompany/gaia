@@ -39,7 +39,7 @@ from app.constants.outbound import (
 )
 from app.schemas.delivery_failures import DeliveryFailure
 from app.services.delivery_alerts.reporting import queue_delivery_failure
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log, log_context
 
 _REPORTER = "dead-letter-tap"
@@ -200,7 +200,7 @@ def start_dead_letter_tap(ctx: MutableMapping[str, object]) -> None:
         log.warning("dead-letter tap not started: RABBITMQ_URL is not configured")
         return
     holder = _TapConnection()
-    task = spawn_background_task(_run(holder), name="dead_letter_tap")
+    task = spawn_background_task(_run(holder), name="dead_letter_tap", if_cut=IfCut.ENDLESS)
     ctx[DEAD_LETTER_TAP_CTX_KEY] = _RunningTap(task=task, holder=holder)
 
 

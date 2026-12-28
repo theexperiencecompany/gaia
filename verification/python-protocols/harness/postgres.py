@@ -56,6 +56,7 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import TypeVar
 from unittest.mock import patch
 
@@ -67,6 +68,7 @@ from tests.helpers import ensure_migrated_database, worker_database_url
 
 from app.db import postgresql
 from app.db.tables import metadata
+from shared.py.ids import new_object_id
 
 #: How long a terminated backend gets to exit before the fault is called stuck.
 TERMINATE_WAIT_SECONDS = 5.0
@@ -125,6 +127,17 @@ class PostgresWorld:
         async with self._lock:
             await self.observer.execute(sql, *arguments)
         _written_tables.update(_tables_in(sql))
+
+    async def sell_pro_plan(self, product_id: str, created_at: datetime) -> None:
+        """Put a Pro plan in the catalogue; a new subscription is written only for a plan in it."""
+        await self.execute(
+            "INSERT INTO subscription_plans "
+            "(id, name, plan_type, dodo_product_id, amount, currency, duration, created_at, updated_at) "
+            "VALUES ($1, 'Pro', 'pro', $2, 3000, 'USD', 'monthly', $3, $3)",
+            new_object_id(),
+            product_id,
+            created_at,
+        )
 
     async def blocked(self, names: Iterable[str]) -> dict[str, str]:
         """Return the actors among names Postgres has waiting on a lock a quiet backend holds."""

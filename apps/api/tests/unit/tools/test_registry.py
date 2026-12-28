@@ -19,6 +19,7 @@ from app.config.settings import settings
 from app.constants import hil as hil_constants
 from app.constants.agents import PLAYBOOK_TOOL_NAMES
 from app.models.execute_models import ToolEffect
+from app.services.hil.declared_effect import declared_effect
 from shared.py.wide_events import log
 from tests.helpers import present
 
@@ -27,6 +28,7 @@ def _make_mock_tool(name: str) -> BaseTool:
     """Create a minimal mock BaseTool with the given name."""
     tool = MagicMock(spec=BaseTool)
     tool.name = name
+    tool.metadata = None
     return tool
 
 
@@ -301,8 +303,10 @@ class TestToolRegistry:
             risk=CategoryRisk(read_tools=frozenset({"core_read"})),
         )
 
-        stamps = {t.name: t.effect for t in present(registry.get_category("mixed")).tools}
-        assert stamps == {"core_read": ToolEffect.READ, "reg_write": ToolEffect.WRITE}
+        tools = present(registry.get_category("mixed")).tools
+        stamps = {"core_read": ToolEffect.READ, "reg_write": ToolEffect.WRITE}
+        assert {t.name: t.effect for t in tools} == stamps
+        assert {t.name: declared_effect(t.tool) for t in tools} == stamps
 
     def test_a_read_tool_the_category_does_not_hold_fails_registration(self):
         """A typo would otherwise demote a read tool to WRITE in silence."""
@@ -487,6 +491,7 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
     "billing": ("general", False, None, False, False),
     "manual": ("general", False, None, False, False),
     "memory": ("general", False, None, False, False),
+    "connectors": ("general", True, "connector", False, False),
     "integrations": ("general", False, None, False, False),
     "instructions": ("general", False, None, False, True),
     "development": ("general", False, None, False, True),
@@ -529,6 +534,11 @@ _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
     "unpublish_integration",
     # Every drafted workflow is created by approving its draft.
     "create_drafted_workflow",
+    # A skill's text rides in later runs like a saved instruction.
+    "install_skill_from_github",
+    "create_skill",
+    "save_learned_skill",
+    "update_skill",
 }
 
 
@@ -604,6 +614,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         artifact_tool,
         browser_tools,
         coding,
+        connector_tools,
         context_tool,
         desktop_tools,
         download_tool,
@@ -653,12 +664,14 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         "billing": {t.name for t in subscription_tool.tools},
         "manual": {t.name for t in manual_tool.tools},
         "memory": {t.name for t in memory_tools.tools},
+        "connectors": {connector_tools.run_connector.name},
         "integrations": {
             t.name
             for t in [
                 *integration_tool.tools,
                 *integration_account_tools.tools,
                 *access_tool.tools,
+                connector_tools.define_connector,
             ]
         },
         "instructions": {t.name for t in instructions_tools.tools},
@@ -1166,6 +1179,7 @@ class TestInitializedCategoryContract:
         "billing": {},
         "manual": {},
         "memory": {},
+        "connectors": {"require_integration": True, "integration_name": "connector"},
         "integrations": {},
         "instructions": {"internal": True},
         "development": {"internal": True},
@@ -1257,6 +1271,8 @@ class TestInitializedCategoryContract:
             "set_primary_integration_account": False,
             # Always asks: revoking the grant is undone only by signing in again.
             "disconnect_integration": False,
+            # Saves a private connector and shows its card, the consent; the key is never handled here.
+            "define_connector": False,
             # Read-only: says whether an app or site is signed in.
             "check_access": False,
             # Always asks: publishing puts the integration on the public marketplace.

@@ -68,7 +68,10 @@ Returns one line per app:
   it as written.
 - a server URL is needed: no app matched, or it is only reachable through its MCP server. Find
   the vendor's official MCP endpoint with web_search_tool or fetch_webpages and call again with
-  the name and server_url, else ask the user for the link. NEVER guess the URL.
+  the name and server_url. NEVER guess the URL. A service with no MCP server is still
+  connectable: bind define_connector and fetch_webpages with one retrieve_tools call by exact
+  name, read the provider's docs, then define it through its CLI, REST API or SDK. Ask the user
+  for a link only when neither exists.
 - rejected: the app is unavailable, or the URL is unsafe or unreachable; it says why.
 - custom server added: connected with its tool count and integration id, or saved but not
   connected.

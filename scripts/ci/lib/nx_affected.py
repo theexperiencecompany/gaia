@@ -49,6 +49,9 @@ SCOPED_FILES_MAX = 300
 # an env var or job output: Linux refuses one env string over 128 KiB
 # (MAX_ARG_STRLEN), and a 233-file PR's map was 139,600 bytes.
 TASK_FILES_ENV = "TASK_FILES_PATH"
+# Precomputed `nx graph --file=...` JSON from detect (downloaded via task-files);
+# downstream jobs read check metadata straight from disk with zero nx/Node startup.
+NX_GRAPH_ENV = "NX_GRAPH_FILE"
 # detect's tier for a master push whose SHA a green merge_group run already checked
 # (verdict.py queue-verified): it builds what a deploy ships and publishes what only
 # a master push may, and checks nothing the queue checked.
@@ -94,6 +97,11 @@ class Check:
     # A whole CI job (no check of its own): how to run it on a developer's machine, or why not.
     local: str | None = None
     why_not_local: str | None = None
+    # A whole test suite reached by nearly every change: a push runs it only when a changed
+    # path starts with one of these (its own code); CI runs it whenever nx reaches it.
+    local_paths: tuple[str, ...] = ()
+    # It reads the branch's commits, not only its files: a new commit is a new input.
+    reads_commits: bool = False
 
     def runs_on(self, event: str, branch: str | None) -> bool:
         """Say whether it runs on this event and branch."""
@@ -133,7 +141,12 @@ def _nx(*args: str, stdin: str | None = None) -> str:
         ["pnpm", "exec", "nx", *args],
         input=stdin,
         cwd=REPO_ROOT,
-        env={**os.environ, "NX_NO_CLOUD": "true", "NX_DAEMON": "false"},
+        env={
+            **os.environ,
+            "NX_NO_CLOUD": "true",
+            "NX_DAEMON": os.environ.get("NX_DAEMON", "false"),
+            "NX_ISOLATE_PLUGINS": "false",
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -158,6 +171,8 @@ class CiMetadata(TypedDict, total=False):
     shares: str
     local: str
     why_not_local: str
+    local_paths: list[str]
+    reads_commits: bool
 
 
 class TargetMetadata(TypedDict, total=False):
@@ -180,6 +195,7 @@ class Target(TypedDict, total=False):
     metadata: TargetMetadata
     parallelism: bool
     dependsOn: list[object]
+    inputs: list[object]
 
 
 class NodeData(TypedDict, total=False):
@@ -194,6 +210,13 @@ class Node(TypedDict):
 @functools.cache
 def _graph() -> dict[str, Node]:
     """Read the project graph's nodes from a file nx writes, never a pipe its exit can cut."""
+    cached = os.environ.get(NX_GRAPH_ENV)
+    if cached:
+        path = Path(cached)
+        if not path.is_file():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _nx("graph", f"--file={path}")
+        return cast("dict[str, Node]", json.loads(path.read_text())["graph"]["nodes"])
     with tempfile.TemporaryDirectory() as scratch:
         graph = Path(scratch) / "graph.json"
         _nx("graph", f"--file={graph}")
@@ -228,8 +251,28 @@ def checks() -> dict[str, Check]:
                 command=spec.get("executor") != "nx:noop",
                 local=ci.get("local"),
                 why_not_local=ci.get("why_not_local"),
+                local_paths=tuple(ci.get("local_paths", ())),
+                reads_commits=ci.get("reads_commits", False),
             )
     return found
+
+
+def env_inputs() -> list[str]:
+    """Name every environment variable nx.json or a target declares as an input."""
+    names: set[str] = set()
+    pending: list[object] = [json.loads((REPO_ROOT / "nx.json").read_text())]
+    pending += [
+        t.get("inputs", []) for n in _graph().values() for t in n["data"]["targets"].values()
+    ]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            if isinstance(name := value.get("env"), str):
+                names.add(name)
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    return sorted(names)
 
 
 def tracked_files() -> list[str]:
@@ -299,6 +342,29 @@ PASSED = frozenset({"success", "local-cache", "local-cache-kept-existing", "remo
 OnDone = Callable[[str, TaskResult], None]
 
 
+# Longest known checks per job: launched first instead of alphabetical tail (e.g. web:type-check).
+HEAVY_FIRST_ORDER = {
+    task: rank
+    for rank, task in enumerate(
+        (
+            "web:type-check",
+            "ci:duplicates",
+            "ci:dead-code",
+            "api:type-check",
+            "ci:custom-lints",
+            "ci:typed-boundaries",
+            "ci:lint-imports",
+            "voice-agent:type-check",
+            "ci:types",
+            "ci:circular",
+            "ci:design",
+            "ci:biome",
+            "ci:deps",
+        )
+    )
+}
+
+
 def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
     """Run exactly `tasks` through nx, hand each result to `on_done` as it lands; True when all pass.
 
@@ -321,6 +387,9 @@ def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
             alone.append([task])
         else:
             sharing.setdefault(shared, []).append(task)
+    alone.sort(
+        key=lambda group: (HEAVY_FIRST_ORDER.get(group[0], len(HEAVY_FIRST_ORDER)), group[0])
+    )
     # First, because a group is the longest turn: started last, it would run on past the rest.
     turns = [*sharing.values(), *alone]
     lock = threading.Lock()
@@ -562,18 +631,19 @@ def main() -> int:
     opts = parser.parse_args()
 
     range_args = (
-        # One argument per file: Linux caps a single argv entry at 128 KiB.
-        ["--files", *tracked_files()]
+        ["--stdin"]
         if opts.all
         else [f"--base={opts.base}", *([f"--head={opts.head}"] if opts.head else [])]
     )
+    # Read, not passed as arguments: pnpm overflows its call stack past about 14,000 of them.
+    stdin = "\n".join(tracked_files()) if opts.all else None
     if opts.files_for:
         from_detect = os.environ.get(TASK_FILES_ENV)
         # Set but unreadable is a broken handoff, not a reason to ask nx again.
         scoped = (
             json.loads(Path(from_detect).read_text())
             if from_detect
-            else task_files(select(range_args))
+            else task_files(select(range_args, stdin))
         )
         entry = scoped.get(opts.files_for, [])
         sys.stdout.write(
@@ -581,10 +651,12 @@ def main() -> int:
         )
         return 0
 
-    selection = select(range_args)
+    selection = select(range_args, stdin)
     target = os.environ.get(TASK_FILES_ENV)
     if target:
-        Path(target).write_text(json.dumps(task_files(selection)))
+        target_path = Path(target)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(json.dumps(task_files(selection)))
     published = omit_reused_jobs(
         outputs(
             selection,

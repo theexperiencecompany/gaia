@@ -13,6 +13,8 @@ import {
   type PromoBannerAction,
 } from "@/components/shared/PromoBanner";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import type { IntegrationsView } from "@/features/integrations/components/IntegrationsList";
+import { APP_MARKETPLACE_PATH } from "@/features/integrations/constants/connect";
 import {
   COMPOSIO_APP_COUNT,
   COMPOSIO_SETUP_PATH,
@@ -25,6 +27,7 @@ import {
 } from "@/features/settings/hooks/useSetupStatus";
 
 interface IntegrationsBannerProps {
+  view: IntegrationsView;
   onAddMcpServer: () => void;
 }
 
@@ -34,6 +37,7 @@ interface IntegrationsBannerProps {
  * remaining ways to add an app sit beside it as secondary actions.
  */
 export function IntegrationsBanner({
+  view,
   onAddMcpServer,
 }: Readonly<IntegrationsBannerProps>) {
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
@@ -48,25 +52,33 @@ export function IntegrationsBanner({
     icon: <PuzzleIcon className="h-4 w-4" />,
     onPress: onAddMcpServer,
   };
+  const isMine = view === "mine";
   const browseMarketplace: PromoBannerAction = {
-    label: "Browse Marketplace",
+    label: isMine ? "Browse marketplace" : "Community apps",
     icon: <ArrowRight02Icon className="h-4 w-4" />,
-    href: "/marketplace",
+    href: isMine ? APP_MARKETPLACE_PATH : "/marketplace",
   };
 
   if (!canAddInstanceApps) {
     return (
       <PromoBanner
         icon={<PackageOpenIcon className="h-6 w-6 text-accent" />}
-        title="Explore the Marketplace"
-        description="Discover community integrations or publish your own for others to use."
+        title={isMine ? "Connect more apps" : "Made by the community"}
+        description={
+          isMine
+            ? "Find the apps you work in and hand GAIA what you do there."
+            : "Add an app someone else published, or publish your own."
+        }
         secondaryActions={[addMcpServer]}
         primaryAction={browseMarketplace}
       />
     );
   }
 
-  const marketplace = { ...browseMarketplace, label: "Marketplace" };
+  const marketplace = {
+    ...browseMarketplace,
+    label: isMine ? "Marketplace" : "Community",
+  };
   if (!hasComposioKey) {
     return (
       <PromoBanner

@@ -12,12 +12,18 @@ from pydantic import BaseModel
 
 from app.constants.browser import BROWSER_RATE_LIMIT_FEATURE
 from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
+from app.constants.connectors import (
+    CONNECTOR_CALLS_FEATURE,
+    CONNECTOR_RUNNER_SECONDS_FEATURE,
+    DEFINE_CONNECTOR_FEATURE,
+)
 from app.constants.llm import (
     FREE_DAILY_COST_BUDGET_USD,
     FREE_PER_REQUEST_TOKEN_CEILING,
     PRO_DAILY_COST_BUDGET_USD,
     PRO_PER_REQUEST_TOKEN_CEILING,
 )
+from app.constants.memory import MEMORY_IMPORT_FEATURE_KEY
 from app.constants.openui_artifacts import (
     ARTIFACT_CREATION_DAILY_CAP,
     ARTIFACT_CREATION_MONTHLY_CAP,
@@ -243,6 +249,14 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         pro=RateLimitConfig(day=750, month=22500),  # +50% (500→750, 15000→22500)
         info=FeatureInfo(title="Memory Operations", description="Store and retrieve memories"),
     ),
+    MEMORY_IMPORT_FEATURE_KEY: TieredRateLimits(
+        # Moving in is a one-off per assistant; one import is up to ten extraction calls.
+        free=RateLimitConfig(day=3, month=10),
+        pro=RateLimitConfig(day=20, month=100),
+        info=FeatureInfo(
+            title="Memory Import", description="Bring memories over from another assistant"
+        ),
+    ),
     # Coding tools (persistent E2B workspace)
     "sandbox_creation": TieredRateLimits(
         # Each create provisions a fresh E2B VM — real infra cost the LLM cost
@@ -261,6 +275,34 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         info=FeatureInfo(
             title="Shell Execution",
             description="Run shell commands in the persistent coding sandbox",
+        ),
+    ),
+    CONNECTOR_CALLS_FEATURE: TieredRateLimits(
+        # Each call is one throwaway runner: an E2B sandbox or a local container.
+        free=RateLimitConfig(day=20, month=200),  # TUNE
+        pro=RateLimitConfig(day=1000, month=20000),
+        info=FeatureInfo(
+            title="Connector Calls",
+            description="Run a CLI, API or SDK call through a connector",
+        ),
+    ),
+    CONNECTOR_RUNNER_SECONDS_FEATURE: TieredRateLimits(
+        # Runner time in seconds, the install and its cache restore included; charged
+        # after each run, so a window is refused once it is already spent.
+        free=RateLimitConfig(day=900, month=9000),  # TUNE — 15 min a day
+        pro=RateLimitConfig(day=14400, month=216000),  # 4 h a day, 60 h a month
+        info=FeatureInfo(
+            title="Connector Runtime",
+            description="Seconds of sandbox time your connector calls used",
+        ),
+    ),
+    DEFINE_CONNECTOR_FEATURE: TieredRateLimits(
+        # Each definition runs its self-check in a runner before anything is saved.
+        free=RateLimitConfig(day=5, month=150),  # TUNE
+        pro=RateLimitConfig(day=50, month=1500),
+        info=FeatureInfo(
+            title="Connector Definitions",
+            description="Define a connector for a service GAIA doesn't ship one for",
         ),
     ),
     CONNECTED_APP_RUN_CODE_FEATURE_KEY: TieredRateLimits(
@@ -378,8 +420,8 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         ),
     ),
     PLATFORM_LINK_CODE_FEATURE_KEY: TieredRateLimits(
-        # Minted once per visit to the onboarding platform-pick step, so real use
-        # is a handful. Wide enough for a re-run of onboarding, tight enough that
+        # Minted once per visit to the onboarding platform-pick step and each time settings
+        # shows a QR code, so real use is a handful. Wide enough for a re-run, tight enough that
         # a stolen session cannot flood Redis with live link credentials.
         free=RateLimitConfig(day=20, month=100),
         pro=RateLimitConfig(day=50, month=500),
@@ -412,6 +454,15 @@ def get_feature_limits(feature_key: str) -> TieredRateLimits:
     if feature_key not in FEATURE_LIMITS:
         raise ValueError(f"Unknown feature key: {feature_key}")
     return FEATURE_LIMITS[feature_key]
+
+
+# How many connector runners one user may have running at once.
+CONNECTOR_CONCURRENT_RUNNERS: dict[PlanType, int] = {PlanType.FREE: 1, PlanType.PRO: 4}  # TUNE
+
+
+def connector_concurrent_runners(plan_type: PlanType) -> int:
+    """Return how many connector runners a plan runs at once; an unknown plan gets the free cap."""
+    return CONNECTOR_CONCURRENT_RUNNERS.get(plan_type, CONNECTOR_CONCURRENT_RUNNERS[PlanType.FREE])
 
 
 def get_limits_for_plan(feature_key: str, plan_type: PlanType) -> RateLimitConfig:

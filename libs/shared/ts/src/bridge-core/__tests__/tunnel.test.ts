@@ -5,8 +5,20 @@ import { mkdtempSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { WebSocketServer } from "ws";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { type WebSocket, WebSocketServer } from "ws";
+import {
+  SERVER_SILENCE_TIMEOUT_MS,
+  SILENCE_CHECK_INTERVAL_MS,
+} from "../constants.js";
 import { configureBridge } from "../env.js";
 import { Tunnel } from "../tunnel.js";
 
@@ -34,20 +46,23 @@ afterAll(async () => {
   rmSync(stateDir, { recursive: true, force: true });
 });
 
-async function connectionsWithin(ms: number, pingEveryMs?: number) {
-  let connections = 0;
-  const pingers: NodeJS.Timeout[] = [];
-  server.removeAllListeners("connection");
+interface Connection {
+  socket: WebSocket;
+  /** Frames the tunnel has sent on it: a hello, then a pong for each ping. */
+  frames: number;
+}
+
+/** The clock the tunnel judges silence by. Only the test moves it, so a slow machine never looks silent. */
+let now = 0;
+
+function dial() {
+  const connections: Connection[] = [];
   server.on("connection", (socket) => {
-    connections += 1;
-    if (pingEveryMs) {
-      pingers.push(
-        setInterval(
-          () => socket.send(JSON.stringify({ t: "ping" })),
-          pingEveryMs,
-        ),
-      );
-    }
+    const connection = { socket, frames: 0 };
+    connections.push(connection);
+    socket.on("message", () => {
+      connection.frames += 1;
+    });
   });
   const tunnel = new Tunnel({
     apiUrl,
@@ -55,22 +70,50 @@ async function connectionsWithin(ms: number, pingEveryMs?: number) {
     refreshToken: "refresh-token",
   });
   const running = tunnel.run();
-  await new Promise((r) => setTimeout(r, ms));
-  await tunnel.stop();
-  for (const p of pingers) clearInterval(p);
-  for (const socket of server.clients) socket.terminate();
-  await running;
-  return connections;
+  return {
+    connections,
+    async hangUp() {
+      await tunnel.stop();
+      for (const socket of server.clients) socket.terminate();
+      await running;
+    },
+  };
 }
 
+const until = (check: () => void) => vi.waitFor(check, { timeout: 4_000 });
+
 describe("Tunnel", () => {
-  afterEach(() => server.removeAllListeners("connection"));
+  beforeEach(() => {
+    now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    server.removeAllListeners("connection");
+  });
 
   it("redials when the server goes silent without closing", async () => {
-    expect(await connectionsWithin(1_000)).toBeGreaterThanOrEqual(2);
+    const { connections, hangUp } = dial();
+    await until(() => expect(connections[0]?.frames).toBe(1));
+
+    now += SERVER_SILENCE_TIMEOUT_MS + 1;
+
+    await until(() => expect(connections).toHaveLength(2));
+    await hangUp();
   });
 
   it("keeps one connection while the server keeps pinging", async () => {
-    expect(await connectionsWithin(1_000, 50)).toBe(1);
+    const { connections, hangUp } = dial();
+    await until(() => expect(connections[0]?.frames).toBe(1));
+
+    for (const pongs of [1, 2, 3]) {
+      now += SERVER_SILENCE_TIMEOUT_MS - 1;
+      connections[0].socket.send(JSON.stringify({ t: "ping" }));
+      await until(() => expect(connections[0].frames).toBe(1 + pongs));
+    }
+    await new Promise((r) => setTimeout(r, 4 * SILENCE_CHECK_INTERVAL_MS));
+
+    expect(connections).toHaveLength(1);
+    await hangUp();
   });
 });

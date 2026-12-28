@@ -10,6 +10,7 @@ import pytest
 from app.agents.core.subagents.registry import all_subagents, get_subagent_by_id
 from app.config import oauth_config
 from app.config.oauth_config import (
+    OAUTH_INTEGRATIONS,
     CatalogCached,
     all_integrations,
     get_composio_integrations_by_provider,
@@ -21,6 +22,7 @@ from app.config.oauth_config import (
     set_instance_integrations,
     set_user_toolkit_integrations,
 )
+from app.constants.integrations import IntegrationCategory
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.mcp_config import ComposioConfig, SubAgentConfig
 from app.models.oauth_models import OAuthIntegration
@@ -123,6 +125,23 @@ def test_composio_providers_cover_instance_toolkits_and_skip_mcp_integrations(
     assert "deepwiki" not in by_provider
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("provider_key", "ids"),
+    [
+        ("resend.com", ["resend-api", "resend-mcp"]),
+        ("github.com", ["github", "github-cli"]),
+        ("not-a-provider.example", []),
+    ],
+)
+def test_integrations_for_provider_returns_every_integration_reaching_it(
+    provider_key: str, ids: list[str]
+) -> None:
+    found = oauth_config.integrations_for_provider(provider_key)
+
+    assert sorted(i.id for i in found) == ids
+
+
 def _user_toolkit(slug: str, toolkit: str | None = None) -> OAuthIntegration:
     return OAuthIntegration(
         id=slug,
@@ -210,3 +229,10 @@ class TestUserToolkitLayer:
         resolved = [i for i in known_integrations() if i.id == "attio"]
         assert [i.origin for i in resolved] == ["instance"]
         assert get_integration_by_id("splitwise") is not None
+
+
+def test_every_built_in_integration_is_filed_under_a_category_the_filter_knows() -> None:
+    """Regression: "social_media" and "business" had no filter, so no category ever showed Instagram or HubSpot."""
+    known = {category.value for category in IntegrationCategory}
+
+    assert {i.id: i.category for i in OAUTH_INTEGRATIONS if i.category not in known} == {}

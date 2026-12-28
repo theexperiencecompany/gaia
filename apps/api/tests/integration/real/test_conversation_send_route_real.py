@@ -122,7 +122,7 @@ def _send(message_id: str, text: str = "book it for $600") -> dict[str, object]:
 async def test_a_send_returns_202_with_its_seq_and_kicks_the_step(
     client: AsyncClient, sends: Sends
 ) -> None:
-    conversation_id = f"convrt-{uuid4().hex[:10]}"
+    conversation_id = str(uuid4())
     response = await client.post(
         f"/api/v1/conversations/{conversation_id}/messages", json=_send("m1")
     )
@@ -139,7 +139,7 @@ async def test_a_send_returns_202_with_its_seq_and_kicks_the_step(
 async def test_a_spoken_turn_is_logged_as_voice_and_gets_no_instant_reaction(
     client: AsyncClient, sends: Sends
 ) -> None:
-    conversation_id = f"convrt-{uuid4().hex[:10]}"
+    conversation_id = str(uuid4())
     response = await client.post(
         f"/api/v1/conversations/{conversation_id}/messages",
         json={**_send("m1", "what's on today"), "voice": True},
@@ -154,7 +154,7 @@ async def test_a_spoken_turn_is_logged_as_voice_and_gets_no_instant_reaction(
 async def test_a_sent_message_keeps_the_browser_session_its_reply_is_counted_in(
     test_app: FastAPI, sends: Sends
 ) -> None:
-    conversation_id = f"convrt-{uuid4().hex[:10]}"
+    conversation_id = str(uuid4())
     # The real middleware binds the request's analytics context, as production stacks it.
     transport = ASGITransport(app=PostHogRequestContextMiddleware(test_app))
     async with AsyncClient(transport=transport, base_url="http://test") as client:  # NOSONAR
@@ -172,7 +172,7 @@ async def test_a_sent_message_keeps_the_browser_session_its_reply_is_counted_in(
 async def test_a_barge_in_is_logged_after_the_turn_and_a_resend_keeps_its_seq(
     client: AsyncClient, sends: Sends
 ) -> None:
-    conversation_id = f"convrt-{uuid4().hex[:10]}"
+    conversation_id = str(uuid4())
     await client.post(
         f"/api/v1/conversations/{conversation_id}/messages", json={**_send("m1"), "voice": True}
     )
@@ -201,7 +201,7 @@ async def test_a_barge_in_on_someone_elses_conversation_is_refused(
 async def test_a_resent_message_keeps_its_first_seq_and_is_stored_once(
     client: AsyncClient, sends: Sends
 ) -> None:
-    conversation_id = f"convrt-{uuid4().hex[:10]}"
+    conversation_id = str(uuid4())
     url = f"/api/v1/conversations/{conversation_id}/messages"
     first = await client.post(url, json=_send("m1"))
     again = await client.post(url, json=_send("m1"))
@@ -529,7 +529,7 @@ async def test_a_new_chats_first_message_carries_its_upload_onto_its_entry(
     client: AsyncClient, sends: Sends
 ) -> None:
     """A file uploaded before the chat exists is attached by its first message, not refused."""
-    conversation_id = f"convrt-{uuid4().hex[:10]}"
+    conversation_id = str(uuid4())
     await file_repository.create(
         FileDocument(
             file_id="f-1",
@@ -561,7 +561,7 @@ async def test_an_upload_is_mirrored_after_its_message_commits_with_the_chat_unl
     client: AsyncClient, sends: Sends, pg_engine: AsyncEngine
 ) -> None:
     """The mirror is network and disk I/O: it must never run while the chat's head is row-locked."""
-    conversation_id = f"convrt-{uuid4().hex[:10]}"
+    conversation_id = str(uuid4())
     await file_repository.create(
         FileDocument(
             file_id="f-2",
@@ -615,7 +615,7 @@ async def test_an_upload_is_mirrored_after_its_message_commits_with_the_chat_unl
 async def test_a_new_conversation_is_titled_and_its_title_streamed(
     client: AsyncClient, sends: Sends
 ) -> None:
-    conversation_id = f"convrt-{uuid4().hex[:10]}"
+    conversation_id = str(uuid4())
     with patch(
         "app.services.conversation.title.generate_and_update_description",
         new_callable=AsyncMock,

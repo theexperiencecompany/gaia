@@ -59,7 +59,7 @@ from app.services.hil.when import UserClock
 from app.services.question_service import close_question
 from app.services.workflow.execution_service import get_last_run_brief
 from app.services.workflow.playbook.check import playbook_check_brief
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 # A same-turn "stop X, do Y" redirect races call_executor against
@@ -437,6 +437,7 @@ async def _dispatch_executor(
             task=task,
             configurable=configurable,
         ),
+        if_cut=IfCut.GOES_ON,
     )
 
     log.info(

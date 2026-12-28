@@ -68,6 +68,10 @@
 #           ${VAR:-latest} defaults. Needs the `prod` docker context. Dies
 #           before `docker stack deploy` when a rendered image is not in the
 #           registry.
+#           The browser hosts take GAIA_BROWSER_IMAGE_TAG, worked out here: their
+#           running tag while no file in lib/browser-host-inputs.txt changed since.
+#           Needs GITHUB_REPOSITORY and GH_TOKEN to read the change; without them
+#           the hosts roll with the rest.
 #   verify  as `stack`, minus the write.
 #   smoke   PROD_ORIGIN, PROD_WEB_ORIGIN; GITHUB_OUTPUT, GITHUB_STEP_SUMMARY.
 #           No secrets: every read is anonymous.
@@ -105,6 +109,8 @@ source "$(dirname "$0")/lib/log.sh"
 source "$(dirname "$0")/lib/image-repos.sh"
 # shellcheck source=scripts/ci/lib/webhook.sh
 source "$(dirname "$0")/lib/webhook.sh"
+
+BROWSER_HOST_SERVICES=(gaia-prod_browser-host gaia-prod_browser-host-fallback)
 
 cmd_plan() {
 
@@ -222,6 +228,46 @@ _stack_images_exist() {
   [[ -z "$missing" ]] || ci_die "deploy stack: images missing from the registry, nothing was rolled out:"$'\n'"${missing%$'\n'}"
 }
 
+# _browser_image_tag <new tag> — the tag the browser hosts run after this deploy: the
+# one they run now while nothing they are made of changed since, else the new one.
+# Replacing a host closes every browser open on it, and nine deploys in ten touch none
+# of its files. Anything that cannot be told (no host yet, an unreadable tag, a compare
+# that failed or is not a plain step forward) takes the new tag.
+_browser_image_tag() {
+  local new="$1" running host
+  running=$(docker --context prod service inspect "${BROWSER_HOST_SERVICES[@]}" \
+    --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' 2> /dev/null \
+    | sed -E 's/@.*//; s/.*://' | sort -u) || running=""
+  # <YYMM.DD>.<short sha>, alike on every host; anything else is rolled.
+  if [[ ! "$running" =~ ^[0-9.]+\.[0-9a-f]{7,40}$ ]] || [[ ! "$new" =~ ^[0-9.]+\.[0-9a-f]{7,40}$ ]]; then
+    echo "$new"
+    return
+  fi
+  host=$(gh api "repos/${GITHUB_REPOSITORY:-}/compare/${running##*.}...${new##*.}" \
+    --jq 'if (.status == "ahead" or .status == "identical") and (.files | length) < 300
+          then "read", (.files[] | .filename, (.previous_filename // empty)) else "unknown" end') || host=unknown
+  if [[ "${host%%$'\n'*}" == read ]] && ! _touches_browser_host "$host" \
+    && docker manifest inspect "$GHCR_NAMESPACE/$FORTRESS_IMAGE_REPO:$running" > /dev/null 2>&1; then
+    echo "$running"
+  else
+    echo "$new"
+  fi
+}
+
+# _touches_browser_host <changed files, one per line>
+_touches_browser_host() {
+  local input
+  while IFS= read -r input; do
+    [[ -n "$input" && "$input" != \#* ]] || continue
+    if [[ "$input" == */ ]]; then
+      grep -q "^${input//./\\.}" <<< "$1" && return 0
+    else
+      grep -qxF "$input" <<< "$1" && return 0
+    fi
+  done < "$(dirname "${BASH_SOURCE[0]}")/lib/browser-host-inputs.txt"
+  return 1
+}
+
 _cmd_swarm_stack() {
 
   local MODE="$1"
@@ -236,6 +282,13 @@ _cmd_swarm_stack() {
     "$OBS_DIR/rabbitmq-enabled-plugins" \
     | sha256sum | cut -c1-12)
   export OBS_CFG_HASH
+  GAIA_BROWSER_IMAGE_TAG=$(_browser_image_tag "${GAIA_IMAGE_TAG:-}")
+  export GAIA_BROWSER_IMAGE_TAG
+  if [[ "$GAIA_BROWSER_IMAGE_TAG" == "${GAIA_IMAGE_TAG:-}" ]]; then
+    echo "Browser hosts: ${GAIA_BROWSER_IMAGE_TAG:-latest}, like the rest of the stack"
+  else
+    echo "Browser hosts: stay on $GAIA_BROWSER_IMAGE_TAG, nothing they are made of changed"
+  fi
 
   case "$MODE" in
     deploy)

@@ -6,12 +6,10 @@ memory, and core documents. The dense vectors live in sibling pgvector tables.
 """
 
 from datetime import date, datetime
-import re
 import typing
 from typing import Any
 import uuid
 
-from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -24,7 +22,6 @@ from sqlalchemy import (
     Integer,
     Text,
     UniqueConstraint,
-    cast,
     text,
 )
 from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
@@ -33,7 +30,6 @@ from sqlalchemy.sql import func
 
 from app.constants.memory import (
     DEFAULT_MEMORY_IMPORTANCE,
-    EMBEDDING_MODELS,
     MemoryDocType,
     MemoryEntityType,
     MemoryKind,
@@ -190,25 +186,16 @@ class MemoryEmbedding(Base):
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     embedding: Mapped[list[float]] = mapped_column(vector(), nullable=False)
+    #: The embedding's first PASSAGE_VECTOR_DIMS at half precision, small enough to stay in the row:
+    #: a search ranks by it and fetches the full one, stored out of line, for the best few only.
+    #: NULL until the fill_short_memory_vectors release step reaches a row written before it existed.
+    embedding_short: Mapped[list[float] | None] = mapped_column(half_vector(), nullable=True)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         owned_reference("memory_id", "memories", OnDelete.CASCADE),
         Index("ix_memory_embeddings_user_model", "user_id", "model"),
-    )
-
-
-# One HNSW index per model: pgvector indexes only fixed-dimension vectors, so each casts
-# to its model's size and covers only that model's rows.
-for _model in EMBEDDING_MODELS.values():
-    _label = f"embedding_{_model.dims}"
-    Index(
-        f"ix_memory_embeddings_hnsw_{re.sub(r'[^a-z0-9]+', '_', _model.name.lower())}"[:63],
-        cast(MemoryEmbedding.embedding, Vector(_model.dims)).label(_label),
-        postgresql_using="hnsw",
-        postgresql_ops={_label: "vector_cosine_ops"},
-        postgresql_where=MemoryEmbedding.model == _model.name,
     )
 
 

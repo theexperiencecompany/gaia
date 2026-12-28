@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
-from app.constants.mcp import COMPOSIO_MCP_HOST
+from app.utils.mcp_oauth_utils import is_composio_mcp_url
 
 COMPOSIO_KEY = os.environ.get("COMPOSIO_KEY", "")
 
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.skipif(not COMPOSIO_KEY, reason="COMPOSIO_KEY is not se
 _COMPOSIO_HOSTED = [
     pytest.param(i.mcp_config.server_url, id=i.id)
     for i in OAUTH_INTEGRATIONS
-    if i.mcp_config and COMPOSIO_MCP_HOST in i.mcp_config.server_url
+    if i.mcp_config and is_composio_mcp_url(i.mcp_config.server_url)
 ]
 
 _INITIALIZE = {

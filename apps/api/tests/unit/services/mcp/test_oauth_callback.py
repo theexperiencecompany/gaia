@@ -14,6 +14,7 @@ import pytest
 
 from app.constants.log_tags import LogTag
 from app.db.repositories.errors import RepositoryError
+from app.models.mcp_config import McpGrant
 from app.services.mcp.oauth_callback import (
     KNOWN_OAUTH_ERRORS,
     ProviderError,
@@ -31,6 +32,7 @@ pytestmark = pytest.mark.unit
 MODULE = "app.services.mcp.oauth_callback"
 STATUS_MODULE = "app.services.integrations.user_integration_status"
 INTEGRATION_ID = "agentmail"
+GRANT = McpGrant(state="state-token", code="auth-code", iss="https://auth.example.com")
 REDIRECT_URI = "http://api/api/v1/mcp/oauth/callback"
 REDIRECT_PATH = "/integrations"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -242,8 +244,7 @@ class TestCompleteOauth:
             client,
             user_id=USER_ID,
             integration_id=INTEGRATION_ID,
-            code="auth-code",
-            state_token="state-token",
+            grant=GRANT,
             redirect_uri=REDIRECT_URI,
         )
 
@@ -261,8 +262,7 @@ class TestCompleteOauth:
         handle_oauth_callback.assert_awaited_once_with(
             client.token_store,
             integration_id=INTEGRATION_ID,
-            code="auth-code",
-            state="state-token",
+            grant=GRANT,
             redirect_uri=REDIRECT_URI,
             connect_after_oauth=client.connect_after_oauth,
         )

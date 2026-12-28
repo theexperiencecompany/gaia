@@ -58,7 +58,7 @@ async def replay(behaviour: Behaviour) -> None:
         req = str(step.arguments[0])
         if req not in scheduler._actors:
             await scheduler.spawn(
-                req, limiter._check_and_increment(USER_ID, FEATURE, PlanType.FREE)
+                req, limiter._check_and_increment(USER_ID, FEATURE, PlanType.FREE, 1)
             )
         await scheduler.step(req, "redis.get")
 

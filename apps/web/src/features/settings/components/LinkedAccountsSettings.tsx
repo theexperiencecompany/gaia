@@ -20,6 +20,7 @@ import {
   BOT_PLATFORMS,
   type BotPlatform,
 } from "@/config/botPlatforms";
+import { ConnectChatAppModal } from "@/features/settings/components/ConnectChatAppModal";
 import { OpenPlatformChatButton } from "@/features/settings/components/OpenPlatformChatButton";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
@@ -38,6 +39,7 @@ export default function LinkedAccountsSettings() {
     connect,
     disconnect,
     phoneLinkModal,
+    chatAppModal,
   } = usePlatformLinks();
 
   if (loadFailed) {
@@ -158,6 +160,7 @@ export default function LinkedAccountsSettings() {
       </SettingsSection>
 
       <PhoneLinkModal {...phoneLinkModal} />
+      {chatAppModal && <ConnectChatAppModal {...chatAppModal} />}
     </SettingsPage>
   );
 }

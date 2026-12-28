@@ -5,7 +5,7 @@ import pytest
 from app.browser_host.wire import PageLoad
 from app.config.settings import settings
 from app.constants.browser import SECURITY_WARNING_UNNAMED, SERVER_ERROR_STATUS
-from app.services.browser.run_rules import as_written, out_of_time, unreachable, users_site
+from app.services.browser.run_rules import as_written, out_of_time, refused, unreachable, users_site
 
 pytestmark = pytest.mark.unit
 
@@ -28,6 +28,16 @@ def test_a_browser_error_page_without_a_code_is_a_security_warning() -> None:
 def test_a_server_error_status_is_unreachable_from_the_first_5xx() -> None:
     assert unreachable(_load(status=SERVER_ERROR_STATUS)) == f"HTTP {SERVER_ERROR_STATUS}"
     assert unreachable(_load(status=SERVER_ERROR_STATUS - 1)) is None
+
+
+@pytest.mark.parametrize("status", [403, 429])
+def test_a_site_that_will_not_serve_this_browser_refused_it(status: int) -> None:
+    assert refused(_load(status=status)) == f"[shop.test answered HTTP {status}]"
+
+
+@pytest.mark.parametrize("status", [0, 200, 401, 404, 500])
+def test_a_page_served_missing_or_behind_a_sign_in_is_not_refused(status: int) -> None:
+    assert refused(_load(status=status)) is None
 
 
 def test_a_url_the_user_wrote_comes_back_as_they_wrote_it() -> None:

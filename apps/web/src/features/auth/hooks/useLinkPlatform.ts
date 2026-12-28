@@ -1,7 +1,7 @@
 "use client";
 
 import { ApiError } from "@shared/api";
-import { useIsRestoring } from "@tanstack/react-query";
+import { useIsRestoring, useQuery } from "@tanstack/react-query";
 import confetti from "canvas-confetti";
 import { useEffect, useState } from "react";
 import {
@@ -10,6 +10,7 @@ import {
   isBotPlatform,
 } from "@/config/botPlatforms";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { useConfirmedEmail } from "@/features/auth/hooks/useCurrentUser";
 import { api } from "@/lib/api/typed";
 import { LINKED_CONFETTI } from "@/lib/confettiColors";
 import { toast } from "@/lib/toast";
@@ -63,10 +64,6 @@ export function useLinkPlatform(platform: string | null, token: string | null) {
   const [isLinking, setIsLinking] = useState(false);
   const [isLinked, setIsLinked] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [accountInfo, setAccountInfo] = useState<{
-    username?: string | null;
-    displayName?: string | null;
-  } | null>(null);
 
   // The persisted query cache restores asynchronously, so every auth decision
   // must wait for it — otherwise a signed-in user is briefly judged signed out.
@@ -80,26 +77,16 @@ export function useLinkPlatform(platform: string | null, token: string | null) {
         }
       : null;
 
-  useEffect(() => {
-    if (token) {
-      api
-        .get("/api/v1/bot/link-token-info/{token}", {
-          path: { token },
-          silent: true,
-        })
-        .then(({ username, display_name }) => {
-          setAccountInfo({
-            username,
-            displayName: display_name,
-          });
-        })
-        .catch((err) => {
-          // Non-critical enrichment (account display name only). Log without
-          // surfacing a toast — the link flow works fine without it.
-          console.error("Failed to load link-token info:", err);
-        });
-    }
-  }, [token]);
+  const chatAccount = useQuery({
+    queryKey: ["link-token-info", token],
+    queryFn: () =>
+      api.get("/api/v1/bot/link-token-info/{token}", {
+        path: { token: token ?? "" },
+        silent: true,
+      }),
+    enabled: token !== null,
+  });
+  const gaiaEmail = useConfirmedEmail();
 
   useLinkConfetti(isLinked);
 
@@ -126,7 +113,8 @@ export function useLinkPlatform(platform: string | null, token: string | null) {
     isAuthenticated,
     hasHydrated,
     config,
-    accountInfo,
+    chatAccount,
+    gaiaEmail,
     error,
     isLinking,
     isLinked,

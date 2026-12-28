@@ -122,7 +122,7 @@ function bridgeAddServer(
   return run(async () => {
     if (!isAddOptions(opts)) throw new Error("invalid server options");
     const host = getBridgeHost();
-    // Returns immediately with the new server as "connecting"; its real state
+    // Returns once the user approves it, with the new server as "connecting"; its real state
     // arrives via the servers-changed push once the background connect settles.
     await host.addServer(buildConfigFromFlags(opts));
     return host.listServers();
