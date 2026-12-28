@@ -1189,7 +1189,9 @@ class TestWideEventLogArguments:
             for path in (REPO_ROOT / root).rglob("*.py")
             if "tests" not in path.relative_to(REPO_ROOT).parts
         ]
-        reads = set().union(*(_wide_event_reads(ast.parse(p.read_text())) for p in sources))
+        # A field is only read through log.get(): parsing every module took this test past its 8 s budget.
+        readers = [source for p in sources if ".get()" in (source := p.read_text())]
+        reads = set().union(*(_wide_event_reads(ast.parse(source)) for source in readers))
 
         assert reads <= _read_back_fields()
         assert reads >= {"job_id", "task", "conversation_source", "model", "user", "composio"}
