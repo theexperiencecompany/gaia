@@ -4893,6 +4893,34 @@ class TestMCPClientListResourceTemplatesOnServer:
 
 
 class TestMCPClientBuildOauthAuthUrl:
+    @pytest.mark.regression
+    async def test_an_endpoint_that_already_has_a_query_keeps_it(self):
+        """Ramp and Morningstar publish one: a second "?" made their sign-in page refuse GAIA."""
+        client = MCPClient(user_id=USER_ID)
+        resolved = MagicMock()
+        resolved.mcp_config = _make_mcp_config(requires_auth=True, client_id="my_client")
+        discovered = _make_oauth_discovery(
+            metadata_overrides={
+                "authorization_endpoint": "https://auth.example.com/authorize?audience=api"
+            }
+        )
+        with (
+            patch("app.services.mcp.mcp_oauth.IntegrationResolver") as mock_resolver,
+            patch(
+                "app.services.mcp.mcp_oauth.discover_oauth_config",
+                AsyncMock(return_value=discovered),
+            ),
+            patch("app.services.mcp.mcp_oauth.validate_pkce_support"),
+        ):
+            mock_resolver.resolve = AsyncMock(return_value=resolved)
+            client.token_store.create_oauth_state = AsyncMock(return_value="state_abc")
+            url = await build_oauth_auth_url(
+                client.token_store, INTEGRATION_ID, "https://myapp.com/callback"
+            )
+
+        query = parse_qs(urlparse(url).query)
+        assert (query["audience"], query["client_id"]) == (["api"], ["my_client"])
+
     async def test_builds_auth_url_with_preconfigured_client(self):
         client = MCPClient(user_id=USER_ID)
 
@@ -5913,6 +5941,27 @@ class TestPersistAndIndexToolsExact:
         mock_invalidate.assert_awaited_once_with(USER_ID)
         mock_announce.assert_awaited_once_with(USER_ID, INTEGRATION_ID)
         assert order[-2:] == ["invalidate", "announce"]
+
+    @pytest.mark.parametrize(
+        ("integration_id", "pointed_to"), [("stripe-mcp", ["stripe-mcp"]), ("posthog", [])]
+    )
+    async def test_a_catalog_server_becomes_findable_when_it_is_connected(
+        self, integration_id: str, pointed_to: list[str]
+    ):
+        """PostHog's pointer is seeded at boot, so connecting it adds none."""
+        index = AsyncMock()
+        with (
+            patch("app.services.mcp.mcp_client.index_tools_to_store", new_callable=AsyncMock),
+            patch("app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock),
+            patch("app.services.mcp.mcp_client.index_custom_mcp_as_subagent", index),
+        ):
+            await MCPClient(user_id=USER_ID)._index_platform_mcp_tools(
+                integration_id, [_stamped_tool("search", "Search.")]
+            )
+
+        requests = [call.kwargs["request"] for call in index.await_args_list]
+        assert [request.integration_id for request in requests] == pointed_to
+        assert all(request.name == "Stripe" and request.tools for request in requests)
 
     async def test_a_connect_after_oauth_ends_its_running_setup_instead_of_re_announcing(self):
         client = MCPClient(user_id=USER_ID)

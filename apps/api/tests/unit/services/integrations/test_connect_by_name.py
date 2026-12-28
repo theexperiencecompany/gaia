@@ -31,7 +31,7 @@ MODULE = "app.services.integrations.connect_by_name"
 ENABLEMENT = "app.services.composio.toolkit_enablement"
 STEPS = "app.services.integrations.connect_steps"
 USER_ID = "507f1f77bcf86cd799439011"
-URL = "https://mcp.sentry.dev/mcp"
+URL = "https://mcp.zephyr-tools.dev/mcp"
 
 
 def _built_in(integration_id: str) -> OAuthIntegration:
@@ -161,14 +161,14 @@ async def test_a_near_miss_name_reaches_its_catalog_connector(seams: SimpleNames
 async def test_a_provider_composio_signs_in_beats_the_connector_that_wants_a_key(
     seams: SimpleNamespace,
 ) -> None:
-    attio = GMAIL.model_copy(update={"id": "attio", "name": "Attio", "origin": "user"})
-    seams.find_toolkit.return_value = SPLITWISE.model_copy(update={"slug": "attio"})
-    seams.add_toolkit.return_value = _add_result("attio")
-    with patch(f"{MODULE}.get_integration_by_id", return_value=attio):
-        outcome = await connect_by_name(USER_ID, "Attio")
+    pipedrive = GMAIL.model_copy(update={"id": "pipedrive", "name": "Pipedrive", "origin": "user"})
+    seams.find_toolkit.return_value = SPLITWISE.model_copy(update={"slug": "pipedrive"})
+    seams.add_toolkit.return_value = _add_result("pipedrive")
+    with patch(f"{MODULE}.get_integration_by_id", return_value=pipedrive):
+        outcome = await connect_by_name(USER_ID, "Pipedrive")
 
-    assert outcome.integration_id == "attio"
-    seams.add_toolkit.assert_awaited_once_with(USER_ID, "attio")
+    assert outcome.integration_id == "pipedrive"
+    seams.add_toolkit.assert_awaited_once_with(USER_ID, "pipedrive")
 
 
 @pytest.mark.parametrize(
@@ -577,7 +577,7 @@ async def test_a_server_already_added_at_that_url_is_reused_not_duplicated(
     seams.repo.find_custom_by_server_url.return_value = _integration("int-dup", "Zephyr")
     seams.is_connected.return_value = True
 
-    outcome = await connect_by_name(USER_ID, "My Zephyr", "https://MCP.sentry.dev/mcp/")
+    outcome = await connect_by_name(USER_ID, "My Zephyr", "https://MCP.zephyr-tools.dev/mcp/")
 
     assert outcome.kind is ConnectKind.ALREADY_CONNECTED
     assert outcome.integration_id == "int-dup"
@@ -753,7 +753,7 @@ async def test_a_failed_first_connect_without_a_reason_says_unknown(
 async def test_the_url_is_probed_and_stored_as_given_while_dedup_uses_the_normalized_form(
     seams: SimpleNamespace,
 ) -> None:
-    raw = "https://mcp.sentry.dev/mcp/"
+    raw = "https://mcp.zephyr-tools.dev/mcp/"
     seams.create_connect.return_value = (
         _integration(),
         CustomIntegrationConnectionResult(status=IntegrationStatus.CONNECTED, tools_count=0),

@@ -129,7 +129,7 @@ def test_composio_providers_cover_instance_toolkits_and_skip_mcp_integrations(
 @pytest.mark.parametrize(
     ("provider_key", "ids"),
     [
-        ("resend.com", ["resend-api"]),
+        ("resend.com", ["resend-api", "resend-mcp"]),
         ("github.com", ["github", "github-cli"]),
         ("not-a-provider.example", []),
     ],
