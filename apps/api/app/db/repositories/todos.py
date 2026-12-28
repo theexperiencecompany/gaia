@@ -42,6 +42,7 @@ from app.constants.todos import (
 )
 from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
 from app.db.day_buckets import day_of, in_window, per_day
+from app.db.gaps import found_first
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.gate_skips import WATCH_SKIPS, starts_fresh, stored_gate
@@ -766,8 +767,9 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             ~exists().where(CanvasEmbedding.todo_id == Todo.id, CanvasEmbedding.model == model),
         )
         # pragma: no mutate start — ascending is any direction but -1
+        gaps = found_first(select(Todo.id).where(or_(lacks_todo_vector, lacks_canvas_vector)))
         return await self._find(
-            or_(lacks_todo_vector, lacks_canvas_vector),
+            Todo.id.in_(select(gaps.c.id)),
             *(() if user_id is None else (Todo.user_id == user_id,)),
             *(() if after_id is None else (Todo.id > after_id,)),
             sort=[("id", 1)],
