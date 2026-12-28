@@ -1,8 +1,9 @@
 """The checks that already passed on this machine, so `mise ci:local` and the pre-push hook run each once.
 
 CI's reuse-plan (verdict.py) skips a check when nothing it reads changed since its last pass;
-this is the same rule for one machine. A pass is keyed by the merge-base and by every changed
-file nx says the check reads, with its content, so any edit that reaches the check runs it again.
+this is the same rule for one machine. A pass is keyed by the merge-base, the environment
+variables the targets declare and every changed file nx says the check reads, with its content,
+so any edit that reaches the check runs it again. One that reads commits is keyed by HEAD too.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import time
@@ -58,11 +60,20 @@ class Passes:
             return None
         files = sorted({reason["file"] for reason in reasons})
         read = [(file, _digest(self.root / file)) for file in files]
-        return hashlib.sha256(json.dumps([task, self.merge_base, read]).encode()).hexdigest()
+        environment = [(name, os.environ.get(name)) for name in nx_affected.env_inputs()]
+        head = _git(self.root, "rev-parse", "HEAD") if check.reads_commits else ""
+        return hashlib.sha256(
+            json.dumps([task, self.merge_base, environment, head, read]).encode()
+        ).hexdigest()
 
     def recorded(self, task: str) -> bool:
         """Say whether the task passed on exactly these changes."""
         return task in self.keys and (self.store / self.keys[task]).is_file()
+
+    def forget(self, task: str) -> None:
+        """Drop the pass of a task about to run again: only this run's result may stand."""
+        if task in self.keys:
+            (self.store / self.keys[task]).unlink(missing_ok=True)
 
     def record(self, task: str) -> None:
         """Remember a pass, unless a file the check reads was edited while it ran."""

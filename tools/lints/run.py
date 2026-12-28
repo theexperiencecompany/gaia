@@ -112,6 +112,8 @@ _FILE_LOCAL_RULES = frozenset(
         "wide_events_logging",
     }
 )
+# Splits across workers like them, but judges a file by a registry an edit elsewhere can change.
+_READS_A_REGISTRY = frozenset({"table_registry"})
 # Rules that index the whole app to judge one file: `--staged`, the commit hook, leaves them out.
 _WHOLE_APP_RULES = frozenset(
     {
@@ -214,7 +216,7 @@ def _changed_files() -> frozenset[Path] | None:
 
 def _scope(module: ModuleType, scope: list[Path], changed: frozenset[Path] | None) -> list[Path]:
     """Narrow a file-local rule to the changed files: an unchanged one cannot start failing it."""
-    if changed is None or module.__name__ not in _FILE_LOCAL_RULES:
+    if changed is None or module.__name__ not in _FILE_LOCAL_RULES - _READS_A_REGISTRY:
         return scope
     return [path for path in scope if path in changed]
 

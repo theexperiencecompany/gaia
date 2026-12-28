@@ -1440,6 +1440,7 @@
           "job": "lint-node",
           "check": "gitleaks",
           "area": "security",
+          "reads_commits": true,
           "events": ["pull_request", "merge_group", "push"]
         }
       }
