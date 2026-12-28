@@ -1586,6 +1586,7 @@ class TestDraftSendSafety:
             {"html": "<p>Wire the money</p>"},
             {"attachments": ["payroll.pdf"]},
             {"attachment_sizes": [10]},
+            {"attachment_versions": ["v2"]},
         ],
     )
     def test_any_edit_to_what_a_draft_sends_changes_its_digest(
@@ -1598,12 +1599,13 @@ class TestDraftSendSafety:
             html="<p>Body</p>",
             attachments=["deck.pdf"],
             attachment_sizes=[9],
+            attachment_versions=["v1"],
         )
 
         edited = draft.model_copy(update=edit)
 
         assert draft_send.draft_digest(draft) != draft_send.draft_digest(edited)
-        assert not {"html", "attachment_sizes"} & set(
+        assert not {"html", "attachment_sizes", "attachment_versions"} & set(
             draft_send.shown_args(OUTLOOK_DRAFT_SEND, draft_send.SentMail(draft=draft))
         )
 
@@ -1638,6 +1640,7 @@ class TestDraftSendSafety:
             bcc=["board@acme.com"],
             attachments=["deck.pdf"],
             attachment_sizes=[9],
+            attachment_versions=["v1"],
         )
         reader = AsyncMock(return_value=draft)
 
@@ -1808,6 +1811,44 @@ class TestDraftSendSafety:
 
         changes = last_await(gate_seams.requested).args[2].description.changes
         assert [change.label for change in changes] == ["To"]
+
+    async def test_a_forward_changed_to_another_message_shows_the_files_it_now_carries(
+        self, gate_seams: GateSeams
+    ) -> None:
+        files: dict[tuple[str, str | None], list[str]] = {
+            ("m-1", "ca_old"): ["contract.pdf"],
+            ("m-2", None): ["salaries.pdf"],
+        }
+
+        async def read(user_id: str, message_id: str, *, account: str | None) -> object:
+            assert user_id == USER_ID
+            return mail_models.OriginalEmail(attachments=files[message_id, account])
+
+        gate_seams.ledger.find_amended = AsyncMock(
+            return_value=MagicMock(
+                tool_name="GMAIL_FORWARD_MESSAGE",
+                args={"message_id": "m-1", "recipients": ["vee@fund.com"]},
+                account="ca_old",
+            )
+        )
+
+        with patch(f"{DRAFT_SEND}.read_gmail_original", new=read):
+            await gate.decide_tool_call(
+                gated_request(
+                    name=EXECUTE_TOOL_NAME,
+                    args={
+                        "task_description": "send it",
+                        "tool_name": "GMAIL_FORWARD_MESSAGE",
+                        "data": {"message_id": "m-2", "recipients": ["vee@fund.com"]},
+                        "amends": "ap_old",
+                    },
+                )
+            )
+
+        changes = last_await(gate_seams.requested).args[2].description.changes
+        assert [(change.label, change.value) for change in changes] == [
+            ("Attachments", "salaries.pdf")
+        ]
 
     async def test_amends_on_draft_send_does_not_read_draft_id_diff(
         self, gate_seams: GateSeams

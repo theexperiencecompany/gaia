@@ -196,7 +196,8 @@ class DraftEmail(BaseModel):
 
     Recipients are bare addresses, so each one is checked against where it came from.
     thread_participants are everyone on the thread's other messages: who a reply may reach.
-    html and attachment_sizes catch an edit that the shown text and names do not.
+    html, attachment_sizes and attachment_versions catch an edit that the shown text and
+    names do not; a version is any mark the mailbox changes when a file is replaced.
     """
 
     sender: str = ""
@@ -209,3 +210,4 @@ class DraftEmail(BaseModel):
     thread_participants: list[str] = Field(default_factory=list)
     html: str = ""
     attachment_sizes: list[int | None] = Field(default_factory=list)
+    attachment_versions: list[str | None] = Field(default_factory=list)

@@ -39,7 +39,7 @@ _UNREAD_REPLY = "GAIA couldn't read the email this answers, so who gets it is mi
 #: Read off the draft but not sent to anyone, so never shown as part of the email.
 _CONTEXT_FIELDS = frozenset({"sender", "thread_participants"})
 #: Compared between the approval and the send, but not readable on a card.
-_UNSHOWN_FIELDS = frozenset({"html", "attachment_sizes"})
+_UNSHOWN_FIELDS = frozenset({"html", "attachment_sizes", "attachment_versions"})
 
 
 @dataclass(frozen=True)

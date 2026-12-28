@@ -651,12 +651,14 @@ export class DiscordAdapter extends BaseBotAdapter {
         };
       },
       sendCard: async (card: Card) => {
+        // Rendered first: a card refused here goes as text, which then fills the reply.
+        const rendered = renderDiscordCard(card);
         if (!replyFilled) {
           replyFilled = true;
-          await interaction.editReply(renderDiscordCard(card));
+          await interaction.editReply(rendered);
           return;
         }
-        await interaction.followUp(renderDiscordCard(card));
+        await interaction.followUp(rendered);
       },
       reopen: neverReopened("discord"),
       react: (platformMessageId, emoji, replaces) =>

@@ -1038,13 +1038,11 @@ async def ask_once(
         else None
     )
     # A draft send's earlier ask held only the draft's id, so no change can be read off it.
-    amended_args = (
-        shown_args(replace(call, args=amended.args), sent)
-        if amended is not None
-        and amended.tool_name == call.name
-        and call.name not in DRAFT_SEND_APPS
-        else None
-    )
+    amended_args = None
+    if amended is not None and amended.tool_name == call.name and call.name not in DRAFT_SEND_APPS:
+        # The change may name another message or account, so the earlier call's mail is its own.
+        earlier = replace(call, args=amended.args, account=amended.account)
+        amended_args = shown_args(earlier, await read_sent_mail(ledger_call.user_id, earlier))
     description = (
         describe_connector_call(connector.plan, connector.connector_name)
         if connector is not None

@@ -120,6 +120,7 @@ async def test_the_draft_reads_as_its_recipients_subject_attachments_and_body(
         attachments=["GAIA deck.pdf"],
         body="Hi Vee,\n\nThe deck is attached.",
         attachment_sizes=[None],
+        attachment_versions=["m1"],
     )
 
 

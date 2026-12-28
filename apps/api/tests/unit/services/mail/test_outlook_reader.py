@@ -65,7 +65,9 @@ def _message(**changes: object) -> dict[str, object]:
         "body": {"contentType": "html", "content": "<p>Hi <b>Vee</b></p>"},
         "conversationId": "c'1",
         "isDraft": True,
-        "attachments": [{"name": "deck.pdf", "size": 9}],
+        "attachments": [
+            {"name": "deck.pdf", "size": 9, "lastModifiedDateTime": "2026-12-28T10:00:00Z"}
+        ],
         **changes,
     }
 
@@ -111,6 +113,7 @@ async def test_the_draft_reads_as_everything_it_would_send(proxy: MagicMock) -> 
         thread_participants=["dhruv@acme.com", "vee@fund.com"],
         html="<p>Hi <b>Vee</b></p>",
         attachment_sizes=[9],
+        attachment_versions=["2026-12-28T10:00:00Z"],
     )
     read, conversation = proxy.call_args_list
     assert read.kwargs["endpoint"] == f"{GRAPH}/me/messages/AAMk%2F1%3D"
@@ -118,7 +121,7 @@ async def test_the_draft_reads_as_everything_it_would_send(proxy: MagicMock) -> 
     assert _query(read) == {
         "$select": "from,toRecipients,ccRecipients,isDraft,bccRecipients,replyTo,subject,body,"
         "conversationId",
-        "$expand": "attachments($select=name,size)",
+        "$expand": "attachments($select=name,size,lastModifiedDateTime)",
     }
     assert conversation.kwargs["endpoint"] == f"{GRAPH}/me/messages"
     assert _query(conversation) == {

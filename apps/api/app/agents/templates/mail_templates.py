@@ -467,6 +467,8 @@ def draft_email(message: RelayedGmailMessage, thread_participants: list[str]) ->
         thread_participants=thread_participants,
         html=parser.html_content,
         attachment_sizes=[file.body.size if file.body else None for file in files],
+        # Gmail gives a draft a new message on every edit; its attachment ids change on every read.
+        attachment_versions=[message.id] if files else [],
     )
 
 

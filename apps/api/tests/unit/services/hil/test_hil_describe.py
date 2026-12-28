@@ -215,6 +215,7 @@ class TestEmail:
 
         assert (detail.label, detail.value) == ("Message", quoted("Yes"))
 
+    @pytest.mark.regression
     @pytest.mark.parametrize("key", ["bcc", "attachments", "extra_recipients"])
     def test_a_long_list_of_people_or_files_is_named_in_full_and_never_folded(
         self, key: str
