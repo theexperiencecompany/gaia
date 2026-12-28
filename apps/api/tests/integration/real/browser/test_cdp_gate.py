@@ -19,6 +19,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 from typing import Any
 
 import httpx
@@ -43,6 +44,7 @@ from tests._harness.waits import until
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_HIT,
     BYPASS_PAGES,
+    LATE_PAGE,
     LOCAL_FIXTURE_HOST,
     FixtureSite,
 )
@@ -722,6 +724,104 @@ async def test_a_cell_works_a_page_by_the_numbers_of_its_list(
 
     assert paid["refusal"]["summary"] == 'Click "Pay now"'
     assert paid["refusal"]["kind"] == "needs_approval"
+
+
+async def test_a_cell_attaches_a_file_once_the_user_approves_it(
+    gated: _Gated, sandbox_venv: Path, tmp_path: Path
+) -> None:
+    """Most sites hide the file field behind their own upload button."""
+    cv = tmp_path / "cv.pdf"
+    cv.write_bytes(bytes(range(256)) * 1000)
+    page = (
+        "<title>Apply</title><label>CV <input type=file accept='.pdf,.docx'></label>"
+        "<div><input type=file hidden id=photo accept='image/*'>"
+        "<button type=button>Upload photo</button></div><p id=got></p><script>"
+        "document.querySelector('input').onchange = async e => { const f = e.target.files[0];"
+        "const b = new Uint8Array(await f.arrayBuffer());"
+        "document.title = [f.name, f.type, b.length, b[255]].join(' '); }</script>"
+    )
+    async with _serving_runner(gated, sandbox_venv, tmp_path) as runner:
+        await _cell(runner, f"goto_url({gated.site.url('/apply/3')!r})\n_ = wait_for_load()")
+        write = f"document.write({json.dumps(page)}); document.close()"
+        listed = (await _cell(runner, f"js({write!r})\nlook()"))["output"]
+        field = re.search(r"\[(\d+)\] [^\n]*CV", listed)
+        button = re.search(r'\[(\d+)\] button "Upload photo"', listed)
+        assert field is not None and button is not None, listed
+
+        wrong = await _cell(runner, f"attach({button[1]}, {str(cv)!r})")
+        assert "It takes: image/*" in wrong["error"]
+        step = f"attach({field[1]}, {str(cv)!r})"
+        stopped = await _cell(runner, step)
+        assert stopped["refusal"]["summary"] == 'Attach "cv.pdf" (256 KB)'
+        assert stopped["refusal"]["kind"] == "needs_approval"
+        held = stopped["refusal"]["refusal_id"]
+        await runner.http.post(f"/sessions/{runner.session_id}/refusals/{held}/permit")
+
+        attached = await _cell(runner, f"{step}\nimport time; time.sleep(0.5)")
+
+    assert attached["error"] is None, attached["error"]
+    assert attached["page"]["attached"]["title"] == "cv.pdf application/pdf 256000 255"
+
+
+async def test_an_opened_page_is_listed_with_what_its_script_draws_after_it_loads(
+    gated: _Gated, sandbox_venv: Path, tmp_path: Path
+) -> None:
+    """A job site listed 0 of its 138 controls: it was loaded, still, and drew its results a second later."""
+    async with _serving_runner(gated, sandbox_venv, tmp_path) as runner:
+        opened = await _cell(runner, f"_ = goto_url({gated.site.url(LATE_PAGE)!r})")
+        started = time.monotonic()
+        plain = await _cell(runner, f"_ = goto_url({gated.site.url('/apply/3')!r})")
+        plain_seconds = time.monotonic() - started
+
+    assert 'button "Show jobs"' in opened["output"], opened
+    assert "Submit application" in plain["output"], plain
+    # A page that has nothing to draw waits for nothing: the caps are 5 s and over.
+    assert plain_seconds < 4, plain_seconds
+
+
+async def test_a_cell_saves_what_a_press_downloads_and_no_one_else_hears_of_it(
+    gated: _Gated, sandbox_venv: Path, tmp_path: Path
+) -> None:
+    """Chrome tells every connection of a browser about a download, its name included."""
+    # A chat has no artifacts/ before its first file: the download was written as a file of that name.
+    artifacts = tmp_path / "sessions" / "c1" / "artifacts"
+    page = (
+        "<title>Invoices</title><button type=button>Next month</button><script>"
+        "document.querySelector('button').onclick = () => { const a = document.createElement('a');"
+        "a.href = URL.createObjectURL(new Blob([new Uint8Array(2500000).fill(7)]));"
+        "a.download = 'invoice.pdf'; a.click(); }</script>"
+    )
+    async with httpx.AsyncClient(
+        base_url=gated.host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=30
+    ) as http:
+        other = (await http.post("/sessions", json={})).json()
+        async with websockets.connect(other["cdp_ws"], max_size=None) as other_ws:
+            async with _serving_runner(gated, sandbox_venv, tmp_path) as runner:
+                await _cell(
+                    runner, f"goto_url({gated.site.url('/apply/3')!r})\n_ = wait_for_load()"
+                )
+                write = f"document.write({json.dumps(page)}); document.close()"
+                listed = (await _cell(runner, f"js({write!r})\nlook()"))["output"]
+                button = re.search(r'\[(\d+)\] button "Next month"', listed)
+                assert button is not None, listed
+
+                pressed = await _cell(runner, f"click({button[1]})\nimport time; time.sleep(1)")
+                lost = await _cell(runner, "save_download('artifacts')")
+                saved = await _cell(runner, f"print(save_download({str(artifacts)!r}))")
+
+            theirs = _Sandbox(http, other["session_id"], other_ws)
+            await theirs.ws.send(json.dumps({"id": 1, "method": "Gaia.downloads", "params": {}}))
+            heard = []
+            while not heard or heard[-1].get("id") != 1:
+                heard.append(json.loads(await theirs.ws.recv()))
+        await http.delete(f"/sessions/{other['session_id']}")
+
+    assert "[download] invoice.pdf" in pressed["output"], pressed
+    assert "give the full path" in lost["error"]
+    assert saved["error"] is None, saved["error"]
+    assert (artifacts / "invoice.pdf").read_bytes() == b"\x07" * 2_500_000
+    assert heard[-1]["result"] == {"downloads": []}
+    assert "invoice" not in json.dumps(heard)
 
 
 async def test_a_cell_that_outruns_its_timeout_answers_inside_the_apis_margin(
