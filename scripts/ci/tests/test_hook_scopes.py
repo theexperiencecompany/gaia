@@ -35,6 +35,10 @@ HARNESS_PATTERNS = {
 NX_IMPLICIT_INPUTS = {".gitignore", ".nxignore", "nx.json", "tsconfig.base.json", "tsconfig.json"}
 
 
+# nx overflows its call stack on the whole tree in one call (14,800 files on macOS).
+FILES_PER_NX_CALL = 5000
+
+
 def _git_files(*args: str) -> set[str]:
     out = subprocess.run(
         ["git", "ls-files", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True
@@ -55,8 +59,12 @@ def tracked() -> list[str]:
 @pytest.fixture(scope="module")
 def nx_reasons(tracked: list[str]) -> dict[str, list[dict[str, str]]]:
     targets = sorted({task.split(":", 1)[1] for task in HOOK_TASKS.values()})
-    affected = nx_affected.explain(targets, ["--files", *tracked])
-    return affected
+    reasons: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for start in range(0, len(tracked), FILES_PER_NX_CALL):
+        batch = tracked[start : start + FILES_PER_NX_CALL]
+        for task, found in nx_affected.explain(targets, ["--files", *batch]).items():
+            reasons[task] += found
+    return reasons
 
 
 def _input_files(reasons: list[dict[str, str]], *, harness: bool) -> set[str]:
