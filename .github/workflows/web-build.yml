@@ -26,9 +26,17 @@ jobs:
     environment: ${{ (github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && 'production' || '' }}
     steps:
       # The build writes 6,267 pages twice (.next, then .open-next) and the runner's disk
-      # takes 250 MB/s, so the whole checkout lives in memory.
+      # takes 250 MB/s, so the whole checkout lives in memory. A production build fills it while
+      # the bundler needs the same 16 GB: without swap to take the files nothing reads any
+      # more, the runner dies (run 52349637440).
       - name: Keep the workspace in memory
-        run: sudo mount -t tmpfs -o "size=12g,mode=0755,uid=$(id -u),gid=$(id -g)" tmpfs "$GITHUB_WORKSPACE"
+        run: |
+          sudo fallocate -l 8G /web-build.swap
+          sudo chmod 600 /web-build.swap
+          sudo mkswap /web-build.swap >/dev/null
+          sudo swapon /web-build.swap
+          sudo mount -t tmpfs -o "size=12g,mode=0755,uid=$(id -u),gid=$(id -g)" tmpfs "$GITHUB_WORKSPACE"
+          free -m
         working-directory: /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,6 +114,7 @@ jobs:
           echo "::group::opennext build — pnpm --filter ./apps/web cf:build"
           time pnpm --filter ./apps/web cf:build
           echo "::endgroup::"
+          free -m
           echo "Build output:"
           du -sh apps/web/.open-next 2>/dev/null || true
           du -h apps/web/.open-next/worker.js 2>/dev/null | awk '{print "worker size:", $1, $2}' || true

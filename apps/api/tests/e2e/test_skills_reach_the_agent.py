@@ -11,6 +11,7 @@ from app.agents.skills import discovery
 from app.agents.skills.discovery import get_available_skills_text
 from app.agents.workspace.skill_loader import load_builtin_skills
 from app.services.storage.sessions.skills import materialize_skills
+from app.services.storage.workspace_path import WorkspacePath
 
 pytestmark = pytest.mark.e2e
 
@@ -90,7 +91,7 @@ class TestTheListedLocationIsReadable:
         """End to end for the path contract: materialize into a real directory, then confirm the location matches a file that exists, asserted on an integration skill since those are what materialize_skills writes."""
         from app.agents.workspace.system_files import builtin_skill_rel_path
 
-        materialize_skills(tmp_path, {"gmail"})
+        materialize_skills(WorkspacePath(tmp_path), {"gmail"})
         gmail_skills = [s for s in load_builtin_skills() if s.subagent_id == "gmail"]
 
         assert gmail_skills, "no gmail skills in the library to assert on"

@@ -21,6 +21,7 @@ import pytest
 
 from app.services._vfs_scheduler import HashedSyncSpec, make_scheduler, run_hashed_sync
 from app.services.storage import _vfs_common
+from app.services.storage.workspace_path import WorkspacePath
 from tests._harness.waits import quiet
 
 _MOD = "app.services._vfs_scheduler"
@@ -164,17 +165,17 @@ async def test_the_catalog_marker_is_read_and_written_off_the_event_loop(
     loop_thread = threading.get_ident()
     marker_threads: list[int] = []
 
-    def read(path: Path) -> str | None:
+    def read(path: WorkspacePath) -> str | None:
         marker_threads.append(threading.get_ident())
         return _vfs_common.read_marker(path)
 
-    def write(path: Path, value: str) -> None:
+    def write(path: WorkspacePath, value: str) -> None:
         marker_threads.append(threading.get_ident())
         _vfs_common.write_marker(path, value)
 
     spec = _spec([{"id": "d1", "v": "1"}])
     with (
-        patch(f"{_MOD}.user_workspace_path", return_value=tmp_path),
+        patch(f"{_MOD}.user_workspace_path", return_value=WorkspacePath(tmp_path)),
         patch(f"{_MOD}.read_marker", side_effect=read),
         patch(f"{_MOD}.write_marker", side_effect=write),
     ):

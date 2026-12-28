@@ -38,6 +38,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONPATH, insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
+from app.constants.browser import BROWSER_TASK_EVENT
 from app.constants.chat import (
     CONVERSATION_READ_LIMIT,
     SEARCH_RESULT_LIMIT,
@@ -119,7 +120,10 @@ _TIMES: Final = frozenset({_CREATED_AT, _ACTIVITY_AT})
 
 
 #: Every picture of a browser step in an entry's cards, those inside a subagent's group too.
-_STEP_SCREENSHOTS = sql_cast(literal("strict $.**.screenshot"), JSONPATH)
+# Only a browser card the server put there: a tool's own data may name anyone's picture.
+_STEP_SCREENSHOTS = sql_cast(
+    literal(f'$[*] ? (@.tool_name == "{BROWSER_TASK_EVENT}").data.screenshot'), JSONPATH
+)
 
 
 def _leftovers_owed(user_id: str, chats: Iterable[str], urls: Iterable[str]) -> list[Owed]:

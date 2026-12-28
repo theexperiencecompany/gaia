@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 from tests.factories import make_user_todo_projection
 from tests.helpers import unchecked
+from tests.workspace_paths import in_workspace
 
 from app.services.storage import user_todos_vfs as utv
 from app.services.storage._vfs_common import remove_tree, write_readonly_body
@@ -34,6 +35,7 @@ from app.services.storage.user_todos_vfs import (
     user_todos_marker_path,
     write_user_todos_marker,
 )
+from app.services.storage.workspace_path import WorkspacePath
 
 GUIDE = "# Your todo list\n"
 
@@ -46,7 +48,7 @@ def folders(root: Path) -> set[str]:
 
 
 def markers(root: Path) -> set[str]:
-    per_doc = utv.user_todos_per_doc_dir(root)
+    per_doc = utv.user_todos_per_doc_dir(WorkspacePath(root))
     return {p.name for p in per_doc.iterdir()} if per_doc.is_dir() else set()
 
 
@@ -60,7 +62,9 @@ def index_items(root: Path) -> list[str]:
 
 def test_a_todo_is_projected_as_meta_only_in_a_slug_shortid_folder(tmp_path: Path) -> None:
     materialize_user_todos(
-        tmp_path, [make_user_todo_projection(ID_A, "Buy milk", priority="low")], GUIDE
+        WorkspacePath(tmp_path),
+        [make_user_todo_projection(ID_A, "Buy milk", priority="low")],
+        GUIDE,
     )
 
     folder = tmp_path / utv.USER_TODOS_DIRNAME / "buy-milk-00000001"
@@ -69,7 +73,7 @@ def test_a_todo_is_projected_as_meta_only_in_a_slug_shortid_folder(tmp_path: Pat
 
 
 def test_the_projected_meta_is_read_only_so_a_raw_edit_cannot_desync_it(tmp_path: Path) -> None:
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A)], GUIDE)
+    materialize_user_todos(WorkspacePath(tmp_path), [make_user_todo_projection(ID_A)], GUIDE)
 
     meta = tmp_path / utv.USER_TODOS_DIRNAME / "buy-milk-00000001" / "meta.json"
     assert meta.stat().st_mode & 0o777 == 0o444
@@ -81,7 +85,7 @@ def test_every_field_the_projection_carries_survives_the_round_trip_to_disk(
     # meta.json is the whole payload here — a dropped field is a field the agent
     # simply cannot see, with nothing else on disk to recover it from.
     materialize_user_todos(
-        tmp_path,
+        WorkspacePath(tmp_path),
         [
             make_user_todo_projection(
                 ID_A, "Buy milk", description="2%", due_date=datetime(2026, 8, 9)
@@ -98,7 +102,7 @@ def test_every_field_the_projection_carries_survives_the_round_trip_to_disk(
 def test_the_guide_and_index_are_writable_because_every_sync_rewrites_them(
     tmp_path: Path,
 ) -> None:
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A)], GUIDE)
+    materialize_user_todos(WorkspacePath(tmp_path), [make_user_todo_projection(ID_A)], GUIDE)
 
     todos_root = tmp_path / utv.USER_TODOS_DIRNAME
     assert todos_root.joinpath("GUIDE.md").read_text() == GUIDE
@@ -107,7 +111,7 @@ def test_the_guide_and_index_are_writable_because_every_sync_rewrites_them(
 
 
 def test_a_user_with_no_todos_still_gets_a_tree_saying_so(tmp_path: Path) -> None:
-    written = materialize_user_todos(tmp_path, [], GUIDE)
+    written = materialize_user_todos(WorkspacePath(tmp_path), [], GUIDE)
 
     assert written == 0
     assert folders(tmp_path) == set()
@@ -120,7 +124,7 @@ def test_syncing_user_todos_does_not_resurrect_the_previous_releases_marker(
     # /todos/ is the same path the prior release used, and the gaia-tasks materializer deletes
     # that tree whenever .gaia/todos.v is present — this materializer must never write that
     # marker or it would arm that deletion against its own output.
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A)], GUIDE)
+    materialize_user_todos(WorkspacePath(tmp_path), [make_user_todo_projection(ID_A)], GUIDE)
 
     assert not (tmp_path / LEGACY_TODOS_MARKER).exists()
     assert markers(tmp_path) == {f"{ID_A}.v"}
@@ -133,12 +137,14 @@ def test_a_todo_deleted_in_the_database_loses_its_folder_on_the_next_sync(tmp_pa
     # A todo the user ticked off and removed must stop existing for the agent,
     # or it keeps nagging about work that is done.
     materialize_user_todos(
-        tmp_path,
+        WorkspacePath(tmp_path),
         [make_user_todo_projection(ID_A, "Buy milk"), make_user_todo_projection(ID_B, "Call mum")],
         GUIDE,
     )
 
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, "Buy milk")], GUIDE)
+    materialize_user_todos(
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "Buy milk")], GUIDE
+    )
 
     assert folders(tmp_path) == {"buy-milk-00000001"}
     assert len(index_items(tmp_path)) == 1
@@ -148,12 +154,14 @@ def test_a_todo_deleted_in_the_database_also_loses_its_per_doc_marker(tmp_path: 
     # A marker outliving its folder makes the hash gate claim "unchanged" if the
     # id ever returns, and the body never gets written again.
     materialize_user_todos(
-        tmp_path,
+        WorkspacePath(tmp_path),
         [make_user_todo_projection(ID_A, "Buy milk"), make_user_todo_projection(ID_B, "Call mum")],
         GUIDE,
     )
 
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, "Buy milk")], GUIDE)
+    materialize_user_todos(
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "Buy milk")], GUIDE
+    )
 
     assert markers(tmp_path) == {f"{ID_A}.v"}
 
@@ -163,9 +171,9 @@ def test_clearing_the_whole_list_empties_the_tree_without_taking_the_guide_with_
 ) -> None:
     # The stale-folder sweep walks the todos root, where GUIDE.md and index.md
     # also live; it must discriminate by directory, not just by name.
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A)], GUIDE)
+    materialize_user_todos(WorkspacePath(tmp_path), [make_user_todo_projection(ID_A)], GUIDE)
 
-    materialize_user_todos(tmp_path, [], GUIDE)
+    materialize_user_todos(WorkspacePath(tmp_path), [], GUIDE)
 
     assert folders(tmp_path) == set()
     assert markers(tmp_path) == set()
@@ -175,9 +183,9 @@ def test_clearing_the_whole_list_empties_the_tree_without_taking_the_guide_with_
 def test_a_stale_folder_is_removed_even_though_its_meta_is_read_only(tmp_path: Path) -> None:
     # Projected bodies are 0444; a plain rmtree with no chmod-and-retry would
     # leave the deleted todo's folder behind forever.
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A)], GUIDE)
+    materialize_user_todos(WorkspacePath(tmp_path), [make_user_todo_projection(ID_A)], GUIDE)
 
-    materialize_user_todos(tmp_path, [], GUIDE)
+    materialize_user_todos(WorkspacePath(tmp_path), [], GUIDE)
 
     assert not (tmp_path / utv.USER_TODOS_DIRNAME / "buy-milk-00000001").exists()
 
@@ -185,9 +193,13 @@ def test_a_stale_folder_is_removed_even_though_its_meta_is_read_only(tmp_path: P
 def test_a_renamed_todo_does_not_leave_a_second_folder_under_its_old_slug(
     tmp_path: Path,
 ) -> None:
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, "Buy milk")], GUIDE)
+    materialize_user_todos(
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "Buy milk")], GUIDE
+    )
 
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, "Buy oat milk")], GUIDE)
+    materialize_user_todos(
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "Buy oat milk")], GUIDE
+    )
 
     assert folders(tmp_path) == {"buy-oat-milk-00000001"}
     assert markers(tmp_path) == {f"{ID_A}.v"}
@@ -203,9 +215,9 @@ def test_re_running_a_sync_with_unchanged_todos_rewrites_nothing(tmp_path: Path)
         make_user_todo_projection(ID_A, "Buy milk"),
         make_user_todo_projection(ID_B, "Call mum"),
     ]
-    assert materialize_user_todos(tmp_path, docs, GUIDE) == 2
+    assert materialize_user_todos(WorkspacePath(tmp_path), docs, GUIDE) == 2
 
-    assert materialize_user_todos(tmp_path, docs, GUIDE) == 0
+    assert materialize_user_todos(WorkspacePath(tmp_path), docs, GUIDE) == 0
 
 
 @pytest.mark.parametrize(
@@ -218,10 +230,14 @@ def test_editing_a_single_meta_field_rewrites_the_body(
     # The folder name does not change when only meta does, so the hash gate is
     # the only thing that can notice — a gate over the wrong fields freezes the
     # todo in its old state permanently.
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, "Buy milk")], GUIDE)
+    materialize_user_todos(
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "Buy milk")], GUIDE
+    )
 
     written = materialize_user_todos(
-        tmp_path, [make_user_todo_projection(ID_A, "Buy milk", **{field: value})], GUIDE
+        WorkspacePath(tmp_path),
+        [make_user_todo_projection(ID_A, "Buy milk", **{field: value})],
+        GUIDE,
     )
 
     assert written == 1
@@ -233,10 +249,12 @@ def test_a_folder_deleted_off_disk_is_rebuilt_even_though_its_marker_still_match
     tmp_path: Path,
 ) -> None:
     # The marker alone must not be trusted as proof the body is on disk.
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A)], GUIDE)
-    remove_tree(tmp_path / utv.USER_TODOS_DIRNAME / "buy-milk-00000001")
+    materialize_user_todos(WorkspacePath(tmp_path), [make_user_todo_projection(ID_A)], GUIDE)
+    remove_tree(in_workspace(tmp_path / utv.USER_TODOS_DIRNAME / "buy-milk-00000001"))
 
-    written = materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A)], GUIDE)
+    written = materialize_user_todos(
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A)], GUIDE
+    )
 
     assert written == 1
     assert (tmp_path / utv.USER_TODOS_DIRNAME / "buy-milk-00000001" / "meta.json").exists()
@@ -254,11 +272,14 @@ def test_a_todo_that_fails_mid_write_is_not_stamped_as_synced(
 
     monkeypatch.setattr(utv, "write_readonly_body", flaky)
     with pytest.raises(OSError, match="ENOSPC"):
-        materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A)], GUIDE)
+        materialize_user_todos(WorkspacePath(tmp_path), [make_user_todo_projection(ID_A)], GUIDE)
     assert markers(tmp_path) == set()
 
     monkeypatch.setattr(utv, "write_readonly_body", real_write)
-    assert materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A)], GUIDE) == 1
+    assert (
+        materialize_user_todos(WorkspacePath(tmp_path), [make_user_todo_projection(ID_A)], GUIDE)
+        == 1
+    )
 
 
 def test_the_signature_moves_with_the_meta_and_is_stable_when_it_does_not() -> None:
@@ -305,7 +326,7 @@ def test_a_title_full_of_slashes_cannot_nest_the_todo_under_new_directories(
     tmp_path: Path,
 ) -> None:
     materialize_user_todos(
-        tmp_path, [make_user_todo_projection(ID_A, "groceries/dairy/milk")], GUIDE
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "groceries/dairy/milk")], GUIDE
     )
 
     assert folders(tmp_path) == {"groceries-dairy-milk-00000001"}
@@ -313,7 +334,7 @@ def test_a_title_full_of_slashes_cannot_nest_the_todo_under_new_directories(
 
 @pytest.mark.parametrize("title", ["../../etc/passwd", "..", "./.."])
 def test_a_traversal_title_stays_inside_the_todos_root(tmp_path: Path, title: str) -> None:
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, title)], GUIDE)
+    materialize_user_todos(WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, title)], GUIDE)
 
     todos_root = tmp_path / utv.USER_TODOS_DIRNAME
     (folder,) = [p for p in todos_root.iterdir() if p.is_dir()]
@@ -325,7 +346,7 @@ def test_a_title_with_no_usable_ascii_still_yields_a_usable_folder(
     tmp_path: Path, title: str | None
 ) -> None:
     written = materialize_user_todos(
-        tmp_path, [make_user_todo_projection(ID_A, unchecked(title))], GUIDE
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, unchecked(title))], GUIDE
     )
 
     assert written == 1
@@ -335,7 +356,9 @@ def test_a_title_with_no_usable_ascii_still_yields_a_usable_folder(
 def test_an_absurdly_long_title_is_truncated_to_a_bounded_folder_name(tmp_path: Path) -> None:
     # Most filesystems cap a path component at 255 bytes; an untruncated title
     # would fail the mkdir outright.
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, "remember to " * 80)], GUIDE)
+    materialize_user_todos(
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "remember to " * 80)], GUIDE
+    )
 
     (name,) = folders(tmp_path)
     assert len(name) == len("-00000001") + 40
@@ -344,7 +367,9 @@ def test_an_absurdly_long_title_is_truncated_to_a_bounded_folder_name(tmp_path: 
 def test_a_multi_line_title_cannot_break_the_index_into_extra_rows(tmp_path: Path) -> None:
     # A newline reaching index.md turns one todo into two bogus rows and
     # corrupts the agent's read of every row after it.
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, "call the\nplumber")], GUIDE)
+    materialize_user_todos(
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "call the\nplumber")], GUIDE
+    )
 
     assert len(index_items(tmp_path)) == 1
     assert "call the plumber" in index_items(tmp_path)[0]
@@ -359,7 +384,7 @@ def test_the_index_lists_the_most_recently_updated_todo_first(tmp_path: Path) ->
         make_user_todo_projection(ID_B, "Newer", updated_at=datetime(2026, 6, 1)),
     ]
 
-    materialize_user_todos(tmp_path, docs, GUIDE)
+    materialize_user_todos(WorkspacePath(tmp_path), docs, GUIDE)
 
     items = index_items(tmp_path)
     assert "Newer" in items[0]
@@ -372,7 +397,7 @@ def test_a_todo_with_no_updated_at_is_ordered_by_when_it_was_created(tmp_path: P
         make_user_todo_projection(ID_B, "Created late", created_at=datetime(2026, 6, 1)),
     ]
 
-    materialize_user_todos(tmp_path, docs, GUIDE)
+    materialize_user_todos(WorkspacePath(tmp_path), docs, GUIDE)
 
     assert "Created late" in index_items(tmp_path)[0]
 
@@ -393,7 +418,9 @@ def test_the_index_glyph_says_done_before_it_says_urgent(
 ) -> None:
     # A finished high-priority todo flagged `!!` reads as outstanding urgent
     # work — the agent would chase something the user already closed.
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, "Buy milk", **meta)], GUIDE)
+    materialize_user_todos(
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "Buy milk", **meta)], GUIDE
+    )
 
     (item,) = index_items(tmp_path)
     assert item.startswith(f"- [{glyph}]")
@@ -403,7 +430,7 @@ def test_a_due_date_is_carried_into_the_index_line(tmp_path: Path) -> None:
     # This view exists so the agent can spot what is due without opening every
     # meta.json; a dropped due date makes it miss deadlines.
     materialize_user_todos(
-        tmp_path,
+        WorkspacePath(tmp_path),
         [make_user_todo_projection(ID_A, "Buy milk", due_date=datetime(2026, 8, 9))],
         GUIDE,
     )
@@ -412,7 +439,9 @@ def test_a_due_date_is_carried_into_the_index_line(tmp_path: Path) -> None:
 
 
 def test_a_todo_with_no_due_date_gets_no_empty_due_suffix(tmp_path: Path) -> None:
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, "Buy milk")], GUIDE)
+    materialize_user_todos(
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "Buy milk")], GUIDE
+    )
 
     assert "due=" not in index_items(tmp_path)[0]
 
@@ -420,7 +449,7 @@ def test_a_todo_with_no_due_date_gets_no_empty_due_suffix(tmp_path: Path) -> Non
 def test_a_todo_with_an_empty_title_is_listed_as_untitled_rather_than_dropped(
     tmp_path: Path,
 ) -> None:
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, "")], GUIDE)
+    materialize_user_todos(WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "")], GUIDE)
 
     assert "(untitled)" in index_items(tmp_path)[0]
 
@@ -428,7 +457,9 @@ def test_a_todo_with_an_empty_title_is_listed_as_untitled_rather_than_dropped(
 def test_the_index_names_the_folder_the_agent_has_to_open(tmp_path: Path) -> None:
     # A listed folder name that does not exist on disk sends the agent to a dead
     # path — the index is the only map it has.
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, "Buy milk")], GUIDE)
+    materialize_user_todos(
+        WorkspacePath(tmp_path), [make_user_todo_projection(ID_A, "Buy milk")], GUIDE
+    )
 
     (item,) = index_items(tmp_path)
     assert "`buy-milk-00000001`" in item
@@ -439,16 +470,16 @@ def test_the_index_names_the_folder_the_agent_has_to_open(tmp_path: Path) -> Non
 
 
 def test_the_catalog_marker_reads_back_what_was_written(tmp_path: Path) -> None:
-    write_user_todos_marker(tmp_path, "deadbeef")
+    write_user_todos_marker(WorkspacePath(tmp_path), "deadbeef")
 
-    assert read_user_todos_marker(tmp_path) == "deadbeef"
-    assert user_todos_marker_path(tmp_path) == tmp_path / ".gaia/user-todos.v"
+    assert read_user_todos_marker(WorkspacePath(tmp_path)) == "deadbeef"
+    assert (tmp_path / ".gaia/user-todos.v").read_text() == "deadbeef"
 
 
 def test_an_unsynced_workspace_reports_no_catalog_marker(tmp_path: Path) -> None:
     # A missing marker must read as "never synced", not as a match against
     # whatever the caller compares it to.
-    assert read_user_todos_marker(tmp_path) is None
+    assert read_user_todos_marker(WorkspacePath(tmp_path)) is None
 
 
 def test_the_user_todos_marker_does_not_collide_with_the_gaia_tasks_one(
@@ -456,5 +487,6 @@ def test_the_user_todos_marker_does_not_collide_with_the_gaia_tasks_one(
 ) -> None:
     # Both projections stamp markers under `.gaia/`. Sharing a path would make
     # one sync's signature satisfy the other's gate and skip a real update.
-    assert user_todos_marker_path(tmp_path) != gaia_tasks_marker_path(tmp_path)
-    assert utv.user_todos_per_doc_dir(tmp_path) != tmp_path / ".gaia/gaia-tasks"
+    mine = WorkspacePath(tmp_path)
+    assert user_todos_marker_path(mine) != gaia_tasks_marker_path(mine)
+    assert utv.user_todos_per_doc_dir(mine) != mine / ".gaia/gaia-tasks"

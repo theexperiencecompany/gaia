@@ -32,8 +32,8 @@ from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManag
 from app.agents.tools.image_tool import generate_image
 from app.config.settings import settings
 from app.constants.browser import BrowserSessionStatus
-from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME
-from app.constants.files import CLOUDINARY_IMAGE, BlobKind
+from app.constants.chat import TOOL_CALLS_CARD
+from app.constants.files import BlobKind
 from app.constants.media import PNG_MIME
 from app.constants.outbox import OUTBOX_MAX_ATTEMPTS, OutboxOutcome
 from app.constants.todos import ONBOARDING_LABEL
@@ -192,7 +192,7 @@ class Chat:
             self.owner,
             f"generated_image_old_{self.id}",
             PNG,
-            resource_type=CLOUDINARY_IMAGE,
+            resource_type="image",
             kind=BlobKind.GENERATED_IMAGE,
             content_type=PNG_MIME,
         )
@@ -229,11 +229,6 @@ class Chat:
         url = await publish_step_screenshot(PNG, f"forgotten-{self.id}", 1)
         step = card_entry(BrowserStepSnapshot(index=1, goal="Opened the bank", screenshot=url))
         without = card_entry(BrowserStepSnapshot(index=2, goal="Read it"))
-        group: ToolDataEntry = {
-            **step,
-            "tool_name": SUBAGENT_GROUP_TOOL_NAME,
-            "data": {"steps": [step]},
-        }
         await self.log.append(
             self.id,
             self.owner,
@@ -242,7 +237,7 @@ class Chat:
                 task_id=f"browsed:{self.id}",
                 outcome=WorkOutcome.DONE,
                 report="You have enough.",
-                tool_data=(group, without),
+                tool_data=(step, without),
             ),
         )
 
@@ -319,6 +314,38 @@ async def test_deleting_one_chat_keeps_every_file_of_the_users_other_chats(
     await deleted.every_kind()
 
     await delete_conversation(deleted.id, AuthenticatedUser(user_id=owner))
+    await _run_what_is_owed()
+
+    assert stores.left() == theirs
+
+
+async def test_an_address_a_tool_call_merely_mentions_deletes_no_picture(
+    stores: Stores, owner: str, open_chat: OpenChat, make_user: MakeUser
+) -> None:
+    neighbour = await open_chat(await make_user(new_object_id()))
+    await neighbour.screenshot()
+    theirs = stores.left()
+    [url] = await browser_task_repository.screenshot_urls(neighbour.owner)
+    chat = await open_chat(owner)
+    mention: dict[str, object] = {"screenshot": url}
+    calls: ToolDataEntry = {
+        "tool_name": TOOL_CALLS_CARD,
+        "data": [{"tool_name": "browser_task_data", "data": mention, "inputs": mention}],
+    }
+    other_card: ToolDataEntry = {"tool_name": "search_results", "data": mention}
+    await chat.log.append(
+        chat.id,
+        owner,
+        WorkFinished(
+            id=f"mentioned:{chat.id}",
+            task_id=f"mentioned:{chat.id}",
+            outcome=WorkOutcome.DONE,
+            report="Done.",
+            tool_data=(calls, other_card),
+        ),
+    )
+
+    await delete_conversation(chat.id, AuthenticatedUser(user_id=owner))
     await _run_what_is_owed()
 
     assert stores.left() == theirs

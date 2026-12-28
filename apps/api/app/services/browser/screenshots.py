@@ -117,11 +117,14 @@ async def delete_step_screenshots(urls: Collection[str]) -> None:
 
     A frame kept in Redis expires with its code, so its URL, like any other, is left alone.
     """
-    base = _r2_public_base()
-    if base is None:
+    public = settings.R2_PUBLIC_BASE_URL
+    if not public:
         return
-    served = f"{base}/{BROWSER_SHOT_OBJECT_PREFIX}"
-    await delete_each([url for url in urls if url.startswith(served)], partial(_delete, base))
+    base = public.rstrip("/")
+    served = [url for url in urls if url.startswith(f"{base}/{BROWSER_SHOT_OBJECT_PREFIX}")]
+    if served and _r2_public_base() is None:
+        raise RuntimeError("R2 is not fully set up, so the screenshots it serves stay")
+    await delete_each(served, partial(_delete, base))
 
 
 async def _delete(base: str, url: str) -> None:

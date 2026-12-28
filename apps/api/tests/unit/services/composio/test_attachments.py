@@ -1,5 +1,6 @@
 """Tests for email attachment resolution (app/services/composio/attachments.py)."""
 
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -38,16 +39,22 @@ def _fake_uploadable(name: str, mimetype: str, s3key: str) -> MagicMock:
 
 
 class TestResolveAttachmentsSync:
-    def test_workspace_path_uploads_via_from_path(self):
+    def test_workspace_path_uploads_a_private_copy_via_from_path(self):
         refs = [AttachmentReference(workspace_path="/workspace/sessions/c/x.pdf")]
         svc = MagicMock()
         svc.composio.client = "CLIENT"
         with (
             patch(f"{SERVICE}.get_composio_service", return_value=svc),
-            patch(f"{MODULE}.resolve_user_file_sync", return_value=Path("/mnt/jfs/x.pdf")) as res,
+            patch(f"{MODULE}.open_user_file", return_value=BytesIO(b"%PDF")) as res,
             patch(f"{MODULE}.FileUploadable") as fu_cls,
         ):
-            fu_cls.from_path.return_value = _fake_uploadable("x.pdf", "application/pdf", "k/1")
+            uploaded = {}
+
+            def from_path(*, file: str, **_: object) -> MagicMock:
+                uploaded[file] = Path(file).read_bytes()
+                return _fake_uploadable("x.pdf", "application/pdf", "k/1")
+
+            fu_cls.from_path.side_effect = from_path
             out = resolve_attachments_sync(
                 "u1", refs, tool="GMAIL_CREATE_EMAIL_DRAFT", toolkit="gmail"
             )
@@ -55,11 +62,14 @@ class TestResolveAttachmentsSync:
         # The /workspace/ prefix is stripped before hitting the resolver.
         assert res.call_args.args == ("u1", "sessions/c/x.pdf")
         assert out == [{"name": "x.pdf", "mimetype": "application/pdf", "s3key": "k/1"}]
-        # The resolved host path + the invoking tool/toolkit reach Composio, with the
-        # generic path denylist/allowlist disabled (our own resolver already contained it).
+        ((copy, content),) = uploaded.items()
+        assert (Path(copy).name, content) == ("x.pdf", b"%PDF")
+        assert not Path(copy).exists()
+        # The copy + the invoking tool/toolkit reach Composio, with the generic path
+        # denylist/allowlist disabled (the file we opened is the user's own).
         assert fu_cls.from_path.call_args.kwargs == {
             "client": "CLIENT",
-            "file": "/mnt/jfs/x.pdf",
+            "file": copy,
             "tool": "GMAIL_CREATE_EMAIL_DRAFT",
             "toolkit": "gmail",
             "sensitive_file_upload_protection": False,
@@ -72,7 +82,7 @@ class TestResolveAttachmentsSync:
         refs = [AttachmentReference(workspace_path="/uploads/deck.pdf")]
         with (
             patch(f"{SERVICE}.get_composio_service", return_value=MagicMock()),
-            patch(f"{MODULE}.resolve_user_file_sync", return_value=Path("/mnt/jfs/d")) as res,
+            patch(f"{MODULE}.open_user_file", return_value=BytesIO(b"")) as res,
             patch(f"{MODULE}.FileUploadable") as fu_cls,
         ):
             fu_cls.from_path.return_value = _fake_uploadable("deck.pdf", "application/pdf", "k/9")
@@ -150,7 +160,7 @@ class TestResolveAttachmentsSync:
         refs = [AttachmentReference(workspace_path="sessions/c/deck.pdf")]
         with (
             patch(f"{SERVICE}.get_composio_service", return_value=MagicMock()),
-            patch(f"{MODULE}.resolve_user_file_sync", side_effect=FileNotFoundError("gone")),
+            patch(f"{MODULE}.open_user_file", side_effect=FileNotFoundError("gone")),
             patch(f"{MODULE}.log") as log,
         ):
             with pytest.raises(AppError):
@@ -161,7 +171,7 @@ class TestResolveAttachmentsSync:
         refs = [AttachmentReference(workspace_path="sessions/c/deck.pdf")]
         with (
             patch(f"{SERVICE}.get_composio_service", return_value=MagicMock()),
-            patch(f"{MODULE}.resolve_user_file_sync", side_effect=FileNotFoundError("gone")),
+            patch(f"{MODULE}.open_user_file", side_effect=FileNotFoundError("gone")),
         ):
             with pytest.raises(AppError) as exc:
                 resolve_attachments_sync("u1", refs, tool="GMAIL_SEND_EMAIL", toolkit="gmail")

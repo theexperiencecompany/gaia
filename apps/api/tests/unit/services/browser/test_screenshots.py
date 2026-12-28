@@ -237,6 +237,18 @@ class TestPublishStepScreenshot:
 
 @pytest.mark.unit
 class TestDeleteStepScreenshots:
+    async def test_a_bucket_missing_a_key_keeps_the_deletion_owed(self, r2, monkeypatch):
+        monkeypatch.setattr(settings, "R2_SECRET_ACCESS_KEY", None)
+        frame = "https://cdn.example.com/browser_steps/s1/step_1.jpg"
+
+        with pytest.raises(RuntimeError, match="not fully set up"):
+            await shots.delete_step_screenshots([frame])
+
+    async def test_a_bucket_missing_a_key_owes_nothing_for_other_urls(self, r2, monkeypatch):
+        monkeypatch.setattr(settings, "R2_SECRET_ACCESS_KEY", None)
+
+        await shots.delete_step_screenshots(["https://elsewhere.example.com/a.jpg"])
+
     async def test_only_the_buckets_own_step_frames_go(self, r2):
         client = MagicMock()
         with patch.object(shots, "_r2_client", return_value=client):

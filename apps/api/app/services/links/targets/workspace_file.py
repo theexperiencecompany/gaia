@@ -38,10 +38,15 @@ async def _source(owner_id: str, target: WorkspaceFileTarget) -> SnapshotSource 
         info = await stat_artifact(owner_id, target.conversation_id, target.path)
         if info is None:
             return None
-        host_path = await resolve_session_path(
+        path = await resolve_session_path(
             owner_id, target.conversation_id, "artifacts", target.path
         )
-    except ValueError:
+        data = (
+            await asyncio.to_thread(path.read_bytes)
+            if info.size_bytes <= MAX_SNAPSHOT_BYTES
+            else None
+        )
+    except (ValueError, FileNotFoundError):
         return None
     except JuiceFSUnavailable as e:
         raise AppError(
@@ -50,13 +55,8 @@ async def _source(owner_id: str, target: WorkspaceFileTarget) -> SnapshotSource 
             status_code=503,
             code="workspace_storage_offline",
         ) from e
-    data = (
-        await asyncio.to_thread(host_path.read_bytes)
-        if info.size_bytes <= MAX_SNAPSHOT_BYTES
-        else None
-    )
     return SnapshotSource(
-        filename=host_path.name,
+        filename=path.name,
         declared_mime=info.content_type or _DEFAULT_CONTENT_TYPE,
         size_bytes=info.size_bytes,
         data=data,
