@@ -440,17 +440,16 @@ cmd_evlog() {
   # is sticky and shared by every user on a self-hosted box, so a file left
   # behind by another runner user is unwritable (EACCES) for this one.
   WORK=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/evlog-ratchet.XXXXXX")
-  # NB: keep the worktree dir name free of sensitivity terms ("checkout",
-  # "auth", ...) — it prefixes every base file path. The trap cleans the
-  # worktree up even on failure so a re-run never trips over a stale
-  # registration.
+  # NB: keep the dir name free of sensitivity terms ("checkout",
+  # "auth", ...) — it prefixes every base file path. Only the changed files are
+  # written there: a whole worktree was 11 s to read a handful of them.
   BASE_DIR="$WORK/obs-merge-base"
-  trap 'rm -rf "$WORK"; git worktree prune' EXIT
-  git worktree add --detach "$BASE_DIR" "$BASE_SHA"
+  trap 'rm -rf "$WORK"' EXIT
 
   # Same merge-base diff + ACMR filter as `changes.sh files`, plus -M and
   # --name-status to see the old path of each rename.
   : > "$WORK"/head-files.txt
+  : > "$WORK"/base-paths.txt
   : > "$WORK"/base-files.txt
   : > "$WORK"/renames.txt
   while IFS=$'\t' read -r status p1 p2; do
@@ -471,7 +470,8 @@ cmd_evlog() {
     if [ -f "$head_path" ]; then
       echo "$head_path" >> "$WORK"/head-files.txt
     fi
-    if [ -f "$BASE_DIR/$base_path" ]; then
+    if [[ "$status" != A* ]]; then
+      echo "$base_path" >> "$WORK"/base-paths.txt
       echo "$BASE_DIR/$base_path" >> "$WORK"/base-files.txt
       if [ "$base_path" != "$head_path" ]; then
         printf '%s\t%s\n' "$base_path" "$head_path" >> "$WORK"/renames.txt
@@ -483,6 +483,10 @@ cmd_evlog() {
     ci_ok "observability: OK (no changed Python files to ratchet)"
     return 0
   fi
+  export GIT_INDEX_FILE="$WORK/base-index"
+  git read-tree "$BASE_SHA"
+  git checkout-index --prefix="$BASE_DIR/" --stdin < "$WORK"/base-paths.txt
+  unset GIT_INDEX_FILE
   python3 tools/evlog_map --files-from "$WORK"/base-files.txt --json --no-write > "$WORK"/base-map.json
   python3 tools/evlog_map --files-from "$WORK"/head-files.txt --no-write \
     --baseline "$WORK"/base-map.json --rename-map "$WORK"/renames.txt

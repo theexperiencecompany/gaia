@@ -44,6 +44,7 @@ from app.agents.context.text import (
     EXECUTOR_ACTIVATION_CONNECTED_INTEGRATIONS_HEADER,
     EXECUTOR_CONNECTED_DEVICES_HEADER,
     MULTI_ACCOUNT_INSTRUCTION,
+    TEMPORARY_CHAT_NOTES,
 )
 from app.agents.context.tiers import ALL_TIERS, WORKER_TIERS, AgentTier
 from app.agents.prompts.comms_prompts import COMMS_VOICE_REMINDER
@@ -101,6 +102,7 @@ class SectionId(StrEnum):
     VOICE_REMINDER = "voice_reminder"
     BG_BANNER = "bg_banner"
     ACTIVE_TODO_BANNER = "active_todo_banner"
+    TEMPORARY_CHAT = "temporary_chat"
 
 
 @dataclass(frozen=True)
@@ -119,6 +121,8 @@ class Section:
     budget_seconds: float = CONTEXT_SECTION_BUDGET_SECONDS
     #: Longest text a per-turn section puts in the thread; the rest is cut, marked and logged.
     max_chars: int = CONTEXT_SECTION_MAX_CHARS
+    #: What GAIA knows of the user's life: left out of a temporary chat with memories off.
+    remembered: bool = False
 
     def applies(self, tier: AgentTier) -> bool:
         return tier in self.applies_to
@@ -214,6 +218,10 @@ async def _connected_devices(ctx: SectionContext) -> str:
         else CONNECTED_DEVICES_HEADER
     )
     return await build_connected_devices_manifest(ctx.user_id, header=header)
+
+
+async def _temporary_chat(ctx: SectionContext) -> str:
+    return TEMPORARY_CHAT_NOTES[ctx.temporary] if ctx.temporary else ""
 
 
 async def _global_instructions(ctx: SectionContext) -> str:
@@ -313,8 +321,11 @@ SECTIONS: tuple[Section, ...] = (
         7,
         build_mascot_look_block,
     ),
+    Section(SectionId.TEMPORARY_CHAT, PromptSlot.DYNAMIC_STABLE, ALL_TIERS, 8, _temporary_chat),
     Section(SectionId.USER_IDENTITY, PromptSlot.DYNAMIC_STABLE, ALL_TIERS, 10, _user_identity),
-    Section(SectionId.USER_PREFS, PromptSlot.DYNAMIC_STABLE, ALL_TIERS, 20, _user_prefs),
+    Section(
+        SectionId.USER_PREFS, PromptSlot.DYNAMIC_STABLE, ALL_TIERS, 20, _user_prefs, remembered=True
+    ),
     Section(
         SectionId.GLOBAL_INSTRUCTIONS,
         PromptSlot.DYNAMIC_STABLE,
@@ -341,6 +352,7 @@ SECTIONS: tuple[Section, ...] = (
         frozenset({AgentTier.COMMS}),
         25,
         build_new_user_guidance_block,
+        remembered=True,
     ),
     Section(
         SectionId.INTEGRATIONS_MANIFEST,
@@ -391,6 +403,7 @@ SECTIONS: tuple[Section, ...] = (
         5,
         build_core_memory_block,
         max_chars=8_500,
+        remembered=True,
     ),
     Section(
         SectionId.AGENDA_ACTIVITY,
@@ -399,6 +412,7 @@ SECTIONS: tuple[Section, ...] = (
         10,
         build_agenda_and_activity_block,
         max_chars=6_000,
+        remembered=True,
     ),
     # Comms answers the user, so its memories come from the fast lane and never
     # hold up the reply; the worker tiers run off that path and keep deep recall.
@@ -409,6 +423,7 @@ SECTIONS: tuple[Section, ...] = (
         20,
         build_fast_recall_block,
         budget_seconds=FAST_RECALL_BUDGET_SECONDS,
+        remembered=True,
     ),
     Section(
         SectionId.MEMORY_RECALL,
@@ -417,6 +432,7 @@ SECTIONS: tuple[Section, ...] = (
         20,
         build_memory_recall_block,
         budget_seconds=MEMORY_RECALL_BUDGET_SECONDS,
+        remembered=True,
     ),
     Section(
         SectionId.SAID_BEFORE,
@@ -425,6 +441,7 @@ SECTIONS: tuple[Section, ...] = (
         25,
         build_said_before_block,
         budget_seconds=SAID_BEFORE_BUDGET_SECONDS,
+        remembered=True,
     ),
     Section(
         SectionId.GAIA_KNOWLEDGE,
@@ -434,7 +451,12 @@ SECTIONS: tuple[Section, ...] = (
         build_gaia_knowledge_block,
     ),
     Section(
-        SectionId.TRACKED_TODOS, PromptSlot.MEMORY_RECALL, ALL_TIERS, 50, build_tracked_todos_block
+        SectionId.TRACKED_TODOS,
+        PromptSlot.MEMORY_RECALL,
+        ALL_TIERS,
+        50,
+        build_tracked_todos_block,
+        remembered=True,
     ),
     # Live state of work running beside the chat, read once as the turn starts.
     Section(
@@ -451,6 +473,7 @@ SECTIONS: tuple[Section, ...] = (
         frozenset({AgentTier.COMMS}),
         55,
         build_running_elsewhere_block,
+        remembered=True,
     ),
     # After everything recalled, so the voice is the last thing read before the user's message.
     Section(

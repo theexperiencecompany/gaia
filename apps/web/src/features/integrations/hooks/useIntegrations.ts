@@ -1,17 +1,24 @@
 import type { EventProperties } from "@gaia/shared/analytics/events";
 import { ApiError } from "@shared/api";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { connectOutcomeMessage } from "@shared/cards/useConnectAttempt";
 import { byConnectionStateThenName } from "@shared/integrations";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { track } from "@/lib/analytics";
 import { apiErrorMessage } from "@/lib/api/errorMessage";
+import { isPlanRequired } from "@/lib/api/outcome";
+import { openUrl } from "@/lib/open-url";
 import { toast } from "@/lib/toast";
+import { useKeyConnectStore } from "@/stores/keyConnectStore";
 import { integrationsApi } from "../api/integrationsApi";
 import { integrationQueries } from "../api/queries";
 import { integrationKeys, invalidateIntegrationCaches } from "../api/queryKeys";
-import { finishInBrowserMessage } from "../constants/connect";
+import {
+  APP_LIMIT_ERROR_CODE,
+  finishInBrowserMessage,
+} from "../constants/connect";
 import type {
   ConnectIntegrationOutcome,
   CreateCustomIntegrationRequest,
@@ -19,6 +26,7 @@ import type {
   IntegrationConnectOptions,
   IntegrationStatus,
 } from "../types";
+import { findIntegrationStatus } from "../utils/catalog";
 
 /** The failure's status and machine code for integration:error; never its message, which can echo user input. */
 function integrationFailure(
@@ -39,6 +47,13 @@ function connectFailureMessage(
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+/** The toast's second line: how to make room, when the user's own apps are full. */
+function connectFailureDetail(error: unknown): { description?: string } {
+  if (!(error instanceof ApiError) || error.code !== APP_LIMIT_ERROR_CODE)
+    return {};
+  return { description: error.envelope?.fix ?? undefined };
+}
+
 export interface UseIntegrationsReturn {
   // Data
   integrations: MyIntegrationItem[];
@@ -53,9 +68,19 @@ export interface UseIntegrationsReturn {
   ) => IntegrationStatus | undefined;
 
   // Actions
+  /** Connects from any button: one that takes a key or a CLI sign-in opens its form instead. */
   connectIntegration: (
     integrationId: string,
     options?: IntegrationConnectOptions,
+  ) => Promise<ConnectIntegrationOutcome>;
+  /** For a caller that shows the connect's progress and outcome itself. */
+  connectIntegrationWithoutToast: (
+    integrationId: string,
+    options?: IntegrationConnectOptions,
+  ) => Promise<ConnectIntegrationOutcome>;
+  /** Adds an app to the user's account and connects it. */
+  connectAddableApp: (
+    app: Pick<MyIntegrationItem, "id" | "name">,
   ) => Promise<ConnectIntegrationOutcome>;
   disconnectIntegration: (integrationId: string) => Promise<void>;
   createCustomIntegration: (
@@ -106,21 +131,78 @@ export const useIntegrations = (): UseIntegrationsReturn => {
 
   // One integration's status, as the server reported it.
   const getIntegrationStatus = useCallback(
-    (integrationId: string): IntegrationStatus | undefined => {
-      const integration = integrationsRef.current.find(
-        (item) => item.id.toLowerCase() === integrationId.toLowerCase(),
-      );
-      if (!integration) return undefined;
-      return {
-        integrationId: integration.id,
-        connected: integration.status === "connected",
-        status: integration.status,
-      };
+    (integrationId: string): IntegrationStatus | undefined =>
+      findIntegrationStatus(integrationsRef.current, integrationId),
+    [],
+  );
+
+  const openKeyConnect = useKeyConnectStore((s) => s.open);
+
+  // One connect request: refreshes what it changed, and counts a failure.
+  const attemptConnect = useCallback(
+    async (
+      integrationId: string,
+      request: () => Promise<ConnectIntegrationOutcome>,
+    ): Promise<ConnectIntegrationOutcome> => {
+      try {
+        const result = await request();
+        if (result.status === "connected")
+          invalidateIntegrationCaches(queryClient);
+        return result;
+      } catch (error) {
+        track("integration:error", integrationFailure(integrationId, error));
+        throw error;
+      }
+    },
+    [queryClient],
+  );
+
+  // A connect with no toast; the caller shows its own progress and outcome.
+  const connectIntegrationWithoutToast = useCallback(
+    (integrationId: string, options?: IntegrationConnectOptions) =>
+      attemptConnect(integrationId, () =>
+        integrationsApi.connectIntegration(integrationId, options),
+      ),
+    [attemptConnect],
+  );
+
+  const connectWithToast = useCallback(
+    async (
+      integrationName: string,
+      connect: () => Promise<ConnectIntegrationOutcome>,
+    ): Promise<ConnectIntegrationOutcome> => {
+      const toastId = toast.loading(`Connecting to ${integrationName}...`);
+
+      try {
+        const result = await connect();
+
+        if (result.status === "connected") {
+          toast.success(`Connected to ${result.name}`, { id: toastId });
+        } else if (result.status === "redirecting") {
+          // OAuth redirect in progress - dismiss toast, browser will navigate
+          toast.dismiss(toastId);
+        } else if (result.status === "opened") {
+          toast.info(finishInBrowserMessage(integrationName), { id: toastId });
+        } else {
+          // Handle unexpected status (e.g., failed, pending, etc.)
+          toast.error(connectOutcomeMessage(result), { id: toastId });
+        }
+
+        return result;
+      } catch (error) {
+        // The plans are already open over the page.
+        if (isPlanRequired(error)) toast.dismiss(toastId);
+        else
+          toast.error(connectFailureMessage(error, integrationName), {
+            id: toastId,
+            ...connectFailureDetail(error),
+          });
+        throw error;
+      }
     },
     [],
   );
 
-  // Connect integration
   const connectIntegration = useCallback(
     async (
       integrationId: string,
@@ -129,39 +211,49 @@ export const useIntegrations = (): UseIntegrationsReturn => {
       const integration = integrationsRef.current.find(
         (i) => i.id.toLowerCase() === integrationId.toLowerCase(),
       );
-      const integrationName = integration?.name || "Integration";
+      if (
+        integration &&
+        integration.connectMethods.length > 0 &&
+        !options?.connector_fields
+      ) {
+        // It connects with a key or a sign-in only its form can take.
+        openKeyConnect(integration);
+        return {
+          status: "opened",
+          integrationId: integration.id,
+          name: integration.name,
+          message: null,
+          redirectUrl: null,
+          toolsCount: null,
+          accountLabel: null,
+          error: null,
+          credentialRefused: false,
+        };
+      }
+      return connectWithToast(integration?.name || "Integration", () =>
+        connectIntegrationWithoutToast(integrationId, options),
+      );
+    },
+    [connectIntegrationWithoutToast, connectWithToast, openKeyConnect],
+  );
 
-      const toastId = toast.loading(`Connecting to ${integrationName}...`);
-
+  const connectAddableApp = useCallback(
+    async (app: Pick<MyIntegrationItem, "id" | "name">) => {
       try {
-        const result = await integrationsApi.connectIntegration(
-          integrationId,
-          options,
+        return await connectWithToast(app.name, () =>
+          attemptConnect(app.id, () =>
+            integrationsApi.connectAddableApp(app.id),
+          ),
         );
-
-        if (result.status === "connected") {
-          toast.success(`Connected to ${result.name}`, { id: toastId });
-          invalidateIntegrationCaches(queryClient);
-        } else if (result.status === "redirecting") {
-          // OAuth redirect in progress - dismiss toast, browser will navigate
-          toast.dismiss(toastId);
-        } else if (result.status === "opened") {
-          toast.info(finishInBrowserMessage(integrationName), { id: toastId });
-        } else {
-          // Handle unexpected status (e.g., failed, pending, etc.)
-          toast.error(`Connection failed: ${result.status}`, { id: toastId });
-        }
-
-        return result;
-      } catch (error) {
-        toast.error(connectFailureMessage(error, integrationName), {
-          id: toastId,
+      } finally {
+        // The app may be added even when its sign-in did not start.
+        invalidateIntegrationCaches(queryClient);
+        void queryClient.invalidateQueries({
+          queryKey: integrationKeys.addable,
         });
-        track("integration:error", integrationFailure(integrationId, error));
-        throw error;
       }
     },
-    [queryClient],
+    [attemptConnect, connectWithToast, queryClient],
   );
 
   // Disconnect integration
@@ -173,6 +265,9 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         // Invalidate (not refetch) so the UI updates in the background while
         // the modal closes immediately.
         invalidateIntegrationCaches(queryClient);
+        void queryClient.invalidateQueries({
+          queryKey: integrationKeys.addable,
+        });
       } catch (error) {
         toast.error(
           `Failed to disconnect: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -231,7 +326,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         if (typeof window !== "undefined") {
           // Navigate to the published integration's marketplace page. The full
           // reload refetches data, so an explicit refetch here would be wasted.
-          window.location.href = publicUrl;
+          openUrl(publicUrl, { newTab: false });
         }
       } catch (error) {
         toast.error(
@@ -276,6 +371,8 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     error: error as Error | null,
     getIntegrationStatus,
     connectIntegration,
+    connectIntegrationWithoutToast,
+    connectAddableApp,
     disconnectIntegration,
     createCustomIntegration,
     deleteCustomIntegration,

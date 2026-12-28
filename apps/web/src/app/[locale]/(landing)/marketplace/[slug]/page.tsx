@@ -10,12 +10,13 @@ import {
   marketplaceDirectoryPages,
 } from "@/features/integrations/lib/marketplaceDirectoryPages";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
-import { relatedIntegrations } from "@/features/integrations/lib/relatedIntegrations";
+import { similarApps } from "@/features/integrations/lib/relatedIntegrations";
 import {
   getAllCommunityIntegrations,
   getIntegrationWorkflows,
   getNativeIntegrations,
   getPublicIntegration,
+  getWrittenPages,
   marketplaceApiIdentifier,
   marketplaceSlugsToPrerender,
 } from "@/features/integrations/lib/serverMarketplaceApi";
@@ -65,6 +66,14 @@ async function integrationAtSlug(
   return getPublicIntegration(await marketplaceApiIdentifier(slug));
 }
 
+/**
+ * Whether the app is one of the thousands beyond the built-in and published ones. An answer with
+ * no origin, from an API older than this build, says nothing: Gmail must not read as one of them.
+ */
+function isLongTail({ source, origin }: PublicIntegrationResponse): boolean {
+  return source === "platform" && origin != null && origin !== "code";
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const integration = await integrationAtSlug(slug);
@@ -85,6 +94,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: generateIntegrationDescription(integration),
     path: marketplacePath(integration.slug),
     image: `/api/og/integration?slug=${integration.slug}`,
+    // An app nobody has written a page for has one line of text: not worth a search result.
+    noIndex: isLongTail(integration) && !integration.content?.intro,
     keywords: [
       integrationName,
       `AI assistant for ${integrationName}`,
@@ -181,19 +192,25 @@ export default async function IntegrationPage({ params }: Props) {
   // Related integrations and workflows are fetched server-side so crawlers
   // see real links in the SSR HTML. Combos and the alternative guide come from
   // local JSON (no backend).
-  const [native, community, relatedWorkflows, automateCombos, alternative] =
-    await Promise.all([
-      getNativeIntegrations(),
-      // Natives come first in the directory, so a native page needs no community data.
-      integration.source === "platform" ? [] : getAllCommunityIntegrations(),
-      getIntegrationWorkflows(integration.integrationId, 4),
-      getAutomateCombos(slug),
-      getTranslatedAlternative(slug),
-    ]);
-  // A native page relates only to natives (community is empty for it).
-  const related = relatedIntegrations(integration, native, community);
+  const [
+    native,
+    written,
+    community,
+    relatedWorkflows,
+    automateCombos,
+    alternative,
+  ] = await Promise.all([
+    getNativeIntegrations(),
+    getWrittenPages(),
+    // Natives come first in the directory, so a native page needs no community data.
+    integration.source === "platform" ? [] : getAllCommunityIntegrations(),
+    getIntegrationWorkflows(integration.integrationId, 4),
+    getAutomateCombos(slug),
+    getTranslatedAlternative(slug),
+  ]);
+  const related = similarApps(integration, native, community);
   const directoryHref = marketplaceDirectoryHref(
-    marketplaceDirectoryPages(native, community),
+    marketplaceDirectoryPages(native, community, written),
     integration.slug,
   );
 

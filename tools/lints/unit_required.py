@@ -17,11 +17,12 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
+import functools
 from pathlib import Path
 import re
 
 from _call_index import CallIndex, Function, Module
-from _common import Violation, app_relative
+from _common import Violation, app_relative, walk
 from _write_paths import (
     EMPTY,
     SLOW,
@@ -112,13 +113,15 @@ STEP_KEYWORDS = frozenset({"block", "nx"})
 REPOSITORY_ERRORS = frozenset(
     {"RepositoryError", "AlreadyExistsError", "Exception", "BaseException"}
 )
+#: The commonest nodes, and none holds a call: a third of the walk went to visiting them.
+_CALL_FREE = (ast.Name, ast.Constant, ast.expr_context, ast.operator, ast.cmpop)
 _SQL_BUILDERS = frozenset({"insert", "update", "delete", "pg_insert"})
 _WRITE_SQL = re.compile(r"\b(INSERT|UPDATE|DELETE)\b", re.IGNORECASE)
 
 
 def _builds_write(method: ast.AST, module: Module, index: CallIndex, depth: int = 0) -> bool:
     """Whether method builds an INSERT, UPDATE or DELETE, itself or through a db-layer helper function."""
-    for node in ast.walk(method):
+    for node in walk(method):
         if not isinstance(node, ast.Call):
             continue
         func = node.func
@@ -164,7 +167,7 @@ def _is_sql_builder(name: str, module: Module) -> bool:
 def _self_calls(method: ast.AST) -> set[str]:
     return {
         node.func.attr
-        for node in ast.walk(method)
+        for node in walk(method)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and isinstance(node.func.value, ast.Name)
@@ -172,6 +175,7 @@ def _self_calls(method: ast.AST) -> set[str]:
     }
 
 
+@functools.cache
 def repository_writes(index: CallIndex) -> dict[str, frozenset[str]]:
     """Map each repository singleton's dotted name to the public methods of its class that write."""
     out: dict[str, frozenset[str]] = {}
@@ -359,7 +363,8 @@ class _Compiler:
                 out.append(effect)
             return
         for child in ast.iter_child_nodes(node):
-            self._collect(child, out, awaited=isinstance(node, ast.Await))
+            if not isinstance(child, _CALL_FREE):
+                self._collect(child, out, awaited=isinstance(node, ast.Await))
 
     def _hands_off(self, arg: ast.expr) -> bool:
         """Whether arg is a coroutine handed to a call that is not awaited: it runs later, in a task of its own."""
@@ -455,18 +460,25 @@ def _catches_repository_error(caught: ast.expr | None, module: Module) -> bool:
     return False
 
 
-def _slow_handles(index: CallIndex, module: Module, function: Function) -> set[str]:
+def _slow_names(index: CallIndex, module: Module) -> frozenset[str]:
+    """Names in module that come from a slow package: only an import can."""
+    return frozenset(
+        name
+        for name in module.imports
+        if (target := index.name_in(module, name)) is not None and _is_slow_package(target)
+    )
+
+
+def _slow_handles(function: Function, slow_names: frozenset[str]) -> set[str]:
     """Names bound to a client of a slow package: calls on them leave the process."""
+    if not slow_names:
+        return set()
 
     def slow(expr: ast.AST) -> bool:
-        for node in ast.walk(expr):
-            if isinstance(node, ast.Name) and (target := index.name_in(module, node.id)):
-                if _is_slow_package(target):
-                    return True
-        return False
+        return any(isinstance(node, ast.Name) and node.id in slow_names for node in walk(expr))
 
     handles: set[str] = set()
-    for node in ast.walk(function.node):
+    for node in walk(function.node):
         if isinstance(node, ast.Assign) and slow(node.value):
             handles |= {t.id for t in node.targets if isinstance(t, ast.Name)}
         elif isinstance(node, ast.With | ast.AsyncWith):
@@ -483,7 +495,7 @@ def _local_classes(index: CallIndex, module: Module, function: Function) -> dict
     for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs]:
         if (cls := index.class_of(module, arg.annotation)) is not None:
             out[arg.arg] = cls
-    for node in ast.walk(function.node):
+    for node in walk(function.node):
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             if (cls := index.class_of(module, node.annotation)) is not None:
                 out[node.target.id] = cls
@@ -525,6 +537,7 @@ def analyse(index: CallIndex) -> Analysis:
     bodies: dict[str, Seq] = {}
     functions: dict[str, Function] = {}
     callers: dict[str, set[str]] = {}
+    slow_names = {name: _slow_names(index, module) for name, module in index.modules.items()}
     for function in index.functions():
         if function.module.startswith("app.db.repositories."):
             continue
@@ -534,7 +547,7 @@ def analyse(index: CallIndex) -> Analysis:
             writes,
             function,
             module,
-            _slow_handles(index, module, function),
+            _slow_handles(function, slow_names[module.name]),
             set(),
             _local_classes(index, module, function),
         )
@@ -585,11 +598,12 @@ def check(files: list[Path]) -> list[Violation]:
         return []
     index = CallIndex.read(app_root)
     analysis = analyse(index)
+    scanned = {name for name, module in index.modules.items() if module.path.resolve() in wanted}
     violations: list[Violation] = []
     for key, function in analysis.functions.items():
-        path = index.modules[function.module].path
-        if path.resolve() not in wanted:
+        if function.module not in scanned:
             continue
+        path = index.modules[function.module].path
         worst = max((p.worst for p in analysis.summary(key).values()), key=len)
         if len(worst) < 2:
             continue

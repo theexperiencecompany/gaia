@@ -8,6 +8,9 @@ from langchain_core.tools import BaseTool
 from app.config.oauth_config import all_integrations
 from app.config.settings import settings
 from app.constants.browser import BROWSER_TOOL_CATEGORY, BrowserTool
+from app.constants.catalog import CATALOG_WARMUP_CONCURRENCY
+from app.constants.connectors import MANAGED_BY_CONNECTOR
+from app.constants.hil import TOOL_EFFECT_METADATA_KEY
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.models.execute_models import ToolEffect
@@ -143,6 +146,9 @@ class Tool:
         # later); True/False = reviewed (internal tools + curated slugs).
         self.destructive = destructive
         self.effect = effect
+        if effect is not None:
+            # On the tool itself, so whatever runs it knows without a registry to ask.
+            tool.metadata = {**(tool.metadata or {}), TOOL_EFFECT_METADATA_KEY: effect}
 
 
 @dataclass(frozen=True)
@@ -397,6 +403,7 @@ class ToolRegistry:
             account_tools,
             artifact_tool,
             browser_tools,
+            connector_tools,
             context_tool,
             desktop_tools,
             download_tool,
@@ -554,7 +561,9 @@ class ToolRegistry:
                 consent_label="Your installed skills",
             ),
             risk=CategoryRisk(
-                read_tools=frozenset({"list_installed_skills"}), destructive_tools=set()
+                # Installing, creating and updating ask in every HIL mode (ALWAYS_ASK_TOOLS).
+                read_tools=frozenset({"list_installed_skills"}),
+                destructive_tools=set(),
             ),
         )
 
@@ -646,12 +655,23 @@ class ToolRegistry:
                 destructive_tools=set(),
             ),
         )
+        # run_connector is execute-routed and gated per call by hil/policy (reads never ask); a
+        # read-only caller is refused it, since its spec, not the tool, says which calls only read.
+        self._add_category(
+            "connectors",
+            tools=[connector_tools.run_connector],
+            options=CategoryOptions(
+                require_integration=True, integration_name=MANAGED_BY_CONNECTOR
+            ),
+            risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
+        )
         self._add_category(
             "integrations",
             tools=[
                 *integration_tool.tools,
                 *integration_account_tools.tools,
                 *access_tool.tools,
+                connector_tools.define_connector,
             ],
             # Connecting, publishing, pairing a device or running on one would let an
             # outside app widen its own reach.
@@ -661,9 +681,8 @@ class ToolRegistry:
             ),
             risk=CategoryRisk(
                 read_tools=frozenset({"find_integrations", "list_devices"}),
-                # approve_device_pairing and disconnect_integration ask in every HIL mode
-                # (ALWAYS_ASK_TOOLS). A catalog connect needs no approval, since the user's
-                # own sign-in is the consent; a server_url connect always asks (policy.py).
+                # Pairing and disconnect always ask (ALWAYS_ASK_TOOLS); a catalog connect's sign-in
+                # is the consent; a server_url connect and a connector-replacing define ask (policy).
                 destructive_tools=set(),
             ),
         )
@@ -849,6 +868,7 @@ class ToolRegistry:
 
         catalog_batch: list[tuple[str, list[RawToolMetadata]]] = []
         total = 0
+        warmup_slots = asyncio.Semaphore(CATALOG_WARMUP_CONCURRENCY)
 
         async def load_metadata(
             integration: OAuthIntegration,
@@ -861,46 +881,47 @@ class ToolRegistry:
             space = subagent_config.tool_space
             specific = subagent_config.specific_tools
             exclude = set(subagent_config.exclude_tools or [])
-            try:
-                raw_tools = await composio_service.get_raw_tools_metadata(
-                    tool_kit=toolkit, specific_tools=specific
-                )
-            except Exception as e:
-                log.error(
-                    f"{LogTag.TOOL} Failed to load catalog metadata",
-                    toolkit=toolkit,
-                    error_type=type(e).__name__,
-                )
-                return
+            async with warmup_slots:
+                try:
+                    raw_tools = await composio_service.get_raw_tools_metadata(
+                        tool_kit=toolkit, specific_tools=specific
+                    )
+                except Exception as e:
+                    log.error(
+                        f"{LogTag.TOOL} Failed to load catalog metadata",
+                        toolkit=toolkit,
+                        error_type=type(e).__name__,
+                    )
+                    return
 
-            metas = [
-                _CatalogToolMeta(name=t.slug, description=getattr(t, "description", "") or "")
-                for t in raw_tools
-                if t.slug not in exclude
-            ]
-            if not metas:
-                return
+                metas = [
+                    _CatalogToolMeta(name=t.slug, description=t.description)
+                    for t in raw_tools
+                    if t.slug not in exclude
+                ]
+                if not metas:
+                    return
 
-            # Reuse the existing indexing path; it only reads .name/.description
-            # and is idempotent via the content-hash diff, so the
-            # later per-provider register_provider_tools re-index is a no-op.
-            try:
-                await index_tools_to_store([(m, space) for m in metas])
-            except Exception as e:
-                log.error(
-                    f"{LogTag.TOOL} Failed to index catalog metadata",
-                    toolkit=toolkit,
-                    error_type=type(e).__name__,
-                )
-                return
+                # Reuse the existing indexing path; it only reads .name/.description
+                # and is idempotent via the content-hash diff, so the
+                # later per-provider register_provider_tools re-index is a no-op.
+                try:
+                    await index_tools_to_store([(m, space) for m in metas])
+                except Exception as e:
+                    log.error(
+                        f"{LogTag.TOOL} Failed to index catalog metadata",
+                        toolkit=toolkit,
+                        error_type=type(e).__name__,
+                    )
+                    return
 
-            catalog_batch.append(
-                (
-                    integration.id,
-                    [{"name": m.name, "description": m.description} for m in metas],
+                catalog_batch.append(
+                    (
+                        integration.id,
+                        [{"name": m.name, "description": m.description} for m in metas],
+                    )
                 )
-            )
-            total += len(metas)
+                total += len(metas)
 
         # return_exceptions so one toolkit's failure can't abort the whole
         # population run and leave the catalog half-indexed.

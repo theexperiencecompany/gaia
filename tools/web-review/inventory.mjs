@@ -102,16 +102,6 @@ const BINDERS = {
   "/workflows/[id]": () => [{ url: `/workflows/${seed.workflows.digest}`, label: "workflow: morning digest" }],
   "/use-cases/[slug]": () => [{ url: `/use-cases/${seed.useCaseSlug}`, label: "use case: seeded public workflow" }],
   "/profile/[id]": () => [{ url: `/profile/${seed.users.review.id}`, label: "profile: review user" }],
-  // Prebuilt CI bundles build with API_BASE_URL_INTERNAL=off (no API at build time), so
-  // marketplace dynamic routes aren't in prerender-manifest.json; bind them directly when absent.
-  "/marketplace/[slug]": () => {
-    const url = firstPrerendered("/marketplace/[slug]") ?? "/marketplace/gmail";
-    return [{ url, label: `marketplace: ${url.split("/").pop()}` }];
-  },
-  "/marketplace/page/[page]": () => {
-    const url = firstPrerendered("/marketplace/page/[page]") ?? "/marketplace/page/2";
-    return [{ url, label: "marketplace: page 2" }];
-  },
 };
 
 const targets = [];

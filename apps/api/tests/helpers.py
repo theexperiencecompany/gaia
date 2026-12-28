@@ -13,9 +13,11 @@ from collections.abc import (
 )
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta, tzinfo
+from functools import cache
 import hashlib
 import hmac
 from http.cookies import Morsel, SimpleCookie
+from importlib.metadata import version
 import importlib.util
 import json
 import math
@@ -28,7 +30,7 @@ import time
 from types import ModuleType, SimpleNamespace
 from typing import Any, ClassVar, ParamSpec, Self, TypedDict, TypeVar, cast, override
 from unittest.mock import AsyncMock, MagicMock, NonCallableMock, _Call, patch
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import SplitResult, urlsplit, urlunsplit
 import zoneinfo
 
 from alembic import command
@@ -166,10 +168,7 @@ async def disconnect_pool(client: fakeredis.aioredis.FakeRedis) -> None:
 
 
 def clock_at(moment: datetime) -> type[datetime]:
-    """Build a datetime class whose now() is always moment, for a module that must ask for it in UTC.
-
-    freezegun walks every loaded module to do this, which takes minutes with the app imported.
-    """
+    """Build a datetime class whose now() is always moment, for a module that must ask for it in UTC."""
 
     class _Clock(datetime):
         @classmethod
@@ -432,17 +431,75 @@ def create_test_engine(url: str, *, pooled: bool = True) -> AsyncEngine:
     return postgresql_module.create_postgres_engine(url, poolclass=NullPool)
 
 
-async def ensure_migrated_database(url: str) -> None:
-    """Create url's database when it is missing and migrate it as a release does, once per process.
+_TEMPLATE_LOCK_ID = 748_291_043
 
-    LangGraph's tables too, so a test's checkpointer finds them and never runs their DDL beside
-    another test.
+
+@cache
+def _schema_digest() -> str:
+    """Hash everything migrate_schema's result comes from: the db package, LangGraph's setup and its version."""
+    app = Path(__file__).resolve().parents[1] / "app"
+    sources = [
+        *sorted((app / "db").rglob("*.py")),
+        app / "agents/core/graph_builder/checkpointer_manager.py",
+        app / "constants/db.py",
+    ]
+    digest = hashlib.sha256(version("langgraph-checkpoint-postgres").encode())
+    for source in sources:
+        digest.update(f"\0{source.relative_to(app)}\0".encode())
+        digest.update(source.read_bytes())
+    return digest.hexdigest()
+
+
+async def _is_migrated(admin: asyncpg.Connection, name: str) -> bool:
+    """Say whether the database exists and this schema code built it."""
+    stamp = await admin.fetchval(
+        "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = $1", name
+    )
+    return bool(stamp == _schema_digest())
+
+
+async def _stamp_migrated(admin: asyncpg.Connection, name: str) -> None:
+    await admin.execute(f"COMMENT ON DATABASE \"{name}\" IS '{_schema_digest()}'")
+
+
+async def ensure_migrated_database(url: str) -> None:
+    """Create url's database when it is missing and migrate it as a release does, once per schema.
+
+    A mutant's child is a new process, and re-running every migration's no-op was most of its
+    time: the database carries the digest of the schema code that built it. Databases are cloned
+    from one migrated template per checkout, so parallel workers run the migrations once.
     """
     if url in _migrated_databases:
         return
-    await _create_database_if_missing(url)
-    await migrate_schema(url)
+    parts = urlsplit(url)
+    name = parts.path.lstrip("/")
+    lane_db = urlsplit(_LANE_POSTGRES_URL).path.lstrip("/")
+    template_name = f"{lane_db}_tpl_{_CHECKOUT}"
+    admin = await asyncpg.connect(urlunsplit(parts._replace(path="/postgres", query="")))
+    try:
+        if not await _is_migrated(admin, name):
+            if await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
+                await migrate_schema(url)
+            else:
+                await admin.execute("SELECT pg_advisory_lock($1)", _TEMPLATE_LOCK_ID)
+                try:
+                    if not await _is_migrated(admin, template_name):
+                        await _build_template(admin, template_name, parts)
+                    await admin.execute(f'CREATE DATABASE "{name}" TEMPLATE "{template_name}"')
+                finally:
+                    await admin.execute("SELECT pg_advisory_unlock($1)", _TEMPLATE_LOCK_ID)
+            await _stamp_migrated(admin, name)
+    finally:
+        await admin.close()
     _migrated_databases.add(url)
+
+
+async def _build_template(admin: asyncpg.Connection, name: str, parts: SplitResult) -> None:
+    """Migrate a new template; one an older schema left is dropped, or its clones would be behind."""
+    await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+    await admin.execute(f'CREATE DATABASE "{name}"')
+    await migrate_schema(urlunsplit(parts._replace(path=f"/{name}")))
+    await _stamp_migrated(admin, name)
 
 
 @contextmanager
@@ -1006,6 +1063,10 @@ class WideEventRecorder:
         return matches[0]
 
 
+# The credential store's key in tests (the credential_key fixture): the hermetic env's is no 32-byte key.
+TEST_CREDENTIAL_KEY = Fernet.generate_key().decode()
+
+
 @contextmanager
 def emitted_log_records() -> Generator[list[dict[str, Any]]]:
     """Collect every record the real loguru sink is handed, as the JSON sink serializes it."""
@@ -1523,3 +1584,26 @@ def subscriptions(*pubsubs: DroppingPubSub) -> Generator[None]:
 
     with patch.object(redis_cache, "redis", Client()):
         yield
+
+
+def uuid6_aged(days_ago: float) -> str:
+    """Build a LangGraph checkpoint id (uuid6) minted days_ago in the past."""
+    age = datetime.now(UTC) - timedelta(days=days_ago) - datetime(1582, 10, 15, tzinfo=UTC)
+    ticks = int(age.total_seconds() * 10_000_000)
+    high, mid, low = (ticks >> 28) & 0xFFFFFFFF, (ticks >> 12) & 0xFFFF, ticks & 0x0FFF
+    return f"{high:08x}-{mid:04x}-6{low:03x}-8001-4f618c253aee"
+
+
+def composio_webhook_headers(
+    body: bytes, webhook_id: str, secret: str, *, sent_at: datetime | None = None
+) -> dict[str, str]:
+    """Return the headers Composio signs a delivery with, sent now unless sent_at says when."""
+    timestamp = str(int((sent_at or datetime.now(UTC)).timestamp()))
+    signed = f"{webhook_id}.{timestamp}.".encode() + body
+    digest = hmac.new(secret.encode(), signed, hashlib.sha256).digest()
+    return {
+        "content-type": "application/json",
+        "webhook-id": webhook_id,
+        "webhook-timestamp": timestamp,
+        "webhook-signature": f"v1,{base64.b64encode(digest).decode()}",
+    }

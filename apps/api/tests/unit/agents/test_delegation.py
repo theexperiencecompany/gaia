@@ -11,10 +11,10 @@ from contextlib import contextmanager
 from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import fakeredis.aioredis
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 import pytest
 
 from app.agents.core.agent_utils import IntegrationMetadata
@@ -34,6 +34,7 @@ from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, 
 from app.agents.prompts import delegation_prompts
 from app.agents.prompts.delegation_prompts import (
     BACKGROUND_DELEGATION_ACK,
+    SUBAGENT_CUT_BY_RESTART,
     SUBAGENT_FAILED_RESULT,
     SUBAGENT_RESULT_ENTRY,
     THREAD_BUSY_REFUSAL,
@@ -55,6 +56,7 @@ from app.services.conversation.tool_cards import FoldedCards
 from app.utils import background_tasks
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log
+from tests._harness.waits import never, quiet
 from tests.helpers import WideEventRecorder, captured_wide_event, last_await
 from tests.unit.services.conversation.log_helpers import user
 from tests.unit.services.conversation.runtime_doubles import Runtime
@@ -102,7 +104,7 @@ def _delegation(parent: AgentConfigurable | None = None) -> Delegation:
             stream_id=parent.get("stream_id"),
         ),
         subagent_id="row-1",
-        tool_call_id="call-1",
+        call_key="call-1",
         task="summarise the report",
         display=SubagentDisplay(name="summarise the report", agent_type="spawned"),
         parent_configurable=parent,
@@ -131,6 +133,13 @@ async def redis() -> AsyncIterator[Any]:
     with patch.object(redis_cache, "redis", client):
         yield client
     await client.aclose()
+
+
+@pytest.fixture(autouse=True)
+def on_thread() -> Iterator[AsyncMock]:
+    """Return what the subagent's thread already holds; nothing, for a call entered the first time."""
+    with patch(f"{MODULE}.thread_messages", new=AsyncMock(return_value=[])) as held:
+        yield held
 
 
 @pytest.fixture
@@ -311,6 +320,37 @@ class TestABlockingRun:
         h.execute.assert_not_awaited()
         assert result.startswith("summarise the report is already running on this integration")
         assert "message_subagent" in result and "cancel_subagent" in result
+
+    @pytest.mark.regression
+    async def test_a_call_entered_again_goes_on_from_its_thread(
+        self, redis: Any, on_thread: AsyncMock
+    ) -> None:
+        """Its server died mid-run: the task was sent again, and what it had done was done twice."""
+        first = _delegation()
+        await RunningSubagents(CONVERSATION).claim(
+            first.running_record(stream_id="dead", dispatched_by="dead")
+        )
+        thread = [HumanMessage("summarise the report"), AIMessage("read it before the crash")]
+        on_thread.return_value = thread
+        run = AsyncMock(return_value=SubagentOutcome(text="done"))
+        again = _delegation()
+        with patch(f"{MODULE}.execute_subagent_stream", new=run):
+            outcome = await _drive(again, again.ctx, MagicMock())
+            assert await delegate(_delegation(), background=False) == "done"
+
+        assert [each.kwargs["ctx"].initial_state for each in run.await_args_list] == [None, None]
+        assert on_thread.await_args_list[:2] == [call(again.ctx), call(again.ctx)]
+        # The workflow's call record keeps what was done before the server died.
+        assert outcome.run_messages == tuple(thread)
+
+    async def test_a_thread_two_runs_wait_for_goes_to_neither_twice(self, redis: Any) -> None:
+        """The dead run's hold is freed, but another run takes the thread before this call can."""
+        registry = MagicMock(claim=AsyncMock(return_value=False), left_by_dead_run=AsyncMock())
+        registry.left_by_dead_run.return_value = True
+        with patch(f"{MODULE}.RunningSubagents", return_value=registry):
+            result = await delegate(_delegation(), background=False)
+
+        assert "is already running" in result
 
 
 class TestABackgroundDispatch:
@@ -709,6 +749,27 @@ class TestABackgroundRunsBoundary:
         assert await RunningSubagents(CONVERSATION).get("row-1") is None
         assert not await _thread_held()
 
+    @pytest.mark.regression
+    async def test_a_run_cut_off_by_a_deploy_tells_the_executor(
+        self, redis: Any, client_edges: SimpleNamespace
+    ) -> None:
+        """It landed nothing, so the executor waited for a result nobody would send."""
+        stopping = asyncio.Event()
+        stopping.set()
+        with (
+            patch(f"{MODULE}.execute_subagent_stream", new=AsyncMock(side_effect=never)),
+            patch(f"{MODULE}.shutdown_requested", return_value=stopping),
+        ):
+            await delegate(_delegation(), background=True)
+            await quiet()
+            assert await background_tasks.drain_background_tasks(0) >= 1
+
+        cut = SUBAGENT_FAILED_RESULT.format(
+            name="summarise the report", error=SUBAGENT_CUT_BY_RESTART
+        )
+        assert _landings(client_edges.deliver) == [_landing(cut)]
+        assert not await _thread_held()
+
     async def test_a_landing_that_cannot_be_delivered_is_recorded(
         self, redis: Any, client_edges: SimpleNamespace, recorder: WideEventRecorder
     ) -> None:
@@ -868,10 +929,10 @@ async def test_a_resumed_runs_call_record_holds_every_call_on_its_thread() -> No
         patch(
             f"{MODULE}.execute_subagent_stream", AsyncMock(side_effect=[RuntimeError("x"), resumed])
         ),
-        patch(f"{MODULE}.thread_messages", AsyncMock(return_value=thread)) as read,
+        patch(f"{MODULE}.thread_messages", AsyncMock(side_effect=[[], thread])) as read,
     ):
         outcome = await _drive(delegation, delegation.ctx, MagicMock())
 
     assert outcome.run_messages == tuple(thread)
     assert outcome.text == "done"
-    read.assert_awaited_once_with(delegation.ctx)
+    read.assert_awaited_with(delegation.ctx)

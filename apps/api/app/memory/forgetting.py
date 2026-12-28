@@ -28,7 +28,7 @@ from app.memory.extraction import pick_revealing
 from app.memory.locks import memory_lock
 from app.memory.management import retire_memory
 from app.memory.user_time import local_today
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.errors import AppError
 from shared.py.wide_events import log
 
@@ -75,7 +75,9 @@ async def forget_about(user_id: str, subject: str) -> Forgotten:
         notes = await _forget_notes(user_id, subject, vector)
     await invalidate_user_memory_caches(user_id)
     # Every prompt quotes the core documents: the usual wait for more changes is too long here.
-    spawn_background_task(consolidate_pending(user_id), name="memory_forget_consolidation")
+    spawn_background_task(
+        consolidate_pending(user_id), name="memory_forget_consolidation", if_cut=IfCut.LOST
+    )
     return Forgotten(notes, exchanges, lines)
 
 
@@ -139,6 +141,7 @@ async def forget_memory(user_id: str, memory_id: str) -> bool:
     spawn_background_task(
         _forget_elsewhere(user_id, memory.content, memory.source_conversation_id),
         name="memory_forget_elsewhere",
+        if_cut=IfCut.LOST,
     )
     return True
 

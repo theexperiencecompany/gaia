@@ -1,5 +1,6 @@
 """Integration connection service - handles connect/disconnect logic."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TypedDict, Unpack
 
@@ -12,6 +13,7 @@ from app.config.oauth_config import (
     get_integration_by_id,
 )
 from app.config.settings import settings
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import (
     MAX_ACCOUNTS_PER_INTEGRATION,
     NOT_SET_UP_ON_INSTANCE,
@@ -21,6 +23,9 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.errors import RepositoryError
 from app.db.unit_of_work import unit_of_work
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
+from app.models.connector_cards import (
+    ConnectorCardInfo,
+)
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.models.integrations.composio import ComposioConnectLink
 from app.models.mcp_config import McpAuthChallenge, McpProbeResult
@@ -35,6 +40,7 @@ from app.services.composio.auth_config_resolver import auth_config_id_for
 from app.services.composio.composio_service import get_composio_service
 from app.services.composio.error_detail import AuthConfigNotFoundError, composio_error_fields
 from app.services.connect_link_service import build_connect_link_url
+from app.services.connectors.connect import connect_connector, disconnect_connector
 from app.services.integrations.custom_crud import delete_custom_integration
 from app.services.integrations.hook_registry import emit_disconnected
 from app.services.integrations.integration_accounts import at_account_limit, get_account_record
@@ -97,6 +103,11 @@ def build_integrations_config() -> IntegrationsConfigResponse:
                 slug=integration.id,  # Platform integrations use ID as slug
                 origin=integration.origin,
                 icon_url=integration.icon_url,
+                connector=(
+                    ConnectorCardInfo.from_spec(integration.connector_config, from_catalog=True)
+                    if integration.connector_config
+                    else None
+                ),
             )
         )
     return IntegrationsConfigResponse(integrations=integration_configs)
@@ -502,12 +513,69 @@ async def connect_composio_integration(
     )
 
 
+def _connect_error(resolved: ResolvedIntegration, message: str) -> ConnectIntegrationResponse:
+    return ConnectIntegrationResponse(
+        status="error", integration_id=resolved.integration_id, name=resolved.name, error=message
+    )
+
+
+async def _connect_refusal(resolved: ResolvedIntegration, user_id: str) -> str | None:
+    """Why this user cannot start connecting the integration at all; None when they can."""
+    if not await can_user_access_integration(resolved, user_id):
+        return f"Integration {resolved.integration_id} is not accessible"
+    platform = resolved.platform_integration
+    if resolved.source == "platform" and platform and not platform.available:
+        return f"Integration {resolved.integration_id} is not available yet"
+    return None
+
+
+async def _start_connect(
+    user_id: str,
+    resolved: ResolvedIntegration,
+    *,
+    redirect_path: str,
+    bearer_token: str | None,
+    connector_fields: Mapping[str, str] | None,
+    start: ConnectStart | None,
+) -> ConnectIntegrationResponse:
+    """Start the connect flow of the integration's kind."""
+    integration_id = resolved.integration_id
+    if resolved.managed_by == "mcp":
+        return await connect_mcp_integration(
+            user_id=user_id,
+            integration_id=integration_id,
+            integration_name=resolved.name,
+            requires_auth=resolved.requires_auth,
+            redirect_path=redirect_path,
+            server_url=resolved.mcp_config.server_url if resolved.mcp_config else None,
+            is_platform=resolved.source == "platform",
+            bearer_token=bearer_token,
+            through_link=start is not None and start.through_link,
+        )
+    if resolved.managed_by == "composio":
+        provider = resolved.platform_integration.provider if resolved.platform_integration else None
+        if not provider:
+            return _connect_error(resolved, "Provider not configured")
+        return await connect_composio_integration(
+            user_id=user_id,
+            integration_id=integration_id,
+            integration_name=resolved.name,
+            provider=provider,
+            redirect_path=redirect_path,
+            start=start,
+        )
+    if resolved.managed_by == MANAGED_BY_CONNECTOR:
+        return await connect_connector(user_id, integration_id, connector_fields)
+    return _connect_error(resolved, f"Unsupported integration type: {resolved.managed_by}")
+
+
 async def initiate_integration_connection(
     user_id: str,
     resolved: ResolvedIntegration,
     *,
     redirect_path: str = "/integrations",
     bearer_token: str | None = None,
+    connector_fields: Mapping[str, str] | None = None,
     start: ConnectStart | None = None,
 ) -> ConnectIntegrationResponse:
     """Start a resolved integration's connect flow; shared by POST /connect and /connect-link.
@@ -515,57 +583,20 @@ async def initiate_integration_connection(
     A raised failure is logged with the provider's text and answered with connect_failure_copy.
     """
     integration_id = resolved.integration_id
-    if not await can_user_access_integration(resolved, user_id):
-        return ConnectIntegrationResponse(
-            status="error",
-            integration_id=integration_id,
-            name=resolved.name,
-            error=f"Integration {integration_id} is not accessible",
-        )
-    if not is_safe_redirect_path(redirect_path):
-        redirect_path = "/integrations"
-
-    def _error(message: str) -> ConnectIntegrationResponse:
-        return ConnectIntegrationResponse(
-            status="error",
-            integration_id=integration_id,
-            name=resolved.name,
-            error=message,
-        )
-
-    if (
-        resolved.source == "platform"
-        and resolved.platform_integration
-        and not resolved.platform_integration.available
-    ):
-        return _error(f"Integration {integration_id} is not available yet")
-
-    provider = resolved.platform_integration.provider if resolved.platform_integration else None
+    refusal = await _connect_refusal(resolved, user_id)
+    if refusal is not None:
+        return _connect_error(resolved, refusal)
     try:
-        if resolved.managed_by == "mcp":
-            return await connect_mcp_integration(
-                user_id=user_id,
-                integration_id=integration_id,
-                integration_name=resolved.name,
-                requires_auth=resolved.requires_auth,
-                redirect_path=redirect_path,
-                server_url=resolved.mcp_config.server_url if resolved.mcp_config else None,
-                is_platform=resolved.source == "platform",
-                bearer_token=bearer_token,
-                through_link=start is not None and start.through_link,
-            )
-        if resolved.managed_by == "composio":
-            if not provider:
-                return _error("Provider not configured")
-            return await connect_composio_integration(
-                user_id=user_id,
-                integration_id=integration_id,
-                integration_name=resolved.name,
-                provider=provider,
-                redirect_path=redirect_path,
-                start=start,
-            )
-        return _error(f"Unsupported integration type: {resolved.managed_by}")
+        return await _start_connect(
+            user_id,
+            resolved,
+            redirect_path=redirect_path
+            if is_safe_redirect_path(redirect_path)
+            else "/integrations",
+            bearer_token=bearer_token,
+            connector_fields=connector_fields,
+            start=start,
+        )
     except AuthConfigNotFoundError as e:
         log.error(
             f"{LogTag.INTEGRATION} Integration has no auth config in this Composio project",
@@ -574,7 +605,7 @@ async def initiate_integration_connection(
             user_id=user_id,
         )
         log.set(integration={"id": integration_id, "status": "not_set_up"})
-        return _error(f"{resolved.name} {NOT_SET_UP_ON_INSTANCE}")
+        return _connect_error(resolved, f"{resolved.name} {NOT_SET_UP_ON_INSTANCE}")
     except Exception as e:
         log.error(
             f"{LogTag.INTEGRATION} Failed to initiate connection",
@@ -583,17 +614,25 @@ async def initiate_integration_connection(
             **composio_error_fields(e),
         )
         log.set(integration={"id": integration_id, "status": "error"})
-        return _error(connect_failure_copy(resolved.name))
+        return _connect_error(resolved, connect_failure_copy(resolved.name))
 
 
 async def disconnect_integration(user_id: str, integration_id: str) -> IntegrationSuccessResponse:
     """Disconnect an integration for the user."""
     log.set(integration={"provider": integration_id, "action": "disconnect"})
-    resolved = await IntegrationResolver.resolve(integration_id)
+    resolved = await IntegrationResolver.resolve_for_user(integration_id, user_id)
     if not resolved:
         raise ValueError(f"Integration {integration_id} not found")
 
-    if resolved.source == "custom":
+    if resolved.managed_by == MANAGED_BY_CONNECTOR:
+        # A catalog one lists without a record; nobody can add a withdrawn one again; a custom one stays.
+        await disconnect_connector(
+            user_id,
+            integration_id,
+            remove=resolved.source == "platform" or resolved.no_longer_published,
+        )
+
+    elif resolved.source == "custom":
         mcp_client = await get_mcp_client(user_id=user_id)
         await mcp_client.disconnect(integration_id)
         await remove_user_integration(user_id, integration_id)
@@ -637,21 +676,23 @@ async def disconnect_integration(user_id: str, integration_id: str) -> Integrati
 
 
 async def remove_from_workspace(user_id: str, integration_id: str) -> bool:
-    """Remove an integration from the workspace, revoking its Composio accounts when it has any."""
+    """Remove an integration from the workspace, revoking its accounts first when it has any."""
     record = await get_account_record(user_id, integration_id)
-    if record is not None and record.accounts:
-        await disconnect_integration(user_id, integration_id)
-        return True
-    return await remove_user_integration(user_id, integration_id)
+    if record is None or not record.accounts:
+        return await remove_user_integration(user_id, integration_id)
+    await disconnect_integration(user_id, integration_id)
+    # A disconnect keeps a custom integration's row to reconnect; removing it must not.
+    await remove_user_integration(user_id, integration_id)
+    return True
 
 
 async def _invalidate_caches(user_id: str, integration_id: str, managed_by: ManagedBy) -> None:
     """Invalidate relevant caches after disconnect."""
     # Determine whether to delete record or set status to "created"
-    if managed_by == "mcp":
-        # MCP integrations: record already deleted in main disconnect logic
+    if managed_by in ("mcp", MANAGED_BY_CONNECTOR):
         log.info(
-            f"{LogTag.INTEGRATION} MCP integration record removed", integration_id=integration_id
+            f"{LogTag.INTEGRATION} Disconnect already settled the record",
+            integration_id=integration_id,
         )
     else:
         # Check if it's a platform integration (defined in oauth_config.py)

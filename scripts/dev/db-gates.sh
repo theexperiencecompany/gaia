@@ -27,9 +27,13 @@ cd "$repo_root/apps/api"
 
 case "${1:-}" in
   check)
-    "${alembic[@]}" upgrade head
-    "${alembic[@]}" check
-    "$uv_bin" run --frozen --group backend python scripts/schema_parity.py
+    # Migrate gaia_test_schema ONCE and reuse it across alembic check, schema_parity,
+    # and the sibling schema-lint / splinter / plpgsql-check gates (saves 2 full migrations).
+    dsn="$("${schema_db[@]}" ensure)"
+    migrated_db="${dsn##*/}"
+    migrated_db="${migrated_db%%\?*}"
+    POSTGRES_URL="$dsn" DATABASE_URL="$dsn" "${alembic[@]}" check
+    "$uv_bin" run --frozen --group backend python scripts/schema_parity.py --migrated-db "$migrated_db"
     ;;
   lint)
     sql_file="$(mktemp)"
@@ -50,8 +54,7 @@ case "${1:-}" in
     "${schema_db[@]}" check
     ;;
   splinter | plpgsql-check)
-    "${schema_db[@]}" ensure >/dev/null
-    "${schema_db[@]}" "$1"
+    "${schema_db[@]}" --ensure "$1"
     ;;
   *)
     echo "usage: db-gates.sh check|lint|schema-lint|splinter|plpgsql-check" >&2

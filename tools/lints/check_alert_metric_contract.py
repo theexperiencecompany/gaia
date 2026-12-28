@@ -30,11 +30,14 @@ import argparse
 import ast
 from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 import re
 import sys
+from typing import TypedDict
 
-from _common import Violation, iter_python_files, report_rule
+from _common import Violation, iter_python_files, report_rule, walk
+from _file_facts import Extraction, file_facts
 import promql_parser
 
 _HERE = Path(__file__).resolve().parent
@@ -152,11 +155,18 @@ class _Scope:
     records: set[Symbol]
 
 
+class _Names(TypedDict):
+    """What one file imports and defines at its top level."""
+
+    #: Each imported local name with its (module, attribute).
+    imports: list[tuple[str, str, str]]
+    defined: list[str]
+
+
 @dataclass
 class _Module:
     name: str
     path: Path
-    tree: ast.Module
     imports: dict[str, Symbol]
     defined: set[str]
     scopes: dict[str, _Scope]
@@ -174,7 +184,7 @@ def _imports(tree: ast.Module, module: str, is_package: bool) -> dict[str, Symbo
     """Map each imported local name to (module, attribute); a module import has attribute ''."""
     package = module.split(".") if is_package else module.split(".")[:-1]
     found: dict[str, Symbol] = {}
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.ImportFrom):
             base = package[: len(package) - node.level + 1] if node.level else []
             source = ".".join([*base, *(node.module.split(".") if node.module else [])])
@@ -197,37 +207,76 @@ def _functions(tree: ast.Module) -> Iterator[tuple[str, ast.AST]]:
                     yield f"{node.name}.{item.name}", item
 
 
+def _named_in(root: Path, path: Path) -> _Names:
+    tree = _parse(path)
+    imports = _imports(tree, _module_name(root, path), path.name == "__init__.py")
+    assigned = {t.id for node in tree.body for t in _assigned(node) if isinstance(t, ast.Name)}
+    declared = {
+        node.name
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+    }
+    return {
+        "imports": [(name, *symbol) for name, symbol in imports.items()],
+        "defined": sorted(assigned | declared),
+    }
+
+
+def _parse(path: Path) -> ast.Module:
+    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+
 class _Program:
-    """Every production Python module, with names resolved across imports and re-exports."""
+    """Every production Python module, with names resolved across imports and re-exports.
+
+    Only a module that imports prometheus_client can register a collector, and only one that
+    imports such a module can record it, so the bodies of the others are never read.
+    """
 
     def __init__(self, repo: Path) -> None:
         self.modules: dict[str, _Module] = {}
         for root in PYTHON_ROOTS:
             packages = [repo / root / package for package in PYTHON_PACKAGES]
-            for path in iter_python_files([p for p in packages if p.is_dir()]):
+            files = iter_python_files([p for p in packages if p.is_dir()])
+            named_in = Extraction("metric-names", partial(_named_in, repo / root))
+            facts = file_facts(named_in, files, repo)
+            for path, names in facts.items():
                 name = _module_name(repo / root, path)
-                tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
                 self.modules[name] = _Module(
                     name=name,
                     path=path,
-                    tree=tree,
-                    imports=_imports(tree, name, path.name == "__init__.py"),
-                    defined={
-                        target.id
-                        for node in tree.body
-                        for target in _assigned(node)
-                        if isinstance(target, ast.Name)
-                    }
-                    | {
-                        node.name
-                        for node in tree.body
-                        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
-                    },
+                    imports={local: (source, attr) for local, source, attr in names["imports"]},
+                    defined=set(names["defined"]),
                     scopes={},
                     toplevel=set(),
                 )
+        self.homes = {
+            module.name: _parse(module.path)
+            for module in self.modules.values()
+            if any(source == "prometheus_client" for source, _ in module.imports.values())
+        }
         for module in self.modules.values():
-            self._index(module)
+            if module.name in self.homes:
+                self._index(module, self.homes[module.name])
+            elif self._reaches_a_home(module):
+                self._index(module, _parse(module.path))
+
+    def _reaches_a_home(self, module: _Module) -> bool:
+        """Whether a name in module can denote a collector: itself, or as an attribute of a module it imports."""
+        for name in module.imports:
+            symbol = self.resolve(module, name)
+            if symbol is None:
+                continue
+            if symbol[0] in self.homes:
+                return True
+            imported = self.modules.get(symbol[0])
+            if symbol[1] == "" and imported is not None and self._re_exports(imported):
+                return True
+        return False
+
+    def _re_exports(self, module: _Module) -> bool:
+        symbols = (self.resolve(module, name) for name in module.imports)
+        return any(symbol is not None and symbol[0] in self.homes for symbol in symbols)
 
     def resolve(self, module: _Module, name: str) -> Symbol | None:
         """Return the (module, symbol) a local name denotes, following re-exports to the definition."""
@@ -256,16 +305,16 @@ class _Program:
                 return self.resolve(self.modules[base[0]], node.attr)
         return None
 
-    def _index(self, module: _Module) -> None:
+    def _index(self, module: _Module, tree: ast.Module) -> None:
         in_function: set[int] = set()
-        for name, function in _functions(module.tree):
+        for name, function in _functions(tree):
             scope = _Scope(references=set(), records=set())
-            for node in ast.walk(function):
+            for node in walk(function):
                 in_function.add(id(node))
                 self._visit(module, node, scope)
             module.scopes[name] = scope
         outside = _Scope(references=set(), records=set())
-        for node in ast.walk(module.tree):
+        for node in walk(tree):
             if id(node) not in in_function:
                 self._visit(module, node, outside)
         module.toplevel = outside.references
@@ -357,8 +406,9 @@ def python_metrics(repo: Path) -> tuple[list[Metric], list[Violation]]:
     program = _Program(repo)
     metrics: list[Metric] = []
     unreadable: list[Violation] = []
-    for module in program.modules.values():
-        for node in module.tree.body:
+    for name, tree in program.homes.items():
+        module = program.modules[name]
+        for node in tree.body:
             targets = [target for target in _assigned(node) if isinstance(target, ast.Name)]
             built = _collector_call(module, getattr(node, "value", None))
             if built is None or not targets:

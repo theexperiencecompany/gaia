@@ -54,6 +54,8 @@ case "$1" in
     done
     [[ -n "$name" ]] && printf '%s\\n' "$label" > "$REC/label-$name"
     echo "container-id"; exit 0 ;;
+  # $REC/daemon-down: no Docker daemon answers.
+  info) [ ! -f "$REC/daemon-down" ]; exit ;;
   pull|logs) exit 0 ;;
   rm)
     for a in "$@"; do rm -f "$REC/label-$a"; done
@@ -69,8 +71,16 @@ case "$1" in
     esac
     # $REC/rabbit-store-broken: the broker answers diagnostics but cannot write its metadata store.
     if [ -f "$REC/rabbit-store-broken" ]; then
-      case "$*" in *rabbitmqctl*add_vhost*) echo "Error: metadata store unavailable" >&2; exit 69 ;; esac
+      case "$*" in *rabbitmqctl*rabbit_vhost:add*) echo "Error: metadata store unavailable" >&2; exit 69 ;; esac
     fi
+    # $REC/pg-setup-probes: for that many more probes only the setup server is up, on the socket alone.
+    case "$*" in *pg_isready*)
+      left="$(cat "$REC/pg-setup-probes" 2>/dev/null || echo 0)"
+      if [ "$left" -gt 0 ]; then
+        echo $((left - 1)) > "$REC/pg-setup-probes"
+        case "$*" in *"-h 127.0.0.1"*) exit 2 ;; *) exit 0 ;; esac
+      fi ;;
+    esac
     # $REC/hang-<command> makes that command never answer, like a wedged broker.
     for a in "$@"; do [ -f "$REC/hang-$a" ] && exec sleep 600; done
     # psql SELECT-1 existence probe answers "1"; everything else just succeeds.
@@ -146,6 +156,16 @@ def test_another_users_files_in_the_shared_run_dir_do_not_stop_a_lane(tmp_path: 
 
 
 # --- teardown must never red a green lane -----------------------------------
+
+
+def test_up_without_a_docker_daemon_fails_at_once_and_says_so(tmp_path: Path) -> None:
+    """Regression: each pull and build was retried five times against a dead daemon, 11 minutes in all."""
+    (tmp_path / "daemon-down").touch()
+    result = run(tmp_path, "up")
+
+    assert result.returncode != 0
+    assert "Docker daemon does not answer" in result.stdout + result.stderr
+    assert "pull" not in docker_log(tmp_path)
 
 
 def test_down_without_services_succeeds(tmp_path: Path) -> None:
@@ -432,6 +452,41 @@ def test_a_second_exec_on_one_lane_waits_instead_of_wiping_the_first(tmp_path: P
         _stop(procs)
 
 
+def test_an_exec_on_other_flags_waits_instead_of_replacing_a_database_in_use(
+    tmp_path: Path,
+) -> None:
+    # Two checkouts of different commits share a lane; the newer flags must not cost the first its server.
+    release = tmp_path / "release"
+    started = tmp_path / "started"
+    first = _popen_exec(
+        tmp_path, f"touch {started}; while [ ! -f {release} ]; do sleep 0.1; done", "first"
+    )
+    procs = [first]
+    try:
+        for _ in range(100):
+            if started.exists():
+                break
+            time.sleep(0.1)
+        assert started.exists(), "first run never reached its command"
+        (tmp_path / "label-gaia-test-postgres-3").write_text("stale-fingerprint\n")
+        (tmp_path / "docker.log").unlink()
+        second = _popen_exec(tmp_path, "echo second-ran", "second")
+        procs.append(second)
+        for _ in range(100):
+            if "waiting for it to finish" in (tmp_path / "second.err").read_text():
+                break
+            time.sleep(0.1)
+        assert "waiting for it to finish" in (tmp_path / "second.err").read_text()
+        assert "rm -f gaia-test-postgres-3" not in docker_log(tmp_path)
+        release.touch()
+        second.wait(timeout=60)
+        assert second.returncode == 0, (tmp_path / "second.err").read_text()
+        assert "rm -f gaia-test-postgres-3" in docker_log(tmp_path)
+    finally:
+        release.touch()
+        _stop(procs)
+
+
 def test_the_lane_lock_is_owned_by_the_command_itself(tmp_path: Path) -> None:
     # A SIGKILL to a supervising shell would leave the command running on a lane that looks free.
     lock = tmp_path / "gaia-test-services-lane-3.lock"
@@ -612,7 +667,7 @@ def run_bounded(
 def test_a_rabbitmq_probe_that_never_answers_fails_loud_instead_of_hanging(
     tmp_path: Path,
 ) -> None:
-    (tmp_path / "hang-rabbitmq-diagnostics").touch()
+    (tmp_path / "hang-rabbitmqctl").touch()
     proc, elapsed = run_bounded(tmp_path, "up")
     assert proc.returncode == 1
     assert elapsed < HANG_BOUND_SECS
@@ -628,6 +683,24 @@ def test_a_broker_that_pings_but_cannot_declare_a_vhost_is_not_ready(tmp_path: P
     assert "attempts" not in proc.stderr
     assert "gaia-test-rabbitmq" in proc.stderr
     assert "docker rm -f" in proc.stderr
+
+
+def test_the_readiness_check_asks_the_broker_once(tmp_path: Path) -> None:
+    """Three calls took 9.4 of the 10 seconds a check gets, so a loaded machine deleted a healthy broker."""
+    run(tmp_path, "up")
+    (tmp_path / "docker.log").unlink()
+    proc = run(tmp_path, "up")
+    assert "already healthy" in proc.stdout
+    calls = [line for line in docker_log(tmp_path).splitlines() if "-u rabbitmq" in line]
+    assert len(calls) == 1, calls
+
+
+def test_up_waits_past_the_setup_server_a_new_postgres_runs_first(tmp_path: Path) -> None:
+    """Regression: the socket said ready, Postgres restarted, and creating gaia_test failed."""
+    (tmp_path / "pg-setup-probes").write_text("2")
+    proc, _ = run_bounded(tmp_path, "up", "--services=postgres")
+    assert proc.returncode == 0, proc.stderr
+    assert (tmp_path / "pg-setup-probes").read_text().strip() == "0"
 
 
 def test_a_hung_probe_on_a_healthy_looking_set_does_not_block_up(tmp_path: Path) -> None:
@@ -689,6 +762,18 @@ def test_keep_schema_db_preserves_scratch_database_across_db_gates(tmp_path: Pat
     log = docker_log(tmp_path)
     assert 'DROP DATABASE IF EXISTS "gaia_test_schema"' not in log
     assert 'DROP DATABASE IF EXISTS "gaia_test_r4_pgrepo_abcd1234_gw0"' in log
+
+
+def test_cleaning_keeps_the_newest_migrated_templates(tmp_path: Path) -> None:
+    """Dropped with the rest, every run migrated a new one from nothing."""
+    proc = run(tmp_path, "prepare", GAIA_TEST_SERVICES_ONLY="postgres")
+    assert proc.returncode == 0, proc.stderr
+    (listed,) = [
+        line
+        for line in docker_log(tmp_path).splitlines()
+        if "SELECT datname FROM pg_database" in line
+    ]
+    assert re.search(r"NOT IN \(SELECT .*_tpl.*ORDER BY oid DESC LIMIT \d+\)", listed), listed
 
 
 def test_prebuilt_postgres_ci_image_is_tagged_when_hash_matches(tmp_path: Path) -> None:

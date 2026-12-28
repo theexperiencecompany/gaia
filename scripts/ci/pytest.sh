@@ -165,8 +165,9 @@ cmd_slice() {
   # schemathesis ~2 s, and no slice uses either. A fixture that goes missing after a
   # dependency change means its plugin belongs in this list.
   export PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
-  # A plugin named by -p loads before pytest puts apps/api on sys.path.
-  export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$PWD"
+  # A plugin named by -p loads before pytest puts apps/api on sys.path; prepend $PWD so
+  # an inherited PYTHONPATH containing another `tests/` package cannot shadow apps/api/tests.
+  export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
   EXTRA+=(-p asyncio -p xdist -p timeout -p pytest_mock -p randomly -p pytest_rerunfailures
           -p hypothesis.extra.pytestplugin -p respx.plugin -p time_machine -p anyio.pytest_plugin -p pytest_check)
   # One shuffle, and on master one Hypothesis draw, per commit: unseeded, both
@@ -180,10 +181,14 @@ cmd_slice() {
   local CACHE="$SCRATCH/pytest-cache-$SLICE"
   rm -rf "$CACHE"
   EXTRA+=(-o "cache_dir=$CACHE")
-  # One test's limit, fixtures included, over twice the slowest seen: 13 s without services,
-  # 40 s with them. A test marked with its own timeout keeps it.
-  local TEST_SECONDS=30
-  [ "${SLICE_SERVICES:-false}" = "true" ] && TEST_SECONDS=90
+  # One test's limit, fixtures included: 20 s for unit, 30 s for contracts,
+  # 90 s for integration/browser. A test marked with its own timeout keeps it.
+  local TEST_SECONDS=20
+  if [[ "$SLICE" == contracts-* ]]; then
+    TEST_SECONDS=30
+  elif [ "${SLICE_SERVICES:-false}" = "true" ]; then
+    TEST_SECONDS=90
+  fi
   EXTRA+=(--timeout="$TEST_SECONDS")
   # Before the job's cap: a test stuck where that cannot interrupt it still says where.
   EXTRA+=(-o faulthandler_timeout=240)
@@ -267,10 +272,23 @@ cmd_slice() {
   # nothing on the PR's Files tab. --path-prefix because pytest records paths
   # relative to apps/api and an annotation on a path GitHub cannot resolve
   # renders nowhere.
+  local SLOW_BUDGET=()
+  case "$SLICE" in
+    unit-*)
+      SLOW_BUDGET=(--max-test-seconds 8)
+      [ -f "$REPO_ROOT/scripts/ci/baselines/slow-tests.txt" ] \
+        && SLOW_BUDGET+=(--slow-baseline "$REPO_ROOT/scripts/ci/baselines/slow-tests.txt")
+      ;;
+    contracts-*)
+      SLOW_BUDGET=(--max-test-seconds 15)
+      [ -f "$REPO_ROOT/scripts/ci/baselines/slow-tests.txt" ] \
+        && SLOW_BUDGET+=(--slow-baseline "$REPO_ROOT/scripts/ci/baselines/slow-tests.txt")
+      ;;
+  esac
   uv run --no-project "$SCRIPT_DIR/verdict.py" pytest-verdict \
     "$JUNIT" --lane "test-python/$SLICE" \
     --path-prefix apps/api/ --exit-code "$rc" ${RETRIED[@]+"${RETRIED[@]}"} \
-    --timings "$SCRATCH/test-timings-$SLICE.json"
+    --timings "$SCRATCH/test-timings-$SLICE.json" ${SLOW_BUDGET[@]+"${SLOW_BUDGET[@]}"}
 
   [ "$rc" -eq 0 ] || exit "$rc"
   ci_ok "Python tests ($SLICE): OK (workers=$XDIST_N coverage=${COVERAGE:-off})"
@@ -563,10 +581,11 @@ cmd_regression_proof() {
     (cd "$WT" && uv sync --frozen --package gaia --group backend --group dev)
     ci_endgroup
     VENV_PY="$WT/.venv/bin/python"
-    # The base's Playwright may want a different Chromium build than the head's, which CI installed.
-    if bash "$SCRIPT_DIR/browser.sh" needs-playwright-chromium "${new_regression_ids[@]}"; then
-      bash "$SCRIPT_DIR/browser.sh" install-playwright-chromium "$VENV_PY"
-    fi
+  fi
+  # Install Playwright Chromium on demand whenever a new regression test renders with Chromium,
+  # so the integration slice skips the ~15s browser install on the 99% of runs without one.
+  if bash "$SCRIPT_DIR/browser.sh" needs-playwright-chromium "${new_regression_ids[@]}"; then
+    bash "$SCRIPT_DIR/browser.sh" install-playwright-chromium "$VENV_PY"
   fi
 
   # Only the services tier runs bridge/Node CLI tests; unit-tier (--services false)

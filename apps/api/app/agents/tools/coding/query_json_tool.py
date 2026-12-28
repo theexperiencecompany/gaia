@@ -20,7 +20,11 @@ from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel
 
-from app.agents.tools.coding._context import canonical_rel, get_session_id, get_user_id
+from app.agents.tools.coding._context import (
+    canonical_rel,
+    get_session_id,
+    get_user_id,
+)
 from app.constants.log_tags import LogTag
 from app.constants.offload import (
     MAX_FILTER_OUTPUT_CHARS,
@@ -29,6 +33,7 @@ from app.constants.offload import (
     MAX_QUERY_RECORDS,
 )
 from app.decorators import with_doc, with_rate_limiting
+from app.services.remembered_files import require_open_path
 from app.services.storage import FsOps, fs_timer, resolve_user_file
 from app.templates.docstrings.coding_tools_docs import QUERY_JSON_TOOL
 from app.utils.concurrency import loop_bound_semaphore
@@ -104,6 +109,7 @@ async def query_json(
     try:
         user_id = get_user_id(config)
         abs_path, rel = canonical_rel(path, session_id=get_session_id(config))
+        await require_open_path(config, abs_path)
     except ValueError as e:
         return f"Error: {e}"
 

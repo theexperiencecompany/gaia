@@ -13,6 +13,13 @@ vi.mock("next-intl/server", async (importOriginal) => ({
   getLocale: async () => "en",
 }));
 
+// The built-in app list is remembered for minutes: each test starts after the last one's has expired.
+let now = Date.now();
+beforeEach(() => {
+  now += 60 * 60 * 1000;
+  vi.spyOn(Date, "now").mockReturnValue(now);
+});
+
 const SLUG = "arxiv-mcp-education";
 
 /** Trimmed from the production /integrations/public/{slug} record. */
@@ -25,6 +32,7 @@ const ARXIV: PublicIntegrationResponse = {
   source: "custom",
   toolCount: 0,
   tools: [],
+  connectMethods: [],
   publishedAt: "2026-01-13T20:29:25.088Z",
   creator: { name: "Vinit Thakkar", picture: null },
 };
@@ -43,6 +51,9 @@ function stubBackend(): void {
       }
       if (pathname.endsWith("/integrations/config")) {
         return Response.json({ integrations: [] });
+      }
+      if (pathname.endsWith("/integrations/public-pages")) {
+        return Response.json({ pages: [] });
       }
       if (pathname.endsWith("/integrations/community")) {
         return Response.json({
@@ -139,6 +150,9 @@ describe("marketplace page dates", () => {
               },
             ],
           });
+        }
+        if (pathname.endsWith("/integrations/public-pages")) {
+          return Response.json({ pages: [] });
         }
         return new Response("not stubbed", { status: 500 });
       }),

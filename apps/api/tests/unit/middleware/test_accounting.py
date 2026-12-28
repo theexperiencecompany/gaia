@@ -49,6 +49,7 @@ from app.services.cost_budget import (
     is_budget_wrapup_threshold,
 )
 from app.services.limit_hits import LimitHitOrigin
+from app.utils.background_tasks import IfCut
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import LimitWindow
 from shared.py.wide_events import log
@@ -881,7 +882,8 @@ async def test_a_pro_call_in_the_monthly_heads_up_band_sends_the_heads_up(
     check = BudgetCheck(None, 0.0, PlanType.PRO, PRO_MONTHLY_COST_BUDGET_USD * fraction)
     spawned: list[str] = []
 
-    def _spawn(coro: Any) -> None:
+    def _spawn(coro: Any, *, if_cut: IfCut) -> None:
+        assert if_cut is IfCut.LOST
         spawned.append(f"{coro.__qualname__}:{coro.cr_frame.f_locals['user_id']}")
         coro.close()
 

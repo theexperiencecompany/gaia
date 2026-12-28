@@ -20,16 +20,18 @@
 "use client";
 
 import type { Action } from "@shared/onboarding/state/types";
+import { imessageHandoffLink } from "@shared/settings";
 import { QueryObserver, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Dispatch, useCallback, useEffect, useState } from "react";
 import type { PhoneLinkTarget } from "@/components/shared/PhoneLinkModal";
 import { BOT_AUTH_COMMAND, type BotPlatform } from "@/config/botPlatforms";
 import { useBotLinks } from "@/features/bots/hooks/useBotLinks";
 import { platformLinksQuery } from "@/features/settings/api/platformLinksApi";
+import { PLATFORM_LINK_POLL_MS } from "@/features/settings/constants";
 import { api } from "@/lib/api/typed";
+import { openUrl } from "@/lib/open-url";
 import { toast } from "@/lib/toast";
 import { type LinkCodeResponse, mintLinkCode } from "../api/onboardingApi";
-import { PLATFORM_LINK_POLL_MS } from "../constants";
 
 interface UseConnectPlatformReturn {
   connect: (platform: BotPlatform) => void;
@@ -42,17 +44,6 @@ interface UseConnectPlatformReturn {
   isSubmittingPhone: boolean;
   submitPhone: (phone: string) => void;
   closePhoneModal: () => void;
-}
-
-/**
- * The iOS form is `sms:<number>&body=<text>` — the RFC's `?body=` is what
- * Messages ignores, and iMessage is an Apple-only surface.
- */
-function buildImessageHandoffLink(
-  contactNumber: string,
-  handoffText: string,
-): string {
-  return `sms:${contactNumber}&body=${encodeURIComponent(handoffText)}`;
 }
 
 /**
@@ -113,7 +104,7 @@ export function useConnectPlatform(
         return;
       }
       const url = linkCode?.links[platform] ?? botLinks?.[platform];
-      if (url) window.open(url, "_blank", "noopener,noreferrer");
+      if (url) openUrl(url, { newTab: true });
       attempt(platform);
     },
     [attempt, botLinks, linkCode],
@@ -166,10 +157,7 @@ export function useConnectPlatform(
             contactNumber: data.contact_number,
             command: linkCode?.handoff_text ?? BOT_AUTH_COMMAND,
             actionLink: linkCode
-              ? buildImessageHandoffLink(
-                  data.contact_number,
-                  linkCode.handoff_text,
-                )
+              ? imessageHandoffLink(data.contact_number, linkCode.handoff_text)
               : (data.action_link ?? undefined),
           });
         })

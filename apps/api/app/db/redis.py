@@ -116,8 +116,10 @@ class AsyncRedisCommands(Protocol):
         """RENAME — atomically move a key; raises ResponseError if src is absent."""
         ...
 
-    async def expire(self, name: str, time: int) -> bool:
-        """Set a TTL in seconds on an existing key."""
+    # pragma: no mutate start — a Protocol stub: only the real client's defaults ever apply
+    async def expire(self, name: str, time: int, *, nx: bool = False, gt: bool = False) -> bool:
+        # pragma: no mutate end
+        """Set a TTL in seconds on an existing key: with nx only where it has none, with gt only a later one."""
         ...
 
     async def ttl(self, name: str) -> int:
@@ -162,6 +164,10 @@ class AsyncRedisCommands(Protocol):
 
     async def hset(self, name: str, *, mapping: Mapping[str, str]) -> int:
         """HSET from a mapping — returns how many fields were newly added."""
+        ...
+
+    async def hsetnx(self, name: str, key: str, value: str) -> bool:
+        """HSETNX — set one field only when absent; True when this call set it."""
         ...
 
     async def hgetall(self, name: str) -> dict[str, str]:
@@ -522,7 +528,7 @@ async def get_and_delete_cache(key: str, model: type[T] | None = None) -> T | Js
 
 
 async def delete_cache_by_pattern(pattern: str) -> None:
-    """Delete cache keys matching a glob pattern, using KEYS then deleting each one.
+    """Delete cache keys matching a glob pattern, using KEYS then one DEL for them all.
 
     KEYS can be slow on large Redis instances — use sparingly in production.
     """
@@ -535,9 +541,8 @@ async def delete_cache_by_pattern(pattern: str) -> None:
         if not keys:
             log.info(f"{LogTag.STORAGE} No keys found for pattern", pattern=pattern)
             return
-        for key in keys:
-            await redis_cache.delete(key)
-            log.info(f"{LogTag.STORAGE} Cache deleted for key", key_namespace=key_namespace(key))
+        await redis_cache.redis.delete(*keys)
+        log.info(f"{LogTag.STORAGE} Cache deleted for pattern", pattern=pattern, keys=len(keys))
     except Exception as e:
         log.error(
             f"{LogTag.STORAGE} Error deleting Redis keys by pattern",

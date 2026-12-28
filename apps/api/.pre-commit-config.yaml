@@ -36,19 +36,6 @@ repos:
         require_serial: true
         priority: 0
 
-      - id: gaia-import-cost
-        name: Base-layer import cost (constants/config/utils/models stay cheap)
-        language: system
-        # Same cwd=apps/api rule as the hooks around it. The check finds the
-        # synced venv it imports the real modules with itself, and names the
-        # sync command when there is none. `--report` matches the CI step: it
-        # measures and prints, and gates nothing until the base layers stop
-        # importing upward (tools/lints/check_import_cost.py).
-        entry: mise exec -- uv run --no-project --isolated python ../../tools/lints/check_import_cost.py --report
-        files: ^(app/(constants|config|utils|models)/.*\.py|app/(main|worker)\.py|tests/conftest\.py)$
-        pass_filenames: false
-        priority: 0
-
       - id: gaia-ignore-whys
         name: Ruff/ty escape hatches must carry a why-comment
         language: system
@@ -67,9 +54,9 @@ repos:
         name: ty (pinned to uv.lock version)
         language: system
         # ty needs the app's real dependencies, so it runs in the synced environment.
-        # It checks the staged files and all that import them, so a commit that breaks
-        # a caller it did not stage fails here too. CI checks the whole API.
-        entry: mise exec -- uv run --project . --frozen --group backend --group dev python ../../scripts/dev/ty_commit.py
+        # It checks the staged files and, when what they show others changed, all that import
+        # them, so a commit that breaks a caller it did not stage fails here too.
+        entry: mise exec -- uv run --project . --frozen --group backend --group dev python ../../scripts/dev/ty_reach.py commit
         files: \.py$
         require_serial: true
         priority: 0

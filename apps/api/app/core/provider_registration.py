@@ -12,6 +12,7 @@ providers; providers.get(...) is sync-only.
 
 import asyncio
 from collections.abc import Callable
+import gc
 import signal
 import warnings
 
@@ -57,6 +58,7 @@ from app.services.composio.composio_service import init_composio_service
 from app.services.composio.custom_tools.fetched_mail_buckets import install_fetched_mail_bucketer
 from app.services.delivery_alerts.slack import init_delivery_alerts_slack
 from app.services.integrations.catalogue import load_integration_catalogue
+from app.services.mcp.credential_vault import check_key_ring
 from app.services.mcp.mcp_client_pool import init_mcp_client_pool
 from app.services.sandbox.lifecycle import warm_local_sandbox_image
 from app.services.sandbox.pool import init_sandbox_pool
@@ -85,6 +87,16 @@ setup_warnings()
 _background_tasks: list[asyncio.Task[None]] = []
 
 
+def _freeze_startup_objects() -> None:
+    """Take everything startup built out of garbage collection; it lives as long as the process.
+
+    A full collection walks every object on the event loop: over a million of them stalled
+    every reply for half a second, a few times an hour.
+    """
+    gc.collect()
+    gc.freeze()
+
+
 def _initialize_in_background(
     services: list[StartupService], services_ready: asyncio.Event
 ) -> None:
@@ -109,6 +121,7 @@ def _initialize_in_background(
         log.info(f"{LogTag.STARTUP} Background init completed", services_count=len(services))
         services_ready.set()
         await providers.warmup_all(concurrency=PROD_PROVIDER_WARMUP_CONCURRENCY, strict=False)
+        _freeze_startup_objects()
         log.info(f"{LogTag.STARTUP} Background provider warmup finished")
 
     _background_tasks.append(spawn_logged_task("startup_warmup", _run_all()))
@@ -171,6 +184,7 @@ async def unified_startup() -> asyncio.Event:
     log.info(f"{LogTag.STARTUP} Starting with unified provider system...")
 
     boot_process()
+    check_key_ring()
 
     # Before anything serves: a blob volume or bucket that cannot take writes stops the boot.
     await ensure_blob_store_ready()
@@ -257,6 +271,7 @@ async def unified_startup() -> asyncio.Event:
             error_type=type(e).__name__,
         )
         raise RuntimeError("startup failed") from e
+    _freeze_startup_objects()
     services_ready.set()
     return services_ready
 

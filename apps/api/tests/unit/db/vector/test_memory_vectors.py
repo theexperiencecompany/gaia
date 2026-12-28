@@ -8,9 +8,9 @@ from sqlalchemy.sql import ClauseElement
 
 from app.constants.memory import (
     EMBEDDING_MODELS,
-    HNSW_EF_SEARCH,
-    HNSW_ITERATIVE_SCAN,
     HOSTED_EMBEDDING_MODEL,
+    PASSAGE_VECTOR_DIMS,
+    RESCORE_CANDIDATES_MIN,
 )
 from app.db.memory_scope import RecallScope, TimeWindow
 from app.db.tables.memory import MemoryRecord
@@ -69,97 +69,73 @@ class TestUpsertMemories:
         sql, params = _sql(statement)
         assert sql == (
             "INSERT INTO memory_embeddings "
-            "(memory_id, model, user_id, embedding) VALUES "
-            "(%(memory_id_m0)s::UUID, %(model_m0)s, %(user_id_m0)s, %(embedding_m0)s), "
-            "(%(memory_id_m1)s::UUID, %(model_m1)s, %(user_id_m1)s, %(embedding_m1)s) "
-            "ON CONFLICT (memory_id, model) DO UPDATE SET embedding = excluded.embedding"
+            "(memory_id, model, user_id, embedding, embedding_short) VALUES "
+            "(%(memory_id_m0)s::UUID, %(model_m0)s, %(user_id_m0)s, %(embedding_m0)s, "
+            "%(embedding_short_m0)s), "
+            "(%(memory_id_m1)s::UUID, %(model_m1)s, %(user_id_m1)s, %(embedding_m1)s, "
+            "%(embedding_short_m1)s) "
+            "ON CONFLICT (memory_id, model) DO UPDATE SET embedding = excluded.embedding, "
+            "embedding_short = excluded.embedding_short"
         )
         assert params == {
             "memory_id_m0": first,
             "model_m0": MODEL,
             "user_id_m0": USER,
             "embedding_m0": [1.0, 2.0],
+            "embedding_short_m0": [1.0, 2.0],
             "memory_id_m1": second,
             "model_m1": MODEL,
             "user_id_m1": USER,
             "embedding_m1": [3.0],
+            "embedding_short_m1": [3.0],
         }
         session.commit.assert_awaited_once()
 
 
 class TestNearestMemories:
-    async def test_the_scan_is_tuned_then_scoped_to_the_users_live_memories(self) -> None:
-        session = new_session(MagicMock(), rows())
+    async def test_the_users_live_memories_are_ranked_short_then_rescored_full(self) -> None:
+        session = new_session(rows())
         with patched_session(_SESSION, session):
             await memory_vectors.nearest_memories(USER, MODEL, QUERY, 3)
 
-        tune, search = executed(session)
-        tune_sql, tune_params = _sql(tune)
-        assert tune_sql == (
-            "SELECT set_config(%(set_config_2)s, %(set_config_3)s, %(set_config_4)s) "
-            "AS set_config_1, set_config(%(set_config_6)s, %(set_config_7)s, %(set_config_8)s) "
-            "AS set_config_5"
-        )
-        assert tune_params == {
-            "set_config_2": "hnsw.ef_search",
-            "set_config_3": str(HNSW_EF_SEARCH),
-            "set_config_4": True,
-            "set_config_6": "hnsw.iterative_scan",
-            "set_config_7": HNSW_ITERATIVE_SCAN,
-            "set_config_8": True,
-        }
+        (search,) = executed(session)
         sql, params = _sql(search)
-        assert sql.startswith("SELECT memories.id, memories.user_id")
-        assert sql[sql.index("%(param_1)s - ") :] == _expanded(
-            "%(param_1)s - (<vec> <=> %(param_2)s) "
-            "AS similarity FROM memories JOIN memory_embeddings "
-            "ON memories.id = memory_embeddings.memory_id "
-            "AND memories.user_id = memory_embeddings.user_id "
-            "WHERE memory_embeddings.user_id = %(user_id_1)s "
-            "AND memory_embeddings.model = %(model_1)s "
-            "AND <live> ORDER BY <vec> <=> %(param_2)s LIMIT %(param_3)s"
-        )
-        assert params == {
-            "param_1": 1,
-            "param_2": QUERY,
-            "user_id_1": USER,
-            "model_1": MODEL,
-            "forget_after_1": "<now>",
-            "param_3": 3,
-        }
+        shortlist = sql.split("IN (SELECT memory_embeddings.memory_id ")[1].rsplit(") AND ", 1)[0]
+        assert _expanded("<vec>") not in shortlist
+        assert sql.endswith(_expanded("ORDER BY <vec> <=> %(param_2)s LIMIT %(param_4)s"))
+        assert (params["user_id_1"], params["model_1"], params["param_4"]) == (USER, MODEL, 3)
+        assert QUERY in params.values()
+        assert QUERY[:PASSAGE_VECTOR_DIMS] in params.values()
+        assert RESCORE_CANDIDATES_MIN in params.values()
 
-    async def test_a_similarity_floor_becomes_a_distance_ceiling(self) -> None:
-        session = new_session(MagicMock(), rows())
-        with patched_session(_SESSION, session):
-            await memory_vectors.nearest_memories(USER, MODEL, QUERY, 3, min_similarity=0.75)
-
-        sql, params = _sql(executed(session)[1])
-        assert sql.endswith(
-            _expanded(
-                "AND (<vec> <=> %(param_2)s) <= %(param_3)s "
-                "ORDER BY <vec> <=> %(param_2)s LIMIT %(param_4)s"
-            )
-        )
-        assert params["param_3"] == 0.25
-        assert params["param_4"] == 3
-
-    async def test_hits_come_back_as_memories_best_first(self) -> None:
-        low, high = MemoryRecord(content="low"), MemoryRecord(content="high")
-        session = new_session(MagicMock(), rows((low, 0.4), (high, 0.9)))
+    async def test_hits_come_back_as_memories_with_their_similarity(self) -> None:
+        high, low = MemoryRecord(content="high"), MemoryRecord(content="low")
+        session = new_session(rows((high, 0.9), (low, 0.4)))
         with patched_session(_SESSION, session):
             hits = await memory_vectors.nearest_memories(USER, MODEL, QUERY, 2)
 
         assert hits == [(high, 0.9), (low, 0.4)]
 
+    async def test_a_similarity_floor_becomes_a_distance_ceiling(self) -> None:
+        session = new_session(rows())
+        with patched_session(_SESSION, session):
+            await memory_vectors.nearest_memories(USER, MODEL, QUERY, 3, min_similarity=0.75)
+
+        sql, params = _sql(executed(session)[0])
+        before, after = sql.split(_expanded("AND (<vec> <=> "), 1)
+        ceiling = after.split(") <= %(")[1].split(")s ORDER BY")[0]
+        assert "WHERE" in before
+        assert params[ceiling] == 0.25
+
     async def test_the_scope_filters_the_search_itself(self) -> None:
-        session = new_session(MagicMock(), rows())
+        session = new_session(rows())
         with patched_session(_SESSION, session):
             await memory_vectors.nearest_memories(
                 USER, MODEL, QUERY, 2, scope=RecallScope(folder="work")
             )
 
-        sql, params = _sql(executed(session)[1])
-        where = sql.split("WHERE")[1].split("ORDER BY")[0]
+        sql, params = _sql(executed(session)[0])
+        where = sql.split("WHERE")[2].split("ORDER BY")[0]
         assert "memories.category_path = %(category_path_1)s" in where
         assert "LIKE %(category_path_2)s || '%%' ESCAPE '/'" in where
         # The slash is its own escape: "work/" and whatever follows, never "workshop".
@@ -263,3 +239,19 @@ class TestDeletes:
         ]
         assert {_sql(statement)[1]["user_id_1"] for statement in executed(session)} == {USER}
         session.commit.assert_awaited_once()
+
+
+async def test_several_queries_share_one_connection_and_keep_their_order() -> None:
+    first, second = MemoryRecord(content="first"), MemoryRecord(content="second")
+    session = new_session(rows((first, 0.9)), rows((second, 0.8)))
+    other = [9.0] * DIMS
+    with patched_session(_SESSION, session):
+        found = await memory_vectors.nearest_to_each(USER, MODEL, [QUERY, other], 4)
+
+    assert found == [[(first, 0.9)], [(second, 0.8)]]
+    searches = executed(session)
+    for search, query in zip(searches, (QUERY, other), strict=True):
+        one = new_session(rows())
+        with patched_session(_SESSION, one):
+            await memory_vectors.nearest_memories(USER, MODEL, query, 4)
+        assert _sql(search) == _sql(executed(one)[0])

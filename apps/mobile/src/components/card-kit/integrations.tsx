@@ -22,6 +22,18 @@ export function useIntegrationPages() {
   };
 }
 
+/** Connect an integration for a card that shows the progress and outcome itself. */
+export const useConnectIntegration = () => useIntegrations().connectIntegration;
+
+/** Read the user's integrations again. */
+export const useRefreshIntegrations = () => useIntegrations().refetch;
+
+/** The phone sends a CLI sign-in to the web and shows no account names. */
+export const useConnectorAccount = (_id: string, _readsAccount: boolean) => ({
+  isSigningIn: false,
+  storedAccount: null,
+});
+
 /** Add a community integration to the user's account, through its sign-in when it needs one. */
 export function useAddCommunityIntegration({
   id,

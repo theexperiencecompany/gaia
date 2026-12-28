@@ -196,6 +196,13 @@ export const chatApi = {
     });
   },
 
+  /** End a temporary chat, which deletes it; the user already sees it gone. */
+  endTemporaryChat: (conversationId: string) =>
+    api.delete("/api/v1/conversations/{conversation_id}", {
+      path: { conversation_id: conversationId },
+      silent: true,
+    }),
+
   // Delete all conversations
   deleteAllConversations: async (): Promise<void> => {
     await api.delete("/api/v1/conversations", {

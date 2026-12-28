@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.constants.chat import CHAT_MESSAGE_MAX_CHARS
+from app.constants.chat import CHAT_MESSAGE_MAX_CHARS, TemporaryChat
 from app.constants.integrations import IntegrationStatus
 from app.constants.platform_links import Platform
 from app.models.document_models import StoredDocument
@@ -122,7 +122,7 @@ class RedeemLinkCodeRequest(BaseModel):
 
     platform: str = Field(..., description=_PLATFORM_DESC)
     platform_user_id: str = Field(..., description=_PLATFORM_USER_ID_DESC, min_length=1)
-    code: str = Field(..., description="Single-use code minted by the web at onboarding")
+    code: str = Field(..., description="Single-use code minted by the web")
     username: str | None = Field(default=None, description=_USERNAME_DESC)
     display_name: str | None = Field(default=None, description=_DISPLAY_NAME_DESC)
     first_message: str | None = Field(
@@ -188,11 +188,22 @@ class BotSessionRequest(BaseModel):
         return v
 
 
+class ResetSessionRequest(BotSessionRequest):
+    """Starts a fresh conversation in a bot session; a temporary one when it says which kind."""
+
+    temporary: TemporaryChat | None = Field(
+        None, description="Start a temporary chat of this kind; None starts an ordinary one"
+    )
+
+
 class ResetSessionResponse(BaseModel):
     """Response model for a bot session reset."""
 
     success: bool = Field(..., description="Whether the session reset succeeded")
     conversation_id: str = Field(..., description="The new conversation ID")
+    deleted_temporary: bool = Field(
+        False, description="Whether the conversation left was a temporary one, now deleted"
+    )
 
 
 class LinkTokenRecord(BaseModel):

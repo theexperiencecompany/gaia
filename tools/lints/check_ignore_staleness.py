@@ -49,7 +49,7 @@ REPO_ROOT = _HERE.parents[1]
 PYPROJECT = REPO_ROOT / "pyproject.toml"
 
 # The ruff the root pyproject's lint group locks, as every other ruff runs.
-_RUFF = [
+_RUFF_UV = [
     "uv",
     "run",
     "--frozen",
@@ -63,6 +63,18 @@ _RUFF = [
     "--output-format",
     "concise",
 ]
+
+
+def _ruff_cmd() -> list[str]:
+    """Use the sibling ruff binary when already running inside the lint group venv (skips 48x uv builds)."""
+    if "UV_PROJECT" not in os.environ:
+        sibling = Path(sys.executable).parent / "ruff"
+        if sibling.is_file():
+            return [str(sibling), "check", "--no-cache", "--output-format", "concise"]
+    return _RUFF_UV
+
+
+_RUFF = _ruff_cmd()
 _KEY_RE = re.compile(r'^"([^"]+)"\s*=\s*\[([^\]]*)\]\s*(?:#.*?)?$')
 
 

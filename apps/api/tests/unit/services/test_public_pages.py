@@ -133,8 +133,8 @@ async def test_without_the_internal_token_nothing_is_sent_and_a_warning_says_so(
 @pytest.mark.parametrize(
     ("domain", "pattern"),
     [
-        (PublicPageDomain.INTEGRATIONS, "marketplace:community:*"),
-        (PublicPageDomain.WORKFLOWS, "workflows:community:*"),
+        (PublicPageDomain.INTEGRATIONS, "marketplace:*"),
+        (PublicPageDomain.WORKFLOWS, "workflows:public:*"),
     ],
 )
 @respx.mock
@@ -164,4 +164,4 @@ async def test_the_cached_list_is_dropped_even_when_no_token_lets_the_call_be_se
     with patch(f"{_MOD}.log"):
         await invalidate_public_pages(PublicPageDomain.WORKFLOWS)
 
-    cleared_lists.assert_awaited_once_with("workflows:community:*")
+    cleared_lists.assert_awaited_once_with("workflows:public:*")

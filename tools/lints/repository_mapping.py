@@ -12,8 +12,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _column_usage import Usage
-from _common import Violation
+from _column_usage import Usage, usage_of
+from _common import Violation, walk
 from _schema_index import Column, SchemaIndex, app_root_of, load, table_columns
 from dead_columns import is_leaving
 
@@ -61,7 +61,7 @@ def _class_assignments(node: ast.ClassDef) -> dict[str, ast.expr]:
 def _composed(value: ast.expr, strings: dict[str, str]) -> set[str]:
     """Return the field names a composed_fields value lists: strings or module constants holding them."""
     names: set[str] = set()
-    for node in ast.walk(value):
+    for node in walk(value):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             names.add(node.value)
         elif isinstance(node, ast.Name) and node.id in strings:
@@ -90,7 +90,7 @@ def _database_owned(column: Column) -> bool:
         isinstance(node, ast.Call)
         and getattr(node.func, "id", getattr(node.func, "attr", None))
         in ("Computed", "updated_at_column")
-        for node in ast.walk(column.call)
+        for node in walk(column.call)
     )
 
 
@@ -105,7 +105,7 @@ def _names_the_repositories_use(index: SchemaIndex) -> set[str]:
             )
         elif not rel.startswith(_REPOSITORIES_DIR):
             continue
-        for node in ast.walk(tree):
+        for node in walk(tree):
             if isinstance(node, ast.Attribute):
                 names.add(node.attr)
             elif isinstance(node, ast.keyword) and node.arg:
@@ -185,7 +185,7 @@ def check(files: list[Path]) -> list[Violation]:
     for root in roots:
         index = load(root)
         columns = table_columns(index)
-        usage = Usage(index)
+        usage = usage_of(index)
         owned = _names_the_repositories_use(index)
         for repository, infos in sorted(index.classes.items()):
             if not any(index.app_rel(i.path).startswith(_REPOSITORIES_DIR) for i in infos):

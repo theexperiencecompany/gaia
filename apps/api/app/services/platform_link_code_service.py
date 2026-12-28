@@ -1,4 +1,4 @@
-"""One-tap platform-linking codes, minted by the web during onboarding.
+"""One-tap platform-linking codes, minted by the web during onboarding and in settings.
 
 The mirror image of platform_link_token (endpoints/bot.py), which the
 BOT mints and the WEB redeems: here the WEB mints a code bound to the user, the
@@ -45,10 +45,11 @@ class PlatformLinkCodePayload(BaseModel):
     string: the bot's first contact is composed at REDEEM time, when the user's
     connected integrations are known, and rendering it at mint time would have
     frozen a set of connect links minutes before they were sent.
+    A code minted in settings carries no answers: its user has met GAIA already.
     """
 
     user_id: str
-    preferences: OnboardingPreferences
+    preferences: OnboardingPreferences | None
 
 
 class LinkCodeClaim(BaseModel):
@@ -103,8 +104,8 @@ def build_handoff_links(code: str, first_message: str) -> dict[str, str]:
     return links
 
 
-async def mint_platform_link_code(user_id: str, preferences: OnboardingPreferences) -> str:
-    """Bind a fresh single-use code to user_id and their onboarding answers."""
+async def mint_platform_link_code(user_id: str, preferences: OnboardingPreferences | None) -> str:
+    """Bind a fresh single-use code to user_id and, during onboarding, their answers."""
     code = secrets.token_urlsafe(PLATFORM_LINK_CODE_BYTES)
     stored = await set_cache(
         _code_key(code),

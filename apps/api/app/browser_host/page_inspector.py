@@ -141,7 +141,11 @@ class PageInspector:
             session_id=session or None,
             timeout=_GATE_READ_TIMEOUT_SECONDS,
         )
-        return shape.model_validate(reply)
+        read = shape.model_validate(reply)
+        if isinstance(read, Evaluation) and read.exception_details is not None:
+            # A read that threw says nothing of what is there: never that nothing is.
+            raise GateUnreadable(f"the page broke the read: {read.exception_details.text}")
+        return read
 
     async def _read_of(self, object_id: str, function: str, session: str) -> object:
         """Return what the gate's own function reads off a page object."""

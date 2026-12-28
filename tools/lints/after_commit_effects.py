@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from _call_index import CallIndex, Function, Module
-from _common import Violation, app_relative
+from _common import Violation, app_relative, nodes_of, walk
 from unit_required import ENQUEUE_METHODS, REPOSITORIES, _app_root, repository_writes
 
 RULE = "after-commit-effects"
@@ -53,7 +53,7 @@ class _Reach:
     def body(self, node: ast.AST, module: Module, scope: Function | None) -> list[str] | None:
         """Walk node and return the first chain to a forbidden effect, following every app function it names."""
         bills = any(source.split(".")[0] == BILLING_PACKAGE for source in module.imports.values())
-        for child in ast.walk(node):
+        for child in walk(node):
             if (
                 isinstance(child, ast.Call)
                 and isinstance(child.func, ast.Attribute)
@@ -169,11 +169,17 @@ def check(files: list[Path]) -> list[Violation]:
         return []
     index = CallIndex.read(app_root)
     reach = _Reach(index, repository_writes(index))
+    scanned = {
+        name
+        for name, module in index.modules.items()
+        if any(node.attr == AFTER_COMMIT for node in nodes_of(module.tree, ast.Attribute))
+        and module.path.resolve() in wanted
+    }
     violations: list[Violation] = []
     for function in index.functions():
-        module = index.modules[function.module]
-        if module.path.resolve() not in wanted:
+        if function.module not in scanned:
             continue
+        module = index.modules[function.module]
         for call in _callbacks(function):
             hit = reach.body(call.args[0], module, function)
             if hit is None:

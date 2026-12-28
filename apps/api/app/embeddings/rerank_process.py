@@ -12,7 +12,7 @@ from typing import TypedDict, cast
 import numpy as np
 from onnxruntime import (
     InferenceSession,
-    SessionOptions,  # ty: ignore[possibly-missing-import]  # defined under a try that re-raises
+    SessionOptions,
 )
 from tokenizers import Tokenizer
 

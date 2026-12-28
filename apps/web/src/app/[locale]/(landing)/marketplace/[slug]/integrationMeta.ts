@@ -15,7 +15,7 @@ export type IntegrationMetaInput = Pick<
 
 /** Categories searched as "automate <name>" (GSC: "automate instacart", "instacart automation"). */
 const AUTOMATE_CATEGORIES: ReadonlySet<string> = new Set([
-  "lifestyle",
+  "places",
   "personal",
   "finance",
   "automation",
@@ -23,9 +23,9 @@ const AUTOMATE_CATEGORIES: ReadonlySet<string> = new Set([
 
 /** Categories searched as "connect <name> to <assistant>" (GSC: "connect posthog to chatgpt"). */
 const CONNECT_CATEGORIES: ReadonlySet<string> = new Set([
-  "business",
+  "sales",
+  "support",
   "analytics",
-  "crm",
   "marketing",
 ]);
 
@@ -122,6 +122,14 @@ const DESCRIPTION_LEADS: Record<SearchIntent, (name: string) => string> = {
 export function generateIntegrationDescription(
   integration: IntegrationMetaInput,
 ): string {
+  const { headline, intro } = integration.content ?? {};
+  if (headline && intro)
+    return fitDescription([
+      `${headline} with ${integration.name} in GAIA`,
+      ...intro.split(/(?<=[.?])\s+/),
+      integration.description,
+      "Add it to your GAIA from this page.",
+    ]);
   const [firstUseCase = "", ...otherUseCases] =
     integration.content?.useCases ?? [];
   return fitDescription([

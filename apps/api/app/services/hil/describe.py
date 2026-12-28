@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from string import Formatter
 
+from app.agents.tools.core.shown_args import shown_args
 from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
     HIL_DESCRIPTION_MAX_LIST_ITEMS,
@@ -23,6 +24,7 @@ from app.constants.hil_descriptions import (
 )
 from app.constants.tool_labels import clean_tool_slug
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
+from app.services.hil.phrasing import capitalise, humanise_key, is_hidden_key, whole
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.general_utils import clip_text
 
@@ -43,7 +45,7 @@ class _Fact:
         text = " ".join(self.items)
         long_single = len(self.items) == 1 and len(text) > HIL_DESCRIPTION_VALUE_CHARS
         if self.role is DetailRole.CONTENT or long_single:
-            return ApprovalDetail(label=self.label, value=_quote(_whole(text)), expandable=True)
+            return ApprovalDetail(label=self.label, value=_quote(whole(text)), expandable=True)
         return ApprovalDetail(label=self.label, value=_join(self.items))
 
 
@@ -61,27 +63,33 @@ def describe_call(
     amended_args is the call the user approved with a change; the facts that differ from it
     are the changes.
     """
-    spec = _spec(tool_name, args, integration_name)
-    facts = _facts(spec, args, clock)
+    shown = shown_args(args, validated=True)
+    spec = _spec(tool_name, shown, integration_name)
+    facts = _facts(spec, shown, clock)
     phrase = _phrase(spec, facts)
     if account:
         phrase += f" as {account}"
     details = [fact.detail() for fact in facts if fact.role not in HIL_SENTENCE_ROLES]
     return ApprovalDescription(
         action=spec.action,
-        headline=_capitalise(phrase),
+        headline=capitalise(phrase),
         details=(
             details if tool_name in HIL_TOOL_DESCRIPTIONS else details[:HIL_DESCRIPTION_MAX_DETAILS]
         ),
-        changes=[] if amended_args is None else _changed(facts, _facts(spec, amended_args, clock)),
+        changes=(
+            []
+            if amended_args is None
+            else _changed(facts, _facts(spec, shown_args(amended_args, validated=True), clock))
+        ),
     )
 
 
 def readable_args(tool_name: str, args: Mapping[str, object]) -> dict[str, object]:
-    """Return the arguments a person may read in full, without the ones only GAIA uses."""
+    """Return the arguments a person may read in full, credentials masked, without the ones only GAIA uses."""
     spec = HIL_TOOL_DESCRIPTIONS.get(tool_name)
     internal = spec.internal if spec is not None else frozenset[str]()
-    return {key: value for key, value in args.items() if key not in internal}
+    shown = shown_args(args, validated=True)
+    return {key: value for key, value in shown.items() if key not in internal}
 
 
 def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
@@ -113,15 +121,15 @@ def _spec(
     title_key = next((key for key in HIL_FALLBACK_TITLE_KEYS if _values(args, key)), None)
     fields = tuple(
         DetailField(
-            _humanise_key(key),
+            humanise_key(key),
             (key,),
             DetailRole.TITLE if key == title_key else DetailRole.OTHER,
         )
         for key in args
-        if not _is_hidden_key(key)
+        if not is_hidden_key(key)
     )
     return ToolDescription(
-        action=_capitalise(f"{words}{place}"),
+        action=capitalise(f"{words}{place}"),
         phrase=(words, " {title}", place),
         fields=fields,
     )
@@ -173,7 +181,7 @@ def _values(args: Mapping[str, object], key: str) -> list[str]:
         return _items(_nested(args, key.split(".")))
     # The one key with []. (events[].summary) splits alike under rsplit or any maxsplit.
     list_key, sub_key = key.split(_EACH, 1)  # pragma: no mutate
-    rows = args.get(list_key)
+    rows = _nested(args, list_key.split("."))
     if not isinstance(rows, list):
         return []
     return [item for row in rows for item in _items(_nested(row, sub_key.split(".")))]
@@ -199,12 +207,6 @@ def _items(value: object) -> list[str]:
     return []
 
 
-def _is_hidden_key(key: str) -> bool:
-    """Ids and timezone fields mean nothing to the person deciding."""
-    lowered = key.lower()
-    return lowered == "id" or lowered.endswith(("_id", "_ids", "_tz")) or "timezone" in lowered
-
-
 def _join(items: tuple[str, ...] | list[str], quoted: bool = False) -> str:
     shown = [clip_text(item, HIL_DESCRIPTION_VALUE_CHARS) for item in items]
     if quoted:
@@ -217,16 +219,3 @@ def _join(items: tuple[str, ...] | list[str], quoted: bool = False) -> str:
 
 def _quote(text: str) -> str:
     return f"“{text}”"
-
-
-def _whole(text: str) -> str:
-    """Return long text on one line and uncut: the user approves what it says, so every surface gets all of it."""
-    return " ".join(text.split())
-
-
-def _humanise_key(key: str) -> str:
-    return key.replace("_", " ").strip().capitalize()
-
-
-def _capitalise(text: str) -> str:
-    return text[:1].upper() + text[1:]

@@ -1,15 +1,14 @@
 "use client";
 
+import type { SimilarApp } from "@shared/api/generated";
+import { getCategoryLabel } from "@shared/integrations";
 import type { ReactNode } from "react";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
 import { IntegrationRelatedIntegrations } from "@/features/integrations/components/IntegrationRelatedIntegrations";
 import { IntegrationRelatedWorkflows } from "@/features/integrations/components/IntegrationRelatedWorkflows";
-import type {
-  CommunityIntegration,
-  PublicIntegrationResponse,
-} from "@/features/integrations/types";
+import type { PublicIntegrationResponse } from "@/features/integrations/types";
 import type { DocsGuideLink } from "@/lib/docs-links";
 import type { CommunityWorkflow } from "@/types/features/workflowTypes";
 import {
@@ -27,7 +26,7 @@ interface IntegrationDetailClientProps {
   comparisonSlug?: string;
   alternativeSlug?: string;
   /** Server-picked so related links render in SSR HTML for crawlers. */
-  relatedIntegrations: CommunityIntegration[];
+  relatedIntegrations: readonly SimilarApp[];
   /** Server-fetched so related links render in SSR HTML for crawlers. */
   initialRelatedWorkflows?: CommunityWorkflow[];
   /** Matching automate combos from local JSON (no backend needed). */
@@ -58,9 +57,7 @@ export function IntegrationDetailClient({
     { label: "Home", href: "/" },
     { label: "Marketplace", href: "/marketplace" },
     {
-      label:
-        integration.category.charAt(0).toUpperCase() +
-        integration.category.slice(1),
+      label: getCategoryLabel(integration.category),
     },
   ];
 
@@ -117,13 +114,7 @@ export function IntegrationDetailClient({
         </div>
       </div>
 
-      <BearerTokenModal
-        isOpen={add.bearer.isOpen}
-        onClose={add.bearer.close}
-        integrationId={add.bearer.integrationId}
-        integrationName={add.bearer.integrationName}
-        onSubmit={add.bearer.submit}
-      />
+      <BearerTokenModal {...add.keyForm} />
     </div>
   );
 }

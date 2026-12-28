@@ -30,7 +30,7 @@ def test_the_workdir_gets_the_lanes_settings_whatever_the_checkout_has(
 ) -> None:
     (tmp_path / "pyproject.toml").write_text(pyproject)
 
-    mutation.configure_mutmut(REQUEST, tmp_path)
+    mutation.configure_mutmut([REQUEST], tmp_path)
 
     config = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     assert config["tool"]["mutmut"]["source_paths"] == ["app/services/x.py"]

@@ -84,13 +84,13 @@
         "{workspaceRoot}/config/biome-rules/**/*",
         "{workspaceRoot}/package.json",
         "ciHarness",
-        "{workspaceRoot}/**/*.{ts,tsx,js,jsx}",
+        "{workspaceRoot}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
         {
           "externalDependencies": []
         }
       ],
       "options": {
-        "command": "pnpm run quality:circular"
+        "command": "bash scripts/ci/changes.sh scoped --task ci:circular --ext \"ts tsx mts cts js jsx mjs cjs\" --full . -- pnpm run quality:circular"
       },
       "cache": false,
       "metadata": {
@@ -286,7 +286,7 @@
       "inputs": [
         "{workspaceRoot}/config/.jscpd.json",
         "ciHarness",
-        "{workspaceRoot}/**/*.{ts,tsx,js,jsx,py}",
+        "{workspaceRoot}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,py}",
         {
           "externalDependencies": []
         }
@@ -325,7 +325,7 @@
     "custom-lints": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "python3 tools/lints/run.py apps/api/app apps/api/tests"
+        "command": "changed=$(bash scripts/ci/changes.sh files --task ci:custom-lints py) && CHANGED_FILES=\"$changed\" python3 tools/lints/run.py apps/api/app apps/api/tests"
       },
       "cache": false,
       "inputs": [
@@ -540,7 +540,7 @@
     "ignore-staleness": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "python3 tools/lints/check_ignore_staleness.py"
+        "command": "uv run --frozen --no-build --isolated --only-group lint python3 tools/lints/check_ignore_staleness.py"
       },
       "cache": false,
       "inputs": [
@@ -879,11 +879,7 @@
     "observability-map": {
       "executor": "nx:run-commands",
       "options": {
-        "commands": [
-          "python3 tools/evlog_map --github-summary --no-write --min-score 100",
-          "node scripts/ci/checks.mjs evlog-map-bots --min-score 100"
-        ],
-        "parallel": false
+        "command": "python3 tools/evlog_map --github-summary --no-write --min-score 100 && node scripts/ci/checks.mjs evlog-map-bots --min-score 100"
       },
       "inputs": [
         "{workspaceRoot}/apps/bots/**/*",
@@ -970,7 +966,7 @@
     "dead-code": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash scripts/dead-code-check.sh --strict --verbose"
+        "command": "changed=$(bash scripts/ci/changes.sh files --task ci:dead-code --deleted ts tsx mts cts js jsx mjs cjs py) && CHANGED_FILES=\"$changed\" bash scripts/dead-code-check.sh --strict --verbose"
       },
       "inputs": [
         "{workspaceRoot}/**/package.json",
@@ -978,7 +974,7 @@
         "{workspaceRoot}/scripts/dead-code-check.sh",
         "{workspaceRoot}/config/knip.config.ts",
         "ciHarness",
-        "{workspaceRoot}/**/*.{ts,tsx,py}",
+        "{workspaceRoot}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,py}",
         {
           "externalDependencies": []
         }
@@ -994,7 +990,7 @@
     "harness-tests": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/ci scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; print(min((os.cpu_count() or 1) * 2, 10))')\" --dist worksteal"
+        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest scripts/ci -q --durations=10 -n \"$(python3 -c 'import os; n = os.cpu_count() or 1; print(min(n, 8) if os.environ.get(\"GITHUB_ACTIONS\") else max(n // 2, 1))')\" --dist worksteal"
       },
       "inputs": [
         "{workspaceRoot}/**/*",
@@ -1007,8 +1003,54 @@
       ],
       "metadata": {
         "ci": {
+          "local_paths": [
+            "scripts/",
+            "tools/",
+            ".github/",
+            ".claude/hooks/",
+            ".pre-commit-config.yaml",
+            "apps/api/.pre-commit-config.yaml",
+            "nx.json",
+            "mise.toml",
+            "package.json",
+            "pyproject.toml"
+          ],
           "job": "test-harness",
           "check": "harness-tests",
+          "area": "tests"
+        }
+      }
+    },
+    "harness-tests-tools": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; n = os.cpu_count() or 1; print(min(n, 8) if os.environ.get(\"GITHUB_ACTIONS\") else max(n // 2, 1))')\" --dist worksteal"
+      },
+      "inputs": [
+        "{workspaceRoot}/**/*",
+        "!{workspaceRoot}/**/*.md",
+        "!{workspaceRoot}/**/*.mdx",
+        "ciHarness",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "local_paths": [
+            "scripts/",
+            "tools/",
+            ".github/",
+            ".claude/hooks/",
+            ".pre-commit-config.yaml",
+            "apps/api/.pre-commit-config.yaml",
+            "nx.json",
+            "mise.toml",
+            "package.json",
+            "pyproject.toml"
+          ],
+          "job": "test-harness-tools",
+          "check": "harness-tests-tools",
           "area": "tests"
         }
       }
@@ -1042,12 +1084,9 @@
       "cache": false,
       "inputs": [
         "ciHarness",
-        "{workspaceRoot}/scripts/ci/lib/test-slices.json",
-        "{workspaceRoot}/scripts/ci/lib/ci_speed.py",
-        "{workspaceRoot}/tools/lints/*_baseline.txt",
-        "{workspaceRoot}/apps/api/tests/meta/*_baseline.txt",
-        "{workspaceRoot}/tools/lints/*.py",
-        "{workspaceRoot}/.github/workflows/*.yml",
+        "{workspaceRoot}/**/*",
+        "!{workspaceRoot}/**/*.md",
+        "!{workspaceRoot}/**/*.mdx",
         {
           "externalDependencies": []
         }
@@ -1057,6 +1096,7 @@
           "job": "lint-node",
           "check": "baseline-growth",
           "area": "contracts",
+          "reuse": false,
           "events": ["pull_request", "merge_group"]
         }
       }
@@ -1116,7 +1156,7 @@
     "import-cost": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "python3 tools/lints/check_import_cost.py --report"
+        "command": "python3 tools/lints/check_import_cost.py --report --entry-points-only"
       },
       "cache": false,
       "inputs": [
@@ -1375,7 +1415,7 @@
       "metadata": {
         "ci": {
           "job": "test-mutation",
-          "local": "mise mutation:one <the app modules this branch changed>",
+          "local": "mise mutation:one (the pre-push hook runs it)",
           "events": ["merge_group", "workflow_dispatch"]
         }
       }
@@ -1398,6 +1438,7 @@
           "job": "lint-node",
           "check": "gitleaks",
           "area": "security",
+          "reads_commits": true,
           "events": ["pull_request", "merge_group", "push"]
         }
       }

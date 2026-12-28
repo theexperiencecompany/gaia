@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 import hashlib
 import json
 
@@ -15,6 +16,7 @@ from scripts.analytics_ops.e2e_journeys import (
     DRESSED_GAIA,
     OWN_GAIA,
     PHONE,
+    WEBHOOK_SECRET_ENV,
     JourneyError,
     Stack,
     await_execution,
@@ -23,6 +25,7 @@ from scripts.analytics_ops.e2e_journeys import (
     briefs_off_guard,
     connected_app,
     own_gaia,
+    payment,
     phone_notifications,
     workflow,
 )
@@ -34,7 +37,9 @@ from app.models.conversation_screen_models import ScreenInsertFrame, UserItem
 from app.models.conversation_send_models import ConversationEvent
 from app.models.device_token_models import PushTokenRequest, PushUnregisterRequest
 from app.models.mascot_models import Mascot
+from app.models.payment_models import PlanDuration, PlanResponse, PlanTier
 from app.models.workflow_models import CreateWorkflowRequest
+from shared.py.analytics import UserId
 from shared.py.conversation_wire import FailureReason, ReplyItem, ReplyOutcome
 from tests.unit.evals.test_live_chat import reply, user
 
@@ -155,6 +160,75 @@ def test_the_briefing_journey_puts_a_non_default_schedule_from_the_browser() -> 
     sent = BriefingScheduleUpdate.model_validate_json(stack.sent.content)
     assert sent == BRIEFING_SCHEDULE
     assert sent.schedule != BriefingSchedule()
+
+
+def _plan(tier: PlanTier, product_id: str) -> PlanResponse:
+    now = datetime.now(UTC)
+    return PlanResponse(
+        id=product_id,
+        dodo_product_id=product_id,
+        name=tier.value,
+        plan_type=tier,
+        amount=3000,
+        currency="USD",
+        duration=PlanDuration.MONTHLY,
+        is_active=True,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+@dataclass
+class _BillingStack(Stack):
+    """A Stack whose API sells the given plans and keeps each webhook body."""
+
+    plans: list[PlanResponse] = field(default_factory=list)
+    webhooks: list[dict[str, dict[str, object]]] = field(default_factory=list)
+
+    def client(self) -> httpx.Client:
+        def handle(request: httpx.Request) -> httpx.Response:
+            if request.method == "GET":
+                assert request.url.path == "/api/v1/payments/plans"
+                return httpx.Response(
+                    200, json=[plan.model_dump(mode="json") for plan in self.plans]
+                )
+            self.webhooks.append(json.loads(request.content))
+            return httpx.Response(200)
+
+        return httpx.Client(
+            base_url="http://api.test/api/v1", transport=httpx.MockTransport(handle)
+        )
+
+
+def _billing_stack(monkeypatch: pytest.MonkeyPatch, *plans: PlanResponse) -> _BillingStack:
+    secret = base64.b64encode(b"journey-test").decode()
+    monkeypatch.setenv(WEBHOOK_SECRET_ENV, secret)
+    return _BillingStack(
+        api_url="http://api.test",
+        email="e2e@example.com",
+        user_id=UserId("6ac7cdb30f37f2c418eeaeeb"),
+        plans=list(plans),
+    )
+
+
+def test_the_payment_journey_buys_the_pro_plan_on_sale(monkeypatch: pytest.MonkeyPatch) -> None:
+    stack = _billing_stack(
+        monkeypatch, _plan(PlanTier.FREE, "pdt_free"), _plan(PlanTier.PRO, "pdt_pro")
+    )
+
+    payment(stack)
+
+    activated, _paid = stack.webhooks
+    assert activated["data"]["product_id"] == "pdt_pro"
+
+
+def test_the_payment_journey_needs_a_pro_plan_on_sale(monkeypatch: pytest.MonkeyPatch) -> None:
+    stack = _billing_stack(monkeypatch, _plan(PlanTier.FREE, "pdt_free"))
+
+    with pytest.raises(JourneyError, match="No Pro plan is on sale"):
+        payment(stack)
+
+    assert stack.webhooks == []
 
 
 @dataclass

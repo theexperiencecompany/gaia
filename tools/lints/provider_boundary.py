@@ -23,7 +23,7 @@ from collections.abc import Iterator
 from pathlib import Path
 import re
 
-from _common import Violation, parse_module
+from _common import Violation, parse_module, walk
 
 RULE = "provider-boundary"
 WHY = (
@@ -61,6 +61,8 @@ RAW_MODULES = frozenset(
 #: Where endpoints are written down or assembled, and nothing is called.
 _ENDPOINT_OWNERS = frozenset(
     {
+        # Data for calls that run on the user's own key, so GAIA pays for none of them.
+        "app/config/connector_catalog/rest.py",
         "app/constants/llm.py",
         "app/services/providers/provider_credentials_service.py",
     }
@@ -138,7 +140,7 @@ class _Imports:
 
     def __init__(self, tree: ast.AST) -> None:
         self._names: dict[str, tuple[str, str]] = {}
-        for node in ast.walk(tree):
+        for node in walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and not node.level:
                 for alias in node.names:
                     self._names[alias.asname or alias.name] = (node.module, alias.name)
@@ -171,7 +173,7 @@ def _dotted(node: ast.expr) -> str | None:
 def _docstrings(tree: ast.AST) -> set[int]:
     """Return the ids of the constants that are docstrings, which may name any URL."""
     found: set[int] = set()
-    for node in ast.walk(tree):
+    for node in walk(tree):
         body = getattr(node, "body", None)
         if isinstance(body, list) and body and isinstance(body[0], ast.Expr):
             found.add(id(body[0].value))
@@ -181,7 +183,7 @@ def _docstrings(tree: ast.AST) -> set[int]:
 def _clients(tree: ast.AST, rel: str) -> Iterator[tuple[int, str, str]]:
     """Yield (line, detail, fix) for each client built, or subclassed, where it may not be."""
     imports = _Imports(tree)
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.Call) and (target := imports.resolve(node.func)) is not None:
             module, name = target
             langchain = _in_langchain(module) and name[:1].isupper()
@@ -209,7 +211,7 @@ def _endpoints(tree: ast.AST, rel: str) -> Iterator[tuple[int, str, str]]:
     if rel in RAW_MODULES or rel in _ENDPOINT_OWNERS:
         return
     docstrings = _docstrings(tree)
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.Name) and node.id in _ENDPOINT_CONSTANTS:
             yield node.lineno, f"uses {node.id}", _USE_PROVIDER_MODULE
         elif (
@@ -229,7 +231,7 @@ def _unrecorded(tree: ast.AST, rel: str) -> Iterator[tuple[int, str, str]]:
     """Yield a finding for a raw provider module that never opens a recorded call."""
     if rel not in RAW_MODULES:
         return
-    called = (_dotted(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call))
+    called = (_dotted(node.func) for node in walk(tree) if isinstance(node, ast.Call))
     if "recorded_call" not in called:
         yield (
             1,

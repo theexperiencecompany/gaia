@@ -397,11 +397,13 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
       # gitleaks scans the pushed commits on a push (audit.sh secrets).
       PUSH_BEFORE_SHA: ${{ github.event.before }}
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read # baseline-growth verifies org-member APPROVED reviews on baselines/ignores
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -417,6 +419,10 @@ jobs:
             uses: ./.github/actions/setup-uv
           - name: Install the Node packages
             uses: ./.github/actions/setup-node-pnpm
+            with:
+              # Python-only PRs run zero TS type-check or dep-graph checks in lint-node;
+              # root `{.}` supplies biome/jscpd/gitleaks/checks.mjs ~15-20s faster.
+              filter: ${{ !contains(toJSON(fromJSON(needs.detect.outputs.job_tasks)['lint-node']), ':type-check') && !contains(fromJSON(needs.detect.outputs.job_tasks)['lint-node'], 'ci:deps') && '{.}' || '' }}
           # `ci:guidance-lint` — typechecks CLAUDE.md / AGENTS.md / SKILL.md
           # (frontmatter, rule blocks, broken links, stale paths) offline in ~1s.
           # The version mise.toml [tools] pins, so CI and `mise install` run one binary.
@@ -594,14 +600,6 @@ jobs:
             with:
               distribution: temurin
               java-version: "21"
-          # The CI pipeline's models are Go programs. Save cache on master only so batch refs do not churn the 10 GB pool.
-          - name: Set up Go for the CI pipeline models
-            if: contains(fromJSON(needs.detect.outputs.job_tasks)['verify-python'], 'verification-ci-pipeline:check')
-            uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-            with:
-              go-version-file: verification/ci-pipeline/go.mod
-              cache: ${{ github.ref == 'refs/heads/master' }}
-              cache-dependency-path: verification/ci-pipeline/go.sum
           # Protocol replays need Postgres + Redis only (never RabbitMQ); boot alongside Python/Java.
           - name: Pre-boot Postgres and Redis for protocol replays
             if: contains(fromJSON(needs.detect.outputs.job_tasks)['verify-python'], 'verification-python-protocols:check')
@@ -644,6 +642,67 @@ jobs:
         with:
           status: ${{ job.status }}
           name: verify-python
+
+  # ── verify-ci-pipeline: the Go TLA-style models of workflows and scripts ─
+  # Its own machine so it does not wait on or share 4 vCPUs with verify-python's
+  # Python venv, Java/TLC, and Postgres protocol replays.
+  verify-ci-pipeline:
+    name: verify-ci-pipeline
+    needs: [detect]
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'verify-ci-pipeline') }}
+    runs-on: ubuntu-24.04
+    env:
+      JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
+      REUSED: ${{ needs.detect.outputs.reused || '{}' }}
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
+      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write # a `ci / <area> / <check>` status for each check that did not pass
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - parallel:
+          - uses: ./.github/actions/task-files
+          # Save cache on master only so batch refs do not churn the 10 GB pool.
+          - name: Set up Go for the CI pipeline models
+            uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+            with:
+              go-version-file: verification/ci-pipeline/go.mod
+              cache: ${{ github.ref == 'refs/heads/master' }}
+              cache-dependency-path: verification/ci-pipeline/go.sum
+      - name: Run this job's checks through nx
+        continue-on-error: true
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/runner.py run-job verify-ci-pipeline
+      - name: Post a commit status per failed check (fails if any check failed)
+        if: always()
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/verdict.py post-statuses --job verify-ci-pipeline --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+      - name: Upload this job's check outcomes
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-verify-ci-pipeline
+          path: ${{ runner.temp }}/ci-checks.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: verify-ci-pipeline
 
   # ── verify-contracts: CrossHair over the pure functions' properties, and the unit-tier
   # regression-proof. Beside the protocol models, CrossHair shared 4 vCPUs with TLC and each took
@@ -734,7 +793,7 @@ jobs:
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       DEAD_CODE_LANE: lint-mixed/dead-code
-    timeout-minutes: 18
+    timeout-minutes: 12
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -765,9 +824,6 @@ jobs:
               go-version-file: tools/gaia-connect/go.mod
               cache: ${{ github.ref == 'refs/heads/master' }}
               cache-dependency-path: tools/gaia-connect/go.sum
-      - name: Install vulture for dead-code
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:dead-code')
-        run: uv tool install vulture
 
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
@@ -902,6 +958,70 @@ jobs:
           status: ${{ job.status }}
           name: test-harness
 
+  # ── test-harness-tools: tests for tools/lints, tools/llm-stub and scripts/dev ──
+  # Split out of test-harness so scripts/ci and tools/dev suites run concurrently
+  # on every PR push (~1m instead of ~3m).
+  test-harness-tools:
+    name: test-harness-tools
+    needs: [detect]
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'test-harness-tools') }}
+    runs-on: ubuntu-24.04
+    env:
+      JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
+      REUSED: ${{ needs.detect.outputs.reused || '{}' }}
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
+      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write # a `ci / <area> / <check>` status for each check that did not pass
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: false
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/task-files
+      - parallel:
+          - name: Install Python
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              services: "false"
+          - name: Install the Node packages
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: "{.}"
+      - name: Run this job's checks through nx
+        continue-on-error: true
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/runner.py run-job test-harness-tools
+      - name: Post a commit status per failed check (fails if any check failed)
+        if: always()
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/verdict.py post-statuses --job test-harness-tools --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+      - name: Upload this job's check outcomes
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-test-harness-tools
+          path: ${{ runner.temp }}/ci-checks.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: test-harness-tools
+
   # ── ts-build-test: the TS build and the TS tests, one install ────────────
   # Not the website: web-build.yml runs the same `next build` for the bundle it ships.
   ts-build-test:
@@ -921,7 +1041,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 20
+    timeout-minutes: 12
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -965,6 +1085,62 @@ jobs:
           status: ${{ job.status }}
           name: ts-build-test
 
+  # ── verify-ts: TLA-ts formal models, on a machine of its own ─────────────
+  # Inside ts-build-test it shared 4 vCPUs with builds and vitest, stretching
+  # ts-build-test past 5 min. Alone with LPT ordering it finishes in ~2 min.
+  verify-ts:
+    name: verify-ts
+    needs: [detect]
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'verify-ts') }}
+    runs-on: ubuntu-24.04
+    env:
+      JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
+      REUSED: ${{ needs.detect.outputs.reused || '{}' }}
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
+      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write # a `ci / <area> / <check>` status for each check that did not pass
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: ./.github/actions/task-files
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          filter: "{./verification/typescript}... {./apps/web}..."
+      - name: Run this job's checks through nx
+        continue-on-error: true
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/runner.py run-job verify-ts
+      - name: Post a commit status per failed check (fails if any check failed)
+        if: always()
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/verdict.py post-statuses --job verify-ts --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+      - name: Upload this job's check outcomes
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-verify-ts
+          path: ${{ runner.temp }}/ci-checks.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: verify-ts
+
   # ── web-test: the web app's vitest run, on a machine of its own ──────────
   # Inside ts-build-test it shared 4 vCPUs with the build and formal-ts, and ran
   # on alone after everything else had finished.
@@ -981,7 +1157,7 @@ jobs:
       # As in ts-build-test.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 18
+    timeout-minutes: 12
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -1203,8 +1379,8 @@ jobs:
       issues: write # `verdict.py flaky-issues` files the flaky tests
     strategy:
       fail-fast: false
-      # All 12 non-engine slices start together (eliminates 145-165s queue waits on unit slices); 4 on a manual run.
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 4 || 12 }}
+      # All 13 non-engine slices start together (eliminates queue waits on unit slices); 4 on a manual run.
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 4 || 13 }}
       matrix:
         # scripts/ci/lib/test-slices.json, cut to this run's tier by
         # `pytest.sh slices`.
@@ -1428,14 +1604,15 @@ jobs:
     needs: [detect]
     if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'web-e2e-screen') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 12
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 2 || 3 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 2 || 6 }}
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+      GAIA_RABBITMQ_SKIP_WORKER_VHOSTS: "1"
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       # Under the job's own family: `<job>/shard-<n>` is the matrix member the
@@ -1451,6 +1628,11 @@ jobs:
         with:
           persist-credentials: false
       - parallel:
+          - name: Mount tmpfs for Next.js dev cache
+            if: env.SUITE == 'web:e2e-screen'
+            run: |
+              mkdir -p apps/web/.next
+              sudo mount -t tmpfs -o size=2G,mode=0777 tmpfs apps/web/.next
           - name: Install the packages the suite and its stack use
             uses: ./.github/actions/setup-node-pnpm
             with:
@@ -1531,14 +1713,15 @@ jobs:
     needs: [detect]
     if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'bot-harness-e2e') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 12
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 2 || 4 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/gitea-mq-alone/') && 2 || 6 }}
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+      GAIA_RABBITMQ_SKIP_WORKER_VHOSTS: "1"
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       LANE: ${{ github.job }}/shard-${{ matrix.shard }}
@@ -1626,7 +1809,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 20
+    timeout-minutes: 12
     permissions:
       contents: read
     steps:
@@ -1647,31 +1830,32 @@ jobs:
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:api-image')
         shell: python3 scripts/ci/verdict.py check -- bash -e {0}
         run: bash scripts/ci/audit.sh model-pin
-      - name: Build api image (timed, not pushed)
-        id: build
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:api-image')
-        shell: python3 scripts/ci/verdict.py check -- bash --noprofile --norc -eo pipefail {0}
-        run: |
-          set -euo pipefail
-          /usr/bin/time -v docker buildx build --progress=plain \
-            -f apps/api/Dockerfile -t "gaia-api:pr-$GITHUB_RUN_ID" \
-            --cache-from type=registry,ref=ghcr.io/theexperiencecompany/gaia:buildcache \
-            --build-arg PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.org/simple}" \
-            --build-arg UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-https://pypi.org/simple}" \
-            --output type=cacheonly . 2>&1 | tee "$RUNNER_TEMP/docker-build.log" | tail -n 40 | tee "$RUNNER_TEMP/docker.time"
-          grep -E "Elapsed \(wall clock\)" "$RUNNER_TEMP/docker.time" | sed 's/^/api image build: /' | tee -a "$GITHUB_STEP_SUMMARY"
-          # Stage profile: every step that took >= 5 s, so a slow build says
-          # which layer missed the cache.
-          echo "::group::stages >= 5 s"
-          awk '/^#[0-9]+ \[/{name[$1]=$0} /^#[0-9]+ DONE/{split($3,t,"s"); if (t[1]+0>=5) printf "%6.1fs  %s\n", t[1], substr(name[$1],1,110)}' "$RUNNER_TEMP/docker-build.log"
-          echo "::endgroup::"
-      # A data directory made on the old alpine gaia-postgres must come up with valid
-      # text indexes under this image (its entrypoint rebuilds them once).
-      - name: gaia-postgres adopts an alpine data directory
-        id: postgres-musl-adoption
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:postgres-image')
-        shell: python3 scripts/ci/verdict.py check -- bash -e {0}
-        run: bash infra/docker/postgres/test-musl-adoption.sh
+      - parallel:
+          - name: Build api image (timed, not pushed)
+            id: build
+            if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:api-image')
+            shell: python3 scripts/ci/verdict.py check -- bash --noprofile --norc -eo pipefail {0}
+            run: |
+              set -euo pipefail
+              /usr/bin/time -v docker buildx build --progress=plain \
+                -f apps/api/Dockerfile -t "gaia-api:pr-$GITHUB_RUN_ID" \
+                --cache-from type=registry,ref=ghcr.io/theexperiencecompany/gaia:buildcache \
+                --build-arg PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.org/simple}" \
+                --build-arg UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-https://pypi.org/simple}" \
+                --output type=cacheonly . 2>&1 | tee "$RUNNER_TEMP/docker-build.log" | tail -n 40 | tee "$RUNNER_TEMP/docker.time"
+              grep -E "Elapsed \(wall clock\)" "$RUNNER_TEMP/docker.time" | sed 's/^/api image build: /' | tee -a "$GITHUB_STEP_SUMMARY"
+              # Stage profile: every step that took >= 5 s, so a slow build says
+              # which layer missed the cache.
+              echo "::group::stages >= 5 s"
+              awk '/^#[0-9]+ \[/{name[$1]=$0} /^#[0-9]+ DONE/{split($3,t,"s"); if (t[1]+0>=5) printf "%6.1fs  %s\n", t[1], substr(name[$1],1,110)}' "$RUNNER_TEMP/docker-build.log"
+              echo "::endgroup::"
+          # A data directory made on the old alpine gaia-postgres must come up with valid
+          # text indexes under this image (its entrypoint rebuilds them once).
+          - name: gaia-postgres adopts an alpine data directory
+            id: postgres-musl-adoption
+            if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:postgres-image')
+            shell: python3 scripts/ci/verdict.py check -- bash -e {0}
+            run: bash infra/docker/postgres/test-musl-adoption.sh
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict
@@ -1722,6 +1906,8 @@ jobs:
       # of those reads node_modules or loads the embedding models.
       - uses: ./.github/actions/setup-python-test-env
         if: env.SHARD_POOL == 'services'
+        with:
+          services-only: "postgres,redis"
       # Any other shard installs the way the lint lanes do. No services are
       # started, so nothing claims a test-services lane.
       - uses: ./.github/actions/setup-uv
@@ -1879,6 +2065,10 @@ jobs:
           services: "false"
           models: "true"
           chromium: "true"
+      # Warm tools/db-migration[anonymise] wheels into the master uv cache so PR test-harness-tools
+      # and lint-python db-migration tests never spend ~58s downloading them over the network.
+      - name: Warm db-migration extras in uv cache
+        run: uv run --project apps/api --frozen --group backend --group dev --with-editable "tools/db-migration[anonymise]" python -c "import faker"
 
   # ── Quality gate (the one required check) ────────────────────────────────
   quality-gate:
@@ -1892,10 +2082,13 @@ jobs:
       - lint-node
       - lint-python
       - verify-python
+      - verify-ci-pipeline
       - verify-contracts
       - lint-mixed
       - test-harness
+      - test-harness-tools
       - ts-build-test
+      - verify-ts
       - web-test
       - scan
       - test-python
@@ -1956,7 +2149,7 @@ jobs:
           # the family the shards report under and how many detect planned, so
           # a shard cancelled before its upload cannot be spoken for by another.
           EXPECT: >-
-            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},verify-python=${{ needs.verify-python.result }},verify-contracts=${{ needs.verify-contracts.result }},lint-mixed=${{ needs.lint-mixed.result }},test-harness=${{ needs.test-harness.result }},ts-build-test=${{ needs.ts-build-test.result }},web-test=${{ needs.web-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*3=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*4=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
+            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},verify-python=${{ needs.verify-python.result }},verify-ci-pipeline=${{ needs.verify-ci-pipeline.result }},verify-contracts=${{ needs.verify-contracts.result }},lint-mixed=${{ needs.lint-mixed.result }},test-harness=${{ needs.test-harness.result }},test-harness-tools=${{ needs.test-harness-tools.result }},ts-build-test=${{ needs.ts-build-test.result }},verify-ts=${{ needs.verify-ts.result }},web-test=${{ needs.web-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*6=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*6=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
         run: python3 scripts/ci/verdict.py consolidate "$RUNNER_TEMP/verdicts" --expect "$EXPECT" --out "$RUNNER_TEMP/gate-verdict"
       # Its own directory: the one above holds every lane's verdict, which this
       # job does not own.

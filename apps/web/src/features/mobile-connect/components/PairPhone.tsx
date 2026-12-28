@@ -5,10 +5,10 @@ import { ComputerIcon, SmartPhone01Icon } from "@icons";
 import Image from "next/image";
 import { type ReactNode, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { PairingQr } from "@/components/shared/PairingQr";
 import { MOBILE_INSTALL_URL } from "../constants";
 import { usePairingCode } from "../hooks/usePairingCode";
 import { pairingUrl } from "../utils";
-import { PairingQr } from "./PairingQr";
 
 interface StepProps {
   mark: ReactNode;

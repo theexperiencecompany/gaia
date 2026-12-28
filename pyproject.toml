@@ -117,6 +117,7 @@ ignore_decorators = [
   "@model_validator",
   "@field_serializer",
   "@model_serializer",
+  "@computed_field",  # pydantic serializes the property into every response that carries the model
   "@router.*",
   "@app.exception_handler",
   "@composio.tools.custom_tool",
@@ -650,7 +651,9 @@ docstring-code-format = true
 # ---------------------------------------------------------------------------
 [tool.ty.environment]
 python-version = "3.12"
-root = ["apps/api", "apps/voice-agent", "libs", "scripts/ci", "scripts/ci/tests", "tools/lints", "tools/alert-rules", "tools/evlog_map", "tools/logcheck", "tools/db-migration/src", "verification", "verification/python-protocols", "verification/python-contracts"]
+# Types for a library that ships none.
+extra-paths = ["typings"]
+root = ["apps/api", "apps/voice-agent", "libs", "scripts/ci", "scripts/ci/tests", "tools/lints", "tools/alert-rules", "tools/evlog_map", "tools/logcheck", "tools/provider-sim", "tools/db-migration/src", "verification", "verification/python-protocols", "verification/python-contracts"]
 
 [tool.ty.project-manager]
 project = "uv"
@@ -797,6 +800,8 @@ harness = [
   "pytest-rerunfailures",
   # tools/lints/test_docstring_coverage.py runs the interrogate the lint group pins.
   "interrogate==1.7.0",
+  # tools/lints/cached_vulture.py subclasses it; the lint group pins it.
+  "vulture==2.16",
 ]
 # What the CI scripts that run inside the API's environment import; that environment installs them.
 harness-in-api = [
@@ -816,4 +821,5 @@ lint = [
   "import-linter==2.6",
   "pip-audit==2.10.1",
   "ty==1.5.0",
+  "vulture==2.16",
 ]

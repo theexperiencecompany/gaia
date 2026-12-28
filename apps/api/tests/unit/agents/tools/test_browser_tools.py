@@ -28,6 +28,7 @@ from app.constants.browser import (
     IrreversibleKind,
     UserOnlyStep,
 )
+from app.constants.chat import TemporaryChat
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserSecret
 from app.services.browser import cards, live
@@ -48,6 +49,7 @@ _USER = "6812f0b3c9a14e2b7d5a91cc"
 _CONFIG: RunnableConfig = {"configurable": {"user_id": _USER, "conversation_id": "c1"}}
 _SAFE_URL = "https://shop.test/cart"
 _PAGE = "Page: Cart — https://shop.test/cart"
+_FORBIDDEN = PageLoad(url="https://shop.test/cart", error_code="", status=403)
 _REFUSED = PageLoad(
     url="chrome-error://chromewebdata/", error_code="ERR_CONNECTION_REFUSED", status=0
 )
@@ -67,6 +69,8 @@ class _BrowserService:
     charged: list[tuple[str, str]] = field(default_factory=list)
     prepared: list[str] = field(default_factory=list)
     runners: list[tuple[str, str, str]] = field(default_factory=list)
+    #: Whether each runner was kept from the user's memory folders.
+    blind: list[bool] = field(default_factory=list)
     cells: list[tuple[str, str]] = field(default_factory=list)
     said: str | list[ContentBlock] = _PAGE
     handed: list[tuple[str, HandoffKind, HandoffMode]] = field(default_factory=list)
@@ -113,9 +117,10 @@ def service(
         seen.prepared.append(user_id)
 
     async def start_cell_runner(
-        user_id: str, conversation_id: str, host: BrowserHostSession
+        user_id: str, conversation_id: str, host: BrowserHostSession, *, hide_memories: bool
     ) -> None:
         seen.runners.append((user_id, conversation_id, host.session_id))
+        seen.blind.append(hide_memories)
 
     async def run_python(browser: LiveBrowser, code: str, goal: str) -> str | list[ContentBlock]:
         assert browser is seen.browser
@@ -370,6 +375,37 @@ class TestBrowserOpen:
         assert len(service.cells) == 2
         assert service.browser.this_run().unreachable is None
 
+    async def test_a_page_refused_once_is_opened_again_and_answers_as_served(
+        self, service: _BrowserService
+    ) -> None:
+        """A site may answer 403 while its own check of the browser runs, then let it in."""
+        service.host.loads = [_FORBIDDEN]
+
+        answer = await _call(
+            tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL, "goal": _OPEN_GOAL}
+        )
+
+        assert answer == _PAGE
+        assert len(service.cells) == 2
+
+    async def test_a_page_refused_twice_is_answered_with_what_the_site_said(
+        self, service: _BrowserService
+    ) -> None:
+        service.browser.owner = browser_owner(
+            user_id=_USER, conversation_id="c1", said_by_user=("check shop.test for me",)
+        )
+        service.host.loads = [_FORBIDDEN, _FORBIDDEN]
+
+        answer = await _call(
+            tools.browser_open, {"task": "check it", "url": _SAFE_URL, "goal": _OPEN_GOAL}
+        )
+
+        said = "[shop.test answered HTTP 403]"
+        assert answer == [text_content_block(_PAGE), text_content_block(said)]
+        assert len(service.cells) == 2
+        # The page may still hold what was asked, or a check the user can pass: the run goes on.
+        assert service.browser.this_run().unreachable is None
+
     async def test_the_users_own_site_missed_twice_ends_the_run_saying_why(
         self, service: _BrowserService
     ) -> None:
@@ -532,3 +568,17 @@ class TestBrowserClose:
 
         assert answer == BROWSER_CLOSED
         assert service.ended == [("c1", Ending(BrowserEnd.CLOSED, "Bought the mug with [hidden]"))]
+
+
+@pytest.mark.parametrize("temporary", [None, *TemporaryChat])
+async def test_only_a_chat_with_memories_off_keeps_the_browsers_python_from_the_memory_folders(
+    service: _BrowserService, temporary: TemporaryChat | None
+) -> None:
+    config: RunnableConfig = {
+        "configurable": {"user_id": _USER, "conversation_id": "c1", "temporary": temporary}
+    }
+    service.created = True
+    await _call(tools.browser_open, {"task": "buy", "url": _SAFE_URL, "goal": _OPEN_GOAL}, config)
+    off = temporary is TemporaryChat.WITHOUT_MEMORY
+    assert service.blind == [off]
+    assert service.owners[0].memories_off is off

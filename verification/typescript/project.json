@@ -23,7 +23,8 @@
       ],
       "metadata": {
         "ci": {
-          "job": "ts-build-test",
+          "local_paths": ["verification/"],
+          "job": "verify-ts",
           "check": "formal-ts",
           "area": "tests",
           "events": ["merge_group", "push", "workflow_dispatch"]

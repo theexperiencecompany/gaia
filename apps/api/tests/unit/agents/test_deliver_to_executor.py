@@ -7,6 +7,7 @@ activity. The append is therefore followed by a recheck that starts a carry
 run when the lock is free.
 """
 
+import asyncio
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -34,7 +35,7 @@ from app.constants.cache import (
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
-from app.constants.chat import ConversationSource
+from app.constants.chat import ConversationSource, TemporaryChat
 from app.constants.executor import EXECUTOR_CARRY_TASK
 from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
@@ -461,6 +462,20 @@ class TestTheSurfaceADetachedRunMetersOn:
         assert configurable.get("connected_app_grant_id") == opened_by
         stored_conversation_app.assert_awaited_once_with(CONVERSATION, user_id="u1")
 
+    @pytest.mark.parametrize("kind", [TemporaryChat.WITHOUT_MEMORY, None])
+    async def test_a_run_in_a_temporary_chat_knows_it_is_in_one(
+        self, fake_redis, stored_conversation_app: AsyncMock, kind: TemporaryChat | None
+    ) -> None:
+        read = AsyncMock(return_value=kind)
+        with (
+            patch.object(er.conversation_repository, "temporary_kind", read),
+            _real_lifecycle() as h,
+        ):
+            await er.deliver_to_executor(CONVERSATION, USER, TASK)
+
+        assert h.spawn.call_args.args[0].configurable.get("temporary") == kind
+        read.assert_awaited_once_with(CONVERSATION, user_id="u1")
+
 
 class TestCarryingPendingWork:
     """A finished run's leftover inbox work gets a fresh run of its own — never a stolen lock."""
@@ -564,3 +579,25 @@ class TestWhatACarryRunIsBookedUnder:
         task_id = last_await(_carried_work_is_logged).args[2]
         assert run["booked_request_id"] == f"{CONVERSATION}:work:{task_id}"
         assert "job" not in run
+
+
+@pytest.mark.regression
+async def test_work_handed_over_while_the_process_stops_is_run_by_the_next_one(fake_redis) -> None:
+    """A run started past the shutdown's deadline died with the process, its work open and unread."""
+    stopping = asyncio.Event()
+    stopping.set()
+    with (
+        patch.object(er, "shutdown_requested", return_value=stopping),
+        patch.object(er, "queue_continuation", new_callable=AsyncMock) as queued,
+        patch.object(er, "_spawn_detached_run") as spawn,
+    ):
+        assert await er._start_executor_run(CONVERSATION, AuthenticatedUser(user_id="u1"), TASK)
+
+    spawn.assert_not_called()
+    conversation_id, item = last_await(queued).args
+    assert (conversation_id, item["task"], item["resumes"]) == (CONVERSATION, TASK, True)
+    # The hold it took on the chat passes to that run.
+    holder = await get_lock_holder(CONVERSATION)
+    assert holder is not None
+    assert holder.startswith(f"{item['paused_stream_id']}:")
+    assert get_session(str(item["paused_stream_id"])) is None

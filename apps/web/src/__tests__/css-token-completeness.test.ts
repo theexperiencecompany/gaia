@@ -26,6 +26,10 @@ const HEROUI_RUNTIME_TOKENS = new Set([
   "--disclosure-panel-height",
   // react-aria-components Modal.mjs: the visual viewport height on the overlay.
   "--visual-viewport-height",
+  // @heroui/react color-area.js + color-swatch(-picker).js: the picked colour, set inline.
+  "--color-area-background",
+  "--color-area-thumb-color",
+  "--color-swatch-current",
 ]);
 
 // Radix (the shadcn primitives in components/ui) writes --radix-* inline the same way.

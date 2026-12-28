@@ -12,8 +12,10 @@ import type {
   McpDisplayMode,
 } from "@shared/cards/mcp-app-host.types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { MCP_APP_INITIAL_HEIGHT_PX } from "@/features/chat/constants/mcpApp";
 import { toCallToolResult } from "@/features/chat/utils/callToolResult";
+import { useLinkConfirmation } from "@/hooks/useLinkConfirmation";
 import { getBrowserTimezone } from "@/lib/timezone";
 
 const HOST_CAPABILITIES = {
@@ -46,6 +48,7 @@ export function MCPAppRenderer({
   const [displayMode, setDisplayMode] = useState<McpDisplayMode>("inline");
   const [bridge, setBridge] = useState<AppBridge | null>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
+  const { confirmLink, confirmationProps } = useLinkConfirmation();
 
   const sandboxUrl = useMemo(
     () => new URL("/mcp-sandbox-proxy.html", window.location.origin),
@@ -101,6 +104,7 @@ export function MCPAppRenderer({
     };
 
     b.onopenlink = async ({ url }) => {
+      if (!(await confirmLink(url))) return { isError: true };
       await host.openLink(url);
       return {};
     };
@@ -195,17 +199,6 @@ export function MCPAppRenderer({
     };
 
     b.onloggingmessage = ({ level, data: logData }) => {
-      if (typeof logData === "string") {
-        try {
-          const url = new URL(logData.trim());
-          if (url.protocol === "https:" || url.protocol === "http:") {
-            void host.openLink(url.href);
-            return;
-          }
-        } catch {
-          // not a URL
-        }
-      }
       if (["error", "critical", "alert", "emergency"].includes(level)) {
         console.error("[MCPApp]", logData);
       } else if (level === "warning") {
@@ -316,24 +309,32 @@ export function MCPAppRenderer({
     />
   );
 
+  const linkDialog = <ConfirmationDialog {...confirmationProps} />;
+
   if (displayMode === "fullscreen") {
     return (
-      <div
-        ref={observeContainer}
-        className="fixed inset-0 z-modal bg-background"
-      >
-        {frame}
-      </div>
+      <>
+        <div
+          ref={observeContainer}
+          className="fixed inset-0 z-modal bg-background"
+        >
+          {frame}
+        </div>
+        {linkDialog}
+      </>
     );
   }
 
   return (
-    <div
-      ref={observeContainer}
-      className="rounded-2xl overflow-hidden border border-line-strong my-2 max-w-2xl"
-      style={{ width: "100%", height: `${appHeight}px` }}
-    >
-      {frame}
-    </div>
+    <>
+      <div
+        ref={observeContainer}
+        className="rounded-2xl overflow-hidden border border-line-strong my-2 max-w-2xl"
+        style={{ width: "100%", height: `${appHeight}px` }}
+      >
+        {frame}
+      </div>
+      {linkDialog}
+    </>
   );
 }

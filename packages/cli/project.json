@@ -6,6 +6,13 @@
   "projectType": "library",
   "tags": ["scope:typescript"],
   "targets": {
+    "type-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node ../../scripts/ts/type-check.mjs --noEmit",
+        "cwd": "{projectRoot}"
+      }
+    },
     "test": {
       "executor": "nx:run-commands",
       "options": {

@@ -272,6 +272,22 @@ class TestCreateSubscription:
         )
 
     @pytest.mark.regression
+    @pytest.mark.parametrize("quantity", [0, 2, -1])
+    async def test_create_subscription_refuses_any_quantity_but_one(
+        self, client: AsyncClient, quantity: int
+    ):
+        with patch(
+            "app.services.payments.payment_service.payment_service.create_subscription",
+            new_callable=AsyncMock,
+        ) as mock_create:
+            response = await client.post(
+                SUBSCRIPTIONS_URL, json={"product_id": "prod_abc", "quantity": quantity}
+            )
+
+        assert response.status_code == 422
+        mock_create.assert_not_awaited()
+
+    @pytest.mark.regression
     async def test_create_subscription_attributes_the_redirect_path_to_its_source(
         self, client: AsyncClient
     ):
@@ -864,7 +880,9 @@ class TestDodoWebhook:
             patch("app.services.payments.webhook_delivery.processed_webhook_repository") as claims,
             patch("app.services.payments.subscription_events.subscription_repository") as subs,
             patch("app.services.payments.subscription_events.user_repository") as users,
+            patch("app.services.payments.subscription_events.plan_repository") as plans,
         ):
+            plans.get_pro_by_product_id = AsyncMock(return_value=MagicMock())
             claims.claim = AsyncMock(return_value=True)
             claims.record_outcome = AsyncMock()
             subs.get_by_seller_id = AsyncMock(return_value=None)

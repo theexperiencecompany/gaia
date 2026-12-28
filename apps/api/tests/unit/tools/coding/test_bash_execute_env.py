@@ -556,7 +556,7 @@ class TestBashRunTelemetry:
             patch(f"{MODULE}.fs_timer", new=timer),
         ):
             await bash.ainvoke({"command": "echo hi"}, config=SESSION_CONFIG)
-        acquire.assert_called_once_with("u1")
+        acquire.assert_called_once_with("u1", hide_memories=False)
         assert timer.call_args_list == [call(FsOps.TOOL_BASH), call(FsOps.TOOL_BASH_PUBLISH)]
 
 

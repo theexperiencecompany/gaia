@@ -7,6 +7,7 @@ import io
 from types import SimpleNamespace
 from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import NAMESPACE_URL, uuid5
 import zipfile
 
 from fastapi import FastAPI, Request
@@ -533,7 +534,10 @@ class TestDevServiceLogic:
             "Sample todo 3",
         ]
         assert {c.args[1] for c in mock_todo.await_args_list} == {result.user_id}
-        assert mock_convo.await_count == 2
+        assert [c.args[0].conversation_id for c in mock_convo.await_args_list] == [
+            str(uuid5(NAMESPACE_URL, f"dev-seed-{oid}-1")),
+            str(uuid5(NAMESPACE_URL, f"dev-seed-{oid}-2")),
+        ]
         assert mock_link.await_count == 2
         assert result.todos_created == 3
         assert result.conversations_created == 2

@@ -25,6 +25,8 @@ from app.services.payments.payment_webhook_service import payment_webhook_servic
 from app.workers.tasks.apple_notification_tasks import replay_missed_apple_notifications
 from shared.py.ids import new_object_id
 
+pytestmark = pytest.mark.usefixtures("pro_plan")
+
 
 @pytest.fixture(autouse=True)
 def dodo() -> Iterator[MagicMock]:

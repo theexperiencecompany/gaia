@@ -170,7 +170,7 @@ async def seed_memories(user_id: str, specs: list[MemorySpec]) -> list[MemoryRec
         entities = spec.get("entities")
         if entities:
             id_map = await pg_store.upsert_entities(user_id, entities)
-            await pg_store.link_entities(record.id, list(id_map.values()))
+            await pg_store.link_entities([(record.id, entity_id) for entity_id in id_map.values()])
     return records
 
 

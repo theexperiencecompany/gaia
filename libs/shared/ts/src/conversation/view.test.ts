@@ -117,6 +117,67 @@ describe("a client's copy of the server's screen", () => {
     });
   });
 
+  it("keeps a running work's cards when a newer page carries none of them, and takes the page once it finished", () => {
+    const step = { kind: "tool" as const, key: "tc-1", data: {} };
+    const streamed = apply(
+      EMPTY_CONVERSATION_VIEW,
+      insertFrame({
+        ...workItem("t1", 2, "running"),
+        timeline: { steps: [step], cards: [], progress: null },
+      }),
+    );
+    const state = {
+      kind: "state" as const,
+      head: 4,
+      display: "working" as const,
+      work: [],
+    };
+
+    // The log's own projection, as every sync reads it: no card of work still running.
+    const asking = workItem("t1", 2, "running", ["a1"]);
+    expect(applyPage(streamed, [asking], state).items).toEqual([
+      { ...asking, timeline: { steps: [step], cards: [], progress: null } },
+    ]);
+
+    const finished = workItem("t1", 2, "done");
+    expect(applyPage(streamed, [finished], state).items).toEqual([finished]);
+  });
+
+  it("never goes back to an older copy when the stream replays what a sync already showed", () => {
+    const handed = {
+      ...workItem("t1", 2, "running"),
+      timeline: {
+        steps: [{ kind: "tool" as const, key: "tc-1", data: {} }],
+        cards: [],
+        progress: null,
+      },
+    };
+    const synced = applyPage(EMPTY_CONVERSATION_VIEW, [handed], {
+      kind: "state",
+      head: 3,
+      display: "working",
+      work: [],
+    });
+
+    // The stream connected late: it starts at the head it was opened on and catches up.
+    const older = workItem("t1", 2, "running");
+    const replayed = apply(
+      apply(synced, screenFrame([userItem("u1", 1)], 1)),
+      insertFrame(older, 2),
+    );
+    expect(replayed.items).toEqual([userItem("u1", 1), handed]);
+
+    // Its patches were written against the copy it sent, which was not taken: it reopens.
+    const next = patchFrame(
+      "work:t1",
+      [{ op: "set", path: ["at"], value: "later" }],
+      3,
+    );
+    expect(applyFrame(replayed, next).status).toBe("stale_copy");
+    const whole = apply(replayed, screenFrame([handed], 3));
+    expect(applyFrame(whole, next).status).toBe("applied");
+  });
+
   it("places an item that became visible late at its seq, before later items", () => {
     let view = apply(EMPTY_CONVERSATION_VIEW, insertFrame(userItem("u1", 1)));
     view = apply(view, insertFrame(userItem("u3", 3)));

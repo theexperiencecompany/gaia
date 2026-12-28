@@ -35,7 +35,7 @@ class _Running:
         self._changing = threading.Lock()
         self._writing = threading.Lock()
         self._ended = threading.Event()
-        # nosec justification: the command is our own module and a model directory, never user input.
+        # Safe: the command is our own module and a model directory, never user input.
         self._process = subprocess.Popen(  # nosec B603
             command,
             cwd=_API_ROOT,

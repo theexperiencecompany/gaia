@@ -1,5 +1,6 @@
 """Chat constants."""
 
+from datetime import timedelta
 from enum import StrEnum
 from typing import Final
 
@@ -37,6 +38,36 @@ GROUPED_TOOL_CARDS = frozenset(
 
 #: The web app's path to one conversation.
 CONVERSATION_PATH = "/c/{conversation_id}"
+
+
+class TemporaryChat(StrEnum):
+    """A chat GAIA never learns from and deletes when it ends, by whether it may read the user's memories."""
+
+    WITHOUT_MEMORY = "without_memory"
+    WITH_MEMORY = "with_memory"
+
+
+class TemporarySend(StrEnum):
+    """What a message asks of a temporary chat: open one, or go on in the one it names."""
+
+    WITHOUT_MEMORY = "without_memory"
+    WITH_MEMORY = "with_memory"
+    CONTINUE = "continue"
+
+    @property
+    def opens(self) -> TemporaryChat | None:
+        """Return the chat this send opens when it is missing; None when it may only continue one."""
+        return None if self is TemporarySend.CONTINUE else TemporaryChat(self.value)
+
+
+#: A temporary chat nobody has written in for this long is over, as if its user had ended it.
+TEMPORARY_CHAT_IDLE: Final = timedelta(hours=1)
+#: The temporary chats one run of the cron ends.
+TEMPORARY_CHAT_BATCH: Final = 100
+#: The origin of the notice that says a chat app's temporary chat is over.
+TEMPORARY_CHAT_ORIGIN: Final = "temporary_chat"
+#: A temporary chat's title, which is never made from what was said in it.
+TEMPORARY_CHAT_TITLE: Final = "Temporary chat"
 
 
 class ConversationSource(StrEnum):
@@ -191,6 +222,10 @@ SYNC_PAGE_READ_CONCURRENCY = 8
 ARTIFACT_CARD = "artifact_data"
 # The tool_data card a tool call, or the thinking between calls, shows on.
 TOOL_CALLS_CARD = "tool_calls_data"
+# The card that asks the user to connect an integration; the task resumes once they do.
+INTEGRATION_CONNECTION_CARD = "integration_connection_required"
+# Cards the reply introduces, so a client draws them after its text instead of before it.
+CARDS_AFTER_TEXT = frozenset({INTEGRATION_CONNECTION_CARD})
 # The tool_data card take_screenshot shows the captured screen on.
 SCREENSHOT_CARD = "screenshot_data"
 

@@ -148,8 +148,8 @@ def _body(code: str) -> RedeemLinkCodeRequest:
 
 def _request() -> MagicMock:
     request = MagicMock()
-    request.state.bot_platform = None
-    request.state.bot_platform_user_id = None
+    request.state.bot_platform = "telegram"
+    request.state.bot_platform_user_id = "TG42"
     return request
 
 

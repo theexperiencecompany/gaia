@@ -9,7 +9,7 @@ interface IntegrationUseCasesProps {
 }
 
 export function IntegrationUseCases({ integration }: IntegrationUseCasesProps) {
-  const useCases = integration.content?.useCases ?? [];
+  const { useCases = [], headline, intro } = integration.content ?? {};
   if (useCases.length === 0) return null;
 
   return (
@@ -21,11 +21,12 @@ export function IntegrationUseCases({ integration }: IntegrationUseCasesProps) {
       })}
     >
       <div>
-        <h2 className="title-part mb-2">What you can do with GAIA</h2>
+        <h2 className="title-part mb-2">
+          {headline ?? "What you can do with GAIA"}
+        </h2>
         <p className="text-ink-muted text-sm leading-relaxed">
-          GAIA connects to it via MCP (Model Context Protocol) and exposes every
-          action as a natural-language command. Tell GAIA what you want and it
-          handles the rest, automatically.
+          {intro ??
+            "GAIA connects to it via MCP (Model Context Protocol) and exposes every action as a natural-language command. Tell GAIA what you want and it handles the rest, automatically."}
         </p>
       </div>
       <ul className="space-y-3">

@@ -793,17 +793,15 @@ class TestDeleteCacheByPattern:
     """Tests for delete_cache_by_pattern() function."""
 
     async def test_deletes_matching_keys(self) -> None:
-        """Should find keys matching pattern and delete each one."""
-        with (
-            patch.object(redis_cache, "redis") as mock_redis,
-            patch.object(redis_cache, "delete", new_callable=AsyncMock) as mock_delete,
-        ):
+        """One DEL for every match: a marketplace change clears about 3,000 keys."""
+        with patch.object(redis_cache, "redis") as mock_redis:
             mock_redis.keys = AsyncMock(return_value=["user:1", "user:2", "user:3"])
+            mock_redis.delete = AsyncMock()
 
             with patch("app.db.redis.log"):
                 await delete_cache_by_pattern("user:*")
 
-            assert mock_delete.await_count == 3
+            mock_redis.delete.assert_awaited_once_with("user:1", "user:2", "user:3")
 
     async def test_no_keys_found(self) -> None:
         """Should log info and return when no keys match."""

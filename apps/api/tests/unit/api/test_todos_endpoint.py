@@ -197,6 +197,18 @@ class TestListTodos:
         assert last_await(compute_counts).kwargs["user_id"] == FAKE_USER.user_id
         assert _is_ist_midnight(last_await(compute_counts).kwargs["window"].today_start)
 
+    @pytest.mark.regression
+    async def test_failed_counts_keep_their_cause_to_the_logs(self, client: AsyncClient) -> None:
+        with patch(
+            f"{TODOS_ENDPOINT}.user_todo_counts",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("db.internal refused"),
+        ):
+            resp = await client.get("/api/v1/todos/counts")
+
+        assert resp.status_code == 500
+        assert resp.json()["message"] == "Failed to retrieve counts"
+
     async def test_list_logs_the_search_context(self, client: AsyncClient) -> None:
         with (
             patch(

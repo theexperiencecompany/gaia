@@ -32,11 +32,14 @@ from __future__ import annotations
 import ast
 from collections import Counter
 from collections.abc import Iterable
+from functools import partial
+import os
 from pathlib import Path
 import sys
-from typing import Literal
+from typing import Literal, TypedDict
 
-from _common import iter_python_files
+from _common import iter_python_files, walk
+from _file_facts import Extraction, file_facts
 from _ratchet import REPO_ROOT, RatchetRule, run_ratchet
 
 RULE = "typed-boundaries"
@@ -151,7 +154,7 @@ _BASELINE_HEADER = """\
 
 def _is_loose(annotation: ast.expr) -> bool:
     """``Any`` anywhere, or a bare ``dict``/``Dict`` (``dict[str, int]`` is a shape)."""
-    for node in ast.walk(annotation):
+    for node in walk(annotation):
         if isinstance(node, ast.Name) and node.id == "Any":
             return True
         if isinstance(node, ast.Attribute) and node.attr == "Any":
@@ -161,18 +164,18 @@ def _is_loose(annotation: ast.expr) -> bool:
 
 def _has_bare_dict(annotation: ast.expr) -> bool:
     subscripted: set[int] = set()
-    for node in ast.walk(annotation):
+    for node in walk(annotation):
         if isinstance(node, ast.Subscript):
             subscripted.add(id(node.value))
     return any(
         isinstance(node, ast.Name) and node.id in ("dict", "Dict") and id(node) not in subscripted
-        for node in ast.walk(annotation)
+        for node in walk(annotation)
     )
 
 
 def _loose_annotations(tree: ast.AST) -> list[int]:
     lines: list[int] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             continue
         args = node.args
@@ -226,7 +229,7 @@ def _decorator_ids(tree: ast.AST) -> set[int]:
     """``@router.get("/path")`` is a route registration, not a read."""
     return {
         id(decorator)
-        for node in ast.walk(tree)
+        for node in walk(tree)
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
         for decorator in node.decorator_list
     }
@@ -235,12 +238,12 @@ def _decorator_ids(tree: ast.AST) -> set[int]:
 def _annotation_ids(tree: ast.AST) -> set[int]:
     """Every node inside a type annotation: ``list["Group"]`` names a type, it reads no key."""
     annotations: list[ast.expr] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.AnnAssign | ast.arg) and node.annotation is not None:
             annotations.append(node.annotation)
         elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.returns is not None:
             annotations.append(node.returns)
-    return {id(inner) for annotation in annotations for inner in ast.walk(annotation)}
+    return {id(inner) for annotation in annotations for inner in walk(annotation)}
 
 
 def _union_arms(annotation: ast.expr) -> list[ast.expr]:
@@ -259,51 +262,6 @@ def _union_arms(annotation: ast.expr) -> list[ast.expr]:
             else [arm for item in arms for arm in _union_arms(item)]
         )
     return [annotation]
-
-
-def _typeddict_aliases(trees: list[ast.AST], names: set[str]) -> set[str]:
-    """Module-level ``X = A | B`` aliases whose every arm but None is one of ``names``."""
-    found: set[str] = set()
-    for tree in trees:
-        for node in getattr(tree, "body", []):
-            if not (
-                isinstance(node, ast.Assign)
-                and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-            ):
-                continue
-            arms = [
-                arm
-                for arm in _union_arms(node.value)
-                if not (isinstance(arm, ast.Constant) and arm.value is None)
-            ]
-            if arms and all(
-                isinstance(arm, ast.Name | ast.Attribute) and _base_name(arm) in names
-                for arm in arms
-            ):
-                found.add(node.targets[0].id)
-    return found
-
-
-def _next_typeddicts(
-    trees: list[ast.AST], classes: list[ast.ClassDef], names: set[str]
-) -> set[str]:
-    """TypedDicts one step past ``names``: their subclasses and unions of them."""
-    subclasses = {
-        node.name
-        for node in classes
-        if node.name not in names and any(_base_name(base) in names for base in node.bases)
-    }
-    return subclasses | (_typeddict_aliases(trees, names - {"TypedDict"}) - names)
-
-
-def typeddict_names(trees: list[ast.AST]) -> set[str]:
-    """Every TypedDict class name in ``trees``, subclasses and union aliases included, plus the external ones."""
-    classes = [node for tree in trees for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
-    names: set[str] = {"TypedDict", *EXTERNAL_TYPEDDICTS, *_imported_external_typeddicts(trees)}
-    while found := _next_typeddicts(trees, classes, names):
-        names.update(found)
-    return names - {"TypedDict"}
 
 
 def _typevar_bounds(nodes: Iterable[ast.AST]) -> list[tuple[str, ast.expr | None]]:
@@ -336,22 +294,10 @@ def _typeddict_bound_typevars(tree: ast.Module, typeddicts: set[str]) -> set[str
     }
     other = {
         name
-        for name, bound in _typevar_bounds(ast.walk(tree))
+        for name, bound in _typevar_bounds(walk(tree))
         if bound is None or _base_name(bound) not in typeddicts
     }
     return typed - other
-
-
-def _imported_external_typeddicts(trees: list[ast.AST]) -> set[str]:
-    """Local names bound by ``from M import N [as A]`` where ``M.N`` is a listed library TypedDict."""
-    return {
-        alias.asname or alias.name
-        for tree in trees
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module
-        for alias in node.names
-        if f"{node.module}.{alias.name}" in EXTERNAL_TYPEDDICT_PATHS
-    }
 
 
 def _base_name(base: ast.AST) -> str:
@@ -365,7 +311,7 @@ def _base_name(base: ast.AST) -> str:
 
 
 def _names_typeddict(annotation: ast.expr, typeddicts: set[str]) -> bool:
-    return any(_base_name(node) in typeddicts for node in ast.walk(annotation))
+    return any(_base_name(node) in typeddicts for node in walk(annotation))
 
 
 # Comprehensions are scopes too (Python 3): a target bound in one never rebinds a sibling's.
@@ -561,7 +507,7 @@ def _string_key_reads(tree: ast.AST, typeddicts: set[str]) -> list[int]:
     typed_receivers = _typed_receivers(tree, typeddicts, set(), {})
     return [
         node.lineno
-        for node in ast.walk(tree)
+        for node in walk(tree)
         if isinstance(node, ast.Call | ast.Subscript)
         and id(node) not in typed_receivers
         and id(node) not in annotations
@@ -569,34 +515,110 @@ def _string_key_reads(tree: ast.AST, typeddicts: set[str]) -> list[int]:
     ]
 
 
+class _Clues(TypedDict):
+    """What one file says about which names are TypedDicts."""
+
+    classes: list[tuple[str, list[str]]]
+    #: Module-level union aliases, with the names of their arms.
+    aliases: list[tuple[str, list[str]]]
+    #: Local names of the library TypedDicts it imports.
+    external: list[str]
+
+
+def _typeddict_clues(path: Path) -> _Clues:
+    clues: _Clues = {"classes": [], "aliases": [], "external": []}
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for node in tree.body:
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+        ):
+            arms = [
+                arm
+                for arm in _union_arms(node.value)
+                if not (isinstance(arm, ast.Constant) and arm.value is None)
+            ]
+            if arms and all(isinstance(arm, ast.Name | ast.Attribute) for arm in arms):
+                clues["aliases"].append((node.targets[0].id, [_base_name(arm) for arm in arms]))
+    for node in walk(tree):
+        if isinstance(node, ast.ClassDef):
+            clues["classes"].append((node.name, [_base_name(b) for b in node.bases]))
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            clues["external"] += [
+                alias.asname or alias.name
+                for alias in node.names
+                if f"{node.module}.{alias.name}" in EXTERNAL_TYPEDDICT_PATHS
+            ]
+    return clues
+
+
+def _typeddicts_from(clues: Iterable[_Clues]) -> set[str]:
+    classes: list[tuple[str, list[str]]] = []
+    aliases: list[tuple[str, list[str]]] = []
+    names: set[str] = {"TypedDict", *EXTERNAL_TYPEDDICTS}
+    for clue in clues:
+        classes += clue["classes"]
+        aliases += clue["aliases"]
+        names.update(clue["external"])
+    while True:
+        subclasses = {
+            name for name, bases in classes if name not in names and any(b in names for b in bases)
+        }
+        known = names - {"TypedDict"}
+        union_hits = {
+            name for name, arms in aliases if name not in names and all(a in known for a in arms)
+        }
+        found = subclasses | union_hits
+        if not found:
+            break
+        names.update(found)
+    return names - {"TypedDict"}
+
+
+def _violating_lines(path: Path, typeddicts: set[str]) -> dict[str, list[int]]:
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    by_rule = {
+        LOOSE_ANNOTATION: _loose_annotations(tree),
+        STRING_KEY_READ: _string_key_reads(
+            tree, typeddicts | _typeddict_bound_typevars(tree, typeddicts)
+        ),
+    }
+    return {rule: sorted(lines) for rule, lines in by_rule.items() if lines}
+
+
+def _is_boundary(relative: str) -> bool:
+    return any(relative == entry or relative.startswith(entry) for entry in BOUNDARY_MODULES)
+
+
 def scan(
     files: list[Path], shape_sources: list[Path] | None = None
 ) -> dict[tuple[str, str], list[int]]:
     """Every violating line per (file, rule), for the files given; shape_sources only declare TypedDicts."""
-    out: dict[tuple[str, str], list[int]] = {}
-    parsed = {
-        path: ast.parse(path.read_text(encoding="utf-8"), filename=str(path)) for path in files
+    workers = min(os.cpu_count() or 1, 8)
+    clues = file_facts(
+        Extraction("typeddicts", _typeddict_clues),
+        [*files, *(shape_sources or [])],
+        REPO_ROOT,
+        workers=workers,
+    )
+    typeddicts = _typeddicts_from(clues.values())
+    relative = {path: path.resolve().relative_to(REPO_ROOT).as_posix() for path in files}
+    found = file_facts(
+        Extraction(
+            "typed-boundaries",
+            partial(_violating_lines, typeddicts=typeddicts),
+            context="\n".join(sorted(typeddicts)),
+        ),
+        [path for path in files if not _is_boundary(relative[path])],
+        REPO_ROOT,
+        workers=workers,
+    )
+    return {
+        (relative[path], rule): lines
+        for path, by_rule in found.items()
+        for rule, lines in by_rule.items()
     }
-    declaring = [
-        ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for path in shape_sources or []
-    ]
-    typeddicts = typeddict_names([*parsed.values(), *declaring])
-    for path in files:
-        relative = path.resolve().relative_to(REPO_ROOT).as_posix()
-        if any(relative == entry or relative.startswith(entry) for entry in BOUNDARY_MODULES):
-            continue
-        tree = parsed[path]
-        for rule, lines in (
-            (LOOSE_ANNOTATION, _loose_annotations(tree)),
-            (
-                STRING_KEY_READ,
-                _string_key_reads(tree, typeddicts | _typeddict_bound_typevars(tree, typeddicts)),
-            ),
-        ):
-            if lines:
-                out[(relative, rule)] = sorted(lines)
-    return out
 
 
 def _current_violations() -> dict[tuple[str, str], int]:

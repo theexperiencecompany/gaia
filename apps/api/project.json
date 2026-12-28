@@ -213,11 +213,14 @@
     "type-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "uv run --project apps/api --frozen --group backend --group dev ty check --output-format concise apps/api"
+        "command": "uv run --project apps/api --frozen --group backend --group dev python scripts/dev/ty_reach.py change"
       },
       "cache": true,
       "inputs": [
-        "default",
+        "{workspaceRoot}/apps/api/**/*.py",
+        "{workspaceRoot}/scripts/dev/ty_reach.py",
+        "{workspaceRoot}/typings/**/*",
+        "{workspaceRoot}/tools/lints/_file_facts.py",
         "{workspaceRoot}/apps/api/pyproject.toml",
         "python",
         "{workspaceRoot}/libs/shared/py/**/*",

@@ -2,13 +2,16 @@
 
 import ast
 from datetime import timedelta
+from functools import cache
 import json
 from pathlib import Path
 import re
-from typing import Annotated, ClassVar
+from typing import ClassVar
+import unicodedata
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter, ValidationError, create_model
 import pytest
+from typing_extensions import TypeForm
 
 from shared.py.analytics.catalog import CATALOG
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
@@ -75,10 +78,12 @@ _MULTI_SITE_EVENTS: dict[str, tuple[int, str]] = {
     ),
     "hil:resumed": (2, "a parked todo run and a parked workflow run"),
     "integration:connect_initiated": (3, "the connect route, a connect link, a platform connect"),
+    # growth approved by aryanranderiya on 2026-11-29: a connector's verify call is a new connect transport
     "integration:connected": (
-        7,
+        8,
         "each connect transport finishes in its own place: Composio and MCP OAuth callbacks, "
-        "direct, custom, marketplace and workspace adds, bot platform links",
+        "direct, custom, marketplace and workspace adds, bot platform links, and a connector's "
+        "verify call (its key or its CLI sign-in)",
     ),
     "integration:disconnected": (
         4,
@@ -119,42 +124,57 @@ def _source_files(roots: tuple[str, ...], suffixes: tuple[str, ...]) -> list[str
     return [text for _, text in _source_texts(roots, suffixes)]
 
 
-def _not_emitting(tree: ast.Module) -> set[int]:
-    """Ids of nodes that name a class without building it: annotations, type aliases, type checks, X.event."""
-    types = [
-        node.annotation
-        for node in ast.walk(tree)
-        if isinstance(node, ast.arg | ast.AnnAssign) and node.annotation is not None
-    ]
-    types += [
-        node.returns
-        for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.returns is not None
-    ]
-    types += [
-        node.value
-        for node in ast.walk(tree)
-        if isinstance(node, ast.AnnAssign)
-        and node.value is not None
-        and ast.unparse(node.annotation).endswith("TypeAlias")
-    ]
-    types += [node.value for node in ast.walk(tree) if isinstance(node, ast.TypeAlias)]
-    types += [
-        node.args[1]
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
+def _uncounted(node: ast.AST) -> list[ast.expr]:
+    """Return the parts of one node that name a class without building it."""
+    parts: list[ast.expr | None] = []
+    if isinstance(node, ast.arg | ast.AnnAssign):
+        parts.append(node.annotation)
+    if isinstance(node, ast.AnnAssign) and ast.unparse(node.annotation).endswith("TypeAlias"):
+        parts.append(node.value)
+    elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        parts.append(node.returns)
+    elif isinstance(node, ast.TypeAlias) or (
+        isinstance(node, ast.Attribute) and node.attr in ("event", "__name__")
+    ):
+        parts.append(node.value)
+    elif (
+        isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
         and node.func.id in ("isinstance", "issubclass")
         and len(node.args) == 2
-    ]
-    types += [
-        node.value
+    ):
+        parts.append(node.args[1])
+    return [part for part in parts if part is not None]
+
+
+def _not_emitting(tree: ast.Module) -> set[int]:
+    """Ids of nodes that name a class without building it: annotations, type aliases, type checks, X.event."""
+    return {
+        id(child)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Attribute) and node.attr in ("event", "__name__")
+        for part in _uncounted(node)
+        for child in ast.walk(part)
+    }
+
+
+_EVENT_CLASS_NAMES = frozenset(model.__name__ for model in CATALOG.values())
+_CLASS_NAME = re.compile(r"\b[A-Z]\w+")
+
+
+@cache
+def _event_sources(roots: tuple[str, ...]) -> list[tuple[str, str]]:
+    """Return the Python files that spell an event class at all; parsing the other 1,700 took 40 s."""
+    return [
+        (relative, text)
+        for relative, text in _source_texts(roots, (".py",))
+        # NFKC as the parser does it: a full-width spelling is the same identifier.
+        if not _EVENT_CLASS_NAMES.isdisjoint(
+            _CLASS_NAME.findall(unicodedata.normalize("NFKC", text))
+        )
     ]
-    return {id(child) for node in types for child in ast.walk(node)}
 
 
+@cache
 def _python_references(source: str) -> dict[str, set[str]]:
     """Each name the module's code loads, with the functions that load it; module level is ""."""
     tree = ast.parse(source)
@@ -190,7 +210,7 @@ def _catalog_imports(source: str) -> dict[str, str]:
 def python_references() -> dict[Surface, set[str]]:
     return {
         surface: set().union(
-            *(_python_references(text).keys() for text in _source_files(roots, (".py",)))
+            *(_python_references(text).keys() for _, text in _event_sources(roots))
         )
         for surface, roots in ((Surface.SERVER, _SERVER_SOURCES), (Surface.VOICE, _VOICE_SOURCES))
     }
@@ -200,7 +220,7 @@ def python_references() -> dict[Surface, set[str]]:
 def emitter_sites() -> dict[str, set[tuple[str, str]]]:
     """Every (file, function) that names each catalog class it imports, under whatever local name."""
     sites: dict[str, set[tuple[str, str]]] = {}
-    for relative, text in _source_texts(_EMITTER_SITE_SOURCES, (".py",)):
+    for relative, text in _event_sources(_EMITTER_SITE_SOURCES):
         if relative.startswith(_ANALYTICS_PACKAGE):
             continue
         imported = _catalog_imports(text)
@@ -256,17 +276,16 @@ def test_a_free_text_property_cannot_be_defined() -> None:
 def test_no_catalog_property_accepts_free_text(name: str) -> None:
     """Every str-typed property is an id kind, so a sentence or an email fails validation."""
     for field in CATALOG[name].model_fields.values():
-        annotation = (
-            Annotated[(field.annotation, *field.metadata)] if field.metadata else field.annotation
-        )
-        adapter: TypeAdapter[object] = TypeAdapter(annotation)
+        assert field.annotation is not None
+        definition = (field.annotation, field)
+        probe = create_model("Probe", value=definition)
         for text in ("hello there, it is me", "someone@example.com"):
             with pytest.raises(ValidationError):
-                adapter.validate_python(text)
+                probe.model_validate({"value": text})
 
 
 @pytest.mark.parametrize("kind", [Identifier, ModelId, ObjectIdStr, CurrencyCode, Emoji, UrlPath])
-def test_every_id_kind_rejects_whitespace_and_email(kind: object) -> None:
+def test_every_id_kind_rejects_whitespace_and_email(kind: TypeForm[str]) -> None:
     adapter: TypeAdapter[str] = TypeAdapter(kind)
     for text in ("two words", "someone@example.com", ""):
         with pytest.raises(ValidationError):

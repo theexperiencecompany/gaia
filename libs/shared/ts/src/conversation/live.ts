@@ -27,3 +27,8 @@ export { createLiveConversationStore } from "./liveStore";
 export { createConversationPersistence } from "./persistence";
 export { conversationSections } from "./sections";
 export { createConversationSync } from "./sync";
+export type {
+  OpenTemporaryChat,
+  TemporaryChatState,
+} from "./temporary";
+export { createTemporaryChats } from "./temporary";

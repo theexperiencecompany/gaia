@@ -3,7 +3,9 @@
 A registry tool keys by its bare name. An MCP tool keys by its server and its
 name on that server, mcp:<integration_id>:<mcp_server_name>: two servers
 exposing the same name never share a rule, and the key survives the GAIA-side
-collision rename (delete_item -> posthog_delete_item).
+collision rename (delete_item -> posthog_delete_item). A connector call keys by
+its connector and command type, connector:<integration_id>:<command type>: one
+"always allow" covers that one kind of change.
 """
 
 from collections.abc import Mapping
@@ -11,6 +13,7 @@ from dataclasses import dataclass
 
 from langchain_core.tools import BaseTool
 
+from app.constants.connectors import CONNECTOR_HIL_KEY_PREFIX
 from app.constants.execute import MCP_TOOL_KEY_PREFIX
 from app.constants.hil import GATE_COMPUTED_ARGUMENTS
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
@@ -22,6 +25,14 @@ class MCPToolIdentity:
 
     integration_id: str
     server_name: str
+
+
+@dataclass(frozen=True)
+class ConnectorCommand:
+    """One kind of connector call a remembered approval covers, e.g. "pr create" on a gh connector."""
+
+    connector_id: str
+    command_type: str
 
 
 def mcp_tool_identity(tool: BaseTool | None) -> MCPToolIdentity | None:
@@ -46,6 +57,16 @@ def mcp_tool_identity(tool: BaseTool | None) -> MCPToolIdentity | None:
 def mcp_tool_key(mcp_tool: MCPToolIdentity) -> str:
     """Return the key an MCP tool's rules are stored under: its server and its name there."""
     return f"{MCP_TOOL_KEY_PREFIX}{mcp_tool.integration_id}:{mcp_tool.server_name}"
+
+
+def connector_command_key(command: ConnectorCommand) -> str:
+    """Return the key a connector command type's remembered approval is stored under."""
+    return f"{connector_key_prefix(command.connector_id)}{command.command_type}"
+
+
+def connector_key_prefix(connector_id: str) -> str:
+    """Return what every remembered approval of one connector's commands starts with."""
+    return f"{CONNECTOR_HIL_KEY_PREFIX}{connector_id}:"
 
 
 def hil_tool_key(tool_name: str, mcp_tool: MCPToolIdentity | None) -> str:
@@ -121,11 +142,15 @@ def check_rule_key(key: str) -> None:
         )
 
 
-def parse_hil_tool_key(key: str) -> MCPToolIdentity | None:
-    """Return the MCP identity a scoped key names, or None for a bare registry key."""
-    if not key.startswith(MCP_TOOL_KEY_PREFIX):
-        return None
-    integration_id, _, server_name = key.removeprefix(MCP_TOOL_KEY_PREFIX).partition(":")
-    if not integration_id or not server_name:
-        raise ValueError(f"Malformed HIL tool key: {key}")
-    return MCPToolIdentity(integration_id=integration_id, server_name=server_name)
+def parse_hil_tool_key(key: str) -> MCPToolIdentity | ConnectorCommand | None:
+    """Return what a scoped key names, or None for a bare registry key; raise ValueError when malformed."""
+    for prefix in (MCP_TOOL_KEY_PREFIX, CONNECTOR_HIL_KEY_PREFIX):
+        if not key.startswith(prefix):
+            continue
+        owner, _, name = key.removeprefix(prefix).partition(":")
+        if not owner or not name:
+            raise ValueError(f"Malformed HIL tool key: {key}")
+        if prefix == CONNECTOR_HIL_KEY_PREFIX:
+            return ConnectorCommand(connector_id=owner, command_type=name)
+        return MCPToolIdentity(integration_id=owner, server_name=name)
+    return None

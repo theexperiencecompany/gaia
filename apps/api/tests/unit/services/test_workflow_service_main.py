@@ -13,7 +13,7 @@ import pytest
 
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.notifications import NotificationChannel
-from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
+from app.constants.public_pages import PUBLIC_CACHE_PREFIXES, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor
 from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
@@ -1291,9 +1291,9 @@ class TestUpdateWorkflow:
         assert next_run == datetime(2026, 10, 14, 2, 30, tzinfo=UTC)  # 08:00 IST that day
 
     @pytest.mark.parametrize(
-        ("was_activated", "activated_in_request", "rearmed"),
-        [(False, True, True), (True, None, False)],
-        ids=["switching on rearms it", "an untouched schedule is left armed"],
+        ("activated", "new_cron", "rearmed"),
+        [(True, "0 9 * * *", True), (True, "0 8 * * *", False), (False, "0 9 * * *", False)],
+        ids=["a changed schedule", "an untouched schedule", "a switched-off workflow"],
     )
     @patch("app.services.workflow.service.workflow_scheduler")
     @patch(
@@ -1301,60 +1301,32 @@ class TestUpdateWorkflow:
         new_callable=AsyncMock,
     )
     @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
-    async def test_only_a_changed_schedule_or_a_switch_on_is_rearmed(
+    async def test_only_a_changed_schedule_on_a_live_workflow_is_rearmed(
         self,
         mock_update,
         mock_get,
         mock_scheduler,
-        was_activated: bool,
-        activated_in_request: bool | None,
+        activated: bool,
+        new_cron: str,
         rearmed: bool,
     ):
         trigger = _make_trigger_config(
             trigger_type=TriggerType.SCHEDULE, cron_expression="0 8 * * *"
         ).model_copy(update={"timezone": "UTC"})
-        wf = _make_workflow(trigger_config=trigger, activated=was_activated)
-        mock_get.side_effect = [wf, _make_workflow(trigger_config=trigger)]
+        wf = _make_workflow(trigger_config=trigger, activated=activated)
+        mock_get.side_effect = [wf, wf]
         mock_update.return_value = _make_workflow_doc(wf)
         mock_scheduler.reschedule_workflow = AsyncMock(return_value=True)
 
         await WorkflowService.update_workflow(
             WORKFLOW_ID,
-            _make_update_request(trigger_config=trigger, activated=activated_in_request),
+            _make_update_request(
+                trigger_config=trigger.model_copy(update={"cron_expression": new_cron})
+            ),
             USER_ID,
         )
 
         assert mock_scheduler.reschedule_workflow.await_count == int(rearmed)
-
-    @patch("app.services.workflow.service.workflow_scheduler")
-    @patch(
-        "app.services.workflow.service.WorkflowService.get_workflow",
-        new_callable=AsyncMock,
-    )
-    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
-    async def test_switching_a_schedule_off_does_not_rearm_it(
-        self, mock_update, mock_get, mock_scheduler
-    ):
-        trigger = _make_trigger_config(
-            trigger_type=TriggerType.SCHEDULE,
-            cron_expression="0 8 * * *",
-            next_run=datetime.now(UTC) + timedelta(hours=2),
-        )
-        wf = _make_workflow(trigger_config=trigger, activated=True)
-        updated_wf = _make_workflow(trigger_config=trigger, activated=False)
-        mock_get.side_effect = [wf, updated_wf]
-        mock_update.return_value = _make_workflow_doc(updated_wf)
-        mock_scheduler.reschedule_workflow = AsyncMock(return_value=True)
-
-        request = _make_update_request(trigger_config=trigger, activated=False)
-        result = await WorkflowService.update_workflow(
-            WORKFLOW_ID, request, USER_ID, user_timezone="UTC"
-        )
-
-        # No teardown either: the claim gate rejects a queued fire once activated is False.
-        mock_scheduler.reschedule_workflow.assert_not_awaited()
-        assert result is not None
-        assert result.activated is False
 
     @patch(
         "app.services.workflow.service.TriggerService.unregister_triggers",
@@ -3548,7 +3520,7 @@ class TestCommunityWorkflowsCacheKey:
         ):
             await WorkflowService.get_community_workflows(limit=100, offset=200)
 
-        key = "workflows:community:100:200:None"
+        key = "workflows:public:community:100:200:None"
         assert last_await(get_cache).args[0] == key
         assert last_await(set_cache).kwargs["key"] == key
-        assert key.startswith(f"{PUBLIC_LIST_CACHE_PREFIXES[PublicPageDomain.WORKFLOWS]}:")
+        assert key.startswith(f"{PUBLIC_CACHE_PREFIXES[PublicPageDomain.WORKFLOWS]}:")

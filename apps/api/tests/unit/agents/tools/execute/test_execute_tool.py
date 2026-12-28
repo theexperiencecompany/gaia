@@ -106,6 +106,34 @@ class TestDispatchTicketNames:
         assert result.ok is True
         assert result.output == "Executed 'ap_1' (executed): sent"
 
+    async def test_an_approved_call_keeps_the_artifact_of_the_tool_it_ran(self) -> None:
+        from app.agents.tools.execute.dispatch import dispatch_tool
+        from app.services.hil.ledger_decide import RedeemResult
+
+        terminal = {"command": "stripe post", "stdout": "{}", "stderr": "", "exit_code": 0}
+        redeemed = RedeemResult(
+            ok=True,
+            approval_id="ap_1",
+            action=ActionResult.EXECUTED,
+            detail="sent",
+            result=ToolExecutionResult(
+                ok=True, resolved_name="GMAIL_SEND_EMAIL", output="sent", artifact=terminal
+            ),
+        )
+        with patch(
+            "app.services.hil.ledger_decide.redeem_approved",
+            new=AsyncMock(return_value=redeemed),
+        ):
+            result = await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="approve",
+                data={"id": "ap_1"},
+                config=self._config(),
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
+            )
+
+        assert result.artifact == terminal
+
     async def test_revoke_routes_to_revoke_ticket(self) -> None:
         from app.agents.tools.execute import dispatch as dispatch_module
         from app.agents.tools.execute.dispatch import dispatch_tool
@@ -131,6 +159,7 @@ class TestDispatchTicketNames:
         )
         assert result.ok is True
         assert "Revoked" in str(result.output)
+        assert result.artifact is None
 
     async def test_missing_id_is_guidance_not_failure(self) -> None:
         """A ticket call without an id answers with the shape, not an error — refusals are read by the model, not counted as failures."""
@@ -234,6 +263,16 @@ class TestExecuteToolScope:
             await _invoke(proxy)
         assert last_await(dispatch).kwargs["space"].tool_names == {"GMAIL_SEND_EMAIL"}
 
+    async def test_an_excluding_instance_passes_its_exclusions_and_stays_unscoped(self) -> None:
+        proxy = build_execute_tool(excluded_tool_names=frozenset({"ask_user"}))
+        with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
+            await _invoke(proxy)
+        assert last_await(dispatch).kwargs["space"] == ToolSpace(
+            effect=AllowedEffect.READ_WRITE,
+            exposure=Exposure.INTERNAL,
+            excluded_tool_names=frozenset({"ask_user"}),
+        )
+
     async def test_a_scoped_instance_keeps_the_proxy_name(self) -> None:
         """The name is a constant five other seams key on (HIL unwrap, the stream formatter, the analytics dedupe) — a per-agent instance must not rename it."""
         assert build_execute_tool({}).name == EXECUTE_TOOL_NAME == execute.name
@@ -312,7 +351,7 @@ class TestAConnectedAppsAsk:
                 MagicMock(return_value=SimpleNamespace(name="Claude")),
             ),
         ):
-            await build_execute_tool(scoped_tools).ainvoke(
+            await build_execute_tool(scoped_tools, excluded_tool_names={"ask_user"}).ainvoke(
                 make_tool_call(
                     "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
                 ),
@@ -331,6 +370,7 @@ class TestAConnectedAppsAsk:
             effect=AllowedEffect.READ_ONLY,
             exposure=Exposure.EXTERNAL,
             tool_names={"create_todo"},
+            excluded_tool_names={"ask_user"},
             app=ConnectedApp(grant_id=GRANT_ID, name="Claude"),
         )
 

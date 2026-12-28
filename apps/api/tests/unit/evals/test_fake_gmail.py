@@ -12,8 +12,8 @@ from scripts.evals.core import fake_gmail
 from scripts.evals.core.fake_gmail import Draft, Mailbox, mailbox_of
 from scripts.evals.core.mail_search import Letter, search
 
-from app.agents.tools.execute.effect import declared_effect
 from app.models.execute_models import ToolEffect
+from app.services.hil.declared_effect import declared_effect
 
 NOW = datetime.now(UTC)
 LETTERS = [

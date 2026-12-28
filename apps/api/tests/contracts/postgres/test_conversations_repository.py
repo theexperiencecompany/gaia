@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import local_timezone, shown_items
 
+from app.constants.chat import TemporaryChat
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.core.websocket_manager import websocket_manager
 from app.db.repositories import conversations as conversations_module
@@ -699,7 +700,8 @@ async def test_deleting_conversations_deletes_their_entries(
     await seeded(second)
     await seeded(third)
     await seeded(third, todo_id=todo_id)
-    assert await _entry_count(pg_engine) == 5
+    await seeded(third, temporary=TemporaryChat.WITHOUT_MEMORY)
+    assert await _entry_count(pg_engine) == 6
 
     assert await repo.delete(one, user_id=first)
     assert await repo.delete_onboarding_demos(first) == 1
@@ -707,8 +709,11 @@ async def test_deleting_conversations_deletes_their_entries(
     await repo.delete_all_for_user(second)
     assert await _entry_count(pg_engine, user_id=second) == 0
     await repo.delete_all_chats_for_user(third)
-    assert await _entry_count(pg_engine, user_id=third) == 1
+    # The todo's chat goes with its todo, and the temporary one is ended instead.
+    assert await _entry_count(pg_engine, user_id=third) == 2
     await repo.delete_for_todos(third, [todo_id])
+    assert await _entry_count(pg_engine, user_id=third) == 1
+    await repo.delete_all_for_user(third)
     assert await _entry_count(pg_engine) == 0
 
 

@@ -385,13 +385,32 @@ def _py_files(root: Path) -> tuple[Path, ...]:
     return tuple(sorted(root.rglob("*.py")))
 
 
+# "app.services.feature_" "flags" is one string to Python.
+_ADJACENT_LITERALS = re.compile(rb"""(["'])\s*(?:\\\n\s*)?[rRuU]?\1""")
+
+
+@cache
+def _contents(path: Path) -> bytes:
+    """Return the file's bytes with adjacent string literals joined."""
+    return _ADJACENT_LITERALS.sub(b"", path.read_bytes())
+
+
+def _references(path: Path, module: str) -> bool:
+    """Say whether the file references the module; it is parsed only when it spells the module's name.
+
+    Parsing every test and app file to place one changed module took 20 s of a push.
+    """
+    return module.rpartition(".")[2].encode() in _contents(path) and _matches(
+        module, f"{module}.py", _module_refs(path)
+    )
+
+
 @cache
 def _importers_of(module: str) -> tuple[str, ...]:
     """App modules that import ``module`` (one level of consumer following)."""
-    module_py = f"{module}.py"
     importers: set[str] = set()
     for path in _py_files(APP_DIR):
-        if _matches(module, module_py, _module_refs(path)):
+        if _references(path, module):
             relative = path.relative_to(APP_DIR).with_suffix("")
             importers.add(f"app.{relative.as_posix().replace('/', '.')}")
     return tuple(sorted(importers))
@@ -420,7 +439,6 @@ def _test_files_for(
     if module in _seen:
         return []
     _seen.add(module)
-    module_py = f"{module}.py"
     hits: list[str] = []
     for path in _py_files(tests_dir):
         # Only actual test files qualify: conftest.py defines fixtures and
@@ -429,10 +447,9 @@ def _test_files_for(
         # gap.
         if not path.name.startswith("test_"):
             continue
-        refs = _module_refs(path)
         # Match the module exactly or as a prefix — patch targets routinely
         # carry a function suffix (app.x.y.module.get_conversations).
-        if _matches(module, module_py, refs):
+        if _references(path, module):
             hits.append(str(path))
     if not hits:
         # No test references the module directly — follow its CONSUMERS one

@@ -109,6 +109,23 @@ One rule governs it:
 - **Write side:** `executor_runner.deliver_to_executor(conversation_id, user, task, tag=None)` is the one way to give the executor work from outside a comms turn — busy → inbox, idle → start a run built from the user alone (never a caller's configurable). A `tag` frames the work either way: an approval's no or expiry is an `AgentTag.HIL_DECISION`, which continues the request that asked instead of opening a new one. A background subagent's result or park note (`AgentTag.SUBAGENT_RESULT`) goes through `leave_for_executor`, which always uses the inbox, so a run that dies before its first step cannot lose it, and a carry run starts only when the busy lock is free — the lock is the one-wake-for-N-landings dedup. `call_executor` writes directly when it finds the lock held. `_carry_pending_into_new_run` at finalize picks up anything that arrived after the run's last model call.
 - **Interrupts:** the executor thread is per-conversation and persists (`EXECUTOR_THREAD_PREFIX + conversation_id`), so a cancelled task stays in that history as unfinished business. `cancel_executor(task_ids, message=...)` calls `announce_interruption`, which records the stop — and any redirect — into the same thread, so the next run does not resume what the user just stopped.
 
+### A deploy under running work
+
+Two servers overlap on every deploy: the new one is healthy before the old one is told to stop, and Swarm waits for the old one without holding up the deploy (`stop_grace_period` in gaia-infra). What the old one does from the stop signal on, all under one deadline (`SHUTDOWN_DRAIN_SECONDS`, `_finish_running_work` in `app/core/lifespan.py`):
+
+- **New requests and jobs** go to the new server; the old one only finishes what it runs, and still answers what its own work finishes.
+- **An executor run** pauses at its next step and a job continues it from its checkpoint on the new server, under the same work and the same hold on the chat (`_continue_in_a_job`). A tracked todo's run is handed on by its own job.
+- **A job that only waits** (a workflow fire waiting for its run) hands its wait on at once: `await_outcome_here`.
+- **Past the deadline** what is left is cut off and continues the same way: a run from its last finished step (a proxied call it had sent is answered from its claim, never sent twice), a reply by the next server's sweep, a queue job by ARQ's retry. A background subagent reports to the executor that it was cut off.
+
+**A crash takes the same path.** A killed server hands nothing on, so an executor run writes down how to continue it before its first step (`run_recovery.py`). The conversation sweep finds the work no process runs within about a minute and queues the same continuation a stopping server would. Whether that run goes on from its checkpoint or starts from its task is read off the thread itself: every checkpoint names the task that wrote it (`executor_task_id`). A run that takes down two more servers is given up and the user told. A background subagent is not resumed: the same sweep tells its executor it was cut off, as a stopping server does (`land_lost_run`).
+
+**No tool call acts twice.** A step that was cut off runs again with the same tool calls. The tool node runs every call through `run_once.py`: a call that may write is claimed before it runs, so its rerun gets the kept result, or is told to check the effect when nobody knows whether it happened. A new tool is covered without doing anything; declaring it in its category's `read_tools` is what exempts it.
+
+**New background work has to say what a cut means.** `spawn_background_task` requires `if_cut`: `LOST` (nobody misses it), `GOES_ON` (it hands itself on at `shutdown_requested()`), or `ENDLESS`. The type checker refuses a call without it.
+
+Not covered by the crash path: a tracked todo's run and the job waiting on a workflow, which ARQ retries once its claim lapses (about 30 minutes).
+
 ### Supporting background modules
 
 - `apps/api/app/agents/core/background/executor_capture.py` — per-stream collector for executor tool events so background/workflow runs render identically to live chat.

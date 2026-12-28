@@ -78,7 +78,7 @@ export function ToolList({
 
   return (
     <ScrollShadow ref={scrollRef} className="max-h-100">
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         {items.map(({ key, label, description }) => {
           const isExpanded = expanded.has(key);
           return (
@@ -86,10 +86,10 @@ export function ToolList({
             <div
               key={key}
               className={surfaceVariants({
-                tone: "panel",
+                tone: "card",
                 size: "sm",
                 className:
-                  "rounded-4xl [content-visibility:auto] [contain-intrinsic-size:auto_88px]",
+                  "[content-visibility:auto] [contain-intrinsic-size:auto_88px]",
               })}
             >
               <p className="font-medium text-ink">{label}</p>
