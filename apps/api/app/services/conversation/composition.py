@@ -41,7 +41,7 @@ from app.services.hil.ledger_decide import cancel_ledger_approvals
 from app.services.hil.open_items import answer_plain_reply
 from app.services.workflow.thread_reset import reset_workflow_threads
 from app.utils.artifact_utils import FILE_LINKS
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 from shared.py.approvals import ApprovalOutcome
@@ -98,7 +98,9 @@ class RuntimeEffects:
         if _steps.stopped:
             return
         spawn_background_task(
-            advance(self._ports(), conversation_id, user_id), name="conversation_step"
+            advance(self._ports(), conversation_id, user_id),
+            name="conversation_step",
+            if_cut=IfCut.GOES_ON,
         )
 
     async def cancel_work(
@@ -147,7 +149,9 @@ class RuntimeEffects:
             return
         _folds.running.add(conversation_id)
         spawn_background_task(
-            self._fold(conversation_id, user_id), name="conversation_history_fold"
+            self._fold(conversation_id, user_id),
+            name="conversation_history_fold",
+            if_cut=IfCut.GOES_ON,
         )
 
     async def remember(self, conversation_id: str, user_id: str) -> None:

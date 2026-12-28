@@ -62,7 +62,7 @@ from app.services.composio.toolkit_catalog import (
 )
 from app.services.composio.user_toolkits import delete_user_toolkit, save_user_toolkit
 from app.services.integrations.user_integrations import add_user_integration
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
@@ -301,7 +301,7 @@ async def enable_toolkit(
     integration = await enable()
     origin: Literal["code", "instance"] = "code" if code_integration is not None else "instance"
     if code_integration is None:
-        spawn_background_task(_index_toolkit_tools(integration))
+        spawn_background_task(_index_toolkit_tools(integration), if_cut=IfCut.LOST)
     log.set_ns(
         "composio_toolkit",
         slug=slug,
@@ -410,7 +410,7 @@ async def add_toolkit_for_user(user_id: str, slug: str) -> AddedToolkit:
 
     integration, created_definition = await add()
     if created_definition:
-        spawn_background_task(_index_toolkit_tools(integration))
+        spawn_background_task(_index_toolkit_tools(integration), if_cut=IfCut.LOST)
     capture(
         UserId(user_id),
         IntegrationToolkitAdded(

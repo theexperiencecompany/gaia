@@ -52,7 +52,7 @@ from app.services.payments.webhook_metrics import create_payment_webhook_series
 from app.services.render.chromium import close_chromium
 from app.services.scheduler_metrics import create_scheduled_task_series
 from app.services.workflow.playbook.metrics import create_alerted_series
-from app.utils.background_tasks import drain_background_tasks, spawn_background_task
+from app.utils.background_tasks import IfCut, drain_background_tasks, spawn_background_task
 from app.utils.browser_reaper import start_browser_reaper, stop_browser_reaper
 from app.utils.context_utils import _CONTEXT_EXECUTOR
 from app.utils.crawl_obscura import shutdown_crawl_obscura
@@ -196,12 +196,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 spawn_background_task(
                     _pause_jobs_at_stop_request(background_jobs),
                     name="background_jobs_pause",
-                    endless=True,
+                    if_cut=IfCut.ENDLESS,
                 )
                 jobs_starter = spawn_background_task(
                     _start_background_jobs(services_ready, background_jobs),
                     name="background_jobs_start",
                     on_done=_stop_process_if_jobs_failed_to_start,
+                    if_cut=IfCut.LOST,
                 )
             else:
                 log.warning(

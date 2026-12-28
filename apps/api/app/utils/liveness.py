@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Mapping
 import time
 from typing import cast
 
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import log
 
 
@@ -27,7 +27,7 @@ def keep_proving(
     # Always set: a function called on the loop runs inside a task.
     holder = cast("asyncio.Task[object]", asyncio.current_task())
     beating = spawn_background_task(
-        _beat(prove, every, give_up_after, holder, what, context), name=name, endless=True
+        _beat(prove, every, give_up_after, holder, what, context), name=name, if_cut=IfCut.ENDLESS
     )
     holder.add_done_callback(lambda _: beating.cancel())
     return beating

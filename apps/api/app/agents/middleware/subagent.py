@@ -49,6 +49,7 @@ from app.agents.prompts.spawn_subagent_prompts import (
     SPAWN_SUBAGENT_SYSTEM_PROMPT,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
+from app.agents.tools.run_once import call_key
 from app.agents.workspace.offload import read_offload
 from app.agents.workspace.skill_loader import integration_subagent_ids
 from app.constants.agents import LARGE_TOOL_RESULT_CHARS, SUBAGENT_STEERING_TOOL_NAMES
@@ -215,6 +216,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
             task: str,
             tool_call_id: Annotated[str, InjectedToolCallId],
             selected_tool_ids: Annotated[list[str], InjectedState("selected_tool_ids")],
+            messages: Annotated[list[AnyMessage], InjectedState("messages")],
             config: RunnableConfig,
             context: str = "",
             background: bool = True,
@@ -231,7 +233,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
                     task=task,
                     context=context,
                     parent_configurable=configurable,
-                    tool_call_id=tool_call_id,
+                    call_key=call_key(messages, tool_call_id),
                     inherited_tool_names=selected_tool_ids,
                     integration_ids=integration_ids or [],
                     apps_read_only=apps_read_only,
@@ -255,13 +257,14 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         task: str,
         context: str,
         parent_configurable: AgentConfigurable,
-        tool_call_id: str,
+        call_key: str,
         inherited_tool_names: list[str] | None,
         integration_ids: Sequence[str] = (),
         apps_read_only: bool = False,
     ) -> Delegation:
         """Build the delegation one spawn_subagent call runs; a parked spawn is rebuilt the same way.
 
+        call_key names the call (see run_once.call_key): its thread, its row and its dispatch.
         integration_ids are activated here, once: the tools they bind join the
         inherited ones in the recipe, so a parked spawn rebuilds with them and
         without activating again (its thread already holds the activations).
@@ -273,7 +276,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
             task,
             context,
             parent_configurable,
-            tool_call_id,
+            call_key,
             inherited,
             preloaded.messages,
             integration_ids,
@@ -285,8 +288,8 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         return Delegation(
             ctx=ctx,
             # Stable across replays, so an approval pause reuses its UI row.
-            subagent_id=subagent_row_id(tool_call_id),
-            tool_call_id=tool_call_id,
+            subagent_id=subagent_row_id(call_key),
+            call_key=call_key,
             task=task,
             context=context,
             inherited_tool_names=tuple(inherited),
@@ -304,7 +307,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         task: str,
         context: str,
         configurable: AgentConfigurable,
-        tool_call_id: str,
+        call_key: str,
         inherited_tool_names: list[str] | None,
         preloaded_messages: Sequence[AnyMessage] = (),
         integration_ids: Sequence[str] = (),
@@ -334,10 +337,10 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
             middleware_factory=lambda: middleware_factory(tool_space),
         )
 
-        # One thread per spawn call, never reused: ``tool_call_id`` is unique
+        # One thread per spawn call, never reused: the key is unique
         # and stable across replays. ``spawn_`` prefix lets
         # checkpoint_retention_tasks.py reclaim these once stale.
-        thread_id = f"{SPAWN_THREAD_PREFIX}{conversation_id}_{tool_call_id}"
+        thread_id = f"{SPAWN_THREAD_PREFIX}{conversation_id}_{call_key}"
 
         spawn_config = await build_agent_config(
             identity=AgentIdentity(

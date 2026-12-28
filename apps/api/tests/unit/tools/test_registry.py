@@ -19,6 +19,7 @@ from app.config.settings import settings
 from app.constants import hil as hil_constants
 from app.constants.agents import PLAYBOOK_TOOL_NAMES
 from app.models.execute_models import ToolEffect
+from app.services.hil.declared_effect import declared_effect
 from shared.py.wide_events import log
 from tests.helpers import present
 
@@ -27,6 +28,7 @@ def _make_mock_tool(name: str) -> BaseTool:
     """Create a minimal mock BaseTool with the given name."""
     tool = MagicMock(spec=BaseTool)
     tool.name = name
+    tool.metadata = None
     return tool
 
 
@@ -301,8 +303,10 @@ class TestToolRegistry:
             risk=CategoryRisk(read_tools=frozenset({"core_read"})),
         )
 
-        stamps = {t.name: t.effect for t in present(registry.get_category("mixed")).tools}
-        assert stamps == {"core_read": ToolEffect.READ, "reg_write": ToolEffect.WRITE}
+        tools = present(registry.get_category("mixed")).tools
+        stamps = {"core_read": ToolEffect.READ, "reg_write": ToolEffect.WRITE}
+        assert {t.name: t.effect for t in tools} == stamps
+        assert {t.name: declared_effect(t.tool) for t in tools} == stamps
 
     def test_a_read_tool_the_category_does_not_hold_fails_registration(self):
         """A typo would otherwise demote a read tool to WRITE in silence."""
