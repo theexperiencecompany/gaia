@@ -465,25 +465,22 @@ async def test_call_executor_ack_arg_streams_once_and_never_leaks_on_retry() -> 
         time_horizon="one_shot",
         ack="Checking your calendar.",
     )
-    mapped = await arg_mapper.map(handoff_with_ack)
-    assert ModelOutput(has_tool_calls=False) in mapped
+    assert ModelOutput(has_tool_calls=False) in await arg_mapper.map(handoff_with_ack)
+    tail = arg_mapper.finish()
     streamed = [
         ev.payload.response
-        for ev in mapped
+        for ev in tail
         if isinstance(ev, Streamed) and isinstance(ev.payload, ResponseEvent)
     ]
     assert streamed == ["Checking your calendar."]
-    tail = arg_mapper.finish()
-    assert not [
-        ev for ev in tail if isinstance(ev, Streamed) and isinstance(ev.payload, ResponseEvent)
-    ]
     done = tail[-1]
     assert isinstance(done, Finished)
     assert isinstance(done.outcome, Replied)
     assert done.outcome.text == "Checking your calendar."
 
-    # Non-ending tool calls do not leak an ack into finish().
+    # Refused/retried hand-off clears pending ack so it never leaks.
     leaked_mapper = CommsEventMapper("u-1", WEB_RUN)
+    await leaked_mapper.map(handoff_with_ack)
     await leaked_mapper.map(ending(REACT_TOOL_NAME, emoji="bad-emoji", message_id=1))
     leaked_tail = leaked_mapper.finish()
     assert not [
@@ -491,7 +488,9 @@ async def test_call_executor_ack_arg_streams_once_and_never_leaks_on_retry() -> 
         for ev in leaked_tail
         if isinstance(ev, Streamed) and isinstance(ev.payload, ResponseEvent)
     ]
-    assert leaked_tail[-1] == Finished(outcome=Silent())
+    assert isinstance(leaked_tail[-1], Finished)
+    assert isinstance(leaked_tail[-1].outcome, Replied)
+    assert leaked_tail[-1].outcome.text == ""
 
     # Non-empty inline content does not double-stream ack.
     inline_mapper = CommsEventMapper("u-1", WEB_RUN)
@@ -540,7 +539,7 @@ async def test_call_executor_ack_arg_streams_once_and_never_leaks_on_retry() -> 
     assert silent_tail[-1].outcome.text == ""
 
 
-async def test_call_executor_ack_streams_on_model_output_before_tools_run() -> None:
+async def test_call_executor_ack_streams_on_tools_success_and_clears_on_failure() -> None:
     if not providers.is_initialized("tool_registry"):
         init_tool_registry()
     handoff_with_ack = ending(
@@ -548,17 +547,11 @@ async def test_call_executor_ack_streams_on_model_output_before_tools_run() -> N
         "",
         task="Check calendar",
         for_messages=[1],
-        acceptance_criteria=["Events checked"],
-        desired_outcome="Show today's events",
         time_horizon="one_shot",
         ack="Checking your calendar.",
     )
     ok_mapper = CommsEventMapper("u-1", WEB_RUN)
-    emitted = await ok_mapper.map(handoff_with_ack)
-    assert emitted[-2:] == [
-        ModelOutput(has_tool_calls=False),
-        Streamed(payload=ResponseEvent(response="Checking your calendar."), by_model=False),
-    ]
+    await ok_mapper.map(handoff_with_ack)
     ok_tool: GraphEvent = (
         (),
         "updates",
@@ -574,7 +567,10 @@ async def test_call_executor_ack_streams_on_model_output_before_tools_run() -> N
             }
         },
     )
-    assert await ok_mapper.map(ok_tool) == []
+    emitted = await ok_mapper.map(ok_tool)
+    assert emitted == [
+        Streamed(payload=ResponseEvent(response="Checking your calendar."), by_model=False)
+    ]
     tail = ok_mapper.finish()
     assert not [
         ev for ev in tail if isinstance(ev, Streamed) and isinstance(ev.payload, ResponseEvent)
@@ -582,3 +578,36 @@ async def test_call_executor_ack_streams_on_model_output_before_tools_run() -> N
     assert isinstance(tail[-1], Finished)
     assert isinstance(tail[-1].outcome, Replied)
     assert tail[-1].outcome.text == "Checking your calendar."
+
+    for content, status in (
+        ("Error: Not dispatched: nothing new was asked.", "success"),
+        ("Handed off", "error"),
+    ):
+        fail_mapper = CommsEventMapper("u-1", WEB_RUN)
+        await fail_mapper.map(handoff_with_ack)
+        fail_tool: GraphEvent = (
+            (),
+            "updates",
+            {
+                "tools": {
+                    "messages": [
+                        ToolMessage(
+                            content=content,
+                            name=CALL_EXECUTOR_NAME,
+                            tool_call_id="call_call_executor",
+                            status=status,
+                        )
+                    ]
+                }
+            },
+        )
+        assert await fail_mapper.map(fail_tool) == []
+        assert fail_mapper._ack_to_stream == ""
+        assert fail_mapper._answer == ""
+        assert fail_mapper._answered is False
+        fail_tail = fail_mapper.finish()
+        assert not [
+            ev
+            for ev in fail_tail
+            if isinstance(ev, Streamed) and isinstance(ev.payload, ResponseEvent)
+        ]

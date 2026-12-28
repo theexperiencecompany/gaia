@@ -1364,17 +1364,17 @@ class StepScenarios:
         rt.runner.script(
             [
                 ModelOutput(False),
+                Do(arrive(rt, work)),
+                Close(seqs=(1,)),
                 Streamed(
                     payload=ResponseEvent(response="Checking Priya's thread."), by_model=False
                 ),
-                Do(arrive(rt, work)),
-                Close(seqs=(1,)),
                 Finished(Replied("Checking Priya's thread.")),
             ]
         )
         await send(rt, user("u1"))
         await run(rt)
-        assert await kinds(rt) == ["user_message", "reply", "work_started", "reply_settled"]
+        assert await kinds(rt) == ["user_message", "work_started", "reply", "reply_settled"]
         assert [r.text for r in await replies(rt)] == ["Checking Priya's thread."]
         assert await answered(rt) == [(ReplyOutcome.ANSWERED, ("u1",))]
         assert [s.outcome for s in await settles(rt)] == [ReplyOutcome.ANSWERED]

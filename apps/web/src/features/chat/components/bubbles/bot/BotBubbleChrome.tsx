@@ -76,6 +76,7 @@ export function BotBubbleFooter({
   isRetrying,
 }: FooterProps) {
   const hasFollowUps = !!follow_up_actions && follow_up_actions.length > 0;
+  if (disableActions && !hasFollowUps) return null;
   let rowClass = "opacity-100";
   if (disableActions) rowClass = "hidden";
   else if (loading) rowClass = "opacity-0!";
