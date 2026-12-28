@@ -11,9 +11,11 @@ from unittest.mock import patch
 
 import pytest
 
+from app.core import shutdown_signal
 from app.core.shutdown_signal import (
     install_shutdown_signal,
     remove_shutdown_signal,
+    seconds_since_shutdown_request,
     shutdown_requested,
 )
 
@@ -48,6 +50,23 @@ async def test_a_sigterm_sets_shutdown_requested_and_reaches_the_server(
     async with asyncio.timeout(1):
         await requested.wait()
     assert server_handler == [signal.SIGTERM]
+
+
+async def test_the_time_to_stop_counts_from_the_first_request(server_handler: list[int]) -> None:
+    """An impatient second SIGTERM must not give the process its whole time again."""
+    install_shutdown_signal()
+    assert seconds_since_shutdown_request() == 0.0
+
+    with patch.object(shutdown_signal.time, "monotonic", return_value=100.0) as clock:
+        os.kill(os.getpid(), signal.SIGTERM)
+        clock.return_value = 104.0
+        os.kill(os.getpid(), signal.SIGTERM)
+        clock.return_value = 107.0
+        assert seconds_since_shutdown_request() == 7.0
+
+    # A reload in the same process starts afresh.
+    install_shutdown_signal()
+    assert seconds_since_shutdown_request() == 0.0
 
 
 async def test_removing_it_hands_sigterm_back_to_the_server(server_handler: list[int]) -> None:
