@@ -16,6 +16,7 @@ from app.agents.context.tiers import AgentTier
 from app.agents.core.graph_builder.build_graph import EXECUTOR_BOUND_TOOL_IDS, executor_tool_dict
 from app.agents.prompts.tools_by_name import TOOLS_LOADED_BY_NAME
 from app.agents.tools.core.registry import get_tool_registry, init_tool_registry
+from app.constants.connectors import DEFINE_CONNECTOR_TOOL
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from app.core.lazy_loader import providers
 from tests.e2e._harness.agent_requests import AGENTS, DONE, agent_requests, load
@@ -23,8 +24,9 @@ from tests.e2e._harness.agent_requests import AGENTS, DONE, agent_requests, load
 pytestmark = pytest.mark.e2e
 
 LARGEST_TOOL = 1_800
-#: Holds the config of every trigger GAIA has; one call per workflow the user drafts loads it.
-LARGER_BY_DESIGN = frozenset({CREATE_DRAFTED_WORKFLOW_TOOL})
+#: The first holds the config of every trigger GAIA has, the second every way a service can sign a
+#: user in. A run loads them only to draft a workflow or to connect a service GAIA does not ship.
+LARGER_BY_DESIGN = frozenset({CREATE_DRAFTED_WORKFLOW_TOOL, DEFINE_CONNECTOR_TOOL})
 
 
 class Limits(NamedTuple):

@@ -9,7 +9,11 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 import pytest
 
-from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_user_id
+from app.api.v1.dependencies.oauth_dependencies import (
+    get_current_user,
+    get_optional_user,
+    get_user_id,
+)
 from app.api.v1.endpoints.integrations import router as integrations_router
 from app.config.oauth_config import set_user_toolkit_integrations
 from app.core.exception_handlers import register_exception_handlers
@@ -94,7 +98,8 @@ async def test_an_added_app_leaves_the_catalog_and_joins_the_users_list(
     register_exception_handlers(app)
     app.include_router(integrations_router, prefix=API)
     app.dependency_overrides[get_user_id] = lambda: user_id
-    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(user_id=user_id)
+    for signed_in in (get_current_user, get_optional_user):
+        app.dependency_overrides[signed_in] = lambda: AuthenticatedUser(user_id=user_id)
 
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://testserver"

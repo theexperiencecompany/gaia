@@ -1,5 +1,6 @@
 """The capability block is generated from the registries, so what comms says GAIA can do is exactly what ships."""
 
+from collections import Counter
 import re
 
 import pytest
@@ -228,10 +229,10 @@ class TestGeneratedLines:
         assert head.startswith(
             f"INTEGRATIONS: {len(OAUTH_INTEGRATIONS)} services the user can connect ("
         )
-        categories = head.split("(", 1)[1].split(", ")
+        categories = head.split("(", 1)[1].removesuffix(" and more").split(", ")
         counts = [int(entry.split(" ", 1)[0]) for entry in categories]
-        assert sum(counts) == len(OAUTH_INTEGRATIONS)
-        assert counts == sorted(counts, reverse=True)
+        by_category = Counter(integration.category for integration in OAUTH_INTEGRATIONS)
+        assert counts == [count for _, count in by_category.most_common(3)]
         # Category ids are hyphenated in the registry; the model reads words.
         assert all(re.fullmatch(r"\d+ [a-z]+(?: [a-z]+)*", entry) for entry in categories)
         assert tail == (
@@ -241,12 +242,8 @@ class TestGeneratedLines:
             "add any remote MCP server by its URL (a vendor's official server or the user's own; "
             "no auth, OAuth, or a token entered in a secure form, never in chat) and use its tools "
             "the same way, and custom servers can be published to a community marketplace that "
-            "integration search also covers. Any service with a CLI, REST API or SDK connects as a "
-            "connector, ready-made in the catalog or defined by GAIA (define_connector) when the "
-            "catalog has none: on a card that shows the exact hosts it reaches, the user signs in "
-            "through the CLI's own login (GAIA shows the link and code, the user approves in their "
-            "browser) or enters the key's fields, GAIA verifies it, and every call runs in a "
-            "throwaway sandbox that holds the credential for that call only."
+            "integration search also covers. Any service with a CLI, REST API or SDK connects too, "
+            "through a card."
         )
 
     def test_the_channels_line_names_every_bot_platform_in_display_order(self) -> None:
