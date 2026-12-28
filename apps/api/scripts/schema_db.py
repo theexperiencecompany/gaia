@@ -549,6 +549,11 @@ def main() -> int:
     parser.add_argument(
         "command", choices=("fresh", "ensure", "check", "splinter", "plpgsql-check")
     )
+    parser.add_argument(
+        "--ensure",
+        action="store_true",
+        help="ensure the scratch database is migrated to head before running the check",
+    )
     args = parser.parse_args()
     server_url = os.environ.get("POSTGRES_URL") or LOCAL_SERVER
     if args.command == "fresh":
@@ -557,6 +562,8 @@ def main() -> int:
     if args.command == "ensure":
         print(ensure(server_url))
         return 0
+    if args.ensure:
+        ensure(server_url)
     if args.command == "check":
         problems = check(server_url)
     else:
