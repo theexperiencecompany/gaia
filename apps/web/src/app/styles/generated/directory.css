@@ -58,6 +58,7 @@
 @source "../../../lib/hubPagination.ts";
 @source "../../../lib/imageDimensions.ts";
 @source "../../../lib/internalApiHeaders.ts";
+@source "../../../lib/open-url.ts";
 @source "../../../lib/privateBlob.ts";
 @source "../../../lib/queryClient.ts";
 @source "../../../lib/selfhost.ts";
@@ -158,6 +159,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/accordionVariants.ts";
 @source "../../../../../../libs/shared/ts/src/cards/brand-icons.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/favicon.ts";
+@source "../../../../../../libs/shared/ts/src/cards/safeUrl.ts";
 @source "../../../../../../libs/shared/ts/src/cards/surface.ts";
 @source "../../../../../../libs/shared/ts/src/cards/tone.ts";
 @source "../../../../../../libs/shared/ts/src/chat/approvalCopy.ts";

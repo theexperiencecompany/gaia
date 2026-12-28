@@ -11,6 +11,7 @@ import {
   OpenUIErrorBoundary,
   OpenUIErrorCard,
 } from "@/config/openui/OpenUIErrorBoundary";
+import { openUrl } from "@/lib/open-url";
 import { useAppendToInput } from "@/stores/composerStore";
 
 interface OpenUIRendererProps {
@@ -54,9 +55,7 @@ function OpenUIRendererInner({
     (event: ActionEvent) => {
       dispatchOpenUIAction(event, {
         appendToInput,
-        openUrl: (url) => {
-          window.open(url, "_blank", "noopener,noreferrer");
-        },
+        openUrl: (url) => openUrl(url, { newTab: true }),
       }).catch((err) => {
         console.error("[OpenUIRenderer] Action dispatch failed:", err);
       });

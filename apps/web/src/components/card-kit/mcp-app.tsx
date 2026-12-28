@@ -5,9 +5,8 @@ import dynamic from "next/dynamic";
 import { useMemo } from "react";
 import { MCPAppLoading } from "@/features/chat/components/tools/MCPAppLoading";
 import { api } from "@/lib/api/typed";
-import { sanitizeRedirectUrl } from "@/lib/url-safety";
+import { openUrl } from "@/lib/open-url";
 import { useComposerTextActions } from "@/stores/composerStore";
-import { openUrl } from "./notifications";
 
 // @mcp-ui/client ships its own zod, whose eval probe the CSP reports; load it only when an MCP app renders.
 // Its own loading card keeps the suspend local instead of blanking the surrounding messages.
@@ -39,10 +38,7 @@ export function McpApp({ data }: Readonly<{ data: McpAppData }>) {
   const host = useMemo(
     () =>
       createMcpAppHost({ server_url }, routes, {
-        openLink: async (url) => {
-          const safeUrl = sanitizeRedirectUrl(url);
-          if (safeUrl) openUrl(safeUrl, { newTab: true });
-        },
+        openLink: async (url) => openUrl(url, { newTab: true }),
         sendMessage: async (text) => {
           appendToInputText(text);
         },
