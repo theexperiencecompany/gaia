@@ -13,9 +13,11 @@ from collections.abc import (
 )
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta, tzinfo
+from functools import cache
 import hashlib
 import hmac
 from http.cookies import Morsel, SimpleCookie
+from importlib.metadata import version
 import importlib.util
 import json
 import math
@@ -28,7 +30,7 @@ import time
 from types import ModuleType, SimpleNamespace
 from typing import Any, ClassVar, ParamSpec, Self, TypedDict, TypeVar, cast, override
 from unittest.mock import AsyncMock, MagicMock, NonCallableMock, _Call, patch
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import SplitResult, urlsplit, urlunsplit
 import zoneinfo
 
 from alembic import command
@@ -432,11 +434,40 @@ def create_test_engine(url: str, *, pooled: bool = True) -> AsyncEngine:
 _TEMPLATE_LOCK_ID = 748_291_043
 
 
-async def ensure_migrated_database(url: str) -> None:
-    """Create url's database when it is missing and migrate it as a release does, once per process.
+@cache
+def _schema_digest() -> str:
+    """Hash everything migrate_schema's result comes from: the db package, LangGraph's setup and its version."""
+    app = Path(__file__).resolve().parents[1] / "app"
+    sources = [
+        *sorted((app / "db").rglob("*.py")),
+        app / "agents/core/graph_builder/checkpointer_manager.py",
+        app / "constants/db.py",
+    ]
+    digest = hashlib.sha256(version("langgraph-checkpoint-postgres").encode())
+    for source in sources:
+        digest.update(f"\0{source.relative_to(app)}\0".encode())
+        digest.update(source.read_bytes())
+    return digest.hexdigest()
 
-    Clones from a single per-checkout migrated template database (CREATE DATABASE ... TEMPLATE)
-    so 4 parallel xdist/protocol workers run all Alembic + LangGraph migrations once instead of 4x.
+
+async def _is_migrated(admin: asyncpg.Connection, name: str) -> bool:
+    """Say whether the database exists and this schema code built it."""
+    stamp = await admin.fetchval(
+        "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = $1", name
+    )
+    return bool(stamp == _schema_digest())
+
+
+async def _stamp_migrated(admin: asyncpg.Connection, name: str) -> None:
+    await admin.execute(f"COMMENT ON DATABASE \"{name}\" IS '{_schema_digest()}'")
+
+
+async def ensure_migrated_database(url: str) -> None:
+    """Create url's database when it is missing and migrate it as a release does, once per schema.
+
+    A mutant's child is a new process, and re-running every migration's no-op was most of its
+    time: the database carries the digest of the schema code that built it. Databases are cloned
+    from one migrated template per checkout, so parallel workers run the migrations once.
     """
     if url in _migrated_databases:
         return
@@ -444,37 +475,31 @@ async def ensure_migrated_database(url: str) -> None:
     name = parts.path.lstrip("/")
     lane_db = urlsplit(_LANE_POSTGRES_URL).path.lstrip("/")
     template_name = f"{lane_db}_tpl_{_CHECKOUT}"
-    admin_url = urlunsplit(parts._replace(path="/postgres", query=""))
-    admin = await asyncpg.connect(admin_url)
-    cloned = False
+    admin = await asyncpg.connect(urlunsplit(parts._replace(path="/postgres", query="")))
     try:
-        exists = await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name)
-        if not exists and name != template_name:
-            await admin.execute("SELECT pg_advisory_lock($1)", _TEMPLATE_LOCK_ID)
-            try:
-                if not await admin.fetchval(
-                    "SELECT 1 FROM pg_database WHERE datname = $1", template_name
-                ):
-                    await admin.execute(f'CREATE DATABASE "{template_name}"')
-                    template_url = urlunsplit(parts._replace(path=f"/{template_name}"))
-                    try:
-                        await migrate_schema(template_url)
-                    except BaseException:
-                        await admin.execute(
-                            f'DROP DATABASE IF EXISTS "{template_name}" WITH (FORCE)'
-                        )
-                        raise
-                if not await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
+        if not await _is_migrated(admin, name):
+            if await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
+                await migrate_schema(url)
+            else:
+                await admin.execute("SELECT pg_advisory_lock($1)", _TEMPLATE_LOCK_ID)
+                try:
+                    if not await _is_migrated(admin, template_name):
+                        await _build_template(admin, template_name, parts)
                     await admin.execute(f'CREATE DATABASE "{name}" TEMPLATE "{template_name}"')
-                cloned = True
-            finally:
-                await admin.execute("SELECT pg_advisory_unlock($1)", _TEMPLATE_LOCK_ID)
+                finally:
+                    await admin.execute("SELECT pg_advisory_unlock($1)", _TEMPLATE_LOCK_ID)
+            await _stamp_migrated(admin, name)
     finally:
         await admin.close()
-    if not cloned:
-        await _create_database_if_missing(url)
-        await migrate_schema(url)
     _migrated_databases.add(url)
+
+
+async def _build_template(admin: asyncpg.Connection, name: str, parts: SplitResult) -> None:
+    """Migrate a new template; one an older schema left is dropped, or its clones would be behind."""
+    await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+    await admin.execute(f'CREATE DATABASE "{name}"')
+    await migrate_schema(urlunsplit(parts._replace(path=f"/{name}")))
+    await _stamp_migrated(admin, name)
 
 
 @contextmanager

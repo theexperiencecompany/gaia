@@ -26,9 +26,18 @@ Subcommands:
                            A part mutates only `scope` and is judged against
                            `ranges`; its verdict is lane mutation/<mod>/part-i-of-k.
   local [modules...]       Run the whole gate on this machine exactly as the
-                           lane runs it, sized to the local CPU budget. Logs
+                           lane runs it, sized to the free CPU and memory. With no
+                           modules it runs the changed ones, less the lines a
+                           local run already proved clean; named ones always run.
+                           Starts this machine's test services when a module needs
+                           them. Logs
                            under verify-logs/mutation/; a module with survivors
                            has its survivors view printed (`mise mutation:one`).
+  batch                    Mutate every module in $GROUP in ONE process, so they
+                           share the app import and the setup passes, and record
+                           each module it can judge into MUTATION_VERDICT_DIR.
+                           `local` drives it, and gives any module it left
+                           unrecorded a run of its own.
   survivors <verdict|dir|shard.log> [--json]
                            Print every surviving mutant from a shard artifact:
                            `file:line`, the one-line change, its full diff and
@@ -94,7 +103,7 @@ from typing import IO, cast
 import urllib.parse
 from urllib.parse import urlparse
 
-from lib import mutation_report as report
+from lib import local_store, mutation_report as report
 from lib.github import GitHub, GitHubError, field_of, ran_from, records
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -184,6 +193,7 @@ PROOF_SHARED_INPUTS = (
     "apps/api/tests/factories.py",
     "apps/api/tests/hypothesis_profiles.py",
     "apps/api/tests/offline_env.py",
+    "apps/api/tests/_harness/forks.py",
 )
 # The patches `run_mutmut` imports into every mutmut child: all of scripts/test/mutmut_*.py.
 MUTMUT_HELPERS_GLOB = "scripts/test/mutmut_*.py"
@@ -207,6 +217,15 @@ LOCAL_SERVICES_WORKERS = 15
 LOCAL_MAX_SERVICES_LANES = 7
 # Held for a whole local run: each run clears LOCAL_LOG_DIR, which a second one would do mid-run.
 LOCAL_LOCK = Path("verify-logs/mutation.lock")
+# Set by `test-services.sh exec`: the endpoints are this machine's disposable test lane.
+SERVICES_LANE_ENV = "GAIA_TEST_SERVICES_LANE"
+# Below the editor and the browser: a push's mutants must not freeze the laptop.
+LOCAL_NICENESS = 10
+# Modules one process mutates together. Their passes are remembered when it ends, so this is
+# also the most a stopped run loses.
+LOCAL_BATCH_MODULES = 20
+# What mutmut prints once its passes over the unmutated code are behind it.
+MUTANTS_STARTED = "Running mutation testing"
 SHARD_LOG_TAIL_BYTES = 200_000
 TMPFS = Path("/dev/shm")
 TMPFS_MIN_FREE_BYTES = 1 << 30
@@ -342,17 +361,20 @@ class ModuleWork:
     def proof_key(self) -> str:
         """Hash what a clean verdict rests on beside the changed lines: change any of it and none is proven."""
         tests = [API_ROOT / test for test in self.testfiles]
-        conftests = {
-            directory / "conftest.py"
+        # Fixtures and helpers beside a test or above it: conftest.py, index_plans.py, ...
+        helpers = {
+            helper
             for test in tests
             for directory in test.parents
             if directory.is_relative_to(API_ROOT / "tests")
+            for helper in directory.glob("*.py")
+            if not helper.name.startswith("test_")
         }
         inputs = sorted(
             {
                 API_ROOT / self.module,
                 *tests,
-                *conftests,
+                *helpers,
                 *(REPO_ROOT / shared for shared in PROOF_SHARED_INPUTS),
                 *REPO_ROOT.glob(MUTMUT_HELPERS_GLOB),
             }
@@ -526,6 +548,16 @@ def memory_available() -> int:
     limit_file = CGROUP_ROOT / own / "memory.max"
     if limit_file.is_file() and limit_file.read_text().strip() != "max":
         return int(limit_file.read_text())
+    return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+
+
+def memory_free() -> int:
+    """Return the bytes a local run can take without pushing anything else out; RAM where unknown."""
+    meminfo = Path("/proc/meminfo")
+    if meminfo.is_file():
+        found = re.search(r"^MemAvailable:\s+(\d+) kB$", meminfo.read_text(), re.MULTILINE)
+        if found:
+            return int(found[1]) * 1024
     return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
 
 
@@ -868,18 +900,20 @@ def _ranges_over(lines: set[int]) -> list[list[int]]:
     return ranges
 
 
-def _write_proofs(path: Path, proofs: dict[str, list[LineProof]]) -> None:
-    path.write_text(
-        json.dumps(
-            {module: [dataclasses.asdict(p) for p in found] for module, found in proofs.items()}
-        )
+def _proofs_json(proofs: dict[str, list[LineProof]]) -> str:
+    return json.dumps(
+        {module: [dataclasses.asdict(p) for p in found] for module, found in proofs.items()}
     )
 
 
 def line_proofs(history: Path) -> dict[str, list[LineProof]]:
     """Read every proof earlier runs recorded or carried forward, by module."""
+    return _read_proofs(sorted(history.glob(f"*/*/*{PROOFS_SUFFIX}")))
+
+
+def _read_proofs(paths: Sequence[Path]) -> dict[str, list[LineProof]]:
     found: dict[str, list[LineProof]] = {}
-    for path in sorted(history.glob(f"*/*/*{PROOFS_SUFFIX}")):
+    for path in paths:
         for module, recorded in json.loads(path.read_text()).items():
             # A run from before lines were kept wrote one hash a module, which matches none now.
             if not isinstance(recorded, list):
@@ -981,9 +1015,8 @@ def _without(work: ModuleWork, proven: set[int]) -> ModuleWork | None:
     )
 
 
-def unproven(modules: list[ModuleWork], history: str | None) -> list[ModuleWork]:
+def unproven(modules: list[ModuleWork], recorded: dict[str, list[LineProof]]) -> list[ModuleWork]:
     """Take away the changed lines earlier runs proved clean, and the modules with none left."""
-    recorded = line_proofs(Path(history)) if history else {}
     reused: dict[str, list[LineProof]] = {}
     left: list[ModuleWork] = []
     told: list[str] = []
@@ -1007,7 +1040,7 @@ def unproven(modules: list[ModuleWork], history: str | None) -> list[ModuleWork]
     carried = os.environ.get("MUTATION_PROOFS_OUT")
     if carried:
         # Re-published by this run, so a proof never ages out of the HISTORY_RUNS window.
-        _write_proofs(Path(carried), reused)
+        Path(carried).write_text(_proofs_json(reused))
     if told:
         print(
             f"{len(told)} module(s) with lines already proven clean by an earlier run, with the "
@@ -1033,7 +1066,7 @@ def cmd_plan(_args: list[str]) -> int:
         )
         for work in _parse_matrix(changed_matrix())
     ]
-    modules = unproven(changed, history)
+    modules = unproven(changed, line_proofs(Path(history)) if history else {})
     entries = [part for work in modules for part in split(work)]
     for work in entries:
         if work.part == 1 and work.parts > 1:
@@ -1295,8 +1328,8 @@ def write_history(
     for run, verdict in pairs:
         if verdict.status == Status.PASS:
             proofs.setdefault(run.work.module, []).append(LineProof.of(run.work))
-    _write_proofs(
-        Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + PROOFS_SUFFIX), proofs
+    Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + PROOFS_SUFFIX).write_text(
+        _proofs_json(proofs)
     )
 
 
@@ -1434,6 +1467,7 @@ def cmd_local(args: list[str]) -> int:
             file=sys.stderr,
         )
         return 2
+    os.nice(LOCAL_NICENESS)
     LOCAL_LOCK.parent.mkdir(parents=True, exist_ok=True)
     with LOCAL_LOCK.open("a") as lock:
         try:
@@ -1489,33 +1523,129 @@ def local_parallelism(lanes: int, budget: int, ram_bytes: int) -> tuple[int, int
     return jobs, max(budget // jobs, 1)
 
 
-def _run_local(args: list[str]) -> int:
-    shutil.rmtree(LOCAL_LOG_DIR, ignore_errors=True)
-    LOCAL_LOG_DIR.mkdir(parents=True)
-    # Cleared once, and only this lane's subtree: a stale module from an earlier
-    # local run would otherwise consolidate as a lane of this one.
-    shutil.rmtree(verdict_root() / "mutation", ignore_errors=True)
+def local_proofs() -> Path:
+    return local_store.shared_store(REPO_ROOT, "gaia-mutation-local")
 
-    if args:
-        modules = _parse_matrix(_detector_output(_repo_paths(args)))
-    else:
-        modules = _parse_matrix(changed_matrix())
-    if not modules:
-        print("mutation: no changed app modules — nothing to mutate")
-        return 0
-    print(f"mutation: {len(modules)} module(s), logs in {LOCAL_LOG_DIR}/")
 
-    nproc = os.cpu_count() or 2
-    budget = int(os.environ.get("MUTATION_CPU_BUDGET") or (nproc - 2 if nproc > 3 else 1))
-    lanes = local_lanes(modules, min(budget // LOCAL_WORKERS_PER_LANE, LOCAL_MAX_SERVICES_LANES))
-    ram = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
-    jobs, workers = local_parallelism(len(lanes), budget, ram)
+def remember_clean(store: Path, work: ModuleWork, key: str) -> None:
+    """Record that a module came back clean, unless it or its tests were edited while it ran."""
+    proof = LineProof.of(work)
+    if proof.key != key:
+        return
+    name = hashlib.sha256(_compact([work.module, dataclasses.asdict(proof)]).encode()).hexdigest()
+    local_store.publish(store / f"{name}{PROOFS_SUFFIX}", _proofs_json({work.module: [proof]}))
+    local_store.forget_old(store)
+
+
+def recall_clean(store: Path) -> dict[Path, dict[str, list[LineProof]]]:
+    """Read every kept record; one another worktree has just dropped is no record."""
+    kept: dict[Path, dict[str, list[LineProof]]] = {}
+    for path in sorted(store.glob(f"*{PROOFS_SUFFIX}")):
+        with suppress(FileNotFoundError):
+            kept[path] = _read_proofs([path])
+    return kept
+
+
+def forget_clean(store: Path, work: ModuleWork, key: str) -> None:
+    """Drop what earlier runs proved of a module that has just not come back clean."""
+    for path, proofs in recall_clean(store).items():
+        if any(proof.key == key for proof in proofs.get(work.module, [])):
+            path.unlink(missing_ok=True)
+
+
+def _with_services(args: list[str]) -> None:
+    """Start over as a command of this machine's test-services lane, which exports the endpoints."""
+    sys.stdout.flush()
+    services = [str(SCRIPT_DIR / "test-services.sh"), "exec", "--"]
+    os.execvp("bash", ["bash", *services, sys.executable, str(SCRIPT_DIR / "mutation.py"), *args])
+
+
+def run_batch(batch: list[ModuleWork], number: int, children: str) -> dict[str, str]:
+    """Mutate the modules in one process; return the status of each one it could judge.
+
+    Each verdict lands where a shard of that module alone would leave it.
+    """
+    log = LOCAL_LOG_DIR / f"batch-{number}.log"
+    records = LOCAL_LOG_DIR / f"batch-{number}.records"
+    records.mkdir()
+    with log.open("w") as out:
+        subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), "batch"],
+            env={
+                **os.environ,
+                "GROUP": _compact([work.to_group() for work in batch]),
+                "MUTATION_VERDICT_DIR": str(records.resolve()),
+                "MUTMUT_MAX_CHILDREN": children,
+                MUTMUT_CAP_ENV: str(
+                    cap_override()
+                    or max(sum(w.mutmut_cap for w in batch), MUTMUT_CAP_FLOOR_SECONDS)
+                ),
+            },
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+    judged: dict[str, str] = {}
+    for work in batch:
+        record = records / report.record_name(work.module, "")
+        if not record.exists():
+            continue
+        verdict = report.from_dict(json.loads(record.read_text()))
+        report.write_record_set(
+            LOCAL_LOG_DIR / f"{work.module.replace('/', '_')}.verdict.json", [verdict]
+        )
+        judged[work.module] = (
+            "pass" if verdict.status in (Status.PASS, Status.SKIP) else "survivors"
+        )
+    return judged
+
+
+def run_batches(
+    modules: list[ModuleWork], children: str
+) -> tuple[list[tuple[ModuleWork, str]], list[ModuleWork]]:
+    """Batch the modules, unit and services apart; return the judged ones and those that need their own run."""
+    outcomes: list[tuple[ModuleWork, str]] = []
+    alone: list[ModuleWork] = []
+    pools = ([m for m in modules if not m.needs_services], [m for m in modules if m.needs_services])
+    batches = [
+        pool[i : i + LOCAL_BATCH_MODULES]
+        for pool in pools
+        for i in range(0, len(pool), LOCAL_BATCH_MODULES)
+    ]
+    for number, batch in enumerate(batches, start=1):
+        keys = {work.module: work.proof_key() for work in batch}
+        started = time.monotonic()
+        judged = run_batch(batch, number, children)
+        print(
+            f"mutation: batch {number}/{len(batches)}: {len(judged)} of {len(batch)} module(s) "
+            f"judged in {int(time.monotonic() - started)}s",
+            flush=True,
+        )
+        for work in batch:
+            status = judged.get(work.module)
+            if status is None:
+                alone.append(work)
+                continue
+            if status == "pass":
+                # A batch's only skip is a module with nothing on its lines to mutate, as sure as a pass.
+                remember_clean(local_proofs(), work, keys[work.module])
+            else:
+                forget_clean(local_proofs(), work, keys[work.module])
+            print(f"  {'pass     ' if status == 'pass' else 'SURVIVORS'} {work.module}", flush=True)
+            outcomes.append((work, status))
+    return outcomes, alone
+
+
+def run_alone(alone: list[ModuleWork], budget: int) -> list[tuple[ModuleWork, str]]:
+    """Give each module a shard of its own, side by side within the CPU budget and the free memory."""
+    lanes = local_lanes(alone, min(budget // LOCAL_WORKERS_PER_LANE, LOCAL_MAX_SERVICES_LANES))
+    jobs, workers = local_parallelism(len(lanes), budget, memory_free())
     jobs = int(os.environ.get("MUTATION_JOBS") or jobs)
     children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), workers)
     services_lanes = sum(lane[0].needs_services for lane in lanes)
     services_children = local_services_children(max(services_lanes, 1), int(children))
     print(
-        f"mutation: {len(modules)} module(s) on {nproc} vCPUs — budget {budget}, "
+        f"mutation: {len(alone)} module(s) on their own — budget {budget} vCPUs, "
         f"{jobs} in parallel x {children} mutant worker(s)",
         flush=True,
     )
@@ -1523,6 +1653,8 @@ def _run_local(args: list[str]) -> int:
     def run_one(work: ModuleWork, lane_env: dict[str, str]) -> tuple[ModuleWork, str]:
         slug = work.module.replace("/", "_")
         output = LOCAL_LOG_DIR / f"{slug}.out"
+        key = work.proof_key()
+        started = time.monotonic()
         with output.open("w") as out:
             rc = subprocess.run(
                 [sys.executable, str(Path(__file__).resolve()), "shard"],
@@ -1537,11 +1669,18 @@ def _run_local(args: list[str]) -> int:
                 stderr=subprocess.STDOUT,
                 check=False,
             ).returncode
+        seconds = int(time.monotonic() - started)
         status = _local_status(work, rc, LOCAL_LOG_DIR)
+        # The shard's own proofs, not its exit code: a skip passes without proving a line.
+        proven = LOCAL_LOG_DIR / f"{slug}{PROOFS_SUFFIX}"
+        if status == "pass" and proven.exists() and work.module in json.loads(proven.read_text()):
+            remember_clean(local_proofs(), work, key)
+        elif status != "pass":
+            forget_clean(local_proofs(), work, key)
         log = LOCAL_LOG_DIR / f"{slug}.log"
         line = {
-            "pass": f"  pass      {work.module}",
-            "survivors": f"  SURVIVORS {work.module}  ({log})",
+            "pass": f"  pass      {work.module}  ({seconds}s)",
+            "survivors": f"  SURVIVORS {work.module}  ({seconds}s, {log})",
             # A refused shard never writes its log; the reason is in its output.
             "error": f"  ERROR     {work.module}  (run produced no result; {output})",
         }[status]
@@ -1563,10 +1702,13 @@ def _run_local(args: list[str]) -> int:
         return [run_one(work, lane_env) for work in lane]
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        outcomes = [
+        return [
             outcome for lane in pool.map(run_lane, range(len(lanes)), lanes) for outcome in lane
         ]
 
+
+def report_local(outcomes: list[tuple[ModuleWork, str]]) -> int:
+    """Name what failed, with each survivor's view, and return the run's exit code."""
     errored = [w.module for w, status in outcomes if status == "error"]
     failed = [w.module for w, status in outcomes if status == "survivors"]
     if errored:
@@ -1584,8 +1726,41 @@ def _run_local(args: list[str]) -> int:
             )
     if errored or failed:
         return 1
-    print(f"mutation: all {len(modules)} module(s) clean")
+    print(f"mutation: all {len(outcomes)} module(s) clean")
     return 0
+
+
+def _run_local(args: list[str]) -> int:
+    shutil.rmtree(LOCAL_LOG_DIR, ignore_errors=True)
+    LOCAL_LOG_DIR.mkdir(parents=True)
+    # Cleared once, and only this lane's subtree: a stale module from an earlier
+    # local run would otherwise consolidate as a lane of this one.
+    shutil.rmtree(verdict_root() / "mutation", ignore_errors=True)
+
+    if args:
+        modules = _parse_matrix(_detector_output(_repo_paths(args)))
+    else:
+        proofs: dict[str, list[LineProof]] = {}
+        for recorded in recall_clean(local_proofs()).values():
+            for module, found in recorded.items():
+                proofs.setdefault(module, []).extend(found)
+        modules = unproven(_parse_matrix(changed_matrix()), proofs)
+    if not modules:
+        print("mutation: nothing left to mutate on the changed app modules")
+        return 0
+    # Its own lane or nothing: the fixtures reset tables on whatever server the endpoints name.
+    if not os.environ.get(SERVICES_LANE_ENV) and any(m.needs_services for m in modules):
+        _with_services(["local", *args])
+    print(f"mutation: {len(modules)} module(s), logs in {LOCAL_LOG_DIR}/")
+
+    nproc = os.cpu_count() or 2
+    budget = int(os.environ.get("MUTATION_CPU_BUDGET") or (nproc - 2 if nproc > 3 else 1))
+    outcomes, alone = run_batches(
+        modules, isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), budget)
+    )
+    if alone:
+        outcomes += run_alone(alone, budget)
+    return report_local(outcomes)
 
 
 # ── module ───────────────────────────────────────────────────────────────────
@@ -1689,11 +1864,11 @@ class Phases:
         _say(f"[phase +{int(time.monotonic() - self.start)}s] {name}")
 
 
-def copy_workdir(request: ModuleRequest, workdir: Path) -> None:
-    """Give the module a private tree: hardlinks of the shard's base, or a real copy.
+def copy_workdir(requests: Sequence[ModuleRequest], workdir: Path) -> None:
+    """Give the run a private tree: hardlinks of the shard's base, or a real copy.
 
     Never symlinks: one inode under two sys.path entries makes CPython refuse
-    to load the module twice. The two files this run WRITES are real copies.
+    to load the module twice. The files this run WRITES are real copies.
     """
     shutil.rmtree(workdir, ignore_errors=True)
     base = os.environ.get("MUTMUT_SHARD_BASE")
@@ -1703,7 +1878,7 @@ def copy_workdir(request: ModuleRequest, workdir: Path) -> None:
         except OSError:
             shutil.rmtree(workdir, ignore_errors=True)
         else:
-            for private in ("pyproject.toml", request.module):
+            for private in ("pyproject.toml", *(request.module for request in requests)):
                 (workdir / private).unlink()
                 shutil.copy2(API_ROOT / private, workdir / private)
             return
@@ -1715,12 +1890,17 @@ def copy_workdir(request: ModuleRequest, workdir: Path) -> None:
         shutil.copy2(API_ROOT / name, workdir / name)
 
 
-def configure_mutmut(request: ModuleRequest, workdir: Path) -> None:
-    """Scope mutmut 3.x to this module and its tests — it scopes only through config."""
-    selection = ", ".join(json.dumps(f) for f in request.testfiles)
+def _mapped_tests(requests: Sequence[ModuleRequest]) -> list[str]:
+    return list(dict.fromkeys(test for request in requests for test in request.testfiles))
+
+
+def configure_mutmut(requests: Sequence[ModuleRequest], workdir: Path) -> None:
+    """Scope mutmut 3.x to these modules and their tests — it scopes only through config."""
+    selection = ", ".join(map(json.dumps, _mapped_tests(requests)))
+    sources = ", ".join(json.dumps(request.module) for request in requests)
     replacement = (
         "[tool.mutmut]\n"
-        f'source_paths = ["{request.module}"]\n'
+        f"source_paths = [{sources}]\n"
         'also_copy = ["app", "tests", "scripts", "pytest.ini"]\n'
         # 20, not 8: a deeper call chain silently unlinked tests from mutants.
         "max_stack_depth = 20\n"
@@ -1757,7 +1937,7 @@ def _tee(source: IO[bytes], log: IO[bytes]) -> None:
 
 
 def run_mutmut(
-    request: ModuleRequest, venv: Path, workdir: Path, deadline: float
+    requests: Sequence[ModuleRequest], venv: Path, workdir: Path, deadline: float
 ) -> tuple[int, str]:
     """Run mutmut in its own session until `deadline` (monotonic), teed into mutmut.log."""
     children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers())
@@ -1767,8 +1947,8 @@ def run_mutmut(
         **SINGLE_THREADED_NATIVE_POOLS,
         "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
         "MUTMUT_MAX_CHILDREN": children,
-        "MUTMUT_CHANGED_RANGES": request.scope,
-        "MUTMUT_SCOPED_MODULE": request.module,
+        "MUTMUT_SCOPES": _compact({r.module: json.loads(r.scope) for r in requests}),
+        "MUTMUT_MAPPED_TESTS": _compact({r.module: r.testfiles for r in requests}),
         IN_TEST_DIR_ENV: str(workdir / IN_TEST_DIR),
         WORKER_SLOT_DIR_ENV: str(workdir / WORKER_SLOT_DIR),
         "PYTHONPATH": str(REPO_ROOT / "scripts" / "test")
@@ -1841,6 +2021,39 @@ def diagnose(log: str) -> RunFailure | None:
     return next((failure for failure in RunFailure if failure.value in log), None)
 
 
+def uncovered_outcome(request: ModuleRequest, venv: Path, workdir: Path) -> Outcome:
+    """Judge a module none of whose mutants a mapped test reaches."""
+    module = request.module
+    # "No covering test" is two facts: nothing mutatable on the changed lines
+    # (silence is right), or executable lines no test reaches (the gap).
+    # mutmut resolves [tool.mutmut] from the cwd, and only the workdir copy has it.
+    # Only the lines this run mutated: another part's lines are that part's to judge.
+    gap = subprocess.run(
+        [str(venv), str(LIB / "mutation_gap.py"), str(API_ROOT / module), request.scope],
+        cwd=workdir,
+        stdout=subprocess.PIPE,
+        text=True,
+        check=True,
+    ).stdout
+    gap_lines = [int(token) for token in gap.split()]
+    if gap_lines:
+        _say(
+            f"MUTATION FAILED — changed code no test reaches in {module}:",
+            f"      line(s) {' '.join(map(str, gap_lines))}",
+            "      These are executable lines inside a function that this PR added or",
+            "      changed, and none of the module's mapped tests execute them, so no",
+            "      mutant there could ever be killed. Write a test that runs them and",
+            "      asserts what they do — or, if they are only reachable through the",
+            "      contract tier, say so: that tier does not run in this lane.",
+        )
+        return Outcome(Status.GAP, gap_lines=gap_lines)
+    return _skip(
+        f"SKIP: {module} — nothing on the changed lines for a test to pin (imports, "
+        "constants, docstrings, decorators, or code inside a decorated function, which "
+        "mutmut 3.7 cannot mutate)."
+    )
+
+
 def failed_run_outcome(
     request: ModuleRequest, venv: Path, workdir: Path, log: str
 ) -> Outcome | None:
@@ -1850,34 +2063,7 @@ def failed_run_outcome(
     if failure is None:
         return no_state_outcome(module, workdir, log)
     if failure is RunFailure.NO_COVERING_TEST:
-        # "No covering test" is two facts: nothing mutatable on the changed lines
-        # (silence is right), or executable lines no test reaches (the gap).
-        # mutmut resolves [tool.mutmut] from the cwd, and only the workdir copy has it.
-        # Only the lines this run mutated: another part's lines are that part's to judge.
-        gap = subprocess.run(
-            [str(venv), str(LIB / "mutation_gap.py"), str(API_ROOT / module), request.scope],
-            cwd=workdir,
-            stdout=subprocess.PIPE,
-            text=True,
-            check=True,
-        ).stdout
-        gap_lines = [int(token) for token in gap.split()]
-        if gap_lines:
-            _say(
-                f"MUTATION FAILED — changed code no test reaches in {module}:",
-                f"      line(s) {' '.join(map(str, gap_lines))}",
-                "      These are executable lines inside a function that this PR added or",
-                "      changed, and none of the module's mapped tests execute them, so no",
-                "      mutant there could ever be killed. Write a test that runs them and",
-                "      asserts what they do — or, if they are only reachable through the",
-                "      contract tier, say so: that tier does not run in this lane.",
-            )
-            return Outcome(Status.GAP, gap_lines=gap_lines)
-        return _skip(
-            f"SKIP: {module} — nothing on the changed lines for a test to pin (imports, "
-            "constants, docstrings, decorators, or code inside a decorated function, which "
-            "mutmut 3.7 cannot mutate)."
-        )
+        return uncovered_outcome(request, venv, workdir)
     if failure is RunFailure.CLEAN_RUN_FAILED:
         # Module-level state can leak across mutmut's one-process phases: the
         # tests passing in the plain copy is what says it is mutmut, not them.
@@ -2036,6 +2222,12 @@ def _incomplete_run(module: str, workdir: Path, counts: Counter[str], total: int
             f"MUTATION RUN INCOMPLETE — {counts['not checked']} mutant(s) were never checked; "
             "the run was interrupted."
         )
+    if counts["suspicious"]:
+        return _error(
+            f"MUTATION RUN INCOMPLETE — {counts['suspicious']} of {total} mutant(s) reached no "
+            "verdict: their tests could not be run at all (see the log), so nothing says whether "
+            "a test would catch them."
+        )
     unbucketed = sum(n for status, n in counts.items() if status not in COUNTED_STATUSES)
     if unbucketed or (counts["segfault"] and not crashes_count_as_detected(counts)):
         return _error(
@@ -2087,11 +2279,15 @@ def _classified(
     request: ModuleRequest, venv: Path, workdir: Path, results: list[tuple[str, str]], status: str
 ) -> list[tuple[str, str]] | Outcome:
     """Classify every mutant with this mutmut status; an ERROR outcome if one gets no verdict."""
+    names = [name for name, mutant_status in results if mutant_status == status]
+    # Each verdict is its own process, and nothing else of this module runs beside them.
+    children = int(isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers()))
+    with ThreadPoolExecutor(max_workers=children) as pool:
+        verdicts = list(
+            pool.map(lambda name: classify(venv, name, status, request, workdir), names)
+        )
     classified: list[tuple[str, str]] = []
-    for name, mutant_status in results:
-        if mutant_status != status:
-            continue
-        verdict = classify(venv, name, mutant_status, request, workdir)
+    for name, verdict in zip(names, verdicts, strict=True):
         if verdict is None:
             return Outcome(Status.ERROR, f"the survivor classifier gave no verdict for {name}")
         classified.append((name, verdict))
@@ -2116,22 +2312,19 @@ def _survivor_diffs(venv: Path, workdir: Path, names: list[str]) -> str:
     return diffs
 
 
-def graded_outcome(request: ModuleRequest, venv: Path, workdir: Path, phase: Phases) -> Outcome:
-    """Judge a run from mutmut's results: complete, graded, and what survived where."""
-    phase("collect results")
-    results = read_results(venv, workdir)
-    if isinstance(results, Outcome):
-        return results
+def graded_outcome(
+    request: ModuleRequest,
+    venv: Path,
+    workdir: Path,
+    phase: Phases,
+    results: list[tuple[str, str]],
+) -> Outcome:
+    """Judge a module from mutmut's results on it: complete, graded, and what survived where."""
     counts = Counter(status for _name, status in results)
     total = len(results)
     incomplete = _incomplete_run(request.module, workdir, counts, total)
     if incomplete is not None:
         return incomplete
-    if counts["suspicious"]:
-        _say(
-            f"NOTE: {counts['suspicious']} of {total} mutant(s) came back 'suspicious' — the test "
-            "process exited in none of the ways mutmut reads, so they prove NOTHING either way."
-        )
     if not counts["killed"] and not counts["survived"]:
         return _ungraded_outcome(request, workdir, counts, total)
     crashed = _crash_note(counts) if counts["segfault"] else ""
@@ -2192,11 +2385,11 @@ def mutate(request: ModuleRequest, venv: Path, workdir: Path) -> Outcome:
     deadline = time.monotonic() + mutmut_cap_seconds()
     phase = Phases()
     phase("copy workdir")
-    copy_workdir(request, workdir)
-    configure_mutmut(request, workdir)
+    copy_workdir([request], workdir)
+    configure_mutmut([request], workdir)
     phase("mutmut run")
     _say(f"mutating {request.module} (tests: {' '.join(request.testfiles)}) ...")
-    rc, log = run_mutmut(request, venv, workdir, deadline)
+    rc, log = run_mutmut([request], venv, workdir, deadline)
     if rc == MUTMUT_TIMED_OUT:
         return Outcome(
             Status.TIMED_OUT,
@@ -2207,7 +2400,65 @@ def mutate(request: ModuleRequest, venv: Path, workdir: Path) -> Outcome:
         judged = failed_run_outcome(request, venv, workdir, log)
         if judged is not None:
             return judged
-    return graded_outcome(request, venv, workdir, phase)
+    phase("collect results")
+    results = read_results(venv, workdir)
+    if isinstance(results, Outcome):
+        return results
+    return graded_outcome(request, venv, workdir, phase, results)
+
+
+def broken_on_unmutated_code(log: str) -> set[str]:
+    """Name the test files that failed before mutmut reached its first mutant."""
+    if MUTANTS_STARTED in log:
+        return set()
+    return {test.partition("::")[0] for test in _FAILED_TEST.findall(log)}
+
+
+def judge_in_batch(
+    request: ModuleRequest,
+    venv: Path,
+    workdir: Path,
+    phase: Phases,
+    results: list[tuple[str, str]],
+) -> Outcome | None:
+    """Return a module's verdict from the batch's results, or None when only a run of its own can say."""
+    dotted = request.module.removesuffix(".py").replace("/", ".")
+    own = [(name, status) for name, status in results if name.rpartition(".")[0] == dotted]
+    if all(status == "no tests" for _name, status in own):
+        return uncovered_outcome(request, venv, workdir)
+    outcome = graded_outcome(request, venv, workdir, phase, own)
+    return outcome if outcome.status in (Status.PASS, Status.SURVIVORS) else None
+
+
+def mutate_batch(
+    requests: list[ModuleRequest], venv: Path, workdir: Path, record_dir: Path
+) -> list[ModuleRequest]:
+    """Mutate the modules in one process and record each verdict; return the modules worth another try.
+
+    A test that fails on the unmutated code stops mutmut for every module, so the modules it is
+    mapped to are left to runs of their own and the rest are returned.
+    """
+    phase = Phases()
+    phase(f"copy workdir for {len(requests)} modules")
+    copy_workdir(requests, workdir)
+    configure_mutmut(requests, workdir)
+    phase("mutmut run")
+    _rc, log = run_mutmut(requests, venv, workdir, time.monotonic() + mutmut_cap_seconds())
+    broken = broken_on_unmutated_code(log)
+    if broken:
+        _say(f"not batched, their tests fail before any mutant: {' '.join(sorted(broken))}")
+        return [request for request in requests if not broken.intersection(request.testfiles)]
+    if diagnose(log) is not RunFailure.NO_COVERING_TEST and MUTANTS_STARTED not in log:
+        return []
+    phase("collect results")
+    results = read_results(venv, workdir)
+    if isinstance(results, Outcome):
+        return []
+    for request in requests:
+        outcome = judge_in_batch(request, venv, workdir, phase, results)
+        if outcome is not None:
+            _record(request, outcome, record_dir)
+    return []
 
 
 def _record(request: ModuleRequest, outcome: Outcome, directory: Path) -> None:
@@ -2234,6 +2485,38 @@ def _terminate(signum: int, _frame: FrameType | None) -> None:
     raise SystemExit(128 + signum)
 
 
+@contextmanager
+def private_workdir() -> Generator[Path]:
+    """Name this process's scratch tree, and take it away however the run ends."""
+    os.environ["MUTMUT_MAX_CHILDREN"] = isolated_children(
+        os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers()
+    )
+    workdir = workdir_base() / f".mutation-{os.getpid()}"
+    signal.signal(signal.SIGTERM, _terminate)
+    signal.signal(signal.SIGINT, _terminate)
+    try:
+        yield workdir
+    finally:
+        if not os.environ.get("MUTMUT_KEEP_WORKDIR"):
+            shutil.rmtree(workdir, ignore_errors=True)
+
+
+def cmd_batch(_args: list[str]) -> int:
+    os.chdir(REPO_ROOT)
+    work = parse_group(os.environ["GROUP"])
+    problem = services_precondition(work)
+    if problem:
+        _say(problem)
+        return 1
+    requests = [ModuleRequest(w.module, w.testfiles, w.ranges, w.scope or w.ranges) for w in work]
+    with private_workdir() as workdir:
+        while requests:
+            requests = mutate_batch(
+                requests, venv_python(), workdir, Path(os.environ["MUTATION_VERDICT_DIR"])
+            )
+    return 0
+
+
 def cmd_module(args: list[str]) -> int:
     record_dir = os.environ.get("MUTATION_VERDICT_DIR")
     try:
@@ -2249,19 +2532,9 @@ def cmd_module(args: list[str]) -> int:
             unrunnable = ModuleRequest(module, testfiles=(), ranges="", scope="", part=part)
             _record(unrunnable, Outcome(Status.ERROR, str(exc).splitlines()[0]), Path(record_dir))
         return 2
-    venv = venv_python()
-    os.environ["MUTMUT_MAX_CHILDREN"] = isolated_children(
-        os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers()
-    )
-    workdir = workdir_base() / f".mutation-{os.getpid()}"
-    signal.signal(signal.SIGTERM, _terminate)
-    signal.signal(signal.SIGINT, _terminate)
-    try:
-        outcome = mutate(request, venv, workdir)
+    with private_workdir() as workdir:
+        outcome = mutate(request, venv_python(), workdir)
         _record(request, outcome, Path(record_dir) if record_dir else workdir)
-    finally:
-        if not os.environ.get("MUTMUT_KEEP_WORKDIR"):
-            shutil.rmtree(workdir, ignore_errors=True)
     if outcome.status is Status.PASS:
         print(f"Mutation: OK — no survivors on changed lines in {request.module}")
     return outcome.exit_code
@@ -2324,6 +2597,7 @@ COMMANDS: dict[str, Callable[[list[str]], int]] = {
     "plan": cmd_plan,
     "shard": cmd_shard,
     "module": cmd_module,
+    "batch": cmd_batch,
     "local": cmd_local,
     "survivors": cmd_survivors,
     "replay": cmd_replay,
