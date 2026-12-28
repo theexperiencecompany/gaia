@@ -2,6 +2,8 @@
 
 from enum import StrEnum
 
+from app.constants.cache import SIX_HOUR_TTL
+
 
 class PublicPageDomain(StrEnum):
     """Data a cached public page shows, as a key of the web app's PUBLIC_PAGE_ROUTES.
@@ -14,13 +16,24 @@ class PublicPageDomain(StrEnum):
     WORKFLOWS = "workflows"
 
 
-#: Redis key prefixes of the API's own cached public lists, which a rebuilt page reads.
-COMMUNITY_INTEGRATIONS_CACHE_PREFIX = "marketplace:community"
-COMMUNITY_WORKFLOWS_CACHE_PREFIX = "workflows:community"
-PUBLIC_LIST_CACHE_PREFIXES: dict[PublicPageDomain, str] = {
-    PublicPageDomain.INTEGRATIONS: COMMUNITY_INTEGRATIONS_CACHE_PREFIX,
-    PublicPageDomain.WORKFLOWS: COMMUNITY_WORKFLOWS_CACHE_PREFIX,
+#: Redis key prefix of every answer the API caches for a domain's public pages; one change clears them all.
+PUBLIC_CACHE_PREFIXES: dict[PublicPageDomain, str] = {
+    PublicPageDomain.INTEGRATIONS: "marketplace",
+    PublicPageDomain.WORKFLOWS: "workflows:public",
 }
+COMMUNITY_INTEGRATIONS_CACHE_PREFIX = (
+    f"{PUBLIC_CACHE_PREFIXES[PublicPageDomain.INTEGRATIONS]}:community"
+)
+MARKETPLACE_PAGE_CACHE_PREFIX = f"{PUBLIC_CACHE_PREFIXES[PublicPageDomain.INTEGRATIONS]}:page"
+WRITTEN_PAGES_CACHE_KEY = f"{PUBLIC_CACHE_PREFIXES[PublicPageDomain.INTEGRATIONS]}:written_pages"
+COMMUNITY_WORKFLOWS_CACHE_PREFIX = f"{PUBLIC_CACHE_PREFIXES[PublicPageDomain.WORKFLOWS]}:community"
+RELATED_WORKFLOWS_CACHE_PREFIX = f"{PUBLIC_CACHE_PREFIXES[PublicPageDomain.WORKFLOWS]}:related"
+PUBLIC_STEP_CATEGORIES_CACHE_KEY = (
+    f"{PUBLIC_CACHE_PREFIXES[PublicPageDomain.WORKFLOWS]}:step_categories"
+)
+#: Every deploy empties the web server's page cache, and a crawl then asks for all ~3,000 pages:
+#: the answers outlive a deploy, so those renders read Redis instead of Postgres.
+PUBLIC_PAGE_CACHE_TTL = SIX_HOUR_TTL
 
 #: The web server's route handler (apps/web/src/app/api/public-pages/revalidate/route.ts).
 PUBLIC_PAGES_REVALIDATE_PATH = "/api/public-pages/revalidate"

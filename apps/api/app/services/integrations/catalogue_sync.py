@@ -12,10 +12,12 @@ from pathlib import Path
 from app.config.app_logos import own_logo
 from app.config.oauth_config import known_integrations
 from app.constants.integrations import COMPOSIO_LOGO_URL, MANAGED_BY_COMPOSIO
+from app.constants.public_pages import PublicPageDomain
 from app.db.repositories.integrations import integration_repository
 from app.models.integration_models import CatalogueApp
 from app.models.oauth_models import IntegrationContent
 from app.services.composio.app_details import app_details
+from app.services.public_pages import invalidate_public_pages
 from shared.py.wide_events import log
 
 # One app a line, as [integration id, page]; split by the id's first two characters to keep files small.
@@ -65,5 +67,7 @@ async def sync_catalogue() -> int:
     """Bring every app's row to what this release says; return how many rows that changed."""
     apps = list(catalogue_apps())
     written = await integration_repository.sync_platform(apps)
+    if written:
+        await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
     log.set_ns("catalogue_sync", apps=len(apps), written=written)
     return written
