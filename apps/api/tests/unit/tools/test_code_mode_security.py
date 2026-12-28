@@ -50,7 +50,13 @@ SECRET = "unit-test-secret-0123456789abcdef0123456789abcdef"
 CONFIG: RunnableConfig = {"configurable": {"user_id": USER_ID, "thread_id": "t-sec-1"}}
 
 
-def _fake_tool(name: str, result: object = None, *, delay_s: float = 0.0) -> MagicMock:
+def _fake_tool(
+    name: str,
+    result: object = None,
+    *,
+    delay_s: float = 0.0,
+    barrier: asyncio.Barrier | None = None,
+) -> MagicMock:
     tool = MagicMock()
     tool.name = name
     tool.description = f"Fake {name}"
@@ -58,6 +64,8 @@ def _fake_tool(name: str, result: object = None, *, delay_s: float = 0.0) -> Mag
 
     async def _ainvoke(args: dict[str, object], config: RunnableConfig | None = None) -> object:
         del args, config
+        if barrier is not None:
+            await asyncio.wait_for(barrier.wait(), timeout=2.0)
         if delay_s > 0:
             await asyncio.sleep(delay_s)
         return result if result is not None else {"ok": True, "tool": name}
@@ -184,6 +192,7 @@ class TestSandboxExecuteHilEnforcement:
 
 class TestBatchReadTool:
     async def test_runs_reads_in_parallel_and_filters_without_code(self) -> None:
+        barrier = asyncio.Barrier(2)
         gmail = _fake_tool(
             "GMAIL_FETCH_EMAILS",
             {
@@ -193,12 +202,12 @@ class TestBatchReadTool:
                     {"id": "3", "from": "bob@co.com", "unread": False, "score": 5},
                 ]
             },
-            delay_s=0.05,
+            barrier=barrier,
         )
         cal = _fake_tool(
             "GOOGLECALENDAR_LIST_EVENTS",
             {"events": [{"title": "Standup", "day": "Mon"}, {"title": "1:1", "day": "Tue"}]},
-            delay_s=0.05,
+            barrier=barrier,
         )
         tools_by_name = {
             "GMAIL_FETCH_EMAILS": ResolvedTool(
@@ -216,7 +225,6 @@ class TestBatchReadTool:
             return tools_by_name.get(name)
 
         tool = build_batch_read_tool()
-        t0 = time.monotonic()
         with (
             patch(f"{DISPATCH_MOD}.resolve_tool", new=AsyncMock(side_effect=_resolve)),
             patch(f"{DISPATCH_MOD}.choose_account", new=AsyncMock(return_value=None)),
@@ -245,7 +253,6 @@ class TestBatchReadTool:
                 ),
                 config=CONFIG,
             )
-        elapsed = time.monotonic() - t0
         body = json.loads(msg.content)
         assert body["ok"] is True
         assert body["results"][0]["output"] == [
@@ -253,8 +260,6 @@ class TestBatchReadTool:
             {"id": "3", "from": "bob@co.com"},
         ]
         assert body["results"][1]["output"] == {"count": 2}
-        # Two 50ms calls ran concurrently (well under serial 100ms + overhead threshold).
-        assert elapsed < 0.095
 
     async def test_batch_read_blocks_writes_tickets_oversized_batches_and_out_of_scope(
         self,
