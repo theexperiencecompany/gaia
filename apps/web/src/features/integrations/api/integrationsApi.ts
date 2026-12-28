@@ -7,7 +7,7 @@ import { CredentialRefusedError } from "@shared/cards/useConnectAttempt";
 import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { api } from "@/lib/api/typed";
 import { getElectronAPI } from "@/lib/electron/api";
-import { sanitizeRedirectUrl } from "@/lib/url-safety";
+import { requireSafeUrl } from "@/lib/url-safety";
 import type {
   AddIntegrationOutcome,
   ConnectIntegrationOutcome,
@@ -34,8 +34,7 @@ function connectError(
 
 /** Go to an app's sign-in: this tab leaves for it, while the desktop app stays and opens a browser. */
 function leaveForSignIn(redirectUrl: string): "redirecting" | "opened" {
-  const safeUrl = sanitizeRedirectUrl(redirectUrl);
-  if (!safeUrl) throw new Error("Invalid redirect URL received from server");
+  const safeUrl = requireSafeUrl(redirectUrl);
   const desktop = getElectronAPI();
   if (desktop) {
     desktop.openExternal(safeUrl);

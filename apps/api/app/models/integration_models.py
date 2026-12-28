@@ -296,7 +296,6 @@ class IntegrationUpdate(BaseModel):
 
     name: str | None = None
     description: str | None = None
-    is_public: bool | None = None
     mcp_config: MCPConfig | None = None
     connector_config: ConnectorSpec | None = None
     connector_verified_at: datetime | None = None
@@ -495,7 +494,6 @@ class CreateCustomIntegrationRequest(BaseModel):
     server_url: str = Field(..., description="MCP server URL")
     requires_auth: bool = Field(default=False)
     auth_type: Literal["none", "oauth", "bearer"] | None = Field(default=None)
-    is_public: bool = Field(default=False)
     bearer_token: str | None = Field(default=None)
 
 
@@ -535,7 +533,8 @@ class IntegrationResponse(BaseModel):
 
     # Custom integration fields
     is_public: bool | None = None
-    created_by: str | None = None
+    # excluded: this model is the public marketplace body, and a user id is not public
+    created_by: str | None = Field(default=None, exclude=True)
 
     # Publishing metadata (for public integrations)
     published_at: datetime | None = None

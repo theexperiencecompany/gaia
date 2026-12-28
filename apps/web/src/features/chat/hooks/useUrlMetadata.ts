@@ -3,12 +3,11 @@ import type { URLResponse } from "@shared/api/generated";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { HTTP_BAD_REQUEST } from "@/lib/api/errorCodes";
 import { api } from "@/lib/api/typed";
 import { fetchUrlMetadata } from "@/lib/urlMetadata";
 
 type UrlMetadata = URLResponse;
-
-const HTTP_BAD_REQUEST = 400;
 
 const isEmail = (str: string) => /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(str);
 
