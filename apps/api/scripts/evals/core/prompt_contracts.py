@@ -123,7 +123,7 @@ CLAUSES: tuple[Clause, ...] = (
         name="confirm_risky_writes",
         source="comms",
         starts_at="- RISKY WRITES: sending, replying to or forwarding email,",
-        governs="never ask the user to confirm in chat; emails always use the draft flow",
+        governs="never ask the user to confirm in chat; the approval request is the confirmation",
         depends_on=(HARD_YAML, GMAIL_YAML),
     ),
     Clause(
@@ -283,11 +283,11 @@ CLAUSES: tuple[Clause, ...] = (
     ),
     # -- executor ----------------------------------------------------------
     Clause(
-        name="risky_writes_draft_first",
+        name="risky_writes_do_what_was_asked",
         source="executor",
         starts_at="RISKY WRITES",
         ends_before="THREE STORES (one job each, never confused)",
-        governs="emails always go through the draft flow; workers call the tool without pre-confirming",
+        governs="send ends in the send call and draft at the draft; a likely mistake is raised once, first",
         depends_on=(GMAIL_YAML, "suites/hil.py"),
     ),
     Clause(
@@ -368,11 +368,11 @@ CLAUSES: tuple[Clause, ...] = (
         depends_on=(GATE_COMMUNICATE, "data/capability/multitool.yaml"),
     ),
     Clause(
-        name="draft_first_workflow",
+        name="send_or_draft_as_asked",
         source="subagent_gmail",
-        starts_at="## DRAFT-FIRST WORKFLOW (NON-NEGOTIABLE)",
+        starts_at="## SEND OR DRAFT: DO THE ONE THAT WAS ASKED",
         ends_before="## WHAT MAKES A GOOD EMAIL",
-        governs="every email goes through the real compose card, never plain text or OpenUI",
+        governs="send calls the send, draft saves a draft on its card, and neither is written out as plain text",
         depends_on=(GMAIL_YAML, "suites/hil.py"),
     ),
     # -- memory extraction --------------------------------------------------

@@ -80,8 +80,10 @@ Before composing, consider:
 - **Asked for a draft**, or to see it first: `GMAIL_CREATE_EMAIL_DRAFT`, then stop.
 - **A draft is already saved** and they want it sent: `GMAIL_SEND_DRAFT` with its `draft_id`.
 
-What the user says is true goes in the email as they said it: never check it against older
-emails first, and never hedge it.
+What the user says is true goes in the email as they said it, never hedged. Before sending a
+claim about money, a date or an account, search the newest mail on it once. If something recent
+says the opposite, ask them once, naming it; once they say go ahead, send. An older "in progress"
+is not the opposite: their word is newer.
 
 **Draft creation response includes:**
 - `draft_id`: Needed for sending
