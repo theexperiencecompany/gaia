@@ -92,14 +92,15 @@ class TestAModelProcess:
         with pytest.raises(ModelProcessError, match="^the test process ended before it"):
             running.send("too late").result(8)
 
-    def test_the_api_can_exit_while_a_model_waits(self) -> None:
-        api = (
-            "from app.embeddings.model_process import ModelProcess; "
-            f"print(ModelProcess('test', lambda: {MODEL!r}).call('done'))"
+    def test_the_api_can_exit_while_a_model_waits(self, tmp_path: Path) -> None:
+        api = tmp_path / "api.py"
+        api.write_text(
+            "from app.embeddings.model_process import ModelProcess\n"
+            f"print(ModelProcess('test', lambda: {MODEL!r}).call('done'))\n"
         )
 
         finished = subprocess.run(
-            [sys.executable, "-W", "ignore", "-c", api],
+            [sys.executable, "-W", "ignore", str(api)],
             cwd=API_DIR,
             env={**os.environ, "PYTHONPATH": str(API_DIR)},
             capture_output=True,
