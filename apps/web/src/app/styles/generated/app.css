@@ -65,6 +65,7 @@
 @source "../../../hooks/useDesktopUpdatedToast.ts";
 @source "../../../hooks/useElectron.ts";
 @source "../../../hooks/useHomePage.ts";
+@source "../../../hooks/useLinkConfirmation.ts";
 @source "../../../hooks/useOAuthSuccessToast.ts";
 @source "../../../hooks/useOwnDeviceChats.ts";
 @source "../../../i18n/config.ts";
@@ -104,6 +105,7 @@
 @source "../../../lib/streamRecordingSink.ts";
 @source "../../../lib/timezone.ts";
 @source "../../../lib/toast.tsx";
+@source "../../../lib/trusted-image.ts";
 @source "../../../lib/url-safety.ts";
 @source "../../../lib/urlMetadata.ts";
 @source "../../../lib/utils.ts";
@@ -924,7 +926,9 @@
 @source "../../../features/landing/components/motionFeatures.ts";
 @source "../../../features/mail/api/mailApi.ts";
 @source "../../../features/mail/components/UnreadEmailsView.tsx";
+@source "../../../features/mail/hooks/useEmailFrame.ts";
 @source "../../../features/mail/hooks/useUnreadEmailsQuery.ts";
+@source "../../../features/mail/utils/emailDocument.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
 @source "../../../features/maintenance/components/MaintenanceScreen.tsx";
 @source "../../../features/mascot/api/mascotApi.ts";
@@ -1444,6 +1448,7 @@
 @source "../../../features/chat/components/interface/ChatRoute.tsx";
 @source "../../../features/chat/components/interface/LazyMarkdownRenderer.ts";
 @source "../../../features/chat/components/interface/LoadingIndicator.tsx";
+@source "../../../features/chat/components/interface/MarkdownImage.tsx";
 @source "../../../features/chat/components/interface/MarkdownRenderer.tsx";
 @source "../../../features/chat/components/interface/NewChatPage.tsx";
 @source "../../../features/chat/components/interface/OpenUIRenderer.tsx";

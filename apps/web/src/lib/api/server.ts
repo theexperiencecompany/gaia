@@ -129,6 +129,25 @@ export function sharedAcrossBuild<Args extends readonly unknown[], T>(
 }
 
 /**
+ * Keep a read's answer in this server process for ttlMs, for data only a release changes.
+ *
+ * It holds the answer, never the pending read: a Worker may not wait on another request's I/O.
+ * A failed read is not kept.
+ */
+export function rememberedFor<T>(
+  ttlMs: number,
+  read: () => Promise<T>,
+): () => Promise<T> {
+  let kept: { readonly value: T; readonly until: number } | null = null;
+  return async () => {
+    if (kept !== null && Date.now() < kept.until) return kept.value;
+    const value = await read();
+    kept = { value, until: Date.now() + ttlMs };
+    return value;
+  };
+}
+
+/**
  * The typed client for server components and route handlers.
  *
  * Same generated `paths` as the browser client, but over the server-only base

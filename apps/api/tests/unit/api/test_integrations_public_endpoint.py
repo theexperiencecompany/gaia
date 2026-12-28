@@ -1,5 +1,6 @@
 """Tests for app/api/v1/endpoints/integrations/public.py."""
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from httpx import AsyncClient
@@ -8,6 +9,7 @@ import pytest
 from app.config.oauth_config import MCP_DIRECTORY
 from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.integrations import IntegrationStatus
+from app.constants.public_pages import PublicPageDomain
 from app.db.repositories.integrations import integration_repository
 from app.helpers.integration_helpers import ParsedIntegrationSlug
 from app.models.integration_models import (
@@ -20,7 +22,8 @@ from app.models.integration_models import (
 from app.models.mcp_config import ComposioConfig, MCPConfig
 from app.models.oauth_models import IntegrationContent
 from app.models.workflow_models import PublicWorkflowRow
-from app.schemas.integrations.responses import ConnectIntegrationResponse
+from app.schemas.integrations.responses import ConnectIntegrationResponse, WrittenPage
+from app.services.public_pages import invalidate_public_pages
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 from tests.conftest import FAKE_USER
@@ -33,6 +36,7 @@ from tests.factories import make_oauth_integration
 BASE = "/api/v1/integrations"
 
 _PUBLIC = "app.api.v1.endpoints.integrations.public"
+_RELATED = "app.services.workflow.related_workflows"
 _RESOLVER_REPO = "app.services.integrations.integration_resolver.integration_repository"
 _MCP_URL = "https://mcp.example.com/mcp"
 _NO_SLUG = ParsedIntegrationSlug(name_part="bad-slug", category=None, shortid=None)
@@ -77,8 +81,8 @@ class TestGetPublicIntegration:
         server = MCP_DIRECTORY[0]
         with (
             patch(f"{_PUBLIC}.integration_repository") as repo,
-            patch(f"{_PUBLIC}.get_integration_tools", AsyncMock(return_value=[])),
         ):
+            repo.get_tools = AsyncMock(return_value=[])
             repo.get_public_by_slug = AsyncMock(return_value=None)
             repo.get_public_by_id_prefix = AsyncMock(return_value=None)
             repo.page_content = AsyncMock(return_value=PAGE)
@@ -101,12 +105,12 @@ class TestGetPublicIntegration:
         tool = StoredIntegrationTool(name="find_flights", description="Find flights")
         with (
             patch(f"{_PUBLIC}.integration_repository") as repo,
-            patch(f"{_PUBLIC}.get_integration_tools", AsyncMock(return_value=[tool])) as get_tools,
             patch(f"{_PUBLIC}.log") as log,
         ):
             repo.get_public_by_slug = AsyncMock(return_value=None)
             repo.get_public_by_id_prefix = AsyncMock(return_value=None)
             repo.page_content = AsyncMock(return_value=PAGE)
+            repo.get_tools = AsyncMock(return_value=[tool])
             page = (await client.get(f"{BASE}/public/{server.id}")).json()
 
         assert page["toolCount"] == 1
@@ -114,7 +118,7 @@ class TestGetPublicIntegration:
             ("find_flights", "Find flights")
         ]
         assert log.set.call_args_list[-1] == call(integration_name=server.name, outcome="success")
-        get_tools.assert_awaited_once_with(server.id)
+        repo.get_tools.assert_awaited_once_with(server.id)
         repo.page_content.assert_awaited_once_with(server.id)
 
     @pytest.mark.parametrize("own", [None, IntegrationContent(headline="Own", intro="Its own.")])
@@ -129,7 +133,7 @@ class TestGetPublicIntegration:
         )
         with (
             patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [native]),
-            patch(f"{_PUBLIC}.get_integration_tools", AsyncMock(return_value=[])),
+            patch.object(integration_repository, "get_tools", AsyncMock(return_value=[])),
             patch.object(
                 integration_repository,
                 "page_content",
@@ -155,8 +159,9 @@ class TestGetPublicIntegration:
                 "app.config.oauth_config.OAUTH_INTEGRATIONS",
                 [fake_native],
             ),
-            patch(
-                "app.api.v1.endpoints.integrations.public.get_integration_tools",
+            patch.object(
+                integration_repository,
+                "get_tools",
                 new_callable=AsyncMock,
                 return_value=[
                     StoredIntegrationTool(name="create_event", description="Create event")
@@ -197,8 +202,9 @@ class TestGetPublicIntegration:
                 "app.config.oauth_config.OAUTH_INTEGRATIONS",
                 [fake_native],
             ),
-            patch(
-                "app.api.v1.endpoints.integrations.public.get_integration_tools",
+            patch.object(
+                integration_repository,
+                "get_tools",
                 new_callable=AsyncMock,
                 return_value=[],
             ),
@@ -219,7 +225,7 @@ class TestGetPublicIntegration:
 
         with (
             patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [native]),
-            patch(f"{_PUBLIC}.get_integration_tools", AsyncMock(return_value=[])),
+            patch.object(integration_repository, "get_tools", AsyncMock(return_value=[])),
         ):
             resp = await client.get(f"{BASE}/public/gh-cli")
 
@@ -847,7 +853,8 @@ class TestGetRelatedWorkflows:
     async def test_rows_are_rendered_as_marketplace_cards_with_the_total(
         self, client: AsyncClient
     ) -> None:
-        with patch(f"{_PUBLIC}.workflow_repository") as mock_repo:
+        with patch(f"{_RELATED}.workflow_repository") as mock_repo:
+            mock_repo.public_step_categories = AsyncMock(return_value=["Gmail_Send"])
             mock_repo.find_public_by_step_category = AsyncMock(return_value=[_workflow_row()])
             mock_repo.count_public_by_step_category = AsyncMock(return_value=3)
             resp = await client.get(f"{BASE}/public/gmail/workflows")
@@ -879,19 +886,24 @@ class TestGetRelatedWorkflows:
         }
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("asked", "limit", "offset"),
+        [({"limit": 500, "offset": -4}, 50, 0), ({"limit": 0, "offset": 3}, 1, 3)],
+    )
     async def test_identifier_and_normalised_paging_reach_the_repository(
-        self, client: AsyncClient
+        self, client: AsyncClient, asked: dict[str, int], limit: int, offset: int
     ) -> None:
-        with patch(f"{_PUBLIC}.workflow_repository") as mock_repo:
+        with patch(f"{_RELATED}.workflow_repository") as mock_repo:
+            mock_repo.public_step_categories = AsyncMock(return_value=["Gmail_Send"])
             mock_repo.find_public_by_step_category = AsyncMock(return_value=[])
             mock_repo.count_public_by_step_category = AsyncMock(return_value=0)
-            resp = await client.get(
-                f"{BASE}/public/gmail/workflows", params={"limit": 500, "offset": -4}
-            )
+            resp = await client.get(f"{BASE}/public/gmail/workflows", params=asked)
 
         assert resp.status_code == 200
         assert resp.json() == {"workflows": [], "total": 0}
-        mock_repo.find_public_by_step_category.assert_awaited_once_with("gmail", limit=50, offset=0)
+        mock_repo.find_public_by_step_category.assert_awaited_once_with(
+            "gmail", limit=limit, offset=offset
+        )
         mock_repo.count_public_by_step_category.assert_awaited_once_with("gmail")
 
     @pytest.mark.asyncio
@@ -902,9 +914,10 @@ class TestGetRelatedWorkflows:
             row.slug = "inbox-digest-backfilled"
 
         with (
-            patch(f"{_PUBLIC}.workflow_repository") as mock_repo,
-            patch(f"{_PUBLIC}.ensure_public_workflow_slug", side_effect=backfill) as ensure,
+            patch(f"{_RELATED}.workflow_repository") as mock_repo,
+            patch(f"{_RELATED}.ensure_public_workflow_slug", side_effect=backfill) as ensure,
         ):
+            mock_repo.public_step_categories = AsyncMock(return_value=["gmail"])
             mock_repo.find_public_by_step_category = AsyncMock(
                 return_value=[_workflow_row(slug=None)]
             )
@@ -917,9 +930,97 @@ class TestGetRelatedWorkflows:
 
     @pytest.mark.asyncio
     async def test_unexpected_error_returns_500(self, client: AsyncClient) -> None:
-        with patch(f"{_PUBLIC}.workflow_repository") as mock_repo:
+        with patch(f"{_RELATED}.workflow_repository") as mock_repo:
+            mock_repo.public_step_categories = AsyncMock(return_value=["Gmail_Send"])
             mock_repo.find_public_by_step_category = AsyncMock(side_effect=RuntimeError("db down"))
             resp = await client.get(f"{BASE}/public/gmail/workflows")
 
         assert resp.status_code == 500
         assert "Failed to fetch related workflows" in resp.json()["message"]
+
+
+@pytest.mark.regression
+@pytest.mark.usefixtures("fake_redis", "no_composio_apps")
+class TestMarketplacePagesSparePostgres:
+    """2026-12-28: a crawl of 2,947 uncached app pages held Postgres at 100% CPU."""
+
+    async def test_an_app_page_is_read_once_until_its_data_changes(
+        self, client: AsyncClient
+    ) -> None:
+        server = MCP_DIRECTORY[0]
+        with patch(f"{_PUBLIC}.integration_repository") as repo:
+            repo.get_public_by_slug = AsyncMock(return_value=None)
+            repo.get_public_by_id_prefix = AsyncMock(return_value=None)
+            repo.page_content = AsyncMock(return_value=PAGE)
+            repo.get_tools = AsyncMock(
+                return_value=[StoredIntegrationTool(name="find", description="Find")]
+            )
+            first = await client.get(f"{BASE}/public/{server.id}")
+            second = await client.get(f"{BASE}/public/{server.id}")
+            assert repo.page_content.await_count == 1
+
+            await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
+            await client.get(f"{BASE}/public/{server.id}")
+
+        assert first.status_code == 200
+        assert second.json() == first.json()
+        assert repo.page_content.await_count == 2
+
+    async def test_the_written_page_list_is_read_once(self, client: AsyncClient) -> None:
+        page = WrittenPage(
+            integration_id="hives",
+            name="Hives",
+            description="Bees",
+            updated_at=datetime(2026, 12, 28, tzinfo=UTC),
+        )
+        with patch(f"{_PUBLIC}.integration_repository") as repo:
+            repo.written_pages = AsyncMock(return_value=[page])
+            first = await client.get(f"{BASE}/public-pages")
+            second = await client.get(f"{BASE}/public-pages")
+
+        assert first.json()["pages"][0]["integrationId"] == "hives"
+        assert second.json() == first.json()
+        assert repo.written_pages.await_count == 1
+
+    async def test_a_page_whose_tools_could_not_be_read_is_not_cached(
+        self, client: AsyncClient
+    ) -> None:
+        server = MCP_DIRECTORY[0]
+        with patch(f"{_PUBLIC}.integration_repository") as repo:
+            repo.get_public_by_slug = AsyncMock(return_value=None)
+            repo.get_public_by_id_prefix = AsyncMock(return_value=None)
+            repo.page_content = AsyncMock(return_value=PAGE)
+            repo.get_tools = AsyncMock(side_effect=[RuntimeError("db down"), []])
+            failed = await client.get(f"{BASE}/public/{server.id}")
+            recovered = await client.get(f"{BASE}/public/{server.id}")
+
+        assert (failed.status_code, recovered.status_code) == (500, 200)
+
+    async def test_an_app_no_public_workflow_uses_is_answered_without_the_search(
+        self, client: AsyncClient
+    ) -> None:
+        with patch(f"{_RELATED}.workflow_repository") as repo:
+            repo.public_step_categories = AsyncMock(return_value=["gmail", "slack"])
+            repo.find_public_by_step_category = AsyncMock()
+            repo.count_public_by_step_category = AsyncMock()
+            answers = [
+                (await client.get(f"{BASE}/public/{app}/workflows")).json()
+                for app in ("hives", "bees")
+            ]
+
+        assert answers == [{"workflows": [], "total": 0}] * 2
+        repo.find_public_by_step_category.assert_not_called()
+        repo.count_public_by_step_category.assert_not_called()
+        assert repo.public_step_categories.await_count == 1
+
+    async def test_an_apps_related_workflows_are_searched_once(self, client: AsyncClient) -> None:
+        with patch(f"{_RELATED}.workflow_repository") as repo:
+            repo.public_step_categories = AsyncMock(return_value=["Gmail_Send"])
+            repo.find_public_by_step_category = AsyncMock(return_value=[_workflow_row()])
+            repo.count_public_by_step_category = AsyncMock(return_value=1)
+            first = await client.get(f"{BASE}/public/gmail/workflows")
+            second = await client.get(f"{BASE}/public/gmail/workflows")
+
+        assert first.json()["total"] == 1
+        assert second.json() == first.json()
+        assert repo.find_public_by_step_category.await_count == 1

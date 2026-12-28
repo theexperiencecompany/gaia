@@ -37,6 +37,13 @@ export function getApiBaseUrl(): string {
   return getServerApiBaseUrl() ?? "";
 }
 
+/** A visitor's value as one segment of an API path, or null when it can only name a parent. */
+export function pathSegment(value: string): string | null {
+  // URL parsing resolves these even when percent-encoded, so encoding cannot make them safe.
+  if (value === "." || value === "..") return null;
+  return encodeURIComponent(value);
+}
+
 export function truncateText(text: string, maxLength: number): string {
   return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
 }
