@@ -23,7 +23,7 @@ from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExport
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SpanExporter
 
-from app.config.langfuse_export import SlimSpanExporter, TraceBacklog
+from app.config.langfuse_export import SDK_QUEUE_SPANS, SlimSpanExporter, TraceBacklog
 from app.config.settings import settings
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from shared.py.wide_events import log
@@ -43,6 +43,8 @@ LANGFUSE_FLUSH_AT = 32
 # Langfuse 4.6.1 discards the flush_at argument when LANGFUSE_FLUSH_AT is unset
 # and falls back to 512 spans, so the variable is the only knob that works.
 LANGFUSE_FLUSH_AT_ENV = "LANGFUSE_FLUSH_AT"
+# OpenTelemetry's queue size; Langfuse has no argument for it.
+SDK_QUEUE_ENV = "OTEL_BSP_MAX_QUEUE_SIZE"
 
 # One handler per trace, alive while any run config still references it. LangGraph
 # merges callbacks inherited from the parent run with the child config's own list,
@@ -70,8 +72,12 @@ def langfuse_configured() -> bool:
 
 
 def _configure_export_env() -> None:
-    """Set the batch-size variable the SDK actually reads; its kwarg is ignored when unset."""
+    """Set the variables the SDK reads its batch and queue sizes from.
+
+    The queue size is not a default: the backlog counts on it.
+    """
     os.environ.setdefault(LANGFUSE_FLUSH_AT_ENV, str(LANGFUSE_FLUSH_AT))
+    os.environ[SDK_QUEUE_ENV] = str(SDK_QUEUE_SPANS)
 
 
 def _span_exporter(

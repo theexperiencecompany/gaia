@@ -15,7 +15,9 @@ from app.config.langfuse import (
     LANGFUSE_EXPORT_TIMEOUT_SECONDS,
     LANGFUSE_FLUSH_AT,
     LANGFUSE_FLUSH_AT_ENV,
+    SDK_QUEUE_ENV,
 )
+from app.config.langfuse_export import MAX_WAITING_SPANS
 
 
 def test_the_export_budget_fits_the_collector() -> None:
@@ -24,15 +26,25 @@ def test_the_export_budget_fits_the_collector() -> None:
     assert LANGFUSE_FLUSH_AT == 32
 
 
-def test_the_batch_size_is_set_through_the_variable_the_sdk_reads(monkeypatch) -> None:
+def test_the_batch_size_is_set_through_the_variable_the_sdk_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The SDK ignores flush_at when the env var is unset, so the variable is the real knob."""
-    monkeypatch.delenv(LANGFUSE_FLUSH_AT_ENV, raising=False)
-    try:
-        langfuse_config._configure_export_env()
+    monkeypatch.setattr(os, "environ", dict(os.environ))
+    os.environ.pop(LANGFUSE_FLUSH_AT_ENV, None)
 
-        assert os.environ[LANGFUSE_FLUSH_AT_ENV] == "32"
-    finally:
-        os.environ.pop(LANGFUSE_FLUSH_AT_ENV, None)
+    langfuse_config._configure_export_env()
+
+    assert os.environ[LANGFUSE_FLUSH_AT_ENV] == "32"
+
+
+def test_the_sdk_queue_holds_every_span_the_backlog_admits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A smaller one evicts spans unseen, and the backlog's room for them never comes back."""
+    monkeypatch.setattr(os, "environ", {**os.environ, SDK_QUEUE_ENV: "64"})
+
+    langfuse_config._configure_export_env()
+
+    assert int(os.environ[SDK_QUEUE_ENV]) > MAX_WAITING_SPANS
 
 
 def test_the_client_is_initialized_before_a_handler_is_built(monkeypatch) -> None:

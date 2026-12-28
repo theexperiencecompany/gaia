@@ -39,8 +39,11 @@ MAX_TRACKED_TRACES = 128
 MAX_WAITING_CHARS = 48 * 1024 * 1024
 #: Past this only the calls themselves wait: a wrapper mostly repeats what they carry.
 MAX_WAITING_CHARS_WITH_WRAPPERS = MAX_WAITING_CHARS // 2
-#: Below the SDK's queue of 2,048, which would drop a span without telling the backlog.
+#: The most spans that wait, however short.
 MAX_WAITING_SPANS = 2_000
+#: The SDK's own queue. Always the larger: it evicts a span without telling the backlog, whose room
+#: for it would never come back.
+SDK_QUEUE_SPANS = MAX_WAITING_SPANS + 48
 
 
 class TraceBacklog:
@@ -68,6 +71,10 @@ class TraceBacklog:
                 self._spans += 1
             else:
                 self._dropped += 1
+            nothing_waits = self._spans == 0
+        if nothing_waits:
+            # Larger than the whole backlog: no batch follows that would report it.
+            self.settle(())
         return has_room
 
     def settle(self, spans: Sequence[ReadableSpan]) -> None:
@@ -83,7 +90,8 @@ class TraceBacklog:
                 "langfuse_backlog_full",
                 spans_dropped=dropped,
                 waiting_chars=waiting,
-                hint="the collector is slower than the traces; these spans are missing there",
+                hint="the collector is slower than the traces, or a span is larger than the limit; "
+                "these spans are missing there",
             )
 
 

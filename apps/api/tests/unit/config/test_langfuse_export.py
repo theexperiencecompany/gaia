@@ -4,6 +4,7 @@ from collections.abc import Sequence
 import contextlib
 from dataclasses import dataclass
 import json
+import os
 from typing import Annotated, override
 from unittest.mock import MagicMock
 
@@ -371,13 +372,11 @@ def test_flush_and_shutdown_reach_the_real_exporter() -> None:
 
 
 def test_the_client_sends_through_the_slimming_exporter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(os, "environ", dict(os.environ))
     http, client = MagicMock(), MagicMock()
     monkeypatch.setattr(langfuse_config, "OTLPSpanExporter", http)
     monkeypatch.setattr(langfuse_config, "Langfuse", client)
     monkeypatch.setattr(langfuse_config, "langfuse_version", "4.6.1")
-    # init writes both; setting them here puts the environment back afterwards
-    monkeypatch.setenv("LANGFUSE_TRACING_ENVIRONMENT", "")
-    monkeypatch.setenv(langfuse_config.LANGFUSE_FLUSH_AT_ENV, "")
     for name, value in (("HOST", "https://lf.test"), ("PUBLIC_KEY", "pk"), ("SECRET_KEY", "sk")):
         monkeypatch.setattr(langfuse_config.settings, f"LANGFUSE_{name}", value)
 
@@ -496,8 +495,24 @@ def test_a_finished_batch_makes_room_whether_or_not_it_arrived(
         "langfuse_backlog_full",
         spans_dropped=1,
         waiting_chars=0,
-        hint="the collector is slower than the traces; these spans are missing there",
+        hint="the collector is slower than the traces, or a span is larger than the limit; "
+        "these spans are missing there",
     )
     assert backlog.admit(full) is True
     backlog.settle([full])
+    log.warning.assert_called_once()
+
+
+def test_a_span_larger_than_the_backlog_is_reported_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Nothing enters the queue, so no batch would come to report it."""
+    log, backlog = MagicMock(), TraceBacklog()
+    monkeypatch.setattr(langfuse_export, "log", log)
+
+    assert backlog.admit(_of_size("generation", MAX_WAITING_CHARS + 1)) is False
+
+    log.warning.assert_called_once()
+    assert log.warning.call_args.kwargs["spans_dropped"] == 1
+    assert backlog.admit(_of_size("generation", 100)) is True
     log.warning.assert_called_once()
