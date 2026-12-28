@@ -9,7 +9,8 @@ Security properties: a high-entropy opaque code (96-bit, secrets.token_urlsafe)
 testable only via the rate-limited connect-link endpoint (no offline oracle);
 server-side binding, so nothing sensitive travels in the link; single-use via
 atomic GETDEL on first open; a bounded lifetime (CONNECT_LINK_TTL_MINUTES);
-and an endpoint that only redirects into OAuth, never returns data.
+opened only with the one-time token the confirmation page was given; and an
+endpoint that only redirects into OAuth, never returns data.
 """
 
 from __future__ import annotations
@@ -20,13 +21,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.config.settings import settings
 from app.constants.auth import CONNECT_LINK_CODE_BYTES, CONNECT_LINK_TTL_MINUTES
-from app.constants.cache import CONNECT_LINK_PREFIX
+from app.constants.cache import CONNECT_LINK_CONFIRM_PREFIX, CONNECT_LINK_PREFIX
 from app.db.redis import get_and_delete_cache, get_cache, set_cache
 from app.db.repositories.users import user_repository
 from app.models.user_models import AuthenticatedUser
 from app.schemas.integrations.responses import ConnectLinkPreviewResponse
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.utils.email_utils import mask_email
+from app.utils.errors import AppError
 from shared.py.wide_events import log
 
 CONNECT_LINK_FRONTEND_PATH = "/connect"
@@ -34,6 +36,10 @@ CONNECT_LINK_FRONTEND_PATH = "/connect"
 
 def _code_key(code: str) -> str:
     return f"{CONNECT_LINK_PREFIX}:{code}"
+
+
+def _confirm_key(code: str, token: str) -> str:
+    return f"{CONNECT_LINK_CONFIRM_PREFIX}:{code}:{token}"
 
 
 class ConnectLinkBinding(BaseModel):
@@ -73,6 +79,25 @@ async def build_connect_link_url(
     return f"{base}{CONNECT_LINK_FRONTEND_PATH}/{code}"
 
 
+async def issue_confirmation(code: str) -> str:
+    """Mint the one-time token the confirmation page posts back with code."""
+    token = secrets.token_urlsafe()
+    if not await set_cache(_confirm_key(code, token), True, ttl=CONNECT_LINK_TTL_MINUTES * 60):
+        raise AppError(
+            message="This link can't be opened right now",
+            why="The confirmation token could not be stored in Redis",
+            fix="Reload the page to try again",
+            status_code=503,
+            code="connect_link_unavailable",
+        )
+    return token
+
+
+async def consume_confirmation(code: str, token: str) -> bool:
+    """Spend a confirmation token; False when the page never got it for this code, or it was used."""
+    return await get_and_delete_cache(_confirm_key(code, token)) is True
+
+
 async def resolve_and_consume_connect_code(code: str) -> ConnectLinkBinding | None:
     """Atomically consume a connect code; None for an unknown, expired, or already-used one.
 
@@ -88,7 +113,7 @@ async def resolve_and_consume_connect_code(code: str) -> ConnectLinkBinding | No
 async def preview_connect_code(
     code: str, visitor: AuthenticatedUser | None
 ) -> ConnectLinkPreviewResponse | None:
-    """Describe what a live code connects, without spending it; None for a dead code."""
+    """Describe what a live code connects and let the page confirm it; None for a dead code."""
     binding = await get_cache(_code_key(code), ConnectLinkBinding)
     if binding is None:
         return None
@@ -102,10 +127,12 @@ async def preview_connect_code(
         if resolved is None:
             return None
         name, icon_url = resolved.name, resolved.icon_url
+    for_someone_else = visitor is not None and visitor.user_id != binding.user_id
     return ConnectLinkPreviewResponse(
         integration_id=binding.integration_id,
         integration_name=name,
         icon_url=icon_url,
         account_email=mask_email(user.email),
-        signed_in_as=visitor.email if visitor and visitor.user_id != binding.user_id else None,
+        signed_in_as=visitor.email if visitor and for_someone_else else None,
+        confirm_token=None if for_someone_else else await issue_confirmation(code),
     )

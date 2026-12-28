@@ -566,16 +566,11 @@ export class WhatsAppAdapter extends BaseBotAdapter {
 
       // Before the welcome: an unlinked sender arriving with a one-tap code is
       // linking, not being greeted with "run /auth".
-      const inbound: string | null = await consumeInboundLinkCode({
-        gaia: this.gaia,
-        platform: this.platform,
-        platformUserId: waId,
+      const inbound: string | null = await consumeInboundLinkCode(
+        this.linkCodeSender(target),
         text,
-        target,
-        linkState: () => this.linkState(waId),
-      });
-      // null: the message was only a code, or a redemption already delivered
-      // GAIA's whole first contact and there is no turn left to run.
+      );
+      // null: the message was a code or the answer to one, and GAIA already replied.
       if (inbound === null) return;
       const chatText = inbound;
 

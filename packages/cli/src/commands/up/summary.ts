@@ -10,6 +10,7 @@ import { openableWebUrl } from "../../lib/endpoints.js";
 import { LLM_PROVIDER_NAMES } from "../../lib/llm-flags.js";
 import { LOCAL_ROOT_COPY_COMMAND } from "../../lib/local-certificate.js";
 import { formatElapsed } from "../../lib/run-steps.js";
+import { setupPageUrl } from "../../lib/setup-link.js";
 import type { SummaryRow, UpOutcome, UpSummary } from "./summary.types.js";
 
 /** The commands listed under the card: name, then what it is for. */
@@ -63,6 +64,40 @@ function addresses(outcome: UpOutcome): { primary: string; others: string[] } {
   return { primary, others };
 }
 
+/**
+ * The link that creates the admin account, while the server asks for its setup
+ * token. Printed under the card, whose border would cut it in pieces.
+ */
+export function pendingSetupLink(outcome: UpOutcome): string | undefined {
+  if (!outcome.setupToken) return undefined;
+  return setupPageUrl(addresses(outcome).primary, outcome.setupToken);
+}
+
+function nextRow(outcome: UpOutcome, primary: string): SummaryRow {
+  if (outcome.setupComplete) {
+    return {
+      label: "Next",
+      text: `Open ${primary}`,
+      url: primary,
+      tone: "primary",
+    };
+  }
+  if (outcome.setupToken) {
+    return {
+      label: "Next",
+      text: "Open the setup link below to create your admin account.",
+      tone: "primary",
+    };
+  }
+  const setupUrl = setupPageUrl(primary);
+  return {
+    label: "Next",
+    text: `Open ${setupUrl} to create your admin account.`,
+    url: setupUrl,
+    tone: "primary",
+  };
+}
+
 export function buildUpSummary(outcome: UpOutcome): UpSummary {
   const rows: SummaryRow[] = [];
   if (outcome.noStart) {
@@ -80,22 +115,7 @@ export function buildUpSummary(outcome: UpOutcome): UpSummary {
       });
     }
     const { primary, others } = addresses(outcome);
-    const setupUrl = `${primary}/setup`;
-    rows.push(
-      outcome.setupComplete
-        ? {
-            label: "Next",
-            text: `Open ${primary}`,
-            url: primary,
-            tone: "primary",
-          }
-        : {
-            label: "Next",
-            text: `Open ${setupUrl} to create your admin account.`,
-            url: setupUrl,
-            tone: "primary",
-          },
-    );
+    rows.push(nextRow(outcome, primary));
     if (others.length > 0) {
       rows.push({ label: "Also at", text: others.join(", "), tone: "dim" });
     }

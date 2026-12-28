@@ -22,6 +22,7 @@ from tests.helpers import captured_wide_event
 
 from app.api.v1.endpoints.auth_local import router as auth_router
 from app.api.v1.middleware.rate_limiter import limiter
+from app.config.settings import settings
 from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED, REGISTRATION_SETTINGS_KEY, InstanceRole
 from app.core.exception_handlers import register_exception_handlers
 from app.db.repositories.instance_settings import instance_settings_repository
@@ -38,6 +39,7 @@ pytestmark = pytest.mark.usefixtures("pg_engine")
 
 PASSWORD = "correct horse battery staple"  # pragma: allowlist secret
 SECRET = "s" * 64  # pragma: allowlist secret
+SETUP_TOKEN = "ab" * 32
 
 
 @pytest.fixture(autouse=True)
@@ -73,12 +75,17 @@ async def _signup(
 
 
 async def _signup_with_audit(
-    client: httpx.AsyncClient, email: str, name: str | None = None
+    client: httpx.AsyncClient,
+    email: str,
+    name: str | None = None,
+    setup_token: str | None = None,
 ) -> tuple[httpx.Response, list[dict[str, object]]]:
     """Sign up inside a wide-event boundary and return the response with the audit trail it left."""
     body = {"email": email, "password": PASSWORD}
     if name is not None:
         body["name"] = name
+    if setup_token is not None:
+        body["setup_token"] = setup_token
     async with captured_wide_event() as live:
         response = await client.post("/api/v1/auth/signup", json=body)
         audit = list(live.get("audit", []))
@@ -195,3 +202,60 @@ async def test_losing_the_admin_claim_audits_the_refused_email(
 
     assert response.status_code == 403
     assert audit == _closed_audit("loser@gaia.dev")
+
+
+@pytest.fixture
+def _asks_for_the_setup_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "ENV", "selfhost")
+    monkeypatch.setattr(settings, "AUTH_MODE", "local")
+    monkeypatch.setattr(settings, "SETUP_TOKEN", SETUP_TOKEN)
+
+
+@pytest.mark.usefixtures("_asks_for_the_setup_token")
+@pytest.mark.parametrize(
+    ("configured", "presented", "message"),
+    [
+        (SETUP_TOKEN, None, "That setup token doesn't match this server's SETUP_TOKEN"),
+        (SETUP_TOKEN, "cd" * 32, "That setup token doesn't match this server's SETUP_TOKEN"),
+        (
+            None,
+            SETUP_TOKEN,
+            "Set SETUP_TOKEN in this server's settings and start GAIA again to create the first account",
+        ),
+    ],
+)
+async def test_a_first_signup_without_the_setup_token_is_audited_and_leaves_no_rows(
+    client: httpx.AsyncClient,
+    pg_engine: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+    configured: str | None,
+    presented: str | None,
+    message: str,
+) -> None:
+    monkeypatch.setattr(settings, "SETUP_TOKEN", configured)
+
+    response, audit = await _signup_with_audit(client, "first@gaia.dev", setup_token=presented)
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "setup_token_invalid"
+    assert response.json()["message"] == message
+    assert audit == [
+        {
+            "msg": "first signup rejected — setup token",
+            "actor": AUDIT_ACTOR_UNAUTHENTICATED,
+            "email": "first@gaia.dev",
+        }
+    ]
+    assert await _accounts(pg_engine) == (0, 0)
+
+
+@pytest.mark.usefixtures("_asks_for_the_setup_token")
+async def test_only_the_first_account_is_asked_for_the_setup_token(
+    client: httpx.AsyncClient, pg_engine: AsyncEngine
+) -> None:
+    owner, _ = await _signup_with_audit(client, "owner@gaia.dev", setup_token=SETUP_TOKEN)
+    await _open_registration()
+
+    assert owner.status_code == 201
+    assert (await _signup(client, "member@gaia.dev")).status_code == 201
+    assert await _accounts(pg_engine) == (2, 2)

@@ -80,7 +80,10 @@ function setupRow(facts: StatusFacts): StatusRow | null {
   return {
     label: "Setup",
     items: [],
-    note: `not finished · open ${facts.webUrl}/setup`,
+    // The link is printed whole under the report; a column would cut it.
+    note: facts.setupLink
+      ? "not finished · open the setup link below"
+      : `not finished · open ${facts.webUrl}/setup`,
     tone: "warn",
   };
 }

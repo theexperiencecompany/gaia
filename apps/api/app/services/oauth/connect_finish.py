@@ -15,11 +15,9 @@ import secrets
 from fastapi import BackgroundTasks
 from pydantic import BaseModel, ConfigDict
 
-from app.config.settings import settings
 from app.constants.auth import (
     CONNECT_HANDBACK_TTL_SECONDS,
     MOBILE_CONNECT_DEEP_LINK,
-    MOBILE_CONNECT_RETURN_PATH,
 )
 from app.constants.cache import CONNECT_HANDBACK_PREFIX
 from app.constants.log_tags import LogTag
@@ -51,47 +49,37 @@ def finished_by_starter(
     return opened_link if visitor is None else visitor.user_id == starter_id
 
 
-def note_unrecognised(*, entry: str, integration_id: str, signed_in: bool, refused: bool) -> None:
-    """Record a finish nobody could be recognised in, by its way in; never the link or an address."""
+def note_refused(*, entry: str, integration_id: str, signed_in: bool) -> None:
+    """Record a finish refused to a browser that is not the starter's, by its way in; never the link or an address."""
     log.warning(
-        f"{LogTag.OAUTH} Connection finished by an unrecognised browser",
+        f"{LogTag.OAUTH} Connection refused to an unrecognised browser",
         connect_entry=entry,
         integration_id=integration_id,
         signed_in=signed_in,
-        refused=refused,
     )
 
 
 async def starter_may_finish(
     state: OAuthStateData, visitor: AuthenticatedUser | None, cookies: Mapping[str, str]
 ) -> bool:
-    """Whether a sign-in's callback goes on; a refused one is logged, and what it opened at Composio removed.
-
-    With the check off everyone goes on, and only the log says who would not have.
-    """
+    """Whether a sign-in's callback goes on; a refused one is logged, and what it opened at Composio removed."""
     nonce = cookies.get(oauth_browser_cookie(state["integration_id"]))
     opened_link = nonce is not None and hmac.compare_digest(
         state["browser_proof"], browser_proof(nonce)
     )
     if finished_by_starter(state["user_id"], visitor, opened_link=opened_link):
         return True
-    if not settings.CONNECT_STARTER_CHECK and state["redirect_path"] == MOBILE_CONNECT_RETURN_PATH:
-        # The phone's sheet is never recognised; it hands back once the check is on.
-        return True
-    refused = settings.CONNECT_STARTER_CHECK
-    note_unrecognised(
+    note_refused(
         entry=state["started_from"],
         integration_id=state["integration_id"],
         signed_in=visitor is not None,
-        refused=refused,
     )
-    if refused:
-        await _discard(state)
-    return not refused
+    await discard_sign_in(state)
+    return False
 
 
-async def _discard(state: OAuthStateData) -> None:
-    """Have Composio forget the account a refused sign-in opened; one GAIA already holds is left alone."""
+async def discard_sign_in(state: OAuthStateData) -> None:
+    """Have Composio forget the account an unfinished sign-in opened; one GAIA already holds is left alone."""
     account_id = state["connected_account_id"]
     if not account_id:
         return
@@ -113,7 +101,7 @@ async def finish_composio(
         replaces_account_id=state["replaces_account_id"],
     )
     if isinstance(outcome, ConnectionRejected) and outcome.reason == "not_authorized":
-        await _discard(state)
+        await discard_sign_in(state)
     return outcome
 
 
@@ -152,11 +140,9 @@ async def finish_handed_back(
         return None
     held = HandedBack.model_validate_json(stored)
     if visitor.user_id != held.user_id:
-        note_unrecognised(
-            entry="phone", integration_id=held.integration_id, signed_in=True, refused=True
-        )
+        note_refused(entry="phone", integration_id=held.integration_id, signed_in=True)
         if not isinstance(held.grant, McpGrant):
-            await _discard(held.grant)
+            await discard_sign_in(held.grant)
         return None
     if not isinstance(held.grant, McpGrant):
         outcome = await finish_composio(held.grant, background_tasks)

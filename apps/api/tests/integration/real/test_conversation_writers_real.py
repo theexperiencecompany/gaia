@@ -24,7 +24,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.models.agent_models import RunningSubagent
-from app.models.bot_models import RedeemLinkCodeRequest
+from app.models.bot_models import OfferLinkCodeRequest
 from app.models.brief_document_models import EditionImage
 from app.models.brief_view_models import BriefCard
 from app.models.chat_models import SystemPurpose
@@ -181,7 +181,7 @@ async def test_the_first_contact_exchange_is_logged_and_wakes_no_reply(
 ) -> None:
     user_id = await conversation_owners.own(new_object_id())
     conversation_id = await _chat(user_id, [])
-    body = RedeemLinkCodeRequest(
+    body = OfferLinkCodeRequest(
         platform="telegram", platform_user_id="42", code="c", first_message="hey gaia"
     )
 

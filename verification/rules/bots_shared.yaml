@@ -282,8 +282,8 @@ rules:
 
   - id: bots_shared.link_code_exact
     rule: "Only a trailing #code of the exact width and alphabet is read as a link code; a real hashtag is never one."
-    source: "libs/shared/ts/src/bots/link-codes.ts:43"
-    code: "libs/shared/ts/src/bots/link-codes.ts:53"
+    source: "libs/shared/ts/src/bots/link-codes.ts:47"
+    code: "libs/shared/ts/src/bots/link-codes.ts:56"
     kind: boundary
     tool: unit-level
     harm: "medium: a user's hashtag eaten, or a code sent to the model"
@@ -291,8 +291,8 @@ rules:
 
   - id: bots_shared.link_success_never_called_failure
     rule: "A user whose link succeeded is never told it failed, even when the first contact does not send; the API, not the bot, delivers that first contact."
-    source: "apps/bots/__tests__/shared/link-codes.test.ts:152"
-    code: "libs/shared/ts/src/bots/link-codes.ts:67"
+    source: "apps/bots/__tests__/shared/link-codes.test.ts:442"
+    code: "libs/shared/ts/src/bots/link-codes.ts:244"
     kind: failure-path
     tool: unit-level
     harm: "medium: a linked user retries and hits 'already linked'"
@@ -300,20 +300,29 @@ rules:
 
   - id: bots_shared.link_failure_explained
     rule: "A failed link names why: an expired code, an account linked elsewhere, a free user on a paid platform (pricing, not a rate-limit pitch), or our own error."
-    source: "apps/bots/__tests__/shared/link-codes.test.ts:257"
-    code: "libs/shared/ts/src/bots/link-codes.ts:97"
+    source: "apps/bots/__tests__/shared/link-codes.test.ts:489"
+    code: "libs/shared/ts/src/bots/link-codes.ts:126"
     kind: failure-path
     tool: unit-level
     harm: "medium: silence or a wrong upsell at sign-up"
     status: "covered-by:apps/bots/__tests__/shared/link-codes.test.ts"
 
   - id: bots_shared.linked_sender_code_stripped
-    rule: "A stray code from an already-linked sender is stripped without redeeming or replying, and a failed link check answers the message instead of redeeming."
-    source: "apps/bots/__tests__/shared/link-codes.test.ts:492"
-    code: "libs/shared/ts/src/bots/link-codes.ts:67"
+    rule: "A stray code from an already-linked sender is stripped without offering it or replying, and a failed link check answers the message instead of offering."
+    source: "apps/bots/__tests__/shared/link-codes.test.ts:199"
+    code: "libs/shared/ts/src/bots/link-codes.ts:73"
     kind: permission
     tool: unit-level
     harm: "medium: a linked account re-linked to whoever forwarded a code"
+    status: "covered-by:apps/bots/__tests__/shared/link-codes.test.ts"
+
+  - id: bots_shared.link_answer_only_when_asked
+    rule: "Only an unlinked sender's plain yes or no in a private chat answers an offer; with nothing waiting it is ordinary chat, and a code or a yes in a group links nothing."
+    source: "apps/bots/__tests__/shared/link-codes.test.ts:322"
+    code: "libs/shared/ts/src/bots/link-codes.ts:113"
+    kind: permission
+    tool: unit-level
+    harm: "high: a group linked to one person's account, or a user's yes swallowed"
     status: "covered-by:apps/bots/__tests__/shared/link-codes.test.ts"
 
   - id: bots_shared.unlink_forgets_identity

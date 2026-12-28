@@ -1,8 +1,8 @@
 """Platform account linking routes for the bot API.
 
-Split out of endpoints/bot.py: these three routes are the linking
-handshake (mint a token, redeem a one-tap code, read a token's display
-metadata) and share nothing with the chat/stream transport beyond the bot API
+Split out of endpoints/bot.py: these routes are the linking
+handshake (mint a token, offer, redeem or decline a one-tap code, read a
+token's display metadata) and share nothing with the chat/stream transport beyond the bot API
 key check. Mounted on the same /api/v1/bot prefix, so no URL moved.
 """
 
@@ -24,9 +24,12 @@ from app.db.redis import redis_cache
 from app.models.bot_models import (
     CreateLinkTokenRequest,
     CreateLinkTokenResponse,
+    DeclineLinkCodeResponse,
+    LinkOfferAnswerRequest,
     LinkTokenInfoResponse,
     LinkTokenRecord,
-    RedeemLinkCodeRequest,
+    OfferLinkCodeRequest,
+    OfferLinkCodeResponse,
     RedeemLinkCodeResponse,
 )
 from app.models.conversation_log_models import Notice, UserMessage
@@ -40,16 +43,27 @@ from app.services.outbound_delivery import account_linked_text
 from app.services.platform_link_code_service import (
     claim_platform_link_code,
     discard_platform_link_code,
+    drop_link_offer,
+    get_link_offer,
+    read_platform_link_code,
     release_platform_link_code,
+    store_link_offer,
 )
 from app.services.platform_link_completion import (
     PostLinkSideEffectError,
     complete_platform_link,
 )
-from app.services.platform_link_service import require_platform_plan
+from app.services.platform_link_service import (
+    AccountHasDifferentPlatformError,
+    PlatformAccountTakenError,
+    PlatformLinkService,
+    link_conflict_error,
+    require_platform_plan,
+)
 from app.services.user_service import get_user_by_id
 from app.utils.auth_utils import resolve_bot_user
-from app.utils.errors import create_error
+from app.utils.email_utils import mask_email
+from app.utils.errors import AppError, create_error
 from app.utils.log_identifiers import hash_platform_user_id
 from app.utils.user_display import display_first_name
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
@@ -139,37 +153,10 @@ async def create_link_token(
     return CreateLinkTokenResponse(token=token, auth_url=auth_url)
 
 
-@router.post(
-    "/redeem-link-code",
-    status_code=200,
-    summary="Redeem Platform Link Code",
-    description="Link a platform account using a one-tap code minted by the web.",
-    responses=error_responses(
-        {
-            400: "Code expired or already used",
-            409: "Platform account linked to another GAIA user",
-            429: "Platform requires a plan the user does not have",
-        }
-    ),
-)
-async def redeem_link_code(request: Request, body: RedeemLinkCodeRequest) -> RedeemLinkCodeResponse:
-    """Consume a web-minted code and link the platform account that presented it.
-
-    GAIA's whole first contact is composed here and delivered on the outbound
-    queue; no model turn runs, the bubbles ARE the first message. They come
-    back in the response only when that delivery failed, for the bot to send.
-
-    Idempotent for the account the code already linked: a repeat tap on a spent
-    code answers ``linked=True`` without running the link's side effects again.
-    """
-    await require_bot_api_key(request)
-    log.set(operation="redeem_link_code", platform=body.platform)
-
-    # Same guard as create_link_token: an API key holder must not be able to
-    # redeem a code on behalf of an arbitrary platform user.
-    state_platform = getattr(request.state, "bot_platform", None)
-    state_user_id = getattr(request.state, "bot_platform_user_id", None)
-    if state_platform != body.platform or state_user_id != body.platform_user_id:
+def _require_own_account(request: Request, body: LinkOfferAnswerRequest) -> None:
+    """Refuse a body naming another account than the headers the bot authenticated with."""
+    presented = (request.state.bot_platform, request.state.bot_platform_user_id)
+    if presented != (body.platform, body.platform_user_id):
         log.audit(
             "platform link code rejected",
             actor=AUDIT_ACTOR_BOT_API,
@@ -182,6 +169,131 @@ async def redeem_link_code(request: Request, body: RedeemLinkCodeRequest) -> Red
             status_code=403,
         )
 
+
+def _dead_code_error(body: LinkOfferAnswerRequest) -> AppError:
+    """Record and describe a code that is unknown, expired or spent; the code itself is never logged."""
+    log.audit(
+        "platform link code rejected",
+        actor=AUDIT_ACTOR_BOT_API,
+        resource=hash_platform_user_id(body.platform_user_id),
+        provider=body.platform,
+        reason="unknown_or_expired_code",
+    )
+    return create_error(
+        message="This link has expired or was already used.",
+        why="the one-tap code is single-use and short-lived",
+        fix="head back to GAIA on the web and pick your platform again",
+        status_code=400,
+    )
+
+
+@router.post(
+    "/offer-link-code",
+    status_code=200,
+    summary="Offer Platform Link Code",
+    description="Name the GAIA account a one-tap code would link, and hold the code for an answer.",
+    responses=error_responses(
+        {
+            400: "Code expired or already used",
+            409: "Platform account linked to another GAIA user",
+            429: "Platform requires a plan the user does not have",
+        }
+    ),
+)
+async def offer_link_code(request: Request, body: OfferLinkCodeRequest) -> OfferLinkCodeResponse:
+    """Tell the bot whose account a presented code links, without linking or spending it.
+
+    A code links only after this account says yes to that question: a link is
+    easily forwarded, and tapping it must not put a chat on someone else's GAIA.
+    """
+    await require_bot_api_key(request)
+    log.set(operation="offer_link_code", platform=body.platform)
+    _require_own_account(request, body)
+
+    # A second tap from an account that is already linked asks nothing.
+    linked_user = await resolve_bot_user(body.platform, body.platform_user_id)
+    if linked_user is not None:
+        log.set(user={"id": linked_user.user_id}, outcome="success", already_linked=True)
+        return OfferLinkCodeResponse(account_email=None)
+
+    payload = await read_platform_link_code(body.code)
+    owner = await get_user_by_id(payload.user_id) if payload else None
+    if payload is None or owner is None:
+        raise _dead_code_error(body)
+    log.set(user={"id": payload.user_id})
+    await require_platform_plan(payload.user_id, body.platform)
+    try:
+        await PlatformLinkService.ensure_linkable(
+            payload.user_id, body.platform, body.platform_user_id
+        )
+    except (PlatformAccountTakenError, AccountHasDifferentPlatformError) as e:
+        raise link_conflict_error(e) from e
+    await store_link_offer(body)
+    log.set(outcome="success", already_linked=False)
+    return OfferLinkCodeResponse(account_email=mask_email(owner.email))
+
+
+@router.post(
+    "/decline-link-code",
+    status_code=200,
+    summary="Decline Platform Link Code",
+    description="Drop the link this platform account was asked about.",
+    responses=error_responses({403: "Forbidden"}),
+)
+async def decline_link_code(
+    request: Request, body: LinkOfferAnswerRequest
+) -> DeclineLinkCodeResponse:
+    """Forget the pending question; the code stays valid for the person it was made for."""
+    await require_bot_api_key(request)
+    log.set(operation="decline_link_code", platform=body.platform)
+    _require_own_account(request, body)
+    declined = await drop_link_offer(body.platform, body.platform_user_id)
+    log.set(outcome="success", declined=declined)
+    return DeclineLinkCodeResponse(declined=declined)
+
+
+@router.post(
+    "/redeem-link-code",
+    status_code=200,
+    summary="Redeem Platform Link Code",
+    description="Link the platform account that said yes to the one-tap code it was offered.",
+    responses=error_responses(
+        {
+            400: "Code expired or already used",
+            404: "No link is waiting for this account's answer",
+            409: "Platform account linked to another GAIA user",
+            429: "Platform requires a plan the user does not have",
+        }
+    ),
+)
+async def redeem_link_code(
+    request: Request, body: LinkOfferAnswerRequest
+) -> RedeemLinkCodeResponse:
+    """Link the account the platform user was shown and agreed to (see offer_link_code)."""
+    await require_bot_api_key(request)
+    log.set(operation="redeem_link_code", platform=body.platform)
+    _require_own_account(request, body)
+
+    offer = await get_link_offer(body.platform, body.platform_user_id)
+    if offer is None:
+        raise create_error(
+            message="No link is waiting for an answer.",
+            why="this account was not asked to link, or the question lapsed",
+            fix="tap the link again",
+            status_code=404,
+        )
+    redeemed = await _redeem_offer(offer)
+    await drop_link_offer(body.platform, body.platform_user_id)
+    return redeemed
+
+
+async def _redeem_offer(body: OfferLinkCodeRequest) -> RedeemLinkCodeResponse:
+    """Consume the offered code and link the platform account that accepted it.
+
+    GAIA's first contact is composed here and delivered on the outbound queue;
+    the bubbles come back only when that delivery failed, for the bot to send.
+    Idempotent for the account the code already linked.
+    """
     claim = await claim_platform_link_code(body.code)
     payload = claim.payload
     if payload is None:
@@ -216,21 +328,7 @@ async def redeem_link_code(request: Request, body: RedeemLinkCodeRequest) -> Red
             log.set(outcome="success", is_new_link=False)
             return RedeemLinkCodeResponse(linked=True, delivered=True)
 
-        # Never log the code — it is the credential. The platform account that
-        # presented it and the outcome are what make a probe findable.
-        log.audit(
-            "platform link code rejected",
-            actor=AUDIT_ACTOR_BOT_API,
-            resource=hash_platform_user_id(body.platform_user_id),
-            provider=body.platform,
-            reason="unknown_or_expired_code",
-        )
-        raise create_error(
-            message="This link has expired or was already used.",
-            why="the one-tap code is single-use and short-lived",
-            fix="head back to GAIA on the web and pick your platform again",
-            status_code=400,
-        )
+        raise _dead_code_error(body)
 
     log.set(user={"id": payload.user_id})
     profile: dict[str, str | None] = {"username": body.username, "display_name": body.display_name}
@@ -307,7 +405,7 @@ async def _spend_code_after_link(code: str) -> None:
 
 async def _persist_first_contact(
     user_id: str,
-    body: RedeemLinkCodeRequest,
+    body: OfferLinkCodeRequest,
     bubbles: list[str],
 ) -> None:
     """Write the first contact into the platform's bot conversation.

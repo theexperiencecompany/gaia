@@ -3,12 +3,21 @@
 # Configured as part of the DigitalOcean 1-Click Image build process
 
 myip=$(hostname -I | awk '{print$1}')
+setup_url="http://$myip/setup"
+# The setup token makes the first account the owner; drop it once one exists.
+setup_token=$(sed -n 's/^SETUP_TOKEN=//p' /home/gaia/gaia/apps/api/.env 2>/dev/null)
+if [ -n "$setup_token" ] &&
+  ! curl -fsS --max-time 2 http://127.0.0.1/api/v1/setup/status 2>/dev/null |
+    grep -Eq '"setup_token_required": ?false'; then
+  setup_url="$setup_url#setup_token=$setup_token"
+fi
 cat <<EOM
 ********************************************************************************
 
 Welcome to the GAIA 1-Click Droplet.
 
-Finish setup in your browser: http://$myip/setup
+Finish setup in your browser: $setup_url
+  * The link proves this server is yours, so don't share it.
   * Create the admin account, then paste one AI provider key (OpenAI works).
   * First boot pulls the images; if the page is not up yet, follow
     /var/log/gaia-install.log.

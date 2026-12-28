@@ -101,6 +101,7 @@
 @source "../../../lib/selfhost.ts";
 @source "../../../lib/seo.ts";
 @source "../../../lib/serverApiBaseUrl.ts";
+@source "../../../lib/setupLinkToken.ts";
 @source "../../../lib/streamLogger.ts";
 @source "../../../lib/streamRecordingSink.ts";
 @source "../../../lib/timezone.ts";
@@ -459,6 +460,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/preferences.ts";
 @source "../../../../../../libs/shared/ts/src/constants/reaction-badge.ts";
 @source "../../../../../../libs/shared/ts/src/constants/routes.ts";
+@source "../../../../../../libs/shared/ts/src/constants/setupLink.ts";
 @source "../../../../../../libs/shared/ts/src/constants/starter-prompts.ts";
 @source "../../../../../../libs/shared/ts/src/constants/usage.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/actions.ts";

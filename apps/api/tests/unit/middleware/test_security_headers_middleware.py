@@ -8,8 +8,9 @@ from starlette.responses import HTMLResponse, Response
 from starlette.testclient import TestClient
 
 from app.api.v1.middleware.security_headers import SecurityHeadersMiddleware
+from app.config.origins import get_allowed_origins
 from app.config.settings import settings
-from app.core.middleware import configure_middleware, get_allowed_origins
+from app.core.middleware import configure_middleware
 
 pytestmark = pytest.mark.unit
 

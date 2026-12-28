@@ -11,7 +11,6 @@ from typing import Final, Literal
 from composio_client.types import ConnectedAccountRetrieveResponse
 from fastapi import BackgroundTasks
 
-from app.config.settings import settings
 from app.constants.integrations import AccountConnectOutcome
 from app.constants.log_tags import LogTag
 from app.services.analytics_service import capture
@@ -56,7 +55,7 @@ async def _authorized_account(
     account = await asyncio.to_thread(
         composio_service.get_connected_account_by_id, connected_account_id
     )
-    for _ in range(_AUTHORIZED_RETRIES if settings.CONNECT_STARTER_CHECK else 0):
+    for _ in range(_AUTHORIZED_RETRIES):
         if account is None or account.status == _AUTHORIZED:
             break
         await asyncio.sleep(_AUTHORIZED_RETRY_SECONDS)
@@ -82,7 +81,7 @@ async def complete_composio_connection(
         )
         return ConnectionRejected(reason="account_not_found")
 
-    if settings.CONNECT_STARTER_CHECK and connected_account.status != _AUTHORIZED:
+    if connected_account.status != _AUTHORIZED:
         log.warning(
             f"{LogTag.OAUTH} Callback arrived before its account was authorized",
             connected_account_id=connected_account_id,

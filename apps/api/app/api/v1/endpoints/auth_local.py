@@ -15,8 +15,13 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_user_id
 from app.api.v1.middleware.rate_limiter import limiter
+from app.config.settings import settings
 from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED, InstanceRole
-from app.constants.error_codes import INVALID_CREDENTIALS, REGISTRATION_CLOSED
+from app.constants.error_codes import (
+    INVALID_CREDENTIALS,
+    REGISTRATION_CLOSED,
+    SETUP_REFUSED,
+)
 from app.db.repositories.local_credentials import local_credentials_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
@@ -38,6 +43,7 @@ from app.utils.local_auth_utils import (
     issue_session_token,
 )
 from app.utils.password_hashing import hash_password, verify_password
+from app.utils.shared_secret import holds_secret
 from shared.py.wide_events import log
 
 router = APIRouter()
@@ -130,6 +136,21 @@ def _registration_closed(email: str) -> Never:
     )
 
 
+def _setup_token_refused(email: str) -> Never:
+    """Audit and raise the rejection of a first signup that did not present SETUP_TOKEN."""
+    log.audit(
+        "first signup rejected — setup token",
+        actor=AUDIT_ACTOR_UNAUTHENTICATED,
+        email=email,
+    )
+    message = (
+        "That setup token doesn't match this server's SETUP_TOKEN"
+        if settings.SETUP_TOKEN
+        else "Set SETUP_TOKEN in this server's settings and start GAIA again to create the first account"
+    )
+    raise HTTPException(status_code=403, detail={"code": SETUP_REFUSED, "message": message})
+
+
 def _login_failed(email: str) -> Never:
     """Audit and raise the one invalid-credentials rejection every login failure shares."""
     log.audit(
@@ -151,7 +172,8 @@ def _login_failed(email: str) -> Never:
 async def signup(request: Request, body: SignupRequest) -> JSONResponse:
     """Create an account and open a session.
 
-    The first account administers the instance. Its gate is an ATOMIC CLAIM (a
+    The first account administers the instance, so outside development it must
+    present SETUP_TOKEN; otherwise 403 setup_token_invalid. Its gate is an ATOMIC CLAIM (a
     partial unique index on slot=admin), not check-then-create: two concurrent
     first signups both read no admin, Postgres lets precisely one insert land, and
     the loser gets 403 registration_closed. The account's rows and the invite it
@@ -169,6 +191,12 @@ async def signup(request: Request, body: SignupRequest) -> JSONResponse:
     log.set(operation="local_signup", email=email, client_ip=_client_ip(request))
 
     admin_exists = await local_credentials_repository.admin_exists()
+    if (
+        not admin_exists
+        and settings.deployment.owner_setup_token
+        and not holds_secret(body.setup_token, settings.SETUP_TOKEN)
+    ):
+        _setup_token_refused(email)
     # Decided before the email check: a spent link must read as spent, not as
     # closed, whoever presents it. Nothing is spent until the account exists.
     admission = await admit_member(body.invite) if admin_exists else None

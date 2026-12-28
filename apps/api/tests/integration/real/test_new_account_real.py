@@ -21,7 +21,7 @@ from app.agents.core.background.platform_chat import ProactiveMessage, post_to_p
 from app.api.v1.endpoints.bot_links import _persist_first_contact
 from app.constants.notifications import ProactiveMessageClass
 from app.db.repositories.users import user_repository
-from app.models.bot_models import RedeemLinkCodeRequest
+from app.models.bot_models import OfferLinkCodeRequest
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import UserMessage
 from app.models.user_models import AuthenticatedUser
@@ -89,7 +89,7 @@ async def test_linking_a_chat_app_first_leaves_them_new_until_they_write(
 ) -> None:
     user = AuthenticatedUser(user_id=newcomer)
     await PlatformLinkService.link_account(newcomer, "telegram", TELEGRAM_ID)
-    opener = RedeemLinkCodeRequest(
+    opener = OfferLinkCodeRequest(
         platform="telegram",
         platform_user_id=TELEGRAM_ID,
         code="c" * 32,

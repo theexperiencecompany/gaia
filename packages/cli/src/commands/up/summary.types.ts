@@ -18,6 +18,8 @@ export interface UpOutcome {
   noStart: boolean;
   stillStarting: boolean;
   setupComplete: boolean;
+  /** What the first account must present, while nobody has created it. */
+  setupToken?: string;
   savedProvider?: LlmProvider;
   /** The flagged provider whose key this run could not save. */
   unsavedProvider?: LlmProvider;

@@ -314,15 +314,14 @@ async def test_l1_connect_account_mints_a_reachable_connect_link(
     result = await composio_service.connect_account(
         integration.provider, LIVE_USER_ID, state_token=secrets.token_urlsafe(16)
     )
-    connection_id = result["connection_id"]
+    connection_id = result.connection_id
 
     try:
-        assert result["status"] == "pending"
         assert isinstance(connection_id, str) and connection_id.startswith("ca_"), (
             f"expected a connected-account nanoid, got {connection_id!r}"
         )
 
-        redirect_url = result["redirect_url"]
+        redirect_url = result.redirect_url
         assert isinstance(redirect_url, str) and redirect_url.startswith("https://"), (
             f"expected a hosted Connect Link URL, got {redirect_url!r}"
         )

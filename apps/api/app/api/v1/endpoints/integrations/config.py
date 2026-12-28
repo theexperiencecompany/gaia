@@ -24,6 +24,7 @@ from app.api.v1.dependencies.oauth_dependencies import (
 from app.api.v1.middleware.client_type import request_connect_entry
 from app.api.v1.middleware.rate_limiter import limiter
 from app.config.oauth_config import get_integration_by_id
+from app.config.origins import is_allowed_origin
 from app.config.settings import settings
 from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED
 from app.constants.cache import OAUTH_STATE_TTL
@@ -65,6 +66,7 @@ from app.services.analytics_service import capture
 from app.services.composio.toolkit_enablement import add_toolkit_for_user
 from app.services.connect_link_service import (
     ConnectLinkBinding,
+    consume_confirmation,
     preview_connect_code,
     resolve_and_consume_connect_code,
 )
@@ -445,20 +447,43 @@ async def connect_link_preview_endpoint(
     return preview
 
 
+async def _connect_link_refusal(
+    request: Request, code: str, confirm_token: str | None
+) -> str | None:
+    """Say why this request may not open the link, spending its token; None when it may."""
+    if not is_allowed_origin(request.headers.get("origin")):
+        return "foreign_origin"
+    if confirm_token is None or not await consume_confirmation(code, confirm_token):
+        return "not_confirmed"
+    return None
+
+
 @router.post(
     "/connect-link", response_class=RedirectResponse, status_code=status.HTTP_303_SEE_OTHER
 )
 @limiter.route("10/minute")
-async def connect_link_endpoint(request: Request, code: Annotated[str, Form()]) -> RedirectResponse:
+async def connect_link_endpoint(
+    request: Request,
+    code: Annotated[str, Form()],
+    confirm_token: Annotated[str | None, Form()] = None,
+) -> RedirectResponse:
     """Login-free entry point for bot / non-UI users: spend the code, 303 into OAuth.
 
     POST-only because spending the code is a state change: link-preview
     crawlers (Telegram, Slack) GET every link in a message and would burn it
-    before the user taps. The web /connect/<code> page posts here from a button.
-    Excluded from auth (the code is the credential) and per-IP rate limited
-    so the short code can't be brute forced online.
+    before the user taps. Only GAIA's own confirmation page may open it, with the
+    one-time token its preview was given; a refusal there leaves the code unspent.
     """
     log.set(operation="connect_link")
+    refusal = await _connect_link_refusal(request, code, confirm_token)
+    if refusal is not None:
+        log.set(outcome="rejected")
+        log.warning(f"{LogTag.INTEGRATION} Connect link redemption rejected", failure=refusal)
+        log.audit(
+            "connect link redemption rejected", actor=AUDIT_ACTOR_UNAUTHENTICATED, reason=refusal
+        )
+        return _connect_link_error("not_confirmed")
+
     verified = await resolve_and_consume_connect_code(code)
     if not verified:
         # Recorded, not swallowed: the redirect is a 307 that reads like success,

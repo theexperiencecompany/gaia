@@ -392,6 +392,7 @@ def _support_request(user: UserDocument, ticket_id: str) -> SupportEmailNotifica
     return SupportEmailNotification(
         user_name="Gone",
         user_email=user.email,
+        is_account_email=False,
         ticket_id=ticket_id,
         type=SupportRequestType.SUPPORT,
         title="Help",

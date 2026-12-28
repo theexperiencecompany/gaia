@@ -11,6 +11,7 @@ from app.constants.email import (
     FOUNDER_MEETING_URL,
     FOUNDER_SENDER,
     SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
+    SUPPORT_RESPONSE_TIME,
     SUPPORT_SENDER,
     TWITTER_URL,
     WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
@@ -51,6 +52,7 @@ async def send_support_team_notification(
         description=notification_data.description,
         user_name=notification_data.user_name,
         user_email=notification_data.user_email,
+        is_account_email=notification_data.is_account_email,
         admin_url=f"{settings.FRONTEND_URL}/admin/support/{notification_data.ticket_id}",
         attachments=notification_data.attachments,
     )
@@ -74,17 +76,29 @@ async def send_support_team_notification(
 async def send_support_to_user_email(
     notification_data: SupportEmailNotification, *, user_id: str | None
 ) -> None:
-    """Confirm to the requester that their request arrived; user_id is None for a visitor."""
-    subject = f"[{notification_data.ticket_id}] Your {notification_data.type.value} request has been received"
-    html_content = render_email_template(
-        "support_to_user.html",
-        request_type_label=_support_request_type_label(notification_data.type),
-        user_name=notification_data.user_name,
-        ticket_id=notification_data.ticket_id,
-        title=notification_data.title,
-        description=notification_data.description,
-        expected_response_time="24 hours",
-    )
+    """Confirm to the requester that their request arrived; user_id is None for a visitor.
+
+    Only an account's own address gets the request back. A typed address may be a stranger's,
+    so it gets fixed text and the ticket number, and nothing that was submitted.
+    """
+    if notification_data.is_account_email:
+        subject = f"[{notification_data.ticket_id}] Your {notification_data.type.value} request has been received"
+        html_content = render_email_template(
+            "support_to_user.html",
+            request_type_label=_support_request_type_label(notification_data.type),
+            user_name=notification_data.user_name,
+            ticket_id=notification_data.ticket_id,
+            title=notification_data.title,
+            description=notification_data.description,
+            expected_response_time=SUPPORT_RESPONSE_TIME,
+        )
+    else:
+        subject = f"[{notification_data.ticket_id}] GAIA got your message"
+        html_content = render_email_template(
+            "support_to_visitor.html",
+            ticket_id=notification_data.ticket_id,
+            expected_response_time=SUPPORT_RESPONSE_TIME,
+        )
     await send_email(
         EmailMessage(
             sender=SUPPORT_SENDER,
