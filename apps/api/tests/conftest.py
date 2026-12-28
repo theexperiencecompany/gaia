@@ -390,6 +390,12 @@ def _no_hosted_query_carryover() -> Iterator[None]:
     embeddings_engine._hosted_queries.clear()
 
 
+@pytest.fixture(autouse=True)
+def _no_app_catalog_carryover(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Forget the app list one test built, so the next builds its own."""
+    monkeypatch.setattr("app.services.integrations.addable_apps._catalog", None)
+
+
 @pytest.fixture
 def credential_key(monkeypatch: pytest.MonkeyPatch) -> None:
     """Give the credential store a key ring of one key, TEST_CREDENTIAL_KEY, as id 1 and current."""

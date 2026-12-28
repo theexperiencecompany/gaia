@@ -3,6 +3,7 @@
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+from time import monotonic
 
 import composio_client
 
@@ -33,6 +34,7 @@ from app.utils.errors import AppError
 from shared.py.wide_events import log
 
 APPS_SHOWN_PER_CATEGORY = 6
+_CATALOG_TTL_SECONDS = 60.0
 
 
 def _name_key(name: str) -> str:
@@ -118,12 +120,20 @@ def _composio_app(toolkit: ComposioToolkit) -> AddableApp:
     return AddableApp(item, toolkit.categories, takes_key=takes_users_key(toolkit))
 
 
+# (built at, apps): building all of them takes 66 ms of CPU, and a crawl of the app pages asks 45 times a second.
+_catalog: tuple[float, list[AddableApp]] | None = None
+
+
 async def _composio_catalog() -> list[AddableApp]:
     """Return Composio's apps that need no credential of GAIA's; none without a Composio key."""
     if await resolve_provider_config(CredentialProviderName.COMPOSIO) is None:
         log.set_ns("addable_apps", composio=False)
         return []
-    return [_composio_app(t) for t in await cached_toolkits() if addable_without_credentials(t)]
+    global _catalog
+    if _catalog is None or monotonic() - _catalog[0] >= _CATALOG_TTL_SECONDS:
+        apps = [_composio_app(t) for t in await cached_toolkits() if addable_without_credentials(t)]
+        _catalog = (monotonic(), apps)
+    return _catalog[1]
 
 
 async def _composio_apps() -> list[AddableApp]:
