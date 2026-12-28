@@ -1,0 +1,54 @@
+# Self-healing GitHub Actions cache pruner: deletes superseded copies of master
+# caches and stale PR branch entries every 12 hours so the repo stays well under
+# GitHub's 10 GB eviction cap. Posts to Slack only if usage remains >= 7.5 GB
+# after pruning.
+name: Cache prune
+
+on:
+  schedule:
+    - cron: "15 2,14 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print what would be pruned without deleting"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-prune
+  cancel-in-progress: false
+
+jobs:
+  cache-prune:
+    name: Prune stale Actions caches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prune superseded and stale caches
+        id: cache-prune
+        shell: python3 scripts/ci/verdict.py check -- bash -e {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python3 scripts/ci/cache_prune.py prune --dry-run
+          else
+            python3 scripts/ci/cache_prune.py prune
+          fi
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: cache-prune
