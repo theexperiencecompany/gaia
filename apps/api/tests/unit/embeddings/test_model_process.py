@@ -1,13 +1,14 @@
 """A model in its own process: calls from many threads, errors, and a process that dies."""
 
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future
 import ctypes
 import io
 import json
 from pathlib import Path
 import platform
 import sys
+import threading
 from unittest.mock import MagicMock
 
 import psutil
@@ -33,23 +34,36 @@ def model(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModelProcess]:
         running._process.kill()
 
 
+def _call(model: ModelProcess, payload: object) -> Future[object]:
+    """Call on a thread of its own, which a call that never returns cannot keep the test run alive with."""
+    answer: Future[object] = Future()
+
+    def run() -> None:
+        try:
+            answer.set_result(model.call(payload))
+        except ModelProcessError as error:
+            answer.set_exception(error)
+
+    threading.Thread(target=run, daemon=True).start()
+    return answer
+
+
 @pytest.mark.unit
-@pytest.mark.timeout(15)
+@pytest.mark.timeout(10)
 class TestAModelProcess:
     def test_each_caller_gets_its_own_answer_from_one_process(self, model: ModelProcess) -> None:
         payloads = [{"text": f"é line\n{number}"} for number in range(50)]
 
-        with ThreadPoolExecutor(8) as pool:
-            answers = list(pool.map(model.call, payloads))
+        calls = [_call(model, payload) for payload in payloads]
 
-        assert answers == payloads
+        assert [call.result(8) for call in calls] == payloads
         assert model.call("pid") == model.call("pid")
 
     def test_a_slow_call_does_not_hold_up_the_next(self, model: ModelProcess) -> None:
-        with ThreadPoolExecutor(1) as pool:
-            slow = pool.submit(model.call, "wait")
-            assert model.call("release") == "released"
-            assert slow.result() == "waited"
+        slow = _call(model, "wait")
+
+        assert _call(model, "release").result(8) == "released"
+        assert slow.result(8) == "waited"
 
     def test_the_models_error_reaches_only_its_caller(self, model: ModelProcess) -> None:
         with pytest.raises(ModelProcessError, match="^ValueError: too long$"):
@@ -74,12 +88,11 @@ class TestAModelProcess:
         self, model: ModelProcess
     ) -> None:
         first = model.call("pid")
-        with ThreadPoolExecutor(1) as pool:
-            waiting = pool.submit(model.call, "wait")
-            with pytest.raises(ModelProcessError, match="^the test process ended before it"):
-                model.call("die")
-            with pytest.raises(ModelProcessError):
-                waiting.result()
+        waiting = _call(model, "wait")
+        with pytest.raises(ModelProcessError, match="^the test process ended before it"):
+            model.call("die")
+        with pytest.raises(ModelProcessError):
+            waiting.result(8)
 
         assert model.call("pid") != first
 
