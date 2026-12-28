@@ -9,7 +9,7 @@ import socket
 from unittest.mock import patch
 
 import httpx
-from mcp.shared.auth import OAuthClientInformationFull
+from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata
 import pytest
 
 from app.config.settings import settings
@@ -183,7 +183,8 @@ class TestRegisterDcrClient:
         assert DCR_CLIENT in client_store.rows
 
     @pytest.mark.parametrize(
-        "redirect_uri", ["http://app.example/callback", "javascript:alert(1)//"]
+        "redirect_uri",
+        ["http://app.example/callback", "http://0.0.0.0/callback", "javascript:alert(1)//"],
     )
     async def test_plain_web_http_and_a_script_scheme_are_refused(
         self, client_store: InMemoryConnectedAppClients, redirect_uri: str
@@ -192,6 +193,23 @@ class TestRegisterDcrClient:
             await clients.register_dcr_client(_registration(redirect_uris=[redirect_uri]))
 
         assert DCR_CLIENT not in client_store.rows
+
+    @pytest.mark.regression
+    async def test_a_registration_is_held_to_the_size_a_metadata_document_is(
+        self, client_store: InMemoryConnectedAppClients
+    ) -> None:
+        unnamed = OAuthClientMetadata.model_validate(
+            _registration(client_name="").model_dump()
+        ).model_dump_json()
+        room = CIMD_DOCUMENT_MAX_BYTES - len(unnamed)
+
+        with pytest.raises(ClientNotRegistrable, match="^registration metadata is too large$"):
+            # Two bytes a letter: the limit counts bytes, not characters.
+            await clients.register_dcr_client(_registration(client_name="é" * (room // 2 + 1)))
+        assert DCR_CLIENT not in client_store.rows
+
+        await clients.register_dcr_client(_registration(client_name="a" * room))
+        assert DCR_CLIENT in client_store.rows
 
 
 @pytest.mark.parametrize(

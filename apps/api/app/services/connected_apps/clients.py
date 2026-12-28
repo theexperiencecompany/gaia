@@ -106,9 +106,12 @@ async def register_dcr_client(client: OAuthClientInformationFull) -> None:
         raise RedirectUriRefused(
             "a redirect URI must be https, loopback http, or an app's own scheme"
         )
+    metadata = _as_metadata(client)
+    if len(metadata.model_dump_json().encode()) > CIMD_DOCUMENT_MAX_BYTES:
+        raise ClientNotRegistrable("registration metadata is too large")
     await _store(
         client.client_id,
-        _as_metadata(client),
+        metadata,
         client_secret_hash=None
         if client.client_secret is None
         else hash_client_secret(client.client_secret),
