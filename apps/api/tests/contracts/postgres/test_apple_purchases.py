@@ -899,6 +899,10 @@ async def test_a_purchase_an_erased_account_used_gives_nobody_pro_again(
 
     assert restored.outcome is ApplePurchaseOutcome.NOT_ACTIVE
     assert renamed is WebhookProcessingStatus.IGNORED
+    kept = await _rows(
+        pg_engine, "SELECT message FROM processed_webhooks WHERE webhook_id = 'notice-SUBSCRIBED-4'"
+    )
+    assert kept == [("The account that had this purchase was erased",)]
     assert await _rows(pg_engine, "SELECT user_id FROM subscriptions") == []
 
 
@@ -930,7 +934,9 @@ async def test_a_purchase_refunded_after_its_account_was_erased_stays_refused(
     await _erase(erased)
     joined = await make_user(new_object_id())
 
-    refunded = await _notify(apple, erased, "REFUND", 2, status=5, **NEXT)
+    refunded = await _notify(
+        apple, erased, "REFUND", 2, status=5, purchaseDate=ms(ENDS), expiresDate=NEXT_ENDS
+    )
     restored = await purchases.record_purchase(joined, apple.sign(_bought(erased, 1, **NEXT)))
 
     assert refunded is WebhookProcessingStatus.IGNORED

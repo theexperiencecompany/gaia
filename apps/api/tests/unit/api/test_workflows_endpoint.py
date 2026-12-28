@@ -1307,6 +1307,8 @@ class TestGetPublicWorkflow:
         assert owner not in response.text
         data = response.json()["workflow"]
         assert data["creator"] == {"id": None, "name": "Test User", "avatar": None}
+        assert data["user_id"] is None
+        assert data["created_by"] is None
         assert data["source_todo_id"] is None
         assert data["error_message"] is None
         assert data["last_executed_at"] is None
