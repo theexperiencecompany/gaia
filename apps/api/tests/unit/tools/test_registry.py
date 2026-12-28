@@ -532,6 +532,11 @@ _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
     "unpublish_integration",
     # Every drafted workflow is created by approving its draft.
     "create_drafted_workflow",
+    # A skill's text rides in later runs like a saved instruction.
+    "install_skill_from_github",
+    "create_skill",
+    "save_learned_skill",
+    "update_skill",
 }
 
 

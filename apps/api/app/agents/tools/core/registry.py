@@ -558,7 +558,9 @@ class ToolRegistry:
                 consent_label="Your installed skills",
             ),
             risk=CategoryRisk(
-                read_tools=frozenset({"list_installed_skills"}), destructive_tools=set()
+                # Installing, creating and updating ask in every HIL mode (ALWAYS_ASK_TOOLS).
+                read_tools=frozenset({"list_installed_skills"}),
+                destructive_tools=set(),
             ),
         )
 

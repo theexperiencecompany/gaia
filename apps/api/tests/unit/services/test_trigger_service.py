@@ -428,6 +428,40 @@ class TestTriggerHandlerBase:
         assert "Queued 1 workflows" in result["message"]
         mock_queue_svc.queue_workflow_execution.assert_awaited_once()
 
+    @pytest.mark.parametrize(
+        ("event_user", "queued"),
+        [(USER_ID, ["wf_mine"]), ("", ["wf_mine", "wf_theirs"]), (None, ["wf_mine", "wf_theirs"])],
+    )
+    @patch("app.services.triggers.base.get_signal_matching_context", AsyncMock(return_value=""))
+    @patch("app.services.triggers.base.WorkflowQueueService")
+    async def test_an_event_that_names_its_user_runs_only_that_users_workflows(
+        self, mock_queue_svc, event_user: str | None, queued: list[str]
+    ) -> None:
+        """A stored row can name another user's trigger id; it must not receive their events."""
+        handler = _ConcreteTriggerHandler(
+            [
+                _make_workflow(workflow_id="wf_mine"),
+                _make_workflow(workflow_id="wf_theirs", user_id="user_someone_else"),
+            ]
+        )
+        mock_queue_svc.queue_workflow_execution = AsyncMock(return_value=True)
+
+        with patch("app.services.triggers.base.log") as log:
+            await handler.process_event("TEST_EVENT", TRIGGER_ID, event_user, {"id": "evt_1"})
+
+        calls = mock_queue_svc.queue_workflow_execution.await_args_list
+        assert [call.args[0] for call in calls] == queued
+        drops = [
+            c
+            for c in log.warning.call_args_list
+            if c.args == ("trigger_foreign_workflows_dropped",)
+        ]
+        assert [c.kwargs for c in drops] == (
+            []
+            if len(queued) == 2
+            else [{"event_type": "TEST_EVENT", "trigger_id": TRIGGER_ID, "dropped_count": 1}]
+        )
+
     @patch("app.services.triggers.base.get_signal_matching_context")
     @patch("app.services.triggers.base.WorkflowQueueService")
     async def test_process_event_queues_with_integration_trigger_context(

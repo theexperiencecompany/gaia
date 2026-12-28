@@ -291,7 +291,7 @@ class EventStamps:
     todo_watches: AsyncMock
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture(scope="session", autouse=True)
 def event_stamps() -> Iterator[EventStamps]:
     """Stand in for the last-event stamps a matched trigger event writes, which need Postgres."""
     # create=True: the regression lane runs these suites against a base without the writers.
@@ -304,7 +304,7 @@ def event_stamps() -> Iterator[EventStamps]:
         yield EventStamps(workflows=workflows, todo_watches=watches)
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture(scope="session", autouse=True)
 def _no_open_question() -> Iterator[None]:
     """Default every run's owner to "its last run asked nothing": the waits live in Postgres. The asking tests patch the same seams."""
     # create=True: the regression lane runs these suites against a base without the seams.
@@ -356,7 +356,7 @@ def _no_open_question() -> Iterator[None]:
 TELL_QUEUE_MODULE = "app.services.conversation.tell_queue"
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture(scope="session", autouse=True)
 def _no_real_tell() -> Iterator[None]:
     """Refuse to queue a real tell: a unit test that reaches one leaked a job into the developer's Redis.
 

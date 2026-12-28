@@ -279,11 +279,15 @@ class TestEditCustomServer:
         repository.update = AsyncMock(return_value=stored)
         with (
             patch(f"{_CRUD}.integration_repository", repository),
-            patch(f"{_CRUD}.cleanup_integration_catalog", AsyncMock()),
+            patch(f"{_CRUD}._move_to_new_server", AsyncMock(return_value=stored)) as move,
+            patch(
+                f"{_CRUD}.user_integration_repository.user_ids_with_integration",
+                AsyncMock(return_value=[]),
+            ),
         ):
             await update_custom_integration(USER_ID, INTEGRATION_ID, edit)
 
-        saved = last_await(repository.update).args[1]
+        saved = last_await(move).args[3]
         assert saved.mcp_config is not None
         assert saved.mcp_config.server_url == edit.server_url
 

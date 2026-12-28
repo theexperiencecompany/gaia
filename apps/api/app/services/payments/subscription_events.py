@@ -24,6 +24,7 @@ import inspect
 from app.constants.log_tags import LogTag
 from app.constants.payments import SubscriptionWorkflowSync
 from app.db.repositories.outbox import outbox_repository
+from app.db.repositories.plans import plan_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import current_unit, unit_of_work
@@ -105,6 +106,7 @@ class SubscriptionEventOutcome(StrEnum):
     STALE = "stale"
     NO_ROW = "no_row"
     NO_OWNER = "no_owner"
+    UNKNOWN_PRODUCT = "unknown_product"
 
 
 @dataclass(frozen=True)
@@ -373,6 +375,18 @@ async def sync_paid_person_properties(request: PaidPersonSync) -> None:
 async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult | None:
     """Write the row for a subscription GAIA has not seen; None when another report of it just did."""
     data = event.data
+    # Apple's products are checked against its own list when the purchase is read.
+    if (
+        data.seller is Seller.DODO
+        and await plan_repository.get_pro_by_product_id(data.product_id) is None
+    ):
+        log.error(
+            f"{LogTag.PAYMENT} Subscription is for a product outside the plan catalogue",
+            subscription_id=data.subscription_id,
+            product_id=data.product_id,
+        )
+        return SubscriptionEventResult(SubscriptionEventOutcome.UNKNOWN_PRODUCT, None)
+
     user_id = await resolve_subscription_owner(data)
     if not user_id:
         log.error(
