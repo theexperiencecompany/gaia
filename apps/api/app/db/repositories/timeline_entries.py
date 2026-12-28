@@ -13,6 +13,7 @@ from sqlalchemy import (
     Executable,
     Integer,
     Text,
+    case,
     cast,
     delete,
     exists,
@@ -31,6 +32,7 @@ from sqlalchemy.orm import InstrumentedAttribute, aliased
 from app.constants.timeline import (
     PROBLEM_RESULTS,
     REGULAR_KINDS,
+    SET_OFF_NOTHING,
     UNMATCHED_FOLD_WINDOW,
     Kind,
     Result,
@@ -272,20 +274,23 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
 
     @unit_of_work
     async def fold_unmatched(self, before: datetime) -> int:
-        """Replace app events that matched nothing before then with one daily count each."""
+        """Replace events that set nothing off before then with one daily count each, a rule's kept per thing."""
         unmatched = [
-            _Row.what == Kind.EVENT_RECEIVED,
+            _Row.what.in_(SET_OFF_NOTHING),
             _Row.result == Result.NOTHING.value,
             _Row.at < before,
             _Row.at >= before - UNMATCHED_FOLD_WINDOW,
             ~_Row.details.has_key("folded"),
         ]
         day = func.date_trunc("day", _Row.at)
+        # An event's own id is new each time; what a rule belongs to is the same every day.
+        thing = case((_Row.what != Kind.EVENT_RECEIVED, _Row.on_id))
         folded = select(
             _Row.user_id,
             func.max(_Row.at),
             _Row.what,
             func.max(_Row.who),
+            thing,
             _Row.on_name,
             _Row.result,
             _Row.why,
@@ -300,6 +305,7 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
                     "at",
                     "what",
                     "who",
+                    "on_id",
                     "on_name",
                     "result",
                     "why",
@@ -307,7 +313,9 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
                     "key",
                     "details",
                 ],
-                folded.group_by(_Row.user_id, day, _Row.what, _Row.on_name, _Row.result, _Row.why),
+                folded.group_by(
+                    _Row.user_id, day, _Row.what, thing, _Row.on_name, _Row.result, _Row.why
+                ),
             )
         )
         return await self._rowcount(delete(_Row).where(*unmatched))

@@ -13,6 +13,8 @@ import re
 from pydantic import JsonValue
 
 from app.constants.timeline import (
+    PROBLEM_RESULTS,
+    SET_OFF_NOTHING,
     TIMELINE_BATCH,
     TIMELINE_LINES,
     TIMELINE_LOOKBACK,
@@ -151,6 +153,8 @@ def line(
     told = entry.told
     if told.message or told.code:
         facts.append(": ".join(without_secrets(part) for part in (told.code, told.message) if part))
+    elif told.about and entry.result in PROBLEM_RESULTS:
+        facts.append(_short(told.about))
     if said := _changes(told):
         facts.append(said)
     if entry.due_at is not None and entry.result is Result.MISSED:
@@ -299,7 +303,10 @@ async def overview(user_id: str, since: datetime, zone: Timezone) -> str:
         ]
     worked: dict[str, int] = {}
     for count in counts:
-        if count.result in {Result.DONE, Result.NOTHING} and count.what in Kind:
+        ran = count.result is Result.DONE or (
+            count.result is Result.NOTHING and count.what not in SET_OFF_NOTHING
+        )
+        if ran and count.what in Kind:
             worked[count.what] = worked.get(count.what, 0) + count.count
     if worked:
         most_first = sorted(worked.items(), key=lambda item: -item[1])

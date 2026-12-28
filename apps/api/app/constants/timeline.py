@@ -85,8 +85,10 @@ class Kind(StrEnum):
     """Work the timeline follows from start to end, as noun.verb. A plain change is named by its table instead."""
 
     WORKFLOW_RAN = "workflow.ran"
+    WORKFLOW_SKIPPED = "workflow.skipped"
     WORKFLOW_PLANNED = "workflow.planned"
     TODO_RAN = "todo.ran"
+    TODO_SKIPPED = "todo.skipped"
     WORK_RAN = "work.ran"
     WORK_RESUMED = "work.resumed"
     MESSAGE_ANSWERED = "message.answered"
@@ -116,8 +118,10 @@ class Kind(StrEnum):
 #: Each kind in the words a reader is shown.
 KIND_MEANINGS: dict[Kind, str] = {
     Kind.WORKFLOW_RAN: "a workflow's run",
+    Kind.WORKFLOW_SKIPPED: "an app event a workflow's own rule chose not to run for",
     Kind.WORKFLOW_PLANNED: "GAIA writing a workflow's steps",
     Kind.TODO_RAN: "GAIA working on a tracked todo",
+    Kind.TODO_SKIPPED: "an app event a tracked todo's own rule chose not to run for",
     Kind.WORK_RAN: "background work GAIA started from a chat",
     Kind.WORK_RESUMED: "work picked back up after the user did what GAIA asked",
     Kind.MESSAGE_ANSWERED: "a message the user sent, and whether GAIA answered it",
@@ -155,6 +159,8 @@ REGULAR_KINDS = frozenset(
         Kind.INBOX_SCANNED,
     }
 )
+#: Events that set nothing off, one by one or for one thing: many, and only worth their count once old.
+SET_OFF_NOTHING = frozenset({Kind.EVENT_RECEIVED, Kind.WORKFLOW_SKIPPED, Kind.TODO_SKIPPED})
 #: The results that leave the user without what they asked for.
 PROBLEM_RESULTS = frozenset(
     {Result.UNCONFIRMED, Result.REFUSED, Result.FAILED, Result.DIED, Result.MISSED}

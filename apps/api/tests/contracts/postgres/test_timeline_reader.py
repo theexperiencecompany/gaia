@@ -15,6 +15,7 @@ from app.constants.timeline import Kind, Who, Why
 from app.db.repositories.timeline_entries import timeline_entries_repository
 from app.models.timeline_models import Attempt, Outcome, done, failed, nothing, refused
 from app.services.timeline.reader import UnreadableTimeError, since_when, trouble
+from app.services.timeline.sweep import fold_unmatched_events
 from app.utils.timezone import Timezone
 
 USER = "6812f0b3c9a14e2b7d5a9e01"
@@ -219,6 +220,45 @@ async def test_what_ended_or_was_never_regular_has_not_gone_quiet(
                 {"user": USER},
             )
     assert "GONE QUIET" not in await _ask()
+
+
+async def test_a_problem_says_which_app_it_was_about_without_being_opened() -> None:
+    await _tell(Kind.WORKFLOW_RAN, refused(Why.SIGN_IN_EXPIRED, app="gmail"), key="r1", on_id="w1")
+    [said] = await trouble(USER)
+    assert '{"app": "gmail"}' in said
+
+
+async def test_events_a_workflows_own_rule_skipped_are_found_under_its_name_and_never_as_worked(
+    pg_engine: AsyncEngine,
+) -> None:
+    workflow = "66f0000000000000000000aa"
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO workflows (id, user_id, title, trigger_type, delivery)"
+                " VALUES (:id, :user, 'Invoice alerts', 'integration', 'now')"
+            ),
+            {"id": workflow, "user": USER},
+        )
+        for number in range(3):
+            await connection.execute(
+                text(
+                    "INSERT INTO workflow_gate_skips (workflow_id, event, at, certainty)"
+                    " VALUES (:id, 'Ana · lunch?', now() - make_interval(hours => :n), 0.97)"
+                ),
+                {"id": workflow, "n": number},
+            )
+    said = await _ask(on="invoice", what=["workflow.skipped"])
+    assert 'workflow.skipped "Invoice alerts" NOTHING filtered_out' in said
+    assert "3 times" in said
+    assert "lunch" not in said
+    assert "WORKED" not in await _ask()
+
+    async with pg_engine.begin() as connection:
+        await connection.execute(text("UPDATE timeline_entries SET at = at - interval '3 days'"))
+    assert await fold_unmatched_events() == 3
+    counts = await _ask(on=workflow, what=["workflow.skipped"], since="1w", count=True)
+    assert counts.startswith('3 x workflow.skipped "Invoice alerts"')
 
 
 async def test_something_that_stopped_happening_is_noticed(pg_engine: AsyncEngine) -> None:

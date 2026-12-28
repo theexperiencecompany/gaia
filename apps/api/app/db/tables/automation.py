@@ -295,7 +295,18 @@ class WorkflowGateSkipRow(Base):
     """One event a workflow's gate kept from running it; only the newest few are kept."""
 
     __tablename__ = "workflow_gate_skips"
-    timeline = NotRecorded("the event that was skipped is its own entry")
+    timeline = RecordsWork(
+        Kind.WORKFLOW_SKIPPED,
+        key=["id"],
+        on="workflow_id",
+        name=Via("workflow_id", "workflows", take="title"),
+        owner=Via("workflow_id", "workflows"),
+        state=[],
+        results={"": Result.NOTHING},
+        state_reasons={"": Why.FILTERED_OUT},
+        may_take_seconds=None,
+        started="at",
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     workflow_id: Mapped[str] = mapped_column(

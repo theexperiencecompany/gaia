@@ -22,6 +22,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped
 
+from app.constants.timeline import Kind, Result, Why
 from app.constants.todos import InboxDeskAsk, TodoCompleter, WaitingOn
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
@@ -42,7 +43,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
-from app.db.timeline_rules import NotRecorded, Records, Via
+from app.db.timeline_rules import NotRecorded, Records, RecordsWork, Via
 from app.db.typed_sql import typed_sql
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.todo_models import ExternalRefSource, Priority
@@ -434,7 +435,18 @@ class TodoTriggerSubscriptionGateSkipRow(Base):
     """One event a watch's gate kept from running its todo; only the newest few are kept."""
 
     __tablename__ = "todo_watch_gate_skips"
-    timeline = NotRecorded("the event that was skipped is its own entry")
+    timeline = RecordsWork(
+        Kind.TODO_SKIPPED,
+        key=["id"],
+        on="todo_id",
+        name=Via("todo_id", "todos", take="title"),
+        owner=Via("todo_id", "todos"),
+        state=[],
+        results={"": Result.NOTHING},
+        state_reasons={"": Why.FILTERED_OUT},
+        may_take_seconds=None,
+        started="at",
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     todo_id: Mapped[str] = mapped_column(Text, nullable=False)
