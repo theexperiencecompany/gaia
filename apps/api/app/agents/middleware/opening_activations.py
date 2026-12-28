@@ -24,6 +24,20 @@ from app.constants.llm import OPENING_STEP_METADATA_KEY
 from shared.py.wide_events import log
 
 
+def _attempted_activations(running: Sequence[AnyMessage]) -> set[str]:
+    """Return integration ids already requested by an activation call in this run."""
+    attempted: set[str] = set()
+    for message in running:
+        if not isinstance(message, AIMessage):
+            continue
+        for call in message.tool_calls:
+            if call["name"] == ACTIVATE_INTEGRATION_TOOL_NAME:
+                iid = call["args"].get("integration_id")
+                if isinstance(iid, str):
+                    attempted.add(iid)
+    return attempted
+
+
 def _to_open(opens_with: Sequence[str], messages: Sequence[AnyMessage]) -> list[str]:
     """Return the integrations a run that has not taken a step yet still has to activate.
 
@@ -40,7 +54,12 @@ def _to_open(opens_with: Sequence[str], messages: Sequence[AnyMessage]) -> list[
         for message in running
     ):
         return []
-    return [name for name in sorted(set(opens_with)) if not still_active(messages, name)]
+    attempted = _attempted_activations(running)
+    return [
+        name
+        for name in sorted(set(opens_with))
+        if name not in attempted and not still_active(messages, name)
+    ]
 
 
 class OpeningActivationsMiddleware(AgentMiddleware):

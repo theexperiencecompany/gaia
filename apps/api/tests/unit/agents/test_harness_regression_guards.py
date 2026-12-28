@@ -251,6 +251,29 @@ def test_opening_activations_still_opens_unconnected_apps_after_synthetic_preloa
     ]
     assert _to_open(["gmail", "slack"], messages) == ["slack"]
 
+    # Once an unconnected/unknown integration was attempted by an opening step, never loop on it.
+    messages.extend(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "activate_integration",
+                        "args": {"integration_id": "slack"},
+                        "id": "call_open_slack",
+                    }
+                ],
+                response_metadata={OPENING_STEP_METADATA_KEY: True},
+            ),
+            ToolMessage(
+                content="Slack is not connected.",
+                tool_call_id="call_open_slack",
+                name="activate_integration",
+            ),
+        ]
+    )
+    assert _to_open(["gmail", "slack"], messages) == []
+
 
 @pytest.mark.unit
 @pytest.mark.regression
