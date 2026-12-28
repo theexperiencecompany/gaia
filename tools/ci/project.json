@@ -90,7 +90,7 @@
         }
       ],
       "options": {
-        "command": "pnpm run quality:circular"
+        "command": "bash scripts/ci/changes.sh scoped --task ci:circular --ext \"ts tsx js jsx\" --full . -- pnpm run quality:circular"
       },
       "cache": false,
       "metadata": {
@@ -966,7 +966,7 @@
     "dead-code": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash scripts/dead-code-check.sh --strict --verbose"
+        "command": "changed=$(bash scripts/ci/changes.sh files --task ci:dead-code --deleted ts tsx py) && CHANGED_FILES=\"$changed\" bash scripts/dead-code-check.sh --strict --verbose"
       },
       "inputs": [
         "{workspaceRoot}/**/package.json",

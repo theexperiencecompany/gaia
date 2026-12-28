@@ -727,6 +727,56 @@ def test_evlog_takes_its_base_as_a_branch_a_remote_ref_or_a_commit(
     assert "no changed Python files to ratchet" in proc.stdout
 
 
+def test_evlog_compares_each_changed_file_with_its_base_version(
+    tmp_path: Path, evlog_repo: Path
+) -> None:
+    """The base side is written out file by file: a renamed one under its old name, a new one not at all."""
+    scanner = evlog_repo / "tools" / "evlog_map" / "__main__.py"
+    scanner.parent.mkdir(parents=True)
+    scanner.write_text(
+        "import sys\n"
+        "listed = sys.argv[sys.argv.index('--files-from') + 1]\n"
+        "for name in open(listed).read().split():\n"
+        "    print(name.split('obs-merge-base/')[-1], open(name).read().split()[0], file=sys.stderr)\n"
+    )
+    body = "\n".join(f"line_{n} = {n}" for n in range(20))
+    for name in ("edited.py", "old_name.py", "untouched.py"):
+        (evlog_repo / name).write_text(f"before\n{body}\n")
+    _git(evlog_repo, "add", "-A")
+    _git(evlog_repo, "commit", "-q", "-m", "files")
+    base = _git(evlog_repo, "rev-parse", "HEAD")
+    (evlog_repo / "edited.py").write_text(f"after\n{body}\n")
+    (evlog_repo / "added.py").write_text("after\n")
+    _git(evlog_repo, "mv", "old_name.py", "new_name.py")
+    _git(evlog_repo, "add", "-A")
+    _git(evlog_repo, "commit", "-q", "-m", "change")
+
+    proc = subprocess.run(
+        ["bash", str(SCRIPT), "evlog"],
+        cwd=evlog_repo,
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": os.environ.get("HOME", "/tmp"),
+            "RUNNER_TEMP": str(tmp_path),
+            "GAIA_PR_BASE": base,
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stderr.splitlines() == [
+        "edited.py before",
+        "old_name.py before",
+        "added.py after",
+        "edited.py after",
+        "new_name.py before",
+    ]
+    assert _git(evlog_repo, "status", "--porcelain", "-uno") == ""
+
+
 # --- semgrep ----------------------------------------------------------------
 
 

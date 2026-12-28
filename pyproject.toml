@@ -816,4 +816,5 @@ lint = [
   "import-linter==2.6",
   "pip-audit==2.10.1",
   "ty==1.5.0",
+  "vulture==2.16",
 ]

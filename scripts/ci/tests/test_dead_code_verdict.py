@@ -38,7 +38,7 @@ def _stub(bin_dir: Path, name: str, body: str) -> None:
 
 class _Scan(Protocol):
     def __call__(
-        self, *, vulture: str, knip: str
+        self, *, vulture: str, knip: str, changed: str = "", vulture_status: int = 0
     ) -> tuple[subprocess.CompletedProcess[str], Path]: ...
 
 
@@ -49,8 +49,11 @@ def run_scan(tmp_path: Path) -> _Scan:
     bin_dir.mkdir()
     verdicts = tmp_path / "verdicts"
 
-    def run(*, vulture: str, knip: str) -> tuple[subprocess.CompletedProcess[str], Path]:
-        _stub(bin_dir, "vulture", f"cat <<'EOF'\n{vulture}EOF")
+    def run(
+        *, vulture: str, knip: str, changed: str = "", vulture_status: int = 0
+    ) -> tuple[subprocess.CompletedProcess[str], Path]:
+        # The script calls `uv run … cached_vulture.py`; the stub ignores the argv.
+        _stub(bin_dir, "uv", f"cat <<'EOF'\n{vulture}EOF\nexit {vulture_status}")
         # The script calls `pnpm exec knip …`; the stub ignores the argv and
         # exits 1 when it has findings, exactly as knip does.
         _stub(
@@ -60,6 +63,7 @@ def run_scan(tmp_path: Path) -> _Scan:
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
             "HOME": os.environ.get("HOME", "/tmp"),
             "GAIA_VERDICT_DIR": str(verdicts),
+            "CHANGED_FILES": changed,
         }
         proc = subprocess.run(
             ["bash", str(SCRIPT), "--strict", "--verbose"],
@@ -100,3 +104,36 @@ def test_a_clean_scan_reports_a_pass_rather_than_nothing(run_scan: _Scan) -> Non
     doc = json.loads(path.read_text())
     assert doc["status"] == "pass"
     assert doc["findings"] == []
+
+
+@pytest.mark.parametrize(
+    ("changed", "left_out"),
+    [("apps/web/src/a.ts\n", "vulture"), ("apps/api/app/gone.py\n", "knip")],
+)
+def test_only_the_changed_languages_scanner_runs(
+    run_scan: _Scan, changed: str, left_out: str
+) -> None:
+    proc, path = run_scan(vulture=VULTURE_FINDINGS, knip=KNIP_FINDINGS, changed=changed)
+
+    assert proc.returncode == 1, proc.stdout
+    messages = [f["message"] for f in json.loads(path.read_text())["findings"]]
+    assert messages
+    assert not [m for m in messages if m.startswith(left_out)]
+
+
+@pytest.mark.parametrize("changed", ["", "__FULL__\n", "a.ts\nb.py\n"])
+def test_both_scanners_run_when_the_change_reaches_both_or_names_no_file(
+    run_scan: _Scan, changed: str
+) -> None:
+    _, path = run_scan(vulture=VULTURE_FINDINGS, knip=KNIP_FINDINGS, changed=changed)
+
+    messages = " ".join(f["message"] for f in json.loads(path.read_text())["findings"])
+    assert "vulture" in messages
+    assert "knip" in messages
+
+
+def test_a_vulture_that_did_not_finish_is_not_a_clean_scan(run_scan: _Scan) -> None:
+    proc, _ = run_scan(vulture="Traceback: boom\n", knip="", vulture_status=1)
+
+    assert proc.returncode != 0
+    assert "boom" in proc.stderr

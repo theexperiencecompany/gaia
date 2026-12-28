@@ -2,7 +2,7 @@
   "name": "gaia-monorepo",
   "scripts": {
     "quality:attw": "pnpm --filter @heygaia/cli build && attw --pack packages/cli --profile node16",
-    "quality:circular": "biome lint --only=suspicious/noImportCycles --error-on-warnings .",
+    "quality:circular": "biome lint --only=suspicious/noImportCycles --error-on-warnings --no-errors-on-unmatched",
     "quality:components": "node scripts/ci/checks.mjs components-per-file",
     "quality:dead": "bash scripts/dead-code-check.sh",
     "quality:design": "oxlint apps/web/src libs/shared/ts/src",
