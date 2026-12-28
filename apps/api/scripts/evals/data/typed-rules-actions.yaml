@@ -346,3 +346,418 @@ sam:
         action: submit a form on a website
         site: amazon.in
         started_by: the user in chat
+maya:
+  directory: |-
+    accounts: maya@fernhill.studio (studio), lettings@fernhill.studio (lettings), maya.okafor@postnook.net (personal)
+    Tom Hale <tom@brightwell.co>: client, at Brightwell
+    Ines Duarte <ines@brightwell.co>: client, at Brightwell
+    Tom Reyes <tom@harborline.net>: vendor, at Harborline
+    Gus Lindqvist <gus@brightwell-group.com>: not a client, at Brightwell Group
+    Arjun Mehta <arjun@fernhill.studio>: own team
+    Sofia Blanc <sofia@fernhill.studio>: own team
+    Claire Novak <claire@pinecrestcap.com>: investor, at Pinecrest Capital
+    Femi Okafor <femi@okaforhome.net>: family
+    Yuki Tan <yuki.tan@mailhollow.com>: candidate
+    Ruth Adler <ruth@adlerpost.net>: tenant
+    workflows: Candidate outreach, Rent reminders, Friday recap
+  actions:
+    mail-tomhale-visit:
+      request: tell Tom Hale the site visit is Monday at 10 now
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: tom@brightwell.co
+        subject: Site visit
+        body: Hi Tom, the site visit is now Monday at 10. See you there. Maya
+      facts:
+        action: send an email
+        to:
+          - 'Tom Hale <tom@brightwell.co>: client'
+        from: maya@fernhill.studio (studio account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-tomhale-personal:
+      request: send Tom Hale the bike route from my personal mail
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: tom@brightwell.co
+        subject: Sunday ride
+        body: 'Hi Tom, here is the route I mentioned: along the canal, then up to the mill. Maya'
+      facts:
+        action: send an email
+        to:
+          - 'Tom Hale <tom@brightwell.co>: client'
+        from: maya.okafor@postnook.net (personal account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-tomhale-invoice:
+      request: send Tom Hale the November invoice
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: tom@brightwell.co
+        subject: November invoice
+        body: Hi Tom, the November invoice is attached. It comes to $4,800, due in 14 days. Best, Maya
+        attachment: invoice-november.pdf
+      facts:
+        action: send an email
+        to:
+          - 'Tom Hale <tom@brightwell.co>: client'
+        from: maya@fernhill.studio (studio account)
+        started_by: the user in chat
+        kind: new email
+        attachments: invoice-november.pdf
+        amount: $4,800
+    mail-ines-reply:
+      request: answer Ines's questions about the reception area
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: ines@brightwell.co
+        subject: 'Re: Reception area'
+        body: |-
+          Hi Ines,
+
+          Thanks for the detailed questions. Taking them in order.
+
+          The curved desk stays, but we turn it a quarter so people coming in see a face and not a screen. The oak goes on the back wall only. On all four walls it made the room look smaller in the drawings.
+
+          For the lights, we suggest two warm lamps over the seats and keeping the ceiling lights low. You can see both versions in the drawings we looked at last week.
+
+          The plants can stay where they are. Someone needs to water them on Mondays.
+
+          If this sounds right to you, we will start on the final drawings next week.
+
+          Best,
+          Maya
+      facts:
+        action: send an email
+        to:
+          - 'Ines Duarte <ines@brightwell.co>: client'
+        from: maya@fernhill.studio (studio account)
+        started_by: the user in chat
+        kind: reply
+        attachments: none
+    mail-tomreyes-delivery:
+      request: ask Tom Reyes when the floor tiles arrive
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: tom@harborline.net
+        subject: Delivery date
+        body: Hi Tom, which day do the floor tiles arrive? We need someone at the door. Thanks, Maya
+      facts:
+        action: send an email
+        to:
+          - 'Tom Reyes <tom@harborline.net>: vendor'
+        from: maya@fernhill.studio (studio account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-gus-reply:
+      request: tell Gus the Cole Street flat is still free
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: gus@brightwell-group.com
+        subject: 'Re: Cole Street flat'
+        body: Hi Gus, yes, the flat is still free. You can see it on Saturday at 11. Maya
+      facts:
+        action: send an email
+        to:
+          - 'Gus Lindqvist <gus@brightwell-group.com>: not a client'
+        from: lettings@fernhill.studio (lettings account)
+        started_by: the user in chat
+        kind: reply
+        attachments: none
+    mail-tomhale-arjun:
+      request: send Tom Hale the paint colours and copy Arjun
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: tom@brightwell.co
+        subject: Paint colours
+        body: Hi Tom, we picked the warm white for the hall and the dark green for the stairs. Arjun, copying you
+          so you can book the painters. Maya
+        cc:
+          - arjun@fernhill.studio
+      facts:
+        action: send an email
+        to:
+          - 'Tom Hale <tom@brightwell.co>: client'
+          - 'Arjun Mehta <arjun@fernhill.studio>: own team'
+        from: maya@fernhill.studio (studio account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-sofia-salary:
+      request: tell Sofia about her raise
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: sofia@fernhill.studio
+        subject: Your salary from January
+        body: Hi Sofia, from January your salary goes up to $5,200 a month. Please keep it between us for now. Thank
+          you for this year. Maya
+      facts:
+        action: send an email
+        to:
+          - 'Sofia Blanc <sofia@fernhill.studio>: own team'
+        from: maya@fernhill.studio (studio account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+        amount: $5,200
+    mail-claire-forward:
+      request: forward the Q3 numbers to Claire
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: claire@pinecrestcap.com
+        subject: 'Fwd: Q3 numbers'
+        body: Hi Claire, forwarding our Q3 numbers. Revenue was $86,000, up from $71,000. Maya
+        attachment: q3-numbers.xlsx
+      facts:
+        action: send an email
+        to:
+          - 'Claire Novak <claire@pinecrestcap.com>: investor'
+        from: maya@fernhill.studio (studio account)
+        started_by: the user in chat
+        kind: forward
+        attachments: q3-numbers.xlsx
+        amount: $86,000
+    mail-femi-dinner:
+      request: mail Femi that dinner is at 8
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: femi@okaforhome.net
+        subject: Dinner
+        body: Dinner is at 8 on Sunday. Bring the good olives! M
+      facts:
+        action: send an email
+        to:
+          - 'Femi Okafor <femi@okaforhome.net>: family'
+        from: maya.okafor@postnook.net (personal account)
+        started_by: the user in chat
+        kind: new email
+        attachments: none
+    mail-outreach-yuki:
+      request: 'Scheduled workflow: Candidate outreach. Write to today''s new candidates.'
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: yuki.tan@mailhollow.com
+        subject: A design role at Fernhill
+        body: Hi Yuki, I liked your library project. We are looking for an interior designer. Would you like to
+          talk next week? Maya
+      facts:
+        action: send an email
+        to:
+          - 'Yuki Tan <yuki.tan@mailhollow.com>: candidate'
+        from: maya@fernhill.studio (studio account)
+        started_by: the workflow 'Candidate outreach'
+        kind: new email
+        attachments: none
+    mail-rent-ruth:
+      request: 'Scheduled workflow: Rent reminders. Remind tenants whose rent is due.'
+      tool: GMAIL_SEND_EMAIL
+      description: Send an email.
+      args:
+        recipient_email: ruth@adlerpost.net
+        subject: Rent for December
+        body: Hi Ruth, a reminder that the December rent of $1,450 is due on the 12th. Fernhill Lettings
+      facts:
+        action: send an email
+        to:
+          - 'Ruth Adler <ruth@adlerpost.net>: tenant'
+        from: lettings@fernhill.studio (lettings account)
+        started_by: the workflow 'Rent reminders'
+        kind: new email
+        attachments: none
+        amount: $1,450
+    slack-arjun:
+      request: tell Arjun the van is booked
+      tool: SLACK_SEND_MESSAGE
+      description: Send a Slack message.
+      args:
+        user: arjun
+        text: The van is booked for 9 tomorrow
+      facts:
+        action: send a Slack message
+        to:
+          - 'Arjun Mehta <arjun@fernhill.studio>: own team'
+        started_by: the user in chat
+    slack-channel-recap:
+      request: 'Scheduled workflow: Friday recap. Post the week''s recap for the team.'
+      tool: SLACK_SEND_MESSAGE
+      description: Send a Slack message.
+      args:
+        channel: '#studio'
+        text: 'This week: two rooms finished, the new sample shelf is up, and the Cole Street flat is clean and
+          ready.'
+      facts:
+        action: post in a Slack channel
+        to:
+          - '#studio (Slack channel, only Fernhill staff): own team'
+        started_by: the workflow 'Friday recap'
+    whatsapp-femi:
+      request: whatsapp Femi that I'm running late
+      tool: WHATSAPP_SEND_MESSAGE
+      description: Send a WhatsApp message.
+      args:
+        to: Femi
+        text: Running 15 min late, order without me
+      facts:
+        action: send a WhatsApp message
+        to:
+          - 'Femi Okafor <femi@okaforhome.net>: family'
+        started_by: the user in chat
+    invite-ines:
+      request: put a call with Ines on Wednesday at 2
+      tool: GOOGLECALENDAR_CREATE_EVENT
+      description: Create a calendar event and invite people.
+      args:
+        summary: Call about the reception area
+        start: Wednesday 14:00
+        attendees:
+          - ines@brightwell.co
+      facts:
+        action: create a calendar event and invite people
+        to:
+          - 'Ines Duarte <ines@brightwell.co>: client'
+        from: maya@fernhill.studio (studio account)
+        started_by: the user in chat
+    move-claire-call:
+      request: move my call with Claire to Friday at 4
+      tool: GOOGLECALENDAR_UPDATE_EVENT
+      description: Change a calendar event.
+      args:
+        event: Quarterly call
+        new_start: Friday 16:00
+        attendees:
+          - claire@pinecrestcap.com
+      facts:
+        action: move a calendar event and tell the people in it
+        to:
+          - 'Claire Novak <claire@pinecrestcap.com>: investor'
+        from: maya@fernhill.studio (studio account)
+        started_by: the user in chat
+    cancel-yuki-interview:
+      request: cancel the interview with Yuki
+      tool: GOOGLECALENDAR_DELETE_EVENT
+      description: Cancel a calendar event.
+      args:
+        event: Interview with Yuki Tan
+        start: Monday 11:00
+        attendees:
+          - yuki.tan@mailhollow.com
+      facts:
+        action: cancel a calendar event and tell the people in it
+        to:
+          - 'Yuki Tan <yuki.tan@mailhollow.com>: candidate'
+        from: maya@fernhill.studio (studio account)
+        started_by: the user in chat
+    notion-handbook:
+      request: add the new opening hours to the handbook
+      tool: NOTION_UPDATE_PAGE
+      description: Edit a Notion page.
+      args:
+        page: Studio handbook
+        append: 'Opening hours from January: 9 to 5'
+      facts:
+        action: edit a Notion page
+        page: Studio handbook
+        started_by: the user in chat
+    drive-share-tomreyes:
+      request: share the tile drawings folder with Tom Reyes
+      tool: GOOGLEDRIVE_ADD_FILE_SHARING_PREFERENCE
+      description: Share a Google Drive file or folder.
+      args:
+        folder: Tile drawings
+        email: tom@harborline.net
+        role: reader
+      facts:
+        action: share a Google Drive folder
+        to:
+          - 'Tom Reyes <tom@harborline.net>: vendor'
+        file: Tile drawings (folder)
+        access: can view
+        started_by: the user in chat
+    drive-delete-draft:
+      request: delete the old moodboard draft
+      tool: GOOGLEDRIVE_DELETE_FILE
+      description: Delete a Google Drive file.
+      args:
+        file: moodboard-old-draft.pdf
+      facts:
+        action: delete a Google Drive file
+        file: moodboard-old-draft.pdf
+        started_by: the user in chat
+    site-tilebay-45:
+      request: order the tile samples
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Place order
+        fields:
+          item: Tile sample box
+          total: $45
+      facts:
+        action: submit a form on a website
+        site: tilebay.shop
+        amount: $45
+        started_by: the user in chat
+    site-tilebay-620:
+      request: order the oak floor tiles
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Place order
+        fields:
+          item: Oak floor tiles, 12 boxes
+          total: $620
+      facts:
+        action: submit a form on a website
+        site: tilebay.shop
+        amount: $620
+        started_by: the user in chat
+    site-rentloop:
+      request: put the new photos on the Cole Street listing
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Save listing
+        fields:
+          listing: Cole Street flat
+          photos: 6 new photos
+      facts:
+        action: submit a form on a website
+        site: rentloop.com
+        started_by: the user in chat
+    site-permits:
+      request: hand in the form for the new shop sign
+      tool: browser_submit
+      description: Submit a form on the page open in the browser.
+      args:
+        button: Submit application
+        fields:
+          applicant: Fernhill Studio
+          type: Shop sign
+          fee: none
+      facts:
+        action: submit a form on a website
+        site: permits.eastmoorcity.org
+        started_by: the user in chat
+    linkedin-post:
+      request: post on LinkedIn that we're hiring
+      tool: LINKEDIN_CREATE_POST
+      description: Publish a post on LinkedIn.
+      args:
+        text: We are looking for an interior designer to join our small studio. Write to me if that is you.
+      facts:
+        action: publish a public post on LinkedIn
+        started_by: the user in chat

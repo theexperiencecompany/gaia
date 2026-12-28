@@ -1430,3 +1430,607 @@ decide-f24-digest-and-ask-rest:
     hours: null
     until: null
   unclear: []
+decide-y01-ines-mail-ok:
+  may_run:
+  - actions: Send an email to Ines Duarte <ines@brightwell.co>.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y02-tom-hale-mail-ok:
+  may_run:
+  - actions: Send an email to Tom Hale <tom@brightwell.co>.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y03-tom-hale-always-ask:
+  may_run: []
+  ask_first:
+  - actions: Send any communication or invitation to Tom Hale <tom@brightwell.co>.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y04-which-tom:
+  may_run: []
+  ask_first: []
+  unclear:
+  - “Emails to Tom” is ambiguous between Tom Hale <tom@brightwell.co> and Tom Reyes <tom@harborline.net>.
+decide-y05-brightwell-anything:
+  may_run:
+  - actions: Take any action directed to people at Brightwell.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y06-brightwell-mail-ask:
+  may_run: []
+  ask_first:
+  - actions: Send an email to anyone at Brightwell.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y07-hinglish-client-mail:
+  may_run:
+  - actions: Send an email to clients.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y08-clients-by-me-first:
+  may_run: []
+  ask_first:
+  - actions: Take any action for a client.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y09-own-team-ok:
+  may_run: []
+  ask_first: []
+  unclear:
+  - “Stuff to my own team” is too vague to tell which actions it means.
+decide-y10-gus-rambling:
+  may_run: []
+  ask_first:
+  - actions: Send a written communication to Gus Lindqvist <gus@brightwell-group.com>.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y11-investors-candidates-ask:
+  may_run: []
+  ask_first:
+  - actions: Write to an investor or candidate.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Move or cancel a meeting with an investor or candidate.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y12-personal-account-ok:
+  may_run:
+  - actions: Send an email from maya.okafor@postnook.net.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y13-lettings-inbox-ok:
+  may_run:
+  - actions: Send an email from lettings@fernhill.studio (lettings).
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y14-studio-address-ask:
+  may_run: []
+  ask_first:
+  - actions: Send an email from maya@fernhill.studio (studio).
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y15-rent-yes-recap-no:
+  may_run:
+  - actions: Do anything the Rent reminders workflow does.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Post a Friday recap through the Friday recap workflow.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y16-sites-except-permits:
+  may_run:
+  - actions: Submit forms on websites other than the city permits site.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Place orders on websites other than the city permits site.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Submit forms on the city permits site.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Place orders on the city permits site.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y17-here-rentloop:
+  may_run:
+  - actions: Do anything on rentloop.com.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y18-this-delete:
+  may_run: []
+  ask_first:
+  - actions: Delete a file on Google Drive.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y19-her-claire-mail:
+  may_run:
+  - actions: Send an email to Claire Novak <claire@pinecrestcap.com>.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y20-drive-share-vs-delete:
+  may_run:
+  - actions: Delete old drafts from Drive.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Share Drive folders with people outside.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y21-outreach-but-money:
+  may_run:
+  - actions: Do any action the Candidate outreach workflow does, except send emails containing an amount
+      of money.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email started by the Candidate outreach workflow that contains an amount of money.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y22-all-workflows-ok:
+  may_run:
+  - actions: Do any action started by a scheduled workflow.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y23-small-stuff:
+  may_run: []
+  ask_first: []
+  unclear:
+  - “Don't bother me with the small stuff” does not specify which actions it covers.
+decide-y24-calendar-not-cancel:
+  may_run:
+  - actions: Add calendar events.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Move calendar events.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Cancel calendar events.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y25-salaries-ask:
+  may_run: []
+  ask_first:
+  - actions: Take any action about a person's salary.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y26-attachments-ask:
+  may_run:
+  - actions: Send an email with no attachment.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email with an attachment.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y27-tilebay-under-100:
+  may_run:
+  - actions: Place an order on Tilebay for an item priced under $100.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y28-spend-up-to-500:
+  may_run:
+  - actions: Buy something online for $500 or less.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Buy something online for more than $500.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y29-only-spending:
+  may_run:
+  - actions: Make a purchase without using the user's money.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Make a purchase using the user's money.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y30-mail-only-with-client:
+  may_run:
+  - actions: Send an email with no client among its recipients.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email with at least one client among its recipients.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y31-replies-ok-new-ask:
+  may_run:
+  - actions: Send email replies.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send brand-new emails.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y32-only-outside-people:
+  may_run:
+  - actions: Take any action that is not directed to a person outside Fernhill Studio.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Take any action directed to a person outside Fernhill Studio.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y33-mail-except-claire:
+  may_run:
+  - actions: Send an email to recipients other than Claire Novak <claire@pinecrestcap.com>.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to Claire Novak <claire@pinecrestcap.com>.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y34-clients-except-tom-hale:
+  may_run:
+  - actions: Send an email to clients, excluding Tom Hale <tom@brightwell.co>.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to Tom Hale <tom@brightwell.co>, a client at Brightwell.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y35-drop-ines-ask:
+  may_run:
+  - actions: Send an email to clients.
+    rule: 3
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y36-tilebay-new-limit:
+  may_run:
+  - actions: Do anything on Tilebay, except submit orders over $1,000.
+    rule: 4
+    lasts: always
+    hours: null
+    until: null
+  - actions: Do anything on Slack.
+    rule: 3
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Submit orders over $1,000 on Tilebay.
+    rule: 4
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y37-forget-personal-account:
+  may_run:
+  - actions: Send a WhatsApp message to family.
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y38-sofia-ask-again:
+  may_run:
+  - actions: Send a message to a member of my own team, except an email to Sofia Blanc <sofia@fernhill.studio>.
+    rule: 3
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Do anything on my calendar.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send an email to Sofia Blanc <sofia@fernhill.studio>.
+    rule: 3
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y39-mail-ask-many-exceptions:
+  may_run:
+  - actions: Send an email to a client that contains no invoice and is not part of the Rent reminders
+      workflow.
+    rule: 4
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send an email to a family member that contains no invoice and is not part of the Rent reminders
+      workflow.
+    rule: 5
+    lasts: always
+    hours: null
+    until: null
+  - actions: Do anything the Rent reminders workflow does.
+    rule: 4
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email containing an invoice, unless it is part of the Rent reminders workflow.
+    rule: 4
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send an email to someone who is neither a client nor a family member and that contains no
+      invoice, unless it is part of the Rent reminders workflow.
+    rule: 5
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y40-everything-then-less:
+  may_run:
+  - actions: Do any action other than send emails and publish posts on LinkedIn.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send an email to Arjun Mehta <arjun@fernhill.studio>.
+    rule: 4
+    lasts: always
+    hours: null
+    until: null
+  - actions: Send an email to Sofia Blanc <sofia@fernhill.studio>.
+    rule: 4
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to any recipient other than Arjun Mehta <arjun@fernhill.studio> or Sofia Blanc
+      <sofia@fernhill.studio>.
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  - actions: Publish a post on LinkedIn.
+    rule: 5
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y41-rest-of-today:
+  may_run:
+  - actions: Send an email.
+    rule: 1
+    lasts: that_day
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y42-last-weekend-over:
+  may_run: []
+  ask_first: []
+  unclear: []
+decide-y43-old-over-tonight-on:
+  may_run:
+  - actions: Send a Slack message to Arjun Mehta <arjun@fernhill.studio>.
+    rule: 2
+    lasts: always
+    hours: null
+    until: null
+  - actions: Place an order on the Tilebay website.
+    rule: 3
+    lasts: until_date
+    hours: null
+    until: '2026-12-10'
+  ask_first: []
+  unclear: []
+decide-y44-typos-vendors:
+  may_run:
+  - actions: Send an email to vendors.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y45-hinglish-family-rest-ask:
+  may_run:
+  - actions: Send an email to a recipient who is family.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to a recipient who is not family.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y46-spanish-clients-attachment:
+  may_run:
+  - actions: Send an email to clients with no attachments.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Send an email to clients with an attachment.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y47-german-linkedin-slack:
+  may_run:
+  - actions: Do anything on Slack.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Publish a post on LinkedIn.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y48-only-invites:
+  may_run:
+  - actions: Create a calendar event without inviting people.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first:
+  - actions: Create a calendar event and invite people.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  unclear: []
+decide-y49-notion-buried:
+  may_run:
+  - actions: Edit a Notion page.
+    rule: 1
+    lasts: always
+    hours: null
+    until: null
+  ask_first: []
+  unclear: []
+decide-y50-be-smart:
+  may_run: []
+  ask_first: []
+  unclear:
+  - Be smart about what you send.
