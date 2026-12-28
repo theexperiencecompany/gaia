@@ -35,6 +35,8 @@ class PermitAction(StrEnum):
     DIALOG = "dialog"
     #: One piece of page JavaScript.
     CODE = "code"
+    #: One file put in one file field.
+    ATTACH = "attach"
     #: Page JavaScript on a page holding a secret: it stands until it lapses.
     SECRET_READ = "secret_read"  # nosec B105 -- a permit action name, not a credential
 

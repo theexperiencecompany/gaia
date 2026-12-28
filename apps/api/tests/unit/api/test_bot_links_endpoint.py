@@ -418,6 +418,41 @@ class TestRedeemLinkCode:
         )
 
     @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
+    @pytest.mark.parametrize("delivered", [True, False])
+    async def test_a_code_from_settings_confirms_the_link_without_a_second_introduction(
+        self, _auth: AsyncMock, client: AsyncClient, _first_contact: AsyncMock, delivered: bool
+    ):
+        """The bot is handed the confirmation when the queue refused it, so nobody links into silence."""
+        confirmation = [
+            "✅ **You're connected**\n\nYour Telegram account is linked. "
+            "Message me anytime, or send `/help` to see what I can do."
+        ]
+        claim = LinkCodeClaim(
+            payload=PlatformLinkCodePayload(user_id=LINKED_USER_ID, preferences=None)
+        )
+        with (
+            patch(CLAIM_PATCH, new_callable=AsyncMock, return_value=claim),
+            patch(DISCARD_PATCH, new_callable=AsyncMock) as mock_discard,
+            patch(
+                COMPLETE_PATCH,
+                new_callable=AsyncMock,
+                return_value=_completion(delivered=delivered),
+            ) as mock_complete,
+            patch(PERSIST_PATCH, new_callable=AsyncMock) as mock_persist,
+        ):
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+
+        assert response.json() == {
+            "linked": True,
+            "delivered": delivered,
+            "first_contact": [] if delivered else confirmation,
+        }
+        assert last_await(mock_complete).kwargs["first_contact"] == confirmation
+        _first_contact.assert_not_awaited()
+        mock_persist.assert_not_awaited()
+        mock_discard.assert_awaited_once_with("CODE123")
+
+    @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
     async def test_the_bundle_is_composed_for_the_linked_user_not_the_platform_handle(
         self,
         _auth: AsyncMock,
