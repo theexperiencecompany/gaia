@@ -7,6 +7,9 @@ COMPOSIO_WEBHOOK_QUEUE: Final[str] = "arq:queue:composio-webhooks"
 #: Below the database pool (POSTGRES_POOL_SIZE), so a burst leaves connections for requests.
 COMPOSIO_WEBHOOK_QUEUE_MAX_JOBS: Final[int] = 5
 
+#: The Standard Webhooks header that names a delivery.
+WEBHOOK_ID_HEADER: Final[str] = "webhook-id"
+
 DISPATCH_TRIGGER_EVENT_TASK: Final[str] = "dispatch_trigger_event"
 EXPIRE_CONNECTION_TASK: Final[str] = "expire_composio_connection"
 

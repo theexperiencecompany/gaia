@@ -2,6 +2,7 @@ from fastapi import HTTPException, Request
 from standardwebhooks.webhooks import Webhook, WebhookVerificationError
 
 from app.config.settings import settings
+from app.constants.composio_webhooks import WEBHOOK_ID_HEADER
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
 
@@ -23,4 +24,4 @@ async def verify_composio_webhook_signature(request: Request) -> str:
         log.warning(f"{LogTag.COMPOSIO} Webhook delivery refused", error=str(e))
         raise HTTPException(status_code=401, detail="Invalid webhook signature") from e
 
-    return request.headers["webhook-id"]
+    return request.headers[WEBHOOK_ID_HEADER]
