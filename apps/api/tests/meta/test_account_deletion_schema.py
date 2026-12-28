@@ -5,6 +5,7 @@ from __future__ import annotations
 from sqlalchemy import Boolean, Date
 
 from app.db.tables import metadata
+from app.db.tables.billing import SpentApplePurchaseRow
 from app.db.tables.columns import closed_sets
 from app.db.tables.deleted_accounts import DeletedAccountSummaryRow
 
@@ -66,6 +67,12 @@ def test_a_deleted_accounts_summary_holds_no_id_and_no_free_text() -> None:
         if not isinstance(column.type, (Boolean, Date)) and column.name not in closed
     }
     assert open_columns == {"id", _CATALOGUE_IDS}
+    assert not table.foreign_keys
+
+
+def test_what_is_kept_of_an_apple_purchase_is_its_id_and_its_period() -> None:
+    table = metadata.tables[SpentApplePurchaseRow.__tablename__]
+    assert set(table.columns.keys()) == {"original_transaction_id", "period_start"}
     assert not table.foreign_keys
 
 

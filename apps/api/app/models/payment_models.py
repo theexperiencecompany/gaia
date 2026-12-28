@@ -437,6 +437,21 @@ class ProcessedWebhookUpdate(BaseModel):
     occurred_at: datetime | None = None
 
 
+class SpentApplePurchaseDocument(Document):
+    """What is kept of an erased account's Apple purchase: Apple's id for it and its last spent period."""
+
+    original_transaction_id: NonBlankStr
+    period_start: datetime
+
+
+class SpentApplePurchaseUpdate(BaseModel):
+    """The one field a later spent period moves forward."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    period_start: datetime | None = None
+
+
 class VerifyPaymentRequest(BaseModel):
     """The subscription Dodo handed back on its return URL, when it did.
 

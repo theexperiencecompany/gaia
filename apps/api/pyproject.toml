@@ -36,7 +36,6 @@ dependencies = [
   "numpy>=2.4.1",
   "onnxruntime>=1.31.0",
   "tokenizers>=0.22.0",
-  # Split the baked models' weights off their graphs (scripts/bake_models.py).
   "psutil>=7.0.0",
   "langchain-openrouter>=0.2.3",
   "firecrawl-anydoc==0.1.2",

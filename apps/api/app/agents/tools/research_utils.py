@@ -14,6 +14,7 @@ from app.constants.cache import SIX_HOUR_TTL
 from app.constants.log_tags import LogTag
 from app.decorators.caching import Cacheable
 from app.models.web_search_models import ResearchSearchResult
+from app.utils.log_identifiers import user_text_shape
 from shared.py.wide_events import log
 
 
@@ -47,8 +48,8 @@ async def decompose_research_queries(
     """Use a cheap LLM to generate diverse, targeted sub-queries for thorough coverage."""
     log.set(
         operation="decompose_research_queries",
-        research_query=query,
-        research_scope=scope,
+        research_query=user_text_shape(query),
+        research_scope=user_text_shape(scope),
         research_depth=depth,
     )
     n_queries = 3 + (depth - 1) * 3  # depth 1→3, 2→6, 3→9

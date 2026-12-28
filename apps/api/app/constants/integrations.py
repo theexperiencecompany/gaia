@@ -72,6 +72,8 @@ COMPOSIO_TOOLKIT_PAGE_SIZE: Final = 1000
 COMPOSIO_CATALOG_MAX_PAGE_SIZE: Final = 200
 # Page the admin's catalog browser gets when it names no limit.
 COMPOSIO_CATALOG_DEFAULT_PAGE_SIZE: Final = 50
+#: How many of the 3,300 app tools stay built between calls, at 0.1 to 1 MB each.
+BUILT_COMPOSIO_TOOLS_MAX: Final = 64
 
 # Sign-ins that need no app or credential of GAIA's: Composio's hosted page registers itself with
 # the service (DCR), or asks the user for their own key. In the order one is picked.

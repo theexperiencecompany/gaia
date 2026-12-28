@@ -263,6 +263,8 @@ vi.mock("@gaia/shared/bots", async () => {
 // ---------------------------------------------------------------------------
 
 import {
+  type Card,
+  type CardTarget,
   type OutboundFile,
   type ReactionOutcome,
   setPlatformConnected,
@@ -506,44 +508,61 @@ describe("DiscordAdapter - createInteractionTarget via handleInteraction", () =>
 // ---------------------------------------------------------------------------
 
 describe("DiscordAdapter - ephemeral replies", () => {
-  it("defers with MessageFlags.Ephemeral when sendEphemeral is called first", async () => {
-    const adapter = new DiscordAdapter();
+  const card: Card = {
+    title: "Your GAIA Settings",
+    accent: "brand",
+    blocks: [{ kind: "text", markdown: "ada@example.com" }],
+  };
 
-    const interaction = makeChatInteraction({
-      commandName: "settings",
-      replied: false,
-      deferred: false,
-    });
+  it.each([
+    {
+      reply: "text",
+      answer: (target: CardTarget) =>
+        target.sendEphemeral("Here are your settings."),
+    },
+    {
+      reply: "card",
+      answer: (target: CardTarget) => target.sendCard(card),
+    },
+  ])(
+    "only the person who asked sees an ephemeral $reply",
+    async ({ answer }) => {
+      const adapter = new DiscordAdapter();
 
-    // Plant a command that calls target.sendEphemeral.
-    const settingsCommand = {
-      name: "settings",
-      description: "Settings",
-      options: [],
-      execute: async ({
-        target,
-      }: {
-        target: { sendEphemeral: (t: string) => Promise<unknown> };
-      }) => {
-        await target.sendEphemeral("Here are your settings.");
-      },
-    };
-    (adapter as unknown as { commands: Map<string, unknown> }).commands.set(
-      "settings",
-      settingsCommand,
-    );
+      const interaction = makeChatInteraction({
+        commandName: "settings",
+        replied: false,
+        deferred: false,
+      });
 
-    await (
-      adapter as unknown as {
-        handleInteraction: (
-          i: typeof interaction,
-          receivedAt: number,
-        ) => Promise<void>;
-      }
-    ).handleInteraction(interaction, RECEIVED_AT);
+      const settingsCommand = {
+        name: "settings",
+        description: "Settings",
+        options: [],
+        execute: async ({ target }: { target: CardTarget }) => {
+          await answer(target);
+        },
+      };
+      (adapter as unknown as { commands: Map<string, unknown> }).commands.set(
+        "settings",
+        settingsCommand,
+      );
 
-    expect(interaction.deferReply).toHaveBeenCalledWith({ flags: 64 });
-  });
+      await (
+        adapter as unknown as {
+          handleInteraction: (
+            i: typeof interaction,
+            receivedAt: number,
+          ) => Promise<void>;
+        }
+      ).handleInteraction(interaction, RECEIVED_AT);
+
+      expect(interaction.deferReply).toHaveBeenCalledExactlyOnceWith({
+        flags: 64,
+      });
+      expect(interaction.editReply).toHaveBeenCalledOnce();
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
