@@ -1574,6 +1574,7 @@
         "type": "object"
       },
       "ArtifactInfo": {
+        "description": "A single listed artifact/upload: relative path, size, mtime, MIME type.",
         "properties": {
           "content_type": {
             "anyOf": [

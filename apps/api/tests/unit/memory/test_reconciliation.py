@@ -10,7 +10,6 @@ from typing import Never
 from unittest.mock import AsyncMock, patch
 import uuid
 
-from freezegun import freeze_time as _freeze_time
 import pytest
 
 from app.constants.memory import (
@@ -31,12 +30,6 @@ from tests.helpers import clock_at, last_await
 
 USER = "user-1"
 EMBEDDING = [0.1, 0.2]
-
-
-def freeze_time(*args, **kwargs):
-    """Freeze time while skipping transformers, whose lazy attributes trip the module-restore walk."""
-    kwargs.setdefault("ignore", ["transformers"])
-    return _freeze_time(*args, **kwargs)
 
 
 NOW = datetime(2026, 8, 27, tzinfo=UTC)
