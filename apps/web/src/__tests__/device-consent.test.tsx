@@ -18,6 +18,7 @@ import {
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CURRENT_USER_QUERY_KEY,
+  currentUserQueryOptions,
   patchCurrentUser,
 } from "@/features/auth/hooks/useCurrentUser";
 import { ApproveDeviceForm } from "@/features/devices/components/ApproveDeviceForm";
@@ -28,6 +29,7 @@ const CODE = "KQ7M-2XPD";
 
 const mocks = vi.hoisted(() => ({
   post: vi.fn(),
+  fetchUserInfo: vi.fn(),
   search: "",
   user: undefined as { email: string } | undefined,
   userUpdatedAt: 0,
@@ -45,7 +47,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/features/auth/api/authApi", () => ({
-  authApi: { fetchUserInfo: () => new Promise(() => undefined) },
+  authApi: { fetchUserInfo: mocks.fetchUserInfo },
 }));
 
 const requestedMinutesAgo = (minutes: number) =>
@@ -111,6 +113,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.fetchUserInfo.mockReturnValue(new Promise(() => undefined));
   mocks.search = `code=${CODE}`;
   mocks.user = { email: "alex@example.com" };
   mocks.userUpdatedAt = Date.now();
@@ -173,9 +176,17 @@ describe("approve device page", () => {
 
   it("still waits for /me when another change patches the remembered account", async () => {
     mocks.userUpdatedAt = 1;
+    let answerMe: (user: { email: string }) => void = () => undefined;
+    mocks.fetchUserInfo.mockReturnValue(
+      new Promise((resolve) => {
+        answerMe = resolve;
+      }),
+    );
     const client = pageClient();
     renderForm(client);
+    const me = client.fetchQuery({ ...currentUserQueryOptions, staleTime: 0 });
     await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.fetchUserInfo).toHaveBeenCalledTimes(1));
 
     await act(async () => {
       patchCurrentUser(client, { name: "Alex" });
@@ -189,10 +200,12 @@ describe("approve device page", () => {
     expect(screen.queryByText("alex@example.com")).toBeNull();
     expect(approveButton().disabled).toBe(true);
 
-    act(() => {
-      client.setQueryData(CURRENT_USER_QUERY_KEY, { email: "sam@example.com" });
+    await act(async () => {
+      answerMe({ email: "sam@example.com" });
+      await me;
     });
     expect(await screen.findByText("sam@example.com")).toBeTruthy();
+    expect(screen.queryByText("alex@example.com")).toBeNull();
     expect(approveButton().disabled).toBe(false);
   });
 

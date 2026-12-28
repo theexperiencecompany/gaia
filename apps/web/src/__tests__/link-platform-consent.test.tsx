@@ -6,14 +6,25 @@
 
 import { ApiError } from "@shared/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LinkPlatformClient from "@/app/[locale]/(main)/auth/link-platform/client";
-import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
+import {
+  CURRENT_USER_QUERY_KEY,
+  currentUserQueryOptions,
+  patchCurrentUser,
+} from "@/features/auth/hooks/useCurrentUser";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
+  fetchUserInfo: vi.fn(),
   user: undefined as { email: string } | undefined,
   userUpdatedAt: 0,
 }));
@@ -33,7 +44,7 @@ vi.mock("@/features/auth/hooks/useAuth", () => ({
 }));
 
 vi.mock("@/features/auth/api/authApi", () => ({
-  authApi: { fetchUserInfo: () => new Promise(() => undefined) },
+  authApi: { fetchUserInfo: mocks.fetchUserInfo },
 }));
 
 /** A page whose /me answered `userUpdatedAt`; without a user it is still waiting. */
@@ -61,6 +72,7 @@ const connectButton = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.fetchUserInfo.mockReturnValue(new Promise(() => undefined));
   window.matchMedia = vi.fn().mockReturnValue({ matches: true });
   mocks.user = { email: "alex@example.com" };
   mocks.userUpdatedAt = Date.now();
@@ -151,6 +163,41 @@ describe("link-platform consent", () => {
     await Promise.resolve();
     expect(screen.queryByText("alex@example.com")).toBeNull();
     expect(connectButton().disabled).toBe(true);
+  });
+
+  it("still waits for /me when another change patches the remembered account", async () => {
+    mocks.userUpdatedAt = 1;
+    let answerMe: (user: { email: string }) => void = () => undefined;
+    mocks.fetchUserInfo.mockReturnValue(
+      new Promise((resolve) => {
+        answerMe = resolve;
+      }),
+    );
+    const client = pageClient();
+    renderPage(client);
+    const me = client.fetchQuery({ ...currentUserQueryOptions, staleTime: 0 });
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.fetchUserInfo).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      patchCurrentUser(client, { name: "Alex" });
+      // The query cache tells its readers in a later task.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(client.getQueryData(CURRENT_USER_QUERY_KEY)).toMatchObject({
+      name: "Alex",
+    });
+    expect(screen.queryByText("alex@example.com")).toBeNull();
+    expect(connectButton().disabled).toBe(true);
+
+    await act(async () => {
+      answerMe({ email: "sam@example.com" });
+      await me;
+    });
+    expect(await screen.findByText("sam@example.com")).toBeTruthy();
+    expect(screen.queryByText("alex@example.com")).toBeNull();
+    expect(connectButton().disabled).toBe(false);
   });
 
   it("shows a long account email whole", async () => {
