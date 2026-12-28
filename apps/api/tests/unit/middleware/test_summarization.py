@@ -21,6 +21,7 @@ from unittest.mock import patch
 
 from langchain.agents import create_agent
 from langchain.agents.middleware.types import AgentState
+from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import (
@@ -37,7 +38,7 @@ from langchain_core.messages import (
 from langchain_core.messages.ai import OutputTokenDetails
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.outputs import ChatResult
-from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables import ConfigurableField, RunnableConfig
 from langchain_core.runnables.config import set_config_context
 from langgraph.runtime import Runtime
 from pydantic import Field
@@ -136,6 +137,33 @@ def _gates_agree(
     archive = mw.should_fold({"messages": messages})
     summarize = mw._should_summarize(messages, mw.token_counter(messages))
     return archive, summarize
+
+
+class _Listener(AsyncCallbackHandler):
+    """Stand in for what a run listens with: its trace, and the queue its reply streams through."""
+
+    def __init__(self) -> None:
+        self.silent: list[object] = []
+
+    async def on_chat_model_start(self, *_: object, **kwargs: Any) -> None:
+        self.silent.append(kwargs["metadata"].get("silent"))
+
+
+@pytest.mark.regression
+async def test_a_summary_is_heard_only_by_its_own_run() -> None:
+    """A sub-agent is built during the first run that uses it, and serves every later one."""
+    first, second = _Listener(), _Listener()
+    model = _model().configurable_alternatives(
+        ConfigurableField(id=LANE_FIELD_ID), default_key="default"
+    )
+    with set_config_context({"callbacks": [first], "configurable": {"user_id": "one"}}) as run:
+        mw = run.run(lambda: _middleware(model=model, trigger=("messages", 10), archive=None))
+
+    update = await mw.afold({"messages": _replies(20)}, {"callbacks": [second]})
+
+    assert update is not None
+    assert first.silent == []
+    assert second.silent == [True]
 
 
 # --- the archive gate tracks the summarization gate exactly ------------------- #
