@@ -75,7 +75,6 @@ missing record means the module was killed or crashed, and says so.
 
 from __future__ import annotations
 
-import ast
 from collections import Counter
 from collections.abc import Callable, Generator, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -359,17 +358,20 @@ class ModuleWork:
     def proof_key(self) -> str:
         """Hash what a clean verdict rests on beside the changed lines: change any of it and none is proven."""
         tests = [API_ROOT / test for test in self.testfiles]
-        conftests = {
-            directory / "conftest.py"
+        # Fixtures and helpers beside a test or above it: conftest.py, index_plans.py, ...
+        helpers = {
+            helper
             for test in tests
             for directory in test.parents
             if directory.is_relative_to(API_ROOT / "tests")
+            for helper in directory.glob("*.py")
+            if not helper.name.startswith("test_")
         }
         inputs = sorted(
             {
                 API_ROOT / self.module,
                 *tests,
-                *conftests,
+                *helpers,
                 *(REPO_ROOT / shared for shared in PROOF_SHARED_INPUTS),
                 *REPO_ROOT.glob(MUTMUT_HELPERS_GLOB),
             }
@@ -1596,6 +1598,9 @@ def run_batches(
         for i in range(0, len(pool), LOCAL_BATCH_MODULES)
     ]
     for number, batch in enumerate(batches, start=1):
+        if len(batch) == 1:
+            alone += batch
+            continue
         keys = {work.module: work.proof_key() for work in batch}
         started = time.monotonic()
         judged = run_batch(batch, number, children)
@@ -1749,8 +1754,6 @@ class ModuleRequest:
     scope: str
     # "i/k" when this run is part i of a module split into k, else "".
     part: str = ""
-    # Whether its nearest tests already killed mutants of the lines no longer in scope.
-    has_kills: bool = False
 
     @classmethod
     def from_args(cls, args: list[str]) -> ModuleRequest:
@@ -2396,116 +2399,14 @@ def judge_in_batch(
     results: list[tuple[str, str]],
 ) -> Outcome | None:
     """Return a module's verdict from the batch's results, or None when only a run of its own can say."""
-    own = _own_results(request, results)
+    dotted = request.module.removesuffix(".py").replace("/", ".")
+    own = [(name, status) for name, status in results if name.rpartition(".")[0] == dotted]
     if all(status == "no tests" for _name, status in own):
-        # A module with some mutants killed and some untested passes with a note, as in the lane.
-        if request.has_kills:
-            return Outcome(Status.PASS)
         return uncovered_outcome(request, venv, workdir)
+    if any(status == "suspicious" for _name, status in own):
+        return None
     outcome = graded_outcome(request, venv, workdir, phase, own)
     return outcome if outcome.status in (Status.PASS, Status.SURVIVORS) else None
-
-
-def nearest_tests(request: ModuleRequest) -> tuple[str, ...]:
-    """Return the mapped test files named after the module: the likeliest to kill its mutants."""
-    name = Path(request.module).stem.removesuffix("s")
-    return tuple(test for test in request.testfiles if name in Path(test).name)
-
-
-def _spans(source: str) -> dict[str, list[tuple[int, int]]]:
-    """Return the lines of each function mutmut mutates, by the name it gives the function's mutants."""
-    spans: dict[str, list[tuple[int, int]]] = {}
-    for node in ast.parse(source).body:
-        for inner in node.body if isinstance(node, ast.ClassDef) else [node]:
-            if isinstance(inner, ast.FunctionDef | ast.AsyncFunctionDef):
-                owner = f"ǁ{node.name}ǁ" if isinstance(node, ast.ClassDef) else "_"
-                spans.setdefault(f"x{owner}{inner.name}", []).append(
-                    (inner.lineno, inner.end_lineno or inner.lineno)
-                )
-    return spans
-
-
-def unkilled(request: ModuleRequest, results: list[tuple[str, str]]) -> ModuleRequest | None:
-    """Return the module with only the functions still to judge, or None when every mutant was killed.
-
-    A test that kills a mutant settles it whichever other tests are mapped. Whole functions, since
-    a mutant is made by the line it starts on and reported on the line that differs. A changed line
-    in no function that had a mutant killed is still to judge.
-    """
-    scope = _lines_in(json.loads(request.scope))
-    statuses: dict[str, set[str]] = {}
-    for name, status in results:
-        statuses.setdefault(name.rpartition(".")[2].partition("__mutmut_")[0], set()).add(status)
-    settled = {
-        line
-        for function, spans in _spans((API_ROOT / request.module).read_text()).items()
-        if statuses.get(function) == {"killed"}
-        for start, end in spans
-        for line in range(start, end + 1)
-    }
-    left = scope - settled
-    # Lines outside every function have no mutant: alone they are nothing to run again for.
-    if statuses and all(seen == {"killed"} for seen in statuses.values()):
-        return None
-    return dataclasses.replace(
-        request,
-        scope=_compact(_ranges_over(left)),
-        has_kills=any("killed" in seen for seen in statuses.values()),
-    )
-
-
-def settle_nearest(
-    requests: list[ModuleRequest], venv: Path, workdir: Path, record_dir: Path
-) -> list[ModuleRequest]:
-    """Mutate each module against its nearest tests alone; return what the full set must still judge.
-
-    The mapped tests are every file that imports the module: for eight database modules 2,792
-    tests, of which 277 were in files named after one and killed nearly every mutant.
-    """
-    near = {
-        request.module: dataclasses.replace(request, testfiles=tests)
-        for request in requests
-        if (tests := nearest_tests(request)) and len(tests) < len(request.testfiles)
-    }
-    if not near:
-        return requests
-    phase = Phases()
-    phase(f"nearest tests of {len(near)} modules")
-    results = batch_results(list(near.values()), venv, workdir)
-    if not isinstance(results, list):
-        return requests
-    left: list[ModuleRequest] = []
-    for request in requests:
-        own = _own_results(request, results)
-        rest = unkilled(request, own) if request.module in near else request
-        if rest is None:
-            _record(request, Outcome(Status.PASS), record_dir)
-        else:
-            left.append(rest)
-    return left
-
-
-def _own_results(request: ModuleRequest, results: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    dotted = request.module.removesuffix(".py").replace("/", ".")
-    return [(name, status) for name, status in results if name.rpartition(".")[0] == dotted]
-
-
-def batch_results(
-    requests: list[ModuleRequest], venv: Path, workdir: Path
-) -> list[tuple[str, str]] | set[str]:
-    """Mutate the modules in one process; return every mutant's status, or the test files that broke it.
-
-    An empty set is a run that failed for a reason no test file explains.
-    """
-    copy_workdir(requests, workdir)
-    configure_mutmut(requests, workdir)
-    _rc, log = run_mutmut(requests, venv, workdir, time.monotonic() + mutmut_cap_seconds())
-    if broken := broken_on_unmutated_code(log):
-        return broken
-    if diagnose(log) is not RunFailure.NO_COVERING_TEST and MUTANTS_STARTED not in log:
-        return set()
-    results = read_results(venv, workdir)
-    return set() if isinstance(results, Outcome) else results
 
 
 def mutate_batch(
@@ -2517,12 +2418,21 @@ def mutate_batch(
     mapped to are left to runs of their own and the rest are returned.
     """
     phase = Phases()
-    phase(f"all mapped tests of {len(requests)} modules")
-    results = batch_results(requests, venv, workdir)
-    if isinstance(results, set):
-        if results:
-            _say(f"not batched, their tests fail before any mutant: {' '.join(sorted(results))}")
-        return [r for r in requests if results and not results.intersection(r.testfiles)]
+    phase(f"copy workdir for {len(requests)} modules")
+    copy_workdir(requests, workdir)
+    configure_mutmut(requests, workdir)
+    phase("mutmut run")
+    _rc, log = run_mutmut(requests, venv, workdir, time.monotonic() + mutmut_cap_seconds())
+    broken = broken_on_unmutated_code(log)
+    if broken:
+        _say(f"not batched, their tests fail before any mutant: {' '.join(sorted(broken))}")
+        return [request for request in requests if not broken.intersection(request.testfiles)]
+    if diagnose(log) is not RunFailure.NO_COVERING_TEST and MUTANTS_STARTED not in log:
+        return []
+    phase("collect results")
+    results = read_results(venv, workdir)
+    if isinstance(results, Outcome):
+        return []
     for request in requests:
         outcome = judge_in_batch(request, venv, workdir, phase, results)
         if outcome is not None:
@@ -2578,11 +2488,11 @@ def cmd_batch(_args: list[str]) -> int:
         _say(problem)
         return 1
     requests = [ModuleRequest(w.module, w.testfiles, w.ranges, w.scope or w.ranges) for w in work]
-    record_dir = Path(os.environ["MUTATION_VERDICT_DIR"])
     with private_workdir() as workdir:
-        requests = settle_nearest(requests, venv_python(), workdir, record_dir)
         while requests:
-            requests = mutate_batch(requests, venv_python(), workdir, record_dir)
+            requests = mutate_batch(
+                requests, venv_python(), workdir, Path(os.environ["MUTATION_VERDICT_DIR"])
+            )
     return 0
 
 

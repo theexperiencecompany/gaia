@@ -25,6 +25,7 @@ from typing import cast
 
 import mutmut
 from mutmut import __main__ as mutmut_main
+from mutmut.mutation.data import SourceFileMutationData
 import pytest
 
 #: Compact JSON ``{module: [test file, ...]}``: the tests mapped to each mutated module.
@@ -33,8 +34,11 @@ MAPPED_TESTS_ENV = "MUTMUT_MAPPED_TESTS"
 WORKERS_ENV = "MUTMUT_MAX_CHILDREN"
 WORKER_ENV = "PYTEST_XDIST_WORKER"
 FUNCTIONS_PROPERTY = "mutmut_functions"
+#: mutmut's "suspicious": the mutant is neither killed nor survived.
+TESTS_DID_NOT_RUN = 35
 
 _named_tests = mutmut_main.tests_for_mutant_names
+_worst_case_time = mutmut_main.estimated_worst_case_time
 
 
 def covering_tests() -> set[str]:
@@ -82,14 +86,27 @@ def _fork_args() -> list[str]:
     return ["-p", "tests._harness.forks", "--forks", os.environ[WORKERS_ENV]]
 
 
+def _tests_of_mutated_modules(mapped: dict[str, list[str]]) -> list[str]:
+    """Return the tests of the modules that got a mutant: the others' have nothing to be measured for."""
+    tests: dict[str, None] = {}
+    for module, files in mapped.items():
+        data = SourceFileMutationData(path=module)
+        data.load()
+        if data.exit_code_by_key:
+            tests.update(dict.fromkeys(files))
+    return list(tests)
+
+
 def _run_mapped_stats(runner: mutmut_main.PytestRunner, *, tests: Iterable[str]) -> int:
+    raw = os.environ.get(MAPPED_TESTS_ENV)
+    mapped = json.loads(raw) if raw else {}
+    selected = list(tests) or _tests_of_mutated_modules(mapped)
     with mutmut_main.change_cwd("mutants"):
         exit_code = runner.execute_pytest(
-            [*_fork_args(), *runner._pytest_args_regular_run(tests)], plugins=[StatsCollector()]
+            [*_fork_args(), *runner._pytest_args_regular_run(selected)], plugins=[StatsCollector()]
         )
-    mapped = os.environ.get(MAPPED_TESTS_ENV)
     if mapped:
-        keep_mapped_tests(json.loads(mapped))
+        keep_mapped_tests(mapped)
     return exit_code
 
 
@@ -103,7 +120,13 @@ def _run_tests(
     """Run one mutant's tests here, in its own child; fork the clean run, as every mutant is forked."""
     forks = [] if mutant_name else _fork_args()
     with mutmut_main.change_cwd("mutants"):
-        return runner.execute_pytest([*forks, *runner._pytest_args_regular_run(tests)])
+        try:
+            return runner.execute_pytest([*forks, *runner._pytest_args_regular_run(tests)])
+        except mutmut_main.BadTestExecutionCommandsException:
+            if not mutant_name:
+                raise
+            # Left to escape, it ends the child with exit code 1, which reads as a test failing.
+            return TESTS_DID_NOT_RUN
 
 
 def _run_forced_fail(runner: mutmut_main.PytestRunner) -> int:
@@ -112,6 +135,12 @@ def _run_forced_fail(runner: mutmut_main.PytestRunner) -> int:
         return runner.execute_pytest(runner._pytest_args_regular_run(covering_tests()))
 
 
+def _longest_first(mutant_name: str) -> float:
+    """Sort key for mutmut's queue: a long mutant started last leaves every other worker idle."""
+    return -_worst_case_time(mutant_name)
+
+
+mutmut_main.estimated_worst_case_time = _longest_first
 mutmut_main.tests_for_mutant_names = _tests_for_mutant_names  # ty: ignore[invalid-assignment]  # replacing mutmut's function is the patch
 mutmut_main.PytestRunner.run_stats = _run_mapped_stats  # ty: ignore[invalid-assignment]  # replacing mutmut's method is the patch
 mutmut_main.PytestRunner.run_tests = _run_tests  # ty: ignore[invalid-assignment]  # replacing mutmut's method is the patch

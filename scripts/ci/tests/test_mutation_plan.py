@@ -1042,6 +1042,7 @@ class TestReuse:
             f"apps/api/{REUSED_MODULE}",
             f"apps/api/{REUSED_TEST}",
             "apps/api/tests/conftest.py",
+            "apps/api/tests/unit/index_plans.py",
             "apps/api/tests/helpers.py",
             "uv.lock",
             "scripts/ci/lib/mutation_report.py",
