@@ -23,6 +23,9 @@ const LINK_PAGE_SOURCE = "/l/:slug*";
 /** Same-origin MCP-UI sandbox proxy, iframed by MCPAppRenderer; the one page the app frames. */
 export const SANDBOX_PROXY_PATH = "/mcp-sandbox-proxy.html";
 
+/** The page whose form the API answers with a redirect to the chosen provider's own sign-in. */
+const CONNECT_PAGE_PATH = "/connect";
+
 const CSP_REPORT_GROUP = "posthog";
 
 // PostHog's CSP violation sink (posthog.com/docs/csp-tracking); the trailing slash is required.
@@ -88,6 +91,9 @@ const CSP_DIRECTIVES = [
 
 const CONTENT_SECURITY_POLICY = CSP_DIRECTIVES.map((directive) => directive.join(" ")).join("; ");
 
+// Enforced everywhere, since no page needs an exception; the rest waits for the report-only soak.
+const ENFORCED_DIRECTIVES = "object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+
 /** Headers both the site and the sandbox proxy carry. */
 const BASE_HEADERS = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -101,11 +107,15 @@ const BASE_HEADERS = [
 const SITE_HEADERS = [
   { key: "X-Frame-Options", value: "DENY" },
   ...BASE_HEADERS,
+  { key: "Content-Security-Policy", value: `${ENFORCED_DIRECTIVES}; form-action 'self'` },
   { key: "Content-Security-Policy-Report-Only", value: CONTENT_SECURITY_POLICY },
   ...(cspReportUrl
     ? [{ key: "Reporting-Endpoints", value: `${CSP_REPORT_GROUP}="${cspReportUrl}"` }]
     : []),
 ];
+
+// Chrome checks form-action on every redirect, and a user's own server can sign in on any host.
+const CONNECT_PAGE_HEADERS = [{ key: "Content-Security-Policy", value: ENFORCED_DIRECTIVES }];
 
 // No site CSP here: the proxy writes MCP app HTML into a child frame that would
 // inherit it, and it ships its own meta CSP. Only framing is constrained.
@@ -121,6 +131,7 @@ const escapedProxyPath = SANDBOX_PROXY_PATH.slice(1).replaceAll(".", "\\.");
 export const NEXT_SECURITY_HEADER_RULES = [
   { source: `/((?!${escapedProxyPath}$).*)`, headers: SITE_HEADERS },
   { source: SANDBOX_PROXY_PATH, headers: SANDBOX_PROXY_HEADERS },
+  { source: CONNECT_PAGE_PATH, headers: CONNECT_PAGE_HEADERS },
   // A shared HTML file may open popups that leave its sandbox; this severs their
   // window.opener, so none can navigate the viewer's tab to a lookalike page.
   {
@@ -141,6 +152,9 @@ export function renderStaticHeaders(cacheRules) {
     "# Security headers, generated from security-headers.mjs by scripts/write-static-headers.mjs.",
     "/*",
     ...headerLines(SITE_HEADERS),
+    CONNECT_PAGE_PATH,
+    ...CONNECT_PAGE_HEADERS.map(({ key }) => `  ! ${key}`),
+    ...headerLines(CONNECT_PAGE_HEADERS),
     SANDBOX_PROXY_PATH,
     ...SITE_HEADERS.map(({ key }) => `  ! ${key}`),
     ...headerLines(SANDBOX_PROXY_HEADERS),

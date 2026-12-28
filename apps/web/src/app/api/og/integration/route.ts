@@ -2,15 +2,20 @@ import type { PublicIntegrationDetailResponse } from "@shared/api/generated";
 import type { NextRequest } from "next/server";
 import { internalApiHeaders } from "@/lib/internalApiHeaders";
 import { cardResponse, loadAppIcon } from "../card";
-import { createErrorResponse, getApiBaseUrl, getBaseUrl } from "../lib";
+import {
+  createErrorResponse,
+  getApiBaseUrl,
+  getBaseUrl,
+  pathSegment,
+} from "../lib";
 
 async function fetchIntegration(
   apiBaseUrl: string,
-  identifier: string,
+  segment: string,
 ): Promise<PublicIntegrationDetailResponse | null> {
   try {
     const response = await fetch(
-      `${apiBaseUrl}/integrations/public/${identifier}`,
+      `${apiBaseUrl}/integrations/public/${segment}`,
       { cache: "no-store", headers: internalApiHeaders() },
     );
     if (response.ok) {
@@ -27,8 +32,10 @@ export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const identifier = searchParams.get("slug") ?? searchParams.get("id");
   if (!identifier) return new Response("Missing slug", { status: 400 });
+  const segment = pathSegment(identifier);
+  if (!segment) return new Response("Invalid slug", { status: 400 });
   try {
-    const integration = await fetchIntegration(getApiBaseUrl(), identifier);
+    const integration = await fetchIntegration(getApiBaseUrl(), segment);
     const icon = await loadAppIcon(
       getBaseUrl(request.url),
       integration?.integrationId ?? identifier,
