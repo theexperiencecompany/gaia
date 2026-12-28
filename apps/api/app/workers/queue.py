@@ -8,9 +8,8 @@ the job payload; app.workers.task_envelope.arq_task pops them back off before
 the task function runs and binds them around it. No task
 signature knows about it, and no call site can forget it.
 
-Deploy note: because the id rides in the job payload, a worker running code
-older than this module would reject the kwarg. API and worker ship from the same
-image, so they only skew during a restart.
+Deploy note: a job outlives the code that queued it, so a worker may be older than its
+producer (a rolling deploy, a rollback). It drops a reserved kwarg it does not know.
 """
 
 from datetime import datetime, timedelta
@@ -23,6 +22,8 @@ from arq.jobs import Job
 from shared.py.analytics.context import bound_analytics_context
 from shared.py.wide_events import get_trace_id
 
+#: What every field of ours in a job's payload starts with, so a worker can tell one it does not know.
+RESERVED_KWARG_PREFIX = "_gaia_"
 TRACE_ID_KWARG = "_gaia_trace_id"
 ANALYTICS_CONTEXT_KWARG = "_gaia_analytics_context"
 
