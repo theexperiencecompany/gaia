@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+/** An email is someone else's page: it cannot ask for input, run code, load from other sites or open one unasked. */
+
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EmailBody } from "@/components/card-kit/EmailBody";
+
+const MAIL = `
+  <p>Hello</p>
+  <form action="https://evil.example"><input name="password"><button>Sign in</button></form>
+  <script>alert(1)</script>
+  <iframe src="https://evil.example/login"></iframe>
+  <base href="https://evil.example/">
+  <img src="https://evil.example/pixel.png">
+  <a href="https://evil.example/offer">Offer</a>`;
+
+function renderMail(html: string): HTMLIFrameElement {
+  const { container } = render(<EmailBody html={html} isPaper />);
+  const frame = container.querySelector("iframe");
+  if (!frame) throw new Error("the email is not framed");
+  return frame;
+}
+
+/** The framed page, parsed from what the frame was given. */
+function framedPage(frame: HTMLIFrameElement): Document {
+  return new DOMParser().parseFromString(
+    frame.getAttribute("srcdoc") ?? "",
+    "text/html",
+  );
+}
+
+function policy(frame: HTMLIFrameElement): string {
+  return (
+    framedPage(frame)
+      .querySelector('meta[http-equiv="Content-Security-Policy"]')
+      ?.getAttribute("content") ?? ""
+  );
+}
+
+/** jsdom does not load srcdoc, so put the page in the frame and say it loaded, as a browser does. */
+function loadFrame(frame: HTMLIFrameElement): Document {
+  const page = frame.contentDocument as Document;
+  page.body.innerHTML = framedPage(frame).body.innerHTML;
+  fireEvent.load(frame);
+  return page;
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("EmailBody", () => {
+  it("frames the mail in a page that can run no script", () => {
+    const frame = renderMail(MAIL);
+
+    expect(frame.getAttribute("sandbox")).toBe("allow-same-origin");
+    expect(policy(frame)).toMatch(/^default-src 'none'/);
+    expect(framedPage(frame).body.textContent).toContain("Hello");
+  });
+
+  it("keeps no form, script, frame or base address", () => {
+    const page = framedPage(renderMail(MAIL));
+
+    expect(
+      page.querySelectorAll("form, input, button, script, iframe, base[href]"),
+    ).toHaveLength(0);
+  });
+
+  it("loads other sites' images only after the user asks", () => {
+    const frame = renderMail(MAIL);
+    expect(policy(frame)).toContain("img-src data:;");
+
+    fireEvent.click(screen.getByRole("button", { name: /show images/i }));
+
+    expect(policy(frame)).toMatch(/img-src [^;]*https:/);
+    expect(screen.queryByRole("button", { name: /show images/i })).toBeNull();
+  });
+
+  it("offers no images on a mail that has none", () => {
+    renderMail("<p>Hello</p>");
+
+    expect(screen.queryByRole("button", { name: /show images/i })).toBeNull();
+  });
+
+  it("opens a link only after the user confirms its host", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const frame = renderMail(MAIL);
+    const link = loadFrame(frame).querySelector("a") as HTMLAnchorElement;
+
+    await act(async () => {
+      fireEvent.click(link);
+    });
+    expect(open).not.toHaveBeenCalled();
+    expect((await screen.findByRole("dialog")).textContent).toContain(
+      "evil.example",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /open link/i }));
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledWith(
+        "https://evil.example/offer",
+        "_blank",
+        "noopener,noreferrer",
+      ),
+    );
+  });
+});
