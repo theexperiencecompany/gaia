@@ -593,8 +593,10 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             if isinstance(session, AuthenticatedUser):
                 request.state.user = session
                 request.state.authenticated = True
-            # An unavailable check is transient, like the WorkOS path's error: no rejection.
-            elif session is not LocalSessionFailure.UNAVAILABLE:
+            # An unavailable check is transient, so it is no rejection.
+            elif session is LocalSessionFailure.UNAVAILABLE:
+                request.state.session_check_unavailable = True
+            else:
                 request.state.auth_failure = session
 
         await self._authenticate_agent_token(request, auth_provider="email")
