@@ -14,6 +14,12 @@ vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
   useIntegrations: () => ({ integrations: [GMAIL] }),
 }));
 
+const path = vi.hoisted(() => ({ current: "/integrations" }));
+vi.mock("@/i18n/navigation", () => ({ usePathname: () => path.current }));
+vi.mock("@/features/integrations/hooks/useMarketplaceCategories", () => ({
+  useMarketplaceCategories: () => ["sales", "design"],
+}));
+
 vi.mock("@/features/integrations/components/IntegrationIcon", () => ({
   IntegrationIcon: () => null,
 }));
@@ -39,5 +45,27 @@ describe("the integrations nav list", () => {
     fireEvent.click(item);
 
     expect(useLayoutStore.getState().rightSidebar.isOpen).toBe(false);
+  });
+
+  it("gives its place to the categories in the marketplace, and folds into the way back", () => {
+    path.current = "/integrations/marketplace";
+    window.history.replaceState(null, "", path.current);
+    render(<IntegrationsSidebar />);
+
+    expect(screen.queryByText("Gmail")).toBeNull();
+    const back = screen.getByRole("link", { name: /My integrations/ });
+    expect(back.getAttribute("href")).toBe("/integrations");
+    expect(back.textContent).toContain("1");
+    const current = () =>
+      screen
+        .getAllByRole("button")
+        .filter((button) => button.getAttribute("aria-current"))
+        .map((button) => button.textContent);
+    expect(current()).toEqual(["All apps"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sales" }));
+
+    expect(current()).toEqual(["Sales"]);
+    expect(window.location.search).toBe("?category=sales");
   });
 });

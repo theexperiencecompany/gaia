@@ -18,9 +18,9 @@ from app.models.oauth_models import IntegrationContent, IntegrationFAQ, Integrat
 from app.services.integrations import integration_inference_service as inference
 from app.services.integrations.integration_inference_service import (
     _is_complete,
-    _server_domain,
     infer_integration_category,
     infer_integration_content,
+    server_domain,
 )
 
 _MOD = "app.services.integrations.integration_inference_service"
@@ -127,16 +127,16 @@ class TestToolsCatalog:
 
 class TestServerDomain:
     def test_hostname_extracted(self):
-        assert _server_domain("https://mcp.example.com/mcp") == "mcp.example.com"
+        assert server_domain("https://mcp.example.com/mcp") == "mcp.example.com"
 
     def test_credentials_never_leak(self):
-        assert _server_domain("https://user:secret@mcp.example.com") == "mcp.example.com"
+        assert server_domain("https://user:secret@mcp.example.com") == "mcp.example.com"
 
     def test_port_stripped(self):
-        assert _server_domain("https://mcp.example.com:8080") == "mcp.example.com"
+        assert server_domain("https://mcp.example.com:8080") == "mcp.example.com"
 
     def test_unknown_for_unparseable(self):
-        assert _server_domain("not a url") == "unknown"
+        assert server_domain("not a url") == "unknown"
 
 
 class TestInferIntegrationCategory:

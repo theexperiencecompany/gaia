@@ -897,6 +897,7 @@
 @source "../../../features/integrations/components/KeyConnectModal.tsx";
 @source "../../../features/integrations/components/LazyMentionEditor.tsx";
 @source "../../../features/integrations/components/MarketplaceSections.tsx";
+@source "../../../features/integrations/components/MarketplaceTrail.tsx";
 @source "../../../features/integrations/components/MCPIntegrationModal.tsx";
 @source "../../../features/integrations/components/MentionChip.tsx";
 @source "../../../features/integrations/components/MentionEditor.tsx";
@@ -906,6 +907,7 @@
 @source "../../../features/integrations/components/PermissionCard.tsx";
 @source "../../../features/integrations/components/PermissionModeDecision.tsx";
 @source "../../../features/integrations/components/PermissionToolList.tsx";
+@source "../../../features/integrations/components/PublisherName.tsx";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/hooks/useAddableApps.ts";
 @source "../../../features/integrations/hooks/useCategoryParam.ts";
@@ -920,9 +922,11 @@
 @source "../../../features/integrations/hooks/useIntegrationsList.ts";
 @source "../../../features/integrations/hooks/useIntegrationStatusWebSocket.ts";
 @source "../../../features/integrations/hooks/useIntegrationTools.ts";
+@source "../../../features/integrations/hooks/useMarketplaceCategories.ts";
 @source "../../../features/integrations/hooks/usePendingDeepLink.ts";
 @source "../../../features/integrations/hooks/usePrimaryAccountName.ts";
 @source "../../../features/integrations/lib/categoryPanels.ts";
+@source "../../../features/integrations/lib/inMarketplace.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
 @source "../../../features/integrations/utils/catalog.ts";

@@ -99,6 +99,7 @@ WITHOUT_A_USER_ID = {
     "erase_deleted_accounts": "erases the account",
     "count_product_totals": "counts, and names nobody",
     "run_broadcasts_task": "skips their copy",
+    "review_published_integration": "judges a public app, and outlives its maker as the app does",
 }
 
 pytestmark = pytest.mark.unit

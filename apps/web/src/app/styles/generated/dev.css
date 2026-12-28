@@ -667,6 +667,7 @@
 @source "../../../features/integrations/components/PermissionCard.tsx";
 @source "../../../features/integrations/components/PermissionModeDecision.tsx";
 @source "../../../features/integrations/components/PermissionToolList.tsx";
+@source "../../../features/integrations/components/PublisherName.tsx";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
 @source "../../../features/integrations/hooks/useIntegrationAccounts.ts";

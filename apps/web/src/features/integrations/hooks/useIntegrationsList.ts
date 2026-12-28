@@ -1,7 +1,7 @@
 import { isInUse, useIntegrationCatalog } from "@shared/integrations";
 import { useMemo } from "react";
-import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import type { IntegrationsView } from "../components/IntegrationsList";
+import { isInMarketplace } from "../lib/inMarketplace";
 import { useIntegrations } from "./useIntegrations";
 
 interface UseIntegrationsListParams {
@@ -16,15 +16,15 @@ export function useIntegrationsList({
   selectedCategory,
 }: UseIntegrationsListParams) {
   const { integrations, isPending, connectIntegration } = useIntegrations();
-  const userId = useCurrentUser()?.user_id;
   const listed = useMemo(
-    () => (view === "mine" ? integrations.filter(isInUse) : integrations),
+    () => integrations.filter(view === "mine" ? isInUse : isInMarketplace),
     [view, integrations],
   );
   const catalog = useIntegrationCatalog({
     integrations: listed,
     isPending,
-    userId,
+    // Neither view lists the user's own apps apart.
+    userId: undefined,
     searchQuery,
     selectedCategory,
   });

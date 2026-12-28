@@ -374,6 +374,18 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             IntegrationRow.mcp_server_url_normalized == key,
         )
 
+    async def published_at_server(self, server_url: str, *, except_id: str) -> Integration | None:
+        """Return another published integration at this server URL, normalization-insensitive."""
+        key = dedup_server_url_key(server_url)
+        if key is None:
+            return None
+        return await self._find_one(
+            _is_custom(),
+            IntegrationRow.is_public.is_(True),
+            IntegrationRow.mcp_server_url_normalized == key,
+            IntegrationRow.integration_id != except_id,
+        )
+
     async def find_custom_connector(
         self, created_by: str, provider_domain: str
     ) -> Integration | None:

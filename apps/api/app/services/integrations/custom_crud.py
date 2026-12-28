@@ -32,6 +32,7 @@ from app.services.device.device_service import (
     device_server_for_integration,
     forget_deleted_device_server,
 )
+from app.services.integrations.published_review_queue import queue_published_review
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
 )
@@ -214,6 +215,8 @@ async def _clear_caches_showing(
     edited = update.model_dump(exclude_unset=True).keys()
     if updated is not None and updated.is_public:
         await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
+        # Publishing vouched for the old name, words and server.
+        await queue_published_review(integration_id)
     if updated is not None and "name" in edited:
         # The roll-up names each app beside its tools.
         await invalidate_mcp_tools_cache()

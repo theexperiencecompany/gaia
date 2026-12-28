@@ -1,5 +1,6 @@
 """Integration config, catalog, and connection routes."""
 
+import contextlib
 import secrets
 from typing import Annotated
 
@@ -34,10 +35,12 @@ from app.constants.integrations import (
     MANAGED_BY_MCP,
     ConnectEntry,
     IntegrationCategory,
+    IntegrationStatus,
 )
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
 from app.constants.platform_links import platform_callback_path
+from app.db.repositories.integrations import integration_repository
 from app.db.repositories.users import user_repository
 from app.models.oauth_models import ConnectStart
 from app.models.user_models import AuthenticatedUser
@@ -80,6 +83,7 @@ from app.services.integrations.my_integrations import (
     get_integration_tools,
     get_my_integrations,
 )
+from app.services.integrations.user_integrations import add_user_integration
 from app.services.mcp.mcp_oauth import oauth_state_token
 from app.services.mcp.mcp_token_store import bind_oauth_state_to_browser, oauth_browser_cookie
 from app.services.oauth.connect_finish import finish_handed_back
@@ -251,6 +255,15 @@ async def list_addable_app_categories(
     return summary
 
 
+async def _add_gaias_app(user_id: str, app_id: str) -> str:
+    """Add one of GAIA's own apps for the user and return the id it connects by."""
+    known = get_integration_by_id(app_id)
+    # A directory server is the user's once its sign-in starts; a Composio app is defined first.
+    if known is not None and known.origin == "directory":
+        return app_id
+    return (await add_toolkit_for_user(user_id, app_id)).integration_id
+
+
 @router.post(
     "/apps/{slug}/connect",
     responses=error_responses({404: "Not Found", 422: "The app cannot be added"}),
@@ -264,11 +277,13 @@ async def connect_addable_app(
 ) -> ConnectIntegrationResponse:
     """Add an app to the user's account and start its sign-in."""
     log.set(operation="connect_addable_app", user={"id": user.user_id}, toolkit=slug)
-    integration_id = slug.lower()
-    known = get_integration_by_id(integration_id)
-    # A directory server is the user's once its sign-in starts; a Composio app is defined first.
-    if known is None or known.origin != "directory":
-        integration_id = (await add_toolkit_for_user(user.user_id, integration_id)).integration_id
+    if await integration_repository.get_public(slug) is not None:
+        integration_id = slug
+        # Already theirs when the user tries again.
+        with contextlib.suppress(ValueError):
+            await add_user_integration(user.user_id, slug, initial_status=IntegrationStatus.CREATED)
+    else:
+        integration_id = await _add_gaias_app(user.user_id, slug.lower())
     resolved = await IntegrationResolver.resolve_for_user(integration_id, user.user_id)
     if resolved is None:
         raise AppError(

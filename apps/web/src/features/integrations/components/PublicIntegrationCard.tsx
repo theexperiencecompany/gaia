@@ -96,7 +96,7 @@ export const PublicIntegrationCard: React.FC<PublicIntegrationCardProps> = ({
                 )}
               </div>
               <span className="text-xs text-ink-faint truncate max-w-40">
-                {integration.creator?.name ?? "Community"}
+                {integration.creator?.name ?? "A GAIA user"}
               </span>
             </div>
           )}

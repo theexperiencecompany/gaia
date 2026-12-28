@@ -75,8 +75,9 @@ async def composio(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[list[str]]:
     service.create_auth_config = AsyncMock(return_value="ac_copper")
     for module in (toolkit_catalog, toolkit_enablement, integration_connection_service):
         monkeypatch.setattr(module, "get_composio_service", lambda: service)
-    # Copper alone: the companies' own servers are listed beside Composio's apps.
+    # Copper alone: companies' own servers, and what other tests published to this database, are listed too.
     monkeypatch.setattr(addable_apps, "MCP_DIRECTORY", ())
+    monkeypatch.setattr(addable_apps, "_published_apps", AsyncMock(return_value=[]))
     for module in (toolkit_catalog, addable_apps):
         monkeypatch.setattr(
             module,

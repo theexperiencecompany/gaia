@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The integrations page says what is missing on this instance in place, with the fix, never in a passing toast. */
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const user = { role: "admin" as "admin" | "member" };
@@ -87,11 +87,14 @@ describe("the integrations banner", () => {
     expect(screen.queryByText(/composio/i)).toBeNull();
   });
 
-  it("leads on from the marketplace inside the app to what the community published", () => {
+  it("offers only the way to add an app the marketplace does not have, once there", () => {
     user.role = "member";
-    render(<IntegrationsBanner view="marketplace" onAddMcpServer={vi.fn()} />);
+    const add = vi.fn();
+    render(<IntegrationsBanner view="marketplace" onAddMcpServer={add} />);
 
-    expect(linkTo(/community apps/i)).toBe("/marketplace");
+    expect(screen.queryByRole("link")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add MCP server" }));
+    expect(add).toHaveBeenCalledOnce();
   });
 });
 
