@@ -207,6 +207,24 @@ async def _move_to_new_server(
     return updated
 
 
+async def _clear_caches_showing(
+    integration_id: str, updated: Integration | None, update: IntegrationUpdate, *, moved: bool
+) -> None:
+    """Drop what caches show of an edited integration: its public page, its name, its members' catalogs."""
+    edited = update.model_dump(exclude_unset=True).keys()
+    if updated is not None and updated.is_public:
+        await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
+    if updated is not None and "name" in edited:
+        # The roll-up names each app beside its tools.
+        await invalidate_mcp_tools_cache()
+
+    # name / description and the connection status all embed into every user's cached
+    # catalog item (MyIntegrationItem + connected-list). Bust those users so the
+    # change shows next turn instead of lingering for the 24h cache TTL.
+    if moved or {"name", "description"} & edited:
+        await invalidate_integration_users_caches(integration_id)
+
+
 async def update_custom_integration(
     user_id: str,
     integration_id: str,
@@ -238,16 +256,7 @@ async def update_custom_integration(
         updated = await _move_to_new_server(integration_id, user_id, old_server_url, update)
     else:
         updated = await integration_repository.update(integration_id, update)
-    if updated is not None and updated.is_public:
-        await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
-
-    # name / description and the connection status all embed into every user's cached
-    # catalog item (MyIntegrationItem + connected-list). Bust those users so the
-    # change shows next turn instead of lingering for the 24h cache TTL.
-    catalog_fields = {"name", "description"}
-    if moved or catalog_fields & update.model_dump(exclude_unset=True).keys():
-        await invalidate_integration_users_caches(integration_id)
-
+    await _clear_caches_showing(integration_id, updated, update, moved=moved)
     return updated
 
 

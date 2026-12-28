@@ -4,8 +4,9 @@ Every access is by the business file_id (UNIQUE) scoped to the owning user; the 
 (ObjectId) is incidental but surfaces as id because the update endpoint still returns it.
 """
 
-from sqlalchemy import exists, or_, update as sql_update
+from sqlalchemy import exists, or_, select, update as sql_update
 
+from app.db.gaps import found_first
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.content import FileRow
 from app.db.tables.vectors import DocumentEmbedding
@@ -41,11 +42,16 @@ class FilesRepository(UserScopedPostgresRepository[FileDocument, FileUpdate]):
     ) -> list[FileDocument]:
         """One file_id-ordered page of files with a summary and no document vector under model."""
         # pragma: no mutate start — ascending is any direction but -1
+        gaps = found_first(
+            select(FileRow.file_id).where(
+                or_(FileRow.page_wise_summary.is_not(None), FileRow.description.is_not(None)),
+                ~exists().where(
+                    DocumentEmbedding.file_id == FileRow.file_id, DocumentEmbedding.model == model
+                ),
+            )
+        )
         return await self._find(
-            or_(FileRow.page_wise_summary.is_not(None), FileRow.description.is_not(None)),
-            ~exists().where(
-                DocumentEmbedding.file_id == FileRow.file_id, DocumentEmbedding.model == model
-            ),
+            FileRow.file_id.in_(select(gaps.c.file_id)),
             *(() if user_id is None else (FileRow.user_id == user_id,)),
             *(() if after_id is None else (FileRow.file_id > after_id,)),
             sort=[("file_id", 1)],

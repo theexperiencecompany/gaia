@@ -15,7 +15,7 @@ VectorColumn = InstrumentedAttribute[list[float]] | ColumnElement[list[float]]
 def model_vector(
     column: InstrumentedAttribute[list[float]], model: str
 ) -> ColumnElement[list[float]]:
-    """Cast a vector column to the model's size: what its HNSW index covers; a wrong size fails loud."""
+    """Cast a vector column to the model's size: a vector of another size fails loud."""
     return cast(column, Vector(EMBEDDING_MODELS[model].dims))
 
 
@@ -25,7 +25,7 @@ def shortened(vector: Sequence[float]) -> list[float]:
 
 
 def cosine_distance(column: VectorColumn, query: Sequence[float]) -> ColumnElement[float]:
-    """Cosine distance of a vector column to the query, in [0, 2]; what an HNSW index orders by."""
+    """Cosine distance of a vector column to the query, in [0, 2]."""
     # pgvector's comparator is untyped; the expression is a float.
     distance = typing_cast("ColumnElement[float]", column.cosine_distance(list(query)))
     return distance
