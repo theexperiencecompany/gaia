@@ -128,6 +128,11 @@ concurrency:
   cancel-in-progress: false
   queue: max
 
+env:
+  # git gives up on a download that stalls for 20 s, so checkout's own retry runs.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
+
 jobs:
   # The one affected check every image lane gates on. GitHub-hosted only (org
   # rule: no blacksmith anywhere). Skips entirely in phase=deploy (the deploy

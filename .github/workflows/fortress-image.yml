@@ -20,6 +20,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # git gives up on a download that stalls for 20 s, so checkout's own retry runs.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
+
 jobs:
   docker-api-fortress:
     runs-on: ubuntu-24.04
