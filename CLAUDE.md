@@ -54,6 +54,7 @@ One review of the briefing stack found about 150 issues: two copies of one pipel
 - **Search before you build, then extend; never add a rival.** The rule is `.claude/rules/general.md`, "DRY — Search Before You Build".
 - **Run the `debt-review` skill** (`.agents/skills/debt-review/`) when a PR is code-ready, when a stack reaches about 3 PRs, and before any handoff. Fix its findings in the same PR or stack, or raise each one to the founder by name. Never drop one silently.
 - **Ratchet baselines never grow without the founder's explicit approval.** This covers `scripts/ci/baselines/*`, `tools/lints/*_baseline.txt`, `apps/api/tests/meta/*_baseline.txt` and the `*ALLOWLIST*` literals in `tools/lints/`. The `baseline-growth` check fails a PR that adds an entry or loosens a bound, unless the change writes `# growth approved by <login> on YYYY-MM-DD: <reason>` directly above it. Write that line only after the founder has approved that growth in words. Never write it to get a PR green. Shrinking a baseline needs no approval.
+- **Never post `/approve-ignores` on a PR.** A new ignore (`noqa`, `nosec`, `ty: ignore`, …) or baseline growth needs an org member's approving review, or that exact comment from a repo admin, who may post it on their own PR. You post with a person's login, so GitHub cannot tell you apart: the comment is theirs alone to type, even when they approve in chat. Give them the PR link and the command.
 
 ### Agent Guidelines (Karpathy-inspired)
 
