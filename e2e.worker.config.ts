@@ -43,8 +43,10 @@ export default {
   assertionTimeout: 10_000,
   // Match the Playwright config: a deterministic gate does not retry.
   retries: 0,
-  // Read-only routes against one booted workerd instance; 2 workers fit comfortably beside the tmpfs build.
-  workers: 2,
+  // Stateless read-only routes against one booted workerd instance; fullyParallel
+  // spreads styled-routes' 23 pages across all 4 cores (~68s -> ~18s).
+  fullyParallel: true,
+  workers: 4,
   output: ".e2e/worker",
   reporters: ["list"],
   trace: "off",
