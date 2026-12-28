@@ -69,9 +69,9 @@ rules:
     status: "covered-by:apps/bots/__tests__/telegram/adapter.test.ts"
 
   - id: bots_telegram.start_payload_links
-    rule: "A /start deep-link payload is redeemed and the whole first contact sent; when it fails to redeem the bot does not chat."
-    source: "apps/bots/__tests__/telegram/adapter.test.ts:948"
-    code: "apps/bots/telegram/src/adapter.ts:144"
+    rule: "A /start deep-link payload is offered, naming the account, and a yes links it; when the payload is refused the bot does not chat."
+    source: "apps/bots/__tests__/telegram/adapter.test.ts:910"
+    code: "apps/bots/telegram/src/adapter.ts:170"
     kind: sequence
     tool: unit-level
     harm: "medium: onboarding's one-tap link silently fails"

@@ -10,19 +10,19 @@ Why: Telegram resends /start and mobile clients re-fire deep links, so two taps 
 A double run greets the user twice; a refused tap that burns the code strands them mid-onboarding.
 
 Code, one atomic step per await (apps/api/app/):
-  start        api/v1/endpoints/bot_links.py:153 redeem_link_code, two taps of one code
-  set_nx       services/platform_link_code_service.py:136 SET claim 1 NX EX 300 (3 attempts, :135)
-  get_claim    :146 GET claim on a lost SET NX: "1" twin in flight, "spent" spent, gone -> retry;
-               503 after the last attempt (:152)
-  get_payload  :159 GET the code's record; gone -> release (:161)
-  link         bot_links.py:238 require_platform_plan (refused -> release, :268) then
-               :247 complete_platform_link (PostLinkSideEffectError after the link, :256)
-  release      :165 DEL claim
-  spend_marker :187 SET claim spent EX ttl (discard_platform_link_code)
-  spend_record :195 DEL the code's record
-  resolve      bot_links.py:192 resolve_bot_user: is this platform account already linked?
+  start        api/v1/endpoints/bot_links.py:291 _redeem_offer, two yeses to one offered code
+  set_nx       services/platform_link_code_service.py:186 SET claim 1 NX EX 300 (3 attempts, :185)
+  get_claim    :197 GET claim on a lost SET NX: "1" twin in flight, "spent" spent, gone -> retry;
+               503 after the last attempt (:203)
+  get_payload  :210 GET the code's record; gone -> release (:212)
+  link         bot_links.py:338 require_platform_plan (refused -> release, :368) then
+               :352 complete_platform_link (PostLinkSideEffectError after the link, :359)
+  release      :219 DEL claim
+  spend_marker :232 SET claim spent EX ttl (discard_platform_link_code)
+  spend_record :240 DEL the code's record
+  resolve      bot_links.py:304 resolve_bot_user: is this platform account already linked?
   lapse        the code record's TTL running out before a tap
-Not modelled: a process dying between the link and the spend (the claim's 5-minute TTL is the
+Not modelled: the offer before the yes (one Redis read, dropped after a link), and a process dying between the link and the spend (the claim's 5-minute TTL is the
 recovery net there).
 """
 

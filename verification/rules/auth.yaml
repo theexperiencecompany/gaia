@@ -140,10 +140,19 @@
   harm: 'high - two accounts for one person, split history and billing'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_oauth_first_sign_in_double_callback.py'
 
+- id: 'auth.link_code_needs_a_yes'
+  rule: 'Presenting a link code links nothing: the bot names the account it is for, and only a yes from that same platform account links it.'
+  source: 'apps/api/app/api/v1/endpoints/bot_links.py:204'
+  code: 'apps/api/app/api/v1/endpoints/bot_links.py:270'
+  kind: permission
+  tool: unit-level
+  harm: 'high - a forwarded link puts a chat on someone else''s GAIA account'
+  status: 'covered-by:apps/api/tests/unit/api/test_bot_links_endpoint.py'
+
 - id: 'auth.link_code_redeemed_once'
   rule: 'A platform link code links exactly one account however many redemptions race, and a redemption that failed before writing the link leaves the code redeemable.'
-  source: 'apps/api/app/services/platform_link_code_service.py:10'
-  code: 'apps/api/app/services/platform_link_code_service.py:131'
+  source: 'apps/api/app/services/platform_link_code_service.py:11'
+  code: 'apps/api/app/services/platform_link_code_service.py:178'
   kind: sequence/concurrency
   tool: tla-py real-code
   harm: 'high - a Telegram account linked to the wrong GAIA user'
@@ -152,7 +161,7 @@
 - id: 'auth.link_code_spent_after_link'
   rule: 'A link code whose link was written is spent even if a later side effect fails, so a retry never re-runs the link''s greeting and sync.'
   source: 'apps/api/app/services/platform_link_code_service.py:13'
-  code: 'apps/api/app/services/platform_link_code_service.py:175'
+  code: 'apps/api/app/services/platform_link_code_service.py:222'
   kind: failure-path
   tool: tla-py model
   harm: 'low - a duplicate "you''re connected" greeting'

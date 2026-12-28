@@ -138,6 +138,9 @@ PLATFORM_LINK_CODE_CLAIM_SPENT = "spent"
 # A lost claim whose marker is gone by the time it is read (a twin released, or
 # its claim lapsed) is retried this many times before it is answered as in flight.
 PLATFORM_LINK_CODE_CLAIM_ATTEMPTS = 3
+# The code a platform account presented, waiting for its yes: platform_link_offer:<platform>:<id>.
+PLATFORM_LINK_OFFER_PREFIX = "platform_link_offer"
+PLATFORM_LINK_OFFER_TTL = TEN_MINUTES_TTL
 # Desktop tool bridge — request ownership keys + per-request result channels.
 # A request key expiring means the desktop never answered; the result endpoint
 # rejects late POSTs whose key is gone.

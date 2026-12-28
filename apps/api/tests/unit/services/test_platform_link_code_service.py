@@ -20,7 +20,9 @@ from app.constants.cache import (
     PLATFORM_LINK_CODE_CLAIM_TTL,
     PLATFORM_LINK_CODE_PREFIX,
     PLATFORM_LINK_CODE_TTL,
+    PLATFORM_LINK_OFFER_TTL,
 )
+from app.models.bot_models import OfferLinkCodeRequest
 from app.models.user_models import OnboardingNeed, OnboardingPreferences
 import app.services.platform_link_code_service as svc
 from app.services.platform_link_code_service import (
@@ -29,8 +31,12 @@ from app.services.platform_link_code_service import (
     build_handoff_text,
     claim_platform_link_code,
     discard_platform_link_code,
+    drop_link_offer,
+    get_link_offer,
     mint_platform_link_code,
+    read_platform_link_code,
     release_platform_link_code,
+    store_link_offer,
 )
 from app.utils.errors import AppError
 
@@ -73,6 +79,10 @@ def fake_store(redis_set: AsyncMock) -> Generator[dict[str, tuple[object, int | 
     async def _delete(key: str) -> None:
         store.pop(key, None)
 
+    async def _get_and_delete(key: str) -> object | None:
+        entry = store.pop(key, None)
+        return None if entry is None else entry[0]
+
     async def _set_nx(name: str, value: str, *, ex: int | None = None, nx: bool = False):
         if nx and name in store:
             return None
@@ -88,6 +98,7 @@ def fake_store(redis_set: AsyncMock) -> Generator[dict[str, tuple[object, int | 
         patch.object(svc, "set_cache", AsyncMock(side_effect=_set)),
         patch.object(svc, "get_cache", AsyncMock(side_effect=_get)),
         patch.object(svc, "delete_cache", AsyncMock(side_effect=_delete)),
+        patch.object(svc, "get_and_delete_cache", AsyncMock(side_effect=_get_and_delete)),
         patch.object(svc, "redis_cache", redis),
     ):
         yield store
@@ -377,6 +388,76 @@ class TestClaimReleaseDiscard:
             user={"id": "user1"},
             operation="mint_platform_link_code",
         )
+
+
+OFFER = OfferLinkCodeRequest(
+    platform="whatsapp", platform_user_id="4915", code="CODE123", first_message=FIRST_MESSAGE
+)
+
+
+class TestLinkOffer:
+    """The code a platform account presented, held until that account says yes or no."""
+
+    async def test_reading_a_code_neither_takes_nor_spends_it(
+        self, fake_store: dict[str, tuple[object, int | None]]
+    ) -> None:
+        code = await mint_platform_link_code("user1", PREFS)
+        before = dict(fake_store)
+
+        assert await read_platform_link_code(code) == PlatformLinkCodePayload(
+            user_id="user1", preferences=PREFS
+        )
+        assert fake_store == before
+        assert await read_platform_link_code("unknown") is None
+
+    async def test_an_offer_waits_for_its_own_account_only(
+        self, fake_store: dict[str, tuple[object, int | None]]
+    ) -> None:
+        await store_link_offer(OFFER)
+
+        assert fake_store == {
+            "platform_link_offer:whatsapp:4915": (
+                OFFER.model_dump(mode="json"),
+                PLATFORM_LINK_OFFER_TTL,
+            )
+        }
+        assert await get_link_offer("whatsapp", "4915") == OFFER
+        assert await get_link_offer("whatsapp", "4916") is None
+        assert await get_link_offer("telegram", "4915") is None
+
+    async def test_a_newer_code_replaces_the_question(
+        self, fake_store: dict[str, tuple[object, int | None]]
+    ) -> None:
+        """A yes answers the last account named, never an earlier one."""
+        await store_link_offer(OFFER)
+        newer = OFFER.model_copy(update={"code": "CODE456"})
+        await store_link_offer(newer)
+
+        assert await get_link_offer("whatsapp", "4915") == newer
+
+    async def test_a_dropped_offer_is_gone_and_a_second_drop_says_so(
+        self, fake_store: dict[str, tuple[object, int | None]]
+    ) -> None:
+        await store_link_offer(OFFER)
+
+        assert await drop_link_offer("whatsapp", "4915") is True
+        assert await get_link_offer("whatsapp", "4915") is None
+        assert await drop_link_offer("whatsapp", "4915") is False
+
+    async def test_an_unstorable_offer_fails_loud(self) -> None:
+        """Asking a question whose yes can only answer 404 would strand the sender."""
+        with (
+            patch.object(svc, "set_cache", AsyncMock(return_value=False)),
+            pytest.raises(AppError) as excinfo,
+        ):
+            await store_link_offer(OFFER)
+
+        assert excinfo.value.status_code == 503
+        assert excinfo.value.to_dict() == {
+            "message": "Could not start platform linking. Please retry.",
+            "why": "the link offer could not be stored (Redis unavailable)",
+            "fix": "tap the link again in a moment; the code is still valid",
+        }
 
 
 class TestHandoffLinks:

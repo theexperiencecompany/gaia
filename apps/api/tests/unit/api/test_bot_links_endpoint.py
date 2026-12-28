@@ -1,8 +1,8 @@
 """Unit tests for the bot platform-linking endpoints.
 
 Split out of test_bot_endpoint.py to match the route split: these cover
-app/api/v1/endpoints/bot_links.py (create-link-token, redeem-link-code,
-link-token-info). Assertions are unchanged from the original module — only the
+app/api/v1/endpoints/bot_links.py (create-link-token, the offer, redeem and
+decline of a one-tap code, link-token-info). Assertions are unchanged from the original module — only the
 patch targets moved with the code.
 """
 
@@ -23,7 +23,8 @@ from app.constants.cache import (
 from app.models.bot_models import (
     CreateLinkTokenRequest,
     CreateLinkTokenResponse,
-    RedeemLinkCodeRequest,
+    LinkOfferAnswerRequest,
+    OfferLinkCodeRequest,
 )
 from app.models.conversation_log_models import Entry, Notice, UserMessage
 from app.models.payment_models import PlanType
@@ -38,6 +39,10 @@ from app.services.conversation.runtime import install_runtime_ports
 from app.services.outbound_delivery import OutboundResult
 from app.services.platform_link_code_service import LinkCodeClaim, PlatformLinkCodePayload
 from app.services.platform_link_completion import PostLinkSideEffectError
+from app.services.platform_link_service import (
+    AccountHasDifferentPlatformError,
+    PlatformAccountTakenError,
+)
 from app.utils.errors import AppError
 from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
@@ -48,7 +53,9 @@ from tests.unit.services.conversation.runtime_doubles import Runtime
 from app.api.v1.endpoints.bot_links import (  # isort: skip
     _persist_first_contact,
     create_link_token,
+    decline_link_code,
     get_link_token_info,
+    offer_link_code,
     redeem_link_code,
 )
 
@@ -341,7 +348,9 @@ class TestCreateLinkToken:
 # ---------------------------------------------------------------------------
 
 LINKED_USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-REDEEM_BODY = {"platform": "telegram", "platform_user_id": "TG42", "code": "CODE123"}
+#: What the bot sends once the person answered; the code stays on the server.
+ANSWER_BODY = {"platform": "telegram", "platform_user_id": "TG42"}
+OFFER_BODY = {**ANSWER_BODY, "code": "CODE123"}
 #: The bot headers naming the account that body is for.
 REDEEMER = {"bot_platform": "telegram", "bot_platform_user_id": "TG42"}
 
@@ -361,6 +370,12 @@ BUBBLES = [
     "One tap and that switches on. The link is live for the next hour:",
     "Gmail: https://gaia.test/connect/abc",
 ]
+GET_OFFER_PATCH = "app.api.v1.endpoints.bot_links.get_link_offer"
+DROP_OFFER_PATCH = "app.api.v1.endpoints.bot_links.drop_link_offer"
+READ_CODE_PATCH = "app.api.v1.endpoints.bot_links.read_platform_link_code"
+STORE_OFFER_PATCH = "app.api.v1.endpoints.bot_links.store_link_offer"
+PLAN_GATE_PATCH = "app.api.v1.endpoints.bot_links.require_platform_plan"
+LINKABLE_PATCH = "app.api.v1.endpoints.bot_links.PlatformLinkService.ensure_linkable"
 CLAIM_PATCH = "app.api.v1.endpoints.bot_links.claim_platform_link_code"
 DISCARD_PATCH = "app.api.v1.endpoints.bot_links.discard_platform_link_code"
 RELEASE_PATCH = "app.api.v1.endpoints.bot_links.release_platform_link_code"
@@ -402,6 +417,21 @@ class TestRedeemLinkCode:
     """POST /api/v1/bot/redeem-link-code."""
 
     @pytest.fixture(autouse=True)
+    def _offer(self):
+        """Hold the code this account was asked about and now answers yes to."""
+        with patch(
+            GET_OFFER_PATCH,
+            new_callable=AsyncMock,
+            return_value=OfferLinkCodeRequest(**OFFER_BODY),
+        ) as mock_offer:
+            yield mock_offer
+
+    @pytest.fixture(autouse=True)
+    def _drop_offer(self):
+        with patch(DROP_OFFER_PATCH, new_callable=AsyncMock, return_value=True) as mock_drop:
+            yield mock_drop
+
+    @pytest.fixture(autouse=True)
     def _linked_user(self):
         """Stub the user lookup the greeting reads the linked user's name from.
 
@@ -431,7 +461,7 @@ class TestRedeemLinkCode:
             yield mock_contact
 
     async def test_no_api_key(self, client: AsyncClient):
-        response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+        response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
         assert response.status_code == 401
 
     @patch(
@@ -440,8 +470,11 @@ class TestRedeemLinkCode:
         side_effect=_as_redeemer,
     )
     async def test_happy_path_links_and_hands_the_first_contact_to_completion(
-        self, _auth: AsyncMock, client: AsyncClient
+        self, _auth: AsyncMock, client: AsyncClient, _offer: AsyncMock
     ):
+        _offer.return_value = OfferLinkCodeRequest(
+            **OFFER_BODY, username="tg_user", display_name="TG User"
+        )
         with (
             patch(
                 CLAIM_PATCH,
@@ -453,10 +486,7 @@ class TestRedeemLinkCode:
                 COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()
             ) as mock_complete,
         ):
-            response = await client.post(
-                f"{BOT_BASE}/redeem-link-code",
-                json={**REDEEM_BODY, "username": "tg_user", "display_name": "TG User"},
-            )
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
         # Delivered on the outbound queue, so the bot is handed nothing to send.
@@ -500,7 +530,7 @@ class TestRedeemLinkCode:
             ) as mock_complete,
             patch(PERSIST_PATCH, new_callable=AsyncMock) as mock_persist,
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.json() == {
             "linked": True,
@@ -537,7 +567,7 @@ class TestRedeemLinkCode:
             patch(DISCARD_PATCH, new_callable=AsyncMock),
             patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
         _linked_user.assert_awaited_once_with(LINKED_USER_ID)
@@ -565,11 +595,11 @@ class TestRedeemLinkCode:
             patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
             patch(PERSIST_PATCH, new_callable=AsyncMock) as mock_persist,
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
         mock_persist.assert_awaited_once_with(
-            LINKED_USER_ID, RedeemLinkCodeRequest(**REDEEM_BODY), BUBBLES
+            LINKED_USER_ID, OfferLinkCodeRequest(**OFFER_BODY), BUBBLES
         )
 
     @patch(
@@ -602,7 +632,7 @@ class TestRedeemLinkCode:
             patch(f"{COMPLETION_MODULE}.capture", MagicMock()),
             patch("app.api.v1.endpoints.bot_links.log") as mock_log,
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
         assert response.json() == {
@@ -644,7 +674,7 @@ class TestRedeemLinkCode:
             patch(f"{COMPLETION_MODULE}.capture", MagicMock()),
             patch("app.api.v1.endpoints.bot_links.log") as mock_log,
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
         assert response.json() == {"linked": True, "delivered": True, "first_contact": []}
@@ -656,9 +686,10 @@ class TestRedeemLinkCode:
         side_effect=_as_redeemer,
     )
     async def test_the_message_the_user_sent_is_the_one_persisted(
-        self, _auth: AsyncMock, client: AsyncClient
+        self, _auth: AsyncMock, client: AsyncClient, _offer: AsyncMock
     ):
         """The WhatsApp prefill is editable, so the text that arrives is theirs."""
+        _offer.return_value = OfferLinkCodeRequest(**OFFER_BODY, first_message=OWN_MESSAGE)
         with (
             patch(
                 CLAIM_PATCH,
@@ -669,10 +700,7 @@ class TestRedeemLinkCode:
             patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
             patch(PERSIST_PATCH, new_callable=AsyncMock) as mock_persist,
         ):
-            response = await client.post(
-                f"{BOT_BASE}/redeem-link-code",
-                json={**REDEEM_BODY, "first_message": OWN_MESSAGE},
-            )
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
         assert last_await(mock_persist).args[1].first_message == OWN_MESSAGE
@@ -690,7 +718,7 @@ class TestRedeemLinkCode:
             patch(DISCARD_PATCH, new_callable=AsyncMock),
             patch(COMPLETE_PATCH, new_callable=AsyncMock) as mock_complete,
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 400
         assert "expired" in response.json()["message"].lower()
@@ -711,8 +739,8 @@ class TestRedeemLinkCode:
             patch(DISCARD_PATCH, new_callable=AsyncMock),
             patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
         ):
-            first = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
-            second = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            first = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
+            second = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert first.status_code == 200
         assert second.status_code == 400
@@ -739,7 +767,7 @@ class TestRedeemLinkCode:
             _already_linked.return_value = UserDocument(
                 email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
             )
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
         # The first tap's first contact was delivered and is still on screen;
@@ -775,7 +803,7 @@ class TestRedeemLinkCode:
             # The twin has not written the link yet — this is exactly what makes
             # the in-flight case different from a spent code.
             _already_linked.return_value = None
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
         assert response.json() == {"linked": True, "delivered": True, "first_contact": []}
@@ -803,7 +831,7 @@ class TestRedeemLinkCode:
             patch(DISCARD_PATCH, new_callable=AsyncMock) as mock_discard,
             patch(RELEASE_PATCH, new_callable=AsyncMock) as mock_release,
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 429
         mock_release.assert_awaited_once_with("CODE123")
@@ -836,7 +864,7 @@ class TestRedeemLinkCode:
         ):
             async with log_context("redeem_link_code_test"):
                 with pytest.raises(PostLinkSideEffectError) as excinfo:
-                    await redeem_link_code(request, RedeemLinkCodeRequest(**REDEEM_BODY))
+                    await redeem_link_code(request, LinkOfferAnswerRequest(**ANSWER_BODY))
 
         assert excinfo.value.__cause__ is broker_down
         mock_discard.assert_awaited_once_with("CODE123")
@@ -861,7 +889,7 @@ class TestRedeemLinkCode:
         link = AsyncMock(return_value=_link_result())
         request = MagicMock()
         request.state = _make_request(**REDEEMER)
-        body = RedeemLinkCodeRequest(**REDEEM_BODY)
+        body = LinkOfferAnswerRequest(**ANSWER_BODY)
         # The link the first redemption wrote before it fell over.
         _already_linked.return_value = UserDocument(
             email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
@@ -905,7 +933,7 @@ class TestRedeemLinkCode:
             patch(COMPLETE_PATCH, new_callable=AsyncMock) as mock_complete,
         ):
             _already_linked.return_value = None
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 400
         assert "expired" in response.json()["message"].lower()
@@ -913,7 +941,7 @@ class TestRedeemLinkCode:
 
     async def test_the_idempotent_answer_is_audited_as_a_link_that_already_held(self):
         """A success that writes nothing still needs its own audit entry and outcome, or a second tap is indistinguishable from a fresh link."""
-        body = RedeemLinkCodeRequest(platform="telegram", platform_user_id="TG42", code="CODE123")
+        body = LinkOfferAnswerRequest(**ANSWER_BODY)
         request = MagicMock()
         request.state = _make_request(**REDEEMER)
 
@@ -946,7 +974,7 @@ class TestRedeemLinkCode:
 
     async def test_the_in_flight_answer_is_audited_as_a_redemption_already_running(self):
         """The twin holds the claim, so no user id is known yet -- the bot is the actor."""
-        body = RedeemLinkCodeRequest(platform="telegram", platform_user_id="TG42", code="CODE123")
+        body = LinkOfferAnswerRequest(**ANSWER_BODY)
         request = MagicMock()
         request.state = _make_request(**REDEEMER)
 
@@ -1001,7 +1029,7 @@ class TestRedeemLinkCode:
                 ),
             ),
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 409
         # The refusal asks the user to unlink and tap again: the code must still
@@ -1017,7 +1045,7 @@ class TestRedeemLinkCode:
     )
     async def test_invalid_platform_is_rejected(self, _auth: AsyncMock, client: AsyncClient):
         response = await client.post(
-            f"{BOT_BASE}/redeem-link-code", json={**REDEEM_BODY, "platform": "myspace"}
+            f"{BOT_BASE}/redeem-link-code", json={**ANSWER_BODY, "platform": "myspace"}
         )
         assert response.status_code == 422
         # The rejection names the offending platform — a bot operator sending a
@@ -1047,7 +1075,7 @@ class TestRedeemLinkCode:
             ),
             patch(CLAIM_PATCH, new_callable=AsyncMock) as mock_claim,
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 403
         mock_claim.assert_not_awaited()
@@ -1073,7 +1101,7 @@ class TestRedeemLinkCode:
             ),
             patch(CLAIM_PATCH, new_callable=AsyncMock) as mock_claim,
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 403
         mock_claim.assert_not_awaited()
@@ -1091,7 +1119,7 @@ class TestRedeemLinkCode:
             patch(CLAIM_PATCH, new_callable=AsyncMock, return_value=LinkCodeClaim()),
             patch(DISCARD_PATCH, new_callable=AsyncMock),
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 400
         assert response.json() == {
@@ -1116,7 +1144,7 @@ class TestRedeemLinkCode:
             "app.api.v1.endpoints.bot_links.require_bot_api_key",
             new=AsyncMock(side_effect=_mismatched_request),
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 403
         assert response.json() == {
@@ -1139,7 +1167,7 @@ class TestRedeemLinkCode:
             patch(DISCARD_PATCH, new_callable=AsyncMock),
             patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
 
@@ -1163,7 +1191,7 @@ class TestRedeemLinkCode:
             ) as mock_plan,
             patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
         mock_claim.assert_awaited_once_with("CODE123")
@@ -1195,7 +1223,7 @@ class TestRedeemLinkCode:
             ),
             patch(COMPLETE_PATCH, new_callable=AsyncMock) as mock_complete,
         ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=REDEEM_BODY)
+            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 402
         mock_complete.assert_not_awaited()
@@ -1214,7 +1242,7 @@ class TestRedeemLinkCode:
             patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
             patch("app.api.v1.endpoints.bot_links.log") as mock_log,
         ):
-            result = await redeem_link_code(request, RedeemLinkCodeRequest(**REDEEM_BODY))
+            result = await redeem_link_code(request, LinkOfferAnswerRequest(**ANSWER_BODY))
 
         assert result.linked is True
         assert result.delivered is True
@@ -1228,7 +1256,7 @@ class TestRedeemLinkCode:
 
     async def test_a_successful_redemption_stamps_the_wide_event_and_the_audit_trail(self):
         """The audit entry is the only record of which GAIA user claimed which handle; the wide event makes the redemption findable at all."""
-        body = RedeemLinkCodeRequest(platform="telegram", platform_user_id="TG42", code="CODE123")
+        body = LinkOfferAnswerRequest(**ANSWER_BODY)
         request = MagicMock()
         request.state = _make_request(**REDEEMER)
 
@@ -1264,7 +1292,7 @@ class TestRedeemLinkCode:
 
     async def test_a_rejected_code_is_audited_with_its_reason_and_never_the_code(self):
         """A probe hammering codes must be findable in the audit entry, which never carries the code being guessed."""
-        body = RedeemLinkCodeRequest(platform="telegram", platform_user_id="TG42", code="CODE123")
+        body = LinkOfferAnswerRequest(**ANSWER_BODY)
         request = MagicMock()
         request.state = _make_request(**REDEEMER)
 
@@ -1313,14 +1341,14 @@ class TestRedeemLinkCode:
             ) as claim,
             pytest.raises(AppError) as refused,
         ):
-            await redeem_link_code(request, RedeemLinkCodeRequest(**REDEEM_BODY))
+            await redeem_link_code(request, LinkOfferAnswerRequest(**ANSWER_BODY))
 
         assert refused.value.status_code == 403
         claim.assert_not_awaited()
 
     async def test_a_header_mismatch_is_audited_as_a_mismatch_not_a_bad_code(self):
         """Two rejections share one audit message, so reason alone separates an expired link from an API key reaching for someone else's handle."""
-        body = RedeemLinkCodeRequest(platform="telegram", platform_user_id="TG42", code="CODE123")
+        body = LinkOfferAnswerRequest(**ANSWER_BODY)
         request = MagicMock()
         request.state = _make_request(bot_platform="telegram", bot_platform_user_id="SOMEONE_ELSE")
 
@@ -1343,6 +1371,259 @@ class TestRedeemLinkCode:
                 "reason": "platform_header_mismatch",
             }
         ]
+
+    async def test_a_yes_with_no_question_waiting_links_nothing(self, _offer: AsyncMock):
+        """A plain yes in an ordinary chat answers 404, which the bot reads as a normal message."""
+        _offer.return_value = None
+        request = MagicMock()
+        request.state = _make_request(**REDEEMER)
+        with (
+            patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
+            patch(CLAIM_PATCH, new_callable=AsyncMock) as mock_claim,
+            pytest.raises(AppError) as refused,
+        ):
+            await redeem_link_code(request, LinkOfferAnswerRequest(**ANSWER_BODY))
+
+        assert refused.value.status_code == 404
+        assert refused.value.message == "No link is waiting for an answer."
+        assert refused.value.why == "this account was not asked to link, or the question lapsed"
+        assert refused.value.fix == "tap the link again"
+        _offer.assert_awaited_once_with("telegram", "TG42")
+        mock_claim.assert_not_awaited()
+
+    async def test_a_link_answers_the_question_so_it_is_dropped(self, _drop_offer: AsyncMock):
+        request = MagicMock()
+        request.state = _make_request(**REDEEMER)
+        with (
+            patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
+            patch(CLAIM_PATCH, new_callable=AsyncMock, return_value=_claimed()),
+            patch(DISCARD_PATCH, new_callable=AsyncMock),
+            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
+        ):
+            await redeem_link_code(request, LinkOfferAnswerRequest(**ANSWER_BODY))
+
+        _drop_offer.assert_awaited_once_with("telegram", "TG42")
+
+    async def test_a_refused_link_keeps_the_question_so_another_yes_can_retry(
+        self, _drop_offer: AsyncMock
+    ):
+        request = MagicMock()
+        request.state = _make_request(**REDEEMER)
+        with (
+            patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
+            patch(CLAIM_PATCH, new_callable=AsyncMock, return_value=_claimed()),
+            patch(
+                PLAN_GATE_PATCH, new=AsyncMock(side_effect=AppError(message="Pro", status_code=402))
+            ),
+            patch(RELEASE_PATCH, new_callable=AsyncMock),
+            pytest.raises(AppError),
+        ):
+            await redeem_link_code(request, LinkOfferAnswerRequest(**ANSWER_BODY))
+
+        _drop_offer.assert_not_awaited()
+
+
+class TestOfferLinkCode:
+    """POST /api/v1/bot/offer-link-code: names the account a code links, and links nothing."""
+
+    @pytest.fixture(autouse=True)
+    def _nothing_links(self):
+        """Check that no offer claims, spends or completes, whatever its outcome."""
+        with (
+            patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
+            patch(CLAIM_PATCH, new_callable=AsyncMock) as claim,
+            patch(COMPLETE_PATCH, new_callable=AsyncMock) as complete,
+        ):
+            yield
+        claim.assert_not_awaited()
+        complete.assert_not_awaited()
+
+    @pytest.fixture(autouse=True)
+    def _already_linked(self):
+        with patch(LINKED_LOOKUP_PATCH, new_callable=AsyncMock, return_value=None) as linked:
+            yield linked
+
+    @pytest.fixture(autouse=True)
+    def _code(self):
+        payload = PlatformLinkCodePayload(user_id=LINKED_USER_ID, preferences=PREFS)
+        with patch(READ_CODE_PATCH, new_callable=AsyncMock, return_value=payload) as read:
+            yield read
+
+    @pytest.fixture(autouse=True)
+    def _owner(self):
+        owner = UserDocument(email="dhruv@example.com", id=LINKED_USER_ID)
+        with patch(USER_PATCH, new_callable=AsyncMock, return_value=owner) as get_user:
+            yield get_user
+
+    @pytest.fixture(autouse=True)
+    def _plan(self):
+        with patch(PLAN_GATE_PATCH, new_callable=AsyncMock) as plan:
+            yield plan
+
+    @pytest.fixture(autouse=True)
+    def _linkable(self):
+        with patch(LINKABLE_PATCH, new_callable=AsyncMock) as linkable:
+            yield linkable
+
+    @pytest.fixture(autouse=True)
+    def _store(self):
+        with patch(STORE_OFFER_PATCH, new_callable=AsyncMock) as store:
+            yield store
+
+    @staticmethod
+    def _request(**state: object) -> MagicMock:
+        request = MagicMock()
+        request.state = _make_request(**(REDEEMER | state))
+        return request
+
+    async def test_the_account_is_named_masked_and_the_code_is_held(
+        self,
+        _code: AsyncMock,
+        _owner: AsyncMock,
+        _plan: AsyncMock,
+        _linkable: AsyncMock,
+        _store: AsyncMock,
+        _already_linked: AsyncMock,
+    ):
+        body = OfferLinkCodeRequest(**OFFER_BODY, first_message=OWN_MESSAGE)
+        async with log_context("offer_link_code_test"):
+            result = await offer_link_code(self._request(), body)
+            event = dict(log.get())
+
+        assert result.account_email == "dh***@example.com"
+        _already_linked.assert_awaited_once_with("telegram", "TG42")
+        _code.assert_awaited_once_with("CODE123")
+        _owner.assert_awaited_once_with(LINKED_USER_ID)
+        _plan.assert_awaited_once_with(LINKED_USER_ID, "telegram")
+        _linkable.assert_awaited_once_with(LINKED_USER_ID, "telegram", "TG42")
+        _store.assert_awaited_once_with(body)
+        assert event["operation"] == "offer_link_code"
+        assert event["platform"] == "telegram"
+        assert event["user"] == {"id": LINKED_USER_ID}
+        assert event["outcome"] == "success"
+        assert event["already_linked"] is False
+        assert "CODE123" not in str(event)
+
+    async def test_an_account_already_linked_is_asked_nothing(
+        self, _already_linked: AsyncMock, _code: AsyncMock, _store: AsyncMock
+    ):
+        _already_linked.return_value = UserDocument(email="user@example.com", id=LINKED_USER_ID)
+        async with log_context("offer_link_code_test"):
+            result = await offer_link_code(self._request(), OfferLinkCodeRequest(**OFFER_BODY))
+            event = dict(log.get())
+
+        assert result.account_email is None
+        assert event["user"] == {"id": LINKED_USER_ID}
+        assert event["outcome"] == "success"
+        assert event["already_linked"] is True
+        _code.assert_not_awaited()
+        _store.assert_not_awaited()
+
+    @pytest.mark.parametrize("gone", ["code", "owner"])
+    async def test_a_code_that_names_no_account_is_a_dead_link(
+        self, gone: str, _code: AsyncMock, _owner: AsyncMock, _store: AsyncMock
+    ):
+        """An unknown code and a deleted owner's code both read as an expired link."""
+        (_code if gone == "code" else _owner).return_value = None
+        async with log_context("offer_link_code_test"):
+            with pytest.raises(AppError) as refused:
+                await offer_link_code(self._request(), OfferLinkCodeRequest(**OFFER_BODY))
+            event = dict(log.get())
+
+        assert refused.value.status_code == 400
+        assert refused.value.message == "This link has expired or was already used."
+        assert event["audit"] == [
+            {
+                "msg": "platform link code rejected",
+                "actor": AUDIT_ACTOR_BOT_API,
+                "resource": hash_platform_user_id("TG42"),
+                "provider": "telegram",
+                "reason": "unknown_or_expired_code",
+            }
+        ]
+        _store.assert_not_awaited()
+
+    async def test_a_plan_wall_is_met_before_the_question(
+        self, _plan: AsyncMock, _store: AsyncMock
+    ):
+        _plan.side_effect = AppError(message="needs Pro", status_code=429)
+        with pytest.raises(AppError) as refused:
+            await offer_link_code(self._request(), OfferLinkCodeRequest(**OFFER_BODY))
+
+        assert refused.value.status_code == 429
+        _store.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        "conflict",
+        [PlatformAccountTakenError("telegram"), AccountHasDifferentPlatformError("telegram")],
+        ids=["taken", "other_account"],
+    )
+    async def test_a_link_that_would_conflict_is_refused_before_the_question(
+        self, conflict: Exception, _linkable: AsyncMock, _store: AsyncMock
+    ):
+        _linkable.side_effect = conflict
+        with pytest.raises(AppError) as refused:
+            await offer_link_code(self._request(), OfferLinkCodeRequest(**OFFER_BODY))
+
+        assert refused.value.status_code == 409
+        assert refused.value.__cause__ is conflict
+        _store.assert_not_awaited()
+
+    async def test_a_header_mismatch_learns_nothing_about_the_code(
+        self, _code: AsyncMock, _store: AsyncMock
+    ):
+        with pytest.raises(AppError) as refused:
+            await offer_link_code(
+                self._request(bot_platform_user_id="SOMEONE_ELSE"),
+                OfferLinkCodeRequest(**OFFER_BODY),
+            )
+
+        assert refused.value.status_code == 403
+        _code.assert_not_awaited()
+        _store.assert_not_awaited()
+
+
+class TestDeclineLinkCode:
+    """POST /api/v1/bot/decline-link-code."""
+
+    @pytest.mark.parametrize("waiting", [True, False])
+    async def test_a_no_drops_the_question_and_says_whether_one_was_waiting(self, waiting: bool):
+        request = MagicMock()
+        request.state = _make_request(**REDEEMER)
+        with (
+            patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
+            patch(DROP_OFFER_PATCH, new_callable=AsyncMock, return_value=waiting) as mock_drop,
+        ):
+            async with log_context("decline_link_code_test"):
+                result = await decline_link_code(request, LinkOfferAnswerRequest(**ANSWER_BODY))
+                event = dict(log.get())
+
+        assert result.declined is waiting
+        mock_drop.assert_awaited_once_with("telegram", "TG42")
+        assert event["operation"] == "decline_link_code"
+        assert event["platform"] == "telegram"
+        assert event["outcome"] == "success"
+        assert event["declined"] is waiting
+
+    async def test_a_header_mismatch_drops_nothing(self):
+        request = MagicMock()
+        request.state = _make_request(bot_platform="telegram", bot_platform_user_id="SOMEONE_ELSE")
+        with (
+            patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
+            patch(DROP_OFFER_PATCH, new_callable=AsyncMock) as mock_drop,
+            pytest.raises(AppError) as refused,
+        ):
+            await decline_link_code(request, LinkOfferAnswerRequest(**ANSWER_BODY))
+
+        assert refused.value.status_code == 403
+        mock_drop.assert_not_awaited()
+
+    @pytest.mark.parametrize(("route", "body"), [("offer", OFFER_BODY), ("decline", ANSWER_BODY)])
+    async def test_no_api_key_is_refused(
+        self, client: AsyncClient, route: str, body: dict[str, str]
+    ):
+        response = await client.post(f"{BOT_BASE}/{route}-link-code", json=body)
+        assert response.status_code == 401
 
 
 # ---------------------------------------------------------------------------
@@ -1370,7 +1651,7 @@ class TestPersistFirstContact:
 
     async def test_logs_the_opener_as_first_contact_then_the_introduction(self, runtime: Runtime):
         """The opener logged is the user's actual editable message, flagged so it wakes no reply."""
-        body = RedeemLinkCodeRequest(**REDEEM_BODY, first_message=OWN_MESSAGE)
+        body = OfferLinkCodeRequest(**OFFER_BODY, first_message=OWN_MESSAGE)
         with patch(SESSION_PATCH, new_callable=AsyncMock, return_value="conv-1") as session:
             await _persist_first_contact(LINKED_USER_ID, body, BUBBLES)
 
@@ -1388,7 +1669,7 @@ class TestPersistFirstContact:
         """A Telegram deep link is a tap, not a sentence; no message the user never sent is logged."""
         with patch(SESSION_PATCH, new_callable=AsyncMock, return_value="conv-1"):
             await _persist_first_contact(
-                LINKED_USER_ID, RedeemLinkCodeRequest(**REDEEM_BODY), BUBBLES
+                LINKED_USER_ID, OfferLinkCodeRequest(**OFFER_BODY), BUBBLES
             )
 
         (intro,) = await _logged(runtime)
@@ -1402,7 +1683,7 @@ class TestPersistFirstContact:
             patch(LOG_PATCH) as mock_log,
         ):
             await _persist_first_contact(
-                LINKED_USER_ID, RedeemLinkCodeRequest(**REDEEM_BODY), BUBBLES
+                LINKED_USER_ID, OfferLinkCodeRequest(**OFFER_BODY), BUBBLES
             )
         assert await _logged(runtime) == []
         # error, not warning: nothing retries this, so the thread is permanently
@@ -1410,7 +1691,7 @@ class TestPersistFirstContact:
         mock_log.error.assert_called_once_with(
             "could not persist the first-contact exchange",
             user={"id": LINKED_USER_ID},
-            provider=REDEEM_BODY["platform"],
+            provider=OFFER_BODY["platform"],
             error="database down",
             error_type="RuntimeError",
         )

@@ -124,15 +124,16 @@ export {
   isLostReply,
 } from "./delivery-failures";
 export {
+  answerLinkOffer,
   buildLinkCodeFailureMessage,
   consumeInboundLinkCode,
   LINK_CODE_LENGTH,
+  openLinkCode,
   parseTrailingLinkCode,
-  redeemLinkCode,
 } from "./link-codes";
 export type {
-  InboundLinkCodeArgs,
   LinkCodeFailure,
+  LinkCodeSender,
   LinkState,
   ParsedLinkCode,
 } from "./link-codes.types";

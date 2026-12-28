@@ -59,7 +59,7 @@ import {
   isLostReply,
   type ReportDeliveryFailure,
 } from "../delivery-failures";
-import type { LinkState } from "../link-codes.types";
+import type { LinkCodeSender } from "../link-codes.types";
 import { BOT_OUTCOME, type BotOutcome, recordInbound } from "../metrics";
 import type {
   BotCommand,
@@ -67,6 +67,7 @@ import type {
   CardTarget,
   ChatRequest,
   CommandContext,
+  MessageTarget,
   OutboundNotifications,
   PlatformName,
 } from "../types";
@@ -885,9 +886,14 @@ export abstract class BaseBotAdapter {
     };
   }
 
-  /** Whether a platform user is linked, asked fresh; see {@link UserIdentities.linkState}. */
-  protected linkState(userId: string): Promise<LinkState> {
-    return this.identities.linkState(userId);
+  /** The person in a chat, as the one-tap linking helpers in link-codes.ts need them. */
+  protected linkCodeSender(target: MessageTarget): LinkCodeSender {
+    return {
+      gaia: this.gaia,
+      target,
+      linkState: () => this.identities.linkState(target.userId),
+      knownLinked: () => this.identities.knownLinked(target.userId),
+    };
   }
 
   /** Whether to greet a user on first contact; see {@link UserIdentities.shouldSendWelcome}. */

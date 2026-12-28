@@ -61,9 +61,9 @@ rules:
     status: "covered-by:apps/bots/__tests__/shared/consumer/outbound-consumer.test.ts:901"
 
   - id: bots_whatsapp.code_redeem_silent
-    rule: "A trailing #code from an unlinked sender is redeemed and the bot says nothing itself; a failed redeem sends none of the first contact; a real hashtag is left alone."
-    source: "apps/bots/__tests__/whatsapp/adapter.test.ts:433"
-    code: "libs/shared/ts/src/bots/link-codes.ts:67"
+    rule: "A trailing #code from an unlinked sender makes the bot ask about the account it names; a yes links and the bot says nothing itself; a refused code sends none of the first contact; a real hashtag is left alone."
+    source: "apps/bots/__tests__/whatsapp/adapter.test.ts:453"
+    code: "libs/shared/ts/src/bots/link-codes.ts:73"
     kind: sequence
     tool: unit-level
     harm: "medium: a doubled welcome or a hashtag swallowed"

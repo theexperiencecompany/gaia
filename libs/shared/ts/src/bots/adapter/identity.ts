@@ -53,9 +53,9 @@ export class UserIdentities {
   private readonly welcomedUsers = new Set<string>();
   /**
    * Users last seen linked this process, so the welcome gate on every message costs a known-linked
-   * user no round-trip. Only the welcome gate reads it: {@link linkState} always asks, and keeps
-   * this in step with the answer, so a user who unlinked and comes back with a one-tap code is
-   * seen as unlinked and their code redeemed.
+   * user no round-trip. The welcome gate and {@link knownLinked} read it; {@link linkState}
+   * always asks, and keeps this in step with the answer, so a user who unlinked and comes back
+   * with a one-tap code is seen as unlinked and offered the link.
    */
   private readonly linkedUsers = new Set<string>();
 
@@ -135,6 +135,7 @@ export class UserIdentities {
       this.linkedUsers.add(userId);
       return "linked";
     } catch (error) {
+      this.linkedUsers.delete(userId);
       this.deps().logger.error(
         "welcome_auth_check_failed",
         { user_hash: hashLogIdentifier(userId) },
@@ -142,6 +143,11 @@ export class UserIdentities {
       );
       return "unknown";
     }
+  }
+
+  /** Whether the last check this process made found the user linked; asks nobody. */
+  knownLinked(userId: string): boolean {
+    return this.linkedUsers.has(userId);
   }
 
   /**

@@ -1,8 +1,8 @@
-"""Replay the link-code model's behaviours on the real redeem_link_code, one Redis command at a time.
+"""Replay the link-code model's behaviours on the real _redeem_offer, one Redis command at a time.
 
-Real: redeem_link_code, the code service's claim, release and spend, their Redis commands
+Real: _redeem_offer (what a yes to the offered code runs), the code service's claim, release and spend, their Redis commands
 (fakeredis). Stubbed at their seams, each parking at a gate where the model steps: the plan check
-and complete_platform_link ("link"), resolve_bot_user ("resolve"); the rest (API key, profile,
+and complete_platform_link ("link"), resolve_bot_user ("resolve"); the rest (profile,
 first-contact text, transcript write) answer at once.
 """
 
@@ -13,8 +13,8 @@ from harness.interleave import ConformanceError, Scheduler, current_actor, follo
 from harness.stores import gated_redis
 from harness.traces import Behaviour, Step
 
-from app.api.v1.endpoints.bot_links import redeem_link_code
-from app.models.bot_models import RedeemLinkCodeRequest, RedeemLinkCodeResponse
+from app.api.v1.endpoints.bot_links import _redeem_offer
+from app.models.bot_models import OfferLinkCodeRequest, RedeemLinkCodeResponse
 from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
 from app.models.user_models import OnboardingNeed, OnboardingPreferences
 from app.services.platform_link_code_service import (
@@ -104,7 +104,7 @@ async def replay(behaviour: Behaviour) -> None:
             tap = str(step.arguments[0])
             if step.action == "start":
                 world.scenario[tap] = str(step.arguments[1])
-                await scheduler.spawn(tap, redeem_link_code(_request(), _body(code)))
+                await scheduler.spawn(tap, _redeem_offer(_body(code)))
             else:
                 await scheduler.step(tap, OPERATION[step.action])
 
@@ -127,7 +127,6 @@ async def replay(behaviour: Behaviour) -> None:
 
         with ExitStack() as stack:
             for name, stub in {
-                "require_bot_api_key": AsyncMock(),
                 "require_platform_plan": world.plan,
                 "get_user_by_id": AsyncMock(return_value=None),
                 "build_first_contact": AsyncMock(return_value=["hi"]),
@@ -142,15 +141,8 @@ async def replay(behaviour: Behaviour) -> None:
                 await scheduler.close()
 
 
-def _body(code: str) -> RedeemLinkCodeRequest:
-    return RedeemLinkCodeRequest(platform="telegram", platform_user_id="TG42", code=code)
-
-
-def _request() -> MagicMock:
-    request = MagicMock()
-    request.state.bot_platform = "telegram"
-    request.state.bot_platform_user_id = "TG42"
-    return request
+def _body(code: str) -> OfferLinkCodeRequest:
+    return OfferLinkCodeRequest(platform="telegram", platform_user_id="TG42", code=code)
 
 
 def _answer(outcome: object, acted: bool) -> str:

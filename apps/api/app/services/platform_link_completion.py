@@ -5,7 +5,7 @@ connected" greeting, the account-FS sync, the analytics event, the audit trail
 on a rejected attempt:
 
 - POST /platform-links/{platform} — the bot mints a token, the web redeems it.
-- POST /bot/redeem-link-code — the web mints a code, the bot redeems it.
+- POST /bot/redeem-link-code — the web mints a code, the bot redeems it on a yes.
 
 They live in different routers, so without one implementation they drift. It
 lives here rather than in platform_link_service because
