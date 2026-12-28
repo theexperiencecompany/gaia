@@ -139,9 +139,11 @@ class TestSweepStaleSpawnThreads:
 
         await sweep_stale_spawn_threads(_as_pool(FakePool(cursor)), _as_saver(FakeCheckpointer()))
 
-        sql, params = cursor.executed[0]
-        assert "starts_with(thread_id, %s)" in sql
-        assert params == ("spawn_",)
+        assert cursor.executed[0] == (
+            "SELECT thread_id, MAX(checkpoint_id) FROM checkpoints "
+            "WHERE starts_with(thread_id, %s) GROUP BY thread_id",
+            ("spawn_",),
+        )
 
     async def test_deletions_per_run_are_capped(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(tasks, "CHECKPOINT_SPAWN_SWEEP_MAX_THREADS", 1)
