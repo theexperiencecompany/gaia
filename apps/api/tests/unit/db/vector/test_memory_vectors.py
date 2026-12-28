@@ -116,6 +116,17 @@ class TestNearestMemories:
 
         assert hits == [(high, 0.9), (low, 0.4)]
 
+    async def test_a_similarity_floor_becomes_a_distance_ceiling(self) -> None:
+        session = new_session(rows())
+        with patched_session(_SESSION, session):
+            await memory_vectors.nearest_memories(USER, MODEL, QUERY, 3, min_similarity=0.75)
+
+        sql, params = _sql(executed(session)[0])
+        before, after = sql.split(_expanded("AND (<vec> <=> "), 1)
+        ceiling = after.split(") <= %(")[1].split(")s ORDER BY")[0]
+        assert "WHERE" in before
+        assert params[ceiling] == 0.25
+
     async def test_the_scope_filters_the_search_itself(self) -> None:
         session = new_session(rows())
         with patched_session(_SESSION, session):
