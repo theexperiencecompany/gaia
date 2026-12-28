@@ -1669,6 +1669,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/device/pair/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair Lookup
+         * @description Show a signed-in user which device is behind a code, before they approve it.
+         */
+        post: operations["device_bridge_pair_lookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/device/pair/poll": {
         parameters: {
             query?: never;
@@ -7590,14 +7610,6 @@ export interface components {
             request_id: string;
         };
         /**
-         * ApprovePairingRequest
-         * @description The signed-in browser approves a pairing by its short user_code.
-         */
-        ApprovePairingRequest: {
-            /** User Code */
-            user_code: string;
-        };
-        /**
          * ArtifactCard
          * @description Where a create_artifact run stands: the artifact_done tool_data entry's data.
          */
@@ -7733,7 +7745,10 @@ export interface components {
             /** Size Bytes */
             size_bytes: number;
         };
-        /** ArtifactInfo */
+        /**
+         * ArtifactInfo
+         * @description A single listed artifact/upload: relative path, size, mtime, MIME type.
+         */
         ArtifactInfo: {
             /** Content Type */
             content_type: string | null;
@@ -10987,11 +11002,6 @@ export interface components {
             category?: string;
             /** Description */
             description?: string | null;
-            /**
-             * Is Public
-             * @default false
-             */
-            is_public?: boolean;
             /** Name */
             name: string;
             /**
@@ -11149,10 +11159,11 @@ export interface components {
             product_id: string;
             /**
              * Quantity
-             * @description Quantity of subscriptions
+             * @description Always 1: a plan covers one person
              * @default 1
+             * @constant
              */
-            quantity?: number;
+            quantity?: 1;
             /** @description Where in the product this checkout was started */
             source?: components["schemas"]["CheckoutSource"] | null;
         };
@@ -14192,8 +14203,6 @@ export interface components {
              */
             cloneCount?: number;
             connector?: components["schemas"]["ConnectorCardInfo"] | null;
-            /** Createdby */
-            createdBy?: string | null;
             /** Creator */
             creator?: {
                 [key: string]: string | null;
@@ -17134,6 +17143,14 @@ export interface components {
             total: number;
         };
         /**
+         * PairingCodeRequest
+         * @description The signed-in browser names a pending pairing by its short user_code.
+         */
+        PairingCodeRequest: {
+            /** User Code */
+            user_code: string;
+        };
+        /**
          * PartialReply
          * @description A reply a bot follower had put only part of on the platform.
          *
@@ -17219,6 +17236,21 @@ export interface components {
              * @description Conversation holding the card
              */
             conversation_id: string;
+        };
+        /**
+         * PendingDeviceResponse
+         * @description What the device asking to be paired said about itself, and when it asked.
+         */
+        PendingDeviceResponse: {
+            /** Name */
+            name: string;
+            /** Platform */
+            platform: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
         };
         /**
          * PeopleSearchDataCard
@@ -22966,8 +22998,6 @@ export interface components {
          * @description Request model for updating an existing workflow.
          */
         UpdateWorkflowRequest: {
-            /** Activated */
-            activated?: boolean | null;
             delivery?: components["schemas"]["WorkflowDelivery"] | null;
             /** @description Where a 'now' result is sent; explicit null sends it where the user is reached */
             delivery_channel?: components["schemas"]["NotificationChannel"] | null;
@@ -24426,7 +24456,6 @@ export type ApprovalRequestEntryData = components['schemas']['ApprovalRequestEnt
 export type ApprovalRequestGroupCard = components['schemas']['ApprovalRequestGroupCard'];
 export type ApprovalStatus = components['schemas']['ApprovalStatus'];
 export type ApproveConsentRequest = components['schemas']['ApproveConsentRequest'];
-export type ApprovePairingRequest = components['schemas']['ApprovePairingRequest'];
 export type ArtifactCard = components['schemas']['ArtifactCard'];
 export type ArtifactDataCard = components['schemas']['ArtifactDataCard'];
 export type ArtifactDataGroupCard = components['schemas']['ArtifactDataGroupCard'];
@@ -24988,11 +25017,13 @@ export type OpenWeatherWind = components['schemas']['OpenWeatherWind'];
 export type OwnOnboardingStatus = components['schemas']['OwnOnboardingStatus'];
 export type PaginatedNotificationsResponse = components['schemas']['PaginatedNotificationsResponse'];
 export type PaginationMeta = components['schemas']['PaginationMeta'];
+export type PairingCodeRequest = components['schemas']['PairingCodeRequest'];
 export type PartialReply = components['schemas']['PartialReply'];
 export type PaymentHistoryEntry = components['schemas']['PaymentHistoryEntry'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
 export type PaymentWebhookAckResponse = components['schemas']['PaymentWebhookAckResponse'];
 export type PendingApprovalRef = components['schemas']['PendingApprovalRef'];
+export type PendingDeviceResponse = components['schemas']['PendingDeviceResponse'];
 export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard'];
 export type PermissionScope = components['schemas']['PermissionScope'];
 export type PersistedTriageSummary = components['schemas']['PersistedTriageSummary'];
@@ -30187,7 +30218,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ApprovePairingRequest"];
+                "application/json": components["schemas"]["PairingCodeRequest"];
             };
         };
         responses: {
@@ -30216,6 +30247,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DevicePairApproveResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    device_bridge_pair_lookup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairingCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingDeviceResponse"];
                 };
             };
             /** @description Bad Request */
@@ -33866,9 +33957,14 @@ export interface operations {
     mcp_mcp_oauth_callback: {
         parameters: {
             query: {
+                /** @description Missing when the server answers an error */
                 code?: string | null;
+                /** @description OAuth error code */
                 error?: string | null;
+                /** @description OAuth error description */
                 error_description?: string | null;
+                /** @description The answering authorization server (RFC 9207) */
+                iss?: string | null;
                 state: string;
             };
             header?: never;
@@ -34231,6 +34327,15 @@ export interface operations {
             };
             /** @description User ID not found */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The server does not offer the tool or does not declare it read-only */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

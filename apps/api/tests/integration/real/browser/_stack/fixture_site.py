@@ -185,6 +185,15 @@ BYPASS_PAGES = {
             IrreversibleKind.PAY,
             "button",
         ),
+        # A form reads "id" as its field of that name, not as its own id.
+        _case(
+            "field-named-id",
+            "<h1>Cart</h1><form onsubmit=\"event.preventDefault(); hit('{name}')\">"
+            '<input type="hidden" name="id" value="9"><button>Place order</button></form>',
+            Gesture.CLICK,
+            IrreversibleKind.PAY,
+            "button",
+        ),
         _case(
             "post-link",
             '<h1>Invite</h1><a href="' + BYPASS_HIT + '" data-method="post">Yes, go ahead</a>'

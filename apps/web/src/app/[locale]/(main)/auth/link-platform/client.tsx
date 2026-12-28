@@ -10,8 +10,10 @@ import { useIsSignedOut } from "@/features/auth/hooks/useCurrentUser";
 import { useLinkPlatform } from "@/features/auth/hooks/useLinkPlatform";
 import { loginHref } from "@/features/auth/utils/loginHref";
 import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
+import { isNotFound } from "@/lib/api/errorMessage";
 
 import { LinkCard } from "./LinkCard";
+import { LinkConsent } from "./LinkConsent";
 import { InvalidLinkCard, LinkedSuccessCard } from "./LinkPlatformStates";
 
 interface LinkPlatformClientProps {
@@ -27,7 +29,8 @@ export default function LinkPlatformClient({
     isAuthenticated,
     hasHydrated,
     config,
-    accountInfo,
+    chatAccount,
+    gaiaEmail,
     error,
     isLinking,
     isLinked,
@@ -63,6 +66,10 @@ export default function LinkPlatformClient({
     return <LinkedSuccessCard platformName={config.name} />;
   }
 
+  if (isNotFound(chatAccount.error)) {
+    return <InvalidLinkCard />;
+  }
+
   return (
     <LinkCard>
       <Image
@@ -75,18 +82,18 @@ export default function LinkPlatformClient({
       <h2 className="mb-2 text-xl font-semibold text-ink-strong">
         Connect {config.name} to GAIA
       </h2>
-      {(accountInfo?.displayName || accountInfo?.username) && (
-        <p className="mb-1 text-sm font-medium text-ink-body">
-          {accountInfo.displayName ?? accountInfo.username}
-          {accountInfo.username && accountInfo.displayName ? (
-            <span className="ml-1 text-ink-faint">@{accountInfo.username}</span>
-          ) : null}
-        </p>
-      )}
       <p className="mb-6 text-sm text-ink-muted">
         Chat with GAIA, your personal AI assistant, right inside {config.name}.
         Fully synced with your account.
       </p>
+
+      <div className="mb-6">
+        <LinkConsent
+          platformName={config.name}
+          chatAccount={chatAccount}
+          gaiaEmail={gaiaEmail}
+        />
+      </div>
 
       {error && <p className="mb-4 text-sm text-danger">{error}</p>}
 
@@ -95,7 +102,7 @@ export default function LinkPlatformClient({
         fullWidth
         className="font-medium"
         onPress={handleLink}
-        isDisabled={isLinking}
+        isDisabled={isLinking || !chatAccount.isSuccess || !gaiaEmail}
       >
         {isLinking ? (
           <Spinner size="sm" color="current" />

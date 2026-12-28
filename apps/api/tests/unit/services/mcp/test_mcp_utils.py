@@ -10,7 +10,7 @@ marked tests on the base revision, where a from-import would break collection in
 failing the test.
 """
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 from langchain_core.tools import BaseTool
@@ -63,6 +63,19 @@ class TestWrapToolWithNullFilter:
 
         assert result == "result"
         original.assert_awaited_once_with(a=1, c="hello")
+
+    async def test_the_log_names_the_arguments_and_never_their_values(self) -> None:
+        wrapped = wrap_tool_with_null_filter(_make_tool())
+
+        with patch("app.services.mcp.mcp_utils.log") as log:
+            await wrapped._arun(token="s3cret", b=None, a=1)
+
+        log.debug.assert_called_once_with(
+            "[MCP] MCP tool call args filtered",
+            name="test_tool",
+            sent=["a", "token"],
+            dropped=["b"],
+        )
 
     async def test_passes_all_non_none_values(self) -> None:
         original = AsyncMock(return_value="ok")

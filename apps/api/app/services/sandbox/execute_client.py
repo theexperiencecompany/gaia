@@ -183,6 +183,7 @@ def agent_run_grant(
         subagent_id=configurable.get("subagent_id"),
         scoped_tool_names=scoped_tool_names,
         effect=run_effect(configurable),
+        apps_read_only=bool(configurable.get("apps_read_only")),
         app=None,
     )
 

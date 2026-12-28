@@ -84,7 +84,7 @@ async def create_link_token(
     state_platform = getattr(request.state, "bot_platform", None)
     state_user_id = getattr(request.state, "bot_platform_user_id", None)
 
-    if state_platform and state_platform != body.platform:
+    if state_platform != body.platform:
         log.audit(
             "platform link token rejected",
             actor=AUDIT_ACTOR_BOT_API,
@@ -96,7 +96,7 @@ async def create_link_token(
             status_code=403,
             detail="Platform in body does not match X-Bot-Platform header",
         )
-    if state_user_id and state_user_id != body.platform_user_id:
+    if state_user_id != body.platform_user_id:
         log.audit(
             "platform link token rejected",
             actor=AUDIT_ACTOR_BOT_API,
@@ -169,9 +169,7 @@ async def redeem_link_code(request: Request, body: RedeemLinkCodeRequest) -> Red
     # redeem a code on behalf of an arbitrary platform user.
     state_platform = getattr(request.state, "bot_platform", None)
     state_user_id = getattr(request.state, "bot_platform_user_id", None)
-    if (state_platform and state_platform != body.platform) or (
-        state_user_id and state_user_id != body.platform_user_id
-    ):
+    if state_platform != body.platform or state_user_id != body.platform_user_id:
         log.audit(
             "platform link code rejected",
             actor=AUDIT_ACTOR_BOT_API,
