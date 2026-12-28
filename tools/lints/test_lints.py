@@ -1369,3 +1369,16 @@ def test_a_pragma_on_any_keyword_argument_of_a_multiline_call_is_flagged(tmp_pat
 def test_pragmas_outside_app_are_ignored(tmp_path: Path) -> None:
     path = _write(tmp_path, "scripts/x.py", "x = [\n    # pragma: no mutate start\n    1,\n]\n")
     assert mutation_pragmas.check([path]) == []
+
+
+def test_a_checkout_under_a_tests_directory_does_not_answer_for_another(tmp_path: Path) -> None:
+    """The same file is a test there and an app file here, and only here is the docstring judged."""
+    source = 'def test_connection() -> None:\n    """Open it.\n\n    Then close it.\n    """\n'
+    rel = "apps/api/app/services/connection.py"
+    found = {}
+    for checkout in ("plain", "tests/checkout", "again"):
+        root = tmp_path / checkout
+        (root / ".git").mkdir(parents=True)
+        found[checkout] = len(docstring_slop.check([_write(root, rel, source)]))
+    assert found["plain"] == found["again"]
+    assert found["plain"] != found["tests/checkout"]

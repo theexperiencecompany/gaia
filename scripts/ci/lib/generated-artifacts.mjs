@@ -7,7 +7,7 @@
 // openui-prompts`; never run directly.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -96,6 +96,7 @@ function regenerateApiSchema() {
     console.log(`${GENERATED_TYPES} was already generated from this ${OPENAPI_JSON}`);
     return;
   }
+  const readFrom = override ? null : digestOf(typesSources(codegenDir));
   execFileSync(
     codegenBin,
     [
@@ -116,22 +117,34 @@ function regenerateApiSchema() {
     opts,
   );
   if (!override) {
-    mkdirSync(dirname(generatedFrom), { recursive: true });
-    writeFileSync(generatedFrom, typesDigest(codegenDir));
+    // Another run may have replaced the document meanwhile: these types are not from that one.
+    if (digestOf(typesSources(codegenDir)) === readFrom) {
+      mkdirSync(dirname(generatedFrom), { recursive: true });
+      writeFileSync(generatedFrom, typesDigest(codegenDir));
+    } else {
+      rmSync(generatedFrom, { force: true });
+    }
   }
 }
 
-/** Digest the types beside all they are generated from, so an edit to either side regenerates. */
-function typesDigest(codegenDir) {
-  const digest = createHash("sha256");
-  const sources = [
+/** All the generated types follow from. */
+function typesSources(codegenDir) {
+  return [
     OPENAPI_JSON,
-    GENERATED_TYPES,
     join(codegenDir, "package.json"),
     join(codegenDir, "pnpm-lock.yaml"),
     fileURLToPath(import.meta.url),
   ];
-  for (const file of sources) {
+}
+
+/** Digest the types beside all they are generated from, so an edit to either side regenerates. */
+function typesDigest(codegenDir) {
+  return digestOf([GENERATED_TYPES, ...typesSources(codegenDir)]);
+}
+
+function digestOf(files) {
+  const digest = createHash("sha256");
+  for (const file of files) {
     digest.update(createHash("sha256").update(readFileSync(file)).digest());
   }
   return digest.digest("hex");

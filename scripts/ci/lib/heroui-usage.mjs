@@ -208,10 +208,13 @@ class Module {
         if (imported && /^[A-Z]/.test(imported)) this.heroNamed.set(local, imported);
       }
     }
+    // Set on reaching the declarator, not its declaration: of two with one name the last read stays.
+    const constant = new Set();
     traverse.default.cheap(this.ast, (node) => {
-      if (node.type !== "VariableDeclaration" || node.kind !== "const") return;
-      for (const { id, init } of node.declarations) {
-        if (id.type === "Identifier" && init) this.consts.set(id.name, init);
+      if (node.type === "VariableDeclaration" && node.kind === "const") {
+        for (const declarator of node.declarations) constant.add(declarator);
+      } else if (constant.has(node) && node.id.type === "Identifier" && node.init) {
+        this.consts.set(node.id.name, node.init);
       }
     });
   }
@@ -363,9 +366,17 @@ function heroTag(name, module, wrappers) {
   return null;
 }
 
+// "\x40heroui/react" is the same import: a file with such an escape is always parsed.
+const ESCAPED_CHARACTER = /\\[xu]/;
+
 /** Whether src can name a HeroUI component or a GAIA wrapper at all; if not, no override is in it. */
 function mayStyleHero(file, src) {
-  return src.includes(HEROUI) || src.includes("shared/") || file.startsWith(HEROUI_WRAPPER_DIR);
+  return (
+    src.includes(HEROUI) ||
+    src.includes("shared/") ||
+    file.startsWith(HEROUI_WRAPPER_DIR) ||
+    ESCAPED_CHARACTER.test(src)
+  );
 }
 
 /** The components a shared file exports that pass their own className to a HeroUI or variant-styled element. */
@@ -624,7 +635,9 @@ function buttonDrift(elementPath, module, file) {
 /** Each v2 leftover, missing control part or bare component a GAIA wrapper replaces, as `{ line, message }`. */
 export function heroUsageIn(file, src) {
   // Outside JSX the rules read only the @heroui imports.
-  if (file.endsWith(".ts") && !src.includes("@heroui/")) return [];
+  if (file.endsWith(".ts") && !src.includes("@heroui/") && !ESCAPED_CHARACTER.test(src)) {
+    return [];
+  }
   const module = Module.load(file, src);
   const found = [];
   for (const stmt of module.ast.program.body) {

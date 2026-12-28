@@ -24,7 +24,7 @@ const JSCPD_BIN = join(
 /** The formats a clone of a changed line can be in: jscpd never matches Python to TypeScript. */
 function formatsReached(changed, formats) {
   const python = changed.some((file) => file.endsWith(".py"));
-  const typescript = changed.some((file) => /\.[jt]sx?$/.test(file));
+  const typescript = changed.some((file) => /\.[cm]?[jt]sx?$/.test(file));
   // jscpd reads an empty list as every format it knows.
   if (!python && !typescript) return formats;
   return formats.filter((format) => (format === "python" ? python : typescript));

@@ -71,7 +71,7 @@ def test_another_context_or_another_version_of_the_lints_reads_every_file(
     _facts(tree, other_context, context="more names")
     assert other_context.read == ["a.py", "b.py"]
 
-    monkeypatch.setattr(_file_facts, "_version", lambda sources: f"edited-{sources.name}")
+    monkeypatch.setattr(_file_facts, "lint_version", lambda sources: f"edited-{sources.name}")
     edited_lints = _Reader()
     _facts(tree, edited_lints)
     assert edited_lints.read == ["a.py", "b.py"]
@@ -79,10 +79,10 @@ def test_another_context_or_another_version_of_the_lints_reads_every_file(
 
 def test_the_version_follows_the_source_of_the_lints(tmp_path: Path) -> None:
     (tmp_path / "rule.py").write_text("LIMIT = 1\n")
-    before = _file_facts._version(tmp_path)
+    before = _file_facts.lint_version(tmp_path)
     (tmp_path / "rule.py").write_text("LIMIT = 2\n")
-    _file_facts._version.cache_clear()
-    assert _file_facts._version(tmp_path) != before
+    _file_facts.lint_version.cache_clear()
+    assert _file_facts.lint_version(tmp_path) != before
 
 
 @pytest.mark.parametrize("left", ['{"half": ', "[]"])
@@ -102,3 +102,18 @@ def test_a_failed_extraction_keeps_nothing(tree: Path, lint_cache: Path) -> None
     with pytest.raises(SyntaxError):
         file_facts(Extraction("words", fail), [tree / "a.py"], tree)
     assert not lint_cache.exists()
+
+
+def test_a_file_saved_while_it_is_read_leaves_no_fact_under_its_old_content(tree: Path) -> None:
+    """Undoing the save in any worktree would have read the other content's answer back."""
+    before = (tree / "a.py").read_text()
+
+    class _SavedMeanwhile(_Reader):
+        def __call__(self, path: Path) -> list[str]:
+            if path.name == "a.py":
+                path.write_text("clean")
+            return super().__call__(path)
+
+    assert _facts(tree, _SavedMeanwhile())["a.py"] == ["clean"]
+    (tree / "a.py").write_text(before)
+    assert _facts(tree, _Reader())["a.py"] == before.split()

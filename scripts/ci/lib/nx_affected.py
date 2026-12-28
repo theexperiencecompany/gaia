@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
 from dataclasses import dataclass
 import functools
 import hashlib
@@ -79,6 +80,7 @@ GRAPH_SOURCES = (
 )
 # `nx reset` removes it with nx's own cache.
 GRAPH_CACHE = REPO_ROOT / ".nx" / "cache" / "gaia-graph"
+GRAPH_KEPT_SECONDS = 24 * 3600
 # Started directly: `pnpm exec` spends a second of CPU before it gets there.
 NX_BIN = REPO_ROOT / "node_modules" / ".bin" / "nx"
 # pnpm records a finished install here; the workspace's nx and its plugins are in it.
@@ -240,22 +242,45 @@ def _graph_key() -> str:
     return digest.hexdigest()
 
 
+def _generate_graph(path: Path) -> str:
+    """Have nx write the graph to path, never a pipe its exit can cut, and return what it wrote."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Written beside it and moved: another run may be reading it. nx wants the .json suffix.
+    partial = path.with_name(f"{os.getpid()}.partial.json")
+    _nx("graph", f"--file={partial}")
+    text = partial.read_text()
+    partial.replace(path)
+    return text
+
+
+def _cached_graph() -> str:
+    """Return the graph of the project files as they are, generating it only when they changed."""
+    key = _graph_key()
+    path = GRAPH_CACHE / f"{key}.json"
+    with contextlib.suppress(FileNotFoundError):
+        return path.read_text()
+    text = _generate_graph(path)
+    if _graph_key() != key:
+        # Edited while nx read them: right for this run, but not what the key names.
+        path.unlink(missing_ok=True)
+        return text
+    for old in path.parent.glob("*.json"):
+        # By age, never by key: a run beside this one may be about to read its own.
+        with contextlib.suppress(FileNotFoundError):
+            if time.time() - old.stat().st_mtime > GRAPH_KEPT_SECONDS:
+                old.unlink()
+    return text
+
+
 @functools.cache
 def _graph() -> dict[str, Node]:
-    """Read the project graph's nodes from a file nx writes, never a pipe its exit can cut."""
+    """Read the project graph's nodes: the file CI's detect handed over, else this checkout's own."""
     handed = os.environ.get(NX_GRAPH_ENV)
-    path = Path(handed) if handed else GRAPH_CACHE / f"{_graph_key()}.json"
-    if not path.is_file():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        # Written beside it and moved: another run may be reading it. nx wants the .json suffix.
-        partial = path.with_name(f"{os.getpid()}.partial.json")
-        _nx("graph", f"--file={partial}")
-        partial.replace(path)
-        if not handed:
-            for old in path.parent.glob("*.json"):
-                if old != path and not old.name.endswith(".partial.json"):
-                    old.unlink(missing_ok=True)
-    return cast("dict[str, Node]", json.loads(path.read_text())["graph"]["nodes"])
+    if handed:
+        text = Path(handed).read_text() if Path(handed).is_file() else _generate_graph(Path(handed))
+    else:
+        text = _cached_graph()
+    return cast("dict[str, Node]", json.loads(text)["graph"]["nodes"])
 
 
 @functools.cache

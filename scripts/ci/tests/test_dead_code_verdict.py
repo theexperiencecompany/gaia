@@ -16,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 from typing import Protocol
 
 import pytest
@@ -137,3 +138,29 @@ def test_a_vulture_that_did_not_finish_is_not_a_clean_scan(run_scan: _Scan) -> N
 
     assert proc.returncode != 0
     assert "boom" in proc.stderr
+
+
+def test_a_vulture_that_dies_takes_the_running_knip_with_it(tmp_path: Path) -> None:
+    """The script left at once, and knip went on using the CPU behind it."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    _stub(bin_dir, "uv", f"until [ -e {tmp_path}/knip-runs ]; do sleep 0.1; done\nexit 1")
+    _stub(bin_dir, "pnpm", f"touch {tmp_path}/knip-runs\nsleep 5\ntouch {tmp_path}/knip-finished")
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "TMPDIR": str(scratch)}
+    env.pop("CHANGED_FILES", None)
+
+    done = subprocess.run(
+        ["bash", str(SCRIPT), "--strict"],
+        env=env | {"GAIA_VERDICT_DIR": str(tmp_path / "verdicts")},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=60,
+        check=False,
+    )
+
+    assert done.returncode != 0
+    assert not list(scratch.glob("tmp.*"))
+    time.sleep(6)
+    assert not (tmp_path / "knip-finished").exists()

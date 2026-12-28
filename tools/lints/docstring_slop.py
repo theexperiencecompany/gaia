@@ -492,10 +492,12 @@ def check(files: list[Path]) -> list[Violation]:
     repo_root = _repo_root_for(files)
     app_root = _app_root_for(files)
     app_files = sorted(app_root.rglob("*.py")) if app_root.is_dir() else []
+    root = repo_root or Path(app_root.anchor)
     facts = file_facts(
-        Extraction("docstring-content", _extract),
+        # A checkout under a directory named tests reads every file as a test: not the same facts.
+        Extraction("docstring-content", _extract, context=str("tests" in root.parts)),
         [*app_files, *files],
-        repo_root or Path(app_root.anchor),
+        root,
     )
     runtime_base = _runtime_base_resolver(
         {

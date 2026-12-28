@@ -43,7 +43,7 @@ def _cache_dir() -> Path:
 
 
 @functools.cache
-def _version(sources: Path) -> str:
+def lint_version(sources: Path) -> str:
     """Digest the interpreter and every module the extraction may run: any of them shapes a fact."""
     digest = hashlib.sha256(sys.version.encode())
     for directory in sorted({_HERE, sources}):
@@ -120,12 +120,22 @@ def file_facts(
         root: Paths are keyed relative to it, so every checkout shares its facts.
         workers: Processes to extract with when many files are new.
     """
-    store = FactStore(extraction.name, _version(extraction.sources))
+    store = FactStore(extraction.name, lint_version(extraction.sources))
     prefix = f"{root}{os.sep}"
     keys = {path: _key(path, prefix, extraction.context) for path in files}
     new = [path for path, key in keys.items() if key not in store.facts]
+    fresh: dict[Path, FactT] = {}
     if new:
-        facts = _extract_all(extraction.extract, new, workers)
-        store.facts.update((keys[path], fact) for path, fact in zip(new, facts, strict=True))
-        store.save(keys.values())
-    return {path: cast("FactT", store.facts[key]) for path, key in keys.items()}
+        fresh = dict(zip(new, _extract_all(extraction.extract, new, workers), strict=True))
+        # A file saved between its hash and its reading gave a fact of content the key does not name.
+        kept = {
+            keys[path]: fact
+            for path, fact in fresh.items()
+            if path.is_file() and _key(path, prefix, extraction.context) == keys[path]
+        }
+        store.facts.update(kept)
+        store.save([key for key in keys.values() if key in store.facts])
+    return {
+        path: fresh[path] if path in fresh else cast("FactT", store.facts[key])
+        for path, key in keys.items()
+    }

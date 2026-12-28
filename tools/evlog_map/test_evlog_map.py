@@ -637,3 +637,16 @@ def test_no_spelling_of_a_route_is_skipped_unread(registration: str) -> None:
 
 def test_a_file_with_no_route_that_does_not_parse_is_still_reported() -> None:
     assert collect_file_facts(Path("x.py"), "def broken(:\n", is_worker_module=False) is None
+
+
+@pytest.mark.parametrize(
+    "decorator", ['@(router).get("/x")', '@router \\\n    .get("/x")', '@( router . get )("/x")']
+)
+def test_a_route_is_found_however_its_decorator_is_written(tmp_path: Path, decorator: str) -> None:
+    path = _write(
+        tmp_path,
+        "api/v1/endpoints/x.py",
+        f"from fastapi import APIRouter\n\nrouter = APIRouter()\n\n\n{decorator}\n"
+        "async def read_x():\n    return {}\n",
+    )
+    assert "read_x" in _by_name(_scan([path]))

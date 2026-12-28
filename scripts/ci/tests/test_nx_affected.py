@@ -9,10 +9,12 @@ selected every project, so a JS bump ran all five Python slices.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import threading
+import time
 
 from doc_shape import mapping, sequence
 from lib import nx_affected, only_checks
@@ -264,7 +266,43 @@ def test_a_changed_or_new_project_file_builds_the_graph_again(
     (tmp_path / name).write_text('{"name": "changed"}')
     nx_affected._graph()
     assert len(graph_checkout) == 2
-    assert len(list((tmp_path / ".nx" / "gaia-graph").iterdir())) == 1
+
+
+def test_only_a_graph_no_run_has_built_for_a_day_is_dropped(
+    graph_checkout: list[str], tmp_path: Path
+) -> None:
+    """Dropped at once, it went from under a run beside this one that was about to read it."""
+    cache = tmp_path / ".nx" / "gaia-graph"
+    cache.mkdir(parents=True)
+    for name in ("recent", "old"):
+        (cache / f"{name}.json").write_text("{}")
+    past = time.time() - nx_affected.GRAPH_KEPT_SECONDS - 60
+    os.utime(cache / "old.json", (past, past))
+
+    nx_affected._graph()
+
+    assert (cache / "recent.json").exists()
+    assert not (cache / "old.json").exists()
+    assert len(graph_checkout) == 1
+
+
+def test_a_graph_built_while_a_project_file_changed_is_not_kept(
+    graph_checkout: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Undoing the edit would have read the edited project's graph back."""
+    build = nx_affected._nx
+
+    def edited_meanwhile(*args: str, stdin: str | None = None) -> str:
+        (tmp_path / "nx.json").write_text('{"edited": true}')
+        return build(*args, stdin=stdin)
+
+    monkeypatch.setattr(nx_affected, "_nx", edited_meanwhile)
+    nx_affected._graph()
+    monkeypatch.setattr(nx_affected, "_nx", build)
+    (tmp_path / "nx.json").write_text("{}")
+    nx_affected._graph()
+
+    assert len(graph_checkout) == 2
 
 
 def test_a_failing_nx_command_raises_with_what_nx_said() -> None:

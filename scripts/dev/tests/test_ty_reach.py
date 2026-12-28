@@ -111,6 +111,25 @@ def test_a_commit_that_deletes_a_file_checks_the_whole_api(repo: Path) -> None:
     assert _handed(repo, "commit", A) == ["apps/api"]
 
 
+def test_a_commit_that_moves_a_file_checks_the_whole_api(repo: Path) -> None:
+    """Git reports a move as a rename, not a deletion, and its importers still name the old file."""
+    _git(repo, "mv", OTHER, "apps/api/app/moved.py")
+    assert _handed(repo, "commit", "apps/api/app/moved.py") == ["apps/api"]
+
+
+def test_a_package_that_binds_a_submodules_name_reaches_who_imports_the_submodule(
+    repo: Path,
+) -> None:
+    """`from app.pkg import c` was the module; now it is whatever __init__.py binds."""
+    package = "apps/api/app/pkg/__init__.py"
+    (repo / package).write_text("import json\n")
+    (repo / OTHER).write_text("from app.pkg import c\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "a package")
+    (repo / package).write_text("import json\n\n\ndef c() -> int:\n    return 1\n")
+    assert _handed(repo, "commit", package) == [OTHER, package]
+
+
 def test_no_file_is_refused() -> None:
     script = str(REPO_ROOT / "scripts/dev/ty_reach.py")
     run = subprocess.run(
@@ -185,3 +204,35 @@ def test_an_added_statement_that_can_change_an_old_name_shows(added: str) -> Non
 def test_a_method_added_to_a_class_shows() -> None:
     before = "class K:\n    def f(self) -> None: ...\n"
     assert shows_a_change(before, before + "    def g(self) -> None: ...\n")
+
+
+def test_an_assignment_that_also_binds_an_old_name_shows() -> None:
+    assert shows_a_change("value = 1\n", 'value = 1\nnew = (value := "changed")\n')
+
+
+@pytest.mark.parametrize(
+    ("caller", "source"),
+    [("apps/api/app/pkg/caller.py", "."), ("apps/api/app/pkg/deep/caller.py", "..")],
+)
+def test_a_relative_star_import_takes_a_packages_new_name(
+    repo: Path, caller: str, source: str
+) -> None:
+    package = "apps/api/app/pkg/__init__.py"
+    (repo / caller).parent.mkdir(exist_ok=True)
+    (repo / package).write_text("import json\n")
+    (repo / caller).write_text(f"from {source} import *\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "a package")
+    (repo / package).write_text("import json\n\n\ndef new() -> int:\n    return 1\n")
+    assert _handed(repo, "commit", package) == sorted([package, caller])
+
+
+def test_a_git_command_that_fails_stops_the_check(repo: Path) -> None:
+    """No file list is not an empty one: the importers were left out and the commit passed."""
+    (repo / A).write_text(SIGNATURE_EDIT)
+    real = shutil.which("git")
+    broken = repo.parent / "bin" / "git"
+    broken.write_text(f'#!/bin/sh\n[ "$1" = ls-files ] && exit 128\nexec {real} "$@"\n')
+    broken.chmod(0o755)
+    with pytest.raises(subprocess.CalledProcessError):
+        _handed(repo, "commit", A)

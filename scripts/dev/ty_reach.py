@@ -67,6 +67,9 @@ class _HideBodies(ast.NodeTransformer):
 
 def _names_only_new(statement: ast.stmt, known: set[str]) -> bool:
     """Whether a statement does nothing but bind names the file never mentioned before."""
+    if any(isinstance(node, ast.NamedExpr) for node in ast.walk(statement)):
+        # new = (old := ...) binds old too.
+        return False
     match statement:
         case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
             bound = {statement.name}
@@ -79,14 +82,18 @@ def _names_only_new(statement: ast.stmt, known: set[str]) -> bool:
     return "*" not in bound and bound.isdisjoint(known)
 
 
-def shows_a_change(before: str, now: str, *, starred: bool = False) -> bool:
+def shows_a_change(
+    before: str, now: str, *, starred: bool = False, submodules: frozenset[str] = frozenset()
+) -> bool:
     """Whether another file's types can depend on what changed between two versions of a module.
 
     A name the old version never mentions changes nothing for a file that passed without it,
-    unless one takes every name the module has (starred: it is imported with *).
+    unless one takes every name the module has (starred: it is imported with *), or the module is
+    a package and the name was one of its submodules: `from pkg import helper` got the submodule.
     """
     old_tree, new_tree = ast.parse(before), ast.parse(now)
     known = {node.id for node in ast.walk(old_tree) if isinstance(node, ast.Name)}
+    known |= submodules
     known |= {
         name
         for node in ast.walk(old_tree)
@@ -157,7 +164,15 @@ def reached(changed: Iterable[str], graph: dict[str, set[str]], *, direct: bool)
     return found
 
 
+def _git_output(*args: str) -> str:
+    """Return a git command's output; one that fails stops the check, never narrows it."""
+    return subprocess.run(
+        ["git", *args], cwd=ROOT, stdout=subprocess.PIPE, text=True, check=True
+    ).stdout
+
+
 def _git(*args: str) -> subprocess.CompletedProcess[str]:
+    """Ask git something whose failure is an answer: a file the base lacks, a pattern found nowhere."""
     return subprocess.run(
         ["git", *args],
         cwd=ROOT,
@@ -170,8 +185,17 @@ def _git(*args: str) -> subprocess.CompletedProcess[str]:
 
 def _starred() -> set[str]:
     """Return the last part of every module name an API file imports with *."""
-    found = _git("grep", "--untracked", "-hoE", r"from \S+ import \*", "--", f"{API}/*.py").stdout
-    return {line.split()[1].rpartition(".")[2] for line in found.splitlines()}
+    found = _git("grep", "--untracked", "-oE", r"from \S+ import \*", "--", f"{API}/*.py").stdout
+    names: set[str] = set()
+    for line in found.splitlines():
+        file, _, statement = line.partition(":")
+        source = statement.split()[1]
+        name = source.rpartition(".")[2]
+        if not name:
+            # `from . import *` takes the names of the package the file is in, `..` the one above.
+            name = Path(file).parents[len(source) - 1].name
+        names.add(name)
+    return names
 
 
 def _shows_a_change(path: str, base: str, starred: set[str]) -> bool:
@@ -179,7 +203,15 @@ def _shows_a_change(path: str, base: str, starred: set[str]) -> bool:
     before = _git("show", f"{base}:{path}")
     now = (ROOT / path).read_text(encoding="utf-8")
     name = module_name(path).rpartition(".")[2]
-    return before.returncode != 0 or shows_a_change(before.stdout, now, starred=name in starred)
+    file = ROOT / path
+    submodules = (
+        frozenset(entry.stem for entry in file.parent.iterdir())
+        if file.name == "__init__.py"
+        else frozenset()
+    )
+    return before.returncode != 0 or shows_a_change(
+        before.stdout, now, starred=name in starred, submodules=submodules
+    )
 
 
 def targets(files: set[str], base: str, *, direct: bool) -> list[str]:
@@ -188,7 +220,7 @@ def targets(files: set[str], base: str, *, direct: bool) -> list[str]:
     changed = [path for path in files if _shows_a_change(path, base, starred)]
     if not changed:
         return sorted(files)
-    tracked = _git("ls-files", "-co", "--exclude-standard", "--", f"{API}/*.py").stdout.splitlines()
+    tracked = _git_output("ls-files", "-co", "--exclude-standard", "--", f"{API}/*.py").splitlines()
     imports = file_facts(
         Extraction("api-imports", _imports, sources=Path(__file__).resolve().parent),
         [ROOT / path for path in tracked if (ROOT / path).is_file()],
@@ -203,7 +235,9 @@ def _commit_targets(argv: list[str]) -> list[str]:
     if not argv:
         raise SystemExit("ty_reach.py commit: name the staged files; with none, ty checks all")
     staged = {Path(arg).resolve().relative_to(ROOT).as_posix() for arg in argv}
-    if _git("diff", "--cached", "--name-only", "--diff-filter=D", "--", f"{API}/*.py").stdout:
+    if _git_output(
+        "diff", "--cached", "--no-renames", "--name-only", "--diff-filter=D", "--", f"{API}/*.py"
+    ):
         # Nothing left says who imported a deleted file.
         return [API]
     return targets(staged, "HEAD", direct=True)
@@ -227,7 +261,7 @@ def _change_targets() -> list[str]:
         ["bash", "scripts/ci/changes.sh", "base-rev"],
         cwd=ROOT, stdout=subprocess.PIPE, text=True, check=True,
     ).stdout.strip()  # fmt: skip
-    return targets(set(files), _git("merge-base", base, "HEAD").stdout.strip(), direct=False)
+    return targets(set(files), _git_output("merge-base", base, "HEAD").strip(), direct=False)
 
 
 def main(argv: list[str]) -> None:

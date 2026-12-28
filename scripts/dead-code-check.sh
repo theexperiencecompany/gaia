@@ -228,8 +228,9 @@ run_vulture() {
 # TypeScript — knip
 # ═══════════════════════════════════════════════════════════════
 
-# --cache (node_modules/.cache/knip) keeps each file's parse: 23 s of CPU without it, 8 s with.
-KNIP=(pnpm exec knip --config config/knip.config.ts --cache --no-progress --no-config-hints)
+# Never --cache: it keeps where each file's imports resolved, keyed by that file alone, so
+# deleting or moving the target left an unchanged importer reading as fine.
+KNIP=(pnpm exec knip --config config/knip.config.ts --no-progress --no-config-hints)
 
 run_knip() {
   print_section "TypeScript (knip)"
@@ -344,6 +345,9 @@ print_header
 KNIP_BG_DIR=""
 if $TYPESCRIPT_CHANGED && command -v pnpm &>/dev/null; then
   KNIP_BG_DIR=$(mktemp -d)
+  KNIP_PID=""
+  # On every way out: a vulture that dies must not leave knip running or its directory behind.
+  trap 'if [[ -n "$KNIP_PID" ]]; then pkill -P "$KNIP_PID" 2>/dev/null || true; kill "$KNIP_PID" 2>/dev/null || true; fi; rm -rf "$KNIP_BG_DIR"' EXIT
   PRECOMPUTED_KNIP_OUT="$KNIP_BG_DIR/out"
   PRECOMPUTED_KNIP_ERR="$KNIP_BG_DIR/err"
   PRECOMPUTED_KNIP_RC="$KNIP_BG_DIR/rc"
@@ -364,8 +368,8 @@ fi
 
 if [[ -n "$KNIP_BG_DIR" ]]; then
   wait "$KNIP_PID" || true
+  KNIP_PID=""
   run_knip
-  rm -rf "$KNIP_BG_DIR"
 elif $TYPESCRIPT_CHANGED; then
   run_knip
 else

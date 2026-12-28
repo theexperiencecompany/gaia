@@ -147,7 +147,7 @@ def _route_decorators(func: ast.FunctionDef | ast.AsyncFunctionDef) -> list[tupl
 
 # A decorator or registrar any route needs. Most files spell neither, and only their syntax is read.
 _MAY_ROUTE = re.compile(
-    rf"@[\s(]*\w+\s*\.\s*(?:{'|'.join(sorted(HTTP_METHODS))}|websocket)\b"
+    rf"@[\s(\\]*\w+[\s)\\]*\.[\s\\]*(?:{'|'.join(sorted(HTTP_METHODS))}|websocket)\b"
     rf"|{'|'.join(sorted(ROUTE_REGISTRARS))}"
 )
 

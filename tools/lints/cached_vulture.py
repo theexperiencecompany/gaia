@@ -12,10 +12,9 @@ from __future__ import annotations
 import hashlib
 from os import PathLike
 from pathlib import Path
-import sys
 from typing import TypedDict, cast, override
 
-from _file_facts import FactStore
+from _file_facts import FactStore, lint_version
 from vulture import __version__, core
 from vulture.config import make_config
 from vulture.utils import ExitCode
@@ -44,7 +43,9 @@ class CachedVulture(core.Vulture):
 
     def __init__(self, *, ignore_names: list[str], ignore_decorators: list[str]) -> None:
         super().__init__(ignore_names=ignore_names, ignore_decorators=ignore_decorators)
-        self._store = FactStore("vulture", f"{__version__}-{sys.version_info[1]}")
+        self._store = FactStore(
+            "vulture", f"{__version__}-{lint_version(Path(__file__).resolve().parent)}"
+        )
         self._context = repr((ignore_names, ignore_decorators))
         self._used: list[str] = []
 
