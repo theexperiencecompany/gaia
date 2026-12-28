@@ -1118,6 +1118,47 @@ def _report_retry(
     )
 
 
+def _slow_baseline(path: Path | None) -> set[str]:
+    """Read legacy slow-test entries (one classname::name per non-comment line)."""
+    if path is None or not path.is_file():
+        return set()
+    return {
+        line.strip()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    }
+
+
+def _slow_test_findings(
+    cases: list[JUnitCase], max_seconds: float, baseline: set[str], path_prefix: str = ""
+) -> list[Finding]:
+    """Return a finding for every passed test exceeding max_seconds outside the baseline."""
+    findings: list[Finding] = []
+    for case in cases:
+        if case.failed or case.errored or case.skipped or case.seconds <= max_seconds:
+            continue
+        classname = case.name.split("::", 1)[0]
+        base_name = case.name.split("[", 1)[0]
+        if case.name in baseline or base_name in baseline or classname in baseline:
+            continue
+        resolved = case.file
+        if not resolved or resolved.endswith("/"):
+            if path := _test_file(classname):
+                resolved = f"{path_prefix}{path}"
+        findings.append(
+            {
+                "file": resolved,
+                "line": case.line,
+                "message": f"SLOW {case.name} ({case.seconds:.1f}s > {max_seconds:g}s budget)",
+                "detail": (
+                    f"{case.name} took {case.seconds:.2f}s (setup + call + teardown), "
+                    f"exceeding the {max_seconds:g}s per-test speed budget for this slice."
+                ),
+            }
+        )
+    return findings
+
+
 def cmd_pytest_verdict(args: list[str]) -> int:
     """Emit a slice's verdict from the JUnit report it already wrote."""
     parser = _verdict_parser("pytest-verdict", default_lane="")
@@ -1131,6 +1172,18 @@ def cmd_pytest_verdict(args: list[str]) -> int:
     parser.add_argument("--retried", help="the retry's JUnit report")
     parser.add_argument("--run-id", default="", help="the run the retry happened in")
     parser.add_argument("--timings", type=Path, help="where to write the seconds per test file")
+    parser.add_argument(
+        "--max-test-seconds",
+        type=float,
+        default=None,
+        help="fail the slice if any passed test outside --slow-baseline exceeds this many seconds",
+    )
+    parser.add_argument(
+        "--slow-baseline",
+        type=Path,
+        default=None,
+        help="ratcheted baseline file of legacy slow tests exempt from --max-test-seconds",
+    )
     opts = parser.parse_args(args)
     if not opts.lane:
         parser.error("--lane is required")
@@ -1196,6 +1249,23 @@ def cmd_pytest_verdict(args: list[str]) -> int:
             out_dir=opts.out,
         )
         return 0
+    if opts.max_test_seconds is not None:
+        slow = _slow_test_findings(
+            cases, opts.max_test_seconds, _slow_baseline(opts.slow_baseline), opts.path_prefix
+        )
+        if slow:
+            report(
+                opts.lane,
+                Status.FAIL,
+                f"{len(slow)} test(s) exceeded the {opts.max_test_seconds:g}s per-test speed budget",
+                findings=slow,
+                advice=[
+                    "Speed up the slow test (avoid sleeps, heavy app boots, or whole-repo scans in fast slices) "
+                    "or move it to an integration slice."
+                ],
+                out_dir=opts.out,
+            )
+            return 1
     report(opts.lane, Status.PASS, f"{len(cases)} test(s) passed", out_dir=opts.out)
     return 0
 

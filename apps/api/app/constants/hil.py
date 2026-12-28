@@ -288,6 +288,8 @@ APPROVAL_REQUEST_TOOL_NAME = "approval_request"
 APPROVAL_TOOL_CATEGORY = "hil"
 
 MCP_READ_ONLY_HINT: Final[str] = "readOnlyHint"
+#: Where the registry stamps the ToolEffect it declares for one of our own tools.
+TOOL_EFFECT_METADATA_KEY: Final[str] = "gaia_effect"
 MCP_DESTRUCTIVE_HINT: Final[str] = "destructiveHint"
 #: Key under a tool's metadata where the Composio tags of its slug are stashed.
 COMPOSIO_TAGS_METADATA_KEY: Final[str] = "composio_tags"
