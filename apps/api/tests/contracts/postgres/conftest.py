@@ -10,15 +10,22 @@ the test ends, and a filtered read no index serves fails it (index_plans.py).
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
+import functools
+import threading
 import uuid
 
 import pytest
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests._harness.waits import until
-from tests.contracts.postgres.index_plans import StatementRecorder, explain_unindexed
-from tests.contracts.postgres.volume_scan import VolumeScan
+from tests.contracts.postgres.index_plans import (
+    IssuedStatement,
+    StatementRecorder,
+    explain_unindexed,
+)
+from tests.contracts.postgres.volume_scan import CostlyRead, VolumeScan
 from tests.helpers import (
     create_test_engine,
     ensure_migrated_database,
@@ -94,6 +101,31 @@ async def volume_database() -> str:
     return url
 
 
+class _VolumeLoop:
+    """One event loop on a thread of its own, so a run's replays share one warm connection."""
+
+    def __init__(self) -> None:
+        self._loop = asyncio.new_event_loop()
+        self._engine: AsyncEngine | None = None
+        threading.Thread(target=self._loop.run_forever, daemon=True, name="volume-scan").start()
+
+    async def _judge(self, issued: list[IssuedStatement]) -> list[CostlyRead]:
+        if self._engine is None:
+            self._engine = create_test_engine(await volume_database())
+        return await VOLUME_SCAN.costly_reads(self._engine, issued)
+
+    async def costly_reads(self, issued: list[IssuedStatement]) -> list[CostlyRead]:
+        """Judge the statements on the volume loop, from the calling test's loop."""
+        return await asyncio.wrap_future(
+            asyncio.run_coroutine_threadsafe(self._judge(issued), self._loop)
+        )
+
+
+@functools.cache
+def _volume_loop() -> _VolumeLoop:
+    return _VolumeLoop()
+
+
 @pytest.fixture
 async def pg_engine(
     monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
@@ -119,9 +151,7 @@ async def pg_engine(
     issued = list(recorder.statements.values())
     unindexed = await explain_unindexed(engine, issued)
     await engine.dispose()
-    volume = create_test_engine(await volume_database())
-    costly = await VOLUME_SCAN.costly_reads(volume, issued)
-    await volume.dispose()
+    costly = await _volume_loop().costly_reads(issued)
     assert not unindexed, "finders whose filter no index serves:\n" + "\n".join(
         str(scan) for scan in unindexed
     )
