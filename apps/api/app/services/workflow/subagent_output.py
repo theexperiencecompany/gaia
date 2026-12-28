@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 from app.constants.log_tags import LogTag
 from app.models.trigger_gate_models import GateCondition
 from app.models.workflow_models import ResultChannel, TriggerType
+from app.utils.log_identifiers import loggable_error
 from app.utils.markdown_utils import json_blocks
 from shared.py.wide_events import log
 
@@ -151,14 +152,16 @@ def _result_from_payload(candidate: str, response: str) -> ParseResult | None:
         try:
             draft = FinalizedOutput.model_validate_json(candidate)
         except ValidationError as e:
+            # The refusal reaches the tool's logs too, so it names the fields and quotes no input.
+            refusal = loggable_error(e)
             log.warning(
                 f"{LogTag.WORKFLOW} Failed to parse finalized output",
-                error=str(e),
+                error=refusal,
                 error_type=type(e).__name__,
             )
             return ParseResult(
                 mode="parse_error",
-                parse_error=f"Invalid finalized output: {e!s}",
+                parse_error=f"Invalid finalized output: {refusal}",
                 raw_response=response,
             )
 
@@ -176,7 +179,7 @@ def _result_from_payload(candidate: str, response: str) -> ParseResult | None:
                 raw_response=response,
             )
 
-        log.info(f"{LogTag.WORKFLOW} Successfully parsed finalized workflow", title=draft.title)
+        log.info(f"{LogTag.WORKFLOW} Successfully parsed finalized workflow")
         return ParseResult(mode="finalized", draft=draft, raw_response=response)
 
     if output_type == "clarifying":
