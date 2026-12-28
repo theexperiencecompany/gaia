@@ -212,13 +212,33 @@ def _asks_for_the_setup_token(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.usefixtures("_asks_for_the_setup_token")
-@pytest.mark.parametrize("presented", [None, "cd" * 32])
+@pytest.mark.parametrize(
+    ("configured", "presented", "message"),
+    [
+        (SETUP_TOKEN, None, "That setup token doesn't match this server's SETUP_TOKEN"),
+        (SETUP_TOKEN, "cd" * 32, "That setup token doesn't match this server's SETUP_TOKEN"),
+        (
+            None,
+            SETUP_TOKEN,
+            "Set SETUP_TOKEN in this server's settings and restart GAIA to create the first account",
+        ),
+    ],
+)
 async def test_a_first_signup_without_the_setup_token_is_audited_and_leaves_no_rows(
-    client: httpx.AsyncClient, pg_engine: AsyncEngine, presented: str | None
+    client: httpx.AsyncClient,
+    pg_engine: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+    configured: str | None,
+    presented: str | None,
+    message: str,
 ) -> None:
+    monkeypatch.setattr(settings, "SETUP_TOKEN", configured)
+
     response, audit = await _signup_with_audit(client, "first@gaia.dev", setup_token=presented)
 
     assert response.status_code == 403
+    assert response.json()["code"] == "setup_token_invalid"
+    assert response.json()["message"] == message
     assert audit == [
         {
             "msg": "first signup rejected — setup token",
