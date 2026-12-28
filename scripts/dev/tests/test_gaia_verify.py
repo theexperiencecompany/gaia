@@ -157,10 +157,13 @@ def _checkout_without_node_modules(tmp_path: Path) -> Path:
 def test_ci_local_without_node_modules_names_the_install_command(tmp_path: Path) -> None:
     """Regression: a fresh worktree got a CalledProcessError traceback from `nx graph`."""
     root = _checkout_without_node_modules(tmp_path)
+    # Strip any CI-inherited NX_GRAPH_FILE so the fresh checkout actually attempts `nx graph`.
+    env = {k: v for k, v in os.environ.items() if k != nx_affected.NX_GRAPH_ENV}
 
     process = subprocess.run(
         [sys.executable, str(root / "scripts" / "dev" / "gaia_verify.py"), "--list"],
         cwd=root,
+        env=env,
         capture_output=True,
         text=True,
         check=False,

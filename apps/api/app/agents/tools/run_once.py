@@ -9,7 +9,7 @@ result after. A call that only reads just runs again.
 from collections.abc import Awaitable, Callable
 from typing import cast
 
-from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
 from langgraph.errors import GraphBubbleUp
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
@@ -42,7 +42,7 @@ async def run_once(
     claim = _claim(request)
     if claim is None:
         return await execute(request)
-    call = request.tool_call
+    call: ToolCall = request.tool_call
     earlier: StoredEffect | None = None
     try:
         earlier = await claim.take()
@@ -67,7 +67,7 @@ async def run_once(
 
 def _claim(request: ToolCallRequest) -> EffectClaim | None:
     """Return the call's claim; None when it may simply run again, or no thread could ever rerun it."""
-    call = request.tool_call
+    call: ToolCall = request.tool_call
     configurable: AgentConfigurable = runtime_configurable(request)
     thread_id, call_id = configurable.get("thread_id"), call["id"]
     if not thread_id or not call_id or request.tool is None:
@@ -88,19 +88,16 @@ def _claim(request: ToolCallRequest) -> EffectClaim | None:
 def _asking_message_id(request: ToolCallRequest) -> str:
     """Return the id of the model message that made the call, the same however often its step runs."""
     messages = cast(list[AnyMessage], request.state["messages"])
-    asking = next(
-        message
-        for message in reversed(messages)
-        if isinstance(message, AIMessage)
-        and any(call["id"] == request.tool_call["id"] for call in message.tool_calls)
-    )
+    # A step runs the calls of the newest model message; anything after it is a sibling's result.
+    asking = next(message for message in reversed(messages) if isinstance(message, AIMessage))
     return asking.id or ""
 
 
 def _answer(request: ToolCallRequest, content: object, *, failed: bool = False) -> ToolMessage:
+    call: ToolCall = request.tool_call
     return ToolMessage(
         content=cast("str | list[str | dict[object, object]]", content),
-        tool_call_id=request.tool_call["id"] or "",
-        name=request.tool_call["name"],
+        tool_call_id=call["id"] or "",
+        name=call["name"],
         status="error" if failed else "success",
     )

@@ -160,7 +160,6 @@ async def test_it_ends_lost_work_and_kicks_unsettled_inputs(seams: Seams) -> Non
     }
 
 
-@pytest.mark.regression
 async def test_work_whose_server_died_goes_on_instead_of_ending(seams: Seams) -> None:
     """A crash ended the work and only told the user so, where a deploy handed it on."""
     seams.repo.list_heads_to_sweep.side_effect = [[_head("a", work=(_work("dead"),))]]

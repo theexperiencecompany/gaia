@@ -44,6 +44,8 @@ export {
   connectStep,
   disconnectPlatformMutation,
   E164_PHONE_PATTERN,
+  imessageHandoffLink,
+  imessageHandoffQr,
   LINKED_PLATFORM_DETAILS,
   readPlatformLink,
 } from "./platformLinks";

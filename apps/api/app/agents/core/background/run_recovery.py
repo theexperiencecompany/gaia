@@ -60,6 +60,6 @@ async def take_lost_run(conversation_id: str, task_id: str) -> ExecutorRunItem |
     if recoveries > MAX_EXECUTOR_RECOVERIES:
         await redis_cache.client.delete(key)
         return None
-    item = cast(ExecutorRunItem, json.loads(kept))
+    item: ExecutorRunItem = cast(ExecutorRunItem, json.loads(kept))
     item["resumes"] = item.get("resumes", False) or await run_started(conversation_id, task_id)
     return item

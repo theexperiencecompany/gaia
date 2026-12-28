@@ -234,7 +234,6 @@ async def continue_lost_run(conversation_id: str, task_id: str) -> bool:
         f"{LogTag.AGENT} Executor run went down with its process; continuation queued",
         conversation_id=conversation_id,
         task_id=task_id,
-        resumes=item["resumes"],
     )
     return True
 

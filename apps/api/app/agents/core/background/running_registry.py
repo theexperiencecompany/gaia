@@ -47,14 +47,20 @@ class RunningSubagents:
         if not await client.set(
             thread_key, subagent.subagent_id, nx=True, ex=RUNNING_SUBAGENTS_TTL
         ):
-            # The same call entered again: the run that held the thread died with its process.
-            if await client.get(thread_key) != subagent.subagent_id:
-                return False
-            await client.expire(thread_key, RUNNING_SUBAGENTS_TTL)
+            return False
         # Equivalent under mutation: every reader json.loads the record, so key order is invisible.
         record = json.dumps(asdict(subagent), sort_keys=True)  # pragma: no mutate
         await client.hset(self._key, mapping={subagent.subagent_id: record})
         await client.expire(self._key, RUNNING_SUBAGENTS_TTL)
+        return True
+
+    async def left_by_dead_run(self, subagent: RunningSubagent) -> bool:
+        """Free the thread when the same blocking call held it; only a run whose process died is entered again."""
+        client = redis_cache.client
+        thread_key = f"{RUNNING_SUBAGENT_THREAD_PREFIX}{subagent.subagent_thread_id}"
+        if await client.get(thread_key) != subagent.subagent_id:
+            return False
+        await self.deregister(subagent)
         return True
 
     async def deregister(self, subagent: RunningSubagent) -> None:

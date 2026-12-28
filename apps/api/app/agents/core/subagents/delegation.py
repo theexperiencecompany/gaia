@@ -158,7 +158,9 @@ async def _run_blocking(delegation: Delegation) -> str:
     registry = RunningSubagents(delegation.conversation_id)
     stream_id = delegation.ctx.stream_id
     record = delegation.running_record(stream_id=stream_id, dispatched_by=stream_id)
-    if not await registry.claim(record):
+    if not await registry.claim(record) and not (
+        await registry.left_by_dead_run(record) and await registry.claim(record)
+    ):
         return THREAD_BUSY_REFUSAL.format(name=delegation.display.name)
 
     writer = current_stream_writer()
