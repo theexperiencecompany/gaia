@@ -22,7 +22,7 @@ const JSCPD_BIN = join(
 );
 
 /** The formats a clone of a changed line can be in: jscpd never matches Python to TypeScript. */
-export function formatsReached(changed, formats) {
+function formatsReached(changed, formats) {
   const python = changed.some((file) => file.endsWith(".py"));
   const typescript = changed.some((file) => /\.[jt]sx?$/.test(file));
   // jscpd reads an empty list as every format it knows.
