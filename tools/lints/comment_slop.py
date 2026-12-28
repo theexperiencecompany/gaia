@@ -20,7 +20,7 @@ from pathlib import Path
 import re
 import tokenize
 
-from _common import Violation, read_module
+from _common import Violation, read_module, walk
 
 RULE = "comment-content"
 WHY = (
@@ -78,7 +78,7 @@ def _words(text: str) -> set[str]:
 def _function_spans(tree: ast.AST) -> list[tuple[int, int]]:
     return [
         (node.lineno, node.end_lineno or node.lineno)
-        for node in ast.walk(tree)
+        for node in walk(tree)
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
     ]
 

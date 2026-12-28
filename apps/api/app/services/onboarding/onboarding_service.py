@@ -42,7 +42,7 @@ from app.services.system_workflows.provisioner import provision_briefing_workflo
 from app.services.user_timezone import set_user_timezone
 from app.services.workflow.service import WorkflowService
 from app.utils.auth_utils import with_local_onboarding_completed
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.catalog.onboarding import (
     OnboardingCompleted,
@@ -322,6 +322,7 @@ async def save_onboarding_answers(user_id: str, answers: OnboardingAnswers) -> O
             next(iter(linked_platforms_of(updated_user)), None),
         ),
         name=f"prewarm_first_question:{user_id}",
+        if_cut=IfCut.LOST,
     )
     # On the person, so every later event and cohort can be cut by acquisition source.
     if answers.heard_from is not None:

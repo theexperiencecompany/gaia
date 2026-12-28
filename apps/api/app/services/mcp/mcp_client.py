@@ -92,7 +92,7 @@ from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolve as resolve_composio_config,
 )
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.mcp_oauth_utils import is_composio_mcp_url
 from app.utils.url_safety import assert_endpoint_url_allowed, assert_may_carry_credentials
 from shared.py.wide_events import log, log_context, spawn_logged_task
@@ -136,7 +136,9 @@ def _spawn_background(coro: Awaitable[None], label: str) -> asyncio.Task[None] |
     except RuntimeError:
         return None
 
-    return spawn_background_task(_with_wide_event(coro, label), name=f"mcp:{label}")
+    return spawn_background_task(
+        _with_wide_event(coro, label), name=f"mcp:{label}", if_cut=IfCut.LOST
+    )
 
 
 def _parse_device_server_url(server_url: str) -> tuple[str, str]:

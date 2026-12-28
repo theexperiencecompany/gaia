@@ -52,7 +52,7 @@ from app.services.browser.live import (
     open_browser,
 )
 from app.services.browser.python_cell import run_python
-from app.services.browser.run_rules import as_written, unreachable, users_site
+from app.services.browser.run_rules import as_written, refused, unreachable, users_site
 from app.services.browser.sandbox_runner import navigation_cell, prepare_sandbox, start_cell_runner
 from app.services.browser.sinks import stream_sink
 from app.services.browser.store import BrowserToolCall
@@ -123,21 +123,25 @@ async def _driving(config: RunnableConfig) -> AsyncGenerator[LiveBrowser]:
 
 
 async def _open_page(browser: LiveBrowser, url: str, goal: str) -> str | list[ContentBlock]:
-    """Open url, once more when it was not reached; the user's own site missed twice ends the run (run_stop)."""
+    """Open url, once more when it was not reached or was turned away; the user's own site missed twice ends the run (run_stop)."""
     host = browser.host
     for _attempt in range(_OPEN_ATTEMPTS):
         opened = await run_python(browser, navigation_cell(url), goal)
-        missed = unreachable(await host_client.read_load(host))
-        if missed is None:
+        load = await host_client.read_load(host)
+        missed, turned_away = unreachable(load), refused(load)
+        if missed is None and turned_away is None:
             return opened
+    if turned_away is not None:
+        return [*_blocks(opened), text_content_block(turned_away)]
     if not users_site(url, browser.owner.said_by_user):
         return opened
     said = UNREACHABLE.format(host=urlsplit(url).netloc, error=missed)
     browser.this_run().unreachable = said
-    return [
-        *([text_content_block(opened)] if isinstance(opened, str) else opened),
-        text_content_block(said),
-    ]
+    return [*_blocks(opened), text_content_block(said)]
+
+
+def _blocks(said: str | list[ContentBlock]) -> list[ContentBlock]:
+    return [text_content_block(said)] if isinstance(said, str) else said
 
 
 @tool(BrowserTool.OPEN)

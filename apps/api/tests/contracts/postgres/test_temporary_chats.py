@@ -15,7 +15,10 @@ from tests.helpers import ensure_postgres_conversation
 from tests.unit.services.conversation.log_helpers import user
 from tests.unit.services.conversation.test_conversation_log_contract import UID
 
+from app.agents.core.background.run_recovery import lost_run, remember_run
+from app.agents.tools.execute.effect_claims import EffectClaim, StoredEffect
 from app.constants.chat import TEMPORARY_CHAT_IDLE, TemporaryChat
+from app.constants.general import EXECUTOR_THREAD_PREFIX
 from app.db.redis import redis_cache
 from app.db.repositories.conversation_entries import EMPTY_LOG_STATE
 from app.db.repositories.conversation_sweep import ConversationSweepRepository
@@ -25,6 +28,7 @@ from app.db.repositories.notifications import notification_repository
 from app.db.tables.conversations import ConversationRow
 from app.db.tables.notifications import NotificationRow
 from app.db.vector import memory_chats
+from app.models.agent_config import ExecutorRunItem
 from app.models.conversation_log_models import LiveWork
 from app.services import conversation_service
 from app.services.conversation import temporary
@@ -126,6 +130,15 @@ async def test_an_ended_one_goes_with_its_live_copies_and_the_rest_stays(
 ) -> None:
     await redis_cache.client.set(f"conv:events:{TEMP}", "said")
     await redis_cache.client.set(f"conv:events:{KEPT}", "said")
+    # What a crash would be recovered from: the run as it was asked, and each tool call's result.
+    await remember_run(TEMP, "t1", ExecutorRunItem(task="said"))
+    claims = [
+        EffectClaim(scope=f"{EXECUTOR_THREAD_PREFIX}{chat}", call_id="m1:tc-1", call_digest="d")
+        for chat in (TEMP, KEPT)
+    ]
+    for claim in claims:
+        assert await claim.take() is None
+        await claim.keep(StoredEffect.of("bash", "said", None))
     await _set(chats, TEMP, temporary_ended_at=datetime.now(UTC))
 
     assert await temporary.delete_over_temporary_chats(datetime.now(UTC)) == 1
@@ -134,6 +147,8 @@ async def test_an_ended_one_goes_with_its_live_copies_and_the_rest_stays(
     assert await _exists(KEPT)
     assert await redis_cache.client.exists(f"conv:events:{TEMP}") == 0
     assert await redis_cache.client.exists(f"conv:events:{KEPT}") == 1
+    assert await lost_run(TEMP, "t1") is None
+    assert [await claim.take() is None for claim in claims] == [True, False]
     outside["delete_blobs_at"].assert_awaited_once_with(UID, set())
     outside["delete_session_dir"].assert_awaited_once_with(UID, TEMP)
     outside["delete_checkpoint_threads"].assert_awaited_once_with([TEMP])

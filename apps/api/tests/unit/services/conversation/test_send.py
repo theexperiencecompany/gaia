@@ -30,6 +30,7 @@ from app.services.conversation.send import (
     submit_message,
 )
 from app.services.turn_timings import TurnPhase, begin_turn_timings
+from app.utils.background_tasks import IfCut
 from app.utils.errors import (
     ConversationAlreadyExistsError,
     ConversationNotFoundError,
@@ -254,7 +255,9 @@ async def test_a_first_send_opens_the_conversation_logs_the_message_titles_and_c
     assert world.files.get_uploads.await_args_list == [upload] * 2
     assert world.files.attach_uploads.await_args_list == [upload]
     world.title.assert_called_once_with(CONVERSATION, world.user, message)
-    world.spawn.assert_called_once_with("title-coroutine", name="conversation-title")
+    world.spawn.assert_called_once_with(
+        "title-coroutine", name="conversation-title", if_cut=IfCut.LOST
+    )
     world.capture.assert_called_once_with(
         UserId(USER),
         _submitted(has_files=True, is_new_conversation=True, file_count=1),
