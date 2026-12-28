@@ -20,7 +20,8 @@ def hide_memories(script: str) -> str:
     """Wrap a script, to be run as root, so it runs as the sandbox user with the folders empty.
 
     Nothing of the script runs unless every folder that exists was hidden. The second cd leaves a
-    working directory that was entered before the folders were covered.
+    working directory that was entered before the folders were covered. A Linux host may let only an
+    administrator make a user namespace, so unshare still is one; entering it drops that for good.
     """
     as_user = shlex.join(
         [
@@ -28,6 +29,8 @@ def hide_memories(script: str) -> str:
             f"--reuid={_SANDBOX_USER}",
             f"--regid={_SANDBOX_USER}",
             "--init-groups",
+            "--inh-caps=+sys_admin",
+            "--ambient-caps=+sys_admin",
             "env",
             f"HOME={SANDBOX_USER_HOME}",
             f"USER={_SANDBOX_USER}",

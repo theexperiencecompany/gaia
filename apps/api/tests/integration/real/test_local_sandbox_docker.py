@@ -531,3 +531,16 @@ async def test_a_hidden_command_cannot_read_them_through_another_chats_command()
     )
     # An ordinary command can, so the peek itself works.
     assert out.splitlines() == ["peeked", "secret", "peeked"]
+
+
+async def test_a_hidden_command_holds_no_right_to_uncover_them() -> None:
+    script = (
+        "grep -cE '^Cap(Inh|Prm|Eff|Amb):.*[1-9a-f]' /proc/self/status;"
+        " umount /workspace/memory 2>/dev/null || echo refused;"
+        " unshare -Urm sh -c 'umount /workspace/memory; ls -A /workspace/memory' 2>/dev/null; echo end"
+    )
+    out = await _in_e2b_like_container(
+        "mkdir -p /workspace/memory && echo secret > /workspace/memory/user.md"
+        f" && chown -R user /workspace; ({hide_memories(script)})"
+    )
+    assert out.splitlines() == ["0", "refused", "end"]

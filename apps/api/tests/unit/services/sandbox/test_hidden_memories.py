@@ -22,6 +22,7 @@ def test_the_folders_are_covered_by_root_before_the_script_runs_as_the_user_cut_
     )
     assert shlex.split(as_user) == [
         *("setpriv", "--reuid=user", "--regid=user", "--init-groups"),
+        *("--inh-caps=+sys_admin", "--ambient-caps=+sys_admin"),
         *("env", "HOME=/home/user", "USER=user", "LOGNAME=user"),
         *("unshare", "--user", "--map-current-user", "bash", "-l", "-c", script),
     ]
