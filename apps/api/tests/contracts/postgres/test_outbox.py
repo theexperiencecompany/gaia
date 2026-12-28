@@ -334,6 +334,7 @@ async def test_a_billing_change_that_rolls_back_owes_nothing(
     assert await _rows(pg_engine, "SELECT id FROM outbox") == []
 
 
+@pytest.mark.usefixtures("pro_plan")
 async def test_a_billing_change_that_loses_a_deadlock_is_re_run_whole_and_owes_each_effect_once(
     pg_engine: AsyncEngine,
     make_user: MakeUser,
