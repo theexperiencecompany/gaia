@@ -60,7 +60,8 @@ from app.models.agent_models import (
 )
 from app.models.stream_events import SubagentAgentType
 from app.services.conversation.work_deltas import WorkDeltas
-from app.utils.background_tasks import spawn_background_task
+from app.utils.auth_utils import require_owner
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import get_trace_id, log, wide_task
 
 #: Task name for a background subagent run. Tests drain by this name to wait out
@@ -96,7 +97,7 @@ class Delegation:
 
     ctx: SubagentExecutionContext
     subagent_id: str
-    tool_call_id: str
+    call_key: str
     task: str
     display: SubagentDisplay
     parent_configurable: AgentConfigurable
@@ -158,7 +159,9 @@ async def _run_blocking(delegation: Delegation) -> str:
     registry = RunningSubagents(delegation.conversation_id)
     stream_id = delegation.ctx.stream_id
     record = delegation.running_record(stream_id=stream_id, dispatched_by=stream_id)
-    if not await registry.claim(record):
+    if not await registry.claim(record) and not (
+        await registry.left_by_dead_run(record) and await registry.claim(record)
+    ):
         return THREAD_BUSY_REFUSAL.format(name=delegation.display.name)
 
     writer = current_stream_writer()
@@ -174,18 +177,18 @@ async def _run_blocking(delegation: Delegation) -> str:
 
 async def _dispatch_background(delegation: Delegation) -> str:
     """Start the run as a detached task and return the acknowledgement the executor keeps working from."""
-    conversation_id, tool_call_id = delegation.conversation_id, delegation.tool_call_id
+    conversation_id, call_key = delegation.conversation_id, delegation.call_key
     ack = BACKGROUND_DELEGATION_ACK.format(
         name=delegation.display.name, subagent_id=delegation.subagent_id
     )
     # A replay of the node that dispatched this call must not dispatch it twice.
-    if tool_call_id and not await try_claim_bg_dispatch(conversation_id, tool_call_id):
+    if call_key and not await try_claim_bg_dispatch(conversation_id, call_key):
         return ack
     stream_id = _new_stream_id()
     record = delegation.running_record(stream_id=stream_id, dispatched_by=delegation.ctx.stream_id)
     if not await RunningSubagents(conversation_id).claim(record):
-        if tool_call_id:
-            await release_bg_dispatch(conversation_id, tool_call_id)
+        if call_key:
+            await release_bg_dispatch(conversation_id, call_key)
         return THREAD_BUSY_REFUSAL.format(name=delegation.display.name)
     # Read after the claim: a stop that read the registry before it could not see this run.
     dispatcher = delegation.ctx.stream_id
@@ -204,14 +207,19 @@ async def _dispatch_background(delegation: Delegation) -> str:
 async def _drive(
     delegation: Delegation, ctx: SubagentExecutionContext, writer: StreamWriterCallable
 ) -> SubagentOutcome:
-    """Drive the run; one a crash cut off is resumed once on its own thread, never redone."""
+    """Drive the run; one cut off, by a crash here or with an earlier process, goes on from its own thread, never redone."""
+    # The call's thread is its own: anything on it is this run's, from before its process ended.
+    cut_before = bool(await thread_messages(ctx))
+    entered = resume_subagent(ctx) if cut_before else ctx
     try:
-        return await execute_subagent_stream(
-            ctx=ctx,
+        outcome = await execute_subagent_stream(
+            ctx=entered,
             stream_writer=writer,
             integration_metadata=delegation.integration_metadata,
             subagent_id=delegation.subagent_id,
         )
+        if not cut_before:
+            return outcome
     except Exception as e:
         log.warning(
             f"{LogTag.AGENT} Subagent run crashed; resuming it on its own thread",
@@ -219,13 +227,13 @@ async def _drive(
             subagent_id=delegation.subagent_id,
             error_type=type(e).__name__,
         )
-    outcome = await execute_subagent_stream(
-        ctx=resume_subagent(ctx),
-        stream_writer=writer,
-        integration_metadata=delegation.integration_metadata,
-        subagent_id=delegation.subagent_id,
-    )
-    # The crashed attempt's calls are on the thread, not in the resumed stream: the call
+        outcome = await execute_subagent_stream(
+            ctx=resume_subagent(ctx),
+            stream_writer=writer,
+            integration_metadata=delegation.integration_metadata,
+            subagent_id=delegation.subagent_id,
+        )
+    # The cut-off attempt's calls are on the thread, not in the resumed stream: the call
     # record is read from the whole thread, so it keeps every call exactly once.
     return replace(outcome, run_messages=tuple(await thread_messages(ctx)))
 
@@ -238,6 +246,7 @@ def _start_background_run(delegation: Delegation, record: RunningSubagent, strea
     spawn_background_task(
         _run_background(delegation, record, stream_id),
         name=BACKGROUND_SUBAGENT_TASK_NAME,
+        if_cut=IfCut.GOES_ON,
     )
 
 
@@ -343,6 +352,30 @@ async def _land(delegation: Delegation, result: str) -> None:
             name=delegation.display.name, subagent_id=delegation.subagent_id, result=result
         ),
     )
+
+
+async def land_lost_run(conversation_id: str, user_id: str, stream_id: str) -> bool:
+    """End a background run whose process died as a stopping one ends its own: the executor is told.
+
+    False when no background run was on stream_id.
+    """
+    registry = RunningSubagents(conversation_id)
+    record = next((each for each in await registry.live() if each.stream_id == stream_id), None)
+    if record is None:
+        return False
+    if not await stop_requested(stream_id):
+        name = record.task_summary or record.agent_name
+        failure = SUBAGENT_FAILED_RESULT.format(name=name, error=SUBAGENT_CUT_BY_RESTART)
+        await leave_for_executor(
+            conversation_id,
+            await require_owner(user_id),
+            SUBAGENT_RESULT_ENTRY.format(name=name, subagent_id=record.subagent_id, result=failure),
+            tag=AgentTag.SUBAGENT_RESULT,
+        )
+    # Last, so a sweep that fails before here finds the record and tells the executor again.
+    await registry.deregister(record)
+    await close_folded_stream(stream_id, conversation_id=conversation_id, user_id=user_id)
+    return True
 
 
 async def _announce(delegation: Delegation, text: str) -> None:

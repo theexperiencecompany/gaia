@@ -73,7 +73,9 @@ def captured() -> Iterator[MagicMock]:
     with (
         patch.object(onboarding_service, "capture") as capture,
         patch.object(
-            onboarding_service, "spawn_background_task", side_effect=lambda coro, name: coro.close()
+            onboarding_service,
+            "spawn_background_task",
+            side_effect=lambda coro, *, name, if_cut: coro.close(),
         ),
     ):
         yield capture

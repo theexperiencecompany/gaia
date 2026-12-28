@@ -1,0 +1,5 @@
+# Legacy unit/contract tests that predate the per-test speed budget (8 s unit, 15 s contracts).
+# Speed up a test and delete its line. Adding an entry requires founder approval (baselines.py).
+# Module-level entry covers a 9-10 s module-scoped fixture billed to whichever test shuffles first.
+tests.unit.evals.test_trigger_gate_sweep
+tests.unit.services.test_llm_usage_analytics::test_every_label_the_codebase_passes_has_a_feature

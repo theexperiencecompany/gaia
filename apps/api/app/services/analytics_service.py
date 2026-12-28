@@ -43,7 +43,7 @@ from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_LEARN_LABEL
 from app.core.lazy_loader import providers
 from app.db.redis import redis_cache
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.analytics import AnalyticsId, Dedupe, PostHogCapture, UserId, prepare_capture
 from shared.py.analytics.activity import is_active_use
 from shared.py.analytics.catalog.agents import AgentRunCompleted, AgentRunFailed, AgentRunStarted
@@ -217,7 +217,9 @@ def capture(distinct_id: AnalyticsId, event: ServerEvent, dedupe: Dedupe | None 
         _send(client, prepared)
     else:
         spawn_background_task(
-            _send_once(client, prepared, event.at_most_once_ttl), name=AT_MOST_ONCE_TASK_NAME
+            _send_once(client, prepared, event.at_most_once_ttl),
+            name=AT_MOST_ONCE_TASK_NAME,
+            if_cut=IfCut.LOST,
         )
     if isinstance(distinct_id, UserId) and is_active_use(
         event, current_analytics_context().attribution
