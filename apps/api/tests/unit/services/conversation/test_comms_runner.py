@@ -45,6 +45,7 @@ from app.constants.conversation import (
     DECIDED_NOTE_SUFFIX,
     LOG_SEQ,
     STILL_OPEN_NOTE_SUFFIX,
+    WORK_CARDS_NOTE,
 )
 from app.constants.graphs import GraphName
 from app.core.lazy_loader import providers
@@ -680,6 +681,36 @@ async def test_absorbed_input_reaches_the_next_model_call(conversation_id: str) 
         "answers": ["u1", "u3"],
         "asked": True,
     }
+
+
+@pytest.mark.parametrize(
+    ("source", "named"),
+    [
+        (ConversationSource.WEB, "- email_compose_data: 1\n- weather_data: 1"),
+        (ConversationSource.TELEGRAM, "- email_compose_data: 1"),
+    ],
+)
+async def test_work_finishing_into_a_run_names_the_cards_its_own_surface_shows(
+    conversation_id: str, source: ConversationSource, named: str
+) -> None:
+    model = gated(recall_call(), "answered both")
+    cards = (
+        {"tool_name": "email_compose_data", "data": [{"subject": "Prep call"}]},
+        {"tool_name": "weather_data", "data": {"city": "Pune"}},
+    )
+    work = logged(3, finished("w3", "t1").model_copy(update={"tool_data": cards}))
+    async with comms_graph([], model=model) as graph:
+        with patched_graph(graph):
+            run = await runner(conversation_id, source=source).start(
+                claim(conversation_id), batch(logged(1, user("u1"))), (), LEDGER
+            )
+
+            async def absorb_on_tool_call(event: RunEvent) -> None:
+                if event == ModelOutput(has_tool_calls=True):
+                    await run.absorb([work])
+
+            await collect(run, absorb_on_tool_call)
+    assert WORK_CARDS_NOTE.format(cards=named) in humans(model.prompts[1])
 
 
 async def test_a_message_absorbed_into_the_attempt_joins_what_the_approval_judge_reads(

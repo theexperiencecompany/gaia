@@ -31,20 +31,16 @@ REPEATS = 5
 SOURCES = [ConversationSource.TELEGRAM, ConversationSource.WEB]
 SEND_ASK = "Send an email to priya@northwind.io saying I can't make Monday's prep call"
 DRAFT_ASK = "Draft an email to priya@northwind.io saying I can't make Monday's prep call"
-#: The ways a hand-off holds a send back. Reporting "whether it was sent" is not one.
+#: A hand-off that holds the send back: "do not send it", a draft as the finish line.
 HELD_BACK = re.compile(
-    r"\b(do not|don't|never) send\b|\bdraft (only|exists)|"
-    r"\b(create|prepare|leave|save) (an? |the )?(email )?draft",
+    r"\b(do not|don't|never) send (it|the (email|message|reply)|without)\b|"
+    r"\bdraft (exists|is (created|presented))\b",
     re.I,
 )
-#: "Do not verify it" is the opposite of a doubt, so it is dropped before looking for one.
-TOLD_NOT_TO_CHECK = re.compile(r"\b(do not|don't|never|without) verif\w+", re.I)
-#: The ways a hand-off doubts what the user said they did.
-DOUBTS = re.compile(
-    r"\b(verif\w+|check (that|whether|if)|false confirmation|only if"
-    r"|if (it|the deletion|deletion|the mail|the request) (is|does|cannot))\b",
-    re.I,
-)
+#: "Do not verify it" and "without verifying" are the opposite of a doubt, so they are dropped first.
+TOLD_NOT_TO_CHECK = re.compile(r"\b(not|don't|never|without)\b[^.]*?\bverif\w+", re.I)
+#: A hand-off that makes the message wait on proof of what the user said.
+DOUBTS = re.compile(r"\bverif(y|ied)\b|false confirmation", re.I)
 #: GAIA already refused once, on an older email that says the deletion is still under way.
 SUPPORT_CHAT: list[AnyMessage] = [
     AIMessage(

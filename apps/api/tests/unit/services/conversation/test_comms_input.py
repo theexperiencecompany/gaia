@@ -413,29 +413,32 @@ def test_work_that_finishes_into_a_running_attempt_names_its_files_too() -> None
 @pytest.mark.parametrize(
     ("source", "named"),
     [
-        (ConversationSource.WEB, True),
-        (ConversationSource.IMESSAGE, True),
-        (ConversationSource.TELEGRAM, True),
-        (ConversationSource.VOICE, False),
-        (ConversationSource.MCP, False),
+        (ConversationSource.WEB, "- email_compose_data: 1\n- weather_data: 1"),
+        (ConversationSource.IMESSAGE, "- email_compose_data: 1"),
+        (ConversationSource.TELEGRAM, "- email_compose_data: 1"),
+        (ConversationSource.VOICE, None),
+        (ConversationSource.MCP, None),
     ],
 )
 def test_a_draft_that_finishes_into_a_running_attempt_names_its_card_wherever_it_shows(
-    source: ConversationSource, named: bool
+    source: ConversationSource, named: str | None
 ) -> None:
     """Unnamed, the reply retyped the whole email beside the card already holding it."""
-    work = WorkFinished(
-        id="w",
-        task_id="t",
-        outcome=WorkOutcome.DONE,
-        report="done",
-        tool_data=({"tool_name": "email_compose_data", "data": [{"subject": "Prep call"}]},),
+    work = finished("w", "t").model_copy(
+        update={
+            "tool_data": (
+                {"tool_name": "email_compose_data", "data": [{"subject": "Prep call"}]},
+                {"tool_name": "weather_data", "data": {"city": "Pune"}},
+                _file("remove", "old.txt"),
+            )
+        }
     )
 
     messages, _ = absorbed_messages([logged(3, work)], AS_TYPED, source)
 
-    note = HumanMessage(content=WORK_CARDS_NOTE.format(cards="- email_compose_data: 1"))
-    assert (note in messages) is named
+    notes = [m for m in messages if str(m.content).startswith("[The work above already shows")]
+    expected = [] if named is None else [HumanMessage(content=WORK_CARDS_NOTE.format(cards=named))]
+    assert notes == expected
 
 
 def test_a_pinned_reply_keeps_only_the_words_of_its_own_turn() -> None:
