@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from contextlib import ExitStack
+import gc
 import signal
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -318,6 +319,42 @@ class TestLocalSandboxImage:
         await asyncio.wait_for(built.wait(), timeout=5)
         # A failed build is logged under its task's name.
         assert "local_sandbox_image" in [call.args[0] for call in spawn.call_args_list]
+
+
+@pytest.fixture
+def nothing_frozen() -> Iterator[None]:
+    """Start with no frozen objects, and leave none behind for later tests."""
+    gc.unfreeze()
+    yield
+    gc.unfreeze()
+
+
+@pytest.mark.usefixtures("nothing_frozen")
+class TestStartupLeavesGarbageCollection:
+    """A full collection over everything startup built stalled every reply for half a second."""
+
+    async def test_after_a_blocking_boot(self, auto_init_spy: AsyncMock) -> None:
+        await unified_startup()
+
+        assert gc.get_freeze_count() > 0
+
+    async def test_after_the_background_warmup_of_a_non_blocking_boot(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "ENABLE_LAZY_LOADING", False)
+        monkeypatch.setattr(provider_registration, "_background_tasks", [])
+        frozen_at_warmup: list[int] = []
+
+        async def _warmup(**_: object) -> None:
+            frozen_at_warmup.append(gc.get_freeze_count())
+
+        monkeypatch.setattr(providers, "warmup_all", _warmup)
+
+        await unified_startup()
+        await asyncio.gather(*provider_registration._background_tasks)
+
+        assert frozen_at_warmup == [0]
+        assert gc.get_freeze_count() > 0
 
 
 class TestServicesReady:
