@@ -24792,6 +24792,14 @@
             ],
             "title": "Publishedat"
           },
+          "similar": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SimilarApp"
+            },
+            "title": "Similar",
+            "type": "array"
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
@@ -29660,6 +29668,51 @@
           "password"
         ],
         "title": "SignupRequest",
+        "type": "object"
+      },
+      "SimilarApp": {
+        "description": "An app that does a similar job, as its card on another app's page shows it.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "iconUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iconurl"
+          },
+          "integrationId": {
+            "title": "Integrationid",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "integrationId",
+          "slug",
+          "name",
+          "description",
+          "category"
+        ],
+        "title": "SimilarApp",
         "type": "object"
       },
       "Skill": {
