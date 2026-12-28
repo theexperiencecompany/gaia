@@ -1815,15 +1815,12 @@ class TestDraftSendSafety:
     async def test_a_forward_changed_to_another_message_shows_the_files_it_now_carries(
         self, gate_seams: GateSeams
     ) -> None:
-        files: dict[tuple[str, str | None], list[str]] = {
-            ("m-1", "ca_old"): ["contract.pdf"],
-            ("m-2", None): ["salaries.pdf"],
-        }
-
-        async def read(user_id: str, message_id: str, *, account: str | None) -> object:
-            assert user_id == USER_ID
-            return mail_models.OriginalEmail(attachments=files[message_id, account])
-
+        files = {"m-1": ["contract.pdf"], "m-2": ["salaries.pdf"]}
+        read = AsyncMock(
+            side_effect=lambda _user, message_id, **_account: mail_models.OriginalEmail(
+                attachments=files[message_id]
+            )
+        )
         gate_seams.ledger.find_amended = AsyncMock(
             return_value=MagicMock(
                 tool_name="GMAIL_FORWARD_MESSAGE",
@@ -1848,6 +1845,11 @@ class TestDraftSendSafety:
         changes = last_await(gate_seams.requested).args[2].description.changes
         assert [(change.label, change.value) for change in changes] == [
             ("Attachments", "salaries.pdf")
+        ]
+        # A failed read would show the same change, so the reads are pinned too.
+        assert read.await_args_list == [
+            call(USER_ID, "m-2", account=None),
+            call(USER_ID, "m-1", account="ca_old"),
         ]
 
     async def test_amends_on_draft_send_does_not_read_draft_id_diff(

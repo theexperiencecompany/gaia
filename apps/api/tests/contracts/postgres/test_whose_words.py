@@ -275,6 +275,7 @@ class TestWhoWordedAWorkflow:
         await _edit(other, description="Mail me")
         assert (await words_for_workflow(other, ME)).typed == ("Scheduled workflow: Mail me",)
 
+    @pytest.mark.regression
     async def test_one_copied_from_the_community_says_nothing_until_they_word_it(
         self, say: Say
     ) -> None:
