@@ -225,22 +225,25 @@ async def read_call(user_id: str, conversation_id: str, tool_call_id: str) -> st
     for logged in reversed(entries or []):
         cards = logged.entry.tool_data if isinstance(logged.entry, Reply | WorkFinished) else ()
         for call in calls_in(cards):
-            if call.tool_call_id != tool_call_id:
-                continue
-            output = without_labelled_secrets(call.output or "")
-            kept = (
-                f" (the first {len(output)} of {call.output_original_length} characters it returned)"
-                if call.output_original_length
-                else ""
-            )
-            return "\n".join(
-                [
-                    f"{call.tool_name}, {'FAILED' if call.failed else 'ok'}, in #{logged.seq}",
-                    f"given: {without_labelled_secrets(call.arguments)[:CHAT_CALL_MAX_CHARS]}",
-                    f"returned{kept}: {output[:CHAT_CALL_MAX_CHARS] or 'nothing kept'}",
-                ]
-            )
+            if call.tool_call_id == tool_call_id:
+                return _whole_call(call, logged.seq)
     return None
+
+
+def _whole_call(call: ToolCallSeen, seq: int) -> str:
+    output = without_labelled_secrets(call.output or "")
+    kept = (
+        f" (the first {len(output)} of {call.output_original_length} characters it returned)"
+        if call.output_original_length
+        else ""
+    )
+    return "\n".join(
+        [
+            f"{call.tool_name}, {'FAILED' if call.failed else 'ok'}, in #{seq}",
+            f"given: {without_labelled_secrets(call.arguments)[:CHAT_CALL_MAX_CHARS]}",
+            f"returned{kept}: {output[:CHAT_CALL_MAX_CHARS] or 'nothing kept'}",
+        ]
+    )
 
 
 def ago(moment: datetime | None) -> str:

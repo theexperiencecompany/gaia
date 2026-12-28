@@ -6,7 +6,7 @@ ARG NODE_VERSION=24.22.1
 FROM node:${NODE_VERSION}-bookworm-slim
 ENV CODEGRAPH_TELEMETRY=0 NODE_ENV=production
 WORKDIR /code
-RUN npm install --global --no-audit --no-fund @colbymchenry/codegraph@1.6.7 && npm cache clean --force
+RUN npm install --global --ignore-scripts --no-audit --no-fund @colbymchenry/codegraph@1.6.7 && npm cache clean --force
 # What decides how GAIA behaves: the API, the web app, the bots and what they share.
 COPY apps/api/app apps/api/app
 COPY apps/web/src apps/web/src

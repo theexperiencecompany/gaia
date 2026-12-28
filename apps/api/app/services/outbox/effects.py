@@ -149,8 +149,9 @@ def _effect(
 
 _AN_EMAIL = NotRecorded("the email is its own entry, written from its outbox row")
 
-EFFECTS: dict[OutboxEffect, Effect] = dict(
-    (
+EFFECTS: dict[OutboxEffect, Effect] = {
+    effect: declared
+    for effect, declared in (
         _effect(SubscriptionWelcomeEmail, _send_welcome_email, _AN_EMAIL),
         _effect(
             SubscriptionAutomationSync,
@@ -181,7 +182,7 @@ EFFECTS: dict[OutboxEffect, Effect] = dict(
         ),
         _effect(AccountDeletionEmail, _send_deletion_email, _AN_EMAIL),
     )
-)
+}
 _UNHANDLED = set(OutboxEffect) - EFFECTS.keys()
 if _UNHANDLED:
     raise RuntimeError(f"outbox effects with no handler: {sorted(_UNHANDLED)}")

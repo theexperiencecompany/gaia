@@ -132,6 +132,12 @@ from app.workers.tasks.workflow_tasks import continue_workflow_fire
 #: No later entry would show that the job did what it says.
 _ITS_OWN_WORD = NoProof("nothing it leaves behind is an entry of its own")
 
+# Why several jobs tell the user nothing of their own.
+_ITS_EMAILS = NotRecorded("each email is its own entry")
+_WHAT_IT_SWITCHES_ON = NotRecorded("each thing it switches back on is recorded")
+_ITS_RUN = NotRecorded("part of the run it picks back up")
+_ITS_PUSH = NotRecorded("the push it sends is its own entry")
+
 # Every task runs in the standard envelope: one wide event, its Prometheus latency, and the
 # timeline entry it declares (Work), or why the user is told nothing (NotRecorded).
 _process_reminder = arq_task(
@@ -153,9 +159,7 @@ _check_inactive_users = arq_task(
 )
 # Named from the constant mark_user_seen enqueues by, so the two cannot drift.
 _reactivate_user = func(
-    arq_task(
-        reactivate_user_task, timeline=NotRecorded("each thing it switches back on is recorded")
-    ),
+    arq_task(reactivate_user_task, timeline=_WHAT_IT_SWITCHES_ON),
     name=REACTIVATE_USER_TASK,
     max_tries=REACTIVATE_USER_MAX_TRIES,
 )
@@ -282,9 +286,7 @@ _forget_scout = func(
     name=FORGET_SCOUT_TASK,
 )
 _resume_paused_work = func(
-    arq_task(
-        resume_paused_work_task, timeline=NotRecorded("each thing it switches back on is recorded")
-    ),
+    arq_task(resume_paused_work_task, timeline=_WHAT_IT_SWITCHES_ON),
     name=RESUME_PAUSED_WORK_TASK,
 )
 _resume_waiter = func(
@@ -303,18 +305,10 @@ _deliver_ask_batch = func(
     name=ASK_BATCH_TASK,
     max_tries=ASK_BATCH_MAX_TRIES,
 )
-_resume_tracked_todo = arq_task(
-    resume_tracked_todo, timeline=NotRecorded("part of the run it picks back up")
-)
-_continue_executor_run = arq_task(
-    continue_executor_run, timeline=NotRecorded("part of the run it picks back up")
-)
-_continue_tracked_todo = arq_task(
-    continue_tracked_todo, timeline=NotRecorded("part of the run it picks back up")
-)
-_continue_workflow_fire = arq_task(
-    continue_workflow_fire, timeline=NotRecorded("part of the run it picks back up")
-)
+_resume_tracked_todo = arq_task(resume_tracked_todo, timeline=_ITS_RUN)
+_continue_executor_run = arq_task(continue_executor_run, timeline=_ITS_RUN)
+_continue_tracked_todo = arq_task(continue_tracked_todo, timeline=_ITS_RUN)
+_continue_workflow_fire = arq_task(continue_workflow_fire, timeline=_ITS_RUN)
 _dispatch_todo_subscriptions = arq_task(
     dispatch_todo_subscriptions,
     timeline=NotRecorded("part of the app event it sorts, which it ends"),
@@ -341,9 +335,7 @@ _rescan_pending_scheduled_tasks = arq_task(
     rescan_pending_scheduled_tasks,
     timeline=NotRecorded("queues again what was lost; the run says how late it was"),
 )
-_run_nurture_sequence_task = arq_task(
-    run_nurture_sequence_task, timeline=NotRecorded("each email is its own entry")
-)
+_run_nurture_sequence_task = arq_task(run_nurture_sequence_task, timeline=_ITS_EMAILS)
 _promote_usage_badges = arq_task(
     promote_usage_badges,
     timeline=UPKEEP,
@@ -389,7 +381,7 @@ _send_day_zero_hello = func(
 # an hour, including the hourly recovery sweep's retry of an ESP-rejected
 # delivery. Re-runs are made harmless by delivery stamps, not by the result.
 _deliver_signup_emails = func(
-    arq_task(deliver_signup_emails, timeline=NotRecorded("each email is its own entry")),
+    arq_task(deliver_signup_emails, timeline=_ITS_EMAILS),
     name=SIGNUP_EMAIL_TASK,
     keep_result=0,
 )
@@ -440,11 +432,11 @@ _check_push_receipts = func(
     max_tries=PUSH_RECEIPTS_MAX_TRIES,
 )
 _ring_for_reply = func(
-    arq_task(ring_for_reply, timeline=NotRecorded("the push it sends is its own entry")),
+    arq_task(ring_for_reply, timeline=_ITS_PUSH),
     name=RING_FOR_REPLY_TASK,
 )
 _ring_for_approval = func(
-    arq_task(ring_for_approval, timeline=NotRecorded("the push it sends is its own entry")),
+    arq_task(ring_for_approval, timeline=_ITS_PUSH),
     name=RING_FOR_APPROVAL_TASK,
 )
 _send_badge = func(

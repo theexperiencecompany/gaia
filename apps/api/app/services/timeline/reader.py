@@ -4,6 +4,7 @@ One line per thing, newest first, the same thing repeated folded into one line, 
 "what happened?" stays short however much did.
 """
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -41,7 +42,7 @@ from app.models.timeline_models import EntryDetails, TimelineEntry, ValueMoved
 from app.services.timeline.failure import without_secrets
 from app.utils.timezone import Timezone
 
-_AGO = re.compile(r"^(\d{1,4})\s*(m|h|d|w)$")
+_AGO = re.compile(r"^(\d{1,4})\s*([mhdw])$")
 _UNITS = {"m": "minutes", "h": "hours", "d": "days", "w": "weeks"}
 #: How far back a chain is followed before it is taken for a loop.
 _CHAIN_DEPTH = 12
@@ -169,21 +170,22 @@ def _short(value: JsonValue) -> str:
     return text if len(text) <= 60 else text[:57] + "..."
 
 
-def line(
-    entry: TimelineEntry, zone: Timezone, now: datetime, *, times: int = 1, things: int = 1
-) -> str:
-    """Write one entry as one line: its id, when, what, on what, how it ended, why, and what explains it."""
-    name = f' "{_short(entry.on_name)}"' if entry.on_name else ""
-    ended = entry.result.value.upper() if entry.result is not Result.DONE else "done"
-    why = f" {entry.why.value}" if entry.why else ""
-    facts: list[str] = []
+def _told_facts(entry: TimelineEntry) -> list[str]:
+    """Return what explains the entry: the error's own words, else what a problem was about; then its changes."""
     told = entry.told
+    facts: list[str] = []
     if told.message or told.code:
         facts.append(": ".join(without_secrets(part) for part in (told.code, told.message) if part))
     elif told.about and entry.result in PROBLEM_RESULTS:
         facts.append(_short(told.about))
     if said := _changes(told):
         facts.append(said)
+    return facts
+
+
+def _time_facts(entry: TimelineEntry, zone: Timezone, now: datetime) -> list[str]:
+    """Return when it should have been, how long it has been open, and how often it was tried."""
+    facts: list[str] = []
     if entry.due_at is not None and entry.result is Result.MISSED:
         facts.append(f"was due {_clock(entry.due_at, zone, now)}")
     elif entry.due_at is not None and entry.at - entry.due_at > _LATE_AFTER:
@@ -192,6 +194,17 @@ def line(
         facts.append(f"open for {_span(now - entry.at)}")
     if entry.tries > 1:
         facts.append(f"{entry.tries} tries")
+    return facts
+
+
+def line(
+    entry: TimelineEntry, zone: Timezone, now: datetime, *, times: int = 1, things: int = 1
+) -> str:
+    """Write one entry as one line: its id, when, what, on what, how it ended, why, and what explains it."""
+    name = f' "{_short(entry.on_name)}"' if entry.on_name else ""
+    ended = entry.result.value.upper() if entry.result is not Result.DONE else "done"
+    why = f" {entry.why.value}" if entry.why else ""
+    facts = [*_told_facts(entry), *_time_facts(entry, zone, now)]
     if things > 1:
         facts.append(f"{things} of these together, this is one")
     elif times > 1:
@@ -288,6 +301,18 @@ def _gone_quiet(gaps: Sequence[UsualGap], now: datetime) -> list[UsualGap]:
     ]
 
 
+def _worked(counts: Sequence[TimelineCount]) -> list[tuple[str, int]]:
+    """Add up the followed work that ran, even to find nothing to do, the most frequent first."""
+    worked: Counter[str] = Counter()
+    for count in counts:
+        ran = count.result is Result.DONE or (
+            count.result is Result.NOTHING and count.what not in SET_OFF_NOTHING
+        )
+        if ran and count.what in Kind:
+            worked[count.what] += count.count
+    return worked.most_common()
+
+
 async def overview(user_id: str, since: datetime, zone: Timezone) -> str:
     """Say how things stand: what went wrong, what waits, what went quiet, then how much worked."""
     now = datetime.now(UTC)
@@ -328,16 +353,8 @@ async def overview(user_id: str, since: datetime, zone: Timezone) -> str:
             f"{_span(gap.usual_gap)}; last {_clock(gap.last_at, zone, now)}"
             for gap in quiet[:TIMELINE_LINES]
         ]
-    worked: dict[str, int] = {}
-    for count in counts:
-        ran = count.result is Result.DONE or (
-            count.result is Result.NOTHING and count.what not in SET_OFF_NOTHING
-        )
-        if ran and count.what in Kind:
-            worked[count.what] = worked.get(count.what, 0) + count.count
-    if worked:
-        most_first = sorted(worked.items(), key=lambda item: -item[1])
-        sections.append("WORKED: " + ", ".join(f"{what} {times}" for what, times in most_first))
+    if worked := _worked(counts):
+        sections.append("WORKED: " + ", ".join(f"{what} {times}" for what, times in worked))
     return "\n".join(sections)
 
 

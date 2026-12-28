@@ -64,15 +64,16 @@ async def timeline(
         return unknown
     if not (what or on or result or reason or count):
         return await overview(user_id, moment, zone)
-    results = (
-        tuple(sorted(PROBLEM_RESULTS))
-        if result == _PROBLEMS
-        else (Result(result),)
-        if result
-        else ()
+    asked = TimelineFilter(
+        since=moment, what=tuple(what or ()), on=on, results=_results(result), why=reason
     )
-    asked = TimelineFilter(since=moment, what=tuple(what or ()), on=on, results=results, why=reason)
     return await (counted if count else listed)(user_id, asked, zone)
+
+
+def _results(asked: str | None) -> tuple[Result, ...]:
+    if asked == _PROBLEMS:
+        return tuple(sorted(PROBLEM_RESULTS))
+    return (Result(asked),) if asked else ()
 
 
 tools = [timeline]

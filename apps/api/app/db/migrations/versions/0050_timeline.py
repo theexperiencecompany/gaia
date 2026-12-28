@@ -3,8 +3,8 @@
 The triggers below are each table's declaration (its class's timeline) as it stood at this
 revision; a later change to a declaration is its own migration.
 
-Revision ID: 0049_timeline
-Revises: 0048_experience_cap
+Revision ID: 0050_timeline
+Revises: 0049_one_live_memory_per_chain
 Create Date: 2026-12-28
 """
 
@@ -16,8 +16,8 @@ from sqlalchemy.dialects import postgresql
 
 from app.db.tables.timeline import CREATE_TIMELINE_FUNCTIONS, DROP_TIMELINE_FUNCTIONS
 
-revision: str = "0049_timeline"
-down_revision: str | Sequence[str] | None = "0048_experience_cap"
+revision: str = "0050_timeline"
+down_revision: str | Sequence[str] | None = "0049_one_live_memory_per_chain"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -56,9 +56,8 @@ async def read_chat(
 
 
 def _listed(chat: ChatListed) -> str:
-    kind = chat.system_purpose or (
-        "todo" if chat.todo_id else "workflow" if chat.workflow_id else ""
-    )
+    of_a_job = ("todo", chat.todo_id), ("workflow", chat.workflow_id)
+    kind = chat.system_purpose or next((name for name, job_id in of_a_job if job_id), "")
     where = f"{chat.source.value}{f', {kind}' if kind else ''}"
     return f'{chat.conversation_id} "{chat.description}" ({where}), {chat.log_head or 0} entries, last used {ago(chat.activity_at)}'
 

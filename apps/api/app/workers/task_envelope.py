@@ -130,11 +130,8 @@ def _envelope(
         """Run the task under its deadline, unless its owner's account is being deleted."""
         async with asyncio.timeout(timeout_seconds) as deadline:
             try:
-                if owner_at is not None:
-                    owner = call.args[owner_at]
-                    if isinstance(owner, str) and await is_being_deleted(owner):
-                        log.set(skipped=True, user={"id": owner})
-                        return OWNER_LEAVING_RESULT
+                if owner_at is not None and await _is_leaving(call.args[owner_at]):
+                    return OWNER_LEAVING_RESULT
                 return await func(*call.args, **call.kwargs)
             except asyncio.CancelledError:
                 # The deadline cancels the task and then raises TimeoutError; one of the task's own is its failure.
@@ -171,6 +168,14 @@ def _envelope(
     # What the job declared, for the check that every registered job declares something.
     setattr(wrapper, TIMELINE_ATTRIBUTE, timeline)
     return wrapper
+
+
+async def _is_leaving(owner: object) -> bool:
+    """Whether the task's owner is having their account deleted, noted on its event when they are."""
+    if not isinstance(owner, str) or not await is_being_deleted(owner):
+        return False
+    log.set(skipped=True, user={"id": owner})
+    return True
 
 
 async def _told(opened: OpenJob | None, running: Awaitable[object]) -> object:
