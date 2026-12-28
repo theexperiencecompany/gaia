@@ -173,6 +173,9 @@ BOT_CONVERSATION_SOURCES: frozenset[ConversationSource] = frozenset(
     }
 )
 
+#: Cards every chat app posts whole beside the reply (libs/shared/ts/src/bots/cards); the rest it draws in part or not at all.
+CHAT_APP_WHOLE_CARDS: frozenset[str] = frozenset({"email_compose_data"})
+
 #: Sources whose reply is heard or relayed by another model, so no card renders and no reaction shows.
 UNRENDERED_SOURCES: frozenset[ConversationSource] = frozenset(
     {ConversationSource.VOICE, ConversationSource.MCP}

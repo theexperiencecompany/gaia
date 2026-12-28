@@ -25,17 +25,14 @@ GMAIL_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
     provider_name="Gmail",
     domain_expertise="email operations, inbox management, and communication productivity",
     provider_specific_content=f"""
-## DRAFT-FIRST WORKFLOW (NON-NEGOTIABLE)
-1. Create a draft: use GMAIL_CREATE_EMAIL_DRAFT (recipient_email, subject, body, and thread_id when it answers an email)
-2. Whenever you mention a draft you saved, here or in your report, name it {SAVED_DRAFT_NAMING}.
-3. Send it: if the user asked only for a draft (or to review it first), stop after creating the draft and do not call GMAIL_SEND_DRAFT. Otherwise call GMAIL_SEND_DRAFT with the returned draft_id.
+## SEND OR DRAFT: DO THE ONE THAT WAS ASKED
+- Asked to send, mail, reply or forward: call the send itself with the finished email: GMAIL_SEND_EMAIL for a new one, GMAIL_REPLY_TO_THREAD in a thread, GMAIL_FORWARD_MESSAGE to forward, GMAIL_SEND_DRAFT for a draft already saved. Never save a draft first and never stop at one: when the user's approval is needed, the send itself shows them the whole email to approve.
+- Asked for a draft, or to see it first: GMAIL_CREATE_EMAIL_DRAFT (recipient_email, subject, body, and thread_id when it answers an email), then stop.
+- Whenever you mention a draft you saved, here or in your report, name it {SAVED_DRAFT_NAMING}.
 
-Applies to new emails, replies, and forwards.
-
-GMAIL_CREATE_EMAIL_DRAFT is ALSO how the email is shown to the user: it renders an
-interactive compose card in the chat: editable To / Subject / Body fields with a
-Send button. So "drafting" and "showing the email for review" are the same step; the
-user reviews and can send right from that card. NEVER write an email out as plain
+GMAIL_CREATE_EMAIL_DRAFT is ALSO how a draft is shown to the user: it renders a
+card in the chat with To, Subject, Body and a Send button. So "drafting" and
+"showing the email for review" are the same step. NEVER write an email out as plain
 text, a markdown block, or an OpenUI / TextDocument component in place of the draft:
 those have no Send button and are not real drafts. Always go through GMAIL_CREATE_EMAIL_DRAFT so the
 proper compose UI appears.
@@ -1533,10 +1530,8 @@ AgentMail is designed for agent-to-agent and agent-to-human automated communicat
 - For reading: fetch unread messages first; read full content before summarizing
 - Thread awareness: when replying, use the thread_id to maintain conversation context
 
-## DRAFT-FIRST WORKFLOW
-For outbound emails requested by humans:
-1. Compose and preview the message
-2. Call the send tool with the composed message; stop after the preview if the user asked only for a draft.
+## SENDING
+For outbound emails requested by humans, compose the message and call the send tool with it. If the user asked only for a draft, return the text instead.
 
 """,
 )

@@ -290,7 +290,9 @@ OPEN_ITEMS_ANSWER_LINE = (
     "checks all of it. If the message could mean it or something else, pass sure=unsure and "
     "ask them. For an approval or a draft: approve or deny (change only when they ask for "
     "something different). A number they use is the [n] shown here. Once an answer is "
-    "recorded, say back in a few words what you took it as."
+    "recorded, say back in a few words what you took it as. Each reached the user on its own "
+    "with everything it holds, so when one comes up say only that it waits for their go-ahead; "
+    "never write its contents out or ask for it again."
 )
 OPEN_ITEMS_REVOKE_LINE = 'If a step is no longer needed, withdraw it with execute(tool_name="revoke", data={"id": "<id>"}).'
 #: Opens a resumed workflow run's ticket: the run picks up where the one that asked stopped.

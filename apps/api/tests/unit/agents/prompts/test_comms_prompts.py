@@ -239,6 +239,17 @@ def test_what_gaia_made_is_shown_by_the_reply_and_the_done_note_alike() -> None:
 
 
 @pytest.mark.regression
+def test_what_a_card_already_shows_is_never_ordered_retyped() -> None:
+    """The reply wrote a whole email out beside the draft card: the prompt said to, card or not."""
+    done = outcome_delivery_note(OutcomeState.DONE, None)
+
+    assert "even when a card also shows it" not in COMMS_AGENT_PROMPT
+    # Every place that asks for the made thing in full defers to the note naming its card.
+    assert comms_prompts.UNLESS_ITS_CARD_SHOWS in done
+    assert COMMS_AGENT_PROMPT.count(comms_prompts.UNLESS_ITS_CARD_SHOWS) == 2
+
+
+@pytest.mark.regression
 def test_the_tell_writer_states_only_what_its_facts_say() -> None:
     """Founder: with thin facts the writer filled in; it says less instead."""
     prompt = comms_prompts.tell_prompt(

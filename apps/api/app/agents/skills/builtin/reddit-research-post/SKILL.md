@@ -1,6 +1,6 @@
 ---
 name: reddit-research-post
-description: "Research subreddits and create posts: find the right subreddit, analyze trends, check rules and flairs, craft content, draft for review"
+description: "Research subreddits and create posts: find the right subreddit, analyze trends, check rules and flairs, craft content, post"
 target: reddit_agent
 ---
 
@@ -90,23 +90,8 @@ Reddit markdown tips:
   - TL;DR at the end for long posts
 ```
 
-**Present draft to user before posting:**
-```
-Reddit Post Draft:
-
-Subreddit: r/startup
-Flair: "Discussion"
-Title: "We cut our customer onboarding time by 60%, here's exactly how"
-
----
-[Body preview]
----
-
-Rules check: Self-promotion allowed (max 1 in 10 posts)
-Similar posts: None in past 30 days
-
-Should I post this?
-```
+Then call the post tool with the finished post. If the user asked only for a draft, stop here
+and return the post in full instead.
 
 ## Step 5: Post & Monitor
 

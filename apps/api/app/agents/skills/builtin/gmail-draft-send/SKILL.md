@@ -1,6 +1,6 @@
 ---
 name: gmail-draft-send
-description: Create and send Gmail emails using draft-first workflow. Always draft first.
+description: Write, draft and send Gmail emails. Send when the user asked to send, draft when they asked for a draft.
 target: gmail_agent
 ---
 
@@ -72,38 +72,30 @@ Before composing, consider:
 - Look for relevant context to include
 - Check if there's an existing thread
 
-### Step 2: Create Draft First (NEVER auto-send)
-Always create a draft first using `GMAIL_CREATE_EMAIL_DRAFT`.
-- This allows user to review before sending
-- User can make changes
-- Prevents accidental sends
+### Step 2: Do the One That Was Asked
+- **Asked to send** ("send", "mail him", "reply to her"): call the send with the finished
+  email: `GMAIL_SEND_EMAIL`, or `GMAIL_REPLY_TO_THREAD` in a thread. Never save a draft
+  first and never stop at one. When the user's approval is needed, the send itself shows
+  them the whole email.
+- **Asked for a draft**, or to see it first: `GMAIL_CREATE_EMAIL_DRAFT`, then stop.
+- **A draft is already saved** and they want it sent: `GMAIL_SEND_DRAFT` with its `draft_id`.
+
+What the user says is true goes in the email as they said it: never check it against older
+emails first, and never hedge it.
 
 **Draft creation response includes:**
 - `draft_id`: Needed for sending
 - `thread_id`: If replying to thread
 
-### Step 3: Present Draft to User
-Show the draft with all details:
-```
-To: john@example.com
-Subject: Meeting Follow-up
-Body: Hi John,
+Creating the draft is what shows it to the user, so never write the email out again
+in a message or in your report.
 
-Following up on our discussion yesterday...
-
-Best regards
-```
-
-### Step 4: Send
-If the user asked only for a draft (or to review it first), stop here; do not call
-`GMAIL_SEND_DRAFT`. Otherwise use `GMAIL_SEND_DRAFT` with the draft_id.
-
-### Step 5: Handle Change Requests
+### Step 3: Handle Change Requests
 Gmail drafts cannot be edited in place. When the user wants changes to an
 existing draft, replace it, don't add another:
 1. Delete the current draft with `GMAIL_DELETE_DRAFT` (pass its `draft_id`).
 2. Create the revised draft via `GMAIL_CREATE_EMAIL_DRAFT`.
-3. Send the revised draft through `GMAIL_SEND_DRAFT` only if the user asked to send; if they asked only for a draft or to review it, stop after creating it (Step 4).
+3. If the user asked to send it, send the revised email directly instead of saving a new draft.
 
 Never skip the delete. Creating a new draft without removing the old one leaves
 duplicate drafts piling up in the user's Gmail Drafts folder. Keep exactly one
@@ -111,10 +103,9 @@ live draft per email at a time.
 
 ## Important Rules
 1. **Verify recipients** - Check email addresses are correct
-2. **Show full draft** - Subject, body, recipients all visible
-3. **Handle errors gracefully** - If send fails, explain and offer retry
-4. **Check before replying** - Search for context when replying to threads
-5. **One live draft per email** - To revise, delete the old draft (GMAIL_DELETE_DRAFT with its draft_id) before creating the new one; never leave stale drafts behind
+2. **Handle errors gracefully** - If send fails, explain and offer retry
+3. **Check before replying** - Search for context when replying to threads
+4. **One live draft per email** - To revise, delete the old draft (GMAIL_DELETE_DRAFT with its draft_id) before creating the new one; never leave stale drafts behind
 
 ## Writing Style
 - If the user context includes a **Learned Writing Style** section, use it as the primary guide for tone, voice, and phrasing when composing the email body.

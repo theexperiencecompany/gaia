@@ -10,8 +10,8 @@ type BotEmailDraft = EmailComposeData &
 
 const DRAFT_TITLE = "Draft ready";
 const SENT_TITLE = "Email sent";
-/** Enough of the body to recognise the draft; the full text is in Gmail. */
-const EMAIL_BODY_PREVIEW_MAX = 600;
+/** The reply does not repeat the draft, so the card holds it whole up to Slack's 3000-character section. */
+const EMAIL_BODY_MAX = 2800;
 const SEND_LABEL = "Send";
 const OPEN_LABEL = "Open in Gmail";
 /** The card is only shown once the draft exists in Gmail. */
@@ -33,10 +33,10 @@ function draftFields(draft: BotEmailDraft): CardField[] {
   return fields;
 }
 
-function bodyPreview(draft: BotEmailDraft): string {
+function bodyText(draft: BotEmailDraft): string {
   const raw = draft.body ?? "";
   const body = draft.is_html ? htmlToPlainText(raw) : raw;
-  return truncateText(body.trim(), EMAIL_BODY_PREVIEW_MAX);
+  return truncateText(body.trim(), EMAIL_BODY_MAX);
 }
 
 function draftActions(draft: BotEmailDraft): CardAction[] {
@@ -58,10 +58,10 @@ function draftActions(draft: BotEmailDraft): CardAction[] {
 }
 
 function buildDraftCard(draft: BotEmailDraft): Card {
-  const preview = bodyPreview(draft);
+  const body = bodyText(draft);
   const blocks: CardBlock[] = [{ kind: "fields", fields: draftFields(draft) }];
-  if (preview) {
-    blocks.push({ kind: "quote", markdown: preview, collapsible: !draft.sent });
+  if (body) {
+    blocks.push({ kind: "quote", markdown: body, collapsible: draft.sent });
   }
   return {
     title: draft.sent ? SENT_TITLE : DRAFT_TITLE,

@@ -127,7 +127,7 @@ class ApprovalDetail(BaseModel):
 
     label: str
     value: str
-    # Long text (an email body): the web card keeps it behind its details toggle.
+    # Long text (an email body): shown below the facts, in its own scroll or quote.
     expandable: bool = False
     # A command line or a script: the web card sets it in monospace.
     code: bool = False
