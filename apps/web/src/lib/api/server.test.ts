@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { serverFetch } from "@/lib/api/server";
+import { rememberedFor, serverFetch } from "@/lib/api/server";
 import { BUILD_RATE_LIMIT_WAITS } from "../../../build-rate-limit.mjs";
 
 const CONFIG_URL = "https://api.example.test/api/v1/integrations/config";
@@ -241,5 +241,39 @@ describe("serverFetch", () => {
     await serverFetch(new Request(CONFIG_URL));
 
     expect(timeoutSpy.mock.calls).toEqual([[10_000], [30_000]]);
+  });
+});
+
+describe("rememberedFor", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reads once for every caller until the time is up, then again", async () => {
+    const read = vi.fn(async () => `read ${read.mock.calls.length}`);
+    const remembered = rememberedFor(60_000, read);
+
+    expect([await remembered(), await remembered()]).toEqual([
+      "read 1",
+      "read 1",
+    ]);
+    vi.advanceTimersByTime(59_999);
+    expect(await remembered()).toBe("read 1");
+    vi.advanceTimersByTime(1);
+    expect(await remembered()).toBe("read 2");
+  });
+
+  it("does not keep a failed read", async () => {
+    const read = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValue("up");
+    const remembered = rememberedFor(60_000, read);
+
+    await expect(remembered()).rejects.toThrow("down");
+    expect(await remembered()).toBe("up");
   });
 });
