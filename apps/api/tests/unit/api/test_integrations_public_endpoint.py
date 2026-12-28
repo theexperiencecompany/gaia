@@ -870,7 +870,7 @@ class TestGetRelatedWorkflows:
                         {"id": "s1", "title": "Read inbox", "description": "d", "category": "gmail"}
                     ],
                     "created_at": "2026-01-02T03:04:05Z",
-                    "creator": {"id": "creator_1", "name": "Ada", "avatar": None},
+                    "creator": {"id": None, "name": "Ada", "avatar": None},
                     "categories": None,
                     "total_executions": 7,
                 }

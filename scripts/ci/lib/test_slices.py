@@ -23,7 +23,7 @@ import sys
 from typing import cast
 
 from lib import only_checks
-from lib.github import GitHub, GitHubError, field_of, records
+from lib.github import GitHub, GitHubError, field_of, ran_from, records
 
 SLICES_FILE = Path(__file__).with_name("test-slices.json")
 API_DIR = Path(__file__).resolve().parents[3] / "apps" / "api"
@@ -150,10 +150,9 @@ def batch_runs(repo: str) -> list[int]:
     )
     runs = []
     for run in records(listing, "workflow_runs"):
-        head_repo = run.get("head_repository")
         if not str(run.get("head_branch")).startswith(QUEUE_BRANCH_PREFIX):
             continue
-        if isinstance(head_repo, dict) and head_repo.get("full_name") == repo:
+        if ran_from(run, repo):
             runs.append(field_of(run, "id", int))
     return runs[:HISTORY_RUNS]
 

@@ -121,3 +121,5 @@ PROCESSED_WEBHOOK_RETENTION: Final = timedelta(days=30)
 #: How long a claim that never got an outcome is kept: Dodo's eight attempts span
 #: about 27.5h, so one still claimed at 48h is never coming back.
 CLAIMED_WEBHOOK_RETENTION: Final = timedelta(hours=48)
+#: Longer than a yearly period with every extension Apple gives: by then the purchase has run out.
+SPENT_APPLE_PURCHASE_RETENTION: Final = timedelta(days=730)

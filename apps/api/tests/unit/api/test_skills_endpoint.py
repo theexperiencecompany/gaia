@@ -204,6 +204,21 @@ class TestDiscoverSkills:
 class TestInstallFromGitHub:
     """Tests for the install skill from GitHub endpoint."""
 
+    async def test_an_install_counts_against_the_callers_skill_limit(
+        self, client: AsyncClient
+    ) -> None:
+        with (
+            patch(_INSTALL_GITHUB, new_callable=AsyncMock, return_value=_make_skill_mock()),
+            patch(_GET_AUTHENTICATED_USER, return_value=FAKE_USER),
+            patch(_ENFORCE_LIMIT, new_callable=AsyncMock) as enforce,
+        ):
+            await client.post(
+                INSTALL_GITHUB_URL,
+                params={"repo_url": "owner/repo", "skill_path": "skills/my-skill"},
+            )
+
+        assert last_await(enforce).args == (FAKE_USER.user_id, "skill_operations")
+
     async def test_install_with_skill_path_returns_201(self, client: AsyncClient):
         mock_skill = _make_skill_mock(integration_id="gmail")
         with (

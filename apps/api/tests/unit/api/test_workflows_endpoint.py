@@ -48,6 +48,7 @@ from tests.helpers import last_await, users_get
 
 BASE_URL = "/api/v1/workflows"
 _LOG = "app.api.v1.endpoints.workflows.log"
+_ENFORCE_LIMIT = "app.decorators.rate_limiting.enforce_tiered_limit"
 
 
 def _wide_event_users(mock_log: MagicMock) -> list[object]:
@@ -263,12 +264,12 @@ class TestCreateWorkflow:
         mock_log.set.assert_any_call(
             workflow=WorkflowContext(
                 id="wf_abc123",
-                title="My Workflow",
                 steps_count=1,
                 trigger_type="manual",
             ),
             outcome="success",
         )
+        assert "My Workflow" not in str(mock_log.mock_calls)
         assert _wide_event_users(mock_log) == [{"id": FAKE_USER.user_id}]
         # integration_ids defaults from the CALLER's connected integrations.
         mock_status.assert_awaited_once_with(FAKE_USER.user_id)
@@ -795,6 +796,43 @@ class TestDeactivateWorkflow:
 # ---------------------------------------------------------------------------
 
 
+class TestWorkflowGenerationLimit:
+    """The routes that have a model write a workflow share one limit, apart from creating and running."""
+
+    @pytest.mark.parametrize(
+        ("path", "body", "writer", "written"),
+        [
+            (
+                "wf_abc123/regenerate-steps",
+                {"reason": "Make it better"},
+                f"{_WF_SERVICE}.regenerate_workflow_steps",
+                _make_workflow(),
+            ),
+            (
+                "generate-prompt",
+                {"title": "My Workflow"},
+                f"{_WF_GEN_SERVICE}.generate_workflow_prompt",
+                {"prompt": "Generated", "suggested_trigger": None},
+            ),
+        ],
+        ids=["steps", "prompt"],
+    )
+    async def test_a_generation_counts_against_the_callers_limit(
+        self, client: AsyncClient, path: str, body: dict[str, str], writer: str, written: object
+    ) -> None:
+        with (
+            patch(
+                _GET_SUBSCRIPTION_STATUS, new_callable=AsyncMock, return_value=_subscription_mock()
+            ),
+            patch(writer, new_callable=AsyncMock, return_value=written),
+            patch(_ENFORCE_LIMIT, new_callable=AsyncMock) as enforce,
+        ):
+            response = await client.post(f"{BASE_URL}/{path}", json=body)
+
+        assert response.status_code == 200
+        assert last_await(enforce).args == (FAKE_USER.user_id, "workflow_generation")
+
+
 class TestRegenerateSteps:
     """Tests for the regenerate workflow steps endpoint."""
 
@@ -951,6 +989,7 @@ class TestCreateWorkflowFromTodo:
 
         assert response.status_code == 200
         assert response.json()["message"] == "Workflow created from todo successfully"
+        assert mock_wf.title not in str(mock_log.mock_calls)
         assert _wide_event_users(mock_log) == [{"id": FAKE_USER.user_id}]
 
     async def test_from_todo_missing_todo_id_returns_400(self, client: AsyncClient):
@@ -1230,7 +1269,6 @@ class TestGetPublicWorkflow:
                 "id": "wf_abc123",
                 "slug": "public-workflow",
                 "creator_id": None,
-                "creator_name": "Test User",
                 "step_count": 1,
             }
         )
@@ -1241,6 +1279,37 @@ class TestGetPublicWorkflow:
         assert data["integration_ids"] == []
         # the join scaffolding must not leak into the response
         assert "creator_info" not in data
+
+    async def test_get_public_workflow_hides_the_owners_account_and_their_runs(
+        self, client: AsyncClient
+    ):
+        owner = "507f1f77bcf86cd799439011"
+        row = PublicWorkflowRow(
+            **_make_workflow(
+                is_public=True,
+                slug="public-workflow",
+                user_id=owner,
+                created_by=owner,
+                source_todo_id="60c72b2f9b1e8b3a4c5d6e7f",
+                error_message="Could not read the owner's inbox",
+                last_executed_at=datetime(2025, 1, 2, tzinfo=UTC),
+            ).model_dump(),
+            creator_info=WorkflowCreatorInfo(name="Test User"),
+        )
+        with patch(
+            f"{_WF_REPO}.get_public_with_creator",
+            new_callable=AsyncMock,
+            return_value=row,
+        ):
+            response = await client.get(f"{BASE_URL}/public/wf_abc123")
+
+        assert response.status_code == 200
+        assert owner not in response.text
+        data = response.json()["workflow"]
+        assert data["creator"] == {"id": None, "name": "Test User", "avatar": None}
+        assert data["source_todo_id"] is None
+        assert data["error_message"] is None
+        assert data["last_executed_at"] is None
 
     async def test_get_public_workflow_hides_trigger_registration_ids(self, client: AsyncClient):
         fields: dict[str, Any] = {
@@ -1422,6 +1491,7 @@ class TestGetWorkflow:
         assert response.status_code == 200
         assert response.json()["message"] == "Workflow retrieved successfully"
         mock_get.assert_awaited_once_with("wf_abc123", FAKE_USER.user_id)
+        mock_log.set.assert_any_call(workflow=WorkflowContext(steps_count=1), outcome="success")
         assert _wide_event_users(mock_log) == [{"id": FAKE_USER.user_id}]
 
     async def test_get_workflow_not_found_returns_404(self, client: AsyncClient):

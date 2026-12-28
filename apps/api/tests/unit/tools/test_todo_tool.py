@@ -36,8 +36,9 @@ from app.models.todo_models import (
 )
 from app.services.todos.errors import SubtaskNotFoundError, TodoNotFoundError
 from app.services.todos.todo_bulk_service import BulkCompletion
+from app.utils.log_identifiers import user_text_shape
 from app.utils.timezone import Timezone
-from tests.helpers import captured_wide_event, last_await, present
+from tests.helpers import captured_wide_event, emitted_log_records, last_await, present
 from tests.tool_helpers import tool_coroutine
 
 # Module-level patch: check_and_increment must return a plain dict, not an AsyncMock, so
@@ -1772,6 +1773,40 @@ _LIST_TOOL_CASES = [
         ("Moved 1 task to project", "Moved 2 tasks to project"),
     ),
 ]
+
+
+class TestWhatTheUserWroteStaysOutOfTheLogs:
+    """Titles, project names and labels are logged by their shape."""
+
+    @pytest.mark.parametrize(
+        ("tool", "service", "argument", "field"),
+        [
+            (todo_tool_module.create_todo, "TodoService.create_todo", "title", "title"),
+            (todo_tool_module.create_project, "create_project_service", "name", "project_name"),
+            (
+                todo_tool_module.get_todos_by_label,
+                "get_todos_by_label_service",
+                "label",
+                "label",
+            ),
+        ],
+        ids=["todo", "project", "label"],
+    )
+    async def test_a_call_logs_the_shape_of_its_text(
+        self, tool: BaseTool, service: str, argument: str, field: str
+    ) -> None:
+        text = "Call the oncologist"
+        with (
+            patch(f"{MODULE}.current_stream_writer", return_value=_writer_mock()),
+            patch(f"{MODULE}.{service}", AsyncMock(side_effect=RuntimeError("DB down"))),
+            emitted_log_records() as records,
+        ):
+            await tool_coroutine(tool)(config=_make_config(), **{argument: text})
+
+        logged = [r["extra"][field] for r in records if field in r["extra"]]
+        assert logged
+        assert all(shape == user_text_shape(text) for shape in logged)
+        assert text not in str(records)
 
 
 class TestEveryTodoToolStreamsWhatItActedOn:

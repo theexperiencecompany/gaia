@@ -33,7 +33,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.bots import BotAudioTranscribed, BotSessionReset
 from shared.py.analytics.catalog.chat import ChatMessageRefused
 from shared.py.analytics.catalog.integrations import IntegrationDisconnected
-from tests.helpers import captured_wide_event, last_await
+from tests.helpers import captured_wide_event, emitted_log_records, last_await
 from tests.integration_account_factories import make_integration_record
 
 BOT_BASE = "/api/v1/bot"
@@ -1132,13 +1132,17 @@ class TestBotTranscribe:
         client: AsyncClient,
     ):
         """Capturing on entry would count every failed transcription as a use."""
-        response = await client.post(
-            f"{BOT_BASE}/transcribe",
-            files={"file": ("voice.ogg", b"fake-audio-bytes", "audio/ogg")},
-        )
+        with emitted_log_records() as records:
+            response = await client.post(
+                f"{BOT_BASE}/transcribe",
+                files={"file": ("voice.ogg", b"fake-audio-bytes", "audio/ogg")},
+            )
 
         assert response.status_code == 502
         mock_capture.assert_not_called()
+        [failure] = [r for r in records if r["message"].endswith("Transcription failed")]
+        assert failure["extra"]["error"] == "whisper down"
+        assert "filename" not in failure["extra"]
 
 
 # ---------------------------------------------------------------------------

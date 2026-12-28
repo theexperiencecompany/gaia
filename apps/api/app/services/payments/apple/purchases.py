@@ -11,6 +11,7 @@ from functools import partial
 from fastapi import HTTPException
 
 from app.constants.log_tags import LogTag
+from app.db.repositories.spent_apple_purchases import spent_apple_purchase_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import current_unit, unit_of_work
@@ -206,11 +207,19 @@ async def _row_of(purchase: ApplePurchase) -> SubscriptionDocument | None:
     )
 
 
+async def _is_spent(purchase: ApplePurchase) -> bool:
+    """Whether an account since erased already had what this purchase paid for."""
+    return await spent_apple_purchase_repository.is_spent(
+        purchase.original_transaction_id, purchase.period_start
+    )
+
+
 async def record_purchase(user_id: str, signed_transaction: str) -> ApplePurchaseResponse:
     """Take a purchase from the phone that made or restored it, and say what it did for user_id.
 
-    A purchase that names no living account belongs to whoever's phone holds it. Only an active
-    one is written: a phone cannot see a grace period, so it must not end anything.
+    A purchase that names no living account belongs to whoever's phone holds it, unless an erased
+    account had it. Only an active one is written: a phone cannot see a grace period, so it
+    must not end anything.
     """
     _require_sold()
     purchase = await asyncio.to_thread(read_purchase, signed_transaction, datetime.now(UTC))
@@ -224,7 +233,7 @@ async def record_purchase(user_id: str, signed_transaction: str) -> ApplePurchas
 
     row = await _row_of(purchase)
     owner = await _owner(purchase, row) or user_id
-    if purchase.status is SubscriptionStatus.ACTIVE:
+    if purchase.status is SubscriptionStatus.ACTIVE and not await _is_spent(purchase):
         is_new_period = _is_new_period(purchase, row)
         kind = (
             SubscriptionEventKind.RENEWED
@@ -283,8 +292,15 @@ async def _handle(notification: AppleNotification) -> HandledDelivery:
     if purchase is None or purchase.is_family_shared:
         return _ignored(notification, "Not about a purchase GAIA sells")
     row = await _row_of(purchase)
+    if await _is_spent(purchase):
+        return _ignored(notification, "The account that had this purchase was erased")
     user_id = await _owner(purchase, row)
     if user_id is None:
+        if purchase.status is SubscriptionStatus.CANCELLED:
+            # No row can hold the refund, and a phone may still show the period as paid.
+            await spent_apple_purchase_repository.spend(
+                purchase.original_transaction_id, purchase.period_start
+            )
         # Deleted accounts keep renewing with Apple until the buyer cancels there.
         log.warning(
             f"{LogTag.PAYMENT} Apple purchase belongs to no GAIA account",

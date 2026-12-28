@@ -1,10 +1,10 @@
 """Erase one account from every store that holds anything of it.
 
 Billing ends first, or nothing is erased. After it, every step is safe to repeat and every step is
-tried even when another failed. The Postgres rows
-go last, in one transaction with the anonymous summary: they hold what a repeat needs (the
-sandbox ids, the file URLs, the record that the account waits), so a step that failed is found
-and done again. The WorkOS login goes just before them. The account is locked while its row
+tried even when another failed. The Postgres rows go last, in one transaction with what is kept,
+the anonymous summary and the Apple purchases the account used: they hold what a repeat needs
+(the sandbox ids, the file URLs, the record that the account waits), so a step that failed is
+found and done again. The WorkOS login goes just before them. The account is locked while its row
 stands, so signing in again meanwhile opens nothing.
 """
 
@@ -30,6 +30,7 @@ from app.db.repositories.files import file_repository
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.link_reports import link_report_repository
 from app.db.repositories.outbox import outbox_repository
+from app.db.repositories.spent_apple_purchases import spent_apple_purchase_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.support_requests import support_request_repository
 from app.db.repositories.user_integrations import user_integration_repository
@@ -180,7 +181,7 @@ STEPS: Final = (
 
 
 async def erase_account(user: UserDocument) -> None:
-    """Erase the account everywhere, keeping only its anonymous summary; raise ErasureIncompleteError to be run again."""
+    """Erase the account everywhere, keeping only what names nobody; raise ErasureIncompleteError to be run again."""
     try:
         await cancel_all_for_deletion(user.id)
     except Exception as error:
@@ -233,6 +234,7 @@ async def _replace_with_summary(user: UserDocument, payments: list[PaymentHistor
     await outbox_repository.delete_emails_naming(user.id, user.email)
     await link_report_repository.delete_by_reporter(user.id)
     await integration_repository.delete_private_of(user.id)
+    await spent_apple_purchase_repository.spend_all_of(user.id)
     await user_repository.delete(user.id)
 
 

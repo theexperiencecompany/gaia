@@ -21,7 +21,7 @@ from app.services.audio_transcription_service import (
     validate_audio_payload,
 )
 from app.services.providers.provider_credentials_service import ProviderConfig
-from tests.helpers import last_await
+from tests.helpers import captured_wide_event, last_await
 
 USER = "507f1f77bcf86cd799439011"
 
@@ -220,6 +220,13 @@ class TestTranscriptionIsMetered:
             0,
             0,
         )
+
+    async def test_the_clips_file_name_is_never_logged(self) -> None:
+        async with captured_wide_event() as event:
+            await self._transcribe(UsageDuration(seconds=1.0, type="duration"))
+
+        assert (event["content_type"], event["size"]) == ("audio/ogg", len(b"bytes"))
+        assert "voice.ogg" not in str(event)
 
     async def test_a_one_second_clip_is_billed(self) -> None:
         _booked, create = await self._transcribe(UsageDuration(seconds=1.0, type="duration"))
