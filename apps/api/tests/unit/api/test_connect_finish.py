@@ -162,6 +162,25 @@ async def test_a_refused_sign_in_is_removed_at_composio(
     assert kwargs == {"user_id": STARTER}
 
 
+@pytest.mark.parametrize("error", ["", "&error=access_denied"])
+async def test_a_sign_in_reported_as_failed_is_removed_at_composio(
+    client: AsyncClient,
+    recorded: AsyncMock,
+    signed_in: dict[str, AuthenticatedUser | None],
+    owed: SimpleNamespace,
+    error: str,
+) -> None:
+    signed_in["user"] = FAKE_USER
+    state = await _started()
+
+    await client.get(f"{CALLBACK}?status=failed&state={state}{error}", follow_redirects=False)
+
+    recorded.assert_not_awaited()
+    ((sent,), kwargs) = owed.add.await_args
+    assert [(o.key, o.payload.connected_account_id) for o in sent] == [(ACCOUNT, ACCOUNT)]
+    assert kwargs == {"user_id": STARTER}
+
+
 async def test_a_refusal_leaves_an_account_gaia_already_holds(
     unauthed_client: AsyncClient,
     recorded: AsyncMock,

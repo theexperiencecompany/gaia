@@ -74,12 +74,12 @@ async def starter_may_finish(
         integration_id=state["integration_id"],
         signed_in=visitor is not None,
     )
-    await _discard(state)
+    await discard_sign_in(state)
     return False
 
 
-async def _discard(state: OAuthStateData) -> None:
-    """Have Composio forget the account a refused sign-in opened; one GAIA already holds is left alone."""
+async def discard_sign_in(state: OAuthStateData) -> None:
+    """Have Composio forget the account an unfinished sign-in opened; one GAIA already holds is left alone."""
     account_id = state["connected_account_id"]
     if not account_id:
         return
@@ -101,7 +101,7 @@ async def finish_composio(
         replaces_account_id=state["replaces_account_id"],
     )
     if isinstance(outcome, ConnectionRejected) and outcome.reason == "not_authorized":
-        await _discard(state)
+        await discard_sign_in(state)
     return outcome
 
 
@@ -142,7 +142,7 @@ async def finish_handed_back(
     if visitor.user_id != held.user_id:
         note_refused(entry="phone", integration_id=held.integration_id, signed_in=True)
         if not isinstance(held.grant, McpGrant):
-            await _discard(held.grant)
+            await discard_sign_in(held.grant)
         return None
     if not isinstance(held.grant, McpGrant):
         outcome = await finish_composio(held.grant, background_tasks)

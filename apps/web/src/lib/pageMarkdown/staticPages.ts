@@ -47,7 +47,6 @@ import {
   INSTALLER_COMMAND,
   SELFHOST_DOCS_URL,
   SELFHOST_REQUIREMENTS,
-  SELFHOST_SETUP_URL,
 } from "@/features/landing/data/cliContent";
 import {
   CAPABILITY_GROUPS,
@@ -405,7 +404,7 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
         `pnpm: \`${CLI_INSTALL_COMMANDS.pnpm}\``,
         `bun: \`${CLI_INSTALL_COMMANDS.bun}\``,
       ])}`,
-      `Then run \`gaia up\` to download GAIA and start it. Open ${SELFHOST_SETUP_URL} to create the admin account and pick your AI provider.`,
+      `Then run \`gaia up\` to download GAIA and start it. Open the setup link it prints to create the admin account and pick your AI provider.`,
       "## What you need",
       bulletList(
         SELFHOST_REQUIREMENTS.map(

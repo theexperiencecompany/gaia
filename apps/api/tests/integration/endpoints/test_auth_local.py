@@ -673,7 +673,7 @@ class TestFirstSignupSetupToken:
         assert response.status_code == 403
         assert response.json()["code"] == "setup_token_invalid"
         assert response.json()["message"] == (
-            "Set SETUP_TOKEN in this server's settings and restart GAIA to create the first account"
+            "Set SETUP_TOKEN in this server's settings and start GAIA again to create the first account"
         )
         assert patched_repos.created == []
 

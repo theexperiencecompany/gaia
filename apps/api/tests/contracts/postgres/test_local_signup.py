@@ -220,7 +220,7 @@ def _asks_for_the_setup_token(monkeypatch: pytest.MonkeyPatch) -> None:
         (
             None,
             SETUP_TOKEN,
-            "Set SETUP_TOKEN in this server's settings and restart GAIA to create the first account",
+            "Set SETUP_TOKEN in this server's settings and start GAIA again to create the first account",
         ),
     ],
 )

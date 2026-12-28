@@ -146,7 +146,7 @@ def _setup_token_refused(email: str) -> Never:
     message = (
         "That setup token doesn't match this server's SETUP_TOKEN"
         if settings.SETUP_TOKEN
-        else "Set SETUP_TOKEN in this server's settings and restart GAIA to create the first account"
+        else "Set SETUP_TOKEN in this server's settings and start GAIA again to create the first account"
     )
     raise HTTPException(status_code=403, detail={"code": SETUP_TOKEN_INVALID, "message": message})
 
