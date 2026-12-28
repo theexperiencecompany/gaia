@@ -90,6 +90,15 @@ def day_zero_pool():
         yield pool
 
 
+def _link_to_another_account(repo, number: str) -> None:
+    other = _user(id="6812f0b3c9a14e2b7d5a91cc", platform_links={"imessage": {"id": number}})
+
+    def owner_of(platform: str, platform_user_id: str) -> UserDocument | None:
+        return other if (platform, platform_user_id) == ("imessage", number) else None
+
+    repo.get_by_platform_id = AsyncMock(side_effect=owner_of)
+
+
 NOW = datetime(2026, 8, 15, 12, 0, tzinfo=UTC)
 
 
@@ -725,6 +734,7 @@ class TestUnlinkAccount:
         ]
 
 
+@pytest.mark.usefixtures("mock_repo")
 class TestRegisterPendingImessageNumber:
     async def test_records_the_pending_registration(self, mock_pending_repo, sample_user_id):
         with patch(
@@ -760,6 +770,21 @@ class TestRegisterPendingImessageNumber:
         mock_log.audit.assert_called_once_with(
             "imessage number unregistered", actor=sample_user_id, provider="imessage"
         )
+        assert mock_pending_repo.numbers == ["+15551234567"]
+
+    @pytest.mark.regression
+    async def test_swapping_never_releases_a_number_another_account_has_linked(
+        self, mock_repo, mock_pending_repo, sample_user_id
+    ):
+        mock_pending_repo.numbers.append("+15550000000")
+        _link_to_another_account(mock_repo, "+15550000000")
+
+        with patch(
+            "app.services.platform_link_service.unregister_shared_user", new_callable=AsyncMock
+        ) as mock_unregister:
+            await register_pending_imessage_number(sample_user_id, "+15551234567")
+
+        mock_unregister.assert_not_awaited()
         assert mock_pending_repo.numbers == ["+15551234567"]
 
     async def test_re_registering_the_same_number_keeps_it(self, mock_pending_repo, sample_user_id):
@@ -890,7 +915,8 @@ class TestReapAbandonedImessageRegistrations:
             call.args for call in mock_pending_repo.delete_by_platform_user_id.await_args_list
         ] == [("imessage", "+15550000002")]
 
-    async def test_a_number_that_is_now_linked_is_never_released(
+    @pytest.mark.regression
+    async def test_a_number_any_account_has_linked_is_never_released(
         self, mock_repo, mock_pending_repo, sample_user_id
     ):
         """With two pending records, the sweep must skip the one now linked and keep going, not stop at the first skip."""
@@ -898,9 +924,7 @@ class TestReapAbandonedImessageRegistrations:
             _pending(sample_user_id, "+15551234567"),
             _pending(sample_user_id, "+15550000001"),
         ]
-        mock_repo.get.return_value = _user(
-            id=sample_user_id, platform_links={"imessage": {"id": "+15551234567"}}
-        )
+        _link_to_another_account(mock_repo, "+15551234567")
 
         with patch(
             "app.services.platform_link_service.unregister_shared_user",
@@ -911,8 +935,6 @@ class TestReapAbandonedImessageRegistrations:
 
         assert reaped == 1
         mock_unregister.assert_awaited_once_with("+15550000001")
-        # Each record is checked against ITS OWN owner's links.
-        assert mock_repo.get.await_args_list == [call(sample_user_id), call(sample_user_id)]
         # The linked number's record is still retired — it is stale bookkeeping.
         assert [c.args for c in mock_pending_repo.delete_by_platform_user_id.await_args_list] == [
             ("imessage", "+15551234567"),
@@ -1183,6 +1205,36 @@ class TestStartPlatformConnect:
         )
         assert error.why == "Photon's shared pool delivers only to allowlisted numbers"
         assert error.fix == "Pass a phone number in E.164 format (e.g. +15551234567)"
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("other_owns_it", "own_links", "code"),
+        [
+            (True, {}, "platform_account_taken"),
+            (False, {"imessage": {"id": "+15559999999"}}, "account_has_other_platform_account"),
+        ],
+        ids=["linked-to-another-account", "a-different-number-linked-here"],
+    )
+    async def test_imessage_refuses_a_number_it_could_not_link(
+        self, mock_repo, sample_user_id, other_owns_it, own_links, code
+    ):
+        """Refused before Photon hears of the number, so nobody's seat is touched."""
+        mock_repo.get.return_value = _user(id=sample_user_id, platform_links=own_links)
+        if other_owns_it:
+            _link_to_another_account(mock_repo, "+15551234567")
+
+        with (
+            patch(PLAN_PATCH, new_callable=AsyncMock, return_value=PlanType.PRO),
+            patch("app.services.platform_link_service.enforce_rate_limit", new_callable=AsyncMock),
+            patch(
+                "app.services.platform_link_service.register_shared_user", new_callable=AsyncMock
+            ) as register,
+            pytest.raises(AppError) as exc_info,
+        ):
+            await start_platform_connect(sample_user_id, "imessage", phone="+15551234567")
+
+        assert (exc_info.value.status_code, exc_info.value.code) == (409, code)
+        register.assert_not_awaited()
 
 
 class TestDisconnectPlatformAccount:
