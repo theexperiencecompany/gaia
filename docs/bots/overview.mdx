@@ -69,8 +69,6 @@ Do this once, whichever bot you work on.
   </Step>
 </Steps>
 
-`RABBITMQ_URL` is already set in the template. Keep it: without it the bot can still answer messages, but it never receives the replies and reminders the API sends later on its own, such as the result of a long background task.
-
 Per-bot files (`apps/bots/<platform>/.env`) are still read, after the shared file, for Docker and older setups. Prefer the shared file: when both set a variable, the shared file wins.
 
 ## Platform guides

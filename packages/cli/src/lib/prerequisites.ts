@@ -20,8 +20,6 @@ const PORT_SERVICE_MAP: Record<number, string> = {
   8000: "API Server",
   5432: "PostgreSQL",
   6379: "Redis",
-  5672: "RabbitMQ",
-  15672: "RabbitMQ Management",
   [DEFAULT_WEB_PORT]: "Web Frontend",
   [DEFAULT_HTTPS_PORT]: "Web Frontend (HTTPS)",
 };
@@ -33,16 +31,7 @@ const PORT_SERVICE_MAP: Record<number, string> = {
  */
 const REQUIRED_HOST_PORTS: Record<SetupMode, readonly number[]> = {
   selfhost: [DEFAULT_WEB_PORT, DEFAULT_HTTPS_PORT],
-  developer: [
-    DEFAULT_API_PORT,
-    5432,
-    6379,
-    27017,
-    5672,
-    15672,
-    DEFAULT_WEB_PORT,
-    8083,
-  ],
+  developer: [DEFAULT_API_PORT, 5432, 6379, 27017, DEFAULT_WEB_PORT, 8083],
 };
 
 /**

@@ -9,7 +9,7 @@
         "cwd": "{workspaceRoot}"
       },
       "cache": false,
-      "description": "Start the shared Docker services without recreating running ones, plus a linked worktree's private Redis and RabbitMQ vhost"
+      "description": "Start the shared Docker services without recreating running ones, plus a linked worktree's private Redis and Postgres database"
     },
     "docker:down": {
       "executor": "nx:run-commands",

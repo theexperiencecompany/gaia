@@ -102,7 +102,6 @@ jobs:
           # aren't needed — the setup suite drives the router over fakes.
           REDIS_URL: redis://localhost:6379/0
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
-          RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke
           BOT_SESSION_TOKEN_SECRET: ci-selfhost-smoke
           EMAIL_UNSUBSCRIBE_SECRET: ci-selfhost-smoke
@@ -128,7 +127,6 @@ jobs:
           AUTH_MODE: local
           REDIS_URL: redis://localhost:6379/0
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
-          RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke
           BOT_SESSION_TOKEN_SECRET: ci-selfhost-smoke
           EMAIL_UNSUBSCRIBE_SECRET: ci-selfhost-smoke
@@ -153,7 +151,6 @@ jobs:
           AUTH_MODE: local
           REDIS_URL: redis://localhost:6379/0
           POSTGRES_URL: postgresql://gaia:gaia@localhost/gaia
-          RABBITMQ_URL: amqp://guest:guest@localhost/
           AGENT_SECRET: ci-selfhost-smoke
           BOT_SESSION_TOKEN_SECRET: ci-selfhost-smoke
           EMAIL_UNSUBSCRIBE_SECRET: ci-selfhost-smoke

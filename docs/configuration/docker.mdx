@@ -24,7 +24,6 @@ nx run docker:docker:down   # stop and remove them; data is kept
 | --- | --- | --- |
 | `postgres` | 5432 | PostgreSQL (user `postgres`, password `postgres`): app data, agent checkpoints, the memory graph and every vector (pgvector) |
 | `redis` | 6379 | Cache and the ARQ job queue |
-| `rabbitmq` | 5672, 15672 | Message broker, plus its management UI on 15672 |
 | `jfs-meta-redis` | 6380 | Metadata store for JuiceFS workspace files (used by `mise dev:vm`) |
 | `searxng` | 8888 | Local web search engine used by the search tools |
 
@@ -54,7 +53,7 @@ docker compose -f infra/docker/docker-compose.yml logs -f postgres   # follow on
 docker compose -f infra/docker/docker-compose.yml exec postgres psql -U postgres -d langgraph   # a PostgreSQL shell
 ```
 
-Data lives in named Docker volumes (`pgdata`, `redis_data`, `rabbitmq_data` and others), so it survives `docker:down` and restarts. To start from empty databases:
+Data lives in named Docker volumes (`pgdata`, `redis_data` and others), so it survives `docker:down` and restarts. To start from empty databases:
 
 ```bash
 docker compose -f infra/docker/docker-compose.yml down -v

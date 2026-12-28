@@ -91,7 +91,6 @@ export function writeEnvFile(repoPath: string, values: EnvValues): void {
   const KNOWN_PREFIXES = [
     "REDIS",
     "POSTGRES",
-    "RABBITMQ",
     "WORKOS",
     "GOOGLE",
     "OPENAI",
@@ -210,8 +209,6 @@ const DOCKER_PORT_VAR_MAP: Record<number, string> = {
   8000: "API_HOST_PORT",
   5432: "POSTGRES_HOST_PORT",
   6379: "REDIS_HOST_PORT",
-  5672: "RABBITMQ_HOST_PORT",
-  15672: "RABBITMQ_MGMT_PORT",
   3000: "WEB_HOST_PORT",
   3443: "HTTPS_HOST_PORT",
 };
@@ -450,7 +447,6 @@ export function patchDockerComposePorts(repoRoot: string): void {
     { varName: "API_HOST_PORT", hostPort: 8000, containerPort: 80 },
     { varName: "POSTGRES_HOST_PORT", hostPort: 5432, containerPort: 5432 },
     { varName: "REDIS_HOST_PORT", hostPort: 6379, containerPort: 6379 },
-    { varName: "RABBITMQ_HOST_PORT", hostPort: 5672, containerPort: 5672 },
     { varName: "WEB_HOST_PORT", hostPort: 3000, containerPort: 3000 },
   ];
 
@@ -458,16 +454,6 @@ export function patchDockerComposePorts(repoRoot: string): void {
   for (const { varName, hostPort, containerPort } of PORT_PATTERNS) {
     const hardcoded = `"${hostPort}:${containerPort}"`;
     const variable = `"\${${varName}:-${hostPort}}:${containerPort}"`;
-    if (content.includes(hardcoded)) {
-      content = content.replaceAll(hardcoded, variable);
-      changed = true;
-    }
-  }
-  // RabbitMQ management port is 15672 on both sides; handle without PORT_PATTERNS
-  // to keep the main table focused on the 8 original ports.
-  {
-    const hardcoded = `"15672:15672"`;
-    const variable = `"\${RABBITMQ_MGMT_PORT:-15672}:15672"`;
     if (content.includes(hardcoded)) {
       content = content.replaceAll(hardcoded, variable);
       changed = true;

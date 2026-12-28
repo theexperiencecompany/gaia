@@ -63,7 +63,7 @@ cd infra/docker
 docker compose --profile observability up -d
 # Grafana → http://localhost:4000  (Explore, Loki datasource is default)
 ```
-Grafana comes pre-provisioned (`infra/docker/observability/grafana/provisioning/`): Loki datasource (uid `loki`, default) and dashboards (`overview.json` is home, plus `api-endpoints`, `arq-worker` (the in-API job queues), `databases`, `fs-ops`, `rabbitmq`, `voice-agent`, …). There is a Prometheus datasource but **no Prometheus service** in this compose file — those panels stay empty under the `observability` profile alone.
+Grafana comes pre-provisioned (`infra/docker/observability/grafana/provisioning/`): Loki datasource (uid `loki`, default) and dashboards (`overview.json` is home, plus `api-endpoints`, `arq-worker` (the in-API job queues), `databases`, `fs-ops`, `voice-agent`, …). There is a Prometheus datasource but **no Prometheus service** in this compose file — those panels stay empty under the `observability` profile alone.
 
 ---
 
@@ -186,7 +186,6 @@ All verified against the cited docs/code. If a symptom isn't here, read the "Com
 | Startup fails validating `WORKOS_*` even with dev auth bypass | `DevelopmentSettings` still *requires* the `WORKOS_*` keys; WorkOS itself is never called under the bypass. | Set **dummy** values for `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD` (no specific values are prescribed). | `apps/api/CLAUDE.md`; `apps/api/.env.example` |
 | Python deps not resolving | Workspace venv out of sync | `nx run api:sync` (or `nx run voice-agent:sync`) | root `CLAUDE.md` "Common Issues" |
 | API unreachable on host :8000 (Docker) | The container listens on port **80** internally (host maps 8000); the selfhost compose uses 8000:8000. | Check which compose file you're editing. | `infra/docker/CLAUDE.md` |
-| RabbitMQ won't start (dev compose) | Missing `observability/rabbitmq-enabled-plugins` file (enables the Prometheus plugin). | Ensure that file exists. | `infra/docker/CLAUDE.md` |
 
 ---
 

@@ -57,9 +57,6 @@ Watch for two specific traps that have already bitten us here:
 - **`up{job="redis"}` scrapes the exporter sidecar, not Redis.** Redis can be
   completely down while `up` stays `1`. Use `redis_up` for Redis itself. Postgres
   is PlanetScale: the API's own `gaia_db_*` metrics are its signal.
-- **RabbitMQ's default `/metrics` is aggregated only.** Per-queue series live on
-  the separate `rabbitmq_detailed` job. `sum()` over a series that does not
-  exist yields empty, which with `noDataState: OK` means silence forever.
 
 ### 2. Write the rule
 

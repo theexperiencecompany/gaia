@@ -20,7 +20,6 @@ x-backend-environment: &backend_environment
   AUTH_MODE: local
   REDIS_URL: redis://redis:6379
   POSTGRES_URL: postgresql://postgres:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/langgraph
-  RABBITMQ_URL: amqp://guest:${SERVICE_PASSWORD_RABBITMQ}@rabbitmq:5672/
   AGENT_SECRET: ${SERVICE_PASSWORD_64_AGENT}
   BOT_SESSION_TOKEN_SECRET: ${SERVICE_PASSWORD_64_BOTSESSION}
   EMAIL_UNSUBSCRIBE_SECRET: ${SERVICE_PASSWORD_64_EMAILUNSUBSCRIBE}
@@ -141,8 +140,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
       migrate:
         condition: service_completed_successfully
     healthcheck:
@@ -167,8 +164,6 @@ services:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
     restart: "no"
     exclude_from_hc: true
@@ -202,25 +197,9 @@ services:
       start_period: 60s
       start_interval: 1s
 
-  rabbitmq:
-    image: rabbitmq:4.1.8-management
-    environment:
-      - RABBITMQ_DEFAULT_USER=guest
-      - RABBITMQ_DEFAULT_PASS=${SERVICE_PASSWORD_RABBITMQ}
-    volumes:
-      - rabbitmq-data:/var/lib/rabbitmq
-    healthcheck:
-      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/5672"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-      start_interval: 2s
-
 volumes:
   models-cache:
   workspace:
   files:
   pgdata:
   redis-data:
-  rabbitmq-data:

@@ -603,11 +603,9 @@ jobs:
             with:
               distribution: temurin
               java-version: "21"
-          # Protocol replays need Postgres + Redis only (never RabbitMQ); boot alongside Python/Java.
+          # Protocol replays need Postgres + Redis; boot alongside Python/Java.
           - name: Pre-boot Postgres and Redis for protocol replays
             if: contains(fromJSON(needs.detect.outputs.job_tasks)['verify-python'], 'verification-python-protocols:check')
-            env:
-              GAIA_TEST_SERVICES_ONLY: postgres,redis
             run: bash scripts/ci/test-services.sh up
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
@@ -616,7 +614,6 @@ jobs:
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-          GAIA_TEST_SERVICES_ONLY: postgres,redis
         run: python3 scripts/ci/runner.py run-job verify-python
       # Every failure run-job did not post (a step's check, a lost post), a verdict
       # per failed check, the record reuse-plan reads, then the job's verdict.
@@ -1615,7 +1612,6 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-      GAIA_RABBITMQ_SKIP_WORKER_VHOSTS: "1"
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       # Under the job's own family: `<job>/shard-<n>` is the matrix member the
@@ -1727,7 +1723,6 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-      GAIA_RABBITMQ_SKIP_WORKER_VHOSTS: "1"
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       LANE: ${{ github.job }}/shard-${{ matrix.shard }}
@@ -1912,8 +1907,6 @@ jobs:
       # of those reads node_modules or loads the embedding models.
       - uses: ./.github/actions/setup-python-test-env
         if: env.SHARD_POOL == 'services'
-        with:
-          services-only: "postgres,redis"
       # Any other shard installs the way the lint lanes do. No services are
       # started, so nothing claims a test-services lane.
       - uses: ./.github/actions/setup-uv

@@ -36,10 +36,6 @@ const DEPENDENCY_HINTS: Record<string, { service: string; cause: string }> = {
     service: "redis",
     cause: "background jobs and reminders queue here and wait until it is back",
   },
-  rabbitmq: {
-    service: "rabbitmq",
-    cause: "it takes up to a minute to boot after a restart, so rerun first",
-  },
 };
 
 /** The command and likely cause for one failing dependency. */

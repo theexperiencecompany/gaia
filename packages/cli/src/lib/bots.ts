@@ -43,11 +43,10 @@ export const BOT_API_ENV_KEYS = {
 const BOT_ENV_FROM_API_ENV = {
   GAIA_BOT_API_KEY: "GAIA_BOT_API_KEY",
   FRONTEND_URL: "FRONTEND_URL",
-  RABBITMQ_URL: "RABBITMQ_URL",
 } as const;
 
 /** apps/bots/.env keys an older CLI wrote that no bot reads any more. */
-const RETIRED_BOT_ENV_KEYS = ["GAIA_FRONTEND_URL"] as const;
+const RETIRED_BOT_ENV_KEYS = ["GAIA_FRONTEND_URL", "RABBITMQ_URL"] as const;
 
 /** HMAC key the bots hash platform user ids with before logging them. */
 const BOT_LOG_HASH_SECRET_KEY = "BOT_LOG_HASH_SECRET";
@@ -131,7 +130,7 @@ export function updateApiEnv(repoPath: string, change: EnvChange): void {
  * Rewrite apps/bots/.env (0600) from its current values, this change, and the
  * values copied from apps/api/.env. An install from before the bots generates
  * the bot key into apps/api/.env here, the same way `gaia up` does.
- * @throws Error when apps/api/.env is missing or has no FRONTEND_URL or RABBITMQ_URL.
+ * @throws Error when apps/api/.env is missing or has no FRONTEND_URL.
  */
 export function writeBotsEnv(repoPath: string, change: EnvChange = {}): void {
   const apiEnvPath = path.join(apiEnvDir(repoPath), ".env");
