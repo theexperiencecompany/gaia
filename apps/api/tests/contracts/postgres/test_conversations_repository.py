@@ -1715,9 +1715,12 @@ async def test_the_chats_to_read_are_every_kind_of_the_users_own_last_used_first
         ("50% off trip", owner, ConversationSource.WEB, 1),
         ("Budget", owner, ConversationSource.WEB, 2),
         ("Never used", owner, ConversationSource.WEB, None),
+        ("Never used, oldest", owner, ConversationSource.WEB, None),
+        ("Never used, newest", owner, ConversationSource.WEB, None),
         ("Trip of theirs", other, ConversationSource.WEB, 1),
     ):
-        doc = _doc(user, description=name, source=source)
+        made = now - timedelta(days={"Never used, oldest": 3, "Never used, newest": 1}.get(name, 2))
+        doc = _doc(user, description=name, source=source, createdAt=made)
         await repo.create(doc)
         async with pg_engine.begin() as connection:
             await connection.execute(
@@ -1725,13 +1728,24 @@ async def test_the_chats_to_read_are_every_kind_of_the_users_own_last_used_first
                 {"at": now - timedelta(hours=used) if used else None, "id": doc.conversation_id},
             )
 
+    # Postgres reads a table it knows is tiny as it lies, not through an index that is already in order.
+    async with pg_engine.begin() as connection:
+        await connection.execute(text("ANALYZE conversations"))
+
     async def listed(
         *, title: str | None = None, source: ConversationSource | None = None, limit: int = 9
     ) -> list[str]:
         chats = await repo.list_for_reading(owner, title=title, source=source, limit=limit)
         return [chat.description for chat in chats]
 
-    assert await listed() == ["50% off trip", "Budget", "Trip to Goa", "Never used"]
+    assert await listed() == [
+        "50% off trip",
+        "Budget",
+        "Trip to Goa",
+        "Never used, newest",
+        "Never used",
+        "Never used, oldest",
+    ]
     assert await listed(limit=2) == ["50% off trip", "Budget"]
     assert await listed(title="TRIP") == ["50% off trip", "Trip to Goa"]
     assert await listed(title="0% o") == ["50% off trip"]

@@ -91,58 +91,57 @@ async def record_logged(
     conversation_id: str, user_id: str, source: ConversationSource, logged: LoggedEntry
 ) -> None:
     """Tell the timeline what a stored log entry started or ended."""
-    match logged.entry:
-        case UserMessage(imported=False, first_contact=False) as message:
-            about = {"seq": logged.seq, "surface": message.surface.value}
-            await start(
-                user_id,
-                Attempt(
-                    what=Kind.MESSAGE_ANSWERED,
-                    key=log_key(message.id),
-                    who=Who.USER,
-                    on_id=conversation_id,
-                    on_name=message.surface.value,
-                    ends_by=_in(MESSAGE_MAY_TAKE_SECONDS),
-                    about=about,
-                ),
-            )
-        case ReplySettled(imported=False) as settled:
-            await _settled(conversation_id, user_id, source, logged, settled)
-        case Notice() as notice:
-            await _sent(conversation_id, user_id, source, logged.seq, notice)
-        case WorkStarted() as work:
-            asked = work.answers[0] if work.answers else None
-            await start(
-                user_id,
-                Attempt(
-                    what=Kind.WORK_RAN,
-                    key=log_key(work.id),
-                    who=Who.GAIA,
-                    on_id=conversation_id,
-                    cause=current_cause() or (log_key(asked) if asked else None),
-                    ends_by=_in(WORK_MAY_TAKE_SECONDS),
-                    about={"seq": logged.seq},
-                ),
-            )
-        case WorkFinished() as work:
-            key = log_key(work_entry_id(work.task_id))
-            await end(user_id, Kind.WORK_RAN, key, _work_outcome(work))
-        case TodoWoke(run=run) as woke:
-            await start(
-                user_id,
-                Attempt(
-                    what=Kind.TODO_RAN,
-                    key=log_key(woke.id),
-                    who=who_started(),
-                    on_id=run.todo_id,
-                    on_name=run.title,
-                    cause=current_cause(),
-                    ends_by=_in(WORK_MAY_TAKE_SECONDS),
-                    about={"conversation_id": conversation_id, "woken_by": run.wake.kind.value},
-                ),
-            )
-        case _:  # pragma: no mutate
-            pass  # pragma: no mutate
+    entry = logged.entry
+    if isinstance(entry, UserMessage) and not (entry.imported or entry.first_contact):
+        about = {"seq": logged.seq, "surface": entry.surface.value}
+        await start(
+            user_id,
+            Attempt(
+                what=Kind.MESSAGE_ANSWERED,
+                key=log_key(entry.id),
+                who=Who.USER,
+                on_id=conversation_id,
+                on_name=entry.surface.value,
+                ends_by=_in(MESSAGE_MAY_TAKE_SECONDS),
+                about=about,
+            ),
+        )
+    elif isinstance(entry, ReplySettled) and not entry.imported:
+        await _settled(conversation_id, user_id, source, logged, entry)
+    elif isinstance(entry, Notice):
+        await _sent(conversation_id, user_id, source, logged.seq, entry)
+    elif isinstance(entry, WorkStarted):
+        asked = entry.answers[0] if entry.answers else None
+        await start(
+            user_id,
+            Attempt(
+                what=Kind.WORK_RAN,
+                key=log_key(entry.id),
+                who=Who.GAIA,
+                on_id=conversation_id,
+                cause=current_cause() or (log_key(asked) if asked else None),
+                ends_by=_in(WORK_MAY_TAKE_SECONDS),
+                about={"seq": logged.seq},
+            ),
+        )
+    elif isinstance(entry, WorkFinished):
+        key = log_key(work_entry_id(entry.task_id))
+        await end(user_id, Kind.WORK_RAN, key, _work_outcome(entry))
+    elif isinstance(entry, TodoWoke):
+        run = entry.run
+        await start(
+            user_id,
+            Attempt(
+                what=Kind.TODO_RAN,
+                key=log_key(entry.id),
+                who=who_started(),
+                on_id=run.todo_id,
+                on_name=run.title,
+                cause=current_cause(),
+                ends_by=_in(WORK_MAY_TAKE_SECONDS),
+                about={"conversation_id": conversation_id, "woken_by": run.wake.kind.value},
+            ),
+        )
 
 
 def _in(seconds: int) -> datetime:

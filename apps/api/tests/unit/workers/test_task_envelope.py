@@ -11,6 +11,7 @@ from collections.abc import Iterator, Mapping
 import contextvars
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
 from arq import Retry
@@ -28,7 +29,12 @@ from app.models.timeline_models import Outcome, done, nothing, refused
 from app.services.timeline.job import NoProof, OpenJob, Work
 from app.workers.config.worker_settings import ARQ_BACKSTOP_GRACE_SECONDS
 from app.workers.queue import TIMELINE_CAUSE_KWARG, TRACE_ID_KWARG, enqueue_worker_job
-from app.workers.task_envelope import TIMELINE_ATTRIBUTE, arq_function, arq_task
+from app.workers.task_envelope import (
+    OWNER_LEAVING_RESULT,
+    TIMELINE_ATTRIBUTE,
+    arq_function,
+    arq_task,
+)
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
     AnalyticsContext,
@@ -189,6 +195,22 @@ async def test_a_task_registered_with_its_own_deadline_is_cut_off_at_that_deadli
         await registered.coroutine({})
 
     assert recorder.event("_outlives_a_zero_deadline")["reason"] == "task_timeout"
+
+
+async def test_a_task_registered_with_its_own_deadline_still_skips_an_owner_who_is_leaving() -> (
+    None
+):
+    ran = AsyncMock()
+
+    async def _for_someone(ctx: Mapping[str, object], user_id: str) -> str:
+        return str(await ran(user_id))
+
+    registered = arq_function(
+        _for_someone, timeline=NotRecorded("a test job"), name="someones_job", timeout_seconds=60
+    )
+    with patch("app.workers.task_envelope._is_leaving", AsyncMock(return_value=True)):
+        assert await registered.coroutine({}, "u1") == OWNER_LEAVING_RESULT
+    ran.assert_not_awaited()
 
 
 def test_a_registered_tasks_retry_and_result_policy_reach_arq() -> None:
@@ -512,6 +534,12 @@ async def test_a_job_that_asks_again_with_no_reason_is_its_own_reason() -> None:
     with patch.object(OpenJob, "retry", retry), pytest.raises(Retry):
         await arq_task(_again, timeline=WORK)(ARQ_CTX, USER_ID)
     assert isinstance(retry.await_args_list[0].args[0], Retry)
+
+
+def test_a_job_that_never_says_what_it_tells_the_timeline_does_not_load() -> None:
+    undeclared = cast("NotRecorded", None)
+    with pytest.raises(TypeError, match="_reports_plainly declares nothing for the timeline"):
+        arq_task(_reports_plainly, timeline=undeclared)
 
 
 def test_a_wrapped_job_keeps_what_it_declared() -> None:

@@ -122,6 +122,8 @@ def _envelope(
     runs_for_leaving_owner: bool = False,
 ) -> WorkerCoroutine:
     task_name = callable_name(func)
+    if not isinstance(timeline, Work | NotRecorded):
+        raise TypeError(f"{task_name} declares nothing for the timeline: Work, or NotRecorded(why)")
     signature = inspect.signature(func)
     owner_at = None if runs_for_leaving_owner else _position_of(signature, "user_id")
     work = timeline if isinstance(timeline, Work) else None

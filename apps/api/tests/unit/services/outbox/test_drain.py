@@ -10,15 +10,20 @@ from app.constants.outbox import OUTBOX_MAX_ATTEMPTS, OUTBOX_RETRY_MAX, OutboxEf
 from app.constants.timeline import Kind, Who, Why
 from app.db.timeline_context import current_cause
 from app.db.timeline_rules import NotRecorded
-from app.models.outbox_models import OutboxDocument
+from app.models.outbox_models import OutboxDocument, SubscriptionWelcomeEmail
 from app.models.timeline_models import Outcome, done, failed
 from app.services.outbox.drain import _NEVER_REPORTED, drain_outbox, retry_delay
-from app.services.outbox.effects import EFFECTS, Effect
+from app.services.outbox.effects import EFFECTS, Effect, _effect
 from app.services.outbox.errors import EffectGivenUpError
 from app.services.timeline.job import NoProof, Work
 from tests._harness.timeline import RecordedTimeline, Told
 
 _SILENT = NotRecorded("a test effect")
+
+
+def test_an_effect_keeps_what_it_declared() -> None:
+    kind, run = _effect(SubscriptionWelcomeEmail, AsyncMock(), _SILENT)
+    assert (kind, run.timeline) == (OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL, _SILENT)
 
 
 @pytest.mark.parametrize(

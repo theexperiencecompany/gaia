@@ -79,7 +79,7 @@ async def test_an_answer_of_exactly_the_limit_is_whole(code_map: respx.Router) -
 async def test_a_slash_at_the_end_of_the_address_is_no_trouble_and_the_wait_is_long_enough(
     code_map: respx.Router, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(settings, "CODE_MAP_URL", f"{URL}//")
+    monkeypatch.setattr(settings, "CODE_MAP_URL", f"{URL}/")
     route = code_map.post(f"{URL}/explore").respond(json={"release": "r", "text": "t"})
     await _read()
     assert route.calls.last.request.extensions["timeout"]["read"] == CODE_MAP_TIMEOUT_SECONDS

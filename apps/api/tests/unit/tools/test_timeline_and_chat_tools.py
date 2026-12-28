@@ -14,6 +14,7 @@ from app.db.repositories.timeline_entries import TimelineFilter
 from app.models.conversation_models import ChatListed
 from app.services.conversation.transcript import ChatPage, PageAsked
 from app.utils.timezone import Timezone
+from tests.tool_helpers import tool_coroutine
 
 USER = "507f1f77bcf86cd799439011"
 CONFIG: RunnableConfig = {"configurable": {"user_id": USER}}
@@ -85,6 +86,18 @@ async def test_each_question_narrows_the_list_by_itself_and_counts_the_same_when
     assert _only(reads, "listed") == (USER, wanted, KOLKATA)
     _, reads = await _timeline(**asked, count=True)
     assert _only(reads, "counted") == (USER, wanted, KOLKATA)
+
+
+async def test_a_list_and_short_messages_are_what_it_gets_unless_it_asks() -> None:
+    zone = AsyncMock(return_value=KOLKATA)
+    listed, page = AsyncMock(return_value="listed"), AsyncMock(return_value=None)
+    with (
+        patch.multiple(timeline_tool, resolve_user_timezone=zone, listed=listed),
+        patch.multiple(chat_tool, resolve_user_timezone=zone, read_page=page),
+    ):
+        assert await tool_coroutine(timeline_tool.timeline, str)(CONFIG, on="Report") == "listed"
+        await tool_coroutine(chat_tool.read_chat, str)(CONFIG, chat="c1")
+    page.assert_awaited_once_with(USER, "c1", KOLKATA, PageAsked(40, None, None, False))
 
 
 async def test_a_question_it_cannot_read_is_answered_with_what_it_can() -> None:

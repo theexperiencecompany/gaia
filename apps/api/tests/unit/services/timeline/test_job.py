@@ -46,6 +46,10 @@ class _Inner(BaseModel):
     user_id: str
 
 
+class _NoOnes(BaseModel):
+    size: int
+
+
 class _Payload(BaseModel):
     number: int = 1
     event: _Inner
@@ -83,6 +87,7 @@ async def test_a_job_opens_for_whom_it_is_with_the_time_it_may_take(
 
 async def test_a_job_for_nobody_tells_nobody(timeline: RecordedTimeline) -> None:
     assert await open_work(WORK, {"count": 3, "ids": ["a"]}, RUN) is None
+    assert await open_work(WORK, {"payload": _NoOnes(size=2)}, RUN) is None
     assert timeline.told == []
 
 

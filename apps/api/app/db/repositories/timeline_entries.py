@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import (
     ColumnElement,
+    Date,
     Executable,
     Integer,
     Text,
@@ -282,7 +283,7 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
             _Row.at >= before - UNMATCHED_FOLD_WINDOW,
             ~_Row.details.has_key("folded"),
         ]
-        day = func.date_trunc("day", _Row.at)
+        day = cast(_Row.at, Date)
         # An event's own id is new each time; what a rule belongs to is the same every day.
         thing = case((_Row.what != Kind.EVENT_RECEIVED, _Row.on_id))
         folded = select(
@@ -410,7 +411,7 @@ class TimelineEntriesRepository(UserScopedPostgresRepository[TimelineEntry, Time
             _Row.user_id == user_id,
             _Row.at >= since,
             _Row.result.in_([result.value for result in PROBLEM_RESULTS]),
-            or_(_Row.on_id.is_(None), ~worked_since),
+            ~worked_since,
             sort=[(_AT, DESCENDING)],
             limit=limit,
         )

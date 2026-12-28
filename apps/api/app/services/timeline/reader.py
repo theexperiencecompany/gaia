@@ -57,11 +57,11 @@ class UnreadableTimeError(ValueError):
 
 
 def _all_kinds() -> dict[str, str]:
-    """Return every kind an entry can be, with what it means; a change to a thing says so itself."""
+    """Return the line that explains each kind an entry can be; a change to a thing says so itself."""
     rules = (mapper.class_.timeline for mapper in Base.registry.mappers)
     changes = {kind for rule in rules if isinstance(rule, Records) for kind in rule.kinds}
-    return dict.fromkeys(sorted(changes), "") | {
-        kind.value: meaning for kind, meaning in KIND_MEANINGS.items()
+    return {kind: kind for kind in sorted(changes)} | {
+        kind.value: f"{kind.value}: {meaning}" for kind, meaning in KIND_MEANINGS.items()
     }
 
 
@@ -76,8 +76,7 @@ def unknown_kinds(asked: Sequence[str]) -> str | None:
     ]
     if not wrong:
         return None
-    lines = [f"{kind}: {meaning}" if meaning else kind for kind, meaning in kinds.items()]
-    return "\n".join([f"No kind is called {', '.join(wrong)}. They are:", *lines])
+    return "\n".join([f"No kind is called {', '.join(wrong)}. They are:", *kinds.values()])
 
 
 def since_when(asked: str | None, zone: Timezone, now: datetime) -> datetime:
@@ -217,7 +216,7 @@ async def listed(
     user_id: str, asked: TimelineFilter, zone: Timezone, *, limit: int = TIMELINE_LINES
 ) -> str:
     """List what the filter keeps, folded, newest first, and say what was left out."""
-    now = datetime.now(UTC)
+    now = zone.now()
     entries = await timeline_entries_repository.list_asked(
         user_id, asked, limit=TIMELINE_READ_LIMIT
     )
@@ -240,7 +239,7 @@ async def listed(
 
 async def counted(user_id: str, asked: TimelineFilter, zone: Timezone) -> str:
     """Count what the filter keeps, by what it was, on what, and how it ended."""
-    now = datetime.now(UTC)
+    now = zone.now()
     counts = await timeline_entries_repository.count_asked(user_id, asked)
     if not counts:
         return f"Nothing on record since {_clock(asked.since, zone, now)} for that."
@@ -259,7 +258,7 @@ def _count_line(count: TimelineCount, zone: Timezone, now: datetime) -> str:
 
 async def chain(user_id: str, entry_id: int, zone: Timezone) -> str:
     """Show one entry in full, with what led to it and what it led to."""
-    now = datetime.now(UTC)
+    now = zone.now()
     entry = await timeline_entries_repository.get_entry(user_id, entry_id)
     if entry is None:
         return f"There is no e{entry_id} on this user's timeline."
@@ -315,7 +314,7 @@ def _worked(counts: Sequence[TimelineCount]) -> list[tuple[str, int]]:
 
 async def overview(user_id: str, since: datetime, zone: Timezone) -> str:
     """Say how things stand: what went wrong, what waits, what went quiet, then how much worked."""
-    now = datetime.now(UTC)
+    now = zone.now()
     problems = await timeline_entries_repository.list_problems(
         user_id, since, limit=TIMELINE_READ_LIMIT
     )

@@ -168,6 +168,20 @@ async def test_a_replys_calls_follow_it_with_how_to_open_each() -> None:
     ]
 
 
+async def test_background_works_calls_follow_its_report() -> None:
+    work = WorkFinished(
+        id="f",
+        task_id="t1",
+        outcome=WorkOutcome.DONE,
+        report="Booked",
+        tool_data=(_card(_call("book", output="ok")),),
+    )
+    assert await _page(work) == [
+        "#1 Dec 28 15:30 -- background work done [t1]: Booked",
+        '   used book({"q": "ü"}) ok: ok [call=c1]',
+    ]
+
+
 async def test_a_long_message_is_cut_with_its_length_and_whole_on_request() -> None:
     def said(length: int) -> UserMessage:
         return UserMessage(id="m", text="x" * length, surface=ConversationSource.WEB)
@@ -221,10 +235,11 @@ async def test_a_chat_that_is_not_theirs_has_no_page() -> None:
 
 async def _opened(call_id: str, *entries: Entry) -> str | None:
     log = [LoggedEntry(seq=n, at=AT, entry=entry) for n, entry in enumerate(entries, 1)]
-    with patch.object(
-        transcript.conversation_log_repository, "read_log", AsyncMock(return_value=log)
-    ):
-        return await read_call(USER, CHAT, call_id)
+    read = AsyncMock(return_value=log)
+    with patch.object(transcript.conversation_log_repository, "read_log", read):
+        opened = await read_call(USER, CHAT, call_id)
+    read.assert_awaited_once_with(CHAT, user_id=USER)
+    return opened
 
 
 async def test_one_call_opens_whole_and_says_when_only_its_start_was_kept() -> None:

@@ -132,30 +132,29 @@ def _call_line(call: ToolCallSeen) -> str:
     return f"   used {call.tool_name}({arguments}) {ended}: {returned}{opens}"
 
 
-def _said(entry: Entry, text_chars: int) -> list[str]:
-    """Return an entry as lines without their number and time; empty for one that says nothing on its own."""
-    lines: list[str]
+def _said(entry: Entry, text_chars: int) -> Iterator[str]:
+    """Yield an entry as lines without their number and time; none for one that says nothing on its own."""
     match entry:
         case UserMessage() as message:
             files = ", ".join(file.filename for file in message.files)
             attached = f" [attached: {files}]" if files else ""
-            lines = [f"USER ({message.surface.value}): {_cut(message.text, text_chars)}{attached}"]
+            yield f"USER ({message.surface.value}): {_cut(message.text, text_chars)}{attached}"
         case Reply() as reply:
-            text = [f"GAIA: {_cut(reply.text, text_chars)}"] if reply.text else []
-            lines = [*text, *map(_call_line, calls_in(reply.tool_data))]
+            if reply.text:
+                yield f"GAIA: {_cut(reply.text, text_chars)}"
+            yield from map(_call_line, calls_in(reply.tool_data))
         case Notice() as notice:
-            lines = [f"GAIA ({notice.origin}): {_cut(notice.text, text_chars)}"]
+            yield f"GAIA ({notice.origin}): {_cut(notice.text, text_chars)}"
         case WorkFinished() as work:
             head = f"background work {work.outcome.value} [{work.task_id}]"
-            calls = map(_call_line, calls_in(work.tool_data))
-            lines = [f"-- {head}: {_cut(work.report, text_chars)}", *calls]
+            yield f"-- {head}: {_cut(work.report, text_chars)}"
+            yield from map(_call_line, calls_in(work.tool_data))
         case BargeIn():
-            lines = []
+            pass
         case ReplySettled(outcome=outcome) if outcome not in _WORTH_SAYING:
-            lines = []
+            pass
         case _:
-            lines = [f"-- {_happened(entry)}"]
-    return lines
+            yield f"-- {_happened(entry)}"
 
 
 def _happened(
@@ -193,7 +192,7 @@ def _happened(
 
 
 def _numbered(logged: LoggedEntry, zone: Timezone, text_chars: int) -> list[str]:
-    first, *rest = _said(logged.entry, text_chars) or [""]
+    first, *rest = list(_said(logged.entry, text_chars)) or [""]
     if not first:
         return []
     return [f"#{logged.seq} {logged.at.astimezone(zone.tzinfo):%b %d %H:%M} {first}", *rest]

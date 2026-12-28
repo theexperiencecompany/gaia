@@ -137,6 +137,23 @@ def test_one_entry_reads_as_one_line(changes: dict[str, object], said: str) -> N
     assert reader.line(_entry(1, **changes), ZONE, NOW) == said
 
 
+def test_today_is_the_users_own_day() -> None:
+    # Both are Dec 28 in Kolkata and Dec 27 in UTC.
+    just_now = datetime(2026, 12, 27, 21, tzinfo=UTC)
+    assert reader.line(_entry(1, at=just_now), ZONE, just_now).startswith("e1 02:30 ")
+
+
+def test_two_things_together_are_already_more_than_one() -> None:
+    assert reader.line(_entry(1), ZONE, NOW, things=2).endswith(
+        "(2 of these together, this is one)"
+    )
+
+
+async def test_a_list_says_how_long_the_unfinished_has_been_open() -> None:
+    with _stored(list_asked=[_entry(5, result=Result.OPEN)]):
+        assert (await reader.listed(USER, ASKED, ZONE)).endswith("(open for 5m)")
+
+
 async def test_the_same_thing_again_is_one_line_with_the_count_of_all() -> None:
     entries = [_entry(1, on_id="w"), _entry(2, on_id="w", details={"folded": 4}), _entry(3)]
     with _stored(list_asked=entries) as reads:
@@ -293,7 +310,7 @@ async def test_a_long_aftermath_is_cut_and_counted(children: int, tail: str | No
     with _linked(_entry(1), caused=caused):
         said = (await reader.chain(USER, 1, ZONE)).splitlines()
     assert sum(text.startswith("led to e") for text in said) == 15
-    assert (said[-1] == tail) is (tail is not None)
+    assert said[-1] == tail if tail else said[-1].startswith("led to e")
 
 
 async def test_an_entry_that_is_not_theirs_does_not_exist() -> None:
@@ -410,9 +427,12 @@ async def test_trouble_from_one_cause_is_one_line_and_none_costs_no_more_reads()
 def test_a_kind_nobody_records_is_answered_with_all_there_are() -> None:
     assert reader.unknown_kinds([]) is None
     assert reader.unknown_kinds(["workflow.ran", "todo.changed", "app_account.*"]) is None
+    # A family is named whole: "todo.*", not the start of its name.
+    assert reader.unknown_kinds(["tod.*"]) is not None
     said = reader.unknown_kinds(["workflow.runs", "nonsense.*", "todo.ran"])
     assert said is not None
     first, *kinds = said.splitlines()
     assert first == "No kind is called workflow.runs, nonsense.*. They are:"
     assert "todo.changed" in kinds
+    assert "todo.changed: " not in said
     assert "workflow.ran: a workflow's run" in kinds

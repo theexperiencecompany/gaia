@@ -30,7 +30,7 @@ async def explore_code(query: str) -> CodeExplored:
     try:
         async with httpx.AsyncClient(timeout=CODE_MAP_TIMEOUT_SECONDS) as client:
             response = await client.post(
-                f"{settings.CODE_MAP_URL.rstrip('/')}/explore", json={"query": query}
+                f"{settings.CODE_MAP_URL.removesuffix('/')}/explore", json={"query": query}
             )
             response.raise_for_status()
     except httpx.HTTPError as error:

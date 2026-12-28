@@ -40,12 +40,12 @@ def without_secrets(message: str) -> str:
 
 
 def why_status(status: int) -> Why:
-    """Return why an answer with this HTTP status failed."""
+    """Return why an answer with this HTTP status, an error one, failed."""
     if status in _BY_STATUS:
         return _BY_STATUS[status]
     if status >= HTTPStatus.INTERNAL_SERVER_ERROR:
         return Why.SERVICE_DOWN
-    return Why.SERVICE_REJECTED if status >= HTTPStatus.BAD_REQUEST else Why.UNKNOWN
+    return Why.SERVICE_REJECTED
 
 
 def failure_of(error: BaseException) -> Outcome:

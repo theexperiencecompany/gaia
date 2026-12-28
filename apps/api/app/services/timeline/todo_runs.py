@@ -58,30 +58,27 @@ async def record_run_event(
     todo_id: str, user_id: str, event: TodoActivityEvent, facts: Mapping[str, str | int]
 ) -> None:
     """Tell the timeline about a run that ended without a result, or never started."""
-    match event:
-        case TodoActivityEvent.RUN_FAILED:
-            await end_open(
-                user_id,
-                Kind.TODO_RAN,
-                todo_id,
-                failed(Why.MODEL_FAILED, _RunFacts.model_validate(dict(facts)).error),
-            )
-        case TodoActivityEvent.RUN_CANCELLED:
-            await end_open(user_id, Kind.TODO_RAN, todo_id, nothing(Why.STOPPED_BY_USER))
-        case TodoActivityEvent.RUN_SKIPPED:
-            await tell(
-                user_id,
-                Attempt(
-                    what=Kind.TODO_RAN,
-                    key=f"{Kind.TODO_RAN}:{new_object_id()}",
-                    who=who_started(),
-                    on_id=todo_id,
-                    cause=current_cause(),
-                ),
-                _SKIPS[_SkipFacts.model_validate(dict(facts)).reason],
-            )
-        case _:  # pragma: no mutate
-            pass  # pragma: no mutate
+    if event is TodoActivityEvent.RUN_FAILED:
+        await end_open(
+            user_id,
+            Kind.TODO_RAN,
+            todo_id,
+            failed(Why.MODEL_FAILED, _RunFacts.model_validate(dict(facts)).error),
+        )
+    elif event is TodoActivityEvent.RUN_CANCELLED:
+        await end_open(user_id, Kind.TODO_RAN, todo_id, nothing(Why.STOPPED_BY_USER))
+    elif event is TodoActivityEvent.RUN_SKIPPED:
+        await tell(
+            user_id,
+            Attempt(
+                what=Kind.TODO_RAN,
+                key=f"{Kind.TODO_RAN}:{new_object_id()}",
+                who=who_started(),
+                on_id=todo_id,
+                cause=current_cause(),
+            ),
+            _SKIPS[_SkipFacts.model_validate(dict(facts)).reason],
+        )
 
 
 async def record_run_result(todo_id: str, user_id: str, outcome: TodoRunDeliveryOutcome) -> None:

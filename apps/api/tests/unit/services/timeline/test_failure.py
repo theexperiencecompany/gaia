@@ -39,7 +39,6 @@ def test_an_error_message_also_loses_long_opaque_words() -> None:
 @pytest.mark.parametrize(
     ("status", "why"),
     [
-        (399, Why.UNKNOWN),
         (400, Why.BAD_INPUT),
         (401, Why.SIGN_IN_EXPIRED),
         (402, Why.SERVICE_REJECTED),

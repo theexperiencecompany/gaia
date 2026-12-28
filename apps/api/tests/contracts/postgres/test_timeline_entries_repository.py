@@ -88,6 +88,10 @@ class Book:
             key=key,
         )
 
+    async def settle(self) -> None:
+        """Let Postgres see how small the table is, so it reads rows as they lie and only an ORDER BY orders them."""
+        await _run(self.engine, "ANALYZE timeline_entries")
+
     async def results(self) -> dict[str, str]:
         async with self.engine.connect() as connection:
             rows = await connection.execute(
@@ -296,17 +300,23 @@ async def test_a_table_that_does_not_name_its_owner_itself_is_refused(table: typ
 async def test_the_sweep_ends_the_longest_overdue_first_and_leaves_what_waits_on_a_person(
     book: Book,
 ) -> None:
-    await book.add("oldest", ends_by=NOW - HOUR * 3)
     await book.add("older", ends_by=NOW - HOUR * 2)
+    await book.add("oldest", ends_by=NOW - HOUR * 3)
     await book.add("exactly now", ends_by=NOW)
     await book.add("no deadline")
     await book.add("over", outcome=done())
+    await _run(
+        book.engine,
+        "UPDATE timeline_entries SET ends_by = :at WHERE key = 'over'",
+        at=NOW - DAY,
+    )
     await book.add("asks", ends_by=NOW - HOUR * 5)
     await book.add("the ask", cause="asks")
     # Each of these looks like an open ask of "older" and is not one.
     await book.add("answered", cause="older", outcome=done())
     await book.add("has a deadline", cause="older", ends_by=NOW + HOUR)
     await book.add("not theirs", user=OTHER, cause="older")
+    await book.settle()
     assert _keys(await repo.end_overdue(NOW, 1)) == ["oldest"]
     [older] = await repo.end_overdue(NOW, 10)
     assert (older.key, older.result, older.why, older.ends_by) == (
@@ -412,8 +422,9 @@ async def test_a_list_is_the_newest_and_of_one_moment_the_last_written(book: Boo
 
 
 async def test_counts_put_the_most_first_and_of_equals_the_latest(book: Book) -> None:
-    await book.add("a", what="todo.made", at=NOW - HOUR * 5, outcome=done())
+    await book.add("a", what="goal.made", at=NOW - HOUR * 5, outcome=done())
     await book.add("b", what="note.made", at=NOW - HOUR, outcome=done())
+    await book.add("e", what="todo.made", at=NOW - HOUR * 3, outcome=done())
     for key in ("c", "d"):
         await book.add(key, what="link.made", at=NOW - HOUR * 9, outcome=done())
     counts = await repo.count_asked(USER, TimelineFilter(since=NOW - DAY))
@@ -421,6 +432,7 @@ async def test_counts_put_the_most_first_and_of_equals_the_latest(book: Book) ->
         ("link.made", 2),
         ("note.made", 1),
         ("todo.made", 1),
+        ("goal.made", 1),
     ]
 
 
@@ -433,6 +445,7 @@ async def test_what_one_entry_caused_and_what_is_open_are_the_users_own_oldest_f
     await book.add("unrelated", outcome=done())
     await book.add("four", user=OTHER, cause="k")
     assert _keys(await repo.list_caused(USER, "k", limit=2)) == ["one", "two"]
+    assert len(await repo.list_caused(USER, "k", limit=9)) == 3
     assert _keys(await repo.list_open(USER, limit=2)) == ["three", "two"]
     assert len(await repo.list_open(USER, limit=9)) == 3
     assert await repo.get_by_key(USER, "four") is None
@@ -485,6 +498,9 @@ async def test_a_rhythm_is_read_from_a_things_own_successes_in_the_time_asked(bo
     # Written out of order: the gaps are between moments, not rows.
     await runs("hourly", 1, 3, 2, 4)
     await runs("daily", 24, 48, 72, 96)
+    # Each falls between two runs of the other.
+    await runs("ten", 10, 30, 20, 40)
+    await runs("fifteen", 15, 35, 25, 45)
     await runs("thrice", 1, 2, 3)
     await runs("partly too old", 1, 2, 3, 101)
     await runs("exactly", 1, 2, 3, 100)
@@ -494,11 +510,13 @@ async def test_a_rhythm_is_read_from_a_things_own_successes_in_the_time_asked(bo
     await runs("gone", 1, 2, 3, 4)
     await book.add("deleted", what="workflow.deleted", on_id="gone", outcome=done())
     await book.add("deleted", what="workflow.deleted", on_id="hourly", user=OTHER, outcome=done())
+    await book.settle()
     gaps = {gap.on_id: gap for gap in await repo.usual_gaps(USER, NOW - HOUR * 100)}
-    assert set(gaps) == {"hourly", "daily", "exactly"}
+    assert set(gaps) == {"hourly", "daily", "ten", "fifteen", "exactly"}
     assert (gaps["hourly"].usual_gap, gaps["hourly"].last_at, gaps["hourly"].times) == (
         HOUR,
         NOW - HOUR,
         4,
     )
     assert gaps["daily"].usual_gap == DAY
+    assert gaps["ten"].usual_gap == gaps["fifteen"].usual_gap == HOUR * 10
