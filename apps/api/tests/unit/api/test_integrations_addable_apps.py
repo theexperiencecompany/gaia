@@ -162,6 +162,7 @@ class TestConnectAddableApp:
         add.assert_awaited_once_with(
             FAKE_USER.user_id, "Pub-1", initial_status=IntegrationStatus.CREATED
         )
+        published_row.assert_awaited_once_with("Pub-1")
         resolve.assert_awaited_once_with("Pub-1", FAKE_USER.user_id)
         add_toolkit.assert_not_awaited()
 

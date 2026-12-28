@@ -81,7 +81,8 @@ def _published(
             "source": "custom",
             "created_by": "9" * 24,
             "is_public": True,
-            "slug": f"{name.lower()}-mcp-sales",
+            # A second app of a name gets a numbered page, which its name alone cannot give.
+            "slug": f"{name.lower()}-mcp-sales-2",
             "mcp_config": MCPConfig(server_url=server_url, requires_auth=True, auth_type="bearer"),
             "creator": CreatorInfo(name="Ada", picture="https://ada.test/me.png"),
             **overrides,
@@ -415,7 +416,7 @@ async def test_a_published_app_is_listed_after_gaias_with_its_maker_but_not_thei
     assert (item.source, item.connection_state, item.slug) == (
         "custom",
         "disconnected",
-        "copper-mcp-sales",
+        "copper-mcp-sales-2",
     )
     assert item.creator is not None and item.creator.name == "Ada"
     assert item.created_by is None
