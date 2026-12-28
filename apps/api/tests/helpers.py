@@ -1557,6 +1557,14 @@ def subscriptions(*pubsubs: DroppingPubSub) -> Generator[None]:
         yield
 
 
+def uuid6_aged(days_ago: float) -> str:
+    """Build a LangGraph checkpoint id (uuid6) minted days_ago in the past."""
+    age = datetime.now(UTC) - timedelta(days=days_ago) - datetime(1582, 10, 15, tzinfo=UTC)
+    ticks = int(age.total_seconds() * 10_000_000)
+    high, mid, low = (ticks >> 28) & 0xFFFFFFFF, (ticks >> 12) & 0xFFFF, ticks & 0x0FFF
+    return f"{high:08x}-{mid:04x}-6{low:03x}-8001-4f618c253aee"
+
+
 def composio_webhook_headers(
     body: bytes, webhook_id: str, secret: str, *, sent_at: datetime | None = None
 ) -> dict[str, str]:

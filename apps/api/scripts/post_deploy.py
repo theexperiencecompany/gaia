@@ -30,6 +30,7 @@ from app.db.role_timeouts import LOGIN_ROLE, apply_role_timeouts, role_timeouts
 from app.db.schema_migrations import not_valid_constraints, validate_constraints
 from app.db.schema_release import migrate_schema
 from app.db.vector.memory_fill import fill_memory_vectors
+from app.db.vector.memory_vectors import fill_short_vectors
 from app.memory.chat_index import index_missing_chats
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
@@ -40,11 +41,22 @@ from scripts.drain_browser_jobs import migrate as drain_browser_jobs
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
 from scripts.reindex_vectors import run as fill_user_vectors
 
+#: Rows per transaction: each reads a 6 kB vector stored out of line.
+SHORT_VECTOR_BATCH = 500
+
 
 async def index_past_chats(*, apply: bool) -> None:
     """Build the chat search index from the conversation log, before the release that reads it serves."""
     if apply:
         print(f"  {await index_missing_chats()} passages written")
+
+
+async def fill_short_memory_vectors(*, apply: bool) -> None:
+    """Give every memory stored before the column existed the short vector searches rank by."""
+    written = 0
+    while apply and (batch := await fill_short_vectors(batch=SHORT_VECTOR_BATCH)):
+        written += batch
+    print(f"  {written} short vectors written")
 
 
 async def validate_not_valid_constraints(*, apply: bool) -> None:
@@ -102,6 +114,7 @@ POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
     ("fill_user_vectors", fill_user_vectors),
     ("drain_browser_jobs", drain_browser_jobs),
     ("clear_default_reminder_cutoffs", clear_default_reminder_cutoffs),
+    ("fill_short_memory_vectors", fill_short_memory_vectors),
 )
 
 
