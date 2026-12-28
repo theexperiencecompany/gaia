@@ -171,6 +171,7 @@ async def test_one_name_is_listed_once_without_a_key_and_never_beside_the_built_
     ]
 
     assert await _page() == (["copper_mcp"], 1)
+    assert [i.name for i in (await service.addable_apps(USER, "", None, 0, 50)).items] == ["Copper"]
 
 
 async def test_without_a_composio_key_the_page_is_empty_and_composio_is_not_asked(
@@ -230,3 +231,26 @@ async def test_companies_own_servers_stay_listed_while_composio_fails(
     cached.side_effect = failure
 
     assert await _page() == ([server.id], 1)
+
+
+async def test_a_visitor_sees_every_app_beyond_the_built_in_ones(
+    cached: AsyncMock, rows: list[UserIntegration]
+) -> None:
+    rows.append(_row("copper"))
+
+    page = await service.addable_apps(None, "", None, 0, 50)
+
+    assert "copper" in [i.id for i in page.items]
+    assert "github" not in [i.id for i in page.items]
+
+
+async def test_a_page_address_finds_its_app_in_either_catalog(
+    cached: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = MCP_DIRECTORY[0]
+    monkeypatch.setattr(service, "MCP_DIRECTORY", (server,))
+    cached.return_value = [_toolkit("zoho_bigin", "Zoho Bigin", "crm")]
+
+    found = [await service.app_at_page(slug) for slug in (server.id, "zoho-bigin", "nothing")]
+
+    assert [app and app.slug for app in found] == [server.id, "zoho_bigin", None]

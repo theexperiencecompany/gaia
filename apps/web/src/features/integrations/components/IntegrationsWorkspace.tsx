@@ -1,7 +1,7 @@
 "use client";
 
 import { Kbd } from "@heroui/react";
-import { ConnectIcon, MessageFavourite02Icon } from "@icons";
+import { ConnectIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { ALL_CATEGORIES, useIntegrationSearch } from "@shared/integrations";
 import { useQueryClient } from "@tanstack/react-query";
@@ -10,7 +10,6 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { HeaderTitle } from "@/components/layout/headers/HeaderTitle";
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { IntegrationSidebar } from "@/components/layout/sidebar/right-variants/IntegrationSidebar";
-import { GaiaButton } from "@/components/shared/GaiaButton";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import {
   IntegrationsList,
@@ -22,7 +21,6 @@ import { useCategoryParam } from "@/features/integrations/hooks/useCategoryParam
 import { useIntegrationDeepLink } from "@/features/integrations/hooks/useIntegrationDeepLink";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { usePendingDeepLink } from "@/features/integrations/hooks/usePendingDeepLink";
-import ContactSupportModal from "@/features/support/components/ContactSupportModal";
 import { useHeader } from "@/hooks/layout/useHeader";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 import { toast } from "@/lib/toast";
@@ -73,7 +71,6 @@ export function IntegrationsWorkspace({
     string | null
   >(null);
   const clearSelection = useCallback(() => setSelectedIntegrationId(null), []);
-  const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
 
   const openKeyConnect = useKeyConnectStore((s) => s.open);
 
@@ -216,10 +213,6 @@ export function IntegrationsWorkspace({
     return () => setHeader(null);
   }, [view, searchQuery, setSearchQuery, setHeader, isMac, handleEnterSearch]);
 
-  const handleRequestIntegration = () => {
-    setIsSupportModalOpen(true);
-  };
-
   return (
     <div className="flex h-screen w-full flex-col">
       {selectedIntegration && (
@@ -239,14 +232,7 @@ export function IntegrationsWorkspace({
           />
         </RightSidebarPanel>
       )}
-      <div className="absolute right-4 bottom-4 z-1">
-        <GaiaButton onPress={handleRequestIntegration} variant="primary">
-          Request an Integration
-          <MessageFavourite02Icon width={17} height={17} />
-        </GaiaButton>
-      </div>
-
-      <div className="flex-1 overflow-y-auto pb-20">
+      <div className="flex-1 overflow-y-auto pb-8">
         <div className="flex w-full justify-center px-5">
           <div className="w-full">
             <IntegrationsList
@@ -260,17 +246,6 @@ export function IntegrationsWorkspace({
           </div>
         </div>
       </div>
-
-      <ContactSupportModal
-        isOpen={isSupportModalOpen}
-        onOpenChange={() => setIsSupportModalOpen((prev) => !prev)}
-        initialValues={{
-          type: "feature",
-          title: "Integration Request",
-          description:
-            "I would like to request a new integration for:\n\n[Please describe the integration you need and how you plan to use it]",
-        }}
-      />
     </div>
   );
 }

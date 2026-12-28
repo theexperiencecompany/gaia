@@ -1,9 +1,13 @@
 """Unit tests for the addable-apps routes in app/api/v1/endpoints/integrations/config.py."""
 
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
 
+from fastapi import FastAPI
 from httpx import AsyncClient
+import pytest
 
+from app.api.v1.dependencies.oauth_dependencies import get_optional_user
 from app.config.oauth_config import MCP_DIRECTORY
 from app.constants.integrations import IntegrationCategory
 from app.schemas.integrations.responses import (
@@ -39,7 +43,15 @@ def _resolved() -> ResolvedIntegration:
     )
 
 
+@pytest.fixture
+def signed_in(test_app: FastAPI) -> Iterator[None]:
+    """Sign the visitor in on the routes that also answer one who is not."""
+    with patch.dict(test_app.dependency_overrides, {get_optional_user: lambda: FAKE_USER}):
+        yield
+
+
 class TestListAddableApps:
+    @pytest.mark.usefixtures("signed_in")
     async def test_passes_the_search_and_paging_through(self, client: AsyncClient) -> None:
         page = AddableAppsResponse(items=[], total=0)
         with patch(f"{_CONFIG}.addable_apps", AsyncMock(return_value=page)) as service:
@@ -51,6 +63,26 @@ class TestListAddableApps:
         assert resp.json() == {"items": [], "total": 0}
         service.assert_awaited_once_with(FAKE_USER.user_id, "crm", "sales", 24, 12)
 
+    @pytest.mark.usefixtures("signed_in")
+    async def test_everything_lists_the_apps_the_user_added_too(self, client: AsyncClient) -> None:
+        page = AddableAppsResponse(items=[], total=0)
+        with patch(f"{_CONFIG}.addable_apps", AsyncMock(return_value=page)) as service:
+            await client.get(BASE, params={"everything": True})
+
+        assert service.await_args is not None
+        assert service.await_args.args[0] is None
+
+    async def test_a_visitor_who_is_signed_out_is_answered(
+        self, unauthed_client: AsyncClient
+    ) -> None:
+        page = AddableAppsResponse(items=[], total=0)
+        with patch(f"{_CONFIG}.addable_apps", AsyncMock(return_value=page)) as service:
+            resp = await unauthed_client.get(BASE)
+
+        assert resp.status_code == 200
+        assert service.await_args is not None
+        assert service.await_args.args[0] is None
+
     async def test_an_unknown_category_is_refused(self, client: AsyncClient) -> None:
         resp = await client.get(BASE, params={"category": "crm"})
 
@@ -58,6 +90,7 @@ class TestListAddableApps:
 
 
 class TestListAddableAppCategories:
+    @pytest.mark.usefixtures("signed_in")
     async def test_answers_with_each_categorys_count_and_first_apps(
         self, client: AsyncClient
     ) -> None:

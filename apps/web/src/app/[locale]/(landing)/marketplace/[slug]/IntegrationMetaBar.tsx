@@ -160,7 +160,8 @@ export function IntegrationMetaBar({
     <div className="flex flex-wrap items-start gap-4">
       <CategoryCard category={integration.category} />
       {isNative ? (
-        <NativeCreatorCard />
+        // A company's own server is theirs, not GAIA's.
+        integration.origin === "code" && <NativeCreatorCard />
       ) : (
         <CommunityCreatorCard creator={integration.creator} />
       )}

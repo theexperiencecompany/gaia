@@ -14,8 +14,10 @@ import { shapeVariants } from "@/components/shared/shape";
 import { CategoryPanels } from "@/features/integrations/components/CategoryPanels";
 import { CategoryRow } from "@/features/integrations/components/CategoryRow";
 import { PublicIntegrationCard } from "@/features/integrations/components/PublicIntegrationCard";
+import { useAddableApps } from "@/features/integrations/hooks/useAddableApps";
 import { useCategoryParam } from "@/features/integrations/hooks/useCategoryParam";
 import { categoryPanels } from "@/features/integrations/lib/categoryPanels";
+import { asMarketplaceCard } from "@/features/integrations/lib/marketplaceCard";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import type { CommunityIntegration } from "@/features/integrations/types";
 
@@ -38,21 +40,42 @@ export function MarketplaceBrowser({
     setSearch(params.get("search") ?? "");
   }, []);
 
-  const categories = useMemo(
-    () => categoryOptions(integrations),
-    [integrations],
-  );
   const words = search.trim().toLowerCase();
   const isBrowsing = words !== "" || category !== ALL_CATEGORIES;
-  const found = integrations.filter((app) => matches(app, category, words));
-
-  const panels = useMemo(
-    () =>
-      categoryPanels(
-        integrations.map((app) => ({ ...app, id: app.integrationId })),
-      ),
-    [integrations],
+  const more = useAddableApps({
+    enabled: true,
+    everything: true,
+    searchQuery: search,
+    selectedCategory: category,
+  });
+  const found = [
+    ...integrations.filter((app) => matches(app, category, words)),
+    ...more.apps.map(asMarketplaceCard),
+  ];
+  const categories = useMemo(
+    () => categoryOptions([...integrations, ...more.categories]),
+    [integrations, more.categories],
   );
+  const total = more.categories.reduce(
+    (sum, summary) => sum + summary.total,
+    integrations.length,
+  );
+
+  const panels = useMemo(() => {
+    const listed = integrations.map((app) => ({
+      ...app,
+      id: app.integrationId,
+    }));
+    const totals = new Map<string, number>();
+    for (const { category: key } of listed)
+      totals.set(key, (totals.get(key) ?? 0) + 1);
+    for (const { category: key, total: count } of more.categories)
+      totals.set(key, (totals.get(key) ?? 0) + count);
+    const first = more.categories.flatMap((summary) =>
+      summary.first.map((app) => ({ ...asMarketplaceCard(app), id: app.id })),
+    );
+    return categoryPanels([...listed, ...first], totals);
+  }, [integrations, more.categories]);
   // A category is opened from far down the page: its list starts at the top.
   const showCategory = (next: string) => {
     setCategory(next);
@@ -75,7 +98,7 @@ export function MarketplaceBrowser({
           </InputGroup.Prefix>
           <InputGroup.Input
             type="search"
-            placeholder={`Search ${integrations.length} integrations`}
+            placeholder={`Search ${total} integrations`}
           />
         </InputGroup>
       </TextField>
@@ -103,7 +126,7 @@ export function MarketplaceBrowser({
 
       {isBrowsing ? (
         <>
-          {found.length === 0 && (
+          {found.length === 0 && !more.isSearching && (
             <EmptyState
               title="No app like that yet"
               description="Try fewer words, or another category."
@@ -117,6 +140,17 @@ export function MarketplaceBrowser({
               />
             ))}
           </div>
+          {more.hasNextPage && (
+            <div className="mt-8 flex justify-center">
+              <GaiaButton
+                variant="default-soft"
+                isPending={more.isFetchingNextPage}
+                onPress={() => void more.fetchNextPage()}
+              >
+                Show more ({more.total - more.apps.length} left)
+              </GaiaButton>
+            </div>
+          )}
         </>
       ) : (
         <CategoryPanels

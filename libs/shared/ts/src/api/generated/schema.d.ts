@@ -2168,7 +2168,7 @@ export interface paths {
         };
         /**
          * List Addable Apps
-         * @description Search the apps beyond the built-in ones that the user can still add.
+         * @description Search the apps beyond the built-in ones: those the user can still add, or all of them for a visitor.
          */
         get: operations["integrations_list_addable_apps"];
         put?: never;
@@ -2208,7 +2208,7 @@ export interface paths {
         };
         /**
          * List Addable App Categories
-         * @description Count the apps the user can still add in each category, with the first few of each.
+         * @description Count the apps beyond the built-in ones in each category, with the first few of each.
          */
         get: operations["integrations_list_addable_app_categories"];
         put?: never;
@@ -18254,6 +18254,8 @@ export interface components {
             mcpConfig?: components["schemas"]["MCPConfigDetail"] | null;
             /** Name */
             name: string;
+            /** Origin */
+            origin?: ("code" | "instance" | "user" | "directory") | null;
             /** Publishedat */
             publishedAt?: string | null;
             /** Slug */
@@ -31881,6 +31883,8 @@ export interface operations {
         parameters: {
             query?: {
                 category?: components["schemas"]["IntegrationCategory"] | null;
+                /** @description List the apps the user already added too, as the public page does */
+                everything?: boolean;
                 limit?: number;
                 offset?: number;
                 /** @description Search text */
@@ -31994,7 +31998,10 @@ export interface operations {
     };
     integrations_list_addable_app_categories: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description List the apps the user already added too, as the public page does */
+                everything?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

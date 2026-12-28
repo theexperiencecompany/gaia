@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import AsyncClient
 import pytest
 
+from app.config.oauth_config import MCP_DIRECTORY
 from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.integrations import IntegrationStatus
 from app.helpers.integration_helpers import ParsedIntegrationSlug
@@ -57,6 +58,27 @@ def _with_creator(integration_id: str, name: str, **overrides: object) -> Integr
 
 class TestGetPublicIntegration:
     """Tests for GET /integrations/public/{identifier}."""
+
+    async def test_an_app_beyond_the_catalog_has_a_page_after_published_ones(
+        self, client: AsyncClient
+    ) -> None:
+        server = MCP_DIRECTORY[0]
+        with (
+            patch(f"{_PUBLIC}.integration_repository") as repo,
+            patch(f"{_PUBLIC}.get_integration_tools", AsyncMock(return_value=[])),
+        ):
+            repo.get_public_by_slug = AsyncMock(return_value=None)
+            repo.get_public_by_id_prefix = AsyncMock(return_value=None)
+            resp = await client.get(f"{BASE}/public/{server.id}")
+
+        page = resp.json()
+        assert (resp.status_code, page["name"], page["iconUrl"], page["origin"]) == (
+            200,
+            server.name,
+            server.icon_url,
+            "directory",
+        )
+        repo.get_public_by_slug.assert_awaited_once_with(server.id)
 
     @pytest.mark.asyncio
     async def test_native_integration_found(self, client: AsyncClient) -> None:

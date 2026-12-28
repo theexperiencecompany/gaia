@@ -390,6 +390,8 @@ class PublicIntegrationDetailResponse(CamelModel):
 
     # Source type (platform or custom)
     source: Literal["platform", "custom"] | None = None
+    # Where a platform integration comes from; None for a community one.
+    origin: IntegrationOrigin | None = None
     auth_type: Literal["none", "oauth", "bearer"] | None = None
     # What a connector's connect card shows; None for anything else.
     connector: ConnectorCardInfo | None = None

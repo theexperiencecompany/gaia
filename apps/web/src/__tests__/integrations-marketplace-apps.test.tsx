@@ -176,7 +176,9 @@ it("shows four apps of a category, and all of them once it is opened", async () 
 
   expect(await screen.findByText("Crm 7")).toBeTruthy();
   expect(screen.queryByText("Gmail")).toBeNull();
-  expect(appQueries()).toEqual([{ q: "", category: "sales", offset: 0 }]);
+  expect(appQueries()).toEqual([
+    { q: "", category: "sales", offset: 0, everything: false },
+  ]);
 });
 
 it("opens an app's details from its panel, added or not", async () => {

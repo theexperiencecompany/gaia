@@ -16,6 +16,8 @@ interface UseAddableAppsParams {
   enabled: boolean;
   searchQuery: string;
   selectedCategory: string;
+  /** For the public marketplace: works signed out, and keeps the apps the user already added. */
+  everything?: boolean;
 }
 
 /** The apps beyond the built-in ones: a few per category, or one list the server searches and pages. */
@@ -23,6 +25,7 @@ export function useAddableApps({
   enabled,
   searchQuery,
   selectedCategory,
+  everything = false,
 }: UseAddableAppsParams) {
   const { isAuthenticated } = useAuth();
   const typed = searchQuery.trim();
@@ -30,22 +33,22 @@ export function useAddableApps({
   const category = isIntegrationCategory(selectedCategory)
     ? selectedCategory
     : null;
-  const isActive = enabled && isAuthenticated;
+  const isActive = enabled && (everything || isAuthenticated);
   // "Created by you" and a custom server's category hold none of these apps.
   const isListed =
     category !== null || (selectedCategory === ALL_CATEGORIES && typed !== "");
 
   const summary = useQuery({
-    queryKey: integrationKeys.addableAppCategories(),
-    queryFn: integrationsApi.getAddableAppCategories,
+    queryKey: integrationKeys.addableAppCategories(everything),
+    queryFn: () => integrationsApi.getAddableAppCategories(everything),
     staleTime: APPS_STALE_MS,
     enabled: isActive,
   });
 
   const list = useInfiniteQuery({
-    queryKey: integrationKeys.addableApps(query, category),
+    queryKey: integrationKeys.addableApps(query, category, everything),
     queryFn: ({ pageParam }) =>
-      integrationsApi.getAddableApps(query, category, pageParam),
+      integrationsApi.getAddableApps(query, category, pageParam, everything),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((sum, page) => sum + page.items.length, 0);

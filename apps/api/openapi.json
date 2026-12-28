@@ -24714,6 +24714,23 @@
             "title": "Name",
             "type": "string"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "code",
+                  "instance",
+                  "user",
+                  "directory"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
           "publishedAt": {
             "anyOf": [
               {
@@ -46759,7 +46776,7 @@
     },
     "/api/v1/integrations/apps": {
       "get": {
-        "description": "Search the apps beyond the built-in ones that the user can still add.",
+        "description": "Search the apps beyond the built-in ones: those the user can still add, or all of them for a visitor.",
         "operationId": "integrations_list_addable_apps",
         "parameters": [
           {
@@ -46813,6 +46830,18 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "List the apps the user already added too, as the public page does",
+            "in": "query",
+            "name": "everything",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "List the apps the user already added too, as the public page does",
+              "title": "Everything",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -46865,8 +46894,22 @@
     },
     "/api/v1/integrations/apps/categories": {
       "get": {
-        "description": "Count the apps the user can still add in each category, with the first few of each.",
+        "description": "Count the apps beyond the built-in ones in each category, with the first few of each.",
         "operationId": "integrations_list_addable_app_categories",
+        "parameters": [
+          {
+            "description": "List the apps the user already added too, as the public page does",
+            "in": "query",
+            "name": "everything",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "List the apps the user already added too, as the public page does",
+              "title": "Everything",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

@@ -201,11 +201,21 @@ async def connect_integration_endpoint(
     return await _connect_resolved(user_id, resolved, request, http_request)
 
 
+def _apps_viewer(
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)],
+    everything: Annotated[
+        bool, Query(description="List the apps the user already added too, as the public page does")
+    ] = False,
+) -> str | None:
+    """Return whose additions the list leaves out; None for a visitor, or when everything is asked for."""
+    return None if everything or user is None else user.user_id
+
+
 @router.get("/apps")
 @limiter.route("60/minute")
 async def list_addable_apps(
     request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
-    user_id: Annotated[str, Depends(get_user_id)],
+    user_id: Annotated[str | None, Depends(_apps_viewer)],
     q: Annotated[str, Query(max_length=100, description="Search text")] = "",
     category: Annotated[IntegrationCategory | None, Query()] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -213,7 +223,7 @@ async def list_addable_apps(
         int, Query(ge=1, le=ADDABLE_APPS_MAX_PAGE_SIZE)
     ] = ADDABLE_APPS_DEFAULT_PAGE_SIZE,
 ) -> AddableAppsResponse:
-    """Search the apps beyond the built-in ones that the user can still add."""
+    """Search the apps beyond the built-in ones: those the user can still add, or all of them for a visitor."""
     log.set(
         operation="list_addable_apps",
         user={"id": user_id},
@@ -228,9 +238,9 @@ async def list_addable_apps(
 @limiter.route("60/minute")
 async def list_addable_app_categories(
     request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
-    user_id: Annotated[str, Depends(get_user_id)],
+    user_id: Annotated[str | None, Depends(_apps_viewer)],
 ) -> AddableAppCategoriesResponse:
-    """Count the apps the user can still add in each category, with the first few of each."""
+    """Count the apps beyond the built-in ones in each category, with the first few of each."""
     log.set(operation="list_addable_app_categories", user={"id": user_id})
     summary = await addable_app_categories(user_id)
     log.set(result_count=len(summary.categories), outcome="success")
