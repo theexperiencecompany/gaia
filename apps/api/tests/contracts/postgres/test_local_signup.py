@@ -39,7 +39,7 @@ pytestmark = pytest.mark.usefixtures("pg_engine")
 
 PASSWORD = "correct horse battery staple"  # pragma: allowlist secret
 SECRET = "s" * 64  # pragma: allowlist secret
-SETUP_TOKEN = "ab" * 32  # pragma: allowlist secret
+SETUP_TOKEN = "ab" * 32
 
 
 @pytest.fixture(autouse=True)

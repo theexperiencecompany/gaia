@@ -96,7 +96,7 @@ export function SignupForm({
       } else if (authError.errorCode === API_ERROR_CODES.INVITE_INVALID) {
         setError(INVITE_INVALID_COPY);
       } else {
-        if (authError.errorCode === API_ERROR_CODES.SETUP_TOKEN_INVALID) {
+        if (authError.errorCode === API_ERROR_CODES.SETUP_REFUSED) {
           setIsLinkTokenRefused(true);
         }
         setError(authError.message ?? GENERIC_ERROR_COPY);

@@ -20,7 +20,7 @@ from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED, InstanceRole
 from app.constants.error_codes import (
     INVALID_CREDENTIALS,
     REGISTRATION_CLOSED,
-    SETUP_TOKEN_INVALID,
+    SETUP_REFUSED,
 )
 from app.db.repositories.local_credentials import local_credentials_repository
 from app.db.repositories.users import user_repository
@@ -148,7 +148,7 @@ def _setup_token_refused(email: str) -> Never:
         if settings.SETUP_TOKEN
         else "Set SETUP_TOKEN in this server's settings and start GAIA again to create the first account"
     )
-    raise HTTPException(status_code=403, detail={"code": SETUP_TOKEN_INVALID, "message": message})
+    raise HTTPException(status_code=403, detail={"code": SETUP_REFUSED, "message": message})
 
 
 def _login_failed(email: str) -> Never:
