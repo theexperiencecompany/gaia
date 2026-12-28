@@ -12,6 +12,7 @@ providers; providers.get(...) is sync-only.
 
 import asyncio
 from collections.abc import Callable
+import gc
 import signal
 import warnings
 
@@ -86,6 +87,16 @@ setup_warnings()
 _background_tasks: list[asyncio.Task[None]] = []
 
 
+def _freeze_startup_objects() -> None:
+    """Take everything startup built out of garbage collection; it lives as long as the process.
+
+    A full collection walks every object on the event loop: over a million of them stalled
+    every reply for half a second, a few times an hour.
+    """
+    gc.collect()
+    gc.freeze()
+
+
 def _initialize_in_background(
     services: list[StartupService], services_ready: asyncio.Event
 ) -> None:
@@ -110,6 +121,7 @@ def _initialize_in_background(
         log.info(f"{LogTag.STARTUP} Background init completed", services_count=len(services))
         services_ready.set()
         await providers.warmup_all(concurrency=PROD_PROVIDER_WARMUP_CONCURRENCY, strict=False)
+        _freeze_startup_objects()
         log.info(f"{LogTag.STARTUP} Background provider warmup finished")
 
     _background_tasks.append(spawn_logged_task("startup_warmup", _run_all()))
@@ -259,6 +271,7 @@ async def unified_startup() -> asyncio.Event:
             error_type=type(e).__name__,
         )
         raise RuntimeError("startup failed") from e
+    _freeze_startup_objects()
     services_ready.set()
     return services_ready
 

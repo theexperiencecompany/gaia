@@ -78,7 +78,6 @@ async def transcribe_audio(
     log.set(
         component="audio_transcription_service",
         operation="transcribe",
-        filename=filename,
         content_type=content_type,
         size=len(audio_bytes),
     )

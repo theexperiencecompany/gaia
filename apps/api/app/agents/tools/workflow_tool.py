@@ -169,10 +169,7 @@ async def create_workflow(
 
             # Check if we can create directly (simple, unambiguous workflows)
             if can_create_directly(draft):
-                log.info(
-                    f"{LogTag.TOOL} create_workflow: attempting direct creation",
-                    draft_title=draft.title,
-                )
+                log.info(f"{LogTag.TOOL} create_workflow: attempting direct creation")
 
                 # Try to create the workflow directly
                 direct_result = await create_workflow_directly(
@@ -193,7 +190,7 @@ async def create_workflow(
                 )
 
             drafted = drafted_workflow(draft, delivery, user_timezone)
-            log.info(f"{LogTag.TOOL} create_workflow: drafted", draft_title=draft.title)
+            log.info(f"{LogTag.TOOL} create_workflow: drafted")
             return success_response(
                 {"status": "drafted", "draft": drafted.model_dump(mode="json")},
                 DRAFT_READY_INSTRUCTION.format(tool=CREATE_DRAFTED_WORKFLOW_TOOL)

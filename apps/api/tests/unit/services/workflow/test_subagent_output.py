@@ -10,6 +10,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.models.workflow_models import DraftedWorkflow
 from app.services.workflow.subagent_output import FinalizedOutput, parse_subagent_response
 from app.services.workflow.workflow_utils import drafted_workflow
+from tests.helpers import emitted_log_records
 
 pytestmark = pytest.mark.unit
 
@@ -111,6 +112,33 @@ class TestReplyParsing:
         assert result.parse_error is not None
         assert result.parse_error.startswith("Invalid finalized output: ")
         assert result.raw_response == reply
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("fields", "message"),
+        [
+            ({}, "Successfully parsed finalized workflow"),
+            ({"trigger_type": "my divorce"}, "Failed to parse finalized output"),
+        ],
+        ids=["accepted", "refused"],
+    )
+    def test_a_draft_is_logged_without_what_it_says(
+        self, fields: dict[str, object], message: str
+    ) -> None:
+        with emitted_log_records() as records:
+            result = parse_subagent_response(_reply(title="my divorce", **fields))
+
+        assert [r["message"].endswith(message) for r in records] == [True]
+        assert "my divorce" not in str(records)
+        assert "my divorce" not in (result.parse_error or "")
+
+    def test_a_refused_draft_names_the_field_to_correct(self) -> None:
+        with emitted_log_records() as records:
+            result = parse_subagent_response(_reply(trigger_type="hourly"))
+
+        [record] = records
+        assert "trigger_type" in record["extra"]["error"]
+        assert result.parse_error == f"Invalid finalized output: {record['extra']['error']}"
 
     def test_json_that_names_no_kind_of_ours_is_read_as_the_question(self) -> None:
         reply = 'Here is the data.\n```json\n{"type": "summary", "count": 3}\n```'
