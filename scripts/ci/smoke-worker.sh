@@ -42,18 +42,12 @@ else
 fi
 LOG="$(mktemp)"
 BODY="$(mktemp)"
-SAFARI_LOG="$(mktemp)"
 PID=""
-SAFARI_PID=""
 
 # The worker is wrangler -> node -> workerd. It runs in a process group of its
 # own (set -m) so all three stop together; wrangler is exec'd from its bin
 # rather than through `pnpm exec`, whose binary re-spawns in a new group.
 cleanup() {
-  if [[ -n "$SAFARI_PID" ]]; then
-    kill -TERM "$SAFARI_PID" 2>/dev/null || true
-    wait "$SAFARI_PID" 2>/dev/null || true
-  fi
   if [[ -n "$PID" ]]; then
     kill -TERM -- "-$PID" 2>/dev/null || true
     for _ in $(seq 1 20); do
@@ -63,7 +57,7 @@ cleanup() {
     kill -KILL -- "-$PID" 2>/dev/null || true
     wait "$PID" 2>/dev/null || true
   fi
-  rm -f "$LOG" "$BODY" "$SAFARI_LOG"
+  rm -f "$LOG" "$BODY"
 }
 trap cleanup EXIT
 
@@ -107,19 +101,13 @@ for entry in "${ROUTES[@]}"; do
 done
 
 export SMOKE_BASE_URL="$BASE_URL"
-# Overlap Chrome and Safari (2 lightweight tests) now that .next build output is cleared before smoke.
-pnpm exec e2e run --config e2e.worker.config.ts --target safari tests/worker/gaia-files.e2e.ts >"$SAFARI_LOG" 2>&1 &
-SAFARI_PID=$!
-
+# Run Chrome and Safari sequentially (each uses workers: 2) so two browser engines
+# never compete with the tmpfs build tree for the 16 GB runner's RAM.
 if ! pnpm exec e2e run --config e2e.worker.config.ts --target chrome; then
   echo "::error::the browser check failed on the booted worker"
   fail=1
 fi
-safari_rc=0
-wait "$SAFARI_PID" || safari_rc=$?
-SAFARI_PID=""
-cat "$SAFARI_LOG"
-if [[ "$safari_rc" -ne 0 ]]; then
+if ! pnpm exec e2e run --config e2e.worker.config.ts --target safari tests/worker/gaia-files.e2e.ts; then
   echo "::error::the check in Safari's engine failed on the booted worker"
   fail=1
 fi
