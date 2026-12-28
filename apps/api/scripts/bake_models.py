@@ -11,9 +11,9 @@ import shutil
 
 from huggingface_hub import snapshot_download
 from onnxruntime import (
-    GraphOptimizationLevel,  # ty: ignore[possibly-missing-import]  # defined under a try that re-raises
+    GraphOptimizationLevel,
     InferenceSession,
-    SessionOptions,  # ty: ignore[possibly-missing-import]  # defined under a try that re-raises
+    SessionOptions,
 )
 
 # Exactly what fastembed reads for these models: tokenizer/config files plus model_file.
