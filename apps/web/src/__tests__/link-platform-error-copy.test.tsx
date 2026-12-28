@@ -25,7 +25,7 @@ vi.mock("@/features/auth/hooks/useAuth", () => ({
 }));
 
 vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
-  useCurrentUser: () => undefined,
+  useConfirmedEmail: () => undefined,
 }));
 
 vi.mock("@/lib/api/typed", () => ({

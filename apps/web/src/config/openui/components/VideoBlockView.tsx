@@ -12,7 +12,10 @@ const YOUTUBE_HOSTS = new Set([
 const YOUTUBE_SHORT_HOST = "youtu.be";
 const VIMEO_HOSTS = new Set(["vimeo.com", "www.vimeo.com", "player.vimeo.com"]);
 
-/** The provider's own player for a YouTube or Vimeo address; null for anything else. */
+/**
+ * The provider's own player for a YouTube or Vimeo address; null for anything else.
+ * csp-origins.test.ts reads the framed origins from the URLs assigned to `player`.
+ */
 function playerUrl(src: string): string | null {
   const url = safeUrl(src);
   if (!url) return null;
@@ -24,19 +27,18 @@ function playerUrl(src: string): string | null {
         ? pathname.slice(1)
         : (searchParams.get("v") ??
           pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)$/)?.[1]);
-    return id && /^[\w-]+$/.test(id)
-      ? `https://www.youtube.com/embed/${id}`
-      : null;
+    if (!id || !/^[\w-]+$/.test(id)) return null;
+    const player = `https://www.youtube.com/embed/${id}`;
+    return player;
   }
 
   if (VIMEO_HOSTS.has(hostname)) {
     // An unlisted video plays only with its hash, in the path or in `h`.
     const match = pathname.match(/^\/(?:video\/)?(\d+)(?:\/([\da-f]+))?$/);
     if (!match) return null;
-    const player = new URL(`https://player.vimeo.com/video/${match[1]}`);
+    const player = `https://player.vimeo.com/video/${match[1]}`;
     const hash = match[2] ?? searchParams.get("h");
-    if (hash) player.searchParams.set("h", hash);
-    return player.href;
+    return hash ? `${player}?h=${encodeURIComponent(hash)}` : player;
   }
 
   return null;
