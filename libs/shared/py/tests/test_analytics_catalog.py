@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 from typing import ClassVar
+import unicodedata
 
 from pydantic import TypeAdapter, ValidationError, create_model
 import pytest
@@ -76,10 +77,12 @@ _MULTI_SITE_EVENTS: dict[str, tuple[int, str]] = {
     ),
     "hil:resumed": (2, "a parked todo run and a parked workflow run"),
     "integration:connect_initiated": (3, "the connect route, a connect link, a platform connect"),
+    # growth approved by aryanranderiya on 2026-11-29: a connector's verify call is a new connect transport
     "integration:connected": (
-        7,
+        8,
         "each connect transport finishes in its own place: Composio and MCP OAuth callbacks, "
-        "direct, custom, marketplace and workspace adds, bot platform links",
+        "direct, custom, marketplace and workspace adds, bot platform links, and a connector's "
+        "verify call (its key or its CLI sign-in)",
     ),
     "integration:disconnected": (
         4,
@@ -156,6 +159,19 @@ def _not_emitting(tree: ast.Module) -> set[int]:
     return {id(child) for node in types for child in ast.walk(node)}
 
 
+_EVENT_CLASS_NAMES = re.compile("|".join(sorted({model.__name__ for model in CATALOG.values()})))
+
+
+def _event_sources(roots: tuple[str, ...]) -> list[tuple[str, str]]:
+    """Return the Python files that spell an event class at all; parsing the other 1,700 took 40 s."""
+    return [
+        (relative, text)
+        for relative, text in _source_texts(roots, (".py",))
+        # NFKC as the parser does it: a full-width spelling is the same identifier.
+        if _EVENT_CLASS_NAMES.search(unicodedata.normalize("NFKC", text))
+    ]
+
+
 def _python_references(source: str) -> dict[str, set[str]]:
     """Each name the module's code loads, with the functions that load it; module level is ""."""
     tree = ast.parse(source)
@@ -191,7 +207,7 @@ def _catalog_imports(source: str) -> dict[str, str]:
 def python_references() -> dict[Surface, set[str]]:
     return {
         surface: set().union(
-            *(_python_references(text).keys() for text in _source_files(roots, (".py",)))
+            *(_python_references(text).keys() for _, text in _event_sources(roots))
         )
         for surface, roots in ((Surface.SERVER, _SERVER_SOURCES), (Surface.VOICE, _VOICE_SOURCES))
     }
@@ -201,7 +217,7 @@ def python_references() -> dict[Surface, set[str]]:
 def emitter_sites() -> dict[str, set[tuple[str, str]]]:
     """Every (file, function) that names each catalog class it imports, under whatever local name."""
     sites: dict[str, set[tuple[str, str]]] = {}
-    for relative, text in _source_texts(_EMITTER_SITE_SOURCES, (".py",)):
+    for relative, text in _event_sources(_EMITTER_SITE_SOURCES):
         if relative.startswith(_ANALYTICS_PACKAGE):
             continue
         imported = _catalog_imports(text)

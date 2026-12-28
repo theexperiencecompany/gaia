@@ -13,7 +13,7 @@ conversation. TTL of 30 minutes is a safety net — released explicitly.
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -29,7 +29,11 @@ from app.agents.core.background.executor_channel import (
     continues_unread,
     decide_drain,
 )
-from app.agents.core.background.executor_progress import ProgressRecorder, StreamWriter
+from app.agents.core.background.executor_progress import (
+    ProgressRecorder,
+    StreamWriter,
+    describe_progress,
+)
 from app.agents.core.background.executor_queue import (
     PreparedQueuedTask,
     break_holder_lock,
@@ -40,6 +44,12 @@ from app.agents.core.background.executor_queue import (
     keep_alive,
     prepare_run_from_item,
     release_lock_if_owned,
+)
+from app.agents.core.background.run_recovery import (
+    count_recovery,
+    forget_run,
+    lost_run,
+    remember_run,
 )
 from app.agents.core.background.run_stop import stop_requested, stopped_by_user
 from app.agents.core.background.session import (
@@ -59,6 +69,7 @@ from app.agents.core.subagents.subagent_runner import (
     resume_subagent,
     thread_messages,
     thread_state,
+    thread_took_task,
 )
 from app.agents.core.work_made import made_in_apps
 from app.agents.prompts.comms_prompts import outcome_delivery_note
@@ -68,6 +79,7 @@ from app.constants.cache import (
     EXECUTOR_CONTINUE_BACKOFF,
     EXECUTOR_TIME_SLOT_SECONDS,
 )
+from app.constants.chat import INTEGRATION_CONNECTION_CARD
 from app.constants.conversation import (
     WORK_INTERRUPTED_REPORT,
     WORK_NOT_CONTINUED_REPORT,
@@ -78,10 +90,12 @@ from app.constants.executor import (
     CONTINUE_EXECUTOR_RUN_TASK,
     EXECUTOR_CARRY_TASK,
     EXECUTOR_CRASH_MESSAGE,
+    EXECUTOR_CRASH_PROGRESS,
     EXECUTOR_ERROR_NO_ANSWER,
     EXECUTOR_ERROR_PREP_FAILED,
 )
 from app.constants.log_tags import LogTag
+from app.core.shutdown_signal import shutdown_requested
 from app.db.repositories.conversations import conversation_repository
 from app.helpers.agent_helpers import recent_conversation, recent_user_messages
 from app.models.agent_models import (
@@ -90,6 +104,7 @@ from app.models.agent_models import (
     ExecutorRunItem,
     run_analytics_context,
 )
+from app.models.chat_models import SourceCategory
 from app.models.conversation_frame_models import ToolDataEvent
 from app.models.conversation_log_models import MadeInApp, WorkOutcome, work_entry_id
 from app.models.user_models import AuthenticatedUser
@@ -115,7 +130,7 @@ from app.services.latency_metrics import (
     observe_executor_ttft,
     span,
 )
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.traced import traced
@@ -154,32 +169,86 @@ async def run_executor_background(
     """Run the executor agent in background and hand its result to delivery; return how it was cut short.
 
     Never raises: an exception ends the run failed, and comms hears it as the failed WorkFinished's note.
-    A run whose time slot ended is continued by a fresh job, its owner's when it has one.
-    Attributed to the turn that started the run tree.
+    A run whose time slot ended, or whose process is stopping, is continued by a fresh job, its
+    owner's when it has one. Attributed to the turn that started the run tree.
     """
-    with analytics_context(run_analytics_context(configurable)):
-        cut = await _run_executor(run, task, configurable)
-    if cut is RunCut.PAUSED and not run.owner_continues:
-        item = build_run_item(
-            task=task,
-            configurable=configurable,
-            identity=replace(run.identity, resumes=True),
-            workflow_execution_id=run.workflow_execution_id,
-            paused_stream_id=run.stream_id,
-        )
-        try:
-            await queue_continuation(run.conversation_id, item)
-        except Exception as e:  # nothing else would ever continue it, so its work ends here
-            log.error(
-                f"{LogTag.AGENT} Paused executor run's continuation could not be queued",
-                conversation_id=run.conversation_id,
-                task_id=run.task_id,
-                error_type=type(e).__name__,
-            )
-            await end_paused_work(
-                run.conversation_id, run.user.user_id, run.task_id or "", run.stream_id
-            )
+    if run.owner_continues:
+        return await _run_until_cut(run, task, configurable)
+    task_id = run.task_id or ""
+    continuation = _continuation(run, task, configurable)
+    # Equivalent under mutation: read only when the run raised, where all but PAUSED mean ended.
+    cut: RunCut | None = None  # pragma: no mutate
+    try:
+        cut = await _run_until_cut(run, task, configurable, kept=continuation)
+    finally:
+        # Ended, however it did, and its work with it. A crash never gets here.
+        if cut is not RunCut.PAUSED:
+            await forget_run(run.conversation_id, task_id)
+    if cut is RunCut.PAUSED:
+        await _continue_in_a_job(run, continuation)
     return cut
+
+
+async def _run_until_cut(
+    run: ExecutorRun,
+    task: str,
+    configurable: AgentConfigurable,
+    *,
+    kept: ExecutorRunItem | None = None,
+) -> RunCut | None:
+    """Run it here; a cancel from this process stopping reads as the pause it is, the work going on in the next one."""
+    try:
+        if kept is not None:
+            await remember_run(run.conversation_id, run.task_id or "", kept)
+        with analytics_context(run_analytics_context(configurable)):
+            return await _run_executor(run, task, configurable)
+    except asyncio.CancelledError:  # NOSONAR python:S7497
+        if not shutdown_requested().is_set():
+            raise
+        return RunCut.PAUSED
+
+
+def _continuation(run: ExecutorRun, task: str, configurable: AgentConfigurable) -> ExecutorRunItem:
+    """Build the item whose job drives the run on: from its checkpoint, or its task when no thread took it."""
+    return build_run_item(
+        task=task,
+        configurable=configurable,
+        identity=replace(run.identity, resumes=True),
+        workflow_execution_id=run.workflow_execution_id,
+        paused_stream_id=run.stream_id,
+    )
+
+
+async def _continue_in_a_job(run: ExecutorRun, continuation: ExecutorRunItem) -> None:
+    """Queue the run's continuation, whose job takes over its hold on the chat."""
+    try:
+        await queue_continuation(run.conversation_id, continuation)
+    except Exception as e:  # nothing else would ever continue it, so its work ends here
+        log.error(
+            f"{LogTag.AGENT} Paused executor run's continuation could not be queued",
+            conversation_id=run.conversation_id,
+            task_id=run.task_id,
+            error_type=type(e).__name__,
+        )
+        await end_paused_work(
+            run.conversation_id, run.user.user_id, run.task_id or "", run.stream_id
+        )
+
+
+async def continue_lost_run(conversation_id: str, task_id: str) -> bool:
+    """Queue the continuation of a run whose process died; False when nothing can continue it."""
+    item = await lost_run(conversation_id, task_id)
+    if item is None:
+        return False
+    await queue_continuation(conversation_id, item)
+    # Counted once it is queued: a queue that is down takes no chance from the run.
+    await count_recovery(conversation_id, task_id)
+    log.warning(
+        f"{LogTag.AGENT} Executor run went down with its process; continuation queued",
+        conversation_id=conversation_id,
+        task_id=task_id,
+    )
+    return True
 
 
 async def paused_work_open(conversation_id: str, user_id: str, task_id: str) -> bool:
@@ -307,8 +376,9 @@ async def _run_executor(
                         result = await _execute_executor(task, configurable, run)
                 except asyncio.CancelledError:
                     # Cut off mid-run: its work ends interrupted, never done with an empty result,
-                    # unless its owner cut it at the end of its time slot to continue it.
-                    cut = RunCut.PAUSED if executor_paused(run.stream_id) else RunCut.INTERRUPTED
+                    # unless it goes on in a later job, as at the end of its time slot or its process.
+                    goes_on = executor_paused(run.stream_id) or shutdown_requested().is_set()
+                    cut = RunCut.PAUSED if goes_on else RunCut.INTERRUPTED
                     raise
                 active_ms = round(elapsed_active() * 1000.0, 2)
                 result_text, result_type, run_ctx = result.text, result.type, result.ctx
@@ -456,6 +526,14 @@ def _cut_of(result: _ExecutorResult) -> RunCut | None:
     return RunCut.STOPPED if result.stopped else None
 
 
+def _crash_text(progress: ProgressRecorder) -> str:
+    """Say a run died, and how far it got when it had begun."""
+    steps = describe_progress(progress.so_far)
+    if not steps:
+        return EXECUTOR_CRASH_MESSAGE
+    return EXECUTOR_CRASH_MESSAGE + EXECUTOR_CRASH_PROGRESS.format(steps=steps)
+
+
 async def _execute_executor(
     task: str,
     configurable: AgentConfigurable,
@@ -469,6 +547,7 @@ async def _execute_executor(
     """
     ctx: SubagentExecutionContext | None = None
     stream_id = run.stream_id
+    progress = ProgressRecorder(run.conversation_id, build_lock_value(stream_id, run.task_id or ""))
     try:
         with span() as elapsed_prep:
             ctx, error = await prepare_executor_execution(
@@ -490,13 +569,11 @@ async def _execute_executor(
             ctx.configurable["bot_message_id"] = message_id
             run_configurable["bot_message_id"] = message_id
         ctx.slot_ends_at = time.monotonic() + EXECUTOR_TIME_SLOT_SECONDS
-        # An owner is stopped with the process and runs its job again itself.
-        ctx.slot_ends_with_process = not run.owner_continues
-        if run.resumes:
+        ctx.slot_ends_with_process = True
+        if run.task_id:
+            run_configurable["executor_task_id"] = run.task_id
+        if run.resumes and await thread_took_task(ctx, run.task_id):
             ctx = resume_subagent(ctx)
-        progress = ProgressRecorder(
-            run.conversation_id, build_lock_value(stream_id, run.task_id or "")
-        )
         writer, drain_deltas = _stream_writer(run)
         try:
             outcome = await execute_subagent_stream(ctx=ctx, stream_writer=progress.wrap(writer))
@@ -509,7 +586,7 @@ async def _execute_executor(
             # Nothing reported means nothing confirmed: the worst case, never "done".
             log.error(f"{LogTag.AGENT} Executor ended without an answer", stream_id=stream_id)
             return _ExecutorResult(
-                EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
+                _crash_text(progress), "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
             )
         return _ExecutorResult(
             outcome.text,
@@ -528,9 +605,7 @@ async def _execute_executor(
         # empty) is not a story, so comms invented one and offered to re-run work
         # that may have half-landed. Say what happened and ask instead.
         log.error(f"{LogTag.AGENT} Executor run failed", stream_id=stream_id, error=str(e))
-        return _ExecutorResult(
-            EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=type(e).__name__
-        )
+        return _ExecutorResult(_crash_text(progress), "error", ctx=ctx, error_type=type(e).__name__)
 
 
 async def _nothing_to_drain() -> None:
@@ -777,6 +852,20 @@ def _work_outcome(outcome: TerminalOutcome, *, cut: RunCut | None) -> WorkOutcom
     return WorkOutcome.DONE
 
 
+def _asks_with_connect_card(
+    run: ExecutorRun, review: OutcomeReview, cards: Sequence[ToolDataEntry]
+) -> bool:
+    """Return whether the run ended asking the user to connect, on a card the app shows them.
+
+    A chat app has no card: its reply carries the connect link, so it still speaks.
+    """
+    return (
+        review.asked is not None
+        and run.source_category is SourceCategory.UI
+        and any(card["tool_name"] == INTEGRATION_CONNECTION_CARD for card in cards)
+    )
+
+
 async def _log_work_finished(
     run: ExecutorRun, outcome: TerminalOutcome, *, cut: RunCut | None
 ) -> None:
@@ -812,6 +901,7 @@ async def _log_work_finished(
                 nothing_for_user=review.nothing_for_user,
                 image=published.image,
                 awaits_decision=review.asked is not None,
+                asked_by_card=_asks_with_connect_card(run, review, cards.tool_data),
                 interrupted=cut is RunCut.INTERRUPTED,
             ),
             continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
@@ -834,6 +924,7 @@ def _spawn_detached_run(prepared: PreparedQueuedTask, conversation_id: str) -> N
             configurable=prepared.configurable,
         ),
         name=DETACHED_EXECUTOR_TASK_NAME,
+        if_cut=IfCut.GOES_ON,
     )
 
     log.info(
@@ -1025,6 +1116,12 @@ async def _start_executor_run(
         await release_lock_if_owned(conversation_id, prepared.run.stream_id, task_id)
         teardown_session(prepared.run.stream_id)
         return False
+    if shutdown_requested().is_set():
+        # The next process runs it from the start: this one could be cut off before its first step.
+        run = prepared.run
+        await _continue_in_a_job(run, _continuation(run, prepared.task, prepared.configurable))
+        teardown_session(prepared.run.stream_id)
+        return True
     # Equivalent under mutation: the spawn reads conversation_id only for its log.info.
     _spawn_detached_run(prepared, conversation_id)  # pragma: no mutate
     return True

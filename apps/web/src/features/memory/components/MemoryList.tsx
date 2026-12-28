@@ -4,13 +4,7 @@ import { InputGroup, Skeleton, TextField } from "@heroui/react";
 import { PlusSignIcon, Search01Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { useMemoryList } from "@shared/settings";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -21,14 +15,13 @@ import { AddMemoryModal } from "@/features/memory/components/AddMemoryModal";
 import { EditMemoryModal } from "@/features/memory/components/EditMemoryModal";
 import { MemoryRow } from "@/features/memory/components/MemoryRow";
 import { useMemoryActions } from "@/features/memory/hooks/useMemoryActions";
+import { useOnMemoriesImported } from "@/features/memory/hooks/useOnMemoriesImported";
 
 import { useConfirmation } from "@/hooks/useConfirmation";
 import { toast } from "@/lib/toast";
 
 interface MemoryListProps {
   onChanged: () => void;
-  /** Goes up when an import has changed the memories. */
-  importsRead: number;
 }
 
 type Confirm = ReturnType<typeof useConfirmation>["confirm"];
@@ -53,19 +46,13 @@ async function confirmClearAll(confirm: Confirm, total: number) {
   });
 }
 
-export function MemoryList({
-  onChanged,
-  importsRead,
-}: Readonly<MemoryListProps>) {
+export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
   const list = useMemoryList(memoryApi);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const { confirm, confirmationProps } = useConfirmation();
 
-  const reread = useEffectEvent(list.refresh);
-  useEffect(() => {
-    if (importsRead > 0) reread();
-  }, [importsRead]);
+  useOnMemoriesImported(list.refresh);
 
   const handleChanged = useCallback(() => {
     list.refresh();

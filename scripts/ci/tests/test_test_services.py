@@ -54,6 +54,8 @@ case "$1" in
     done
     [[ -n "$name" ]] && printf '%s\\n' "$label" > "$REC/label-$name"
     echo "container-id"; exit 0 ;;
+  # $REC/daemon-down: no Docker daemon answers.
+  info) [ ! -f "$REC/daemon-down" ]; exit ;;
   pull|logs) exit 0 ;;
   rm)
     for a in "$@"; do rm -f "$REC/label-$a"; done
@@ -71,6 +73,14 @@ case "$1" in
     if [ -f "$REC/rabbit-store-broken" ]; then
       case "$*" in *rabbitmqctl*add_vhost*) echo "Error: metadata store unavailable" >&2; exit 69 ;; esac
     fi
+    # $REC/pg-setup-probes: for that many more probes only the setup server is up, on the socket alone.
+    case "$*" in *pg_isready*)
+      left="$(cat "$REC/pg-setup-probes" 2>/dev/null || echo 0)"
+      if [ "$left" -gt 0 ]; then
+        echo $((left - 1)) > "$REC/pg-setup-probes"
+        case "$*" in *"-h 127.0.0.1"*) exit 2 ;; *) exit 0 ;; esac
+      fi ;;
+    esac
     # $REC/hang-<command> makes that command never answer, like a wedged broker.
     for a in "$@"; do [ -f "$REC/hang-$a" ] && exec sleep 600; done
     # psql SELECT-1 existence probe answers "1"; everything else just succeeds.
@@ -146,6 +156,16 @@ def test_another_users_files_in_the_shared_run_dir_do_not_stop_a_lane(tmp_path: 
 
 
 # --- teardown must never red a green lane -----------------------------------
+
+
+def test_up_without_a_docker_daemon_fails_at_once_and_says_so(tmp_path: Path) -> None:
+    """Regression: each pull and build was retried five times against a dead daemon, 11 minutes in all."""
+    (tmp_path / "daemon-down").touch()
+    result = run(tmp_path, "up")
+
+    assert result.returncode != 0
+    assert "Docker daemon does not answer" in result.stdout + result.stderr
+    assert "pull" not in docker_log(tmp_path)
 
 
 def test_down_without_services_succeeds(tmp_path: Path) -> None:
@@ -663,6 +683,14 @@ def test_a_broker_that_pings_but_cannot_declare_a_vhost_is_not_ready(tmp_path: P
     assert "attempts" not in proc.stderr
     assert "gaia-test-rabbitmq" in proc.stderr
     assert "docker rm -f" in proc.stderr
+
+
+def test_up_waits_past_the_setup_server_a_new_postgres_runs_first(tmp_path: Path) -> None:
+    """Regression: the socket said ready, Postgres restarted, and creating gaia_test failed."""
+    (tmp_path / "pg-setup-probes").write_text("2")
+    proc, _ = run_bounded(tmp_path, "up", "--services=postgres")
+    assert proc.returncode == 0, proc.stderr
+    assert (tmp_path / "pg-setup-probes").read_text().strip() == "0"
 
 
 def test_a_hung_probe_on_a_healthy_looking_set_does_not_block_up(tmp_path: Path) -> None:

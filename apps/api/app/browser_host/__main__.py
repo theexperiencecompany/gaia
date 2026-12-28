@@ -9,6 +9,7 @@ import uvicorn
 
 from app.browser_host.server import app, host_failed
 from app.config.browser_host_settings import browser_host_settings
+from app.constants.browser import BROWSER_HOST_SERVER_IDLE_SECONDS
 from shared.py.logging import configure_file_logging
 
 #: The in-line service field every log line carries; must equal the host's
@@ -31,6 +32,7 @@ def main() -> None:
         host=browser_host_settings.BROWSER_HOST_BIND_ADDRESS,
         port=browser_host_settings.BROWSER_HOST_PORT,
         log_config=None,
+        timeout_keep_alive=BROWSER_HOST_SERVER_IDLE_SECONDS,
     )
     if host_failed():
         sys.exit(1)

@@ -15,6 +15,7 @@ from sqlalchemy import String, exists, select
 from sqlalchemy.sql import Select
 
 from app.constants.log_tags import LogTag
+from app.db.gaps import found_first
 from app.db.tables.memory import (
     MemoryEmbedding,
     MemoryEpisode,
@@ -80,22 +81,23 @@ async def _memory_pages(
     user_id: str | None, missing_under: str | None
 ) -> AsyncIterator[list[Item]]:
     after: uuid.UUID | None = None
+    live = (MemoryRecord.is_latest.is_(True), MemoryRecord.is_forgotten.is_(False))
     while True:
         query = (
             select(MemoryRecord.id, MemoryRecord.user_id, MemoryRecord.content)
-            .where(MemoryRecord.is_latest.is_(True), MemoryRecord.is_forgotten.is_(False))
+            .where(*live)
             .order_by(MemoryRecord.id)
             .limit(PAGE)
         )
         if user_id:
             query = query.where(MemoryRecord.user_id == user_id)
         if missing_under is not None:
-            query = query.where(
-                ~exists().where(
-                    MemoryEmbedding.memory_id == MemoryRecord.id,
-                    MemoryEmbedding.model == missing_under,
-                )
+            has_vector = exists().where(
+                MemoryEmbedding.memory_id == MemoryRecord.id,
+                MemoryEmbedding.model == missing_under,
             )
+            gaps = found_first(select(MemoryRecord.id).where(*live, ~has_vector))
+            query = query.where(MemoryRecord.id.in_(select(gaps.c.id)))
         if after is not None:
             query = query.where(MemoryRecord.id > after)
         async with memory_session() as session:
@@ -113,24 +115,25 @@ async def _episode_pages(
     user_id: str | None, missing_under: str | None
 ) -> AsyncIterator[list[Item]]:
     after: uuid.UUID | None = None
+    summarized = MemoryEpisode.summary.is_not(None)
     while True:
         query = (
             select(
                 MemoryEpisode.id, MemoryEpisode.user_id, MemoryEpisode.date, MemoryEpisode.summary
             )
-            .where(MemoryEpisode.summary.is_not(None))
+            .where(summarized)
             .order_by(MemoryEpisode.id)
             .limit(PAGE)
         )
         if user_id:
             query = query.where(MemoryEpisode.user_id == user_id)
         if missing_under is not None:
-            query = query.where(
-                ~exists().where(
-                    MemoryEpisodeEmbedding.episode_id == MemoryEpisode.id,
-                    MemoryEpisodeEmbedding.model == missing_under,
-                )
+            has_vector = exists().where(
+                MemoryEpisodeEmbedding.episode_id == MemoryEpisode.id,
+                MemoryEpisodeEmbedding.model == missing_under,
             )
+            gaps = found_first(select(MemoryEpisode.id).where(summarized, ~has_vector))
+            query = query.where(MemoryEpisode.id.in_(select(gaps.c.id)))
         if after is not None:
             query = query.where(MemoryEpisode.id > after)
         async with memory_session() as session:

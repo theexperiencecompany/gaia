@@ -31,6 +31,7 @@ import { PLATFORM_LINK_POLL_MS } from "@/features/settings/constants";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { apiErrorMessage } from "@/lib/api/errorMessage";
 import { toast } from "@/lib/toast";
+import { requireSafeUrl } from "@/lib/url-safety";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 import type { PlatformLinks } from "@/types/platform";
 
@@ -140,7 +141,7 @@ export function usePlatformLinks(): UsePlatformLinks {
     const left = window.screen.width / 2 - POPUP_WIDTH / 2;
     const top = window.screen.height / 2 - POPUP_HEIGHT / 2;
     const popup = window.open(
-      authUrl,
+      requireSafeUrl(authUrl),
       `Connect ${platform}`,
       `width=${POPUP_WIDTH},height=${POPUP_HEIGHT},left=${left},top=${top}`,
     );

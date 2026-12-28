@@ -9,7 +9,6 @@ from arq.connections import ArqRedis
 from arq.worker import Function, Worker
 import pytest
 
-from app.constants.files import MAX_CHUNK_CHARS
 from app.constants.memory import (
     MEMORY_IMPORT_MAX_CHARS,
     MEMORY_IMPORT_PART_CHARS,
@@ -107,13 +106,16 @@ async def test_a_long_list_is_read_in_parts_with_no_line_lost(
 
     await _work(arq_queue)
 
-    parts = [call.args[1][0]["content"] for call in retain.await_args_list]
+    retain.assert_awaited_once()
+    call = last_await(retain)
+    assert call.kwargs["read_apart"] is True
+    parts = [message["content"] for message in call.args[1]]
     assert len(parts) > 1
-    # Filled to the import's own size, not the smaller one documents are cut to.
-    assert MAX_CHUNK_CHARS < max(len(part) for part in parts) <= MEMORY_IMPORT_PART_CHARS
+    # Filled close to the import's own size, not one line each.
+    assert MEMORY_IMPORT_PART_CHARS * 0.8 < max(map(len, parts)) <= MEMORY_IMPORT_PART_CHARS
     assert "\n".join(parts).splitlines() == lines
     done = await get_memory_import(USER_ID, import_id)
-    assert (done.added, done.updated) == (2 * len(parts), 2 * len(parts))
+    assert (done.added, done.updated) == (2, 2)
 
 
 async def test_an_import_the_model_could_not_read_ends_failed_and_is_not_counted(

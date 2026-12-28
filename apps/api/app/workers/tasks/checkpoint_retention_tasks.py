@@ -8,6 +8,9 @@
    deletes only strictly older ancestors. Heads with pending writes are skipped.
 4. Superseded state strip: a head and its parent stay whole; older checkpoints are
    read only for the messages replay, so their other writes and blobs go.
+
+3 and 4 visit only the threads written in the last CHECKPOINT_ACTIVE_WINDOW_DAYS. Nothing new can
+go from an idle one, and re-reading every thread each night starved live queries of the disk.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from psycopg_pool import AsyncConnectionPool
 
 from app.agents.core.graph_builder.checkpointer_manager import get_checkpointer_manager
 from app.constants.general import (
+    CHECKPOINT_ACTIVE_WINDOW_DAYS,
     CHECKPOINT_EMPTY_BLOB_TYPE,
     CHECKPOINT_MESSAGES_CHANNEL,
     CHECKPOINT_ORPHAN_SWEEP_MAX_THREADS,
@@ -240,7 +244,20 @@ def _checkpoint_written_at(checkpoint_id: str) -> datetime | None:
     if parsed.version != 6:
         return None
     ticks = (parsed.fields[0] << 28) | (parsed.fields[1] << 12) | (parsed.fields[2] & 0x0FFF)
-    return _GREGORIAN_EPOCH + timedelta(microseconds=ticks / 10)
+    return _GREGORIAN_EPOCH + timedelta(microseconds=ticks // 10)
+
+
+def _first_checkpoint_id_at(moment: datetime) -> str:
+    """Return the lowest checkpoint id minted at moment: ids sort by time, so later ones are >= it."""
+    ticks = (moment - _GREGORIAN_EPOCH) // timedelta(microseconds=1) * 10
+    return f"{ticks >> 28:08x}-{ticks >> 12 & 0xFFFF:04x}-6{ticks & 0x0FFF:03x}"
+
+
+def _active_since() -> str:
+    """Return the checkpoint id a thread's head must reach for tonight's prune and strip to visit it."""
+    return _first_checkpoint_id_at(
+        datetime.now(UTC) - timedelta(days=CHECKPOINT_ACTIVE_WINDOW_DAYS)
+    )
 
 
 async def sweep_stale_spawn_threads(
@@ -255,11 +272,10 @@ async def sweep_stale_spawn_threads(
     """
     cutoff = datetime.now(UTC) - timedelta(days=CHECKPOINT_SPAWN_THREAD_RETENTION_DAYS)
     async with pool.connection() as conn, conn.cursor() as cur:
-        # `_` is a LIKE wildcard, so the prefix is escaped to match it literally.
         await cur.execute(
             "SELECT thread_id, MAX(checkpoint_id) FROM checkpoints "
-            "WHERE thread_id LIKE %s ESCAPE '!' GROUP BY thread_id",
-            (f"{SPAWN_THREAD_PREFIX.replace('_', '!_')}%",),
+            "WHERE starts_with(thread_id, %s) GROUP BY thread_id",
+            (SPAWN_THREAD_PREFIX,),
         )
         newest_per_thread = await cur.fetchall()
 
@@ -279,13 +295,17 @@ async def sweep_stale_spawn_threads(
 
 
 async def prune_thread_versions(pool: AsyncConnectionPool) -> VersionPruneSummary:
-    """Prune superseded checkpoint versions across the busiest threads."""
+    """Prune superseded checkpoint versions across the busiest of the recently written threads."""
     async with pool.connection() as conn, conn.cursor() as cur:
         await cur.execute(
             "SELECT thread_id, checkpoint_ns, count(*) AS c FROM checkpoints "
-            "GROUP BY thread_id, checkpoint_ns HAVING count(*) >= %s "
+            "GROUP BY thread_id, checkpoint_ns HAVING count(*) >= %s AND max(checkpoint_id) >= %s "
             "ORDER BY c DESC LIMIT %s",
-            (CHECKPOINT_PRUNE_MIN_CHECKPOINTS, CHECKPOINT_PRUNE_MAX_THREADS_PER_RUN),
+            (
+                CHECKPOINT_PRUNE_MIN_CHECKPOINTS,
+                _active_since(),
+                CHECKPOINT_PRUNE_MAX_THREADS_PER_RUN,
+            ),
         )
         candidates = [(row[0], row[1]) for row in await cur.fetchall()]
         candidate_tids = [tid for tid, _ in candidates]
@@ -396,9 +416,13 @@ SELECT (SELECT count(*) FROM writes),
 
 
 async def strip_superseded_state(pool: AsyncConnectionPool) -> StripSummary:
-    """Delete the non-messages writes and blobs no thread's head or head's parent uses."""
+    """Delete the non-messages writes and blobs no recently written thread's head or head's parent uses."""
     async with pool.connection() as conn, conn.cursor() as cur:
-        await cur.execute("SELECT DISTINCT thread_id FROM checkpoints ORDER BY thread_id")
+        await cur.execute(
+            "SELECT thread_id FROM checkpoints GROUP BY thread_id "
+            "HAVING max(checkpoint_id) >= %s ORDER BY thread_id",
+            (_active_since(),),
+        )
         thread_ids = [row[0] for row in await cur.fetchall()]
 
     totals = StripSummary(stripped_writes=0, stripped_blobs=0, stripped_bytes=0)

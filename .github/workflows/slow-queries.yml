@@ -1,0 +1,36 @@
+# Daily: did a query take much more of the production database yesterday than in the
+# week before? Reads PlanetScale's own query statistics and posts to Slack only then
+# (scripts/ci/lib/slow_queries.py holds the bounds).
+name: Slow queries
+
+on:
+  schedule:
+    - cron: "37 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  slow-queries:
+    name: Costly database queries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: slow-queries - compare yesterday's queries with the week before
+        id: slow-queries
+        shell: python3 scripts/ci/verdict.py check -- bash -e {0}
+        env:
+          PLANETSCALE_SERVICE_TOKEN_ID: ${{ secrets.PLANETSCALE_SERVICE_TOKEN_ID }}
+          PLANETSCALE_SERVICE_TOKEN: ${{ secrets.PLANETSCALE_SERVICE_TOKEN }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+        run: python3 scripts/ci/database.py slow-queries
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: slow-queries

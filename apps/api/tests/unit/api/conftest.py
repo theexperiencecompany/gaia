@@ -4,6 +4,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.services.integrations import addable_apps
+
 
 @pytest.fixture
 async def _bypass_integration_check():
@@ -32,3 +34,9 @@ def todo_response_reads():
         ),
     ):
         yield count_open_sub_todos
+
+
+@pytest.fixture
+def no_composio_apps(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Composio answers with an empty catalog, so an address names a directory app or nothing."""
+    monkeypatch.setattr(addable_apps, "cached_toolkits", AsyncMock(return_value=[]))

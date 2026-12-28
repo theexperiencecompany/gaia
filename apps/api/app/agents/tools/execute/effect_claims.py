@@ -15,8 +15,9 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 import hashlib
 import json
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 from pydantic_core import to_jsonable_python
 
 from app.constants.execute import (
@@ -28,6 +29,7 @@ from app.constants.execute import (
 )
 from app.db.redis import redis_cache
 from app.models.execute_models import DispatchError, DispatchErrorKind, Exposure
+from app.models.stream_events import ToolRunOutcome
 from app.services.hil.fingerprint import canonical_digest
 
 
@@ -37,16 +39,21 @@ class StoredEffect(BaseModel):
     resolved_name: str
     output: JsonValue
     account: str | None = None
+    #: What the tool's message carried beside its text, such as a command's exit code.
+    artifact: Annotated[ToolRunOutcome | JsonValue, Field(union_mode="left_to_right")] = None
     #: The call it is the result of; None only on a result kept before the digest existed.
     call_digest: str | None = None
 
     @classmethod
-    def of(cls, resolved_name: str, output: object, account: str | None) -> StoredEffect:
+    def of(
+        cls, resolved_name: str, output: object, account: str | None, *, artifact: object = None
+    ) -> StoredEffect:
         """Keep a tool's output in its JSON form, the form a replay hands back."""
         return cls(
             resolved_name=resolved_name,
             output=to_jsonable_python(output, fallback=str),
             account=account,
+            artifact=to_jsonable_python(artifact, fallback=str),
         )
 
 
@@ -127,7 +134,8 @@ class EffectClaim:
                     "output": (
                         f"'{effect.resolved_name}' already ran in this run; its result was "
                         "too large to keep. Read what it produced instead of running it again."
-                    )
+                    ),
+                    "artifact": None,
                 }
             ).model_dump_json()
         await redis_cache.client.set(self._key, stored, ex=EFFECT_CLAIM_TTL_SECONDS)

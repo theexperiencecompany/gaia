@@ -64,6 +64,7 @@ vi.mock("@/features/integrations/lib/serverMarketplaceApi", () => ({
       creator: null,
     },
   ],
+  getWrittenPages: async () => [],
 }));
 
 vi.mock("@/features/pricing/lib/serverPricingApi", () => ({

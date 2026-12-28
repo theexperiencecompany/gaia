@@ -7,17 +7,26 @@ import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TRANSPORT_FAILURE_STATUS } from "@/lib/api/outcome";
 
-const { sendEmailCode, signInWithEmailCode, assign, redirect, isElectron } =
-  vi.hoisted(() => ({
-    redirect: vi.fn(),
-    isElectron: { value: false },
-    sendEmailCode: vi.fn(),
-    signInWithEmailCode: vi.fn(),
-    assign: vi.fn(),
-  }));
+const {
+  sendEmailCode,
+  signInWithEmailCode,
+  fetchUserInfo,
+  assign,
+  replace,
+  redirect,
+  isElectron,
+} = vi.hoisted(() => ({
+  fetchUserInfo: vi.fn(),
+  replace: vi.fn(),
+  redirect: vi.fn(),
+  isElectron: { value: false },
+  sendEmailCode: vi.fn(),
+  signInWithEmailCode: vi.fn(),
+  assign: vi.fn(),
+}));
 
 vi.mock("@/features/auth/api/authApi", () => ({
-  authApi: { sendEmailCode, signInWithEmailCode },
+  authApi: { sendEmailCode, signInWithEmailCode, fetchUserInfo },
 }));
 vi.mock("@/lib/api/baseUrl", () => ({ apiBaseUrl: "https://api.test/api/v1" }));
 vi.mock("next/navigation", () => ({
@@ -55,7 +64,7 @@ async function typeCode(code: string): Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockReturnValue(undefined);
-  vi.stubGlobal("location", { ...window.location, assign });
+  vi.stubGlobal("location", { ...window.location, assign, replace });
   Element.prototype.animate = vi.fn(
     () => ({ finished: Promise.resolve() }) as unknown as Animation,
   );
@@ -166,6 +175,23 @@ describe("SignInCard", () => {
     );
 
     expect(page).not.toContain("<script>alert");
+  });
+
+  it("sends somebody already signed in on to where they were going", async () => {
+    vi.spyOn(document, "cookie", "get").mockReturnValue("gaia_signed_in=1");
+    fetchUserInfo.mockResolvedValue({ email: "ana@example.com" });
+    render(<SignInCard returnUrl="/connect/abc" hasFailed={false} />);
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/connect/abc"));
+  });
+
+  it("keeps the card for somebody whose session ended", async () => {
+    vi.spyOn(document, "cookie", "get").mockReturnValue("gaia_signed_in=1");
+    fetchUserInfo.mockRejectedValue(refusal(401, "NOT_AUTHENTICATED", "no"));
+    render(<SignInCard hasFailed={false} />);
+
+    await waitFor(() => expect(fetchUserInfo).toHaveBeenCalled());
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("says so when they are back from a sign-in that failed", () => {

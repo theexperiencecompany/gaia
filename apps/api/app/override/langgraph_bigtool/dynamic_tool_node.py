@@ -9,7 +9,7 @@ This module provides a ToolNode subclass that:
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal, cast, override
 
 from langchain_core.messages import AnyMessage, ToolMessage
@@ -33,6 +33,7 @@ from app.agents.tools.execute.exposure import ask_turn_refusal
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import RecordingTool
+from app.agents.tools.run_once import ToolCallExecutor, run_once
 from app.config.sentry import tool_error_returned_to_model
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.llm import (
@@ -46,8 +47,6 @@ from app.models.agent_models import (
     runtime_configurable,
 )
 from shared.py.analytics.context import analytics_context
-
-ToolCallExecutor = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[str]]]
 
 
 def returned_to_model(exc: BaseException) -> bool:
@@ -117,8 +116,9 @@ async def timeout_guarded_tool_call(
     bound = _node_timeout_seconds(tool_call)
     try:
         # asyncio.timeout(None) applies no deadline — an exempt tool runs unbounded.
+        # Inside the bound: a call cut off by it keeps its claim, its effect being unknown.
         async with asyncio.timeout(bound):
-            return await execute(request)
+            return await run_once(request, execute)
     except TimeoutError:
         return ToolMessage(
             content=_timeout_error_text(tool_name, bound),
@@ -133,7 +133,7 @@ class DynamicToolNode(ToolNode):
 
     Every call takes LangGraph's one execution path (injection, Command validation,
     GraphBubbleUp propagation, error handling), wrapped per call by the middleware
-    chain, then the argument check, then the timeout.
+    chain, then the argument check, then the timeout, then run_once.
     """
 
     def __init__(

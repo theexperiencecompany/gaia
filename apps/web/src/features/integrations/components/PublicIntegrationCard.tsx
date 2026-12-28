@@ -8,9 +8,11 @@ import {
   UserCircle02Icon,
 } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
+import { getCategoryLabel } from "@shared/integrations";
 import { formatDistanceToNow } from "date-fns";
 import Image from "next/image";
 import Link from "next/link";
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import { isPrivateBlobUrl } from "@/lib/privateBlob";
 import type { CommunityIntegration } from "../types";
@@ -21,10 +23,6 @@ function formatCloneCount(count: number): string {
     return `${(count / 1000).toFixed(1)}k`;
   }
   return count.toString();
-}
-
-function getCategoryLabel(category: string): string {
-  return category.charAt(0).toUpperCase() + category.slice(1).toLowerCase();
 }
 
 interface PublicIntegrationCardProps {
@@ -70,18 +68,7 @@ export const PublicIntegrationCard: React.FC<PublicIntegrationCardProps> = ({
           {integration.source === "platform" ? (
             <Tooltip>
               <Tooltip.Trigger className="flex items-center gap-1.5">
-                <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-tint p-0.5">
-                  <Image
-                    src="/brand/gaia_logo.svg"
-                    alt="GAIA"
-                    width={100}
-                    height={100}
-                    className="object-contain"
-                  />
-                </div>
-                <span className="truncate text-xs text-ink-muted">
-                  GAIA Team
-                </span>
+                <GaiaWordmark width={62} height={18} />
                 <CheckmarkBadge01Icon
                   width={15}
                   height={15}
@@ -89,7 +76,7 @@ export const PublicIntegrationCard: React.FC<PublicIntegrationCardProps> = ({
                 />
               </Tooltip.Trigger>
               <Tooltip.Content placement="top">
-                Built and maintained by the GAIA team
+                Ready to connect in GAIA
               </Tooltip.Content>
             </Tooltip>
           ) : (

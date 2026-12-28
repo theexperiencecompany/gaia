@@ -4,10 +4,40 @@
  * API holds. Every call rides the dev auth bypass as the test's own account.
  */
 
+import { expect } from "e2e";
 import type { ScreenItem } from "../../libs/shared/ts/src/conversation/types";
 import type { Account } from "./fixtures";
-import { API_BASE_URL } from "./harness";
+import { API_BASE_URL, sendMessage, type View } from "./harness";
 import { psql } from "./postgres";
+import {
+  expectScreenOnlyGrew,
+  type RenderedItem,
+  recordScreen,
+  settledScreen,
+} from "./screen-timeline";
+
+export const SCREEN_TURN_MS = 90_000;
+export const CONVERSATION_URL = /\/c\/[0-9a-f-]{36}/;
+
+/** A word no other conversation contains, so search and pins match exactly one item. */
+export const screenMarker = (name: string) =>
+  `${name}${Date.now().toString(36)}`;
+
+export async function screenChatTurn(
+  view: View,
+  text: string,
+  lastLine: string,
+): Promise<RenderedItem[]> {
+  await recordScreen(view);
+  await view.app.open("/c");
+  await sendMessage(view, text);
+  await expect(view.browser).toHaveURL(CONVERSATION_URL, {
+    timeout: SCREEN_TURN_MS,
+  });
+  const live = await settledScreen(view, lastLine, SCREEN_TURN_MS);
+  await expectScreenOnlyGrew(view);
+  return live;
+}
 
 async function api(
   account: Account,

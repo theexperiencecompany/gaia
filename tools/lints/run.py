@@ -47,7 +47,7 @@ if sys.version_info < REQUIRED_PYTHON:
         f"{' '.join(sys.argv[1:]) or 'apps/api/app'}"
     )
 
-from _common import Violation, display, iter_python_files, parse_module, report_rule
+from _common import Violation, display, iter_python_files, parse_module, report_rule, walk
 import after_commit_effects
 import comment_slop
 import comms_graph_owner
@@ -112,6 +112,8 @@ _FILE_LOCAL_RULES = frozenset(
         "wide_events_logging",
     }
 )
+# Splits across workers like them, but judges a file by a registry an edit elsewhere can change.
+_READS_A_REGISTRY = frozenset({"table_registry"})
 # Rules that index the whole app to judge one file: `--staged`, the commit hook, leaves them out.
 _WHOLE_APP_RULES = frozenset(
     {
@@ -122,6 +124,8 @@ _WHOLE_APP_RULES = frozenset(
         "unit_required",
     }
 )
+# changes.sh's answer when the rules or the CI harness changed: read every file.
+FULL_SCAN = "__FULL__"
 # Each worker copies the trees it touches: 8 peaked at 3.8 GB and were no faster.
 MAX_WORKERS = 4
 MIN_FILES_FOR_PARALLEL = 200
@@ -192,14 +196,29 @@ def _chunks(module: ModuleType, scope: list[Path], workers: int) -> list[list[Pa
 
 
 def _preload(files: list[Path]) -> None:
-    """Parse every file before forking, so the workers inherit one copy of each tree."""
+    """Parse and walk every file before forking, so the workers inherit one copy of each tree."""
     gc.disable()
     for path in files:
         # Not swallowed: a failed parse is not cached, so the rule that reads it crashes and reports.
         with contextlib.suppress(OSError, SyntaxError, ValueError):
-            parse_module(path)
+            walk(parse_module(path))
     gc.freeze()
     gc.enable()
+
+
+def _changed_files() -> frozenset[Path] | None:
+    """Return the files changes.sh hands the check in $CHANGED_FILES; None means all of them."""
+    handed = os.environ.get("CHANGED_FILES")
+    if handed is None or handed.strip() == FULL_SCAN:
+        return None
+    return frozenset(Path(line).resolve() for line in handed.splitlines() if line)
+
+
+def _scope(module: ModuleType, scope: list[Path], changed: frozenset[Path] | None) -> list[Path]:
+    """Narrow a file-local rule to the changed files: an unchanged one cannot start failing it."""
+    if changed is None or module.__name__ not in _FILE_LOCAL_RULES - _READS_A_REGISTRY:
+        return scope
+    return [path for path in scope if path in changed]
 
 
 def _tasks(
@@ -285,16 +304,21 @@ def main(argv: list[str]) -> int:
     files_with_tests = iter_python_files(paths, include_tests=True)
 
     workers = _worker_count(len(files))
+    changed = _changed_files()
     tasks: list[_Task] = []
     for module in rules:
-        scope = files_with_tests if getattr(module, "INCLUDES_TESTS", False) else files
+        tree = files_with_tests if getattr(module, "INCLUDES_TESTS", False) else files
+        scope = _scope(module, tree, changed)
         tasks.extend(_tasks(module, scope, repo_root, workers))
 
     if workers > 1:
         # The rules that read the tests too parse those as they go (read_module).
         _preload(files)
         with ProcessPoolExecutor(
-            max_workers=workers, mp_context=multiprocessing.get_context("fork")
+            max_workers=workers,
+            mp_context=multiprocessing.get_context("fork"),
+            # Syntax trees hold no cycles, so a collection frees nothing.
+            initializer=gc.disable,
         ) as pool:
             outcomes = list(pool.map(_run_task, tasks))
     else:

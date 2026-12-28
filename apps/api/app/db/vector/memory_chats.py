@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.chat import ConversationSource
 from app.constants.memory import CHAT_CANDIDATES, CHAT_WORDS_WEIGHT, PassageKind
+from app.db.gaps import found_first
 from app.db.live_parents import live_parents
 from app.db.memory_scope import TimeWindow
 from app.db.pgvector import cosine_similarity, shortened
@@ -161,13 +162,8 @@ async def _unindexed(
         case((forgotten > 0, opener(func.min(Entry.seq))), else_=1),
         ConversationRow.log_head + 1,
     )
-    statement = (
-        select(
-            ConversationRow.conversation_id,
-            ConversationRow.user_id,
-            ConversationRow.log_head,
-            read_from - 1,
-        )
+    behind = found_first(
+        select(ConversationRow.conversation_id)
         .outerjoin(MemoryChat)
         .where(
             *which,
@@ -177,6 +173,16 @@ async def _unindexed(
             ConversationRow.is_onboarding_demo.is_(False),
             ConversationRow.source.not_in(_AUTOMATED),
         )
+    )
+    statement = (
+        select(
+            ConversationRow.conversation_id,
+            ConversationRow.user_id,
+            ConversationRow.log_head,
+            read_from - 1,
+        )
+        .outerjoin(MemoryChat)
+        .where(ConversationRow.conversation_id.in_(select(behind.c.conversation_id)))
         .order_by(ConversationRow.conversation_id)
         .limit(limit)
     )

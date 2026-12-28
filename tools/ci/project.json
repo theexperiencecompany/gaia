@@ -325,7 +325,7 @@
     "custom-lints": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "python3 tools/lints/run.py apps/api/app apps/api/tests"
+        "command": "changed=$(bash scripts/ci/changes.sh files --task ci:custom-lints py) && CHANGED_FILES=\"$changed\" python3 tools/lints/run.py apps/api/app apps/api/tests"
       },
       "cache": false,
       "inputs": [
@@ -990,7 +990,7 @@
     "harness-tests": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/ci scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; print(min((os.cpu_count() or 1) * 2, 10))')\" --dist worksteal"
+        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest scripts/ci -q --durations=10 -n \"$(python3 -c 'import os; n = os.cpu_count() or 1; print(min(n, 8) if os.environ.get(\"GITHUB_ACTIONS\") else max(n // 2, 1))')\" --dist worksteal"
       },
       "inputs": [
         "{workspaceRoot}/**/*",
@@ -1003,8 +1003,54 @@
       ],
       "metadata": {
         "ci": {
+          "local_paths": [
+            "scripts/",
+            "tools/",
+            ".github/",
+            ".claude/hooks/",
+            ".pre-commit-config.yaml",
+            "apps/api/.pre-commit-config.yaml",
+            "nx.json",
+            "mise.toml",
+            "package.json",
+            "pyproject.toml"
+          ],
           "job": "test-harness",
           "check": "harness-tests",
+          "area": "tests"
+        }
+      }
+    },
+    "harness-tests-tools": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; n = os.cpu_count() or 1; print(min(n, 8) if os.environ.get(\"GITHUB_ACTIONS\") else max(n // 2, 1))')\" --dist worksteal"
+      },
+      "inputs": [
+        "{workspaceRoot}/**/*",
+        "!{workspaceRoot}/**/*.md",
+        "!{workspaceRoot}/**/*.mdx",
+        "ciHarness",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "local_paths": [
+            "scripts/",
+            "tools/",
+            ".github/",
+            ".claude/hooks/",
+            ".pre-commit-config.yaml",
+            "apps/api/.pre-commit-config.yaml",
+            "nx.json",
+            "mise.toml",
+            "package.json",
+            "pyproject.toml"
+          ],
+          "job": "test-harness-tools",
+          "check": "harness-tests-tools",
           "area": "tests"
         }
       }
@@ -1394,6 +1440,7 @@
           "job": "lint-node",
           "check": "gitleaks",
           "area": "security",
+          "reads_commits": true,
           "events": ["pull_request", "merge_group", "push"]
         }
       }

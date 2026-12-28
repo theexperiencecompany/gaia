@@ -15,13 +15,18 @@ import os
 import runpy
 import subprocess  # nosec B404
 import sys
+from typing import cast
 from unittest.mock import patch
 
+import httpcore
+import httpx
 import pytest
+import uvicorn
 
 from app.browser_host import __main__ as entrypoint
 from app.browser_host.server import app
 from app.config.browser_host_settings import browser_host_settings
+from app.services.browser import host_client
 
 
 @pytest.mark.unit
@@ -44,6 +49,22 @@ class TestBrowserHostEntrypoint:
         assert kwargs["host"] == "127.0.0.1"
         assert kwargs["port"] == 8930
         assert kwargs["log_config"] is None
+
+    @pytest.mark.regression
+    def test_the_host_keeps_an_idle_connection_longer_than_the_api_does(self) -> None:
+        """Both let go at 5 s, so a call made then met a closing connection and failed as host unreachable."""
+        with (
+            patch("uvicorn.run") as mock_run,
+            patch.object(entrypoint, "configure_file_logging"),
+        ):
+            entrypoint.main()
+
+        served = uvicorn.Config(app, **mock_run.call_args.kwargs)
+        transport = cast(httpx.AsyncHTTPTransport, host_client._http._transport)
+        assert isinstance(transport._pool, httpcore.AsyncConnectionPool)
+        api_lets_go = transport._pool._keepalive_expiry
+        assert api_lets_go is not None
+        assert served.timeout_keep_alive > 2 * api_lets_go
 
     def test_a_host_that_gave_up_on_its_engine_exits_non_zero_for_a_restart(self) -> None:
         with (

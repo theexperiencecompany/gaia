@@ -267,7 +267,7 @@ class Conversation:
 async def conversation(
     ports: RuntimePorts, make_conversation: Callable[..., Awaitable[str]]
 ) -> Conversation:
-    conversation_id = f"convrt-{uuid4().hex[:10]}"
+    conversation_id = str(uuid4())
     await make_conversation(USER, conversation_id)
     return Conversation(ports, conversation_id)
 

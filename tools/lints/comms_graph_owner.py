@@ -21,7 +21,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation, app_relative, parse_module
+from _common import Violation, app_relative, parse_module, walk
 
 RULE = "comms-graph-owner"
 WHY = "two writers on one conversation's comms thread fork it and drop messages from the model's memory"
@@ -89,7 +89,7 @@ def _names_comms_by_string(call: ast.Call) -> bool:
 def _wrapper_aliases(tree: ast.Module) -> dict[str, str]:
     """Map every local name bound to a comms entry function to that function's name."""
     aliases = {name: name for name in COMMS_ENTRY_FUNCTIONS}
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.ImportFrom):
             for alias in node.names:
                 if alias.name in COMMS_ENTRY_FUNCTIONS and alias.asname:
@@ -109,7 +109,7 @@ def _ownership_hits(tree: ast.Module) -> list[tuple[int, str]]:
     """R1 and R2: (line, detail) for each place the module names or enters the comms graph."""
     aliases = _wrapper_aliases(tree)
     hits: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.Attribute) and _is_comms_member(node):
             hits.append((node.lineno, f"names the comms graph ({COMMS_GRAPH_SYMBOL}.COMMS)"))
         elif isinstance(node, ast.Call):
@@ -127,7 +127,7 @@ def _thread_method_hits(tree: ast.Module) -> list[tuple[int, str]]:
     """R3: (line, detail) for each graph run or state call in a module that holds the comms graph."""
     return [
         (node.lineno, f"calls .{node.func.attr}() in a module that holds the comms graph")
-        for node in ast.walk(tree)
+        for node in walk(tree)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr in GRAPH_THREAD_METHODS

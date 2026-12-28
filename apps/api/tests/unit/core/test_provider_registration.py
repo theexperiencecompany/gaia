@@ -31,6 +31,7 @@ from app.core.lazy_loader import providers
 from app.core.provider_registration import unified_shutdown, unified_startup
 from app.db.redis import redis_cache
 from app.helpers.lifespan_helpers import StartupService
+from app.services.mcp.credential_cipher import CredentialKeyConfigError
 from app.services.todos.desk_mail_buckets import desk_bucketed_views
 from app.utils.concurrency import reset_captured_loop
 from shared.py.wide_events import spawn_logged_task
@@ -61,7 +62,7 @@ def _release_captured_loop() -> Iterator[None]:
 
 
 @pytest.fixture
-def auto_init_spy() -> Iterator[AsyncMock]:
+def auto_init_spy(credential_key: None) -> Iterator[AsyncMock]:
     """Stub every eager startup service to succeed; yield the auto-initializer spy."""
     spy = AsyncMock(return_value=None)
     with ExitStack() as stack:
@@ -145,6 +146,18 @@ class TestBootRequiresTheIntegrationCatalogue:
         assert str(raised.value.__cause__) == (
             "Failed to initialize required services: ['integration_catalogue']"
         )
+
+
+class TestBootRefusesAMalformedCredentialKey:
+    async def test_a_key_of_the_wrong_size_aborts_the_boot_naming_its_setting(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", "c2hvcnQ=")
+
+        with pytest.raises(CredentialKeyConfigError, match="MCP_ENCRYPTION_KEY"):
+            await unified_startup()
+
+        auto_init_spy.assert_not_awaited()
 
 
 class TestBootRefusesAnUnusableBlobStore:

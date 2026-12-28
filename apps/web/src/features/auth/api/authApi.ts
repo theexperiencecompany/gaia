@@ -11,6 +11,7 @@ import {
   formDataSerializer,
 } from "@/lib/api/typed";
 import type { ApiBody } from "@/lib/api/typed.types";
+import { sanitizeRedirectUrl } from "@/lib/url-safety";
 
 /** The onboarding block as `GET /user/me` and the onboarding endpoints return it. */
 export type OnboardingData = OnboardingStatusResponse;
@@ -105,19 +106,9 @@ export const authApi = {
 
     // Local sessions answer `{"mode": "local"}` with no logout_url — the check
     // below covers both modes.
-    // Validate URL scheme to prevent XSS/open-redirect via javascript:/data: URLs
-    if (response.logout_url) {
-      try {
-        const url = new URL(response.logout_url, window.location.origin);
-        if (url.protocol === "https:" || url.protocol === "http:") {
-          window.location.href = response.logout_url;
-        } else {
-          console.error("[authApi] Invalid logout URL scheme:", url.protocol);
-        }
-      } catch {
-        console.error("[authApi] Invalid logout URL:", response.logout_url);
-      }
-    }
+    const logoutUrl =
+      response.logout_url && sanitizeRedirectUrl(response.logout_url);
+    if (logoutUrl) window.location.href = logoutUrl;
   },
 
   // Complete onboarding

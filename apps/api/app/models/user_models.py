@@ -18,6 +18,7 @@ from workos.types.user_management.authentication_response import AuthenticationM
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
+from app.models.card_overlay import NO_OVERLAY, StoredCardOverlay
 from app.models.chat_channel_models import ChatChannel
 from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, StoredEmail
@@ -424,7 +425,7 @@ class OnboardingSubdocument(BaseModel):
     house: str | None = None
     personality_phrase: str | None = None
     user_bio: str = ""
-    overlay_color: str = "rgba(0,0,0,0)"
+    overlay_color: StoredCardOverlay = NO_OVERLAY
     overlay_opacity: int = 40
 
 
@@ -738,7 +739,7 @@ class PublicHoloCardResponse(BaseModel):
     account_number: int = Field(..., description="Sequential account number")
     member_since: str = Field(..., description="Formatted account creation date")
     name: str | None = Field(None, description="User's display name")
-    overlay_color: str = Field("rgba(0,0,0,0)", description="Holo card overlay color")
+    overlay_color: str = Field(NO_OVERLAY, description="Holo card overlay color")
     overlay_opacity: int = Field(40, description="Holo card overlay opacity (0-100)")
 
 

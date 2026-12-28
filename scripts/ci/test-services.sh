@@ -318,7 +318,9 @@ _bring_up() {
 
 # ── readiness probes ──────────────────────────────────────────────────────
 
-pg_probe() { docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
+# Over TCP: a new container first runs a setup server that answers on the socket alone,
+# then restarts, and a query sent between the two fails.
+pg_probe() { docker exec "$PG_NAME" pg_isready -h 127.0.0.1 -U gaia -d gaia_test; }
 redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
 # -u rabbitmq is load-bearing: the image has no USER directive, so a plain exec
 # runs as root with HOME=/var/lib/rabbitmq — during boot, a root
@@ -458,6 +460,8 @@ cmd_up() {
     ci_ok "test services: already healthy — nothing to do"
     return 0
   fi
+  # Before the retries: with no daemon each pull and build fails five times over, 11 minutes on a laptop.
+  docker info >/dev/null 2>&1 || ci_die "the Docker daemon does not answer: start Docker, then run this again"
   if command -v flock >/dev/null 2>&1; then
     # Opened for reading, which another user's lock file allows and writing does not.
     [ -e "$LOCK_FILE" ] || (umask 022 && : >>"$LOCK_FILE") || ci_die "could not create ${LOCK_FILE}"

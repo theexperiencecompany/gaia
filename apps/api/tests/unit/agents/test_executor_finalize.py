@@ -56,6 +56,7 @@ from app.agents.prompts.comms_prompts import outcome_delivery_note
 from app.constants import conversation as conversation_constants
 from app.constants.agents import OutcomeState
 from app.constants.cache import EXECUTOR_ALIVE_TTL, EXECUTOR_BUSY_PREFIX
+from app.constants.chat import INTEGRATION_CONNECTION_CARD
 from app.constants.executor import (
     CONTINUE_EXECUTOR_RUN_TASK,
     EXECUTOR_CARRY_TASK,
@@ -1211,6 +1212,55 @@ async def test_only_a_run_that_ended_asking_leaves_its_work_awaiting_the_users_a
     assert last_await(record).args[4].awaits_decision is awaits
 
 
+_CONNECT_CARD: ToolDataEntry = {
+    "tool_name": INTEGRATION_CONNECTION_CARD,
+    "data": {"integration_id": "resend", "integration_name": "Resend"},
+}
+
+
+@pytest.mark.parametrize(
+    ("review", "source", "cards", "asked_by_card"),
+    [
+        (
+            OutcomeReview(None, None, asked="Connect Resend?"),
+            SourceCategory.UI,
+            [_CONNECT_CARD],
+            True,
+        ),
+        (OutcomeReview(None, None, asked="Connect Resend?"), SourceCategory.UI, [], False),
+        (
+            OutcomeReview(None, None, asked="Connect Resend?"),
+            SourceCategory.BOT,
+            [_CONNECT_CARD],
+            False,
+        ),
+        (OutcomeReview(OutcomeState.DONE, None), SourceCategory.UI, [_CONNECT_CARD], False),
+    ],
+    ids=["card-in-the-app", "no-card", "chat-app-needs-the-link-said", "run-answered"],
+)
+async def test_a_run_ending_on_a_connect_card_the_user_sees_needs_no_second_word(
+    review: OutcomeReview,
+    source: SourceCategory,
+    cards: list[ToolDataEntry],
+    asked_by_card: bool,
+) -> None:
+    """Regression: the card is the ask; a narrating bubble and chips beside it repeated it."""
+    finished = er.TerminalOutcome(
+        result_text="report",
+        result_type="final",
+        was_cancelled=False,
+        review=review,
+    )
+    with (
+        patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
+        patch.object(
+            er, "work_cards", new=AsyncMock(return_value=FoldedCards(tool_data=tuple(cards)))
+        ),
+    ):
+        await er._log_work_finished(_run(RunKind.LIVE, source_category=source), finished, cut=None)
+    assert last_await(record).args[4].asked_by_card is asked_by_card
+
+
 class TestWhatAStopCancels:
     async def test_a_finished_answer_is_not_cancelled_by_a_late_stop(self, boundaries) -> None:
         boundaries.stop_requested.return_value = True
@@ -1501,7 +1551,9 @@ class TestARunPausedAtItsTimeSlot:
 
         settled.assert_not_awaited()
 
-    async def test_a_run_its_owner_does_not_continue_queues_its_own_continuation(self) -> None:
+    async def test_a_run_its_owner_does_not_continue_queues_its_own_continuation(
+        self, fake_redis: Any
+    ) -> None:
         run = replace(_run(RunKind.LIVE), workflow_execution_id="exec-9")
         with (
             patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
@@ -1520,11 +1572,12 @@ class TestARunPausedAtItsTimeSlot:
     async def test_a_todo_run_is_left_to_the_job_that_owns_it(self) -> None:
         run = replace(_run(RunKind.LIVE), owner_continues=True)
         with (
-            patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
+            patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)) as ran,
             patch.object(er, "queue_continuation", new_callable=AsyncMock) as queued,
         ):
             await er.run_executor_background(run=run, task="the task", configurable={})
 
+        ran.assert_awaited_once_with(run, "the task", {})
         queued.assert_not_awaited()
 
 

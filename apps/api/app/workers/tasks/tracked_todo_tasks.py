@@ -1270,6 +1270,7 @@ async def continue_tracked_todo(
                 their_words=await words_for_todo(doc),
                 answered=paused.answered,
                 continues=paused,
+                apps_read_only=doc.reads_only_from_apps,
             )
         )
         return f"continued:{paused.todo_id}"

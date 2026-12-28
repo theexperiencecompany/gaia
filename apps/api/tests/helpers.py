@@ -1038,6 +1038,10 @@ class WideEventRecorder:
         return matches[0]
 
 
+# The credential store's key in tests (the credential_key fixture): the hermetic env's is no 32-byte key.
+TEST_CREDENTIAL_KEY = Fernet.generate_key().decode()
+
+
 @contextmanager
 def emitted_log_records() -> Generator[list[dict[str, Any]]]:
     """Collect every record the real loguru sink is handed, as the JSON sink serializes it."""
@@ -1555,6 +1559,14 @@ def subscriptions(*pubsubs: DroppingPubSub) -> Generator[None]:
 
     with patch.object(redis_cache, "redis", Client()):
         yield
+
+
+def uuid6_aged(days_ago: float) -> str:
+    """Build a LangGraph checkpoint id (uuid6) minted days_ago in the past."""
+    age = datetime.now(UTC) - timedelta(days=days_ago) - datetime(1582, 10, 15, tzinfo=UTC)
+    ticks = int(age.total_seconds() * 10_000_000)
+    high, mid, low = (ticks >> 28) & 0xFFFFFFFF, (ticks >> 12) & 0xFFFF, ticks & 0x0FFF
+    return f"{high:08x}-{mid:04x}-6{low:03x}-8001-4f618c253aee"
 
 
 def composio_webhook_headers(

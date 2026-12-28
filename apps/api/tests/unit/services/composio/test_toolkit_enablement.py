@@ -40,6 +40,7 @@ from app.services.composio.toolkit_catalog import (
     addable_without_credentials,
     catalog_page,
     search_toolkits,
+    takes_users_key,
 )
 from app.services.composio.toolkit_enablement import (
     AddedToolkit,
@@ -205,6 +206,8 @@ async def composio(
     monkeypatch.setattr(user_toolkits, "integration_repository", fake.registry)
     monkeypatch.setattr(auth_config_resolver, "instance_settings_repository", fake.store)
     monkeypatch.setattr(toolkit_catalog, "get_composio_service", lambda: fake)
+    # The catalog here is Composio's own words; GAIA's are test_app_details.py's.
+    monkeypatch.setattr(toolkit_catalog, "app_details", dict)
     monkeypatch.setattr(
         toolkit_catalog,
         "resolve_provider_config",
@@ -239,6 +242,21 @@ def test_an_unmanaged_oauth_toolkit_asks_for_exactly_its_creation_fields() -> No
         ("client_secret", True, True),
         ("scopes", False, False),
     ]
+
+
+def test_a_sign_in_that_needs_nothing_from_gaia_wins_over_an_earlier_one_that_does() -> None:
+    needs_an_app = _retrieved(managed=[], mode="DCR_OAUTH", required=[_field("client_id")])
+    needs_nothing = _retrieved(managed=[], mode="API_KEY")
+    both = needs_an_app.model_copy(
+        update={
+            "auth_config_details": [
+                *(needs_an_app.auth_config_details or []),
+                *(needs_nothing.auth_config_details or []),
+            ]
+        }
+    )
+
+    assert plan_auth(both) == AuthPlan(scheme="API_KEY", composio_managed=False, fields=[])
 
 
 def test_a_no_auth_toolkit_has_no_plan() -> None:
@@ -290,7 +308,7 @@ async def test_enabling_a_toolkit_not_in_code_makes_it_a_connectable_integration
             name="Attio",
             description="Attio description",
             logo="https://logos.composio.dev/api/attio",
-            category="crm",
+            category="sales",
             auth_scheme="OAUTH2",
         )
     }
@@ -735,15 +753,26 @@ def _hide_until_defined(
     return lookup
 
 
-@pytest.mark.parametrize("slug", ["coda", "affinity"])
+async def test_a_toolkit_the_user_has_their_own_key_for_is_added_with_no_credential_of_ours(
+    composio: FakeComposio, users: Users
+) -> None:
+    added = await add_toolkit_for_user(U1, "coda")
+
+    assert added.integration_id == "coda"
+    assert composio.created == [
+        ("coda", {"type": "use_custom_auth", "auth_scheme": "API_KEY", "name": "GAIA Coda"})
+    ]
+    assert users.rows.rows != set()
+
+
 async def test_a_toolkit_needing_instance_credentials_is_refused_and_creates_nothing(
-    composio: FakeComposio, users: Users, slug: str
+    composio: FakeComposio, users: Users
 ) -> None:
     with pytest.raises(AppError) as raised:
-        await add_toolkit_for_user(U1, slug)
+        await add_toolkit_for_user(U1, "affinity")
 
     assert raised.value == AppError(
-        message=f"{slug.title()} needs credentials that only an instance admin can provide",
+        message="Affinity needs credentials that only an instance admin can provide",
         fix="Ask an instance admin to enable it in Settings > Integrations setup",
         status_code=422,
         code="composio_toolkit_needs_credentials",
@@ -765,10 +794,10 @@ async def test_a_toolkit_needing_instance_credentials_names_the_mcp_route_on_clo
         patch.object(toolkit_enablement, "settings", cloud),
         pytest.raises(AppError) as raised,
     ):
-        await add_toolkit_for_user(U1, "coda")
+        await add_toolkit_for_user(U1, "affinity")
 
     assert raised.value == AppError(
-        message="Coda isn't available as a built-in integration",
+        message="Affinity isn't available as a built-in integration",
         fix=(
             "Search for its official MCP server endpoint and connect that instead; "
             "if you can't find one, ask the user for the link"
@@ -1050,14 +1079,52 @@ async def test_a_refused_enable_captures_nothing(composio: FakeComposio, users: 
 
 
 @pytest.mark.parametrize(
-    ("managed", "no_auth", "expected"),
-    [(True, False, True), (False, False, False), (True, True, False)],
+    ("managed", "schemes", "no_auth", "expected"),
+    [
+        (True, ["OAUTH2"], False, True),
+        (False, ["API_KEY"], False, True),
+        (False, ["OAUTH2", "BASIC"], False, True),
+        (False, ["DCR_OAUTH"], False, True),
+        (False, ["OAUTH2"], False, False),
+        (False, ["S2S_OAUTH2"], False, False),
+        (True, ["OAUTH2"], True, False),
+    ],
 )
-def test_a_toolkit_is_addable_without_credentials_only_when_composio_manages_its_sign_in(
-    managed: bool, no_auth: bool, expected: bool
+def test_a_toolkit_is_addable_unless_it_needs_an_app_or_credential_of_ours(
+    managed: bool, schemes: list[str], no_auth: bool, expected: bool
 ) -> None:
     toolkit = _toolkit("X", "x", "misc", "d").model_copy(
-        update={"composio_managed": managed, "no_auth": no_auth}
+        update={"composio_managed": managed, "auth_schemes": schemes, "no_auth": no_auth}
     )
 
     assert addable_without_credentials(toolkit) is expected
+
+
+@pytest.mark.parametrize(
+    ("managed", "schemes", "expected"),
+    [
+        (True, ["OAUTH2"], False),
+        (False, ["DCR_OAUTH", "API_KEY"], False),
+        (False, ["API_KEY"], True),
+    ],
+)
+def test_only_an_app_with_no_sign_in_page_asks_for_the_users_key(
+    managed: bool, schemes: list[str], expected: bool
+) -> None:
+    toolkit = _toolkit("Acme", "acme", "crm", "Acme.").model_copy(
+        update={"composio_managed": managed, "auth_schemes": schemes}
+    )
+
+    assert takes_users_key(toolkit) is expected
+
+
+async def test_an_app_whose_outside_logo_is_no_good_is_listed_with_gaias_own(
+    composio: FakeComposio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        composio,
+        "list_toolkits",
+        AsyncMock(return_value=[_item("44API", "44API", managed=True, schemes=["OAUTH2"])]),
+    )
+
+    assert [t.logo for t in await toolkit_catalog.cached_toolkits()] == ["/images/apps/44api.webp"]
