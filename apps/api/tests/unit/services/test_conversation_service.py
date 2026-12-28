@@ -65,7 +65,12 @@ from app.services.conversation_service import (
 )
 from app.services.links.placeholders import link_placeholder
 from app.services.links.urls import build_url
-from app.utils.errors import AppError, ConversationIdTakenError, ConversationStoreError
+from app.utils.errors import (
+    AppError,
+    ConversationIdTakenError,
+    ConversationStoreError,
+    InvalidConversationIdError,
+)
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.chat import (
@@ -122,31 +127,34 @@ def _document(**overrides) -> StoredConversation:
     return StoredConversation.model_validate(data)
 
 
+NEW_CHAT = "0b9cbb0e-6d0c-4c1f-9d63-6a2f2f1c7a55"
+
+
 class TestCreateConversationService:
     async def test_creates_conversation_and_returns_response(self, mock_repo, test_user):
-        mock_repo.create.return_value = _document()
+        mock_repo.create.return_value = _document(conversation_id=NEW_CHAT)
         conversation = ConversationModel(
-            conversation_id="conv_abc", description="Test Chat", source=ConversationSource.WEB
+            conversation_id=NEW_CHAT, description="Test Chat", source=ConversationSource.WEB
         )
 
         result = await create_conversation_service(conversation, test_user)
 
-        assert result.conversation_id == "conv_abc"
+        assert result.conversation_id == NEW_CHAT
         assert result.user_id == USER_ID
         assert result.detail == "Conversation created successfully"
         # The document handed to the repository carries the caller's user_id + fields.
         document = mock_repo.create.call_args[0][0]
         assert document.user_id == USER_ID
-        assert document.conversation_id == "conv_abc"
+        assert document.conversation_id == NEW_CHAT
         assert document.description == "Test Chat"
         assert document.artifacts_unseeded is False
 
     async def test_a_recreated_conversation_owes_a_seed_in_the_same_write(
         self, mock_repo, test_user
     ):
-        mock_repo.create.return_value = _document()
+        mock_repo.create.return_value = _document(conversation_id=NEW_CHAT)
         conversation = ConversationModel(
-            conversation_id="conv_abc", description="Test Chat", source=ConversationSource.WEB
+            conversation_id=NEW_CHAT, description="Test Chat", source=ConversationSource.WEB
         )
 
         await create_conversation_service(conversation, test_user, artifacts_unseeded=True)
@@ -157,7 +165,8 @@ class TestCreateConversationService:
         mock_repo.create.side_effect = ConversationIdTakenError(message="taken")
         with pytest.raises(ConversationIdTakenError) as exc_info:
             await create_conversation_service(
-                ConversationModel(conversation_id="c", source=ConversationSource.WEB), test_user
+                ConversationModel(conversation_id=NEW_CHAT, source=ConversationSource.WEB),
+                test_user,
             )
         assert exc_info.value.status_code == 409
 
@@ -170,7 +179,7 @@ class TestCreateConversationService:
     ):
         mock_repo.create.return_value = _document()
         conversation = ConversationModel(
-            conversation_id="conv_abc", description="My secret", source=ConversationSource.WEB
+            conversation_id=NEW_CHAT, description="My secret", source=ConversationSource.WEB
         )
 
         with patch("app.services.conversation_service.capture") as mock_capture:
@@ -189,10 +198,28 @@ class TestCreateConversationService:
             ),
         )
 
+    @pytest.mark.parametrize(
+        "conversation_id", ["e", "conv_abc", f"executor_{NEW_CHAT}", f"spawn_{NEW_CHAT}_call"]
+    )
+    async def test_an_id_that_could_name_another_chats_thread_is_refused(
+        self, mock_repo, test_user, conversation_id: str
+    ):
+        with pytest.raises(InvalidConversationIdError) as refused:
+            await create_conversation_service(
+                ConversationModel(conversation_id=conversation_id, source=ConversationSource.WEB),
+                test_user,
+            )
+        assert (refused.value.status_code, refused.value.code, refused.value.message) == (
+            422,
+            "invalid_conversation_id",
+            "A conversation id must be a uuid",
+        )
+        mock_repo.create.assert_not_called()
+
     async def test_captures_conversation_created(self, mock_repo, test_user):
-        mock_repo.create.return_value = _document()
+        mock_repo.create.return_value = _document(conversation_id=NEW_CHAT)
         conversation = ConversationModel(
-            conversation_id="conv_abc", description="Test Chat", source=ConversationSource.WEB
+            conversation_id=NEW_CHAT, description="Test Chat", source=ConversationSource.WEB
         )
 
         with patch("app.services.conversation_service.capture") as mock_capture:
@@ -210,14 +237,15 @@ class TestCreateConversationService:
             patch("app.services.conversation_service.capture") as mock_capture,
         ):
             await create_conversation_service(
-                ConversationModel(conversation_id="c", source=ConversationSource.WEB), test_user
+                ConversationModel(conversation_id=NEW_CHAT, source=ConversationSource.WEB),
+                test_user,
             )
         mock_capture.assert_not_called()
 
     async def test_persists_source_and_flags(self, mock_repo, test_user):
-        mock_repo.create.return_value = _document()
+        mock_repo.create.return_value = _document(conversation_id=NEW_CHAT)
         conversation = ConversationModel(
-            conversation_id="conv_bot",
+            conversation_id=NEW_CHAT,
             description="WhatsApp Chat",
             source=ConversationSource.WHATSAPP,
             system_purpose=SystemPurpose.EMAIL_PROCESSING,

@@ -47,7 +47,8 @@ from app.services.conversation.screen_patches import ScreenTracker
 from app.services.conversation.shown_links import shown_items
 from app.services.links.service import revoke_conversation_links
 from app.services.storage import delete_session_dir
-from app.utils.errors import AppError
+from app.utils.checkpoint_threads import is_conversation_id, threads_owned_by
+from app.utils.errors import AppError, InvalidConversationIdError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.chat import (
     ChatConversationCreated,
@@ -73,22 +74,16 @@ async def require_owned_conversation(conversation_id: str, user_id: str) -> None
         )
 
 
-def _like_escape(value: str) -> str:
-    """Escape LIKE wildcards so a conversation_id matches literally."""
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
-#: The checkpoint threads whose id contains any of the given ones.
-_THREADS_NAMING_ANY = "SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id LIKE ANY(%s)"
+#: The stored threads among the owned ones: whole ids, or a spawn's id by the start it must have.
+_OWNED_THREADS = """
+SELECT DISTINCT thread_id FROM checkpoints
+WHERE thread_id = ANY(%s)
+   OR EXISTS (SELECT 1 FROM unnest(%s::text[]) AS prefix WHERE starts_with(thread_id, prefix))
+"""
 
 
 async def delete_checkpoint_threads(conversation_ids: Sequence[str]) -> int:
-    """Delete the LangGraph checkpoint threads the conversations own; return how many there were.
-
-    A conversation owns its base thread plus derived ones that embed its id
-    (executor_<conv>, workflow_<conv>, etc.); rather than enumerate the dynamic prefixes,
-    this matches every thread whose id contains a conversation id, in one scan for them all.
-    """
+    """Delete the LangGraph checkpoint threads the conversations own; return how many there were."""
     if not conversation_ids:
         return 0
     manager = await get_checkpointer_manager()
@@ -97,10 +92,7 @@ async def delete_checkpoint_threads(conversation_ids: Sequence[str]) -> int:
     # resolves; get_checkpointer() above already asserts the manager is ready.
     pool = cast(AsyncConnectionPool, manager.pool)
     async with pool.connection() as conn, conn.cursor() as cur:
-        await cur.execute(
-            _THREADS_NAMING_ANY,
-            ([f"%{_like_escape(conversation_id)}%" for conversation_id in conversation_ids],),
-        )
+        await cur.execute(_OWNED_THREADS, threads_owned_by(conversation_ids))
         thread_ids = [row[0] for row in await cur.fetchall()]
     for thread_id in thread_ids:
         await checkpointer.adelete_thread(thread_id)
@@ -167,6 +159,8 @@ async def create_conversation_service(
     connected_app_grant_id: str | None = None,
     temporary: TemporaryChat | None = None,
 ) -> CreateConversationResponse:
+    if not is_conversation_id(conversation.conversation_id):
+        raise InvalidConversationIdError(message="A conversation id must be a uuid")
     user_id = user.user_id
 
     created_at = datetime.now(UTC)

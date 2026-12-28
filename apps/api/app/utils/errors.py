@@ -182,6 +182,14 @@ class NotATemporaryChatError(AppError):
 
 
 @dataclass
+class InvalidConversationIdError(AppError):
+    """The conversation id a create named is not a uuid, so it could read as another chat's thread."""
+
+    status_code: int = 422
+    code: str = "invalid_conversation_id"
+
+
+@dataclass
 class ConversationIdTakenError(AppError):
     """The conversation id a create named already belongs to another user."""
 
@@ -219,6 +227,7 @@ __all__ = [
     "ConversationStoreError",
     "EmptyUpdateError",
     "IntegrationNotConnectedError",
+    "InvalidConversationIdError",
     "MalformedIdError",
     "RepositoryMisconfiguredError",
     "ShownReplyRetriedError",

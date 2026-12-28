@@ -631,18 +631,19 @@ def main() -> int:
     opts = parser.parse_args()
 
     range_args = (
-        # One argument per file: Linux caps a single argv entry at 128 KiB.
-        ["--files", *tracked_files()]
+        ["--stdin"]
         if opts.all
         else [f"--base={opts.base}", *([f"--head={opts.head}"] if opts.head else [])]
     )
+    # Read, not passed as arguments: pnpm overflows its call stack past about 14,000 of them.
+    stdin = "\n".join(tracked_files()) if opts.all else None
     if opts.files_for:
         from_detect = os.environ.get(TASK_FILES_ENV)
         # Set but unreadable is a broken handoff, not a reason to ask nx again.
         scoped = (
             json.loads(Path(from_detect).read_text())
             if from_detect
-            else task_files(select(range_args))
+            else task_files(select(range_args, stdin))
         )
         entry = scoped.get(opts.files_for, [])
         sys.stdout.write(
@@ -650,7 +651,7 @@ def main() -> int:
         )
         return 0
 
-    selection = select(range_args)
+    selection = select(range_args, stdin)
     target = os.environ.get(TASK_FILES_ENV)
     if target:
         target_path = Path(target)
