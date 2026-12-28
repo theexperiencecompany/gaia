@@ -1,3 +1,4 @@
+import hmac
 import secrets
 from typing import Annotated
 from urllib.parse import quote, quote_plus, urlencode, urlsplit
@@ -14,6 +15,8 @@ from app.config.workos import get_workos_client
 from app.constants.auth import (
     DESKTOP_DEEP_LINK,
     DESKTOP_NONCE_MAX_LENGTH,
+    LOGIN_BROWSER_COOKIE,
+    LOGIN_BROWSER_COOKIE_PATH,
     MOBILE_CONNECT_RETURN_PATH,
     MOBILE_DEEP_LINK,
     OAUTH_FLOW_DESKTOP,
@@ -33,6 +36,7 @@ from app.models.oauth_models import (
     MobileLoginUrlResponse,
     OAuthClientMetadataResponse,
     OAuthStateData,
+    WebLoginState,
 )
 from app.schemas.errors import error_responses
 from app.services.oauth.composio_callback import ConnectionCompleted, ConnectionRejected
@@ -45,11 +49,12 @@ from app.services.oauth.connect_finish import (
 from app.services.oauth.metrics import OAuthCallbackOutcome, OAuthFlow, observe_oauth_callback
 from app.services.oauth.oauth_service import store_user_info
 from app.services.oauth.oauth_state_service import (
+    browser_proof,
     connect_return_url,
     is_safe_redirect_path,
     validate_and_consume_oauth_state,
 )
-from app.utils.auth_utils import set_session_cookie
+from app.utils.auth_utils import session_cookie_secure, set_session_cookie
 from app.utils.configured import configured
 from app.utils.mcp_oauth_utils import get_client_metadata_document_url
 from shared.py.wide_events import OAuthContext, log
@@ -77,8 +82,8 @@ def _login_state_key(flow: str, state: str) -> str:
     return f"{_LOGIN_STATE_PREFIX}:{flow}:{state}"
 
 
-async def _store_login_state(flow: str, state: str, return_url: str = "") -> None:
-    await redis_cache.client.setex(_login_state_key(flow, state), LOGIN_STATE_TTL, return_url)
+async def _store_login_state(flow: str, state: str, value: str = "") -> None:
+    await redis_cache.client.setex(_login_state_key(flow, state), LOGIN_STATE_TTL, value)
 
 
 async def _consume_login_state(flow: str, state: str | None) -> str | None:
@@ -87,6 +92,23 @@ async def _consume_login_state(flow: str, state: str | None) -> str | None:
         return None
     value = await redis_cache.client.getdel(_login_state_key(flow, state))
     return value
+
+
+def _login_browser_cookie(state: str) -> str:
+    """Name the cookie one sign-in leaves, so sign-ins open in several tabs never overwrite each other."""
+    return f"{LOGIN_BROWSER_COOKIE}_{state}"
+
+
+async def _consume_web_login(request: Request, state: str | None) -> WebLoginState | None:
+    """Return the sign-in this browser started, once; None for one that is spent or another browser's."""
+    stored = await _consume_login_state(OAUTH_FLOW_WEB, state)
+    if state is None or stored is None:
+        return None
+    login = WebLoginState.model_validate_json(stored)
+    nonce = request.cookies.get(_login_browser_cookie(state))
+    if nonce is None or not hmac.compare_digest(login.browser_proof, browser_proof(nonce)):
+        return None
+    return login
 
 
 def _validate_mobile_redirect(redirect_uri: str | None) -> str:
@@ -140,6 +162,7 @@ async def get_client_metadata() -> OAuthClientMetadataResponse:
 )
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
 async def login_workos(
+    request: Request,
     return_url: str | None = None,
     screen_hint: ScreenHintType | None = None,
     provider: LoginProvider = LoginProvider.AUTHKIT,
@@ -161,11 +184,12 @@ async def login_workos(
         oauth=OAuthContext(operation="authorize", provider=workos_provider),
     )
     state = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
 
     if return_url and not is_safe_redirect_path(return_url):
         raise HTTPException(status_code=400, detail="Invalid return_url")
-    # Always record the state so the callback can prove this login started here.
-    await _store_login_state(OAUTH_FLOW_WEB, state, return_url or "")
+    login = WebLoginState(return_url=return_url or "", browser_proof=browser_proof(nonce))
+    await _store_login_state(OAUTH_FLOW_WEB, state, login.model_dump_json())
 
     authorization_url = get_workos_client().user_management.get_authorization_url(
         provider=workos_provider,
@@ -174,7 +198,17 @@ async def login_workos(
         screen_hint=screen_hint,
     )
 
-    return RedirectResponse(url=authorization_url)
+    response = RedirectResponse(url=authorization_url)
+    # SameSite defaults to lax: WorkOS's redirect back is a top-level GET, which lax lets through.
+    response.set_cookie(
+        key=_login_browser_cookie(state),
+        value=nonce,
+        max_age=LOGIN_STATE_TTL,
+        path=LOGIN_BROWSER_COOKIE_PATH,
+        secure=session_cookie_secure(request),
+        httponly=True,
+    )
+    return response
 
 
 async def _store_mobile_redirect(state: str, redirect_uri: str) -> None:
@@ -513,8 +547,8 @@ async def workos_callback(
             observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
             return RedirectResponse(url=f"{settings.FRONTEND_URL}/login?error=missing_code")
 
-        return_url = await _consume_login_state(OAUTH_FLOW_WEB, state)
-        if return_url is None:
+        login = await _consume_web_login(request, state)
+        if login is None:
             log.warning(
                 f"{LogTag.OAUTH} Invalid or expired OAuth state",
                 failure_reason="invalid_state",
@@ -566,8 +600,8 @@ async def workos_callback(
             )
 
         # Redirect to return_url if provided and safe, otherwise default /redirect
-        if return_url and is_safe_redirect_path(return_url):
-            destination = f"{settings.FRONTEND_URL}{return_url}"
+        if login.return_url and is_safe_redirect_path(login.return_url):
+            destination = f"{settings.FRONTEND_URL}{login.return_url}"
         else:
             destination = f"{settings.FRONTEND_URL}/redirect"
 

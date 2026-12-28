@@ -15,8 +15,8 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from freezegun import freeze_time as _freeze_time
 import pytest
+import time_machine
 
 from app.constants.nurture import NurtureAudience
 from app.constants.waits import WaiterKind
@@ -42,16 +42,7 @@ from tests.helpers import unchecked, users_get
 from tests.unit.services.conversation.log_helpers import EMPTY
 from tests.workflow_run_ledger import RunLedger, stubbed_run_ledger
 
-# freezegun's module-restore logic collides with the transformers library
-# (references to torch at class-definition scope). Ignoring transformers
-# avoids NameError: name 'torch' is not defined during freeze_time teardown.
-_FREEZEGUN_IGNORE = ["transformers"]
-
-
-def freeze_time(*args, **kwargs):
-    """Pass ignore=['transformers'] on every call."""
-    kwargs.setdefault("ignore", _FREEZEGUN_IGNORE)
-    return _freeze_time(*args, **kwargs)
+NOW = datetime(2026, 4, 1, 12, tzinfo=UTC)
 
 
 # ---------------------------------------------------------------------------
@@ -96,7 +87,7 @@ class TestReminderTaskExecution:
             with pytest.raises(RuntimeError, match="DB connection lost"):
                 await process_reminder(ARQ_CTX, FAKE_REMINDER_ID)
 
-    @freeze_time("2026-04-01T12:00:00Z")
+    @time_machine.travel(NOW, tick=False)
     async def test_cleanup_expired_reminders_deletes_old_completed(self):
         """cleanup_expired_reminders delegates to the repository with a 30-day cutoff."""
 
@@ -116,7 +107,7 @@ class TestReminderTaskExecution:
             assert "5" in result
             assert "Cleaned up" in result
 
-    @freeze_time("2026-04-01T12:00:00Z")
+    @time_machine.travel(NOW, tick=False)
     async def test_cleanup_expired_reminders_zero_deleted(self):
         """When no expired reminders exist, report zero deleted."""
 
@@ -563,7 +554,7 @@ class TestWorkflowTaskExecution:
 class TestUserTasks:
     """Verify inactive user detection and email sending."""
 
-    @freeze_time("2026-04-01T12:00:00Z")
+    @time_machine.travel(NOW, tick=False)
     async def test_check_inactive_users_sends_emails(self):
         """Inactive users older than 7 days should receive an email."""
 
@@ -601,7 +592,7 @@ class TestUserTasks:
             assert "1 inactive users" in result
             assert "sent 1 emails" in result
 
-    @freeze_time("2026-04-01T12:00:00Z")
+    @time_machine.travel(NOW, tick=False)
     async def test_check_inactive_users_no_inactive(self):
         """When no inactive users are found, report zero."""
 
@@ -615,7 +606,7 @@ class TestUserTasks:
             assert "0 inactive users" in result
             assert "sent 0 emails" in result
 
-    @freeze_time("2026-04-01T12:00:00Z")
+    @time_machine.travel(NOW, tick=False)
     async def test_check_inactive_users_email_failure_counted(self):
         """When sending an email fails, count it as a failure but continue."""
 

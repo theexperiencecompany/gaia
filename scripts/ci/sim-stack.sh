@@ -49,26 +49,25 @@ _await() {
 _await_queue_worker() {
   local pid="$1"
   (cd "$REPO_ROOT/apps/api" && API_PID="$pid" BOOT_SECONDS="${BOOT_TIMEOUT_SECONDS:-600}" \
-    LOG_LEVEL=ERROR uv run --frozen --no-sync python - << 'PY'
+    uv run --frozen --no-sync python - << 'PY'
 import os
+import socket
 import sys
 import time
 
 import redis
 
-from app.config.settings import settings
-from app.workers.config.worker_settings import WorkerSettings
-
-client = redis.Redis.from_url(settings.REDIS_URL)
+client = redis.Redis.from_url(os.environ["REDIS_URL"])
+key = f"arq:health:{socket.gethostname()}"
 deadline = time.monotonic() + float(os.environ["BOOT_SECONDS"])
-while not client.exists(WorkerSettings.health_check_key):
+while not client.exists(key):
     try:
         os.kill(int(os.environ["API_PID"]), 0)
     except ProcessLookupError:
         sys.exit("the API exited before its ARQ queue worker started (see api.log)")
     if time.monotonic() > deadline:
         sys.exit(f"the API's ARQ queue worker did not poll its queue within {os.environ['BOOT_SECONDS']}s (see api.log)")
-    time.sleep(0.5)
+    time.sleep(0.25)
 PY
   ) || ci_die "the API's ARQ queue worker never served its queue"
   ci_ok "queue worker: polling its queue after ${SECONDS}s"
@@ -101,18 +100,26 @@ cmd_up() {
   source "$REPO_ROOT/scripts/ci/lib/fixture-env.sh"
 
   local stub api web="" web_ready=""
-  stub=$(_start llm-stub "$REPO_ROOT" uv run tools/llm-stub/server.py)
-  _await llm-stub "$stub" "http://localhost:$LLM_STUB_PORT/health"
+  # Use the synced API venv for llm-stub (already has fastapi + uvicorn) to skip PEP-723 venv creation,
+  # and boot stub, API, and web in parallel instead of serializing API/web behind stub startup.
+  stub=$(_start llm-stub "$REPO_ROOT/apps/api" uv run --frozen --no-sync \
+    python "$REPO_ROOT/tools/llm-stub/server.py")
   api=$(_start api "$REPO_ROOT/apps/api" uv run --frozen --no-sync \
     uvicorn app.main:app --host 127.0.0.1 --port "$API_PORT" --log-level info --no-access-log)
   if [[ "${SIM_STACK_WEB:-true}" == "true" ]]; then
-    web=$(_start web "$REPO_ROOT/apps/web" pnpm run dev)
+    if [[ "${CI:-}" == "true" ]]; then
+      # Committed area-css / image-tones / wake-word assets are already verified in CI; skip predev.
+      web=$(_start web "$REPO_ROOT/apps/web" pnpm exec next dev --turbopack --port "$WEB_PORT")
+    else
+      web=$(_start web "$REPO_ROOT/apps/web" pnpm run dev)
+    fi
     # Asked while the API boots: Next compiles the page on its first request.
     _await web "$web" "http://localhost:$WEB_PORT/" &
     web_ready=$!
     # It holds this script's output open, so a failure below must not leave it polling.
     trap "kill $web_ready 2> /dev/null || true" EXIT
   fi
+  _await llm-stub "$stub" "http://localhost:$LLM_STUB_PORT/health"
   _await api "$api" "http://localhost:$API_PORT/health"
   _await_queue_worker "$api"
   if [[ -n "$web_ready" ]]; then wait "$web_ready"; fi

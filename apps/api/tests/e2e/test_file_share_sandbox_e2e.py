@@ -136,6 +136,7 @@ class TestSandboxTokenBudgetChain:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id="u1",
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -169,6 +170,7 @@ class TestSandboxTokenBudgetChain:
         good = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id="u1",
                 run_id="run-1",
                 scoped_tool_names=None,
@@ -179,6 +181,7 @@ class TestSandboxTokenBudgetChain:
         other = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id="u1",
                 run_id="run-2",
                 scoped_tool_names=None,
@@ -212,6 +215,7 @@ class TestSandboxTokenBudgetChain:
         token = mint_execute_token(
             ExecuteGrant(
                 effect=AllowedEffect.READ_WRITE,
+                apps_read_only=False,
                 user_id="u1",
                 run_id="run-9",
                 scoped_tool_names=None,

@@ -43,7 +43,7 @@ async def list_available_tools(
         log.set(result_count=result.total_count, outcome="success")
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to retrieve tools: {e!s}") from e
+        raise HTTPException(status_code=500, detail="Failed to retrieve tools") from e
 
 
 @router.get("/tools/categories", responses=error_responses({500: "Internal Server Error"}))
@@ -64,9 +64,7 @@ async def list_tool_categories(
         log.set(outcome="success")
         return result
     except Exception as e:
-        raise HTTPException(
-            status_code=500, detail=f"Failed to retrieve tool categories: {e!s}"
-        ) from e
+        raise HTTPException(status_code=500, detail="Failed to retrieve tool categories") from e
 
 
 @router.get(
@@ -101,5 +99,5 @@ async def get_tools_in_category(
     except Exception as e:
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to retrieve tools for category '{category_name}': {e!s}",
+            detail=f"Failed to retrieve tools for category '{category_name}'",
         ) from e

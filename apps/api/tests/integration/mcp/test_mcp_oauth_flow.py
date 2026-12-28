@@ -20,7 +20,7 @@ import pytest
 
 from app.constants.integrations import ToolsSetup
 from app.models.integration_models import StoredIntegrationTool
-from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
+from app.models.mcp_config import DCRClientRegistration, MCPConfig, McpGrant, OAuthDiscovery
 from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.mcp_client_pool import MCPClientPool, PooledClient
@@ -552,8 +552,7 @@ class TestTokenExchange:
             await handle_oauth_callback(
                 client.token_store,
                 integration_id="exchange-int",
-                code="auth-code-123",
-                state="valid-state",
+                grant=McpGrant(state="valid-state", code="auth-code-123"),
                 redirect_uri="https://app.example.com/callback",
                 connect_after_oauth=client.connect_after_oauth,
             )
@@ -586,8 +585,7 @@ class TestTokenExchange:
             await handle_oauth_callback(
                 client.token_store,
                 integration_id="csrf-int",
-                code="code",
-                state="bad-state",
+                grant=McpGrant(state="bad-state", code="code"),
                 redirect_uri="https://app.example.com/callback",
                 connect_after_oauth=client.connect_after_oauth,
             )
@@ -638,8 +636,7 @@ class TestTokenExchange:
                 await handle_oauth_callback(
                     client.token_store,
                     integration_id="error-int",
-                    code="expired-code",
-                    state="valid-state",
+                    grant=McpGrant(state="valid-state", code="expired-code"),
                     redirect_uri="https://app.example.com/callback",
                     connect_after_oauth=client.connect_after_oauth,
                 )
@@ -692,8 +689,7 @@ class TestTokenExchange:
                 await handle_oauth_callback(
                     client.token_store,
                     integration_id="mac-int",
-                    code="code",
-                    state="valid-state",
+                    grant=McpGrant(state="valid-state", code="code"),
                     redirect_uri="https://app.example.com/callback",
                     connect_after_oauth=client.connect_after_oauth,
                 )
