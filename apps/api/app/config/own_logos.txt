@@ -222,7 +222,6 @@ htmlcss_to_image
 hub_planner
 hugeicons-mcp
 humanitix
-humanizer-ai-mcp
 hunch-tarot-mcp
 hypeauditor_mcp
 hyperframes-by-heygen-mcp
