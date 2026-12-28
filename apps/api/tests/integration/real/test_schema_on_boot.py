@@ -125,7 +125,9 @@ async def test_the_previous_release_still_boots_once_this_one_migrated(
 
     [warning] = event["warnings"]
     assert warning["msg"].endswith("a newer release migrated it")
-    assert warning["database_revisions"] > warning["code_revisions"]
+    [newer], [older] = warning["database_revisions"], warning["code_revisions"]
+    assert not list(previous_release_migrations.rglob(f"{newer}*.py"))
+    assert list(previous_release_migrations.rglob(f"{older}*.py"))
 
 
 async def test_this_release_refuses_a_database_only_the_previous_one_migrated(
