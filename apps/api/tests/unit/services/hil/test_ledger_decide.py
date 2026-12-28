@@ -2773,7 +2773,7 @@ class TestDraftSendVerificationAtRedeem:
 
     async def test_sends_when_draft_matches_approved_digest(self) -> None:
         from app.models.mail_models import DraftEmail
-        from app.services.hil import ledger_decide
+        from app.services.hil import draft_send, ledger_decide
         from app.services.hil.draft_send import draft_digest
         from app.services.hil.ledger_decide import redeem_approved
 
@@ -2786,7 +2786,7 @@ class TestDraftSendVerificationAtRedeem:
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
             patch.object(
-                ledger_decide, "read_gmail_draft", new=AsyncMock(return_value=draft)
+                draft_send, "read_gmail_draft", new=AsyncMock(return_value=draft)
             ) as reader,
             patch.object(
                 ledger_decide,
@@ -2806,7 +2806,7 @@ class TestDraftSendVerificationAtRedeem:
         reader.assert_awaited_once_with(USER_ID, "d-1", account="work@acme.com")
         dispatch.assert_awaited_once()
 
-        # Non-draft tools ignore approved_draft_digest even if populated; missing draft_id passes "".
+        # Non-draft tools ignore approved_draft_digest even if populated.
         unverified_draft = _row(outcome=ApprovalOutcome.APPROVED, action=None)
         unverified_draft.tool_name = "GMAIL_SEND_DRAFT"
         unverified_draft.approved_draft_digest = None
@@ -2815,7 +2815,7 @@ class TestDraftSendVerificationAtRedeem:
         r_repo.finish_action = AsyncMock(return_value=True)
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=r_repo),
-            patch.object(ledger_decide, "read_gmail_draft", new=AsyncMock()) as skip_reader,
+            patch.object(draft_send, "read_gmail_draft", new=AsyncMock()) as skip_reader,
             patch.object(
                 ledger_decide,
                 "dispatch_tool",
@@ -2833,7 +2833,7 @@ class TestDraftSendVerificationAtRedeem:
 
     async def test_refuses_send_without_dispatch_when_draft_edited_after_approval(self) -> None:
         from app.models.mail_models import DraftEmail
-        from app.services.hil import ledger_decide
+        from app.services.hil import draft_send, ledger_decide
         from app.services.hil.draft_send import draft_digest
         from app.services.hil.ledger_decide import redeem_approved
 
@@ -2846,7 +2846,7 @@ class TestDraftSendVerificationAtRedeem:
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
             patch.object(
-                ledger_decide, "read_gmail_draft", new=AsyncMock(return_value=edited)
+                draft_send, "read_gmail_draft", new=AsyncMock(return_value=edited)
             ) as reader,
             patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
             patch.object(ledger_decide, "_settle_terminal", new=AsyncMock()) as settle_term,
@@ -2871,11 +2871,44 @@ class TestDraftSendVerificationAtRedeem:
         repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED)
         settle_term.assert_awaited_once_with(row, ActionResult.FAILED)
 
+    async def test_an_outlook_draft_edited_after_approval_is_refused(self) -> None:
+        from app.models.integrations.outlook import OutlookMessageArguments
+        from app.models.mail_models import DraftEmail
+        from app.services.hil import draft_send, ledger_decide
+
+        approved = DraftEmail(to=["vee@fund.com"], attachments=["deck.pdf"])
+        row = self._draft_row(draft_send.draft_digest(approved))
+        row.tool_name = "OUTLOOK_SEND_DRAFT"
+        row.args = {"message_id": "AAMk="}
+        row.account = "work@acme.com"
+        repo = _repo(row)
+        repo.claim_executing = AsyncMock(return_value=True)
+        repo.finish_action = AsyncMock(return_value=True)
+        reader = AsyncMock(return_value=DraftEmail(to=["vee@fund.com"], attachments=["pay.pdf"]))
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(draft_send, "read_outlook_draft", new=reader),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            res = await ledger_decide.redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
+
+        reader.assert_awaited_once_with(
+            USER_ID, OutlookMessageArguments(message_id="AAMk="), account="work@acme.com"
+        )
+        assert res.detail.startswith("The draft changed after it was approved")
+        dispatch.assert_not_awaited()
+
     async def test_failed_draft_check_does_not_overwrite_reconciler_unknown(
         self, logged_decisions: dict[str, ApprovalDecided]
     ) -> None:
         from app.models.mail_models import DraftEmail
-        from app.services.hil import ledger_decide
+        from app.services.hil import draft_send, ledger_decide
         from app.services.hil.draft_send import draft_digest
         from app.services.hil.ledger_decide import redeem_approved
 
@@ -2896,7 +2929,7 @@ class TestDraftSendVerificationAtRedeem:
         repo.finish_action = AsyncMock(return_value=False)
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
-            patch.object(ledger_decide, "read_gmail_draft", new=AsyncMock()) as reader,
+            patch.object(draft_send, "read_gmail_draft", new=AsyncMock()) as reader,
             patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
             patch.object(ledger_decide, "_settle_terminal", new=AsyncMock()) as settle_term,
             patch(f"{MODULE}.log") as mock_log,
@@ -2913,7 +2946,7 @@ class TestDraftSendVerificationAtRedeem:
         dispatch.assert_not_awaited()
         settle_term.assert_not_awaited()
         assert mock_log.warning.call_args is not None
-        assert mock_log.warning.call_args.kwargs["draft_id"] == ""
+        assert mock_log.warning.call_args.kwargs["tool_name"] == "GMAIL_SEND_DRAFT"
         assert res.ok is False
         assert res.action == ActionResult.UNKNOWN
         # A reconciled UNKNOWN is an ended action: it reads finished, so a retry asks afresh.
@@ -2921,7 +2954,7 @@ class TestDraftSendVerificationAtRedeem:
 
     async def test_refuses_send_when_draft_unreadable_at_redeem(self) -> None:
         from app.models.mail_models import DraftEmail
-        from app.services.hil import ledger_decide
+        from app.services.hil import draft_send, ledger_decide
         from app.services.hil.draft_send import draft_digest
         from app.services.hil.ledger_decide import redeem_approved
 
@@ -2932,7 +2965,7 @@ class TestDraftSendVerificationAtRedeem:
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
             patch.object(
-                ledger_decide,
+                draft_send,
                 "read_gmail_draft",
                 new=AsyncMock(side_effect=LookupError("draft missing")),
             ),

@@ -223,6 +223,14 @@ class GmailSendDraftArguments(BaseModel):
     draft_id: str
 
 
+class GmailForwardArguments(BaseModel):
+    """GMAIL_FORWARD_MESSAGE: the message it forwards, by id."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    message_id: str
+
+
 class GmailGetContactsArguments(BaseModel):
     """``GMAIL_GET_CONTACTS``; the hook defaults ``page_size`` when unset."""
 

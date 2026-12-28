@@ -17,6 +17,13 @@ from app.constants.browser import (
     BrowserTool,
 )
 from app.constants.connectors import DEFINE_CONNECTOR_TOOL
+from app.constants.hil import (
+    GMAIL_FORWARD_TOOL,
+    GMAIL_SEND_DRAFT_TOOL,
+    OUTLOOK_FORWARD_TOOL,
+    OUTLOOK_REPLY_TOOL,
+    OUTLOOK_SEND_DRAFT_TOOL,
+)
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 
 _TO_RECIPIENTS = " to {recipients}"
@@ -30,6 +37,8 @@ class DetailRole(StrEnum):
     TITLE = "title"
     PLACE = "place"
     WHEN = "when"
+    COPIED = "copied"
+    FILES = "files"
     CONTENT = "content"
     OTHER = "other"
 
@@ -38,6 +47,14 @@ class DetailRole(StrEnum):
 HIL_SENTENCE_ROLES = frozenset(
     {DetailRole.RECIPIENTS, DetailRole.TITLE, DetailRole.PLACE, DetailRole.WHEN}
 )
+
+# Roles that decide who gets what: a detail line lists every value, uncut and never folded.
+HIL_LISTED_ROLES = frozenset({DetailRole.RECIPIENTS, DetailRole.COPIED, DetailRole.FILES})
+
+# Facts the gate read for the call, beside its own arguments (hil/draft_send.py).
+ORIGINAL_SENDER_KEY = "original_sender"
+ORIGINAL_ATTACHMENTS_KEY = "original_attachments"
+UNREAD_MAIL_KEY = "unread_mail"
 
 
 @dataclass(frozen=True)
@@ -64,10 +81,40 @@ class ToolDescription:
     internal: frozenset[str] = frozenset()
 
 
-_EMAIL_TO = DetailField("To", ("recipient_email", "extra_recipients"), DetailRole.RECIPIENTS)
-_EMAIL_CC = DetailField("Cc", ("cc",))
-_EMAIL_SUBJECT = DetailField("Subject", ("subject",), DetailRole.TITLE)
-_EMAIL_BODY = DetailField("Message", ("body",), DetailRole.CONTENT)
+# Every key the Gmail and Outlook send, reply, forward and draft send tools take, so none
+# of them can reach a person or carry a file its card leaves out.
+_EMAIL = (
+    DetailField("Not shown", (UNREAD_MAIL_KEY,)),
+    DetailField(
+        "To",
+        (
+            "recipient_email",
+            "to",
+            "extra_recipients",
+            "recipients",
+            "to_recipients",
+            ORIGINAL_SENDER_KEY,
+        ),
+        DetailRole.RECIPIENTS,
+    ),
+    DetailField("Cc", ("cc", "cc_emails"), DetailRole.COPIED),
+    DetailField("Bcc", ("bcc", "bcc_emails"), DetailRole.COPIED),
+    DetailField("Subject", ("subject",), DetailRole.TITLE),
+    DetailField(
+        "Attachments", ("attachments", "attachment", ORIGINAL_ATTACHMENTS_KEY), DetailRole.FILES
+    ),
+    DetailField(
+        "Message", ("message_body", "body", "comment", "additional_text"), DetailRole.CONTENT
+    ),
+)
+_SEND_EMAIL = ToolDescription("Send an email", ("email", " {recipients}", " about {title}"), _EMAIL)
+_REPLY_EMAIL = ToolDescription("Reply to an email", ("reply", _TO_RECIPIENTS), _EMAIL)
+_FORWARD_EMAIL = ToolDescription("Forward an email", ("forward the email", _TO_RECIPIENTS), _EMAIL)
+_SEND_DRAFT = ToolDescription(
+    "Send a saved email draft",
+    ("send your saved draft", _TO_RECIPIENTS, " about {title}"),
+    _EMAIL,
+)
 _INSTRUCTIONS = DetailField("New instructions", ("content",), DetailRole.CONTENT)
 _TODO_DUE = DetailField("Due date", ("due_date",), DetailRole.WHEN)
 _TODO_PRIORITY = DetailField("Priority", ("priority",))
@@ -87,36 +134,14 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
             DetailField("What it does", ("description",), DetailRole.CONTENT),
         ),
     ),
-    "GMAIL_SEND_EMAIL": ToolDescription(
-        "Send an email",
-        ("email", " {recipients}", " about {title}"),
-        (_EMAIL_TO, _EMAIL_CC, _EMAIL_SUBJECT, _EMAIL_BODY),
-    ),
-    "GMAIL_REPLY_TO_THREAD": ToolDescription(
-        "Reply to an email",
-        ("reply", _TO_RECIPIENTS),
-        (_EMAIL_TO, DetailField("Message", ("message_body", "body"), DetailRole.CONTENT)),
-    ),
-    "GMAIL_FORWARD_MESSAGE": ToolDescription(
-        "Forward an email",
-        ("forward the email", _TO_RECIPIENTS),
-        (
-            DetailField("To", ("recipient_email",), DetailRole.RECIPIENTS),
-            DetailField("Note", ("additional_text",), DetailRole.CONTENT),
-        ),
-    ),
-    # The gate reads the draft, so these fields are the email it holds (hil/draft_send.py).
-    "GMAIL_SEND_DRAFT": ToolDescription(
-        "Send a saved email draft",
-        ("send your saved draft", _TO_RECIPIENTS, " about {title}"),
-        (
-            DetailField("To", ("to",), DetailRole.RECIPIENTS),
-            _EMAIL_CC,
-            DetailField("Bcc", ("bcc",)),
-            _EMAIL_SUBJECT,
-            _EMAIL_BODY,
-        ),
-    ),
+    "GMAIL_SEND_EMAIL": _SEND_EMAIL,
+    "OUTLOOK_SEND_EMAIL": _SEND_EMAIL,
+    "GMAIL_REPLY_TO_THREAD": _REPLY_EMAIL,
+    OUTLOOK_REPLY_TOOL: _REPLY_EMAIL,
+    GMAIL_FORWARD_TOOL: _FORWARD_EMAIL,
+    OUTLOOK_FORWARD_TOOL: _FORWARD_EMAIL,
+    GMAIL_SEND_DRAFT_TOOL: _SEND_DRAFT,
+    OUTLOOK_SEND_DRAFT_TOOL: _SEND_DRAFT,
     "GMAIL_DELETE_MESSAGE": ToolDescription(
         "Permanently delete an email", ("permanently delete an email",)
     ),

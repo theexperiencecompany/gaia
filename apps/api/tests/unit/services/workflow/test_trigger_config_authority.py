@@ -25,7 +25,7 @@ from app.models.workflow_models import (
 )
 from app.services.workflow.service import WorkflowService
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("nobody_elses_words")]
 
 USER_ID = "507f1f77bcf86cd799439011"
 WORKFLOW_ID = "wf_authority"

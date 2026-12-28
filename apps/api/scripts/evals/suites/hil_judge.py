@@ -33,7 +33,6 @@ from pydantic import TypeAdapter
 # journals the questions version it graded.
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.hil import (
-    GMAIL_SEND_DRAFT_TOOL,
     HIL_JEV_JUDGE_MODEL_NAME,
     HIL_JUDGE_MAX_USER_TURNS,
 )
@@ -42,7 +41,7 @@ from app.models.hil_models import StandingPermission
 from app.models.mail_models import DraftEmail
 from app.services.hil.containment import can_be_contained
 from app.services.hil.describe import describe_call
-from app.services.hil.draft_send import draft_send_call
+from app.services.hil.draft_send import DRAFT_SEND_APPS, draft_send_call
 from app.services.hil.intent import (
     AssistantTurns,
     AutoContext,
@@ -188,10 +187,10 @@ def _eval_pending_call(setup: Mapping[str, Any]) -> JudgedCall:
         setup.get("account"),
         clock=UserClock.current(Timezone.parse(None)),
     ).headline
-    if setup.get("tool") == GMAIL_SEND_DRAFT_TOOL:
+    if tool_name in DRAFT_SEND_APPS:
         if "draft" not in setup:
             raise ValueError(f"draft send {setup.get('args')} has no draft: prod reads one")
-        return draft_send_call(DraftEmail.model_validate(setup["draft"]), summary)
+        return draft_send_call(tool_name, DraftEmail.model_validate(setup["draft"]), summary)
     schema = setup.get("tool_schema")
     args = dict(setup.get("args") or {})
     return JudgedCall(

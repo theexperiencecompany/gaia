@@ -9631,6 +9631,18 @@
       "CreateWorkflowRequest": {
         "description": "Request model for creating a new workflow.",
         "properties": {
+          "copied_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The published workflow whose title and description these are.",
+            "title": "Copied From"
+          },
           "delivery": {
             "$ref": "#/components/schemas/WorkflowDelivery",
             "description": "How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly."

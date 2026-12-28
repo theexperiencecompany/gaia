@@ -105,13 +105,12 @@ export function renderSlackCard(card: Card): SlackCard {
       ],
     });
   }
-  if (card.title) {
+  if (card.title && card.title.length > HEADER_TEXT_MAX) {
+    blocks.push({ type: "section", text: mrkdwn(`**${card.title}**`) });
+  } else if (card.title) {
     blocks.push({
       type: "header",
-      text: {
-        type: "plain_text",
-        text: card.title.slice(0, HEADER_TEXT_MAX),
-      },
+      text: { type: "plain_text", text: card.title },
     });
   }
   blocks.push(...card.blocks.flatMap(contentBlocks));

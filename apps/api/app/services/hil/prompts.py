@@ -49,7 +49,7 @@ JEV_QUESTIONS_VERSION = "v17-jev114-multi-go-ahead-correction"
 
 # A draft send is judged on the draft Gmail holds, so this replaces the tool's own description.
 JEV_DRAFT_SEND_DESCRIPTION = (
-    "Send the Gmail draft below from {sender}. These fields are the draft as Gmail holds it "
+    "Send the {app} draft below from {sender}. These fields are the draft as {app} holds it "
     "right now: this exact email goes to exactly these recipients."
 )
 JEV_DRAFT_SENDER_UNKNOWN = "the account this send acts as"

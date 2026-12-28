@@ -10,6 +10,7 @@ from pydantic.alias_generators import to_camel
 from typing_extensions import TypedDict
 
 from app.constants.auth import EMAIL_CODE_PATTERN
+from app.constants.hil_tool_names import asks_by_name
 from app.constants.integrations import ConnectEntry
 from app.models.auth_models import NormalizedEmail
 from app.models.connector_models import ConnectorSpec
@@ -172,9 +173,9 @@ class OAuthIntegration(ConnectionAuth, BaseModel):
     # Error codes this MCP server puts in a tool result's body for a token it rejects
     # (PostHog: INVALID_API_KEY), where another server would answer 401.
     result_auth_error_codes: tuple[str, ...] = ()
-    # Tool names/slugs this integration's HIL gate treats as destructive (e.g.
-    # GMAIL_SEND_EMAIL). None = uncurated: the HIL LLM classifier resolves each
-    # tool at gate time and fails closed. A list (possibly empty) = reviewed.
+    # Tools the HIL gate asks about first (e.g. GMAIL_SEND_EMAIL). None = unreviewed: the HIL
+    # classifier decides each at gate time and fails closed. A list, even empty = reviewed: read
+    # it through asks_first, which also decides the tools nobody listed.
     destructive_tools: list[str] | None = None
     associated_triggers: list[TriggerConfig] = []
     subagent_config: SubAgentConfig | None = None
@@ -186,6 +187,13 @@ class OAuthIntegration(ConnectionAuth, BaseModel):
     icon_url: str | None = None
     # The provider's own domain, set where a catalog connector reaches the same provider.
     provider_domain: str | None = None
+
+    def asks_first(self, tool_name: str) -> bool | None:
+        """Whether the reviewed app's tool asks the user first; None when nobody reviewed the app."""
+        if self.destructive_tools is None:
+            return None
+        toolkit = self.composio_config.toolkit if self.composio_config else self.id
+        return tool_name in self.destructive_tools or asks_by_name(toolkit, tool_name)
 
     @property
     def provider_key(self) -> str:

@@ -31,6 +31,7 @@ from app.agents.tools.execute.effect import voices_write_intent, writes_to_an_ap
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.hil import COMPOSIO_CUSTOM_READ_TOOLS
+from app.constants.hil_tool_names import NAME_RULES, name_rule
 from app.constants.skills import BUILTIN_SKILLS_DIRNAME, SKILLS_PACKAGE_DIRNAME
 from app.models.execute_models import ToolEffect
 from app.models.mcp_config import ComposioConfig
@@ -183,23 +184,6 @@ REVIEWED: list[tuple[ComposioConfig, list[str]]] = [
 ]
 
 
-#: Words that name a listed kind of act wherever an app uses them, reads and undoings aside.
-SAYS_IT_ASKS = re.compile(
-    r"_(SEND|FORWARD|PUBLISH|INVITE|SHARE|TRANSFER|PAY|WATCH|MERGE|PURGE|GDPR|PERMANENTLY)(_|$)"
-    r"|_DELETE_(AN?_)?(REPOSITORY|ORGANIZATION|TEAM|SPACE|WORKSPACE|CHANNEL|BOARD|CALENDAR|DRIVE)$"
-)
-SAYS_IT_DOES_NOT = re.compile(
-    r"_(GET|LIST|CHECK|SEARCH|FETCH|STOP|STATUS|SETTINGS|REMOVE|REVOKE)(_|$)"
-)
-#: Named like one of them, and none: a link only the user gets, their own upload, an unsent draft.
-NAMED_LIKE_ONE = {
-    "CALENDLY_CREATE_SHARE",
-    "NOTION_SEND_FILE_UPLOAD",
-    "OUTLOOK_CREATE_FORWARD_DRAFT",
-    "OUTLOOK_CREATE_ME_FORWARD_DRAFT",
-}
-
-
 #: Apps that opened with tools they had renamed: the check fails for each without the fix.
 OPENED_WITH_OLD_NAMES = {"MICROSOFT_TEAMS", "NOTION", "GOOGLEDOCS", "GOOGLETASKS", "LINEAR"}
 BUILTIN_SKILLS_DIR = (
@@ -246,22 +230,44 @@ class TestNamedToolsExist:
         ours, _ = registered
         assert [name for name in asks_first if name not in {*catalogue["tools"], *ours}] == []
         assert catalogue["unreviewed"] == [], (
-            "new tools count as safe until somebody lists them: put each on the app's ask-first "
-            "list or leave it off, then empty unreviewed"
+            "hil_tool_names.py decides new tools by their names: put each it would wrongly let "
+            "through on the app's ask-first list, then empty unreviewed"
+        )
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("config", "asks_first"), REVIEWED, ids=lambda v: getattr(v, "toolkit", "")
+    )
+    def test_every_tool_is_listed_or_falls_under_a_rule_that_says_why(
+        self,
+        config: ComposioConfig,
+        asks_first: list[str],
+        pinned: dict[str, PinnedToolkit],
+        registered: tuple[dict, CustomToolsRegistry],
+    ) -> None:
+        toolkit = config.toolkit.upper()
+        _, registry = registered
+        tools = {*pinned[toolkit]["tools"], *registry.get_tool_names(toolkit)}
+        unknown = tools - {*asks_first} - COMPOSIO_CUSTOM_READ_TOOLS
+        assert {tool for tool in unknown if name_rule(toolkit, tool) is None} == set(), (
+            "no rule knows what these write, so each call asks: list the ones that reach people, "
+            "open access, delete for good or pay in hil_destructive_tools.py, and give the others "
+            "a rule with its reason in hil_tool_names.py"
         )
 
     @pytest.mark.parametrize(
         ("config", "asks_first"), REVIEWED, ids=lambda v: getattr(v, "toolkit", "")
     )
-    def test_a_tool_whose_name_says_it_reaches_people_or_deletes_is_listed(
-        self, config: ComposioConfig, asks_first: list[str], pinned: dict[str, PinnedToolkit]
+    def test_no_tool_that_asks_is_named_like_a_read(
+        self, config: ComposioConfig, asks_first: list[str]
     ) -> None:
-        said = {
-            tool
-            for tool in pinned[config.toolkit.upper()]["tools"]
-            if SAYS_IT_ASKS.search(tool) and not SAYS_IT_DOES_NOT.search(tool)
-        }
-        assert said - {*asks_first} - NAMED_LIKE_ONE == set()
+        """A listed write that a reading rule fits shows the rule would wave its like through."""
+        rules = {tool: name_rule(config.toolkit, tool) for tool in asks_first}
+        assert [tool for tool, rule in rules.items() if rule and "only reads" in rule.why] == []
+
+    def test_every_rule_decides_some_tool(self, pinned: dict[str, PinnedToolkit]) -> None:
+        used = {name_rule(app, tool) for app, each in pinned.items() for tool in each["tools"]}
+        assert [rule.why for rule in NAME_RULES if rule not in used] == []
 
     def test_a_tool_an_app_gains_waits_for_a_review_until_somebody_clears_it(self) -> None:
         reviewed: PinnedToolkit = {"version": "1", "tools": ["A", "B"], "unreviewed": []}

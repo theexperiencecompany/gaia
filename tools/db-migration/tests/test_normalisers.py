@@ -616,6 +616,7 @@ def test_the_row_of_a_workflow_says_who_worded_it(
     # The row itself: a value the document leaves out would be written as NULL, the user's.
     (row,) = spec.move(document).rows["workflows"]
     assert row["worded_through_seq"] == worded_through
+    assert row["titled_by_gaia"] is (worded_through == 0)
 
 
 def test_a_completed_todo_without_its_time_takes_its_last_update() -> None:

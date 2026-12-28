@@ -1005,6 +1005,45 @@ class TestUniqueKeys:
         assert unpublished is not None and unpublished.is_public is False
 
 
+class TestRepeatedWording:
+    @pytest.mark.parametrize(
+        ("published", "title", "description"),
+        [
+            ({"title": "T"}, True, False),
+            ({"description": "D"}, False, True),
+            ({"title": "T", "description": "D", "is_public": False}, False, False),
+            (
+                {"title": "T", "description": "D", "is_explore": True, "user_id": None},
+                False,
+                False,
+            ),
+            ({"title": "T", "description": "D", "user_id": OWNER}, False, False),
+        ],
+    )
+    async def test_only_someone_elses_community_workflow_counts(
+        self,
+        repo: WorkflowsRepository,
+        published: dict[str, object],
+        title: bool,
+        description: bool,
+    ) -> None:
+        theirs: dict[str, object] = {
+            "user_id": OTHER,
+            "title": "x",
+            "description": "y",
+            "is_public": True,
+            **published,
+        }
+        await repo.create(_workflow(**theirs))
+        found = await repo.wording_repeated_in_community(OWNER, title="T", description="D")
+        assert (found.title, found.description) == (title, description)
+
+    async def test_a_blank_description_repeats_nobody(self, repo: WorkflowsRepository) -> None:
+        await repo.create(_workflow(user_id=OTHER, title="x", description="", is_public=True))
+        found = await repo.wording_repeated_in_community(OWNER, title="T", description="")
+        assert (found.title, found.description) == (False, False)
+
+
 class TestMarketplace:
     @pytest.fixture
     async def creator(self, pg_engine: AsyncEngine, make_user: MakeUser) -> str:

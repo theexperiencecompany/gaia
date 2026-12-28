@@ -26,6 +26,8 @@ interface UseWorkflowCardActionsParams {
   description?: string;
   steps: PublicWorkflowStep[];
   slug?: string;
+  /** The published workflow behind a use case: a workflow made from it is a copy. */
+  publishedId?: string;
   prompt?: string;
   variant: "user" | "community" | "explore" | "suggestion";
   sourceTriggerConfig?: TriggerConfigDraft;
@@ -48,6 +50,7 @@ export function useWorkflowCardActions({
   description,
   steps,
   slug,
+  publishedId,
   prompt,
   variant,
   sourceTriggerConfig,
@@ -109,6 +112,7 @@ export function useWorkflowCardActions({
           sourceTriggerConfig ?? { type: "manual", enabled: true },
         ),
         system_workflow_key: systemWorkflowKey,
+        copied_from: communityWorkflow?.id ?? publishedId,
         // Pass formatted steps if available to avoid regeneration
         ...(formattedSteps &&
           formattedSteps.length > 0 && {

@@ -176,9 +176,9 @@
   status: 'unchecked'
 
 - id: 'approvals.draft_send_shows_email'
-  rule: 'A draft-send approval shows the user and the judge the email the draft holds, and the approved draft is verified unchanged before it is sent.'
+  rule: 'An approval for a Gmail or Outlook send, reply, forward or draft send names every To, Cc and Bcc recipient and every attachment. A draft whose recipients, subject, body or attachments changed after the approval is not sent. A draft or message that cannot be read is said on the card and still asked about.'
   source: 'apps/api/app/services/hil/draft_send.py:1'
-  code: 'apps/api/app/services/hil/ledger_decide.py:586'
+  code: 'apps/api/app/services/hil/ledger_decide.py:652'
   kind: permission
   tool: tla-py real-code
   harm: 'high - approving "send draft 123" whose content changed after the card'

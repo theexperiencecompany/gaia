@@ -23,6 +23,7 @@ from app.config.sentry import init_sentry
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.core.lazy_loader import providers
+from app.db.redis import redis_cache
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.todos import todo_repository
@@ -30,6 +31,7 @@ from app.db.repositories.workflows import workflow_repository
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation import runtime as conversation_runtime_module
 from app.services.providers import provider_credentials_service
+from tests.conftest import fence_redis_client
 from tests.factories import make_config, make_state, make_user
 from tests.helpers import (
     CREDENTIAL_STORE_SECRET,
@@ -348,6 +350,13 @@ def _no_open_question() -> Iterator[None]:
             create=True,
         ),
     ):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _no_real_redis() -> Iterator[None]:
+    """Keep the fake Redis when contract tests in the same run turn real services on: cached pages leaked between tests."""
+    with patch.object(redis_cache, "redis", fence_redis_client):
         yield
 
 

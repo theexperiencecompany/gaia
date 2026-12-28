@@ -74,7 +74,9 @@ async def register_integration_tools(subagent: Subagent) -> str | None:
                     ),
                     risk=CategoryRisk(
                         read_tools=None,
-                        destructive_tools=integration_destructive_tools(subagent.id),
+                        destructive_tools=integration_destructive_tools(
+                            subagent.id, [tool.name for tool in tools]
+                        ),
                     ),
                 )
                 await tool_registry._index_category_tools(category_name)

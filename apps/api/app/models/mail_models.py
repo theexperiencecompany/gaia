@@ -179,11 +179,25 @@ def attachment_references_param_schema(description: str) -> dict[str, object]:
     }
 
 
+class OriginalEmail(BaseModel):
+    """What the message a reply or forward acts on adds to it.
+
+    reply_to is who a bare reply reaches, attachments the files a forward takes along, and
+    parties who the message is between.
+    """
+
+    reply_to: list[str] = Field(default_factory=list)
+    attachments: list[str] = Field(default_factory=list)
+    parties: list[str] = Field(default_factory=list)
+
+
 class DraftEmail(BaseModel):
-    """A Gmail draft as the email it would send: who it reaches and what it says.
+    """A saved draft as the email it would send: who it reaches and what it says.
 
     Recipients are bare addresses, so each one is checked against where it came from.
     thread_participants are everyone on the thread's other messages: who a reply may reach.
+    html, attachment_sizes and attachment_versions catch an edit that the shown text and
+    names do not; a version is any mark the mailbox changes when a file is replaced.
     """
 
     sender: str = ""
@@ -194,3 +208,6 @@ class DraftEmail(BaseModel):
     attachments: list[str] = Field(default_factory=list)
     body: str = ""
     thread_participants: list[str] = Field(default_factory=list)
+    html: str = ""
+    attachment_sizes: list[int | None] = Field(default_factory=list)
+    attachment_versions: list[str | None] = Field(default_factory=list)
