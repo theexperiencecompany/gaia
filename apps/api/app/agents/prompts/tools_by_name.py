@@ -109,6 +109,10 @@ TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
         READ_BATCH_TOOL_NAMES,
     ),
     ToolGroup(
+        "single-call cross-app context snapshot ('what's going on', 'catch me up')",
+        ("gather_context",),
+    ),
+    ToolGroup(
         "a workflow's playbook (loaded for you when a run is asked to decide on one)",
         PLAYBOOK_TOOL_NAMES,
     ),

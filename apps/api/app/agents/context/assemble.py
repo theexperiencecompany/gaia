@@ -52,6 +52,7 @@ _DEDUPE_SECTIONS: frozenset[SectionId] = frozenset(
 # so stale items earlier in the append-only thread are visibly cleared without costing
 # tokens on turns where the section was never populated or was already cleared.
 CLEARED_DEDUPE_TEXT: dict[str, str] = {
+    SectionId.AGENDA.value: "Running agenda: empty.",
     SectionId.OPEN_ITEMS.value: (
         "Open items: none remaining (all earlier open questions and approvals are resolved)."
     ),

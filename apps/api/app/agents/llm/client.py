@@ -334,6 +334,7 @@ def _schedule_runtime_config_refresh() -> None:
     the resolver is impossible. Outside a loop (eval scripts, unit tests) it is
     a no-op — those run on env fallback, which is their contract.
     """
+    _payment_required_until.clear()
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
@@ -1341,10 +1342,28 @@ class StructuredCallOptions:
 
 _DEFAULT_STRUCTURED_OPTIONS = StructuredCallOptions()
 
-# Brief per-provider circuit breaker on HTTP 402 (credits exhausted) when a fallback exists,
-# preventing repeated failing primary round trips across multi-step browser/agent runs.
+_PaymentBreakerKey = tuple[LLMProviderName, str, str]
+# Brief per-credential circuit breaker on HTTP 402 (credits exhausted) when a fallback exists.
 _PAYMENT_REQUIRED_BREAKER_SECONDS = 300.0
-_payment_required_until: dict[LLMProviderName, float] = {}
+_payment_required_until: dict[_PaymentBreakerKey, float] = {}
+
+
+def _payment_breaker_key(
+    provider: LLMProviderName | None, primary: ModelRunnable
+) -> _PaymentBreakerKey | None:
+    if provider is None:
+        return None
+    client = wire_client(primary)
+    raw_key = getattr(client, "openai_api_key", None) or getattr(client, "api_key", None)
+    key_str = (
+        str(raw_key.get_secret_value())
+        if hasattr(raw_key, "get_secret_value")
+        else str(raw_key or "")
+    )
+    base_url = str(
+        getattr(client, "openai_api_base", None) or getattr(client, "base_url", None) or ""
+    )
+    return (provider, key_str, base_url)
 
 
 def _is_payment_required_error(error: BaseException) -> bool:
@@ -1387,12 +1406,13 @@ async def ainvoke_llm(
             primary, opts.sticky_session_id or _aux_session_key(primary, config, label=label)
         )
     primary_counted = False
+    breaker_key = _payment_breaker_key(provider, primary)
     try:
         async with asyncio.timeout(opts.timeout):
             if (
                 fallback is not None
-                and provider is not None
-                and time.monotonic() < _payment_required_until.get(provider, 0.0)
+                and breaker_key is not None
+                and time.monotonic() < _payment_required_until.get(breaker_key, 0.0)
             ):
                 breaker_error = RuntimeError(f"{provider} circuit-broken after HTTP 402")
                 leg = _primary_leg(label, provider, primary)
@@ -1426,8 +1446,8 @@ async def ainvoke_llm(
                 observe_llm_call_ok(provider)
                 return reply
             except LLM_FALLBACK_EXCEPTIONS as primary_error:
-                if provider is not None and _is_payment_required_error(primary_error):
-                    _payment_required_until[provider] = (
+                if breaker_key is not None and _is_payment_required_error(primary_error):
+                    _payment_required_until[breaker_key] = (
                         time.monotonic() + _PAYMENT_REQUIRED_BREAKER_SECONDS
                     )
                 observe_llm_call_failed(provider, primary_error)

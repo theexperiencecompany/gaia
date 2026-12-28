@@ -407,7 +407,7 @@ SECTIONS: tuple[Section, ...] = (
         _PERSONAL_TIERS,
         5,
         build_core_memory_block,
-        max_chars=2_600,
+        max_chars=5_000,
     ),
     Section(
         SectionId.AGENDA,
@@ -415,7 +415,7 @@ SECTIONS: tuple[Section, ...] = (
         _PERSONAL_TIERS,
         10,
         build_agenda_block,
-        max_chars=1_000,
+        max_chars=1_200,
     ),
     Section(
         SectionId.RECENT_ACTIVITY,
@@ -423,7 +423,7 @@ SECTIONS: tuple[Section, ...] = (
         _PERSONAL_TIERS,
         12,
         build_recent_activity_block,
-        max_chars=600,
+        max_chars=1_200,
     ),
     Section(
         SectionId.TODO_GUIDE,

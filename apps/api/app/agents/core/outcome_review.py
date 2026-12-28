@@ -447,8 +447,6 @@ def finish_gate(state: State) -> str | None:
     if finishes:
         review = review_outcome(delegation, folded, todos)
         if review.declared is None:
-            if any(w.held_back for w in _work_done(delegation, folded)):
-                return todo_left_asleep(delegation, folded)
             return "finish_task declared no valid outcome"
         return review.problem
     return _plain_stop_problem(last, delegation, folded, todos)

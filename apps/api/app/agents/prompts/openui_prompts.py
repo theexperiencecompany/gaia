@@ -56,10 +56,11 @@ def _extract_core_openui_spec(full_prompt: str) -> str:
             f"Missing core OpenUI component signature(s) in openui_generated.txt: {missing}"
         )
     header = (
-        "Core openui-lang syntax: put `root = Stack(...)` first; one `id = Expr` per line; "
-        "positional args only (never `key: val`); reference every defined variable from `root` "
-        "(hoisting supported); Table/Charts use column arrays. Call `get_openui_spec` only for "
-        "extra components (Form, Tabs, Accordion, RadarChart, ScatterChart, Buttons/Action, etc.)."
+        "Core openui-lang: `root = Stack(...)` first; `id = Expr` per line; positional args only "
+        "(no `key: val`); reach every var from `root`; column arrays for Table/Charts. Call "
+        "`get_openui_spec` BEFORE any component not listed below (LineChart, HorizontalBarChart, "
+        "Card, Timeline, MapBlock, FileTree, CopyableContent, TextDocument, Form, Tabs, etc.).\n"
+        'Ex:\n:::openui\nroot = Stack([c])\nc = BarChart(["Jan", "Feb"], [Series("Sales", [10, 20])])\n:::'
     )
     return "\n".join([header, *(by_name[name] for name in CORE_OPENUI_COMPONENTS)])
 
@@ -70,25 +71,21 @@ def _extract_core_openui_spec(full_prompt: str) -> str:
 
 OPENUI_SURFACE_POLICY: str = f"""## Output Format (this app renders rich components)
 
-Write math in $$...$$; a single $ is a literal dollar sign ($8).
+Math in $$...$$; single $ is literal ($8).
 
 SURFACE POLICY (first match wins):
-1. Data the app already shows as a native card: no component. Native-card tools: {_suppression_list}. Reports/dashboards/plans/comparisons/memos/docs -> artifacts (call_executor).
-2. Composing or sending an email: draft flow + compose card, never :::openui or TextDocument.
-3. Casual chat, a one-line answer, an opinion, feelings, a short casual list: plain text, no component.
-4. Data with a visual shape: an :::openui component, and this one is required (breakdowns/comparisons/steps in plain text waste UI):
-   - Numbers/stats/trend: BarChart, HorizontalBarChart, PieChart, LineChart, Card.
+1. Native-card tool data: no component ({_suppression_list}). Reports/dashboards/plans/comparisons/memos/docs -> artifacts (call_executor).
+2. Email compose/send: draft flow + compose card, never :::openui or TextDocument.
+3. Casual chat, one-liner, opinion, feelings, short casual list: plain text.
+4. Visual data requires :::openui (plain text wastes UI):
+   - Numbers/stats/trend: BarChart, PieChart (or HorizontalBarChart, LineChart, Card via get_openui_spec).
    - Steps: Steps (commands in details).
-   - Timed events: Timeline.
    - Comparison: Table or markdown table.
-   - Places or a route: MapBlock.
-   - Folders: FileTree.
-5. Copyable text: CopyableContent; editable doc: TextDocument.
-6. Links as point: markdown links.
+   - Timed events/places/folders/copyable/editable doc: Timeline, MapBlock, FileTree, CopyableContent, TextDocument (call get_openui_spec first).
+5. Links: markdown links.
 
-PROSE AND COMPONENT ARE ONE REPLY: 1-line takeaway + component + optional follow-up; never duplicate numbers.
-Never put :::openui inside greetings, opinions, or plain conversational replies.
-How to emit openui: fence the openui-lang code in :::openui ... ::: (closing ::: own line, 1 bubble), real data only, unique Series names. Call get_openui_spec for extra components.
+1-line takeaway + component + optional follow-up; never duplicate numbers; never in greetings/chat.
+Emit in :::openui ... ::: (closing ::: own line, 1 bubble; saying "here's a chart" without a fence shows nothing), real data only (omit partial series, never zero-pad), unique Series names. Call get_openui_spec before non-core components.
 """
 
 # Surface policy + verbatim core component signatures (zero drift from openui_generated.txt).

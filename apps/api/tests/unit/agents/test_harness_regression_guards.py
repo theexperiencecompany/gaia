@@ -218,3 +218,121 @@ def test_eval_baseline_gates_cost_speed_cache_and_calls(
     assert "prompt cache hit 70.0% dropped below baseline 85.0%" in joined
     assert "median latency 12.00s exceeded baseline 8.00s" in joined
     assert "avg LLM calls/case 6.00 exceeded baseline 4.00" in joined
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_opening_activations_still_opens_unconnected_apps_after_synthetic_preload() -> None:
+    """Synthetic opening preload AIMessage must not suppress OpeningActivationsMiddleware for skipped apps."""
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+    from app.agents.middleware.opening_activations import _to_open
+    from app.constants.llm import OPENING_STEP_METADATA_KEY
+
+    messages = [
+        HumanMessage(content="Check Gmail and Slack"),
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "activate_integration",
+                    "args": {"integration_id": "gmail"},
+                    "id": "call_preload_gmail",
+                }
+            ],
+            response_metadata={OPENING_STEP_METADATA_KEY: True},
+        ),
+        ToolMessage(
+            content="Gmail active",
+            tool_call_id="call_preload_gmail",
+            name="activate_integration",
+            artifact={"activated_integration": "gmail"},
+        ),
+    ]
+    assert _to_open(["gmail", "slack"], messages) == ["slack"]
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_unspilled_compaction_preview_never_duplicates_short_content() -> None:
+    """Unspilled preview on content shorter than head+tail must not duplicate text."""
+    from app.agents.middleware.compaction import (
+        _CompactionTarget,
+        _inline_preview_unspilled_message,
+    )
+
+    payload = "alpha-record-" * 200
+    target = _CompactionTarget(
+        tool_call_id="tc1",
+        tool_name="GMAIL_FETCH_MESSAGES",
+        content_str=payload,
+        status="success",
+        existing_additional_kwargs={},
+        reason="record_limit (60 records)",
+    )
+    msg = _inline_preview_unspilled_message(target)
+    text = str(msg.content)
+    assert "0 chars omitted" not in text
+    assert text.count(payload) == 1
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_gaia_knowledge_and_recall_gates_keep_founders_non_ascii_and_pronouns() -> None:
+    """Product regex must match founders/open-source/pricing; pronoun queries must not skip brief recall."""
+    from app.agents.context.fetchers import (
+        _GAIA_PRODUCT_QUERY_RE,
+        _is_substantive_request_query,
+    )
+
+    for query in (
+        "who are the founders?",
+        "are you open source on GitHub?",
+        "how much does Pro cost?",
+        "what is the inbox desk?",
+    ):
+        assert _GAIA_PRODUCT_QUERY_RE.search(query) is not None, query
+
+    assert _is_substantive_request_query("send her the update from last week") is False
+    assert _is_substantive_request_query("find invoices from Stripe last month") is True
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_memory_stateless_filter_never_skips_mutating_commands_with_people() -> None:
+    """Mutating commands naming people/events/commitments must reach memory extraction."""
+    for msg in (
+        "Remind me to pick up Leo from soccer at 4pm",
+        "Schedule a meeting with Sarah Chen about Q3 launch",
+        "Add a todo to call Dr. Patel about knee MRI",
+    ):
+        assert _is_stateless_command_text(msg) is False, f"must extract: {msg!r}"
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_gmail_metadata_headers_preserve_signals_and_mail_templates() -> None:
+    """Metadata header allowlist must retain every header read by mail_templates and gmail_signals."""
+    from app.services.composio.custom_tools.gmail_constants import (
+        GMAIL_METADATA_FIELDS,
+        GMAIL_METADATA_HEADERS,
+    )
+
+    headers_lower = {h.lower() for h in GMAIL_METADATA_HEADERS}
+    for required in (
+        "from",
+        "to",
+        "cc",
+        "bcc",
+        "subject",
+        "date",
+        "reply-to",
+        "in-reply-to",
+        "references",
+        "list-unsubscribe",
+        "precedence",
+        "auto-submitted",
+    ):
+        assert required in headers_lower, f"missing header {required}"
+    assert "payload/headers" in GMAIL_METADATA_FIELDS
+    assert "snippet" in GMAIL_METADATA_FIELDS

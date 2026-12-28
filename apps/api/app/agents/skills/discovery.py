@@ -21,7 +21,7 @@ from app.constants.skills import EXECUTOR_SUBAGENT_ID
 from app.utils.general_utils import clip_text
 from shared.py.wide_events import SkillContext, log
 
-_SKILL_DESC_MAX_CHARS = 100
+_SKILL_DESC_MAX_CHARS = 260
 
 
 def _builtin_entries(agent_name: str) -> list[tuple[str, str, str]]:
@@ -93,9 +93,9 @@ def _format_skills(builtins: list[tuple[str, str, str]], user_skills: list[Skill
 
     for skill in user_skills:
         location = f"{skill.vfs_path}/SKILL.md"
-        short_desc = clip_text(" ".join((skill.description or "").split()), _SKILL_DESC_MAX_CHARS)
+        desc = " ".join((skill.description or "").split())
         extra_files = [f for f in (skill.files or []) if f != "SKILL.md"]
         extra = f" [files: {', '.join(extra_files[:10])}]" if extra_files else ""
-        lines.append(f"- {skill.name}: {short_desc}{extra} | Location: {location}")
+        lines.append(f"- {skill.name}: {desc}{extra} | Location: {location}")
 
     return "\n".join(lines)

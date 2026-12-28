@@ -21,7 +21,7 @@ import time
 from typing import NamedTuple
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolCall
+from langchain_core.messages import AIMessage, ToolCall
 
 from app.agents.core.background.executor_capture import (
     session_approval_cards,
@@ -53,6 +53,7 @@ from app.agents.core.background.session import (
     teardown_session,
 )
 from app.agents.core.background.session_writer import make_session_writer
+from app.agents.core.delegation_window import running_turn_start
 from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview, review_state
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
@@ -65,6 +66,7 @@ from app.agents.core.subagents.subagent_runner import (
 from app.agents.core.work_made import made_in_apps
 from app.agents.prompts.comms_prompts import outcome_delivery_note
 from app.constants.agents import NON_WAKING_TAGS, AgentTag, wrap_agent_payload
+from app.constants.browser import BrowserTool
 from app.constants.cache import (
     EXECUTOR_ALIVE_TTL,
     EXECUTOR_CONTINUE_BACKOFF,
@@ -727,16 +729,12 @@ _WORKSPACE_ARTIFACT_TOOLS: frozenset[str] = frozenset(
         "bash",
         "write",
         "edit",
-        "multi_edit",
         "create_artifact",
-        "update_artifact",
         "spawn_subagent",
         "generate_image",
-        "create_document",
-        "browser_open",
-        "browser_act",
-        "browser_snapshot",
+        "run_on_device",
         "execute",
+        *(tool.value for tool in BrowserTool),
     }
 )
 
@@ -744,15 +742,16 @@ _WORKSPACE_ARTIFACT_TOOLS: frozenset[str] = frozenset(
 def _delegation_touched_workspace(state: State) -> bool:
     """Return True if the latest delegation called any tool that could create or modify workspace artifacts."""
     messages = state.get("messages", [])
-    for msg in reversed(messages):
-        if isinstance(msg, HumanMessage):
-            break
+    start = running_turn_start(messages)
+    window = messages[start + 1 :] if start is not None else messages
+    for msg in window:
         if isinstance(msg, AIMessage):
             tc: ToolCall
             for tc in msg.tool_calls:
                 if tc["name"] in _WORKSPACE_ARTIFACT_TOOLS:
                     return True
-    return False
+    work_log = state.get("work_log") or []
+    return any(record.get("tool") in _WORKSPACE_ARTIFACT_TOOLS for record in work_log)
 
 
 async def _review_outcome(run: ExecutorRun, ctx: SubagentExecutionContext) -> _RunReading:

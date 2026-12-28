@@ -191,19 +191,25 @@ def build_comms_capability_block() -> str:
     channels = ", ".join(
         _CHANNEL_NAMES[s] for s in sorted(BOT_CONVERSATION_SOURCES, key=lambda s: _CHANNEL_NAMES[s])
     )
-    built_in = ", ".join(
-        f"{factory().title} ({_describe_trigger(factory().trigger_config)})"
-        for _, entries in SYSTEM_WORKFLOWS_BY_INTEGRATION.items()
-        for _, factory in entries
-    )
+    built_in_groups = []
+    for integration_id, entries in SYSTEM_WORKFLOWS_BY_INTEGRATION.items():
+        integration = get_integration_by_id(integration_id)
+        label = integration.name if integration is not None else integration_id
+        items = ", ".join(
+            f"{factory().title} ({_describe_trigger(factory().trigger_config)})"
+            for _, factory in entries
+        )
+        built_in_groups.append(f"{label}: {items}")
+    built_in = "; ".join(built_in_groups)
     return (
         f"{CAPABILITY_SECTION_HEADER}\n\n"
-        f"Todos (incl. built-in GAIA projects/lists, labels, subtasks, scheduled/recurring tracked todos + generated workflows), multi-step workflows "
-        f"(live trigger catalog -> call_executor), one-off/recurring reminders, auto-memory (forgets on request), "
+        f"Todos (built-in GAIA projects/lists, labels, subtasks, scheduled/recurring tracked todos + generated workflows), multi-step workflows "
+        f"(triggers -> call_executor; editable/pausable/resettable), reminders/briefs (active linked chat or GAIA app), auto-memory (forgets on request), "
         f"web/deep research, drafts, images, sandbox files, {INBOX_DESK_TITLE} (daily {INBOX_DESK_LEAD_HOURS}h "
-        f"before brief on Gmail), built-in Calendar workflows ({built_in}).\n"
-        f"Integrations: {len(all_integrations())} catalog services + connect cards + any remote MCP server by URL "
-        f"(no auth/OAuth/token via secure form, never chat). Channels: {channels}, web."
+        f"before brief on Gmail: saves drafts unsent, organizes/adds tasks only with yes, customizable), "
+        f"built-in workflows (auto-provisioned on connect; {built_in}).\n"
+        f"Integrations: {len(all_integrations())} services + connect cards + remote MCP by URL "
+        f"(auth via secure form, never chat). Channels: {channels}, web."
     )
 
 

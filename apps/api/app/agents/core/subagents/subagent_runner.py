@@ -362,8 +362,10 @@ class _StreamRun:
     turns: list[str] = field(default_factory=list)
     #: Where the running segment's turns start in turns: a cycle is looked for within one segment.
     segment_start: int = 0
-    #: Whether the latest model turn called work tools, so the run goes on past it.
+    #: Whether the latest model turn called work tools (excluding run-ending calls) for slot-pause checks.
     turn_continues: bool = False
+    #: Whether the latest model turn still has unanswered tool_calls in the checkpoint.
+    has_pending_tools: bool = False
     #: The latest signal the loop guard stamped on one of its results.
     signal: StallSignal | None = None
     #: Input tokens the run's model calls reported, across its segments.
@@ -465,6 +467,7 @@ def _note_turn(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
         run.input_tokens += usage["input_tokens"]
     run.turns.append(turn_signature(turn))
     calls: list[ToolCall] = turn.tool_calls
+    run.has_pending_tools = bool(calls)
     # An ending beside the last actions ends the run with them, so a pause never splits the two.
     run.turn_continues = bool(calls) and not any(call["name"] in RUN_ENDING_TOOLS for call in calls)
 
@@ -545,6 +548,8 @@ def _checkin_state(prompt: str) -> SubagentInitialState:
 async def _process_updates_payload(run: _StreamRun, payload: dict[str, object]) -> None:
     """Handle one "updates"-mode stream event: emit tool_data for the agent node's calls."""
     for node_name, state_update in payload.items():
+        if node_name == "tools":
+            run.has_pending_tools = False
         if node_name == NUDGE_CONTINUE_NODE:
             # A nudge rejected whatever the run said or finished with so far.
             run.held.supersede()
@@ -883,7 +888,7 @@ def _after_segment(
         if watcher.at_hard_cap:
             watcher.observe(turns=len(run.turns), progress=run.progress)  # pragma: no mutate
             return None, True
-        if not run.turn_continues:
+        if not run.has_pending_tools:
             watcher.clear_pending()
             return _checkin_state(pending), False
         return None, False
@@ -891,7 +896,7 @@ def _after_segment(
     if decision.action is WatchAction.WRAP_UP:
         return None, True  # pragma: no mutate
     if decision.action is WatchAction.CHECK_IN and decision.prompt:  # pragma: no mutate
-        if run.turn_continues:
+        if run.has_pending_tools:
             return None, False
         watcher.clear_pending()
         return _checkin_state(decision.prompt), False
@@ -1408,12 +1413,19 @@ async def _executor_thread_prep(
     ):
         cold_updates = stale_executor_history(messages)
         if cold_updates:
+            removed_ids = {
+                update.id for update in cold_updates if isinstance(update, RemoveMessage)
+            }
+            remaining = [msg for msg in messages if msg.id not in removed_ids]
+            already_active = [
+                name for name in sorted(set(opens_with)) if still_active(remaining, name)
+            ]
             return _ExecutorThreadPrep(
                 cold_updates=cold_updates,
-                already_active=[],
-                thread_is_fresh=True,
-                has_todo_guide=False,
-                history=(),
+                already_active=already_active,
+                thread_is_fresh=opens_the_thread(remaining),
+                has_todo_guide=_has_todo_guide(remaining),
+                history=tuple(remaining),
             )
     already_active = [name for name in sorted(set(opens_with)) if still_active(messages, name)]
     return _ExecutorThreadPrep(

@@ -13,6 +13,7 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import ValidationError
 
 from app.agents.core.agent_utils import NodeMessagesUpdate
+from app.agents.core.comms_ledger import has_open_work
 from app.agents.core.held_replies import last_ai_message
 from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.llm.multimodal import extract_text_content
@@ -142,7 +143,7 @@ class CommsEventMapper:
         ]
         if not calls:
             return []
-        if any(tool_call_failed(msg) for msg in calls):
+        if any(tool_call_failed(msg) for msg in calls) or has_open_work(self._config):
             self._ack_to_stream = ""
             self._answer = ""
             self._answered = False

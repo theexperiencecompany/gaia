@@ -64,6 +64,8 @@ from app.services.composio.custom_tools.gmail_constants import (
     GMAIL_BATCH_MODIFY_CAP,
     GMAIL_FORMAT_FULL,
     GMAIL_FORMAT_METADATA,
+    GMAIL_METADATA_FIELDS,
+    GMAIL_METADATA_HEADERS,
     GMAIL_TOOLKIT,
     MAX_ABSOLUTE_MESSAGES,
     NAMED_TIMEFRAME_DEFAULT_MAX,
@@ -276,11 +278,20 @@ def _fetch_message_view(
     """
     needs_body = force_body or message_view_needs_body(fields, body_processing)
     needs_full = force_body or message_view_needs_full(fields, body_processing)
+    query: _GmailQuery = (
+        {"format": GMAIL_FORMAT_FULL}
+        if needs_full
+        else {
+            "format": GMAIL_FORMAT_METADATA,
+            "metadataHeaders": GMAIL_METADATA_HEADERS,
+            "fields": GMAIL_METADATA_FIELDS,
+        }
+    )
     full = _gmail_proxy(
         user_id,
         endpoint=f"{GMAIL_API_BASE}/users/me/messages/{message_id}",
         method="GET",
-        query={"format": GMAIL_FORMAT_FULL if needs_full else GMAIL_FORMAT_METADATA},
+        query=query,
     )
     if not isinstance(full, dict):
         return None

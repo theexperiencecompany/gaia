@@ -25,6 +25,23 @@ GMAIL_BATCH_MODIFY_CAP = 1000
 GMAIL_FORMAT_FULL = "full"
 GMAIL_FORMAT_METADATA = "metadata"
 
+# Exact headers read by mail_templates and gmail_signals; drops 30+ Received/DKIM headers (~90% smaller).
+GMAIL_METADATA_HEADERS: list[str] = [
+    "From",
+    "To",
+    "Cc",
+    "Bcc",
+    "Subject",
+    "Date",
+    "Reply-To",
+    "In-Reply-To",
+    "References",
+    "List-Unsubscribe",
+    "Precedence",
+    "Auto-Submitted",
+]
+GMAIL_METADATA_FIELDS = "id,threadId,labelIds,snippet,internalDate,payload/headers"
+
 # Bounded fan-out for per-message GET calls within one page (Gmail allows 250
 # quota units/sec/user; 5 units per messages.get = 50/sec).
 FETCH_CONCURRENCY = 20

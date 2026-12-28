@@ -198,10 +198,17 @@ async def _recall(user_id: str, query: str) -> MemorySearchResult | None:
         return None
 
 
+_ANAPHORIC_REF_RE: Final = re.compile(
+    r"\b(?:it|its|that|this|those|these|them|they|their|him|his|her|hers|he|she|"
+    r"the (?:email|message|thread|meeting|event|doc|document|draft|file|todo|task|reminder))\b",
+    re.IGNORECASE,
+)
+
+
 def _is_substantive_request_query(query: str) -> bool:
-    """Return whether request_query carries enough standalone signal to skip re-embedding the brief."""
+    """Return whether request_query carries standalone signal (no unresolved pronouns) to skip brief recall."""
     stripped = query.strip()
-    if _is_trivial_ack(stripped):
+    if _is_trivial_ack(stripped) or _ANAPHORIC_REF_RE.search(stripped):
         return False
     return len(stripped) >= 12 and len(stripped.split()) >= 3
 
@@ -275,10 +282,13 @@ _TRIVIAL_ACK_WORDS: Final = frozenset(
     }
 )
 _GAIA_PRODUCT_QUERY_RE: Final = re.compile(
-    r"\b(?:gaia|heygaia|privacy|billing|plan|upgrade|pricing|connect|integration|mcp|"
+    r"\b(?:gaia|heygaia|experience company|founder|founders|team|built you|created you|"
+    r"who made|open[- ]?source|github|privacy|encrypt|security|train on|billing|plan|pro|"
+    r"free|cost|refund|subscription|upgrade|pricing|connect|integration|mcp|"
     r"whatsapp|telegram|imessage|discord|slack|desktop|browser|live view|shortcut|voice|"
     r"workflow|reminder|todo|memory|skill|self[- ]?host|account|delete\s+\w*\s*account|"
-    r"notification|what can you|how do you|who made you|can you)\b",
+    r"notification|inbox desk|brief|roadmap|different from|website|community|"
+    r"what can you|how do you|can you)\b",
     re.IGNORECASE,
 )
 _TASK_FILES_SEGMENT_RE: Final = re.compile(
@@ -365,7 +375,10 @@ async def build_said_before_block(ctx: SectionContext) -> str:
 
 async def build_gaia_knowledge_block(ctx: SectionContext) -> str:
     request = ctx.request_query or ctx.query
-    if not request or _is_trivial_ack(request) or not _GAIA_PRODUCT_QUERY_RE.search(request):
+    # Bypass the English keyword gate for non-ASCII queries so non-English product questions still search.
+    if not request or _is_trivial_ack(request):
+        return ""
+    if request.isascii() and not _GAIA_PRODUCT_QUERY_RE.search(request):
         return ""
     try:
         results = await search_knowledge(request, limit=5)

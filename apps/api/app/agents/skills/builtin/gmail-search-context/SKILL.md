@@ -12,11 +12,12 @@ target: gmail_agent
 ## Step 2: Fetch (`GMAIL_FETCH_MESSAGES` / `GMAIL_FETCH_THREAD`)
 `GMAIL_FETCH_MESSAGES` self-paginates server-side in one call (never split one query's pages across subagents). For multi-account or multi-month sweeps, fan out parallel `spawn_subagent(integration_ids=["gmail"])` per slice.
 
-- **Broad scans / counts**: start with lightweight fields `["id","threadId","from","to","subject","snippet","time","isRead","labels"]` and pull `body` via `GMAIL_FETCH_THREAD(thread_ids=[...])` only for threads that need full reading; include `"body"` directly only for small targeted queries or triage.
+- **Broad scans / counts**: start with lightweight fields `["id","threadId","from","to","subject","snippet","time","isRead","labels"]` AND `body_processing="none"` (stays metadata-only even past 50 messages — ~3s instead of full-body download/compaction), then pull `body` via `GMAIL_FETCH_THREAD(thread_ids=[...])` only for matching threads; include `"body"` directly only for small targeted queries or triage.
+- **Parallel angles**: when checking 2–3 distinct search angles (e.g. inbox triage + specific keyword/sender), fire them in parallel in ONE turn (or via `batch_read`) instead of sequential turns.
 - **Today's new mail**: narrow to `timeframe="today"`.
 - **Inbox triage / "who do I owe a reply?" / "what needs attention today?"**: ALWAYS use `query="in:inbox", timeframe="7d"` (or `in:inbox is:unread`) — unanswered questions and invoices often arrived days earlier.
 - **Contacts**: `GMAIL_SEARCH_PEOPLE(query=..., page_size=10)`.
-- **Saved JSONL (>50 messages)**: NEVER read the whole file into context. Mine with `query_json(path=..., where=[...], fields=[...], limit=<record_count>)` or `grep`. For huge windows ("output truncated" >30k chars), re-fetch in smaller date ranges (`after:`/`before:`) or split line ranges across parallel `spawn_subagent` calls.
+- **Saved JSONL (>50 messages)**: NEVER read the whole file into context. Mine with `query_json(path=..., where=[...], fields=[...], limit=<record_count>)` or `grep` (note: `time` is a text date, so `gt`/`lt` does not order by date). For huge windows ("output truncated" >30k chars), re-fetch in smaller date ranges (`after:`/`before:`) or split line ranges across parallel `spawn_subagent` calls.
 
 ## Step 3: Progressive Search
 If a specific query returns empty, broaden meaningfully (drop date → sender → extra synonyms down to the core anchor term). Never re-fire near-identical queries.

@@ -129,13 +129,14 @@ def _loaded_here(item: _InputItem) -> list[str] | None:
     return opening.get("tools_loaded_here")
 
 
-def _place_loaded_tools(request: _Opening) -> None:
-    """Move each tool a stand-in names out of the tools list, to that stand-in's place in the input."""
+def _place_loaded_tools(request: _Opening) -> set[int]:
+    """Move each tool a stand-in names out of tools into input; return dropped stand-in indices."""
     offered: list[_OfferedTool] = request["tools"]
     by_name = {tool.get("name"): tool for tool in offered}
     moved: set[str | None] = set()
+    dropped: set[int] = set()
     shaped: list[_InputItem] = []
-    for item in request["input"]:
+    for idx, item in enumerate(request["input"]):
         names = _loaded_here(item)
         if names is None:
             shaped.append(item)
@@ -145,9 +146,12 @@ def _place_loaded_tools(request: _Opening) -> None:
             tools = [by_name[name] for name in loaded]
             shaped.append({"type": "additional_tools", "role": "developer", "tools": tools})
             moved.update(loaded)
+        else:
+            dropped.add(idx)
     request["input"] = shaped
     if moved:
         request["tools"] = [tool for tool in offered if tool.get("name") not in moved]
+    return dropped
 
 
 def _is_tool_standin(message: BaseMessage) -> bool:
@@ -159,18 +163,25 @@ def _is_tool_standin(message: BaseMessage) -> bool:
     return isinstance(first, dict) and "tools_loaded_here" in first
 
 
-def _opening_breakpoint_places(messages: Sequence[BaseMessage]) -> list[int]:
-    """Return opening indices to mark (30m): the last APP_GUIDE (if any) and DYNAMIC_STABLE."""
+def _opening_breakpoint_places(
+    messages: Sequence[BaseMessage], dropped_indices: frozenset[int] = frozenset()
+) -> list[int]:
+    """Return opening input indices to mark (30m): last APP_GUIDE (if any) and DYNAMIC_STABLE."""
     last_guide: int | None = None
     dynamic: int | None = None
+    input_pos = 0
     for place, message in enumerate(messages):
+        if place in dropped_indices:
+            continue
+        cur_pos = input_pos
+        input_pos += 1
         if place == 0 or _is_tool_standin(message):
             continue
         slot = slot_of(message)
         if slot is PromptSlot.APP_GUIDE:
-            last_guide = place
+            last_guide = cur_pos
         elif slot is PromptSlot.DYNAMIC_STABLE:
-            dynamic = place
+            dynamic = cur_pos
         elif slot is not PromptSlot.ONBOARDING:
             break
     places = [p for p in (last_guide, dynamic) if p is not None]
@@ -333,10 +344,11 @@ class _ResponsesOpenAI(ChatOpenAI):
         )
         # cast: the same body, by the parts of its declared shape the cache matches on.
         opening = cast("_Opening", payload)
+        dropped_indices: frozenset[int] = frozenset()
         if tool_placements:
-            _place_loaded_tools(opening)
+            dropped_indices = frozenset(_place_loaded_tools(opening))
         if self.marks_shared_prefix:
-            _mark_shared_prefix(opening, _opening_breakpoint_places(messages))
+            _mark_shared_prefix(opening, _opening_breakpoint_places(messages, dropped_indices))
         if self.reasoning is not None:
             # The lane's reasoning replaces comms' effort; a thinking model rejects temperature,
             # and its reasoning tokens count against the cap.

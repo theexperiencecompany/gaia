@@ -98,22 +98,16 @@ _STATELESS_CMD_RE = re.compile(
     r"^\s*(?:"
     r"(?:please\s+|can you\s+|could you\s+|hey gaia[,!\s]+)*"
     r"(?:"
-    r"(?:add|create|make|set|delete|remove|clear|complete|check off|mark|list|show|"
-    r"get|find|update|rename|pause|resume|run|cancel|stop|count|check|look through|"
-    r"summarize|draft|label|archive|move|reschedule|put|book|schedule|block|search|"
-    r"switch|change|open|use|generate|produce)\s+"
-    r"(?:(?:a|an|the|all|my|just|two|three|four|five|\d+)\s+|automated\s+|downloadable\s+|"
-    r"live\s+|tomorrow's\s+|today's\s+)*"
-    r"(?:todo|to-?do|todos|to-?dos|task|tasks|minutes?|hours?|"
+    r"(?:list|show|get|find|count|check|look through|summarize|search)\s+"
+    r"(?:(?:a|an|the|all|my|just|two|three|four|five|\d+)\s+|"
+    r"tomorrow's\s+|today's\s+)*"
+    r"(?:todo|to-?do|todos|to-?dos|task|tasks|"
     r"reminder|reminders|workflow|workflows|label|labels|overdue|completed|open|upcoming|"
     r"notification|notifications|calendar|event|events|meeting|meetings|1:1|standup|"
-    r"email|emails|inbox|unread|message|messages|reply|draft|"
-    r"browser|https?://|pdf|word\s+doc|excel|csv|powerpoint|spreadsheet|"
+    r"email|emails|inbox|unread|message|messages|"
     r"gaia\s+subscription|home\s+timezone|default\s+response\s+style)\b"
+    r"|(?:create|generate|produce)\s+(?:a\s+)?downloadable\s+(?:pdf|word\s+doc|excel|csv|powerpoint|spreadsheet)\b"
     r"|check\s+(?:if\s+i\s+have|what\s+(?:events|meetings|emails|todos|reminders)\s+i\s+have)\b"
-    r"|add\s*:"
-    r"|put\s+.+\s+on\s+my\s+calendar\b"
-    r"|remind\s+me\s+(?:to|about|at|in|on|every)\b"
     r"|do\s+i\s+have\s+(?:any\s+)?(?:clashes|conflicts|meetings|events|todos|reminders|emails|unread)\b"
     r"|am\s+i\s+(?:free|busy|open)\b"
     r"|anything\s+on\s+(?:today|tomorrow|this\s+week|in\s+\d+\s+days?)\b"
@@ -355,20 +349,35 @@ def _unforgotten(
     return kept, kept_context
 
 
+def _fallback_ingest_slice(messages: Sequence[AnyMessage]) -> Sequence[AnyMessage]:
+    """Return a bounded tail that still reaches at least the latest real user message."""
+    if len(messages) <= _MAX_FALLBACK_INGEST_MESSAGES:
+        return messages
+    cut = len(messages) - _MAX_FALLBACK_INGEST_MESSAGES
+    for idx in range(len(messages) - 1, -1, -1):
+        msg = messages[idx]
+        if (
+            isinstance(msg, HumanMessage)
+            and slot_of(msg) is PromptSlot.CONVERSATION
+            and not is_conversation_summary(msg)
+            and not is_gaia_authored_note(msg)
+            and not _is_system_event_note(msg)
+        ):
+            cut = min(cut, idx)
+            break
+    return messages[cut:]
+
+
 async def _messages_to_ingest(
     user_id: str, thread_id: str | None, messages: Sequence[AnyMessage]
 ) -> tuple[Sequence[AnyMessage], int]:
     """Return the slice of the thread to extract from, and how much of it is context.
 
     Returns (messages, context_count): the first context_count entries were
-    already ingested. Falls back to the whole thread when the high-water
-    mark is missing or stale — a re-ingest is wasteful, losing a disclosure is not.
+    already ingested. Falls back to the recent tail (always including the latest
+    user message) when the high-water mark is missing or stale.
     """
-    fallback = (
-        messages[-_MAX_FALLBACK_INGEST_MESSAGES:]
-        if len(messages) > _MAX_FALLBACK_INGEST_MESSAGES
-        else messages
-    )
+    fallback = _fallback_ingest_slice(messages)
     if not thread_id:
         return fallback, 0
     if not redis_cache.client:

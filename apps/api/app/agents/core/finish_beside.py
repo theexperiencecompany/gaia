@@ -13,12 +13,12 @@ from typing import NamedTuple
 from langchain_core.messages import (
     AIMessage,
     AnyMessage,
-    HumanMessage,
     InvalidToolCall,
     ToolCall,
     ToolMessage,
 )
 
+from app.agents.core.delegation_window import running_turn_start
 from app.agents.core.outcome_review import answered_by_the_gate, effective_call
 from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.llm.multimodal import extract_text_content
@@ -123,11 +123,8 @@ _MAX_PRIOR_LIGHT_WORK_TOOLS = 2
 
 
 def _current_run_messages(messages: Sequence[AnyMessage]) -> Sequence[AnyMessage]:
-    last_human_idx = max(
-        (idx for idx, msg in enumerate(messages) if isinstance(msg, HumanMessage)),
-        default=-1,
-    )
-    return messages[last_human_idx + 1 :]
+    start = running_turn_start(messages)
+    return messages[start + 1 :] if start is not None else messages
 
 
 def _has_prior_work_tools(step: AIMessage, messages: Sequence[AnyMessage]) -> bool:

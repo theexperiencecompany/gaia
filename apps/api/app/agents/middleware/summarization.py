@@ -797,31 +797,39 @@ _FOLD_TOOL_OUTPUT_TAIL_CHARS = 400
 _FOLD_OMITTED_SCHEMA_TOOLS = frozenset({ACTIVATE_INTEGRATION_TOOL_NAME, "retrieve_tools"})
 
 
+_SCHEMA_WALL_MARKER = "\n## "
+_ACTIVATION_ERROR_CUES = ("not connected", "connect ", "reconnect", "failed", "error:", "expired")
+
+
+def _strip_schema_wall(content: str) -> str:
+    """Keep non-schema preamble (user instructions, metadata, errors) and omit tool-schema blocks."""
+    idx = content.find(_SCHEMA_WALL_MARKER)
+    note = "[tool schemas omitted — loaded tools preserved separately]"
+    if idx != -1:
+        prefix = content[:idx].strip()
+        return f"{prefix}\n{note}" if prefix else note
+    lower = content.lower()
+    if any(cue in lower for cue in _ACTIVATION_ERROR_CUES):
+        return content
+    return note if len(content) > _FOLD_TOOL_OUTPUT_MAX_CHARS else content
+
+
 def _clip_for_fold(messages: Sequence[AnyMessage]) -> list[AnyMessage]:
     """Clip large plain-text ToolMessage bodies and omit preserved tool-schema walls before folding."""
     clipped: list[AnyMessage] = []
     for msg in messages:
         if isinstance(msg, ToolMessage) and isinstance(msg.content, str):
-            if msg.name in _FOLD_OMITTED_SCHEMA_TOOLS:
-                clipped.append(
-                    msg.model_copy(
-                        update={
-                            "content": "[tool schemas omitted — loaded tools preserved separately]"
-                        }
-                    )
-                )
-            elif len(msg.content) > _FOLD_TOOL_OUTPUT_MAX_CHARS:
-                dropped = (
-                    len(msg.content) - _FOLD_TOOL_OUTPUT_HEAD_CHARS - _FOLD_TOOL_OUTPUT_TAIL_CHARS
-                )
-                body = (
-                    f"{msg.content[:_FOLD_TOOL_OUTPUT_HEAD_CHARS]}"
+            text = msg.content
+            if msg.name in _FOLD_OMITTED_SCHEMA_TOOLS and msg.status != "error":
+                text = _strip_schema_wall(text)
+            if len(text) > _FOLD_TOOL_OUTPUT_MAX_CHARS:
+                dropped = len(text) - _FOLD_TOOL_OUTPUT_HEAD_CHARS - _FOLD_TOOL_OUTPUT_TAIL_CHARS
+                text = (
+                    f"{text[:_FOLD_TOOL_OUTPUT_HEAD_CHARS]}"
                     f"\n... [clipped {dropped} chars for fold] ...\n"
-                    f"{msg.content[-_FOLD_TOOL_OUTPUT_TAIL_CHARS:]}"
+                    f"{text[-_FOLD_TOOL_OUTPUT_TAIL_CHARS:]}"
                 )
-                clipped.append(msg.model_copy(update={"content": body}))
-            else:
-                clipped.append(msg)
+            clipped.append(msg.model_copy(update={"content": text}) if text != msg.content else msg)
         else:
             clipped.append(msg)
     return clipped

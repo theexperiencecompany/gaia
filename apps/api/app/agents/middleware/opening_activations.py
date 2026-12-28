@@ -34,7 +34,11 @@ def _to_open(opens_with: Sequence[str], messages: Sequence[AnyMessage]) -> list[
     while start is not None and INBOX_ENTRY_ID in messages[start].additional_kwargs:
         start = running_turn_start(messages[:start])
     running = messages[start or 0 :]
-    if any(isinstance(message, AIMessage) for message in running):
+    if any(
+        isinstance(message, AIMessage)
+        and not message.response_metadata.get(OPENING_STEP_METADATA_KEY)
+        for message in running
+    ):
         return []
     return [name for name in sorted(set(opens_with)) if not still_active(messages, name)]
 

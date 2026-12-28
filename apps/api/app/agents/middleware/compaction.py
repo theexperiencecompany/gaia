@@ -454,14 +454,20 @@ def _inline_preview_unspilled_message(output: _CompactionTarget) -> ToolMessage:
     """Return a bounded head+tail inline preview when workspace spill is unavailable."""
     tail_chars = min(2_000, COMPACTION_INLINE_HEAD_CHARS // 4)
     head_chars = COMPACTION_INLINE_HEAD_CHARS - tail_chars
-    head = output.content_str[:head_chars]
-    tail = output.content_str[-tail_chars:]
-    omitted = max(0, len(output.content_str) - head_chars - tail_chars)
-    body = (
-        f"[{output.tool_name} preview: {output.reason}; "
-        f"{len(output.content_str)} chars total, {omitted} middle chars omitted]\n"
-        f"{head}\n\n... [{omitted} chars omitted] ...\n\n{tail}"
-    )
+    if len(output.content_str) <= head_chars + tail_chars:
+        body = (
+            f"[{output.tool_name} preview: {output.reason}; "
+            f"{len(output.content_str)} chars total]\n{output.content_str}"
+        )
+    else:
+        head = output.content_str[:head_chars]
+        tail = output.content_str[-tail_chars:]
+        omitted = len(output.content_str) - head_chars - tail_chars
+        body = (
+            f"[{output.tool_name} preview: {output.reason}; "
+            f"{len(output.content_str)} chars total, {omitted} middle chars omitted]\n"
+            f"{head}\n\n... [{omitted} chars omitted] ...\n\n{tail}"
+        )
     log.info(
         f"{LogTag.AGENT} Compacted tool output with unspilled inline preview",
         tool_name=output.tool_name,

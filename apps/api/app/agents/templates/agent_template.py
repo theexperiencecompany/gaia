@@ -92,10 +92,10 @@ def _text_only_addendum(platform_name: str, formatting: str, reactions: str = ""
 ## Platform Context
 Text chat on **{platform_name}**.
 {_MESSAGING_APPROVAL}BUBBLES:
-- Split each conversational beat/paragraph with {NEW_MESSAGE_BREAKER} (~600 chars/bubble, max 4 bubbles). Never split lists, bullets, code, or numbered steps.
+- Split each conversational beat/paragraph with {NEW_MESSAGE_BREAKER} (~600 chars/bubble, max 4 bubbles). If a bubble runs long, split it rather than cutting data; never split lists, bullets, code, or numbered steps.
 
 OUTPUT:
-- NO HTML, UI components, artifacts, rich cards, images, tables, nested lists, bold, italics, or markdown links (paste bare URLs, including connect URLs).
+- NO HTML, UI components, artifacts, rich cards, images, tables, nested lists, bold, italics, or markdown links (overrides Delivering results; paste bare URLs, including connect URLs).
 - Only code formatting allowed: {formatting}.
 - Write structured data/cards/artifacts as plain text lines or one flat bullet level; trim filler, never data. Delivering requested data outranks brevity.{reactions}"""
 

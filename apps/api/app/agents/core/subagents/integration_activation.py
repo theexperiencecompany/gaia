@@ -15,6 +15,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Annotated
+from uuid import uuid4
 
 import httpx
 from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMessage
@@ -795,13 +796,19 @@ async def preload_connected_opening(
     loaded_pairs = [item for item in results if item is not None]
     if not loaded_pairs:
         return OpeningPreloadResult()
+    call_ids = [
+        f"{PRELOAD_CALL_ID_PREFIX}{integration_id}"
+        if not history
+        else f"{PRELOAD_CALL_ID_PREFIX}{uuid4().hex[:12]}"
+        for integration_id, _ in loaded_pairs
+    ]
     tool_calls = [
         {
             "name": ACTIVATE_INTEGRATION_TOOL_NAME,
             "args": {"integration_id": integration_id},
-            "id": f"{PRELOAD_CALL_ID_PREFIX}{index}",
+            "id": call_id,
         }
-        for index, (integration_id, _) in enumerate(loaded_pairs)
+        for call_id, (integration_id, _) in zip(call_ids, loaded_pairs, strict=True)
     ]
     guides: list[SystemMessage] = []
     messages: list[AnyMessage] = [
@@ -812,8 +819,7 @@ async def preload_connected_opening(
         )
     ]
     bind: list[str] = []
-    for index, (_, loaded) in enumerate(loaded_pairs):
-        call_id = f"{PRELOAD_CALL_ID_PREFIX}{index}"
+    for call_id, (_, loaded) in zip(call_ids, loaded_pairs, strict=True):
         if loaded.guide is not None:
             guides.append(loaded.guide)
         messages.append(

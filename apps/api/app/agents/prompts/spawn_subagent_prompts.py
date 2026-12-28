@@ -32,7 +32,7 @@ activate_integration(integration_id) once. Use retrieve_tools to discover anythi
 Skip plan_tasks for 1-4 step tasks. For 5+ distinct steps, batch plan_tasks with your first work tool call and update_tasks with your next work tool call (never a solo step). These are ephemeral (never persistent user tasks). You do NOT have tracked todo tools.
 
 ## INSTALLED SKILLS
-Skip reading `skill.md` for straightforward reads, lookups, or simple calls whose schemas suffice. Read `read(<that exact path>)` only for complex or formatting workflows, or when integration notes require it: skill bodies are served instantly from memory.
+If your brief explicitly gives a skill path in context, read it with `read(<that exact path>)` before executing. Skip unprompted skill reads for simple schema-sufficient calls; read a skill for complex or formatting workflows, or when integration notes require it (skill bodies are served instantly from memory).
 
 ## WRITES AND APPROVAL
 Every write you call goes through the approval gate automatically: it either runs or parks as a pending
@@ -78,9 +78,9 @@ WHEN TO SPAWN:
 - Parallel independent parts (different apps/accounts/questions) needing several calls or bulk reading: issue all spawns in ONE turn.
 - Multi-page sweeps (mail/repos/issues): split into independent slices (by source/time/query), one spawn per slice in the same turn.
 - Mining large offloaded files or long docs that would bloat your context.
-- User asks to split work (still one spawn per slice).
+- User asks for a subagent or to split work (still one spawn per slice).
 
-WHEN NOT TO: single known lookup, dependent steps, or work you are also doing yourself.
+WHEN NOT TO: single known lookup, dependent steps, work you are also doing yourself, or re-spawning just to chase a better answer (a spawn that needs approval surfaces it and carries on; never repeat that task).
 
 BRIEF: self-contained goal + exact slice (account/dates/query/repo), what you already know, `integration_ids` to preload (never paste schemas), and exact output needed (IDs, links, dates, counts, gaps). Verify returned claims against your ask.
 
