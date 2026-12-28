@@ -1129,19 +1129,24 @@ def _slow_baseline(path: Path | None) -> set[str]:
 
 
 def _slow_test_findings(
-    cases: list[JUnitCase], max_seconds: float, baseline: set[str]
+    cases: list[JUnitCase], max_seconds: float, baseline: set[str], path_prefix: str = ""
 ) -> list[Finding]:
     """Return a finding for every passed test exceeding max_seconds outside the baseline."""
     findings: list[Finding] = []
     for case in cases:
         if case.failed or case.errored or case.skipped or case.seconds <= max_seconds:
             continue
+        classname = case.name.split("::", 1)[0]
         base_name = case.name.split("[", 1)[0]
-        if case.name in baseline or base_name in baseline:
+        if case.name in baseline or base_name in baseline or classname in baseline:
             continue
+        resolved = case.file
+        if not resolved or resolved.endswith("/"):
+            if path := _test_file(classname):
+                resolved = f"{path_prefix}{path}"
         findings.append(
             {
-                "file": case.file,
+                "file": resolved,
                 "line": case.line,
                 "message": f"SLOW {case.name} ({case.seconds:.1f}s > {max_seconds:g}s budget)",
                 "detail": (
@@ -1244,7 +1249,9 @@ def cmd_pytest_verdict(args: list[str]) -> int:
         )
         return 0
     if opts.max_test_seconds is not None:
-        slow = _slow_test_findings(cases, opts.max_test_seconds, _slow_baseline(opts.slow_baseline))
+        slow = _slow_test_findings(
+            cases, opts.max_test_seconds, _slow_baseline(opts.slow_baseline), opts.path_prefix
+        )
         if slow:
             report(
                 opts.lane,

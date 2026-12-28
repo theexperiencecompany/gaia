@@ -322,6 +322,7 @@ def test_pytest_verdict_fails_on_new_slow_test_and_honours_ratcheted_baseline(
     assert fail.returncode == 1
     verdict = json.loads((tmp_path / "v1" / "test-python" / "unit-a.json").read_text())
     assert verdict["status"] == "fail"
+    assert [f["file"] for f in verdict["findings"]] == ["tests/unit/test_x.py"]
     assert [f["message"] for f in verdict["findings"]] == [
         "SLOW tests.unit.test_x::test_new_slow (9.4s > 8s budget)"
     ]
