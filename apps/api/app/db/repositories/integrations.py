@@ -29,6 +29,7 @@ from sqlalchemy import (
     null,
     or_,
     select,
+    true,
     update as sql_update,
 )
 from sqlalchemy.dialects.postgresql import JSONB, Insert, aggregate_order_by, insert as pg_insert
@@ -465,7 +466,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
     async def get_public_by_slug(self, slug: str) -> IntegrationWithCreator | None:
         """Return a published integration by exact slug, with its creator."""
         found = await self._find_with_creators(
-            IntegrationRow.slug == slug, IntegrationRow.is_public.is_(True)
+            IntegrationRow.slug == slug, IntegrationRow.is_public == true()
         )
         return found[0] if found else None
 
@@ -567,7 +568,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         ):
             taken = await self._exists(
                 IntegrationRow.slug == candidate,
-                IntegrationRow.is_public.is_(True),
+                IntegrationRow.is_public == true(),
             )
             if not taken:
                 return candidate
