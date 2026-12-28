@@ -102,19 +102,18 @@ export interface CardEvent extends TranscriptEventBase {
 }
 
 /**
- * A backend-originated (proactive) message delivered through the real outbound
- * RabbitMQ consumer — recorded by the adapter's `deliverOutbound`.
+ * A message sent outside a followed chat — recorded by the adapter's `deliverOutbound`.
  */
 export interface OutboundDeliveryEvent extends TranscriptEventBase {
   type: "outbound-delivery";
   /** Platform-native destination id the backend addressed. */
   destinationId: string;
-  /** Already-rendered text the consumer handed to the adapter. */
+  /** Already-rendered text handed to the adapter. */
   text: string;
 }
 
 /**
- * A backend-originated file/photo delivered through the real outbound consumer —
+ * A file or photo delivered —
  * recorded by the adapter's `deliverOutboundFile` after the bytes are fetched.
  */
 export interface OutboundAttachmentEvent extends TranscriptEventBase {

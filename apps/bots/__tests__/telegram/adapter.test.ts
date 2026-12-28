@@ -273,9 +273,7 @@ function linkingGaia() {
     offerLinkCode: vi
       .fn()
       .mockResolvedValue({ account_email: "di***@example.com" }),
-    redeemLinkCode: vi
-      .fn()
-      .mockResolvedValue({ linked: true, delivered: true, first_contact: [] }),
+    redeemLinkCode: vi.fn().mockResolvedValue({ linked: true }),
     getFrontendUrl: () => "https://gaia.test",
   };
 }

@@ -20,8 +20,8 @@ import {
   renderForPlatform,
 } from "@gaia/shared/bots";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OutboundAttachment } from "../../../../../libs/shared/ts/src/bots/adapter/outbound-delivery.types";
 import { GaiaClient } from "../../../../../libs/shared/ts/src/bots/api";
-import type { OutboundAttachment } from "../../../../../libs/shared/ts/src/bots/consumer/envelope";
 import type { FollowSurface } from "../../../../../libs/shared/ts/src/bots/conversation/follower.types";
 import { fetchPublicAsset } from "../../../../../libs/shared/ts/src/bots/utils/public-fetch";
 import { RETRY_POLICY } from "../../../../../libs/shared/ts/src/retry";

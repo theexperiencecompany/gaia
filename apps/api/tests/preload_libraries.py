@@ -11,7 +11,6 @@ from importlib import import_module
 
 LIBRARIES = (
     "PIL.Image",
-    "aio_pika",
     "arq",
     "botocore.session",
     "bs4",

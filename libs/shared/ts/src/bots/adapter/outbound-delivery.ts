@@ -1,7 +1,6 @@
 import type { Analytics, AnalyticsId } from "../../analytics";
 import { RETRY_POLICY } from "../../retry";
 import type { GaiaClient } from "../api";
-import type { OutboundAttachment } from "../consumer/envelope";
 import type { PlatformName } from "../types";
 import { retryTransientPlatformCall } from "../utils/delivery-errors";
 import { BOT_FAILURE_REASON } from "../utils/failure-reasons";
@@ -12,11 +11,12 @@ import {
   withMimeExtension,
 } from "../utils/media";
 import { wideLog } from "../utils/wide-events";
+import type { OutboundAttachment } from "./outbound-delivery.types";
 
 /** An outbound artifact, fetched and within the platform's cap, ready to upload. */
 export interface OutboundFile {
   data: Buffer;
-  /** The envelope's declared type, else what the server sent. */
+  /** The declared type, else what the server sent. */
   mime: string;
   filename: string;
   caption: string | undefined;

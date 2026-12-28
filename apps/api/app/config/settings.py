@@ -98,7 +98,7 @@ class Settings(BrowserHostSettings):
     # Answers every request 503 MAINTENANCE and closes every WebSocket with 1013 without
     # touching a database; flip with an env var and a restart (see MaintenanceMiddleware).
     MAINTENANCE_MODE: bool = False
-    # False serves HTTP normally but starts no queue worker, cron, dead-letter tap or
+    # False serves HTTP normally but starts no queue worker, cron or
     # boot-time job scheduling. Requests can still enqueue jobs, so a private copy that
     # must not act on user data needs its own Redis.
     BACKGROUND_WORK: bool = True
@@ -479,11 +479,6 @@ class Settings(BrowserHostSettings):
                 f"{SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS} characters"
             )
         return v
-
-    # ----------------------------------------------
-    # Database & Message Queue Connections
-    # ----------------------------------------------
-    RABBITMQ_URL: str | None = None
 
     # ----------------------------------------------
     # External API Integration Keys

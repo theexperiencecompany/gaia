@@ -73,13 +73,12 @@ apiVersion: 1
 # the first route in notification-policies.yaml collapses into a single
 # "monitoring is broken" message. One true statement beats N false ones.
 #
-# The exception is the cadvisor-, Redis- and RabbitMQ-derived rules —
+# The exception is the cadvisor- and Redis-derived rules —
 # gaia-container-restarts, gaia-container-oom, gaia-redis-memory,
-# gaia-redis-evictions, gaia-rabbitmq-no-consumers — which use `OK`. Their
+# gaia-redis-evictions — which use `OK`. Their
 # datasource already has a dedicated owner: gaia-monitoring-target-down reports
-# a dead cadvisor, gaia-redis-down reports a dead Redis, and gaia-target-down
-# covers the rabbitmq scrape job, so a datasource error here is that owner's
-# alert, not a second copy of it.
+# a dead cadvisor, and gaia-redis-down reports a dead Redis,
+# so a datasource error here is that owner's alert, not a second copy of it.
 #
 # `noDataState` is a genuine per-rule judgement and is NOT uniform. NoData on a
 # probe or an `up` series means the target vanished, which is real and should
@@ -97,6 +96,11 @@ deleteRules:
     uid: gaia-postgres-down
   - orgId: 1
     uid: gaia-postgres-connections
+  # Bots hear what they owe from the API; gaia-bot-not-following watches that.
+  - orgId: 1
+    uid: gaia-rabbitmq-backlog
+  - orgId: 1
+    uid: gaia-rabbitmq-no-consumers
 
 groups:
   - orgId: 1
@@ -216,56 +220,6 @@ groups:
           severity: warning
           service: api
 
-      # 3. RabbitMQ ready messages backlog >1000 for 5m
-      - uid: gaia-rabbitmq-backlog
-        title: Bot replies are piling up undelivered
-        condition: C
-        data:
-          - refId: A
-            relativeTimeRange: { from: 300, to: 0 }
-            datasourceUid: prometheus
-            model:
-              refId: A
-              expr: sum(rabbitmq_queue_messages_ready)
-              instant: true
-          - refId: B
-            datasourceUid: __expr__
-            model:
-              refId: B
-              type: reduce
-              expression: A
-              reducer: last
-          - refId: C
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: B
-              conditions:
-                - evaluator: { type: gt, params: [1000] }
-        noDataState: OK
-        execErrState: Error
-        for: 5m
-        annotations:
-          summary: >-
-            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} messages are queued in
-            RabbitMQ waiting to be delivered (threshold 1000){{ else }}Unable to read
-            the RabbitMQ queue depth — this rule could not be evaluated, which almost
-            always means Prometheus is down or unreachable.{{ end }}
-          description: >-
-            RabbitMQ carries outbound bot delivery on the durable
-            outbound.discord/slack/telegram/whatsapp queues. Assistant replies
-            have been generated but are not reaching users on those platforms.
-            This total is aggregated across queues — open the "Queue Depth by
-            Queue" panel to see which platform is stuck, then check whether that
-            bot's consumer is still connected.
-          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-rabbitmq-backlog
-          __dashboardUid__: gaia-rabbitmq
-          __panelId__: "4"
-        labels:
-          severity: warning
-          service: rabbitmq
-
       # 4. ARQ failed tasks >5 in 15m
       - uid: gaia-arq-failures
         title: Background jobs are failing
@@ -359,9 +313,9 @@ groups:
             almost always means Prometheus is down or unreachable.{{ end }}
           description: >-
             Every stateful volume shares this one disk — Postgres data, Redis,
-            RabbitMQ, 30 days of Prometheus history, Loki logs and the
+            30 days of Prometheus history, Loki logs and the
             cached embedding and voice models. Filling it takes down Postgres
-            writes, RabbitMQ persistence and log ingestion at the same time.
+            writes and log ingestion at the same time.
             Prometheus retention and Loki are usually the largest reclaimable
             consumers.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-host-disk
@@ -492,7 +446,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: up{job=~"gaia-api|redis|jfs_meta_redis|rabbitmq"}
+              expr: up{job=~"gaia-api|redis|jfs_meta_redis"}
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -524,12 +478,11 @@ groups:
             {{ if $values.B }}{{ if eq $labels.job "gaia-api" }}The API container is down, or
             its /metrics endpoint is rejecting Prometheus. If "Public API is unreachable" is
             in this thread too, users are affected; if not, only monitoring of the API is
-            blind.{{ else if eq $labels.job "rabbitmq" }}The message broker is down, so replies
-            to bot users are not being delivered.{{ else }}This is the metrics exporter beside
+            blind.{{ else }}This is the metrics exporter beside
             {{ $labels.job }}, not the database itself. The database may be healthy; its own
             alert fires if it is not. Until the exporter is back, that database is
-            unmonitored.{{ end }}{{ else }}One of the API, the message broker or a database
-            exporter stopped answering Prometheus.{{ end }}
+            unmonitored.{{ end }}{{ else }}The API or a database exporter
+            stopped answering Prometheus.{{ end }}
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-target-down
           __dashboardUid__: gaia-overview
           __panelId__: "5"
@@ -1058,7 +1011,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: up{job!~"gaia-api|redis|jfs_meta_redis|rabbitmq|voice_agent"}
+              expr: up{job!~"gaia-api|redis|jfs_meta_redis|voice_agent"}
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -1163,7 +1116,7 @@ groups:
           incident: availability
 
       # 34. The API cannot reach one of the services it needs. /health/ready
-      # makes a real round trip to Postgres, Redis and RabbitMQ and answers
+      # makes a real round trip to Postgres and Redis and answers
       # 503 when any fails. No dashboard link: nothing charts this probe.
       - uid: gaia-api-dependencies-not-ready
         title: API cannot reach one of its databases
@@ -1193,7 +1146,7 @@ groups:
         annotations:
           summary: The API readiness check has been failing for 3 minutes
           description: >-
-            The API is up but one of Postgres, Redis or RabbitMQ did
+            The API is up but Postgres or Redis did
             not answer it. Each has its own alert, which will be in this thread
             if it is the cause. Read
             /health/ready from inside the stack: its body names the service that
@@ -1415,6 +1368,53 @@ groups:
           service: bots
           incident: availability
 
+      # 37. A bot process is running but the API's stream of chats to follow is closed.
+      # What it owes waits in Postgres and goes out when the stream opens. max: a bot a
+      # deploy replaced reports 0 until it stops, beside the new one's 1.
+      - uid: gaia-bot-not-following
+        title: A bot is not hearing from GAIA
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: max by (platform) (gaia_bot_following{job="bots"})
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          headline: >-
+            {{ if $values.B }}The {{ $labels.platform | title }} bot is not hearing from GAIA{{ else }}A bot is not hearing from GAIA{{ end }}
+          summary: >-
+            {{ if $values.B }}The {{ $labels.platform }} bot's stream from the API has
+            been closed for 5 minutes{{ else }}Unable to read the bots' streams — this
+            rule could not be evaluated, which almost always means Prometheus is down
+            or unreachable.{{ end }}
+          description: >-
+            Reminders, briefs and finished work are not reaching users on this
+            platform. Nothing is lost: each chat's undelivered messages are kept in
+            Postgres and go out once the bot connects. Read the bot's
+            conversations_to_follow events for why the API refuses or drops it.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-bot-not-following
+        labels:
+          severity: critical
+          service: bots
+          incident: availability
+
   # Extended coverage: failure modes that historically went unmonitored
   # (cert expiry, OOM kills, Redis memory pressure, stuck queues). All metrics
   # verified present in prod Prometheus before adding.
@@ -1615,52 +1615,6 @@ groups:
         labels:
           severity: warning
           service: redis
-
-      # 19. RabbitMQ backlog with NO consumers (a consumer died; work stuck)
-      - uid: gaia-rabbitmq-no-consumers
-        title: Bot messages are queued with nothing consuming them
-        condition: C
-        data:
-          - refId: A
-            relativeTimeRange: { from: 300, to: 0 }
-            datasourceUid: prometheus
-            model:
-              refId: A
-              expr: (sum(rabbitmq_queue_messages_ready) > 100) and (sum(rabbitmq_queue_consumers) == 0)
-              instant: true
-          - refId: B
-            datasourceUid: __expr__
-            model: { refId: B, type: reduce, expression: A, reducer: last }
-          - refId: C
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: B
-              conditions:
-                - evaluator: { type: gt, params: [0] }
-        noDataState: OK
-        execErrState: OK
-        for: 5m
-        annotations:
-          summary: >-
-            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} messages are queued
-            and no consumer is attached to drain them{{ else }}Unable to read the
-            RabbitMQ queue and consumer counts — this rule could not be evaluated, which
-            almost always means Prometheus is down or unreachable.{{ end }}
-          description: >-
-            Every bot consumer has died or lost its connection while the API kept
-            publishing, so all four platforms have stopped delivering. Messages
-            are persistent with a dead-letter exchange, so the backlog drains on
-            its own once a consumer reconnects — but until then users are getting
-            silence. Check whether the bot containers are running before
-            restarting anything.
-          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-rabbitmq-no-consumers
-          __dashboardUid__: gaia-rabbitmq
-          __panelId__: "7"
-        labels:
-          severity: critical
-          service: rabbitmq
 
       # 24. Host is running out of inodes. Independent of the byte-usage rule:
       # inode exhaustion returns ENOSPC on every write while `df -h` still shows

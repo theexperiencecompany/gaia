@@ -8,7 +8,7 @@ export default defineConfig({
   clean: true,
   noExternal: [/.*/],
   // Shebang first so dist/cli.js is directly executable as the gaia-sim bin; the
-  // createRequire shim lets bundled CJS deps (axios, amqplib) call require() from
+  // createRequire shim lets bundled CJS deps (axios) call require() from
   // an ESM bundle. Node strips the shebang on library import, so it's harmless here.
   banner: {
     js: `#!/usr/bin/env node\nimport{createRequire}from"module";const require=createRequire(import.meta.url);`,

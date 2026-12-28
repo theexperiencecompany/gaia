@@ -26,32 +26,25 @@ from app.models.bot_models import (
     LinkOfferAnswerRequest,
     OfferLinkCodeRequest,
 )
-from app.models.conversation_log_models import Entry, Notice, UserMessage
 from app.models.payment_models import PlanType
-from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
+from app.models.platform_models import PlatformLinkResult
 from app.models.user_models import (
-    AuthenticatedUser,
     OnboardingNeed,
     OnboardingPreferences,
     UserDocument,
 )
-from app.services.conversation.runtime import install_runtime_ports
-from app.services.outbound_delivery import OutboundResult
 from app.services.platform_link_code_service import LinkCodeClaim, PlatformLinkCodePayload
-from app.services.platform_link_completion import PostLinkSideEffectError
+from app.services.platform_link_completion import FirstContact, PostLinkSideEffectError
 from app.services.platform_link_service import (
     AccountHasDifferentPlatformError,
     PlatformAccountTakenError,
 )
 from app.utils.errors import AppError
 from app.utils.log_identifiers import hash_platform_user_id
-from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log, log_context
 from tests.helpers import last_await
-from tests.unit.services.conversation.runtime_doubles import Runtime
 
 from app.api.v1.endpoints.bot_links import (  # isort: skip
-    _persist_first_contact,
     create_link_token,
     decline_link_code,
     get_link_token_info,
@@ -382,7 +375,6 @@ RELEASE_PATCH = "app.api.v1.endpoints.bot_links.release_platform_link_code"
 COMPLETE_PATCH = "app.api.v1.endpoints.bot_links.complete_platform_link"
 USER_PATCH = "app.api.v1.endpoints.bot_links.get_user_by_id"
 CONTACT_PATCH = "app.api.v1.endpoints.bot_links.build_first_contact"
-PERSIST_PATCH = "app.api.v1.endpoints.bot_links._persist_first_contact"
 # The repository lookup under ``resolve_bot_user``: patched there so the endpoint's
 # real document -> AuthenticatedUser build still runs.
 LINKED_LOOKUP_PATCH = "app.utils.auth_utils.user_repository.get_by_platform_id"
@@ -406,11 +398,6 @@ def _link_result(is_new_link: bool = True) -> PlatformLinkResult:
         connected_at="2026-09-01T00:00:00Z",
         is_new_link=is_new_link,
     )
-
-
-def _completion(is_new_link: bool = True, delivered: bool = True) -> PlatformLinkCompletion:
-    """Build what the endpoint gets back from link completion."""
-    return PlatformLinkCompletion(link=_link_result(is_new_link), first_contact_delivered=delivered)
 
 
 class TestRedeemLinkCode:
@@ -456,7 +443,6 @@ class TestRedeemLinkCode:
         """Stub the bundle composer (its own copy is proven in test_first_contact.py); here only that the endpoint returns whatever it composed matters."""
         with (
             patch(CONTACT_PATCH, new_callable=AsyncMock, return_value=BUBBLES) as mock_contact,
-            patch(PERSIST_PATCH, new_callable=AsyncMock),
         ):
             yield mock_contact
 
@@ -483,24 +469,22 @@ class TestRedeemLinkCode:
             ),
             patch(DISCARD_PATCH, new_callable=AsyncMock) as mock_discard,
             patch(
-                COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()
+                COMPLETE_PATCH, new_callable=AsyncMock, return_value=_link_result()
             ) as mock_complete,
         ):
             response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
-        # Delivered on the outbound queue, so the bot is handed nothing to send.
-        assert response.json() == {"linked": True, "delivered": True, "first_contact": []}
+        assert response.json() == {"linked": True}
         mock_discard.assert_awaited_once_with("CODE123")
         # The code, not the request body, decides which GAIA user gets linked.
-        # The composed first contact travels with the link: completion delivers
-        # it on the outbound queue, so the bot has nothing to send.
+        # The composed first contact travels with the link: completion says it.
         mock_complete.assert_awaited_once_with(
             LINKED_USER_ID,
             "telegram",
             "TG42",
             profile={"username": "tg_user", "display_name": "TG User"},
-            first_contact=BUBBLES,
+            first_contact=FirstContact(BUBBLES),
         )
 
     @patch(
@@ -508,11 +492,9 @@ class TestRedeemLinkCode:
         new_callable=AsyncMock,
         side_effect=_as_redeemer,
     )
-    @pytest.mark.parametrize("delivered", [True, False])
     async def test_a_code_from_settings_confirms_the_link_without_a_second_introduction(
-        self, _auth: AsyncMock, client: AsyncClient, _first_contact: AsyncMock, delivered: bool
+        self, _auth: AsyncMock, client: AsyncClient, _first_contact: AsyncMock
     ):
-        """The bot is handed the confirmation when the queue refused it, so nobody links into silence."""
         confirmation = [
             "✅ **You're connected**\n\nYour Telegram account is linked. "
             "Message me anytime, or send `/help` to see what I can do."
@@ -526,20 +508,14 @@ class TestRedeemLinkCode:
             patch(
                 COMPLETE_PATCH,
                 new_callable=AsyncMock,
-                return_value=_completion(delivered=delivered),
+                return_value=_link_result(),
             ) as mock_complete,
-            patch(PERSIST_PATCH, new_callable=AsyncMock) as mock_persist,
         ):
             response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
-        assert response.json() == {
-            "linked": True,
-            "delivered": delivered,
-            "first_contact": [] if delivered else confirmation,
-        }
-        assert last_await(mock_complete).kwargs["first_contact"] == confirmation
+        assert response.json() == {"linked": True}
+        assert last_await(mock_complete).kwargs["first_contact"] == FirstContact(confirmation)
         _first_contact.assert_not_awaited()
-        mock_persist.assert_not_awaited()
         mock_discard.assert_awaited_once_with("CODE123")
 
     @patch(
@@ -565,7 +541,7 @@ class TestRedeemLinkCode:
                 return_value=_claimed(),
             ),
             patch(DISCARD_PATCH, new_callable=AsyncMock),
-            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
+            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_link_result()),
         ):
             response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
@@ -578,132 +554,24 @@ class TestRedeemLinkCode:
         new_callable=AsyncMock,
         side_effect=_as_redeemer,
     )
-    async def test_the_exchange_is_persisted_so_the_next_turn_has_context(
-        self, _auth: AsyncMock, client: AsyncClient, _linked_user: AsyncMock
-    ):
-        """No chat turn ran, so nothing else writes this; without it the user's next message lands in an empty thread."""
-        _linked_user.return_value = UserDocument(
-            email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
-        )
-        with (
-            patch(
-                CLAIM_PATCH,
-                new_callable=AsyncMock,
-                return_value=_claimed(),
-            ),
-            patch(DISCARD_PATCH, new_callable=AsyncMock),
-            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
-            patch(PERSIST_PATCH, new_callable=AsyncMock) as mock_persist,
-        ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
-
-        assert response.status_code == 200
-        mock_persist.assert_awaited_once_with(
-            LINKED_USER_ID, OfferLinkCodeRequest(**OFFER_BODY), BUBBLES
-        )
-
-    @patch(
-        "app.api.v1.endpoints.bot_links.require_bot_api_key",
-        new_callable=AsyncMock,
-        side_effect=_as_redeemer,
-    )
-    async def test_a_first_contact_the_queue_refused_comes_back_for_the_bot_to_send(
-        self, _auth: AsyncMock, client: AsyncClient
-    ):
-        """Nothing retries the outbound publish, so a failed first message comes back with delivered=False for the bot to send itself."""
-        with (
-            patch(
-                CLAIM_PATCH,
-                new_callable=AsyncMock,
-                return_value=_claimed(),
-            ),
-            patch(DISCARD_PATCH, new_callable=AsyncMock),
-            patch(
-                f"{COMPLETION_MODULE}.PlatformLinkService.link_account",
-                new_callable=AsyncMock,
-                return_value=_link_result(),
-            ),
-            patch(
-                f"{COMPLETION_MODULE}.publish_outbound_message",
-                new_callable=AsyncMock,
-                return_value=OutboundResult.FAILED,
-            ),
-            patch(f"{COMPLETION_MODULE}.schedule_account_sync", MagicMock()),
-            patch(f"{COMPLETION_MODULE}.capture", MagicMock()),
-            patch("app.api.v1.endpoints.bot_links.log") as mock_log,
-        ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "linked": True,
-            "delivered": False,
-            "first_contact": BUBBLES,
-        }
-        # The wide event is how "did the greeting go out" gets answered in
-        # Loki; it must carry the real verdict, not a placeholder.
-        mock_log.set.assert_any_call(outcome="success", is_new_link=True, delivered=False)
-
-    @patch(
-        "app.api.v1.endpoints.bot_links.require_bot_api_key",
-        new_callable=AsyncMock,
-        side_effect=_as_redeemer,
-    )
-    async def test_a_delivered_first_contact_is_not_handed_back_as_well(
-        self, _auth: AsyncMock, client: AsyncClient
-    ):
-        """Otherwise the bot sends what the outbound queue already sent."""
-        with (
-            patch(
-                CLAIM_PATCH,
-                new_callable=AsyncMock,
-                return_value=_claimed(),
-            ),
-            patch(DISCARD_PATCH, new_callable=AsyncMock),
-            patch(
-                f"{COMPLETION_MODULE}.PlatformLinkService.link_account",
-                new_callable=AsyncMock,
-                return_value=_link_result(),
-            ),
-            patch(
-                f"{COMPLETION_MODULE}.publish_outbound_message",
-                new_callable=AsyncMock,
-                return_value=OutboundResult.PUBLISHED,
-            ),
-            patch(f"{COMPLETION_MODULE}.schedule_account_sync", MagicMock()),
-            patch(f"{COMPLETION_MODULE}.capture", MagicMock()),
-            patch("app.api.v1.endpoints.bot_links.log") as mock_log,
-        ):
-            response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
-
-        assert response.status_code == 200
-        assert response.json() == {"linked": True, "delivered": True, "first_contact": []}
-        mock_log.set.assert_any_call(outcome="success", is_new_link=True, delivered=True)
-
-    @patch(
-        "app.api.v1.endpoints.bot_links.require_bot_api_key",
-        new_callable=AsyncMock,
-        side_effect=_as_redeemer,
-    )
-    async def test_the_message_the_user_sent_is_the_one_persisted(
+    async def test_the_message_the_user_sent_travels_with_the_first_contact(
         self, _auth: AsyncMock, client: AsyncClient, _offer: AsyncMock
     ):
         """The WhatsApp prefill is editable, so the text that arrives is theirs."""
         _offer.return_value = OfferLinkCodeRequest(**OFFER_BODY, first_message=OWN_MESSAGE)
         with (
-            patch(
-                CLAIM_PATCH,
-                new_callable=AsyncMock,
-                return_value=_claimed(),
-            ),
+            patch(CLAIM_PATCH, new_callable=AsyncMock, return_value=_claimed()),
             patch(DISCARD_PATCH, new_callable=AsyncMock),
-            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
-            patch(PERSIST_PATCH, new_callable=AsyncMock) as mock_persist,
+            patch(
+                COMPLETE_PATCH, new_callable=AsyncMock, return_value=_link_result()
+            ) as mock_complete,
         ):
             response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
-        assert last_await(mock_persist).args[1].first_message == OWN_MESSAGE
+        assert last_await(mock_complete).kwargs["first_contact"] == FirstContact(
+            BUBBLES, user_message=OWN_MESSAGE
+        )
 
     @patch(
         "app.api.v1.endpoints.bot_links.require_bot_api_key",
@@ -737,7 +605,7 @@ class TestRedeemLinkCode:
         with (
             patch(CLAIM_PATCH, new_callable=AsyncMock, side_effect=[claimed, LinkCodeClaim()]),
             patch(DISCARD_PATCH, new_callable=AsyncMock),
-            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
+            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_link_result()),
         ):
             first = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
             second = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
@@ -762,7 +630,6 @@ class TestRedeemLinkCode:
             patch(CLAIM_PATCH, new_callable=AsyncMock, return_value=LinkCodeClaim()),
             patch(DISCARD_PATCH, new_callable=AsyncMock) as mock_discard,
             patch(COMPLETE_PATCH, new_callable=AsyncMock) as mock_complete,
-            patch(PERSIST_PATCH, new_callable=AsyncMock) as mock_persist,
         ):
             _already_linked.return_value = UserDocument(
                 email="user@example.com", id=LINKED_USER_ID, name="Aryan Randeriya"
@@ -770,15 +637,12 @@ class TestRedeemLinkCode:
             response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
-        # The first tap's first contact was delivered and is still on screen;
-        # the second owes nothing, so the bot is handed nothing to send.
-        assert response.json() == {"linked": True, "delivered": True, "first_contact": []}
+        assert response.json() == {"linked": True}
         _already_linked.assert_awaited_once_with("telegram", "TG42")
-        # Every side effect of a first link (outbound first-contact publish,
+        # Every side effect of a first link (the greeting, the
         # integration_connected capture) hangs off completion.
         mock_complete.assert_not_awaited()
         _first_contact.assert_not_awaited()
-        mock_persist.assert_not_awaited()
         mock_discard.assert_not_awaited()
 
     @patch(
@@ -798,7 +662,6 @@ class TestRedeemLinkCode:
             patch(CLAIM_PATCH, new_callable=AsyncMock, return_value=LinkCodeClaim(in_flight=True)),
             patch(DISCARD_PATCH, new_callable=AsyncMock) as mock_discard,
             patch(COMPLETE_PATCH, new_callable=AsyncMock) as mock_complete,
-            patch(PERSIST_PATCH, new_callable=AsyncMock) as mock_persist,
         ):
             # The twin has not written the link yet — this is exactly what makes
             # the in-flight case different from a spent code.
@@ -806,10 +669,9 @@ class TestRedeemLinkCode:
             response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
         assert response.status_code == 200
-        assert response.json() == {"linked": True, "delivered": True, "first_contact": []}
+        assert response.json() == {"linked": True}
         mock_complete.assert_not_awaited()
         _first_contact.assert_not_awaited()
-        mock_persist.assert_not_awaited()
         mock_discard.assert_not_awaited()
 
     @patch(
@@ -843,7 +705,7 @@ class TestRedeemLinkCode:
         """A post-commit failure spends the code, since a retry would greet the user again; the failure still surfaces."""
         request = MagicMock()
         request.state = _make_request(**REDEEMER)
-        broker_down = RuntimeError("could not resolve the outbound destination")
+        log_down = RuntimeError("the conversation log is down")
         with (
             patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
             patch(CLAIM_PATCH, new_callable=AsyncMock, return_value=_claimed()),
@@ -855,9 +717,9 @@ class TestRedeemLinkCode:
                 return_value=_link_result(),
             ),
             patch(
-                f"{COMPLETION_MODULE}.publish_outbound_message",
+                f"{COMPLETION_MODULE}.post_to_platform_chat",
                 new_callable=AsyncMock,
-                side_effect=broker_down,
+                side_effect=log_down,
             ),
             patch(f"{COMPLETION_MODULE}.schedule_account_sync", MagicMock()),
             patch(f"{COMPLETION_MODULE}.capture", MagicMock()),
@@ -866,7 +728,7 @@ class TestRedeemLinkCode:
                 with pytest.raises(PostLinkSideEffectError) as excinfo:
                     await redeem_link_code(request, LinkOfferAnswerRequest(**ANSWER_BODY))
 
-        assert excinfo.value.__cause__ is broker_down
+        assert excinfo.value.__cause__ is log_down
         mock_discard.assert_awaited_once_with("CODE123")
         mock_release.assert_not_awaited()
 
@@ -883,9 +745,7 @@ class TestRedeemLinkCode:
         async def _claim(code: str) -> LinkCodeClaim:
             return LinkCodeClaim() if spent else _claimed()
 
-        publish = AsyncMock(
-            side_effect=[RuntimeError("could not resolve the outbound destination"), None]
-        )
+        publish = AsyncMock(side_effect=[RuntimeError("the conversation log is down"), None])
         link = AsyncMock(return_value=_link_result())
         request = MagicMock()
         request.state = _make_request(**REDEEMER)
@@ -904,7 +764,7 @@ class TestRedeemLinkCode:
                 f"{COMPLETION_MODULE}.PlatformLinkService.link_account",
                 new=link,
             ),
-            patch(f"{COMPLETION_MODULE}.publish_outbound_message", new=publish),
+            patch(f"{COMPLETION_MODULE}.post_to_platform_chat", new=publish),
             patch(f"{COMPLETION_MODULE}.schedule_account_sync", MagicMock()),
             patch(f"{COMPLETION_MODULE}.capture", MagicMock()),
         ):
@@ -914,7 +774,6 @@ class TestRedeemLinkCode:
                 retry = await redeem_link_code(request, body)
 
         assert retry.linked is True
-        assert retry.first_contact == []
         # One tap, one greeting attempt, one link write.
         assert publish.await_count == 1
         assert link.await_count == 1
@@ -1165,7 +1024,7 @@ class TestRedeemLinkCode:
                 return_value=_claimed(),
             ),
             patch(DISCARD_PATCH, new_callable=AsyncMock),
-            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
+            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_link_result()),
         ):
             response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
@@ -1189,7 +1048,7 @@ class TestRedeemLinkCode:
             patch(
                 "app.api.v1.endpoints.bot_links.require_platform_plan", new_callable=AsyncMock
             ) as mock_plan,
-            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
+            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_link_result()),
         ):
             response = await client.post(f"{BOT_BASE}/redeem-link-code", json=ANSWER_BODY)
 
@@ -1239,13 +1098,12 @@ class TestRedeemLinkCode:
             patch(DISCARD_PATCH, new_callable=AsyncMock, side_effect=RedisError("down")),
             patch(RELEASE_PATCH, new_callable=AsyncMock) as mock_release,
             patch("app.api.v1.endpoints.bot_links.require_platform_plan", new=AsyncMock()),
-            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
+            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_link_result()),
             patch("app.api.v1.endpoints.bot_links.log") as mock_log,
         ):
             result = await redeem_link_code(request, LinkOfferAnswerRequest(**ANSWER_BODY))
 
         assert result.linked is True
-        assert result.delivered is True
         mock_release.assert_not_awaited()
         mock_log.error.assert_called_once_with(
             "platform link code could not be spent after the link was written",
@@ -1269,7 +1127,7 @@ class TestRedeemLinkCode:
             ),
             patch(DISCARD_PATCH, new_callable=AsyncMock),
             patch("app.api.v1.endpoints.bot_links.require_platform_plan", new=AsyncMock()),
-            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
+            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_link_result()),
         ):
             async with log_context("redeem_link_code_test"):
                 result = await redeem_link_code(request, body)
@@ -1398,7 +1256,7 @@ class TestRedeemLinkCode:
             patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new=AsyncMock()),
             patch(CLAIM_PATCH, new_callable=AsyncMock, return_value=_claimed()),
             patch(DISCARD_PATCH, new_callable=AsyncMock),
-            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_completion()),
+            patch(COMPLETE_PATCH, new_callable=AsyncMock, return_value=_link_result()),
         ):
             await redeem_link_code(request, LinkOfferAnswerRequest(**ANSWER_BODY))
 
@@ -1633,73 +1491,6 @@ class TestDeclineLinkCode:
 # ---------------------------------------------------------------------------
 # GET /bot/link-token-info/{token}
 # ---------------------------------------------------------------------------
-
-
-SESSION_PATCH = "app.api.v1.endpoints.bot_links.BotService.get_or_create_session"
-LOG_PATCH = "app.api.v1.endpoints.bot_links.log"
-
-
-@pytest.fixture
-def runtime() -> Runtime:
-    runtime = Runtime()
-    install_runtime_ports(runtime.ports)
-    return runtime
-
-
-async def _logged(runtime: Runtime) -> list[Entry]:
-    return [logged.entry for logged in await runtime.log.read_after("conv-1", LINKED_USER_ID, 0)]
-
-
-class TestPersistFirstContact:
-    """The redeem endpoint logs the first contact as the bot thread's opening entries."""
-
-    async def test_logs_the_opener_as_first_contact_then_the_introduction(self, runtime: Runtime):
-        """The opener logged is the user's actual editable message, flagged so it wakes no reply."""
-        body = OfferLinkCodeRequest(**OFFER_BODY, first_message=OWN_MESSAGE)
-        with patch(SESSION_PATCH, new_callable=AsyncMock, return_value="conv-1") as session:
-            await _persist_first_contact(LINKED_USER_ID, body, BUBBLES)
-
-        actor = AuthenticatedUser(user_id=LINKED_USER_ID)
-        session.assert_awaited_once_with("telegram", "TG42", None, actor, is_dm=True)
-        opener, intro = await _logged(runtime)
-        assert isinstance(opener, UserMessage)
-        assert (opener.text, opener.first_contact) == (OWN_MESSAGE, True)
-        assert isinstance(intro, Notice)
-        assert intro.text == NEW_MESSAGE_BREAKER.join(BUBBLES)
-        state = await runtime.log.state("conv-1", LINKED_USER_ID)
-        assert state.unsettled_waking == ()
-
-    async def test_a_link_that_carried_no_message_logs_no_user_message(self, runtime: Runtime):
-        """A Telegram deep link is a tap, not a sentence; no message the user never sent is logged."""
-        with patch(SESSION_PATCH, new_callable=AsyncMock, return_value="conv-1"):
-            await _persist_first_contact(
-                LINKED_USER_ID, OfferLinkCodeRequest(**OFFER_BODY), BUBBLES
-            )
-
-        (intro,) = await _logged(runtime)
-        assert isinstance(intro, Notice)
-        assert intro.text == NEW_MESSAGE_BREAKER.join(BUBBLES)
-
-    async def test_a_failed_write_is_logged_and_never_raised(self, runtime: Runtime):
-        """The link already succeeded and the code is spent; a transcript failure must not turn that into an unretryable error."""
-        with (
-            patch(SESSION_PATCH, new_callable=AsyncMock, side_effect=RuntimeError("database down")),
-            patch(LOG_PATCH) as mock_log,
-        ):
-            await _persist_first_contact(
-                LINKED_USER_ID, OfferLinkCodeRequest(**OFFER_BODY), BUBBLES
-            )
-        assert await _logged(runtime) == []
-        # error, not warning: nothing retries this, so the thread is permanently
-        # missing the introduction GAIA already sent.
-        mock_log.error.assert_called_once_with(
-            "could not persist the first-contact exchange",
-            user={"id": LINKED_USER_ID},
-            provider=OFFER_BODY["platform"],
-            error="database down",
-            error_type="RuntimeError",
-        )
-        mock_log.warning.assert_not_called()
 
 
 class TestGetLinkTokenInfo:

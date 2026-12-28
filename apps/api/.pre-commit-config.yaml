@@ -9,19 +9,6 @@ repos:
   # "can't open file 'apps/api/tools/...'" the moment a hook actually fires.
   - repo: local
     hooks:
-      - id: outbound-topology-parity
-        name: Outbound topology parity (Python <-> TypeScript)
-        language: system
-        # uv runs it on the .python-version interpreter, not the system python3
-        # (3.9 on macOS cannot parse the app's 3.10+ syntax), and needs no venv;
-        # paths are apps/api-relative because this nested config runs with cwd=apps/api.
-        entry: mise exec -- uv run --no-project --isolated python scripts/check_outbound_topology_parity.py
-        # libs/shared/ts/src/bots/consumer/topology.ts is outside apps/api and cannot
-        # be matched from this nested config; the root config must guard that side.
-        files: ^(app/models/chat_models\.py|scripts/check_outbound_topology_parity\.py)$
-        pass_filenames: false
-        priority: 0
-
       - id: gaia-python-lints
         name: GAIA custom Python lints (route contract, service classes, wide events, docstring + comment content)
         language: system

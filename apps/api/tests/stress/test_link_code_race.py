@@ -7,10 +7,10 @@ whose commands have no await between check and write, mirroring Redis's
 single-threaded command atomicity, so the race resolves deterministically.
 
 Two deliveries of the same yes are ordinary, not exotic: platforms resend an
-update they saw no answer for, and nothing on the bot side dedupes it. The invariant is that N of them run the link's side effects
-exactly once — one greeting on the outbound queue, one transcript write — and
-that a redemption which *failed* leaves the offer and its code redeemable, because
-the retry the failure asks for is another yes.
+update they saw no answer for, and nothing on the bot side dedupes it. The
+invariant is that N of them run the link's side effects exactly once — one
+greeting — and that a redemption which *failed* leaves the offer and its code
+redeemable, because the retry the failure asks for is another yes.
 """
 
 import asyncio
@@ -26,7 +26,7 @@ from app.models.bot_models import (
     OfferLinkCodeRequest,
     RedeemLinkCodeResponse,
 )
-from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
+from app.models.platform_models import PlatformLinkResult
 from app.models.user_models import OnboardingNeed, OnboardingPreferences
 from app.services.platform_link_code_service import mint_platform_link_code, store_link_offer
 from app.utils.errors import AppError
@@ -95,19 +95,16 @@ def _request() -> Any:
     return request
 
 
-async def _yielding_completion(*_args: Any, **_kwargs: Any) -> PlatformLinkCompletion:
+async def _yielding_completion(*_args: Any, **_kwargs: Any) -> PlatformLinkResult:
     """Run the winner's critical section, yielding so the twins get scheduled mid-write."""
     await asyncio.sleep(0)
     await asyncio.sleep(0)
-    return PlatformLinkCompletion(
-        link=PlatformLinkResult(
-            status="linked",
-            platform="telegram",
-            platform_user_id="TG42",
-            connected_at="2026-09-01T00:00:00Z",
-            is_new_link=True,
-        ),
-        first_contact_delivered=True,
+    return PlatformLinkResult(
+        status="linked",
+        platform="telegram",
+        platform_user_id="TG42",
+        connected_at="2026-09-01T00:00:00Z",
+        is_new_link=True,
     )
 
 
@@ -121,14 +118,12 @@ class TestLinkCodeRedemptionRace:
     async def test_concurrent_redemptions_of_one_code_complete_exactly_once(self, fake_redis):
         await _offered_code()
         complete = AsyncMock(side_effect=_yielding_completion)
-        persist = AsyncMock()
         with (
             patch(f"{MODULE}.require_bot_api_key", new_callable=AsyncMock),
             patch(f"{MODULE}.require_platform_plan", new_callable=AsyncMock),
             patch(f"{MODULE}.get_user_by_id", new_callable=AsyncMock, return_value=None),
             patch(f"{MODULE}.build_first_contact", new_callable=AsyncMock, return_value=BUBBLES),
             patch(f"{MODULE}.complete_platform_link", complete),
-            patch(f"{MODULE}._persist_first_contact", persist),
             patch(
                 "app.utils.auth_utils.user_repository.get_by_platform_id",
                 new_callable=AsyncMock,
@@ -144,11 +139,9 @@ class TestLinkCodeRedemptionRace:
                     timeout=10,
                 )
 
-        # The link's side effects — the greeting on the outbound queue, the
-        # analytics event, the transcript write — hang off these two, and a
-        # user gets introduced to GAIA once.
+        # The link's side effects, the greeting and the analytics event, hang off
+        # it, and a user gets introduced to GAIA once.
         assert complete.await_count == 1
-        assert persist.await_count == 1
         # Nobody is told their live link expired: a twin that lost the claim answers with the
         # winner's success, and one that found the question answered gets the 404 bots ignore.
         refusals = [r for r in responses if not isinstance(r, RedeemLinkCodeResponse)]
@@ -166,7 +159,6 @@ class TestLinkCodeRedemptionRace:
             patch(f"{MODULE}.get_user_by_id", new_callable=AsyncMock, return_value=None),
             patch(f"{MODULE}.build_first_contact", new_callable=AsyncMock, return_value=BUBBLES),
             patch(f"{MODULE}.complete_platform_link", complete),
-            patch(f"{MODULE}._persist_first_contact", new_callable=AsyncMock),
             patch(
                 "app.utils.auth_utils.user_repository.get_by_platform_id",
                 new_callable=AsyncMock,

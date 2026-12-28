@@ -1,7 +1,7 @@
 """WebSocket broadcast delivery across replicas, against real Redis.
 
 Only real Redis proves this: the property is Redis pub/sub's delivery shape.
-The RabbitMQ predecessor was competing-consumers (each broadcast reached only
+A queue would be competing-consumers (each broadcast reached only
 ONE of N replicas); test_every_replica_receives_it pins the fan-out that
 replaced it. Delivering locally *and* publishing would make the publishing
 replica write to its own sockets twice; test_broadcast_writes_nothing_locally

@@ -38,10 +38,6 @@ from app.services.conversation.composition import (
 from app.services.conversation.metrics import create_tell_series
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.stream_metrics import create_events_stream_series
-from app.services.delivery_alerts.dead_letter_tap import (
-    start_dead_letter_tap,
-    stop_dead_letter_tap,
-)
 from app.services.device.revoke_listener import device_revoke_listener
 from app.services.device.up_listener import device_up_listener
 from app.services.latency_metrics import create_chat_turn_series
@@ -71,12 +67,11 @@ from shared.py.wide_events import log, log_context
 async def _start_background_jobs(
     services_ready: asyncio.Event, background_jobs: MutableMapping[str, object]
 ) -> None:
-    """Once the required services are up, start the dead-letter tap and a queue worker per ARQ queue."""
+    """Once the required services are up, start a queue worker per ARQ queue."""
     await services_ready.wait()
     if shutdown_requested().is_set():
         # Asked to stop before it was ready: its jobs are the next process's.
         return
-    start_dead_letter_tap(background_jobs)
     start_queue_workers(
         background_jobs,
         (
@@ -99,8 +94,8 @@ async def _finish_running_work(
 ) -> None:
     """Let everything this process runs finish or hand itself on, cut off what is left, then stop the workers.
 
-    One deadline for all of it, as jobs, steps and runs wait on each other. The workers and the
-    tap outlive the wait: a running job still renews its claim and can be aborted.
+    One deadline for all of it, as jobs, steps and runs wait on each other. The workers
+    outlive the wait: a running job still renews its claim and can be aborted.
     """
     if jobs_starter is not None:
         jobs_starter.cancel()
@@ -112,7 +107,6 @@ async def _finish_running_work(
         before_cut=stop_starting_steps,
     )
     await stop_queue_workers(background_jobs)
-    await stop_dead_letter_tap(background_jobs)
 
 
 def _create_alerted_series() -> None:
@@ -206,8 +200,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 )
             else:
                 log.warning(
-                    f"{LogTag.STARTUP} BACKGROUND_WORK is off: no queue workers, crons, "
-                    "dead-letter tap or boot-time scheduling; serving requests only"
+                    f"{LogTag.STARTUP} BACKGROUND_WORK is off: no queue workers, crons "
+                    "or boot-time scheduling; serving requests only"
                 )
         async with running_mcp_sessions(app):
             yield

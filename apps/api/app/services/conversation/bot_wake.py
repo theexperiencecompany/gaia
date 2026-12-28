@@ -11,8 +11,8 @@ from app.db.repositories.bot_sessions import bot_session_repository
 from app.models.bot_models import BotSessionDocument, OwedReaction
 from app.models.conversation_frame_models import EntryFrame, EntryUpdatedFrame, OutputFrame
 from app.models.conversation_log_models import ApprovalRequested, Notice, Reply, UserMessage
+from app.services.conversation.bot_followers import wake_bot
 from app.services.conversation.ports import Frames
-from app.services.outbound_delivery import publish_conversation_wake
 
 #: The entries a bot follower sends to the platform when they are appended.
 _BOT_RENDERED = (Reply, Notice, ApprovalRequested)
@@ -57,4 +57,4 @@ class BotWakingFrames:
                 conversation_id, first_seq=min(rendered), last_seq=max(rendered)
             )
         if session is not None:
-            await publish_conversation_wake(session)
+            await wake_bot(session)

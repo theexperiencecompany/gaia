@@ -60,7 +60,6 @@ beforeAll(async () => {
         bot_id: "B1",
         team_id: "T1",
       },
-      "/api/v1/bot/conversations/active": [],
     };
     const answer = answers[new URL(request.url ?? "", slackUrl).pathname];
     response.writeHead(answer === undefined ? 404 : 200, {
@@ -83,7 +82,6 @@ beforeAll(async () => {
   vi.stubEnv("FRONTEND_URL", "http://127.0.0.1");
   vi.stubEnv("BOT_LOG_HASH_SECRET", "0".repeat(64));
   vi.stubEnv("BOT_SERVER_PORT", String(await freePort()));
-  vi.stubEnv("RABBITMQ_URL", "");
   vi.stubEnv("POSTHOG_PROJECT_TOKEN", "");
 });
 

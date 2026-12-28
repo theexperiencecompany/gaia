@@ -15,7 +15,7 @@ from harness.traces import Behaviour, Step
 
 from app.api.v1.endpoints.bot_links import _redeem_offer
 from app.models.bot_models import OfferLinkCodeRequest, RedeemLinkCodeResponse
-from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
+from app.models.platform_models import PlatformLinkResult
 from app.models.user_models import OnboardingNeed, OnboardingPreferences
 from app.services.platform_link_code_service import (
     _claim_key,
@@ -68,21 +68,18 @@ class _World:
             await self.scheduler.gate("link")
             raise AppError(message="needs a plan", status_code=429)
 
-    async def complete(self, *_: object, **__: object) -> PlatformLinkCompletion:
+    async def complete(self, *_: object, **__: object) -> PlatformLinkResult:
         await self.scheduler.gate("link")
         self.links += 1
         self.acted.add(current_actor())
         if self.scenario[current_actor()] == "fails_after_link":
-            raise PostLinkSideEffectError("greeting not queued")
-        return PlatformLinkCompletion(
-            link=PlatformLinkResult(
-                status="linked",
-                platform="telegram",
-                platform_user_id="TG42",
-                connected_at="2026-09-01T00:00:00Z",
-                is_new_link=True,
-            ),
-            first_contact_delivered=True,
+            raise PostLinkSideEffectError("greeting not logged")
+        return PlatformLinkResult(
+            status="linked",
+            platform="telegram",
+            platform_user_id="TG42",
+            connected_at="2026-09-01T00:00:00Z",
+            is_new_link=True,
         )
 
     async def resolve(self, *_: object) -> object:
@@ -131,7 +128,6 @@ async def replay(behaviour: Behaviour) -> None:
                 "get_user_by_id": AsyncMock(return_value=None),
                 "build_first_contact": AsyncMock(return_value=["hi"]),
                 "complete_platform_link": world.complete,
-                "_persist_first_contact": AsyncMock(),
                 "resolve_bot_user": world.resolve,
             }.items():
                 stack.enter_context(patch(f"{MODULE}.{name}", stub))

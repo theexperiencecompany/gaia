@@ -6,12 +6,12 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.agents.core.background.platform_chat import ChatPost
 from app.constants.briefing import BRIEF_FAILED_NOTICE, BriefingKind
 from app.constants.chat import ConversationSource
 from app.models.user_models import UserDocument
 from app.services.briefing import delivery
 from app.services.delivery.chat_channel import ChatChannel, InApp
-from app.services.outbound_delivery import OutboundResult
 
 USER = UserDocument(id="5f9d88b9e5a1c3d4e6f70812", email="a@b.c", timezone="Asia/Kolkata")
 CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
@@ -23,9 +23,7 @@ def seams():
     with (
         patch(f"{_MOD}.already_delivered", AsyncMock(return_value=False)) as delivered,
         patch(f"{_MOD}.resolve_proactive_target", AsyncMock(return_value=CHAT)) as target,
-        patch(
-            f"{_MOD}.post_to_platform_chat", AsyncMock(return_value=OutboundResult.PUBLISHED)
-        ) as post,
+        patch(f"{_MOD}.post_to_platform_chat", AsyncMock(return_value=ChatPost.PUBLISHED)) as post,
         patch(f"{_MOD}.build_user_context", return_value={"user_id": USER.id}) as context,
     ):
         yield SimpleNamespace(delivered=delivered, target=target, post=post, context=context)
@@ -69,6 +67,6 @@ async def test_a_user_with_no_chat_app_is_told_nothing(seams) -> None:
 
 
 async def test_a_notice_the_platform_did_not_publish_reports_false(seams) -> None:
-    seams.post.return_value = OutboundResult.SKIPPED
+    seams.post.return_value = ChatPost.SKIPPED
 
     assert await delivery.tell_brief_failed(USER, BriefingKind.WEEKLY) is False

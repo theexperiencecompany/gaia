@@ -37,6 +37,7 @@ from tests.briefing_store_fakes import BRIEFINGS_CHAT
 from tests.factories import make_user_id
 from tests.helpers import captured_wide_event, last_await
 
+from app.agents.core.background.platform_chat import ChatPost
 from app.constants import briefing as briefing_constants
 from app.constants.briefing import (
     BRIEF_NOTIFICATION_PRIORITY,
@@ -78,7 +79,6 @@ from app.services.briefing.publish import finish_started_delivery
 from app.services.briefing.wind_down import ladder_state
 from app.services.conversation.fixed_text import fixed_message
 from app.services.delivery.chat_channel import Phone
-from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
 
 pytestmark = pytest.mark.usefixtures("fake_redis")
@@ -388,9 +388,9 @@ class TestHowARunEnds:
             DeliveryStep.CHAT,
         ]
 
-    @pytest.mark.parametrize("result", [OutboundResult.SKIPPED, OutboundResult.FAILED])
+    @pytest.mark.parametrize("result", [ChatPost.SKIPPED, ChatPost.DEFERRED])
     async def test_a_chat_post_that_did_not_publish_records_no_platform(
-        self, world: World, result: OutboundResult
+        self, world: World, result: ChatPost
     ) -> None:
         world.post.return_value = result
 

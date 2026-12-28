@@ -1,11 +1,11 @@
 """The stack's Telegram bot: the real TypeScript bot pipeline, run by gaia-sim serve, and what it shows each chat.
 
-The bot is libs/shared/ts/src/bots (its follower, browser-progress and outbound
-consumer) inside the harness adapter emulating Telegram (apps/bots/harness), the
+The bot is libs/shared/ts/src/bots (its follower and browser-progress)
+inside the harness adapter emulating Telegram (apps/bots/harness), the
 one owner of how a browser run reads in a chat. A scenario sends each message
 through it, as a person types into Telegram, and reads the chats it renders from
-its JSONL transcript. It is the one consumer of the stack's outbound queue,
-as the real bot is, so the browser stack runs one stack at a time per broker.
+its JSONL transcript. It is the one bot
+following its platform's chats, as the real bot is, so each stack has a Redis of its own.
 """
 
 from __future__ import annotations
@@ -18,12 +18,10 @@ import secrets
 import shutil
 from typing import Any
 
-import aio_pika
 import httpx
 import pytest
 
 from app.constants.chat import ConversationSource
-from app.constants.outbound import OUTBOUND_QUEUES
 from tests.helpers import pick_free_port
 from tests.integration.real.browser._stack.processes import (
     API_ROOT,
@@ -34,7 +32,6 @@ from tests.integration.real.browser._stack.transcript import Transcript, destina
 
 _HARNESS_DIR = API_ROOT.parents[1] / "apps" / "bots" / "harness"
 _PLATFORM = ConversationSource.TELEGRAM
-_OUTBOUND = OUTBOUND_QUEUES[_PLATFORM]
 _POLL_SECONDS = 0.1
 #: How long one message may take to be posted; its answer is read from the transcript.
 _POST_SECONDS = 60.0
@@ -57,12 +54,9 @@ def _pnpm() -> str:
 class SimBot:
     """The bot process and the chats it rendered, one transcript per chat."""
 
-    def __init__(
-        self, *, api_url: str, frontend_url: str, bot_key: str, rabbitmq_url: str, log_dir: Path
-    ) -> None:
+    def __init__(self, *, api_url: str, frontend_url: str, bot_key: str, log_dir: Path) -> None:
         self.control_port = pick_free_port()
         self.out_path = log_dir / "bot-transcript.jsonl"
-        self.rabbitmq_url = rabbitmq_url
         self._read_at = 0
         self._chats: dict[str, Transcript] = {}
         self._tail: asyncio.Task[None] | None = None
@@ -73,7 +67,6 @@ class SimBot:
                 "GAIA_BOT_API_KEY": bot_key,
                 "FRONTEND_URL": frontend_url,
                 "BOT_LOG_HASH_SECRET": secrets.token_hex(32),
-                "RABBITMQ_URL": rabbitmq_url,
                 **dict.fromkeys(_FENCED, ""),
             }
         )
@@ -154,7 +147,7 @@ class SimBot:
             )
 
     async def drained(self, timeout: float) -> bool:
-        """Whether the bot has shown everything within timeout: no conversation answering, nothing left on its queue.
+        """Whether the bot has shown everything within timeout: no conversation still answering.
 
         Its settle waits as long as a conversation answers, so one still answering at timeout is False.
         """
@@ -165,11 +158,7 @@ class SimBot:
             return False
         if settled.status_code != 200:
             raise AssertionError(f"the bot failed to settle: {settled.text}\n{self.tail()}")
-        connection = await aio_pika.connect(self.rabbitmq_url)
-        async with connection:
-            channel = await connection.channel()
-            queue = await channel.declare_queue(_OUTBOUND, passive=True)
-            return not queue.declaration_result.message_count
+        return True
 
     async def _read_until_stopped(self) -> None:
         while not self._stopping.is_set():

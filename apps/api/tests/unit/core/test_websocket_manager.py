@@ -353,7 +353,7 @@ class TestMultiInstanceFanout:
         assert received == [{"type": "ping"}]
 
     async def test_delivers_a_broadcast_this_replica_did_not_originate(self, fake_redis) -> None:
-        """The old RabbitMQ queue was competing-consumers, so only one replica got each broadcast and other replicas' sockets were stranded."""
+        """A queue would be competing-consumers: only one replica gets each broadcast and other replicas' sockets were stranded."""
         ws = AsyncMock()
         websocket_manager.add_connection("u2", ws)
         listener.websocket_broadcast_listener.start()

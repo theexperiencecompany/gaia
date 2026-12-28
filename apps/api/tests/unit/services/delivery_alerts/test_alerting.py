@@ -29,7 +29,7 @@ from app.db.redis import redis_cache
 from app.schemas.delivery_failures import DeliveryFailure
 from app.services.delivery_alerts import alerting
 from app.services.delivery_alerts.incidents import Incident, record_occurrence
-from app.services.delivery_alerts.reporting import queue_delivery_failure, report_delivery_failure
+from app.services.delivery_alerts.reporting import queue_delivery_failure
 from app.services.delivery_alerts.slack import AlertRecipient
 from app.workers.tasks.delivery_alert_tasks import record_delivery_failure
 
@@ -319,28 +319,6 @@ class TestReportingToTheWorker:
         assert (queued_on, task) == (pool, RECORD_DELIVERY_FAILURE_TASK)
         await record_delivery_failure({}, payload)
         assert slack.replies[0][1].envelope_id == "env-1"
-
-    async def test_a_failure_that_cannot_be_queued_is_logged_not_raised(self) -> None:
-        failure = _failure(envelope_id="env-1", user_id="user-9")
-        queue = AsyncMock(side_effect=ConnectionError("redis down"))
-        with patch("app.services.delivery_alerts.reporting.queue_delivery_failure", queue):
-            async with captured_wide_event() as event:
-                await report_delivery_failure(failure)
-
-        queue.assert_awaited_once_with(failure)
-        assert event["errors"] == [
-            {
-                "msg": "delivery failure could not be queued for alerting",
-                "platform": "whatsapp",
-                "kind": "platform_rejected",
-                "reason": "platform_error",
-                "error_code": "130497",
-                "user_id": "user-9",
-                "envelope_id": "env-1",
-                "error": "redis down",
-                "error_type": "ConnectionError",
-            }
-        ]
 
     async def test_a_stalled_redis_is_cut_off_for_every_caller(self) -> None:
         async def stall(*_args: object, **_kwargs: object) -> None:
