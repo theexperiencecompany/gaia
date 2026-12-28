@@ -22,7 +22,7 @@ EMAIL_CODE_LIMIT = "email_code_limit"
 REGISTRATION_CLOSED = "registration_closed"
 
 # 403 — a self-host's first signup presented no SETUP_TOKEN, or a wrong one.
-SETUP_TOKEN_INVALID = "setup_token_invalid"
+SETUP_TOKEN_INVALID = "setup_token_invalid"  # nosec B105 -- an error code, not a credential
 
 # 403 — the self-host invite link is unknown, used, revoked or expired.
 INVITE_INVALID = "invite_invalid"

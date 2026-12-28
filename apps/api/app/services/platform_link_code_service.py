@@ -3,9 +3,8 @@
 The mirror image of platform_link_token (endpoints/bot.py), which the
 BOT mints and the WEB redeems: here the WEB mints a code bound to the user, the
 user carries it to the platform (invisibly in a Telegram deep link, visibly as a
-trailing #code in the WhatsApp/iMessage message they send), and the BOT
-offers it on first contact: it names the account and links only after a yes,
-because anyone can be sent someone else's link. Nobody has to type /auth.
+trailing #code in the WhatsApp/iMessage message they send), and the BOT offers it
+on first contact, linking only after a yes: anyone can be sent someone else's link.
 
 Security properties match connect_link_service (128-bit opaque code, the
 binding lives server-side, bounded TTL) except for how the code is spent: a

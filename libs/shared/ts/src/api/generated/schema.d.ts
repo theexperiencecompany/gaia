@@ -235,7 +235,8 @@ export interface paths {
          * Signup
          * @description Create an account and open a session.
          *
-         *     The first account administers the instance. Its gate is an ATOMIC CLAIM (a
+         *     The first account administers the instance, so outside development it must
+         *     present SETUP_TOKEN; otherwise 403 setup_token_invalid. Its gate is an ATOMIC CLAIM (a
          *     partial unique index on slot=admin), not check-then-create: two concurrent
          *     first signups both read no admin, Postgres lets precisely one insert land, and
          *     the loser gets 403 registration_closed. The account's rows and the invite it
