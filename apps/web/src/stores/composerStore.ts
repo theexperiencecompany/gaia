@@ -6,7 +6,6 @@ import {
   DEFAULT_DEV_COMMS_MODEL,
   DEFAULT_DEV_EXECUTOR_MODEL,
 } from "@/features/chat/constants/devModels";
-import { temporaryChats } from "@/features/chat/live/temporaryChat";
 import { stripLocalePrefix } from "@/i18n/config";
 import type {
   ReplyToMessageData,
@@ -98,7 +97,12 @@ interface ComposerActions {
   resetComposer: () => void;
 }
 
-type ComposerStore = ComposerState & ComposerActions;
+/** Set while a temporary chat is being written in; no part of a draft, so a reset keeps it. */
+interface ComposerPrivacy {
+  isUnsaved: boolean;
+}
+
+type ComposerStore = ComposerState & ComposerActions & ComposerPrivacy;
 
 const initialState: ComposerState = {
   // Text input state
@@ -152,7 +156,7 @@ const forgetLegacySelections = (): void => {
  */
 const partializeComposer = (state: ComposerStore) => ({
   // What is written in a temporary chat is never kept on the device.
-  inputText: temporaryChats.isWriting() ? "" : state.inputText,
+  inputText: state.isUnsaved ? "" : state.inputText,
   pendingPrompt: state.pendingPrompt,
   useDefaultModels: state.useDefaultModels,
   commsModel: state.commsModel,
@@ -189,6 +193,7 @@ export const useComposerStore = create<ComposerStore>()(
     persist(
       (set) => ({
         ...initialState,
+        isUnsaved: false,
 
         // Text input actions
         appendToInput: (text) => {
@@ -378,11 +383,6 @@ export const useComposerStore = create<ComposerStore>()(
     ),
     { name: "composer-store" },
   ),
-);
-
-// Words saved before the chat was made temporary go at once, not with the next letter.
-temporaryChats.useTemporaryChatStore.subscribe(() =>
-  useComposerStore.setState(({ inputText }) => ({ inputText })),
 );
 
 // Selectors for easy access

@@ -4,6 +4,7 @@ import {
 } from "@shared/conversation/live";
 import { chatApi } from "@/features/chat/api/chatApi";
 import { useChatStore } from "@/stores/chatStore";
+import { useComposerStore } from "@/stores/composerStore";
 import { useLiveConversationStore } from "./liveConversationStore";
 
 /** Kept for this tab alone, so a reload finds the chat and a closed tab leaves nothing. */
@@ -41,3 +42,9 @@ export const temporaryChats = createTemporaryChats({
 });
 
 export const { useTemporaryChatStore } = temporaryChats;
+
+// Words saved before the chat was made temporary go at once, not with the next letter.
+const keepDraftOffDevice = () =>
+  useComposerStore.setState({ isUnsaved: temporaryChats.isWriting() });
+keepDraftOffDevice();
+useTemporaryChatStore.subscribe(keepDraftOffDevice);

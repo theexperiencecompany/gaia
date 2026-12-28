@@ -1,7 +1,7 @@
 """Chats that are never listed or learned from, and are deleted when they end.
 
 Revision ID: 0050_temporary_chats
-Revises: 0049_one_live_memory_per_chain
+Revises: 5c4980b143bb
 Create Date: 2026-12-28
 """
 
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision: str = "0050_temporary_chats"
-down_revision: str | Sequence[str] | None = "0049_one_live_memory_per_chain"
+down_revision: str | Sequence[str] | None = "5c4980b143bb"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
