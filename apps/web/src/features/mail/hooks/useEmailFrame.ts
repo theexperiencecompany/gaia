@@ -34,7 +34,9 @@ export function useEmailFrame(page: string, onLink: (url: string) => void) {
     const url = link?.getAttribute("href");
     if (!url) return;
     event.preventDefault();
-    if (!url.startsWith("#")) onLink(url);
+    if (url.startsWith("#")) return;
+    // The page has no address of its own to lend a link its protocol.
+    onLink(url.startsWith("//") ? `https:${url}` : url);
   });
 
   // Set here, not as a prop: DOMPurify needs a browser, so the server must not send the page.

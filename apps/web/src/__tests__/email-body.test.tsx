@@ -80,10 +80,51 @@ describe("EmailBody", () => {
     expect(screen.queryByRole("button", { name: /show images/i })).toBeNull();
   });
 
-  it("offers no images on a mail that has none", () => {
-    renderMail("<p>Hello</p>");
+  it.each([
+    ["an image", '<img src="https://shop.example/a.png">'],
+    ["an image with no protocol", '<img src="//shop.example/a.png">'],
+    ["a sized image", '<img srcset="a.png 1x, https://shop.example/a.png 2x">'],
+    ["a table background", '<table background="http://shop.example/a.png">'],
+    [
+      "a CSS background",
+      `<p style="background:url('https://shop.example/a.png')">Hi</p>`,
+    ],
+    [
+      "a CSS image set",
+      `<p style="background-image:image-set('https://shop.example/a.png' 1x)">Hi</p>`,
+    ],
+  ])("offers to show %s", (_kind, html) => {
+    renderMail(html);
+
+    expect(screen.getByRole("button", { name: /show images/i })).toBeTruthy();
+  });
+
+  it.each([
+    ["no image", "<p>Hello</p>"],
+    ["only its own image", '<img src="data:image/png;base64,iVBOR//w0KGgo=">'],
+  ])("offers nothing on a mail with %s", (_kind, html) => {
+    renderMail(html);
 
     expect(screen.queryByRole("button", { name: /show images/i })).toBeNull();
+  });
+
+  it("asks about a link that names a site but no protocol", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const frame = renderMail('<a href="//shop.example/order">Order</a>');
+    const link = loadFrame(frame).querySelector("a") as HTMLAnchorElement;
+
+    await act(async () => {
+      fireEvent.click(link);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /open link/i }));
+
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledWith(
+        "https://shop.example/order",
+        "_blank",
+        "noopener,noreferrer",
+      ),
+    );
   });
 
   it("opens a link only after the user confirms its host", async () => {

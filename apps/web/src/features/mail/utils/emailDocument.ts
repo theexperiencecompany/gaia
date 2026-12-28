@@ -1,9 +1,13 @@
-/** An image, or a CSS background, that a sanitized email loads from another site. */
-const REMOTE_IMAGE =
-  /\b(?:src|background|poster)="\s*(?:https?:)?\/\/|\bsrcset="[^"]*\/\/|\burl\((?:\s|"|'|&quot;)*(?:https?:)?\/\//i;
+/** An image attribute of a sanitized email that names another site. */
+const REMOTE_IMAGE_ATTRIBUTE =
+  /\b(?:src|srcset|background|poster)="(?:[^"]*[\s,])?(?:https?:)?\/\//i;
+
+/** A CSS image that names another site; an image set may list several, so any counts. */
+const REMOTE_CSS_IMAGE =
+  /\bimage-set\(|\burl\((?:\s|"|'|&quot;)*(?:https?:)?\/\//i;
 
 export function hasRemoteImages(content: string): boolean {
-  return REMOTE_IMAGE.test(content);
+  return REMOTE_IMAGE_ATTRIBUTE.test(content) || REMOTE_CSS_IMAGE.test(content);
 }
 
 /** The page an email is framed in: no script, no form, and no request until its images are allowed. */
