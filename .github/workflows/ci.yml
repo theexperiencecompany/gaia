@@ -1632,7 +1632,7 @@ jobs:
             if: env.SUITE == 'web:e2e-screen'
             run: |
               mkdir -p apps/web/.next
-              sudo mount -t tmpfs -o size=2G,mode=0777 tmpfs apps/web/.next
+              sudo mount -t tmpfs -o size=6G,mode=0777 tmpfs apps/web/.next
           - name: Install the packages the suite and its stack use
             uses: ./.github/actions/setup-node-pnpm
             with:
@@ -1693,6 +1693,9 @@ jobs:
             ${{ env.SIM_STACK_LOGS }}
           if-no-files-found: warn
           retention-days: 14
+      - name: Say how full the web server's build output got
+        if: always() && env.SUITE == 'web:e2e-screen'
+        run: bash scripts/ci/sim-stack.sh space apps/web/.next
       - name: Release the test services
         if: always()
         run: bash scripts/ci/test-services.sh down

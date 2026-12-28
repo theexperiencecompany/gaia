@@ -19,7 +19,7 @@ lane without grepping the workflow first.
 | Which tests a diff can reach | `test_impact.py` | `record`, `select`, `fetch`, `selection-path`, `retry-scope` |
 | What this PR changed | `changes.sh` | `base`, `base-rev`, `files`, `py-source`, `affected` |
 | The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `prebuild`, `stub`, `up`, `postgres`, `journey`, `logs`, `e2e` |
-| The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up` |
+| The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up`, `space` |
 | Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `db-tools`, `ratchet`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
 | The PostHog project: the event catalog contract, the CSP soak its violation reports measure, and real visitors' page speed, and the "What stopped you?" totals | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak`, `page-speed`, `why-left` |
 | Is the production database doing more work than it did | `database.py` | `slow-queries` |

@@ -60,7 +60,7 @@ jobs:
       - name: Keep Next.js dev build output in memory
         run: |
           mkdir -p "$GITHUB_WORKSPACE/apps/web/.next"
-          sudo mount -t tmpfs -o "size=2g,mode=0755,uid=$(id -u),gid=$(id -g)" tmpfs "$GITHUB_WORKSPACE/apps/web/.next"
+          sudo mount -t tmpfs -o "size=6g,mode=0755,uid=$(id -u),gid=$(id -g)" tmpfs "$GITHUB_WORKSPACE/apps/web/.next"
 
       # Overlap e2e type-check, timing cache, browser install, and sim stack boot.
       - parallel:
@@ -164,6 +164,10 @@ jobs:
           path: ${{ env.SIM_STACK_LOGS }}
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Say how full the web server's build output got
+        if: always()
+        run: bash scripts/ci/sim-stack.sh space apps/web/.next
 
       - name: Release the test services
         if: always()
