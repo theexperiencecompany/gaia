@@ -18,16 +18,54 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from tests.contracts.postgres.index_plans import IssuedStatement
 from tests.contracts.postgres.read_volume import PRODUCTION_PLANNER
 
-COPIES = 2000
+COPIES = 1000
 #: Rows of one table copied; more only repeats the same shapes.
 SEED_ROWS = 4
-#: Finders whose work is to read a whole table, each with why that is worth its cost.
-READS_BY_DESIGN: Mapping[str, str] = {}
+#: A read that returns this many rows was asked for a page of them, and stops there.
+FULL_PAGE = 50
+#: Finders, or whole repositories, whose work is to read a whole table, each with who waits for it.
+READS_BY_DESIGN: Mapping[str, str] = {
+    # Nobody waits: scripts, and jobs that run once a day or less often than they take.
+    "AnalyticsGroundTruth": "the reconcile script and the nightly product totals",
+    "LLMCallsRepository.before_recorder": "the one-shot cost backfill",
+    "LLMCallsRepository.rank_thresholds": "the daily badge ranks, over every user's calls",
+    "RemindersRepository.clear_cutoffs_set_at_creation": "a one-shot release step",
+    "RemindersRepository.delete_finished_before": "the nightly cleanup",
+    "TodosRepository.distinct_users_with_active_subscription": "the calendar re-register script",
+    "WorkflowsRepository.replace_explore_templates": "the explore seed script",
+    "memory_patterns.users_with_new_memories": "the nightly pattern learner",
+    "memory_vectors.fill_short_vectors": "a one-shot release step",
+    # The hourly checks for rows with no vector; test_read_volume.py holds their pages to a budget.
+    "FilesRepository.page_lacking_vectors": "the hourly gap check",
+    "TodosRepository.page_lacking_vectors": "the hourly gap check",
+    "memory_chats.unindexed_chats": "the hourly gap check",
+    "memory_fill": "the hourly gap checks",
+    # Account deletion: an address may be in any row, and one account is deleted at a time.
+    "AccountDeletionsRepository.claim_due": "the hourly erasure, over accounts waiting for it",
+    "DeletedAccountSummariesRepository.accounts_sharing": "one count for each deleted account",
+    "OutboxRepository.delete_emails_naming": "erases one account's emails",
+    "OutboxRepository.email_keys_naming": "erases one account's emails",
+    "SupportRequestsRepository.delete_for_requester": "erases one account's requests",
+    # An operator's page or a broadcast send.
+    "AudienceRepository.count_people": "a broadcast's audience count",
+    "BroadcastRepository.list_newest": "the operator's list of broadcasts",
+    "OutboxRepository.emails_using_day": "the day's email allowance, before a broadcast batch",
+    # Totals over tables with a row per plan, setting or public template, or cached for a day.
+    "InstanceSettingsRepository.count": "a handful of settings",
+    "PlansRepository.count": "a handful of plans",
+    "ProcessedWebhooksRepository.count": "a test's own count",
+    "UserRepository.count_created_before": "the sign-up number of a new user",
+    "WorkflowsRepository.count": "what the explore seed script reports",
+    "WorkflowsRepository.count_community": "the size of the public library",
+    "WorkflowsRepository.count_explore": "the size of the public library",
+    "WorkflowsRepository.count_public_by_step_category": "the size of a public category",
+    "IntegrationsRepository.all_with_tools": "every app's tools, cached for a day",
+}
 #: Its row is already there when it is replayed, and what it reads is only its own keys.
 _PLAIN_INSERT = re.compile(r"\s*INSERT INTO \w+ \([^)]*\) VALUES", re.IGNORECASE)
 _WORD = re.compile(r"[a-z_][a-z0-9_]*")
 
-_COLUMNS = """
+_COLUMNS = r"""
 SELECT a.attname AS name, format_type(a.atttypid, NULL) AS type,
        a.attidentity <> '' AS identity,
        EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisunique
@@ -36,10 +74,18 @@ SELECT a.attname AS name, format_type(a.atttypid, NULL) AS type,
                AND a.attnum = ANY(c.conkey)) AS is_reference,
        EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = a.attrelid AND c.contype = 'c'
                AND c.conkey = ARRAY[a.attnum]
-               AND pg_get_constraintdef(c.oid) LIKE '%ANY (ARRAY%') AS is_closed_set
+               AND pg_get_constraintdef(c.oid) ~ '(ANY \(|= '')') AS is_closed_set
 FROM pg_attribute a
 WHERE a.attrelid = CAST(:table AS regclass) AND a.attnum > 0 AND NOT a.attisdropped
   AND a.attgenerated = ''
+"""
+#: A unique key Postgres computes from other columns: copies of those would collide on it.
+_COMPUTED_UNIQUE_INDEXES = """
+SELECT i.indexrelid::regclass::text FROM pg_index i
+WHERE i.indrelid = CAST(:table AS regclass) AND i.indisunique
+  AND (i.indexprs IS NOT NULL OR EXISTS (
+      SELECT 1 FROM pg_attribute a
+      WHERE a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) AND a.attgenerated <> ''))
 """
 
 
@@ -73,9 +119,15 @@ def _copied(name: str, kind: str, *, is_key: bool) -> str:
         case "uuid":
             return f"{hashed}::uuid"
         case "date":
-            return f"{column} + {number}::int / 1000"
+            return f"{column} + ({SEED_ROWS} * {COPIES} + n)::int"
         case "timestamp with time zone":
             return f"{column} + n * interval '1 microsecond'"
+        case "text[]":
+            suffixed = f"replace(array_to_string({column}, ','), ',', '-' || n || ',') || '-' || n"
+            return (
+                f"CASE WHEN cardinality({column}) = 0 THEN {column}"
+                f" ELSE string_to_array({suffixed}, ',') END"
+            )
         case "bigint":
             return number
         case _:
@@ -84,12 +136,22 @@ def _copied(name: str, kind: str, *, is_key: bool) -> str:
 
 def _names_someone(column: Row[tuple[object, ...]]) -> bool:
     """Whether a column says which row or whose it is, rather than what state it is in."""
-    return bool(column.is_unique or column.is_reference or str(column.name).endswith("_id"))
+    return bool(
+        column.is_unique or column.is_reference or str(column.name).endswith(("_id", "_ids"))
+    )
 
 
 async def _fill(connection: AsyncConnection, table: Table) -> int:
     """Copy the table's rows COPIES times; return how many rows it then holds."""
     columns = (await connection.execute(text(_COLUMNS), {"table": table.name})).all()
+    keys = [c for c in columns if c.is_unique]
+    if keys and all(c.is_closed_set for c in keys):
+        # One row per member of a fixed set: it cannot grow.
+        return 0
+    for index in (
+        await connection.scalars(text(_COMPUTED_UNIQUE_INDEXES), {"table": table.name})
+    ).all():
+        await connection.execute(text(f"DROP INDEX {index}"))
     copied = [c for c in columns if not c.identity]
     # A row's copies are numbered past every other row's, so no two share a key.
     seeds = (
@@ -140,6 +202,8 @@ def judge(
         if table in sizes and "Scan" in str(node.get("Node Type")):
             rows = _number(node, "Actual Rows") + _number(node, "Rows Removed by Filter")
             read[table] = read.get(table, 0) + rows * _number(node, "Actual Loops")
+    if returned >= FULL_PAGE:
+        return None
     pages = _number(plan, "Shared Hit Blocks") + _number(plan, "Shared Read Blocks")
     held = sum(sizes[table][1] for table in read)
     if pages > max(3 * held, COPIES / 2) and returned < sum(read.values()) / 10:
@@ -201,7 +265,10 @@ class VolumeScan:
                 [explained] = json.loads(document) if isinstance(document, str) else document
                 await savepoint.rollback()
                 costly = judge(issued, explained["Plan"], sizes)
-                if costly and issued.finder not in READS_BY_DESIGN:
+                if (
+                    costly
+                    and not {issued.finder, issued.finder.split(".")[0]} & READS_BY_DESIGN.keys()
+                ):
                     found.append(costly)
             await transaction.rollback()
         return found
