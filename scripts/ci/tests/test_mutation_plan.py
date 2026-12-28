@@ -525,17 +525,18 @@ def test_two_heavy_modules_never_share_a_shard(harness: PlanRun) -> None:
 
 
 def test_a_few_costly_services_modules_get_shards_of_their_own(harness: PlanRun) -> None:
-    # Three repository modules each worth ~12 serial minutes outweigh twenty
+    # Three repository modules each worth ~12 serial minutes outweigh a shard's worth of
     # cheap unit modules; by count the services pool got one shard for all three.
     contracts = [f"tests/contracts/test_repo{n}.py" for n in range(8)]
     entries = [_entry(f"app/repo{i}.py", contracts, [1], mutants=500) for i in range(3)]
-    entries += [_entry(f"app/unit{i}.py", [UNIT_TEST], [i]) for i in range(20)]
+    cheap_one_shard = int(SHARD_BUDGET_SECONDS // (OVERHEAD + UNIT_RATE))
+    entries += [_entry(f"app/unit{i}.py", [UNIT_TEST], [i]) for i in range(cheap_one_shard)]
 
     _, outputs = harness(entries)
 
     services = [item for item in _matrix(outputs) if item["pool"] == "services"]
     assert len(services) == 3
-    # The twenty cheap unit modules fit one budget together.
+    # The cheap unit modules fit one budget together.
     assert int(outputs["count"]) == len(services) + 1
 
 
@@ -678,7 +679,8 @@ class TestAModuleMeasuredOnAnEarlierRunIsPlannedAtThatCost:
         process, outputs = harness(entries, {"101": {"app/m0.py": 673.0}})
 
         assert process.returncode == 0, process.stderr
-        cheap = math.ceil(39 * (OVERHEAD + UNIT_RATE) / SHARD_BUDGET_SECONDS)
+        per_shard = int(SHARD_BUDGET_SECONDS // (OVERHEAD + UNIT_RATE))
+        cheap = math.ceil(39 / per_shard)
         assert int(outputs["count"]) == 1 + cheap
         assert _shard_of(outputs, "app/m0.py") == ["app/m0.py"]
 
@@ -777,24 +779,29 @@ class TestAModuleOverTheBudgetIsSplitIntoParts:
     def test_parts_are_the_fewest_that_fit_not_cut_at_the_average_weight(
         self, harness: PlanRun
     ) -> None:
-        # 2600 mutants over a 1333-mutant budget average to 3 parts, but 700+620 and 700+580 fit.
-        sizes = [700, 620, 700, 580]
+        # Total mutants slightly under 2 budgets: two pairs fit cleanly instead of splitting into 3.
+        half = int((SHARD_BUDGET_SECONDS - OVERHEAD) / UNIT_RATE) // 2
+        sizes = [half + 10, half - 20, half + 10, half - 30]
         lines = [[line, n] for line, n in zip((10, 12, 20, 40), sizes, strict=True)]
         entry = self._entry() | {"mutants": sum(sizes), "mutant_lines": lines}
 
         _, outputs = harness([entry])
 
-        assert [int(p["mutants"]) for p in self._parts(outputs)] == [1320, 1280]
+        assert [int(p["mutants"]) for p in self._parts(outputs)] == [
+            sizes[0] + sizes[1],
+            sizes[2] + sizes[3],
+        ]
 
     def test_a_measured_module_is_cut_where_the_budget_runs_out(self, harness: PlanRun) -> None:
-        # 525 s measured over 5 mutants: lines 10 and 12 (3 mutants) fit 420 s, line 20 does not join.
+        # 5 mutants at a rate where 3.5 fit the shard budget: lines 10+12 (3) fit, line 20 splits.
         entry = self._entry() | {
             "mutants": 5,
             "mutant_lines": [[10, 1], [12, 2], [20, 2]],
             "changed_lines": [[10, 20]],
         }
+        measured = round(OVERHEAD + 5 * (SHARD_BUDGET_SECONDS - OVERHEAD) / 3.5, 1)
 
-        _, outputs = harness([entry], {"101": {self.MODULE: 525.0}})
+        _, outputs = harness([entry], {"101": {self.MODULE: measured}})
 
         parts = self._parts(outputs)
         assert [json.loads(p["scope"]) for p in parts] == [[[10, 12]], [[13, 20]]]
