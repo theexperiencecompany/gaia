@@ -272,15 +272,9 @@ class DodoPaymentService:
         if existing and not existing.is_test_purchase:
             raise HTTPException(409, "Active subscription exists")
 
-        plan = next(
-            (
-                candidate
-                for candidate in await self.get_plans(active_only=True)
-                if candidate.dodo_product_id == product_id and candidate.plan_type is PlanTier.PRO
-            ),
-            None,
-        )
-        if plan is None:
+        # The cached catalogue may predate a product that just went on sale or was retired.
+        plan = await plan_repository.get_pro_by_product_id(product_id)
+        if plan is None or not plan.is_active:
             log.warning(
                 f"{LogTag.PAYMENT} Checkout refused: not an active Pro plan",
                 product_id=product_id,

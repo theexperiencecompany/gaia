@@ -48,6 +48,7 @@ from app.constants.cache import PLANS_CACHE_KEYS
 from app.db.postgresql import close_postgresql_db, init_postgresql_engine
 from app.db.redis import redis_cache
 from app.db.repositories.plans import plan_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.payment_models import PlanDocument, PlanDuration, PlanTier, PlanUpdate
 from app.services.payments.payment_service import payment_service
 from app.utils.money import format_money
@@ -143,6 +144,7 @@ def diff_plan(existing: dict[str, Any], desired: dict[str, Any]) -> dict[str, tu
     }
 
 
+@unit_of_work
 async def reconcile_plan(plan: PlanDocument, dry_run: bool) -> Outcome:
     """Bring one plan to its desired state, or report what that would take."""
     print(f"⚙️  Processing: {plan.name} ({plan.duration.capitalize()})")

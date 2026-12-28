@@ -117,12 +117,8 @@ SAMPLE_PLAN = PlanDocument(
 def mock_plan_repository():
     with patch("app.services.payments.payment_service.plan_repository") as mock_repo:
         mock_repo.list_plans = AsyncMock(return_value=[])
+        mock_repo.get_pro_by_product_id = AsyncMock(return_value=SAMPLE_PLAN)
         yield mock_repo
-
-
-@pytest.fixture
-def plan_on_sale(mock_plan_repository):
-    mock_plan_repository.list_plans.return_value = [SAMPLE_PLAN]
 
 
 @pytest.fixture
@@ -466,7 +462,6 @@ class TestCreateSubscription:
         self, payment_service, mock_dodo_client, mock_redis_cache, mock_plan_repository
     ):
         """The stale "no session is paid" scan verdict must not survive minting a new checkout session."""
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
         mock_dodo_client.checkout_sessions.create = MagicMock(
             return_value=SimpleNamespace(session_id="ches_new", checkout_url="https://pay/x")
         )
@@ -495,8 +490,6 @@ class TestCreateSubscription:
         checkout_response.session_id = "sess_001"
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_001"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
-
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
 
         result = await payment_service.create_subscription(
             user_id=FAKE_USER_ID,
@@ -537,7 +530,6 @@ class TestCreateSubscription:
         checkout_response.session_id = "sess_001"
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_001"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
         mock_checkout_session_repository.create = AsyncMock(side_effect=Exception("db down"))
 
         with patch("app.services.payments.payment_service.log") as mock_log:
@@ -603,7 +595,6 @@ class TestCreateSubscription:
     ):
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
         mock_dodo_client.checkout_sessions.create = MagicMock(
             side_effect=Exception("Dodo API down")
         )
@@ -635,8 +626,6 @@ class TestCreateSubscription:
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_002"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
 
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
-
         await payment_service.create_subscription(
             user_id=FAKE_USER_ID,
             product_id="prod_abc123",
@@ -662,7 +651,6 @@ class TestCreateSubscription:
         checkout_response.session_id = "sess_003"
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_003"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
 
         await payment_service.create_subscription(user_id=FAKE_USER_ID, product_id="prod_abc123")
 
@@ -685,7 +673,6 @@ class TestCreateSubscription:
         checkout_response.session_id = "sess_004"
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_004"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
 
         await payment_service.create_subscription(user_id=FAKE_USER_ID, product_id="prod_abc123")
 
@@ -711,7 +698,6 @@ class TestCreateSubscription:
         checkout_response.session_id = "sess_003"
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_003"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
 
         with patch.object(settings, "ENV", "development"):
             await payment_service.create_subscription(
@@ -737,7 +723,7 @@ class TestCreateSubscription:
         assert "phone_number" not in prod_kwargs["customer"]
         assert "show_saved_payment_methods" not in prod_kwargs
 
-    @pytest.mark.usefixtures("plan_on_sale")
+    @pytest.mark.usefixtures("mock_plan_repository")
     @pytest.mark.parametrize(
         ("names", "expected_name"),
         [
@@ -784,7 +770,6 @@ class TestCreateSubscription:
         checkout_response.session_id = "sess_003"
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_003"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
 
         await payment_service.create_subscription(
             user_id=FAKE_USER_ID,
@@ -816,8 +801,6 @@ class TestCreateSubscription:
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_003"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
 
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
-
         await payment_service.create_subscription(
             user_id=FAKE_USER_ID,
             product_id="prod_abc123",
@@ -843,8 +826,6 @@ class TestCreateSubscription:
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_004"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
 
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
-
         async with captured_wide_event() as wide:
             await payment_service.create_subscription(
                 user_id=FAKE_USER_ID,
@@ -856,10 +837,10 @@ class TestCreateSubscription:
     @pytest.mark.parametrize(
         "plan",
         [
-            SAMPLE_PLAN.model_copy(update={"dodo_product_id": "prod_other"}),
-            SAMPLE_PLAN.model_copy(update={"plan_type": PlanTier.ENTERPRISE}),
+            None,
+            SAMPLE_PLAN.model_copy(update={"is_active": False}),
         ],
-        ids=["not-in-the-catalogue", "not-a-pro-plan"],
+        ids=["not-a-pro-plan", "retired"],
     )
     @pytest.mark.usefixtures("mock_redis_cache")
     async def test_a_product_that_is_not_an_active_pro_plan_is_refused_before_dodo(
@@ -869,19 +850,19 @@ class TestCreateSubscription:
         mock_subscription_repository,
         mock_plan_repository,
         mock_dodo_client,
-        plan: PlanDocument,
+        plan: PlanDocument | None,
     ):
         """The product id comes from the client, so any product on the Dodo account could be named."""
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_plan_repository.list_plans = AsyncMock(return_value=[plan])
+        mock_plan_repository.get_pro_by_product_id.return_value = plan
 
         async with captured_wide_event() as wide:
             with pytest.raises(HTTPException) as exc_info:
                 await payment_service.create_subscription(FAKE_USER_ID, "prod_abc123")
 
         assert (exc_info.value.status_code, exc_info.value.detail) == (400, "Plan not available")
-        mock_plan_repository.list_plans.assert_awaited_once_with(active_only=True)
+        mock_plan_repository.get_pro_by_product_id.assert_awaited_once_with("prod_abc123")
         mock_dodo_client.checkout_sessions.create.assert_not_called()
         assert wide["warnings"] == [
             {
@@ -909,8 +890,6 @@ class TestCreateSubscription:
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_005"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
 
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
-
         await payment_service.create_subscription(
             user_id=FAKE_USER_ID,
             product_id="prod_abc123",
@@ -936,7 +915,6 @@ class TestCreateSubscription:
         checkout_response.session_id = "sess_001"
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_001"
         mock_dodo_client.checkout_sessions.create = MagicMock(return_value=checkout_response)
-        mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
 
         with patch("app.services.payments.payment_service.log") as mock_log:
             await payment_service.create_subscription(
