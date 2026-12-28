@@ -3,8 +3,7 @@
 Spawn threads embed a LIVE conversation's uuid, so the orphan sweep can never
 reclaim them — this third phase is their only collector. Its two sharp edges are
 pinned here: the age comes from decoding the uuid6 checkpoint id (there is no
-timestamp column), and the spawn_ prefix contains _, a LIKE wildcard
-that must be escaped or spawnXanything matches too.
+timestamp column), and only threads that start with the spawn_ prefix are read.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -135,15 +134,16 @@ class TestSweepStaleSpawnThreads:
         assert sorted(checkpointer.deleted) == ["spawn_conv1_old", "spawn_conv2_just_stale"]
         assert result == {"spawn_threads_total": 4, "spawn_threads_deleted": 2}
 
-    async def test_the_like_pattern_escapes_the_underscore_wildcard(self) -> None:
-        # Without ESCAPE, `spawn_%` also matches `spawnX...` — `_` is a wildcard.
+    async def test_only_threads_starting_with_the_spawn_prefix_are_read(self) -> None:
         cursor = FakeCursor([])
 
         await sweep_stale_spawn_threads(_as_pool(FakePool(cursor)), _as_saver(FakeCheckpointer()))
 
-        sql, params = cursor.executed[0]
-        assert "ESCAPE" in sql
-        assert params == ("spawn!_%",)
+        assert cursor.executed[0] == (
+            "SELECT thread_id, MAX(checkpoint_id) FROM checkpoints "
+            "WHERE starts_with(thread_id, %s) GROUP BY thread_id",
+            ("spawn_",),
+        )
 
     async def test_deletions_per_run_are_capped(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(tasks, "CHECKPOINT_SPAWN_SWEEP_MAX_THREADS", 1)

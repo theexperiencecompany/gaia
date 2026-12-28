@@ -1551,7 +1551,9 @@ class TestARunPausedAtItsTimeSlot:
 
         settled.assert_not_awaited()
 
-    async def test_a_run_its_owner_does_not_continue_queues_its_own_continuation(self) -> None:
+    async def test_a_run_its_owner_does_not_continue_queues_its_own_continuation(
+        self, fake_redis: Any
+    ) -> None:
         run = replace(_run(RunKind.LIVE), workflow_execution_id="exec-9")
         with (
             patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
@@ -1570,11 +1572,12 @@ class TestARunPausedAtItsTimeSlot:
     async def test_a_todo_run_is_left_to_the_job_that_owns_it(self) -> None:
         run = replace(_run(RunKind.LIVE), owner_continues=True)
         with (
-            patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
+            patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)) as ran,
             patch.object(er, "queue_continuation", new_callable=AsyncMock) as queued,
         ):
             await er.run_executor_background(run=run, task="the task", configurable={})
 
+        ran.assert_awaited_once_with(run, "the task", {})
         queued.assert_not_awaited()
 
 

@@ -71,6 +71,8 @@ class Seams:
     log: MagicMock
     ledger_repo: MagicMock
     hand_off: AsyncMock
+    continued: AsyncMock
+    landed: AsyncMock
 
 
 @pytest.fixture
@@ -81,6 +83,8 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.runtime_ports", return_value=ports),
         patch(f"{MODULE}.conversation_sweep_repository") as repo,
         patch(f"{MODULE}.run_is_lost", AsyncMock(return_value=False)) as lost,
+        patch(f"{MODULE}.continue_lost_run", AsyncMock(return_value=False)) as continued,
+        patch(f"{MODULE}.land_lost_run", AsyncMock(return_value=False)) as landed,
         patch(f"{MODULE}.record_work_lost", AsyncMock(return_value=WorkOutcome.LOST)) as finished,
         patch(f"{MODULE}.approval_ledger_repository") as ledger_repo,
         patch(f"{MODULE}.expire_ledger_approval", AsyncMock(return_value=False)) as expire,
@@ -103,6 +107,8 @@ def seams() -> Iterator[Seams]:
             log,
             ledger_repo,
             hand_off,
+            continued,
+            landed,
         )
 
 
@@ -147,6 +153,8 @@ async def test_it_ends_lost_work_and_kicks_unsettled_inputs(seams: Seams) -> Non
     seams.kick.assert_awaited_once_with("c-a", "u-a")
     assert report == SweepReport(lost_work=1, kicked=1)
     assert _report(seams) == {
+        "recovered": 0,
+        "landed": 0,
         "lost_work": 1,
         "unsaved_work": 0,
         "undecidable_approvals": 0,
@@ -154,6 +162,39 @@ async def test_it_ends_lost_work_and_kicks_unsettled_inputs(seams: Seams) -> Non
         "handed_off": 0,
         "failed": 0,
     }
+
+
+async def test_work_whose_server_died_goes_on_instead_of_ending(seams: Seams) -> None:
+    """A crash ended the work and only told the user so, where a deploy handed it on."""
+    head = _head("a", work=(_work("dead-1"), _work("dead-2")))
+    seams.repo.list_heads_to_sweep.side_effect = [[head]]
+    seams.lost.return_value = True
+    seams.continued.return_value = True
+
+    report = await sweep_conversations()
+
+    assert seams.continued.await_args_list == [call("c-a", "dead-1"), call("c-a", "dead-2")]
+    seams.finished.assert_not_awaited()
+    assert report == SweepReport(recovered=2)
+
+
+async def test_a_background_subagent_whose_server_died_is_reported_to_its_executor(
+    seams: Seams,
+) -> None:
+    head = _head("a", work=(_work("subagent_1"), _work("subagent_2")))
+    seams.repo.list_heads_to_sweep.side_effect = [[head]]
+    seams.lost.return_value = True
+    seams.landed.return_value = True
+
+    report = await sweep_conversations()
+
+    assert seams.landed.await_args_list == [
+        call("c-a", "u-a", "subagent_1"),
+        call("c-a", "u-a", "subagent_2"),
+    ]
+    seams.finished.assert_not_awaited()
+    assert report == SweepReport(landed=2)
+    assert _report(seams)["landed"] == 2
 
 
 async def test_every_piece_of_lost_work_on_a_head_is_counted(seams: Seams) -> None:

@@ -52,19 +52,11 @@ def tracked() -> list[str]:
     return _tracked_files()
 
 
-# Pass files in comma-separated chunks so pnpm exec never hits V8 stack limits or ARG_MAX.
-EXPLAIN_CHUNK_SIZE = 2000
-
-
 @pytest.fixture(scope="module")
 def nx_reasons(tracked: list[str]) -> dict[str, list[dict[str, str]]]:
     targets = sorted({task.split(":", 1)[1] for task in HOOK_TASKS.values()})
-    merged: dict[str, list[dict[str, str]]] = defaultdict(list)
-    for start in range(0, len(tracked), EXPLAIN_CHUNK_SIZE):
-        chunk = tracked[start : start + EXPLAIN_CHUNK_SIZE]
-        for task, reasons in nx_affected.explain(targets, ["--files", ",".join(chunk)]).items():
-            merged[task].extend(reasons)
-    return dict(merged)
+    affected = nx_affected.explain(targets, ["--stdin"], "\n".join(tracked))
+    return affected
 
 
 def _input_files(reasons: list[dict[str, str]], *, harness: bool) -> set[str]:

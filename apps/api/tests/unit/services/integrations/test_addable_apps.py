@@ -308,3 +308,32 @@ async def test_an_outage_never_reports_a_composio_apps_page_as_gone(
     assert found is not None and found.slug == server.id
     with pytest.raises(AppError):
         await service.app_at_page("zoho-bigin")
+
+
+async def test_the_app_list_is_built_once_a_minute_not_for_every_page(
+    cached: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: a crawl of the app pages rebuilt the list 45 times a second and held the API for 22 s."""
+    now = 1000.0
+    monkeypatch.setattr(service, "monotonic", lambda: now)
+
+    for _ in range(3):
+        found = await service.app_at_page("copper")
+        assert found is not None and found.slug == "copper"
+    assert cached.await_count == 1
+
+    cached.return_value = [_toolkit("zoho_bigin", "Zoho Bigin", "crm")]
+    now += 59.9
+    assert await service.app_at_page("zoho-bigin") is None
+    now += 0.1
+    assert await service.app_at_page("zoho-bigin") is not None
+    assert cached.await_count == 2
+
+
+async def test_a_failed_read_of_the_app_list_is_tried_again_at_once(cached: AsyncMock) -> None:
+    cached.side_effect = AppError(message="Composio is unreachable")
+    with pytest.raises(AppError):
+        await service.app_at_page("copper")
+    cached.side_effect = None
+
+    assert await service.app_at_page("copper") is not None

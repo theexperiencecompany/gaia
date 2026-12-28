@@ -80,7 +80,7 @@ from app.services.llm_attribution import (
 )
 from app.services.llm_prompt_cache import explain_cache_use
 from app.services.llm_usage_analytics import capture_llm_call
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import IfCut, spawn_background_task
 from app.utils.hot_path import after_reply_shown
 from shared.py.wide_events import ModelContext, current_workflow_execution_id, log
 
@@ -705,6 +705,7 @@ def _record_error_row(
     spawn_background_task(
         _store(_build_ledger_document(failed, uncharged), uncharged),
         name="llm_calls_ledger_error_insert",
+        if_cut=IfCut.LOST,
     )
 
 
@@ -755,7 +756,9 @@ async def _record(call: _PricedCall, context: LLMCallContext) -> float:
     if context.step in _AGENT_STEPS:
         _roll_up(call, context)
     spawn_background_task(
-        _store(_build_ledger_document(call, context), context), name="llm_calls_ledger_insert"
+        _store(_build_ledger_document(call, context), context),
+        name="llm_calls_ledger_insert",
+        if_cut=IfCut.LOST,
     )
     if context.charge_to_budget:
         await _charge(call, context)

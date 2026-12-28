@@ -65,6 +65,7 @@ from app.models.payment_models import (
     UserSubscriptionStatus,
 )
 from app.models.user_models import AuthenticatedUser
+from app.services.integrations import addable_apps
 from app.utils.concurrency import reset_captured_loop
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
@@ -388,6 +389,12 @@ def _no_hosted_query_carryover() -> Iterator[None]:
     """Forget the hosted query embeddings a test shared; their tasks belong to that test's loop."""
     yield
     embeddings_engine._hosted_queries.clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_app_catalog_carryover() -> None:
+    """Forget the app list one test built, so the next builds its own."""
+    addable_apps._catalog = None
 
 
 @pytest.fixture

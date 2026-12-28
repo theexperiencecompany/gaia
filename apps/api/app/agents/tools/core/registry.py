@@ -10,6 +10,7 @@ from app.config.settings import settings
 from app.constants.browser import BROWSER_TOOL_CATEGORY, BrowserTool
 from app.constants.catalog import CATALOG_WARMUP_CONCURRENCY
 from app.constants.connectors import MANAGED_BY_CONNECTOR
+from app.constants.hil import TOOL_EFFECT_METADATA_KEY
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.models.execute_models import ToolEffect
@@ -145,6 +146,9 @@ class Tool:
         # later); True/False = reviewed (internal tools + curated slugs).
         self.destructive = destructive
         self.effect = effect
+        if effect is not None:
+            # On the tool itself, so whatever runs it knows without a registry to ask.
+            tool.metadata = {**(tool.metadata or {}), TOOL_EFFECT_METADATA_KEY: effect}
 
 
 @dataclass(frozen=True)
