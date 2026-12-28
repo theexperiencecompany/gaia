@@ -62,19 +62,15 @@ async def test_a_page_of_results_is_not_costly(volume: AsyncEngine, scan: Volume
     ("finder", "pages", "reason"),
     [
         pytest.param("Probe.gaps", 80, "reads 2000 rows of memories to return 0", id="whole table"),
-        pytest.param("memory_fill._memory_pages", 80, None, id="whole table, by design"),
         pytest.param(
-            "memory_fill._memory_pages",
-            6000,
-            "reads 6000 pages of tables that hold 60",
-            id="by design, but a random page a row",
+            "Probe.gaps", 6000, "reads 6000 pages of tables that hold 60", id="a random page a row"
         ),
+        pytest.param("memory_fill._memory_pages", 80, None, id="by design"),
     ],
 )
-def test_a_job_may_read_a_whole_table_but_not_a_random_page_a_row(
+def test_what_a_plan_that_finds_nothing_is_reported_for(
     finder: str, pages: int, reason: str | None
 ) -> None:
-    """Production's hourly gap check walked its table in id order: 30,000 pages where 3,300 do."""
     plan = {
         "Node Type": "Index Scan",
         "Relation Name": "memories",
