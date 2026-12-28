@@ -329,6 +329,11 @@ class TestFinders:
         await repo.create(_integration(mine, "Mine", is_public=True, mcp_config=config))
         await repo.create(_integration(private, "Private", mcp_config=config))
 
+        ours = _integration(
+            _iid("ours"), "Ours", source="platform", is_public=True, mcp_config=config
+        )
+        await repo.create(ours)
+
         assert await repo.published_at_server(f"https://{host}/mcp", except_id=mine) is None
         await repo.create(_integration(theirs, "Theirs", is_public=True, mcp_config=config))
 

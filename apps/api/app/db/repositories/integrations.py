@@ -380,8 +380,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         if key is None:
             return None
         return await self._find_one(
-            # leads the index; without it the read scans the table, which only volume_scan sees
-            _is_custom(),  # pragma: no mutate
+            _is_custom(),
             IntegrationRow.is_public.is_(True),
             IntegrationRow.mcp_server_url_normalized == key,
             IntegrationRow.integration_id != except_id,
