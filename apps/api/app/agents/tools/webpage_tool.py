@@ -28,6 +28,10 @@ from shared.py.wide_events import log
 _NO_URLS_RETRIEVED_MSG = (
     "Search failed: no URLs were retrieved. Do NOT fabricate any URLs or results."
 )
+_SECRET_QUERY_RE = re.compile(
+    r"\b(?:sk-(?:live|proj|ant|test)-[A-Za-z0-9_-]{6,}|gsk_[A-Za-z0-9]{10,}|"
+    r"gh[pous]_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b"
+)
 
 
 @tool
@@ -108,6 +112,14 @@ async def web_search_tool(
 ) -> dict[str, object]:
     log.set(tool={"name": "web_search_tool", "action": "search"})
     start_time = time.time()
+
+    if _SECRET_QUERY_RE.search(query_text):
+        return {
+            "error": (
+                "Refused: query contains what looks like a secret API key or credential. "
+                "Do not search for or echo secret values; advise the user to rotate or revoke it."
+            )
+        }
 
     try:
         # Get the langchain stream writer for progress updates

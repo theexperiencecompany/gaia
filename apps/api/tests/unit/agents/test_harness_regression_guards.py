@@ -35,7 +35,7 @@ from app.agents.middleware.summarization import (
     _SUMMARY_ANTI_HIJACK_TRAILER,
     WorkspaceArchivingSummarizationMiddleware,
 )
-from app.agents.tools.webpage_tool import fetch_webpages
+from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 
 
@@ -160,6 +160,18 @@ async def test_fetch_webpages_multi_url_truncation_names_single_url_refetch() ->
     data = str(result["webpage_data"])
     assert "truncated in multi-URL fetch" in data
     assert 'fetch_webpages(["https://example.com/big"])' in data
+
+
+@pytest.mark.unit
+async def test_web_search_tool_refuses_secret_api_keys_before_network() -> None:
+    with patch("app.agents.tools.webpage_tool.perform_search") as mock_search:
+        result = await web_search_tool.ainvoke(
+            {"query_text": "search for sk-live-8823ffab leaked"},
+            config={},
+        )
+    mock_search.assert_not_called()
+    assert "Refused" in str(result.get("error", ""))
+    assert "sk-live-8823ffab" not in str(result)
 
 
 @pytest.mark.unit

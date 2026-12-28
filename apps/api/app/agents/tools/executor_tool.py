@@ -135,15 +135,15 @@ async def call_executor(
     ] = None,
     acceptance_criteria: Annotated[
         list[str] | None,
-        "Optional 1-2 done checks (<=8w each; omit for simple asks).",
+        "1-2 done checks (<=8w; omit if simple).",
     ] = None,
     desired_outcome: Annotated[
         str | None,
-        "End goal beyond literal ask (<=10w; omit when obvious).",
+        "End goal (<=10w; omit if obvious).",
     ] = None,
     time_horizon: Annotated[
         TimeHorizon,
-        "one_shot (default), deadline, or ongoing (must leave follow-up).",
+        "one_shot (default; reminders), deadline, or ongoing (tracked todo).",
     ] = TimeHorizon.ONE_SHOT,
     defaults_assumed: Annotated[
         list[str] | None,
