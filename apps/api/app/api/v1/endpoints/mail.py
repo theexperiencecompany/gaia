@@ -188,12 +188,7 @@ async def send_draft_route(
         raise HTTPException(status_code=500, detail="Failed to send draft")
 
     thread_id = sent_message.thread_id or ""
-    log.set(
-        operation="send_draft",
-        email_id=draft_id,
-        thread_id=thread_id,
-        outcome="success",
-    )
+    log.set(thread_id=thread_id, outcome="success")
     return SendDraftResponse(
         message_id=sent_message.id or "",
         thread_id=thread_id,

@@ -8,7 +8,7 @@ check_integration_status.  We patch that function to return True so
 the dependency passes without a real Composio/Redis connection.
 """
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 from httpx import AsyncClient
 import pytest
@@ -103,19 +103,37 @@ class TestSearchEmails:
 
 
 class TestSendDraft:
-    @patch(
-        "app.api.v1.endpoints.mail.send_draft",
-        new_callable=AsyncMock,
+    @pytest.mark.parametrize(
+        ("result", "message_id", "thread_id"),
+        [
+            ({"id": "sent-001", "threadId": "thread-001"}, "sent-001", "thread-001"),
+            ({}, "", ""),
+        ],
     )
-    async def test_send_draft_returns_200(self, mock_send: AsyncMock, client: AsyncClient):
-        mock_send.return_value = GmailToolResult.model_validate(
-            {"successful": True, "id": "sent-001", "threadId": "thread-001"}
-        )
-        response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
+    async def test_a_sent_draft_answers_with_its_ids_and_logs_success(
+        self, client: AsyncClient, result: dict[str, str], message_id: str, thread_id: str
+    ) -> None:
+        with (
+            patch(
+                "app.api.v1.endpoints.mail.send_draft",
+                AsyncMock(
+                    return_value=GmailToolResult.model_validate({"successful": True, **result})
+                ),
+            ),
+            patch("app.api.v1.endpoints.mail.log") as log,
+        ):
+            response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
         assert response.status_code == 200
-        data = response.json()
-        assert data["successful"] is True
-        assert data["status"] == "Draft sent successfully"
+        assert response.json() == {
+            "message_id": message_id,
+            "thread_id": thread_id,
+            "status": "Draft sent successfully",
+            "successful": True,
+        }
+        assert log.set.call_args_list == [
+            call(operation="send_draft", email_id="draft-001"),
+            call(thread_id=thread_id, outcome="success"),
+        ]
 
     @pytest.mark.regression
     @patch(
@@ -126,9 +144,11 @@ class TestSendDraft:
         mock_send.return_value = GmailToolResult.model_validate(
             {"successful": False, "error": "Draft expired"}
         )
-        response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
+        with patch("app.api.v1.endpoints.mail.log") as log:
+            response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
         assert response.status_code == 500
         assert response.json()["message"] == "Failed to send draft"
+        log.set.assert_called_with(outcome="failed")
 
     @pytest.mark.regression
     @patch(
