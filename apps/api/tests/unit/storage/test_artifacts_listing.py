@@ -18,8 +18,11 @@ import pytest
 
 from app.services.storage.sessions.artifacts import (
     ArtifactsScanIncomplete,
+    SessionRole,
     _list_files,
     list_artifacts,
+    pin_session_artifact,
+    resolve_session_path,
     stat_artifact,
 )
 from app.services.storage.workspace_path import WorkspacePath
@@ -201,6 +204,55 @@ async def test_list_artifacts_raises_when_completeness_is_required_and_the_tree_
     assert await list_artifacts("u1", "c1") == []
     with pytest.raises(ArtifactsScanIncomplete):
         await list_artifacts("u1", "c1", complete_required=True)
+
+
+@pytest.mark.parametrize(("target_name", "pinned_as"), [(None, "r.md"), ("kept.md", "kept.md")])
+async def test_pin_copies_the_artifact_into_the_pinned_folder(
+    mount: Path, target_name: str | None, pinned_as: str
+) -> None:
+    (_artifacts_dir(mount, "u1", "c1") / "r.md").write_text("hello")
+
+    where = await pin_session_artifact("u1", "c1", "r.md", target_name)
+
+    assert where == f"/workspace/pinned/{pinned_as}"
+    assert (mount / "users" / "u1" / "pinned" / pinned_as).read_text() == "hello"
+
+
+async def test_pin_judges_the_pinned_folder_as_it_is_when_it_writes(
+    mount: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (_artifacts_dir(mount, "u1", "c1") / "r.md").write_text("hello")
+    elsewhere = mount / "users" / "u2" / "pinned"
+    elsewhere.mkdir(parents=True)
+    make_folder = WorkspacePath.mkdir
+
+    def make_then_swap(folder: WorkspacePath) -> None:
+        make_folder(folder)
+        pinned = mount / "users" / "u1" / "pinned"
+        pinned.rmdir()
+        pinned.symlink_to(elsewhere)
+
+    monkeypatch.setattr(WorkspacePath, "mkdir", make_then_swap)
+
+    with pytest.raises(ValueError, match="escapes"):
+        await pin_session_artifact("u1", "c1", "r.md")
+
+    assert list(elsewhere.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("role", "folder"), [("artifacts", "artifacts"), ("uploaded", "user-uploaded")]
+)
+async def test_resolve_session_path_names_the_file_under_its_roles_folder(
+    mount: Path, role: SessionRole, folder: str
+) -> None:
+    session = mount / "users" / "u1" / "sessions" / "c1"
+    (session / folder / "sub").mkdir(parents=True)
+    (session / folder / "sub" / "r.md").write_text(role)
+
+    found = await resolve_session_path("u1", "c1", role, "sub/r.md")
+
+    assert found.read_text() == role
 
 
 async def test_stat_artifact_returns_info_for_regular_file(mount: Path) -> None:

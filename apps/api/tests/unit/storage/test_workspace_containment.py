@@ -13,6 +13,7 @@ from itertools import count
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import threading
 from types import BuiltinFunctionType, FrameType
@@ -63,6 +64,7 @@ from app.services.storage.account_vfs import AccountFileProjection, materialize_
 from app.services.storage.gaia_tasks_vfs import GaiaTaskProjection, materialize_gaia_tasks
 from app.services.storage.juicefs import read_user_file_bytes
 from app.services.storage.metrics import FsOps
+from app.services.storage.sessions.artifacts import ArtifactInfo
 from app.services.storage.sessions.lifecycle import _materialize_if_stale
 from app.services.storage.sessions.skills import read_skills_marker
 from app.services.storage.system_workspace import link_system_files_into_workspace
@@ -77,6 +79,8 @@ SECRET_SIZE = 4242
 TASK_ID = "6a70ad010000000000000001"
 UPLOAD = "f-1_photo.txt"
 MOMENTS_PER_LEVEL = 12
+# A whole number: a timestamp can hold the same digits.
+_SIZE_SHOWN = re.compile(rf"(?<!\d)(?<!\d\.){SECRET_SIZE}(?!\d)")
 CONFIG: RunnableConfig = {"configurable": {"user_id": OWNER, "conversation_id": CONV}}
 
 _FILES = (
@@ -213,12 +217,16 @@ def _facts(path: Path) -> tuple[int, int, int]:
     return st.st_mode, st.st_ino, st.st_mtime_ns
 
 
+def _shows_the_other_user(answer: object) -> bool:
+    return SECRET in repr(answer) or _SIZE_SHOWN.search(repr(answer)) is not None
+
+
 def _trouble(world: World, before: dict[str, tuple[int, int, int]], answer: object) -> str | None:
     """Say what of the other user's folder the door changed or handed out, if anything."""
     after = _snapshot(world)
     if changed := sorted(path for path in {*before, *after} if before.get(path) != after.get(path)):
         return f"changed {[os.path.relpath(path, world.mount) for path in changed]}"
-    if SECRET in repr(answer) or str(SECRET_SIZE) in repr(answer):
+    if _shows_the_other_user(answer):
         return f"handed out {repr(answer)[:80]}"
     for folder, _, names in os.walk(world.folder(OWNER)):
         for path in (Path(folder) / name for name in names):
@@ -538,6 +546,25 @@ def _after_path_call(number: int, act: Callable[[], None]) -> Generator[list[str
         yield calls
     finally:
         threading.setprofile_all_threads(None)
+
+
+@pytest.mark.parametrize(
+    ("answer", "shows"),
+    [
+        ((1798479985642429009, 58), False),
+        ({"size_bytes": 61, "mtime": 1798480002.3342426}, False),
+        ((1798479985642429009, SECRET_SIZE), True),
+        ({"size_bytes": SECRET_SIZE, "mtime": 1798480002.5}, True),
+        (f"bytes 0-20/{SECRET_SIZE}", True),
+        (f"{SECRET_SIZE}B", True),
+        ([ArtifactInfo("report.txt", SECRET_SIZE, 1.5, "text/plain", 7)], True),
+        (os.stat_result((0, 0, 0, 0, 0, 0, SECRET_SIZE, 0, 0, 0)), True),
+        ((200, f'{{"size_bytes":{SECRET_SIZE}}}'), True),
+        (SECRET, True),
+    ],
+)
+def test_the_size_counts_as_a_whole_number_only(answer: object, shows: bool) -> None:
+    assert _shows_the_other_user(answer) is shows
 
 
 @pytest.mark.parametrize("name", DOORS)
