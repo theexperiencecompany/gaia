@@ -23,6 +23,7 @@ from app.agents.prompts.browser_prompts import (
     PAGE_STEP_QUESTIONS,
     PRESS_CHECK,
     PRESS_STEP_QUESTIONS,
+    REQUEST_QUESTIONS,
 )
 from app.browser_host.wire import RefusalInfo
 from app.constants.browser import (
@@ -30,6 +31,10 @@ from app.constants.browser import (
     BROWSER_PAGE_CHECK_TIMEOUT_SECONDS,
     BROWSER_PAGE_STEP_TIMEOUT_SECONDS,
     CHANGING_PAGE_JS,
+    CONTROL_NAMED,
+    CONTROL_SENDS,
+    ONLY_REPORTS_LINE,
+    ONLY_REPORTS_QUESTION_KEY,
     PAGE_COMMITS_QUESTION_KEY,
     PAGE_PRESS_HARMLESS_LINE,
     PAGE_SECRET_QUESTION_KEY,
@@ -105,6 +110,26 @@ def _read_press(body: JevDecisionsResponse) -> PageStep:
     return PageStep(harmless=backing >= PAGE_PRESS_HARMLESS_LINE, final=None)
 
 
+async def _only_reports(user_id: str, refusal: RefusalInfo, sent: str) -> bool:
+    """Whether a request a press caused is only tracking or the site's own machinery; False when unsure."""
+    try:
+        async with asyncio.timeout(BROWSER_PAGE_STEP_TIMEOUT_SECONDS):
+            body = await post_decisions(
+                {"page": refusal.url, "request": sent},
+                REQUEST_QUESTIONS,
+                label=BROWSER_PAGE_CHECK_LABEL,
+                user_id=user_id,
+            )
+        return body.noul(ONLY_REPORTS_QUESTION_KEY) >= ONLY_REPORTS_LINE
+    except Exception as e:
+        log.warning(
+            f"{LogTag.BROWSER} Jev did not say whether a request only reports; it is judged with its press",
+            reason=jev_failure(e).value,
+            error_type=type(e).__name__,
+        )
+        return False
+
+
 async def _jev_step(user_id: str, refusal: RefusalInfo) -> PageStep | None:
     """Ask Jev what the held step does; None, logged, when it gives no usable answer."""
     try:
@@ -161,9 +186,16 @@ async def _second_check(user_id: str, refusal: RefusalInfo) -> StepCheck:
 
 async def check_held_step(user_id: str, refusal: RefusalInfo) -> StepCheck:
     """Say whether the step the gate held is harmless on its page, or which final step it takes."""
+    control = json.loads(refusal.control) if refusal.control else {}
+    sent = control.get(CONTROL_SENDS)
+    if sent is not None and await _only_reports(user_id, refusal, sent):
+        return StepCheck(final=None, summary="")
     step = await _jev_step(user_id, refusal)
     if step is not None and step.harmless:
-        return StepCheck(final=None, summary="")
+        # The label names a final step and Jev saw none: one judge is not enough to let it go.
+        disputed = sent is not None and control.get(CONTROL_NAMED) is not None
+        final = (await _second_check(user_id, refusal)).final if disputed else None
+        return StepCheck(final=final, summary=refusal.summary if final else "")
     if refusal.control:
         # The host read the label off the page: no model rewords what the user approves.
         final = step.final if step is not None else None

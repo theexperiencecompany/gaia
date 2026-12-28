@@ -69,7 +69,12 @@ from app.browser_host.sandbox_wire import (
 )
 from app.browser_host.shared_clipboard import MIDDLE_BUTTON, pastes
 from app.browser_host.user_only import typed_by_gaia_only, user_only_step
-from app.constants.browser import CHANGING_PAGE_JS, SECRET_PAGE_READ, IrreversibleKind
+from app.constants.browser import (
+    CHANGING_PAGE_JS,
+    CONTROL_NAMED,
+    SECRET_PAGE_READ,
+    IrreversibleKind,
+)
 from app.utils.background_tasks import spawn_background_task
 
 #: Held page JavaScript on a page with a password or one-time-code field: the user approves it.
@@ -447,9 +452,12 @@ class CdpGate:
             if terms := accepted_terms(element):
                 summary = f"{summary}, accepting {'; '.join(terms)}"
             described = json.loads(await self._described(located, verb))
-            suspect = final_kind(element, *gestures) is not None
+            named = final_kind(element, *gestures)
+            if named is not None:
+                described[CONTROL_NAMED] = named.value
+            page = self._page(session)
             sends.pressed(
-                Press(self._page(session), element.document_url, described, summary, suspect)
+                Press(page, element.document_url, described, summary, suspect=named is not None)
             )
             return None
         kind = final_kind(element, *gestures)

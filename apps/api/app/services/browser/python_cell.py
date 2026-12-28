@@ -41,12 +41,13 @@ from app.constants.browser import (
     SECRET_OFF_SITE,
     SECRET_UNKNOWN,
     USER_ONLY_REFUSED,
+    IrreversibleKind,
     UserOnlyStep,
 )
 from app.constants.log_tags import LogTag
 from app.services.browser import host_client
 from app.services.browser.cards import show_step
-from app.services.browser.exceptions import BrowserHostConflict, BrowserUnavailableError
+from app.services.browser.exceptions import BrowserHostConflict
 from app.services.browser.live import LiveBrowser
 from app.services.browser.page_check import check_held_step
 from app.services.browser.sandbox_runner import CellResult, run_cell
@@ -89,15 +90,22 @@ async def _check(browser: LiveBrowser, refusal_id: str) -> CheckAnswer:
 
 
 async def _judge_send(browser: LiveBrowser, refusal_id: str) -> None:
-    """Judge one held request; one that cannot be judged stays held, and the press is refused as unchecked."""
+    """Judge one held request; when no judge can say, it is a final step: the user decides."""
+    host = browser.host
     try:
         await _check(browser, refusal_id)
-    except (BrowserHostConflict, BrowserUnavailableError) as exc:
+    except Exception as exc:
         log.warning(
-            f"{LogTag.BROWSER} a held request was not judged",
+            f"{LogTag.BROWSER} a held request could not be judged; the user is asked",
             error=str(exc),
             error_type=type(exc).__name__,
         )
+        with suppress(BrowserHostConflict):
+            # A conflict is a request the host already let go of: its page gave up on it.
+            refusal = await host_client.read_refusal(host, refusal_id)
+            await host_client.judge_refusal(
+                host, refusal_id, IrreversibleKind.SUBMIT, refusal.summary
+            )
 
 
 async def judge_sends(browser: LiveBrowser) -> None:

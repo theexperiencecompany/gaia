@@ -20,6 +20,7 @@ from urllib.parse import parse_qsl, urlsplit
 from app.browser_host.cdp_mux import CdpCommandError, CdpFrame, CdpMux
 from app.browser_host.gate_records import GateRecord, Held, PermitAction, PermitKey, Refusal
 from app.browser_host.sandbox_wire import RefusalKind
+from app.constants.browser import CONTROL_SENDS
 from app.utils.background_tasks import spawn_background_task
 
 REQUEST_PAUSED = "Fetch.requestPaused"
@@ -191,7 +192,7 @@ class HeldSends:
     def _hold(self, request: _Request) -> None:
         """Keep a request waiting under a refusal of its own, for GAIA to judge."""
         press = request.press
-        control = json.dumps({**press.control, "sends": request.shown}, ensure_ascii=False)
+        control = json.dumps({**press.control, CONTROL_SENDS: request.shown}, ensure_ascii=False)
         subject = json.dumps([request.signature or press.summary])
         refusal = self._record.refuse(
             RefusalKind.NEEDS_CHECK,

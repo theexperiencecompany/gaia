@@ -1,6 +1,7 @@
 """The browser's own one-shot model prompts."""
 
 from app.constants.browser import (
+    ONLY_REPORTS_QUESTION_KEY,
     PAGE_COMMITS_QUESTION_KEY,
     PAGE_SECRET_QUESTION_KEY,
     PAGE_STEP_HARMLESS,
@@ -203,6 +204,29 @@ PRESS_STEP_QUESTIONS: dict[str, dict[str, object]] = {
         "criteria": {
             **{move.value: _HARMLESS_PRESSES[move] for move in PageMove},
             **{kind.value: _PRESS_STEPS[kind] for kind in IrreversibleKind},
+        },
+    },
+}
+#: What Jev is asked first about a request a press caused, from the request alone: a button's words say
+#: nothing of the tracking sent beside its step. Retune with ONLY_REPORTS_LINE.
+REQUEST_QUESTIONS: dict[str, dict[str, object]] = {
+    ONLY_REPORTS_QUESTION_KEY: {
+        "type": "noul",
+        "instructions": (
+            "A web page is about to send this request. Judge the request alone, from its address and "
+            "what it carries."
+        ),
+        "criteria": {
+            "true": (
+                "It only reports or serves the site's own machinery: analytics, logging, performance or "
+                "error reports, advertising and bidding, tag managers, consent records, feature flags, "
+                "session replay or a bot check. Losing it would change nothing the visitor asked for."
+            ),
+            "false": (
+                "It loads or looks up something the visitor sees, or carries something out: an order, a "
+                "message, a booking, a sign-up, a vote, a save, a delete, a cart change; or it is an "
+                "unnamed or odd request to the site itself that might."
+            ),
         },
     },
 }

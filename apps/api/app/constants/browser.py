@@ -393,6 +393,14 @@ class PageMove(StrEnum):
 # How sure Jev must be, over every PageMove together, for a press to go through unasked. Over the
 # page-check presses, 3 passes each, the riskiest final one scored 0.87. Retune with that suite.
 PAGE_PRESS_HARMLESS_LINE = 0.9
+#: In a held press's description: the request it caused, and the final step its label names, if any.
+CONTROL_SENDS = "sends"
+CONTROL_NAMED = "label_names"
+#: Whether a request a press caused only reports or serves the site's own machinery.
+ONLY_REPORTS_QUESTION_KEY = "only_reports"
+# How sure Jev must be for such a request to go unjudged. Over 78 real requests and 24 final ones,
+# 3 passes each, tracking scored 0.90 and over and the riskiest final step 0.43.
+ONLY_REPORTS_LINE = 0.9
 
 #: The plan quota a newly opened browser is charged to; reusing the open one costs nothing.
 BROWSER_RATE_LIMIT_FEATURE = "browser_automation"
