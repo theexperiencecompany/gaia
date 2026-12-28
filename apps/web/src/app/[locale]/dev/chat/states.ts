@@ -25,7 +25,7 @@ export interface ChatMoment {
 export interface ChatState {
   id: string;
   name: string;
-  group: "Reply" | "Layout" | "Tools" | "New chat";
+  group: "Reply" | "Layout" | "Tools" | "New chat" | "Temporary";
   moments: () => ChatMoment[];
 }
 
@@ -264,18 +264,6 @@ const SECRET: ConversationView = {
 
 const LAYOUTS: readonly ChatState[] = [
   {
-    id: "temporary",
-    name: "Temporary chat",
-    group: "Layout",
-    moments: () => [{ view: SECRET, temporary: "without_memory" }],
-  },
-  {
-    id: "temporary-memories",
-    name: "Temporary chat, memories on",
-    group: "Layout",
-    moments: () => [{ view: SECRET, temporary: "with_memory" }],
-  },
-  {
     id: "layout-one",
     name: "One tool done",
     group: "Layout",
@@ -342,14 +330,6 @@ const newChat = (
 const LETTER = "Book a table for four on Friday, somewhere quiet";
 
 const NEW_CHATS: readonly ChatState[] = [
-  {
-    id: "new-temporary",
-    name: "Temporary",
-    group: "New chat",
-    moments: () => [
-      { opening: opens(at("14:00")), temporary: "without_memory" },
-    ],
-  },
   newChat("morning", "Morning", () => opens(at("08:30"))),
   newChat("day", "Afternoon", () => opens(at("14:00"))),
   newChat("evening", "Evening", () => opens(at("19:00"))),
@@ -390,9 +370,34 @@ const NEW_CHATS: readonly ChatState[] = [
   },
 ];
 
+/** By themselves: the store they are read from is one for the page, so no two chats are shown beside each other. */
+const TEMPORARY: readonly ChatState[] = [
+  {
+    id: "temporary",
+    name: "Memories off",
+    group: "Temporary",
+    moments: () => [{ view: SECRET, temporary: "without_memory" }],
+  },
+  {
+    id: "temporary-memories",
+    name: "Memories on",
+    group: "Temporary",
+    moments: () => [{ view: SECRET, temporary: "with_memory" }],
+  },
+  {
+    id: "new-temporary",
+    name: "Starting one",
+    group: "Temporary",
+    moments: () => [
+      { opening: opens(at("14:00")), temporary: "without_memory" },
+    ],
+  },
+];
+
 export const CHAT_STATES: readonly ChatState[] = [
   ...REPLIES,
   ...LAYOUTS,
   ...TOOL_STATES,
   ...NEW_CHATS,
+  ...TEMPORARY,
 ];

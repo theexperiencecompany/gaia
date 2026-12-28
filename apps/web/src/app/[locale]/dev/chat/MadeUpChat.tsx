@@ -35,7 +35,7 @@ const NO_DROPS = {
   onDragLeave: nothing,
   onDrop: nothing,
 };
-const GROUPS = ["Reply", "Layout", "Tools", "New chat"] as const;
+const GROUPS = ["Reply", "Layout", "Tools", "New chat", "Temporary"] as const;
 
 interface NamedLook {
   label: string;
@@ -91,6 +91,7 @@ function useMoment({ view, draft, temporary }: ChatMoment) {
           : null,
       next: temporary && !view ? temporary : null,
     });
+    return () => useTemporaryChatStore.setState({ chat: null, next: null });
   }, [temporary, view]);
   useEffect(() => {
     if (draft !== undefined) setInputText(draft);
@@ -107,6 +108,8 @@ function NewChat({
 >) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const text = useInputText();
+  // The switch on the page changes it.
+  const chosen = useTemporaryChatStore((state) => state.next);
   const { setInputText } = useComposerTextActions();
   useEffect(() => () => setInputText(""), [setInputText]);
   const page = {
@@ -128,7 +131,7 @@ function NewChat({
   return (
     <div className="h-full overflow-y-auto">
       {temporary ? (
-        <TemporaryChatPage kind={temporary} {...page} />
+        <TemporaryChatPage kind={chosen ?? temporary} {...page} />
       ) : (
         <NewChatPage {...page} />
       )}
