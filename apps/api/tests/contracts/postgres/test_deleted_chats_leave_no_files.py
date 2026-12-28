@@ -290,8 +290,21 @@ async def _bring_retries_forward(engine: AsyncEngine) -> None:
         )
 
 
-@pytest.mark.regression
-@pytest.mark.parametrize("kind", KINDS)
+#: The kinds a plain chat delete left behind; the others are pinned, not regressions.
+_WERE_LEFT = {
+    "images a later one replaced",
+    "picture of a browser step",
+    "picture of a browser step gone from the history",
+}
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        pytest.param(kind, marks=[pytest.mark.regression] if kind in _WERE_LEFT else [])
+        for kind in KINDS
+    ],
+)
 async def test_deleting_a_chat_deletes_each_kind_of_file_it_had(
     kind: str, stores: Stores, owner: str, open_chat: OpenChat
 ) -> None:
