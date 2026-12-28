@@ -2291,9 +2291,8 @@ export interface paths {
          *
          *     POST-only because spending the code is a state change: link-preview
          *     crawlers (Telegram, Slack) GET every link in a message and would burn it
-         *     before the user taps. The web /connect/<code> page posts here from a button.
-         *     Excluded from auth (the code is the credential) and per-IP rate limited
-         *     so the short code can't be brute forced online.
+         *     before the user taps. Only GAIA's own confirmation page may open it, with the
+         *     one-time token its preview was given; a refusal there leaves the code unspent.
          */
         post: operations["integrations_connect_link_endpoint"];
         delete?: never;
@@ -8289,6 +8288,11 @@ export interface components {
         Body_integrations_connect_link_endpoint: {
             /** Code */
             code: string;
+            /**
+             * Confirm Token
+             * @default
+             */
+            confirm_token?: string;
         };
         /** Body_notification_unsubscribe_from_emails */
         Body_notification_unsubscribe_from_emails: {
@@ -10625,6 +10629,11 @@ export interface components {
              * @description The GAIA account's email, masked
              */
             account_email: string | null;
+            /**
+             * Confirm Token
+             * @description Posted back once by Continue; null for a visitor the link is not for
+             */
+            confirm_token: string | null;
             /** Icon Url */
             icon_url: string | null;
             /** Integration Id */

@@ -31,11 +31,7 @@ function SwitchAccountButton() {
  */
 export function ConnectLinkOtherAccount({
   preview,
-  signedInAs,
-}: Readonly<{
-  preview: ConnectLinkPreviewResponse;
-  signedInAs: string;
-}>) {
+}: Readonly<{ preview: ConnectLinkPreviewResponse }>) {
   const account = preview.account_email;
   return (
     <>
@@ -53,7 +49,10 @@ export function ConnectLinkOtherAccount({
         .
         <br />
         You&apos;re signed in as{" "}
-        <span className="font-medium text-ink-strong">{signedInAs}</span>.
+        <span className="font-medium text-ink-strong">
+          {preview.signed_in_as ?? "someone else"}
+        </span>
+        .
       </p>
       <p className="mb-6 text-balance wrap-break-word text-sm text-ink-muted">
         {account

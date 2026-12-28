@@ -6,8 +6,10 @@ Why: the link is the credential; a forwarded or double-clicked link must not con
 account, and an unfurling chat app must not burn the link before its owner opens it.
 
 Code, one atomic step each (apps/api/app/services/connect_link_service.py):
-  open     :86 resolve_and_consume_connect_code: GETDEL connect_link:<code>; a record -> admitted
-  preview  :97 preview_connect_code: GET (never deletes)
+  open      resolve_and_consume_connect_code: GETDEL connect_link:<code>; a record -> admitted
+            The route first spends the page's one-time token (consume_confirmation); an open refused
+            there never reaches this step, so it is not modelled.
+  preview   preview_connect_code: GET (never deletes)
   lapse    the key's TTL (CONNECT_LINK_TTL_MINUTES) running out
 """
 

@@ -696,8 +696,8 @@ def _http_request(headers: dict[str, str] | None = None) -> Any:
 
 
 def test_production_cors_trusts_exactly_gaias_origins(production_profile: None) -> None:
+    from app.config.origins import get_allowed_origin_regex, get_allowed_origins
     from app.config.settings import settings
-    from app.core.middleware import get_allowed_origin_regex, get_allowed_origins
 
     assert get_allowed_origins() == [
         settings.FRONTEND_URL,
@@ -711,8 +711,8 @@ def test_production_cors_trusts_exactly_gaias_origins(production_profile: None) 
 
 def test_selfhost_cors_trusts_only_its_own_frontend(monkeypatch: pytest.MonkeyPatch) -> None:
     """A self-hosted instance never trusts *.localhost or GAIA's dev LAN addresses."""
+    from app.config.origins import get_allowed_origin_regex, get_allowed_origins
     from app.config.settings import settings
-    from app.core.middleware import get_allowed_origin_regex, get_allowed_origins
 
     monkeypatch.setattr(settings, "ENV", "selfhost")
     monkeypatch.setattr(settings, "AUTH_MODE", "local")

@@ -458,3 +458,6 @@ class ConnectLinkPreviewResponse(ResponseModel):
     signed_in_as: str | None = Field(
         description="The visitor's own email, when signed in to a GAIA account the link is not for"
     )
+    confirm_token: str | None = Field(
+        description="Posted back once by Continue; null for a visitor the link is not for"
+    )

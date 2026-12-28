@@ -2726,6 +2726,11 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "confirm_token": {
+            "default": "",
+            "title": "Confirm Token",
+            "type": "string"
           }
         },
         "required": [
@@ -7790,6 +7795,18 @@
             "description": "The GAIA account's email, masked",
             "title": "Account Email"
           },
+          "confirm_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Posted back once by Continue; null for a visitor the link is not for",
+            "title": "Confirm Token"
+          },
           "icon_url": {
             "anyOf": [
               {
@@ -7827,7 +7844,8 @@
           "integration_name",
           "icon_url",
           "account_email",
-          "signed_in_as"
+          "signed_in_as",
+          "confirm_token"
         ],
         "title": "ConnectLinkPreviewResponse",
         "type": "object"
@@ -47372,7 +47390,7 @@
     },
     "/api/v1/integrations/connect-link": {
       "post": {
-        "description": "Login-free entry point for bot / non-UI users: spend the code, 303 into OAuth.\n\nPOST-only because spending the code is a state change: link-preview\ncrawlers (Telegram, Slack) GET every link in a message and would burn it\nbefore the user taps. The web /connect/<code> page posts here from a button.\nExcluded from auth (the code is the credential) and per-IP rate limited\nso the short code can't be brute forced online.",
+        "description": "Login-free entry point for bot / non-UI users: spend the code, 303 into OAuth.\n\nPOST-only because spending the code is a state change: link-preview\ncrawlers (Telegram, Slack) GET every link in a message and would burn it\nbefore the user taps. Only GAIA's own confirmation page may open it, with the\none-time token its preview was given; a refusal there leaves the code unspent.",
         "operationId": "integrations_connect_link_endpoint",
         "requestBody": {
           "content": {

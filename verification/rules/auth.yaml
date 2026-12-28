@@ -168,7 +168,7 @@
   status: 'unchecked'
 
 - id: 'auth.connect_link_single_use'
-  rule: 'A login-free connect link opens OAuth for exactly one integration, once (GETDEL on first open), within its TTL, and never returns data.'
+  rule: 'A login-free connect link opens OAuth for exactly one integration, once (GETDEL on first open), within its TTL, only from GAIA''s own confirmation page (Origin and a one-time token), and never returns data.'
   source: 'apps/api/app/services/connect_link_service.py:8'
   code: 'apps/api/app/services/connect_link_service.py'
   kind: permission

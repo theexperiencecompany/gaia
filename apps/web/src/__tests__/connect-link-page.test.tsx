@@ -50,7 +50,9 @@ const PREVIEW: ConnectLinkPreviewResponse = {
   icon_url: null,
   account_email: "ar***@heygaia.io",
   signed_in_as: null,
+  confirm_token: "t0ken",
 };
+const ANOTHER_ACCOUNT = { signed_in_as: "b@example.com", confirm_token: null };
 const post = vi.mocked(api.post);
 
 describe("GET /connect/<code>", () => {
@@ -108,12 +110,15 @@ describe("ConnectLinkPage", () => {
       "https://api.example.test/api/v1/integrations/connect-link",
     );
     expect(button.getAttribute("type")).toBe("submit");
-    expect(form && new FormData(form).get("code")).toBe("c0de");
+    expect(form && Object.fromEntries(new FormData(form))).toEqual({
+      code: "c0de",
+      confirm_token: "t0ken",
+    });
   });
 
   it("offers to stop or switch, not to continue, when signed in to another account", async () => {
     cookieValue = "c0de";
-    post.mockResolvedValue({ ...PREVIEW, signed_in_as: "b@example.com" });
+    post.mockResolvedValue({ ...PREVIEW, ...ANOTHER_ACCOUNT });
     render(await ConnectLinkPage());
 
     const stop = await screen.findByRole("link", { name: "Don't connect" });
@@ -130,8 +135,8 @@ describe("ConnectLinkPage", () => {
     cookieValue = "c0de";
     post.mockResolvedValue({
       ...PREVIEW,
+      ...ANOTHER_ACCOUNT,
       account_email: null,
-      signed_in_as: "b@example.com",
     });
     render(await ConnectLinkPage());
 
@@ -159,18 +164,18 @@ describe("ConnectLinkPage", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("keeps Continue and reports the failure when the preview fails otherwise", async () => {
+  it("reports a failed preview and loads the link again on Try again", async () => {
     cookieValue = "c0de";
     const failure = new ApiError("Too many requests", 429);
-    post.mockRejectedValue(failure);
+    post.mockRejectedValueOnce(failure).mockResolvedValue(PREVIEW);
     render(await ConnectLinkPage());
 
-    await waitFor(() => expect(reportToSentry).toHaveBeenCalledWith(failure));
-    const button = screen.getByRole("button", { name: "Continue" });
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
     expect(
-      button.closest("form") &&
-        new FormData(button.closest("form") as HTMLFormElement).get("code"),
-    ).toBe("c0de");
+      await screen.findByRole("button", { name: "Continue to Gmail" }),
+    ).toBeTruthy();
+    expect(reportToSentry).toHaveBeenCalledWith(failure);
   });
 
   it("fails loud when the API base URL is missing", async () => {

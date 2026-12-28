@@ -116,6 +116,7 @@ RUN_STOP_PREFIX = "run:stop:"
 STATE_KEY_PREFIX = "oauth_state"
 # Single-use login-free integration-connect codes: code -> {user_id, integration_id}.
 CONNECT_LINK_PREFIX = "connect_link"
+CONNECT_LINK_CONFIRM_PREFIX = "connect_link_confirm"
 EMAIL_CODE_SENDS_PREFIX = "email_code_sends"
 EMAIL_CODE_ATTEMPTS_PREFIX = "email_code_attempts"
 CONNECT_HANDBACK_PREFIX = "connect_handback"

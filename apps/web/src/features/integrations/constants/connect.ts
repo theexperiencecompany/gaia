@@ -10,6 +10,8 @@ export const CONNECT_LINK_ERROR_MESSAGES = {
     "That connect link has expired or was already used. Ask GAIA for a new one.",
   could_not_start:
     "Couldn't start that connection. Ask GAIA for a new link and try again.",
+  not_confirmed:
+    "Nothing was connected. Open the link again and press Continue there.",
 } as const;
 
 /**

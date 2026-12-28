@@ -25,8 +25,7 @@ from app.api.v1.middleware.security_headers import SecurityHeadersMiddleware
 from app.api.v1.middleware.timeout import RequestTimeoutMiddleware
 from app.api.v1.middleware.unhandled_exception import UnhandledExceptionMiddleware
 from app.api.v1.middleware.websocket_wide_event import WebSocketWideEventMiddleware
-from app.config.deployment import OriginPolicy
-from app.config.settings import settings
+from app.config.origins import get_allowed_origin_regex, get_allowed_origins
 from app.core.bot_auth_middleware import BotAuthMiddleware
 
 
@@ -113,48 +112,3 @@ def configure_middleware(app: FastAPI) -> None:
     # so add_middleware still works and the app keeps its FastAPI type. Wraps every
     # websocket connection in a log_context() boundary so handlers just call log.set().
     app.add_middleware(WebSocketWideEventMiddleware)
-
-
-def get_allowed_origins() -> list[str]:
-    """Return the exact origins CORS allows under the deployment's origin policy."""
-    allowed_origins = [settings.FRONTEND_URL]
-    policy = settings.deployment.trusted_origins
-    if policy is OriginPolicy.INSTANCE:
-        return allowed_origins
-
-    # Desktop app embedded Next.js server ports (5174 is preferred; 5175-5180
-    # are fallbacks when the preferred port is already in use)
-    desktop_origins = [f"http://localhost:{port}" for port in range(5174, 5181)]
-
-    if policy is OriginPolicy.GAIA_CLOUD:
-        # Only allow trusted HTTPS origins in production
-        allowed_origins.extend(
-            [
-                "https://heygaia.io",
-                "https://www.heygaia.io",
-                "https://heygaia.app",
-                *desktop_origins,
-            ]
-        )
-    else:
-        # Allow development origins
-        allowed_origins.extend(
-            [
-                "http://localhost:3000",
-                *desktop_origins,
-            ]
-        )
-
-    return allowed_origins
-
-
-def get_allowed_origin_regex() -> str | None:
-    """Regex of additional allowed origins (local development only).
-
-    Matches any localhost origin on any port over http or https, with or
-    without a subdomain — covers dev servers on arbitrary ports (e.g. worktree
-    ports) and *.localhost tunnels alike.
-    """
-    if settings.deployment.trusted_origins is not OriginPolicy.LOCAL_DEVELOPMENT:
-        return None
-    return r"^https?://([a-z0-9-]+\.)?localhost(?::\d+)?$"
