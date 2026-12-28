@@ -53,6 +53,7 @@ from app.services.checkpoint_thread_reset import ThreadReset
 from app.services.conversation.outcome import EntryOutcome
 from app.services.hil.their_words import TheirWords
 from app.utils import background_tasks
+from app.utils.background_tasks import IfCut
 from app.utils.errors import ConversationNotFoundError
 from shared.py.conversation_wire import ReplyOutcome
 from tests.helpers import captured_wide_event, last_await
@@ -702,10 +703,10 @@ class TestARunThatFinishedHandsItsResultOn:
         real_spawn = background_tasks.spawn_background_task
 
         def spawn(
-            coro: Coroutine[object, object, None], *, name: str | None = None
+            coro: Coroutine[object, object, None], *, if_cut: IfCut, name: str | None = None
         ) -> asyncio.Task[None]:
             names.append(name)
-            return real_spawn(coro, name=name)
+            return real_spawn(coro, if_cut=if_cut, name=name)
 
         live_session: list[bool] = []
 

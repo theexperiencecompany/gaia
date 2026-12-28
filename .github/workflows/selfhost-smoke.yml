@@ -107,6 +107,7 @@ jobs:
           BOT_SESSION_TOKEN_SECRET: ci-selfhost-smoke
           EMAIL_UNSUBSCRIBE_SECRET: ci-selfhost-smoke
           INTERNAL_API_TOKEN: ci-selfhost-smoke
+          MCP_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
         run: |
           uv run --frozen --no-sync python -c "
           from app.config.settings import get_settings
@@ -132,6 +133,7 @@ jobs:
           BOT_SESSION_TOKEN_SECRET: ci-selfhost-smoke
           EMAIL_UNSUBSCRIBE_SECRET: ci-selfhost-smoke
           INTERNAL_API_TOKEN: ci-selfhost-smoke
+          MCP_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
         run: |
           echo "::group::pytest setup contract"
           uv run --frozen --no-sync pytest tests/integration/endpoints/test_setup_api.py -q --tb=short --override-ini=addopts="--strict-markers --timeout=30"
@@ -156,6 +158,7 @@ jobs:
           BOT_SESSION_TOKEN_SECRET: ci-selfhost-smoke
           EMAIL_UNSUBSCRIBE_SECRET: ci-selfhost-smoke
           INTERNAL_API_TOKEN: ci-selfhost-smoke
+          MCP_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
         run: |
           echo "::group::pytest prod_isolation (selfhost)"
           uv run --frozen --no-sync pytest tests/unit/config/test_prod_isolation.py -q -k selfhost --tb=short --override-ini=addopts="--strict-markers --timeout=30"

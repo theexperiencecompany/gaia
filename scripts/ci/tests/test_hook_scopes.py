@@ -55,7 +55,7 @@ def tracked() -> list[str]:
 @pytest.fixture(scope="module")
 def nx_reasons(tracked: list[str]) -> dict[str, list[dict[str, str]]]:
     targets = sorted({task.split(":", 1)[1] for task in HOOK_TASKS.values()})
-    affected = nx_affected.explain(targets, ["--files", *tracked])
+    affected = nx_affected.explain(targets, ["--stdin"], "\n".join(tracked))
     return affected
 
 

@@ -538,7 +538,7 @@ async def rig_for(
             tick: Callable[[], Awaitable[None]] = composition._tick,
             approvals: AnswerPlainReply | None = None,
         ) -> Rig:
-            conversation_id = f"convrt-{uuid4().hex[:10]}"
+            conversation_id = str(uuid4())
             await make_conversation(user_id, conversation_id, messages=list(history))
             turns: list[tuple[StepClaim, Batch]] = []
             log = _SweptLog(sweeps)
@@ -3405,7 +3405,7 @@ async def test_two_concurrent_first_sends_make_one_conversation_holding_both(
 ) -> None:
     rig = await rig_for(gated("hi", "hi again"))
     rig.effects.hold_kicks = True
-    fresh = f"convrt-{uuid4().hex[:10]}"
+    fresh = str(uuid4())
     with (
         patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),

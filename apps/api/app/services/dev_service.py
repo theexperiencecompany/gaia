@@ -9,6 +9,7 @@ development behind the auth bypass — see create_app.
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from uuid import NAMESPACE_URL, uuid5
 
 from fastapi import UploadFile
 
@@ -222,7 +223,7 @@ async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
         *(
             create_conversation_service(
                 ConversationModel(
-                    conversation_id=f"dev-seed-{user_id}-{i + 1}",
+                    conversation_id=str(uuid5(NAMESPACE_URL, f"dev-seed-{user_id}-{i + 1}")),
                     description=f"Sample conversation {i + 1}",
                     source=ConversationSource.WEB,
                 ),

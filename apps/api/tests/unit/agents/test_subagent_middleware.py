@@ -21,6 +21,10 @@ DELEGATION = "app.agents.core.subagents.delegation"
 # ---------------------------------------------------------------------------
 
 
+#: The parent's thread as the spawning step sees it: the message that asked is the newest.
+_ASKED = [AIMessage(content="", id="m1")]
+
+
 def _make_middleware(**kwargs):
     """Create SubagentMiddleware with default test wiring."""
     from app.agents.middleware.subagent import SubagentMiddleware, SubagentMiddlewareConfig
@@ -82,6 +86,7 @@ def _spawn_harness(outcomes):
         patch(f"{MODULE}.build_initial_messages", new=AsyncMock(return_value=[])),
         patch(f"{DELEGATION}.current_stream_writer", return_value=writer),
         patch(f"{DELEGATION}.execute_subagent_stream", new=execute),
+        patch(f"{DELEGATION}.thread_messages", new=AsyncMock(return_value=[])),
         patch(f"{DELEGATION}.RunningSubagents", return_value=registry),
     ):
         yield SimpleNamespace(writer=writer, execute=execute, registry=registry)
@@ -142,7 +147,7 @@ class TestSubagentMiddlewareInit:
         assert [t.name for t in mw.tools] == ["spawn_subagent"]
         spawn = mw.tools[0]
         assert spawn.description == SPAWN_SUBAGENT_DESCRIPTION
-        # tool_call_id, selected_tool_ids and config are injected at runtime. If
+        # tool_call_id, selected_tool_ids, messages and config are injected at runtime. If
         # they leak into the model-facing schema the LLM invents a tool_call_id
         # (breaking the row id and the resume checkpoint) and its own tool allowlist.
         assert set(spawn.tool_call_schema.model_json_schema()["properties"]) == {
@@ -163,6 +168,7 @@ class TestSubagentMiddlewareInit:
                 task="summarise",
                 tool_call_id="call_1",
                 selected_tool_ids=[],
+                messages=_ASKED,
                 config=_make_spawn_config(),
             )
 
@@ -263,6 +269,7 @@ class TestSpawnSubagentTool:
             task="summarise the file",
             tool_call_id="call_1",
             selected_tool_ids=[],
+            messages=_ASKED,
             config=_make_spawn_config(),
         )
 
@@ -281,6 +288,7 @@ class TestSpawnSubagentTool:
                 task="sweep",
                 tool_call_id="call_1",
                 selected_tool_ids=[],
+                messages=_ASKED,
                 config=_make_spawn_config(),
                 integration_ids=["gmail", "googlecalendar"],
             )
@@ -296,6 +304,7 @@ class TestSpawnSubagentTool:
                 task="summarise the file",
                 tool_call_id="call_1",
                 selected_tool_ids=[],
+                messages=_ASKED,
                 config=_make_spawn_config(),
             )
 
@@ -312,11 +321,12 @@ class TestSpawnSubagentTool:
                 task="summarise",
                 tool_call_id="call_abc",
                 selected_tool_ids=["read", "handoff", "spawn_subagent"],
+                messages=_ASKED,
                 config=_make_spawn_config(conversation_id="conv-9"),
             )
 
         ctx = h.execute.await_args.kwargs["ctx"]
-        assert ctx.config["configurable"]["thread_id"] == "spawn_conv-9_call_abc"
+        assert ctx.config["configurable"]["thread_id"] == "spawn_conv-9_m1:call_abc"
         assert ctx.initial_state["selected_tool_ids"] == []
 
 
@@ -379,6 +389,7 @@ class TestSpawnNesting:
                 task="read the attachment",
                 tool_call_id="call_1",
                 selected_tool_ids=[],
+                messages=_ASKED,
                 config=_make_spawn_config(subagent_id="parent-row-1"),
             )
 
@@ -392,6 +403,7 @@ class TestSpawnNesting:
                 task="read the attachment",
                 tool_call_id="call_1",
                 selected_tool_ids=[],
+                messages=_ASKED,
                 config=_make_spawn_config(),
             )
 
@@ -404,6 +416,7 @@ class TestSpawnNesting:
                 task="read the attachment",
                 tool_call_id="call_1",
                 selected_tool_ids=[],
+                messages=_ASKED,
                 config=_make_spawn_config(subagent_id="parent-row-1"),
             )
 
@@ -421,11 +434,32 @@ class TestSpawnNesting:
                     task="read the attachment",
                     tool_call_id="call_same",
                     selected_tool_ids=[],
+                    messages=_ASKED,
                     config=_make_spawn_config(subagent_id="parent-row-1"),
                 )
             ids.append(_start_event(h.writer)["subagent_id"])
 
         assert ids[0] == ids[1]
+
+    @pytest.mark.regression
+    async def test_a_call_id_used_again_in_a_later_message_is_another_spawn(self):
+        """Some models number their calls anew: the second task landed on the first one's thread."""
+        mw = _ready_middleware()
+        threads, rows = set(), set()
+        for asked_in in ("m1", "m2"):
+            with _spawn_harness(outcomes=[_done("done")]) as h:
+                await mw.tools[0].coroutine(
+                    task="read the attachment",
+                    tool_call_id="call_1",
+                    selected_tool_ids=[],
+                    messages=[AIMessage(content="", id=asked_in)],
+                    config=_make_spawn_config(conversation_id="conv-9"),
+                )
+            threads.add(h.execute.await_args.kwargs["ctx"].config["configurable"]["thread_id"])
+            rows.add(_start_event(h.writer)["subagent_id"])
+
+        assert threads == {"spawn_conv-9_m1:call_1", "spawn_conv-9_m2:call_1"}
+        assert len(rows) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -513,7 +547,7 @@ class TestBuildDelegation:
                 task="draw the flowchart",
                 context="the user's notes",
                 parent_configurable=parent,
-                tool_call_id="call_abc",
+                call_key="call_abc",
                 inherited_tool_names=["create_flowchart"],
             )
 
@@ -529,7 +563,7 @@ class TestBuildDelegation:
                 task="read slack",
                 context="",
                 parent_configurable=parent,
-                tool_call_id="call_abc",
+                call_key="call_abc",
                 inherited_tool_names=None,
                 apps_read_only=True,
             )
@@ -544,7 +578,7 @@ class TestBuildDelegation:
                 task="handle records",
                 context="",
                 parent_configurable=parent,
-                tool_call_id="call_abc",
+                call_key="call_abc",
                 inherited_tool_names=None,
             )
 
@@ -557,6 +591,7 @@ class TestBuildDelegation:
                 task="handle records",
                 tool_call_id="call_abc",
                 selected_tool_ids=[],
+                messages=_ASKED,
                 config=_make_spawn_config(),
             )
 
@@ -590,7 +625,7 @@ class TestBuildDelegation:
                 task="find job emails from the last 7 days",
                 context="",
                 parent_configurable=parent,
-                tool_call_id="call_abc",
+                call_key="call_abc",
                 inherited_tool_names=["create_flowchart"],
                 integration_ids=["gmail", "gmail"],
             )
@@ -638,7 +673,7 @@ class TestBuildDelegation:
                 task=task,
                 context="",
                 parent_configurable=_make_spawn_config()["configurable"],
-                tool_call_id="call_abc",
+                call_key="call_abc",
                 inherited_tool_names=None,
             )
 
@@ -656,12 +691,13 @@ class TestSpawnStartEvent:
                 task="summarise the attachment",
                 tool_call_id="call_abc",
                 selected_tool_ids=[],
+                messages=_ASKED,
                 config=_make_spawn_config(subagent_id="parent-row-1"),
             )
 
         event = _start_event(h.writer)
         assert {k: v for k, v in event.items() if k != "started_at"} == {
-            "subagent_id": subagent_row_id("call_abc"),
+            "subagent_id": subagent_row_id("m1:call_abc"),
             "subagent_name": "summarise the attachment",
             "agent_type": "spawned",
             "tool_category": "spawn_subagent",
@@ -685,12 +721,13 @@ class TestSpawnRunsInTheBackgroundByDefault:
                 task="summarise the attachment",
                 tool_call_id="call_bg",
                 selected_tool_ids=[],
+                messages=_ASKED,
                 config=_make_spawn_config(stream_id="stream-1", execution_mode="interactive"),
             )
 
         content = _tool_message(result).content
         assert "started in the background" in content
-        assert subagent_row_id("call_bg") in content
+        assert subagent_row_id("m1:call_bg") in content
         # What steers a running spawn is loaded by the spawn that needs steering.
         assert result.update["selected_tool_ids"] == [
             "list_running_subagents",
@@ -700,7 +737,7 @@ class TestSpawnRunsInTheBackgroundByDefault:
         start.assert_called_once()
         # Nothing ran inside the executor's tool call: the run belongs to the task.
         h.execute.assert_not_awaited()
-        assert h.registry.claim.await_args.args[0].subagent_thread_id == "spawn_conv-1_call_bg"
+        assert h.registry.claim.await_args.args[0].subagent_thread_id == "spawn_conv-1_m1:call_bg"
 
     async def test_background_false_waits_and_returns_the_result(self):
         mw = _ready_middleware()
@@ -712,6 +749,7 @@ class TestSpawnRunsInTheBackgroundByDefault:
                 task="summarise the attachment",
                 tool_call_id="call_fg",
                 selected_tool_ids=[],
+                messages=_ASKED,
                 config=_make_spawn_config(stream_id="stream-1", execution_mode="interactive"),
                 background=False,
             )

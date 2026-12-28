@@ -9,6 +9,7 @@ import type {
   PublicIntegrationResponse,
 } from "@/features/integrations/types";
 import {
+  rememberedFor,
   serverApi,
   serverData,
   serverDataOrNull,
@@ -18,6 +19,9 @@ import type { CommunityWorkflow } from "@/types/features/workflowTypes";
 
 /** The community endpoint caps `limit` at 100. */
 const COMMUNITY_PAGE_SIZE = 100;
+
+/** Built-in apps change only with a release, and nearly every marketing page reads them as it renders. */
+const NATIVE_LIST_TTL_MS = 5 * 60 * 1000;
 
 type CommunitySort = "popular" | "recent" | "name";
 
@@ -38,30 +42,35 @@ export const getPublicIntegration = sharedAcrossBuild(
 
 /** GAIA's first-party integrations, highest display priority first, as marketplace cards. */
 export const getNativeIntegrations = sharedAcrossBuild(
-  async (): Promise<CommunityIntegration[]> => {
-    const client = serverApi();
-    if (!client) return [];
-    const config = serverData(
-      await client.GET("/api/v1/integrations/config", {}),
-    );
-    return config.integrations
-      .filter((item) => item.source === "platform" && item.available !== false)
-      .sort((a, b) => b.displayPriority - a.displayPriority)
-      .map((item) => ({
-        integrationId: item.id,
-        slug: item.slug,
-        name: item.name,
-        description: item.description,
-        category: item.category,
-        iconUrl: item.iconUrl ?? null,
-        cloneCount: 0,
-        toolCount: 0,
-        tools: [],
-        publishedAt: null,
-        creator: null,
-        source: "platform" as const,
-      }));
-  },
+  rememberedFor(
+    NATIVE_LIST_TTL_MS,
+    async (): Promise<CommunityIntegration[]> => {
+      const client = serverApi();
+      if (!client) return [];
+      const config = serverData(
+        await client.GET("/api/v1/integrations/config", {}),
+      );
+      return config.integrations
+        .filter(
+          (item) => item.source === "platform" && item.available !== false,
+        )
+        .sort((a, b) => b.displayPriority - a.displayPriority)
+        .map((item) => ({
+          integrationId: item.id,
+          slug: item.slug,
+          name: item.name,
+          description: item.description,
+          category: item.category,
+          iconUrl: item.iconUrl ?? null,
+          cloneCount: 0,
+          toolCount: 0,
+          tools: [],
+          publishedAt: null,
+          creator: null,
+          source: "platform" as const,
+        }));
+    },
+  ),
 );
 
 /** One page of community integrations. */
