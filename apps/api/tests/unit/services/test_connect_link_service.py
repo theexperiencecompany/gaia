@@ -170,7 +170,13 @@ class TestConfirmation:
             pytest.raises(AppError) as raised,
         ):
             await issue_confirmation("link")
-        assert (raised.value.status_code, raised.value.code) == (503, "connect_link_unavailable")
+        assert raised.value.status_code == 503
+        assert raised.value.to_dict() == {
+            "code": "connect_link_unavailable",
+            "message": "This link can't be opened right now",
+            "why": "The confirmation token could not be stored in Redis",
+            "fix": "Reload the page to try again",
+        }
 
 
 _OWNER = "owner-id"

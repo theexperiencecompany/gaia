@@ -23,7 +23,6 @@ def get_allowed_origins() -> list[str]:
             [
                 "https://heygaia.io",
                 "https://www.heygaia.io",
-                "https://heygaia.app",
                 *desktop_origins,
             ]
         )
@@ -55,7 +54,7 @@ def is_allowed_origin(origin: str | None) -> bool:
     """Whether a request's Origin header names one of this deployment's own pages."""
     if origin is None:
         return False
-    if origin in {allowed.rstrip("/") for allowed in get_allowed_origins()}:
+    if origin in {allowed.removesuffix("/") for allowed in get_allowed_origins()}:
         return True
     pattern = get_allowed_origin_regex()
     return pattern is not None and re.fullmatch(pattern, origin) is not None

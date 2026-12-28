@@ -432,12 +432,25 @@ async def connect_link_preview_endpoint(
     return preview
 
 
+async def _connect_link_refusal(
+    request: Request, code: str, confirm_token: str | None
+) -> str | None:
+    """Say why this request may not open the link, spending its token; None when it may."""
+    if not is_allowed_origin(request.headers.get("origin")):
+        return "foreign_origin"
+    if confirm_token is None or not await consume_confirmation(code, confirm_token):
+        return "not_confirmed"
+    return None
+
+
 @router.post(
     "/connect-link", response_class=RedirectResponse, status_code=status.HTTP_303_SEE_OTHER
 )
 @limiter.route("10/minute")
 async def connect_link_endpoint(
-    request: Request, code: Annotated[str, Form()], confirm_token: Annotated[str, Form()] = ""
+    request: Request,
+    code: Annotated[str, Form()],
+    confirm_token: Annotated[str | None, Form()] = None,
 ) -> RedirectResponse:
     """Login-free entry point for bot / non-UI users: spend the code, 303 into OAuth.
 
@@ -447,12 +460,8 @@ async def connect_link_endpoint(
     one-time token its preview was given; a refusal there leaves the code unspent.
     """
     log.set(operation="connect_link")
-    refusal: str | None = None
-    if not is_allowed_origin(request.headers.get("origin")):
-        refusal = "foreign_origin"
-    elif not await consume_confirmation(code, confirm_token):
-        refusal = "not_confirmed"
-    if refusal:
+    refusal = await _connect_link_refusal(request, code, confirm_token)
+    if refusal is not None:
         log.set(outcome="rejected")
         log.warning(f"{LogTag.INTEGRATION} Connect link redemption rejected", failure=refusal)
         log.audit(

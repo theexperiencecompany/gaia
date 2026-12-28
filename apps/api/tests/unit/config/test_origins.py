@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.config.origins import is_allowed_origin
+from app.config.origins import get_allowed_origins, is_allowed_origin
 from app.config.settings import settings
 
 
@@ -34,3 +34,17 @@ def test_an_instance_allows_only_its_own_pages(origin: str | None, allowed: bool
 )
 def test_local_development_allows_any_localhost_port(origin: str, allowed: bool) -> None:
     assert is_allowed_origin(origin) is allowed
+
+
+def test_local_development_lists_its_web_and_desktop_pages() -> None:
+    assert get_allowed_origins() == [
+        settings.FRONTEND_URL,
+        "http://localhost:3000",
+        "http://localhost:5174",
+        "http://localhost:5175",
+        "http://localhost:5176",
+        "http://localhost:5177",
+        "http://localhost:5178",
+        "http://localhost:5179",
+        "http://localhost:5180",
+    ]

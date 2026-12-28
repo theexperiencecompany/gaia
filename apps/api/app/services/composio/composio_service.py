@@ -144,11 +144,10 @@ class ComposioService:
 
             if connection_request.redirect_url is None:
                 raise RuntimeError("Composio minted a connection without its Connect Link")
-            return {
-                "status": "pending",
-                "redirect_url": connection_request.redirect_url,
-                "connection_id": connection_request.id,
-            }
+            return ComposioConnectLink(
+                redirect_url=connection_request.redirect_url,
+                connection_id=connection_request.id,
+            )
         except Exception as e:
             log.error(
                 f"{LogTag.COMPOSIO} Error minting connect link",

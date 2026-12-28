@@ -1554,18 +1554,22 @@ class TestOfferLinkCode:
         _store.assert_not_awaited()
 
     @pytest.mark.parametrize(
-        "conflict",
-        [PlatformAccountTakenError("telegram"), AccountHasDifferentPlatformError("telegram")],
+        ("conflict", "code"),
+        [
+            (PlatformAccountTakenError("telegram"), "platform_account_taken"),
+            (AccountHasDifferentPlatformError("telegram"), "account_has_other_platform_account"),
+        ],
         ids=["taken", "other_account"],
     )
     async def test_a_link_that_would_conflict_is_refused_before_the_question(
-        self, conflict: Exception, _linkable: AsyncMock, _store: AsyncMock
+        self, conflict: Exception, code: str, _linkable: AsyncMock, _store: AsyncMock
     ):
         _linkable.side_effect = conflict
         with pytest.raises(AppError) as refused:
             await offer_link_code(self._request(), OfferLinkCodeRequest(**OFFER_BODY))
 
-        assert refused.value.status_code == 409
+        assert (refused.value.status_code, refused.value.code) == (409, code)
+        assert refused.value.message == str(conflict)
         assert refused.value.__cause__ is conflict
         _store.assert_not_awaited()
 

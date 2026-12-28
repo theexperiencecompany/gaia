@@ -8329,11 +8329,8 @@ export interface components {
         Body_integrations_connect_link_endpoint: {
             /** Code */
             code: string;
-            /**
-             * Confirm Token
-             * @default
-             */
-            confirm_token?: string;
+            /** Confirm Token */
+            confirm_token?: string | null;
         };
         /** Body_notification_unsubscribe_from_emails */
         Body_notification_unsubscribe_from_emails: {

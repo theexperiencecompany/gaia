@@ -155,9 +155,8 @@ async def create_link_token(
 
 def _require_own_account(request: Request, body: LinkOfferAnswerRequest) -> None:
     """Refuse a body naming another account than the headers the bot authenticated with."""
-    state_platform = getattr(request.state, "bot_platform", None)
-    state_user_id = getattr(request.state, "bot_platform_user_id", None)
-    if state_platform != body.platform or state_user_id != body.platform_user_id:
+    presented = (request.state.bot_platform, request.state.bot_platform_user_id)
+    if presented != (body.platform, body.platform_user_id):
         log.audit(
             "platform link code rejected",
             actor=AUDIT_ACTOR_BOT_API,

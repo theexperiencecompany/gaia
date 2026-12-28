@@ -59,6 +59,7 @@ from app.models.integration_models import (
     UserIntegrationDocument,
     UserIntegrationsListResponse,
 )
+from app.models.integrations.composio import ComposioConnectLink
 from app.models.mcp_config import (
     ComposioConfig,
     McpAuthChallenge,
@@ -3036,11 +3037,9 @@ class TestConnectComposioIntegration:
     def seams(self) -> Iterator[dict[str, MagicMock]]:
         module = "app.services.integrations.integration_connection_service"
         service = AsyncMock()
-        service.connect_account.return_value = {
-            "status": "pending",
-            "redirect_url": "https://composio.dev/auth",
-            "connection_id": "ca_initiated",
-        }
+        service.connect_account.return_value = ComposioConnectLink(
+            redirect_url="https://composio.dev/auth", connection_id="ca_initiated"
+        )
         with (
             patch(f"{module}.get_composio_service", return_value=service),
             patch(f"{module}.create_oauth_state", AsyncMock(return_value="state-token")) as state,

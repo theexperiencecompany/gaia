@@ -24,6 +24,7 @@ from app.models.platform_models import (
     PendingPlatformRegistrationDocument,
 )
 from app.models.user_models import AuthenticatedUser, UserDocument
+from app.services.photon.photon_client import PhotonUser
 from app.services.platform_link_service import (
     PlatformLinkService,
     disconnect_platform_account,
@@ -1235,6 +1236,33 @@ class TestStartPlatformConnect:
 
         assert (exc_info.value.status_code, exc_info.value.code) == (409, code)
         register.assert_not_awaited()
+
+    async def test_imessage_registers_again_the_number_this_account_already_linked(
+        self, mock_repo, sample_user_id
+    ):
+        phone = "+15551234567"
+        owner = _user(id=sample_user_id, platform_links={"imessage": {"id": phone}})
+        mock_repo.get.return_value = owner
+        mock_repo.get_by_platform_id = AsyncMock(return_value=owner)
+        seat = PhotonUser(id="pu_123", phoneNumber=phone, assignedPhoneNumber="+14155955082")
+
+        with (
+            patch(PLAN_PATCH, new_callable=AsyncMock, return_value=PlanType.PRO),
+            patch("app.services.platform_link_service.enforce_rate_limit", new_callable=AsyncMock),
+            patch(
+                "app.services.platform_link_service.register_shared_user",
+                new_callable=AsyncMock,
+                return_value=seat,
+            ) as register,
+            patch(
+                "app.services.platform_link_service.register_pending_imessage_number",
+                new_callable=AsyncMock,
+            ),
+        ):
+            result = await start_platform_connect(sample_user_id, "imessage", phone=phone)
+
+        assert result.contact_number == "+14155955082"
+        register.assert_awaited_once_with(phone)
 
 
 class TestDisconnectPlatformAccount:

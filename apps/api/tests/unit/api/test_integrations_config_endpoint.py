@@ -625,22 +625,28 @@ class TestConnectLinkRefusals:
     """Only GAIA's own confirmation page opens a link, and a refusal leaves it unspent."""
 
     @pytest.mark.parametrize(
-        ("origin", "confirm", "reason"),
+        ("origin", "confirm_for", "reason"),
         [
-            ({"origin": "https://elsewhere.example"}, True, "foreign_origin"),
-            ({"origin": "null"}, True, "foreign_origin"),
-            ({}, True, "foreign_origin"),
-            ({"origin": OWN_PAGE}, False, "not_confirmed"),
+            ({"origin": "https://elsewhere.example"}, "this-link", "foreign_origin"),
+            ({"origin": "null"}, "this-link", "foreign_origin"),
+            ({}, "this-link", "foreign_origin"),
+            ({"origin": OWN_PAGE}, None, "not_confirmed"),
+            ({"origin": OWN_PAGE}, "another-link", "not_confirmed"),
         ],
-        ids=["another-site", "opaque-origin", "no-origin", "no-token"],
+        ids=["another-site", "opaque-origin", "no-origin", "no-token", "another-links-token"],
     )
     async def test_an_unconfirmed_open_is_refused_and_keeps_the_link(
-        self, unauthed_client: AsyncClient, origin: dict[str, str], confirm: bool, reason: str
+        self,
+        unauthed_client: AsyncClient,
+        origin: dict[str, str],
+        confirm_for: str | None,
+        reason: str,
     ) -> None:
         code = await _minted_code()
         data = {"code": code}
-        if confirm:
-            data["confirm_token"] = await issue_confirmation(code)
+        if confirm_for is not None:
+            confirmed = code if confirm_for == "this-link" else confirm_for
+            data["confirm_token"] = await issue_confirmation(confirmed)
         with patch(f"{_MODULE}.log") as mock_log:
             resp = await unauthed_client.post(
                 f"{API}/connect-link", data=data, headers=origin, follow_redirects=False

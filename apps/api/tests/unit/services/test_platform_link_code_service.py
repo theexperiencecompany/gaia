@@ -9,7 +9,7 @@ from collections.abc import Generator
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 import pytest
 from redis.exceptions import RedisError
 
@@ -55,8 +55,11 @@ def fake_store(redis_set: AsyncMock) -> Generator[dict[str, tuple[object, int | 
     """In-memory stand-in for the Redis single-use store."""
     store: dict[str, tuple[object, int | None]] = {}
 
-    async def _set(key: str, value: object, ttl: int | None = None) -> bool:
-        store[key] = (value, ttl)
+    async def _set(
+        key: str, value: object, ttl: int | None = None, model: type[BaseModel] | None = None
+    ) -> bool:
+        stored = TypeAdapter(model).dump_python(value, mode="json") if model else value
+        store[key] = (stored, ttl)
         return True
 
     async def _get(key: str, model: type[BaseModel] | None = None) -> object | None:

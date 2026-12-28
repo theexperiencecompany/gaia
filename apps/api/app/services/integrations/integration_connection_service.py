@@ -26,7 +26,6 @@ from app.models.connector_cards import (
     ConnectorCardInfo,
 )
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
-from app.models.integrations.composio import ComposioConnectLink
 from app.models.mcp_config import McpAuthChallenge, McpProbeResult
 from app.models.oauth_models import ConnectStart, ManagedBy
 from app.schemas.integrations.responses import (
@@ -480,12 +479,12 @@ async def connect_composio_integration(
     if record is None or not record.accounts:
         await update_user_integration_status(user_id, integration_id, IntegrationStatus.CREATED)
     # A reconnect opens a new account too: a refreshed one goes live before its callback runs.
-    connect_link: ComposioConnectLink = await composio_service.connect_account(
+    connect_link = await composio_service.connect_account(
         provider, user_id, state_token=state_token
     )
     # Composio mints the account before the user authorizes it, and the hosted
     # Connect Link redirects back without naming it.
-    await attach_connected_account(state_token, connect_link["connection_id"])
+    await attach_connected_account(state_token, connect_link.connection_id)
 
     log.set(
         integration={
@@ -501,7 +500,7 @@ async def connect_composio_integration(
         status="redirect",
         integration_id=integration_id,
         name=integration_name,
-        redirect_url=connect_link["redirect_url"],
+        redirect_url=connect_link.redirect_url,
         message="OAuth authentication required",
     )
 

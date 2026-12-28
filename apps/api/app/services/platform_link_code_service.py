@@ -3,8 +3,7 @@
 The mirror image of platform_link_token (endpoints/bot.py), which the
 BOT mints and the WEB redeems: here the WEB mints a code bound to the user, the
 user carries it to the platform (invisibly in a Telegram deep link, visibly as a
-trailing #code in the WhatsApp/iMessage message they send), and the BOT offers it
-on first contact, linking only after a yes: anyone can be sent someone else's link.
+trailing #code in the WhatsApp/iMessage message), and the BOT links only after a yes.
 
 Security properties match connect_link_service (128-bit opaque code, the
 binding lives server-side, bounded TTL) except for how the code is spent: a
@@ -151,8 +150,9 @@ async def store_link_offer(offer: OfferLinkCodeRequest) -> None:
     """Hold a presented code until its platform account answers; a newer one replaces it."""
     stored = await set_cache(
         _offer_key(offer.platform, offer.platform_user_id),
-        offer.model_dump(mode="json"),
+        offer,
         ttl=PLATFORM_LINK_OFFER_TTL,
+        model=OfferLinkCodeRequest,
     )
     if not stored:
         raise create_error(

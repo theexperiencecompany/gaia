@@ -16,6 +16,7 @@ from app.constants.integrations import (
     COMPOSIO_SERVICE_PROVIDER,
     GMAIL_INTEGRATION_ID,
 )
+from app.models.integrations.composio import ComposioConnectLink
 from app.services.composio import auth_config_resolver
 from app.services.composio.composio_service import ComposioService
 from app.services.composio.error_detail import (
@@ -142,11 +143,9 @@ class TestConnectAccount:
         ):
             result = await svc.connect_account("gmail", "user1", state_token="tok")
 
-        assert result == {
-            "status": "pending",
-            "redirect_url": "https://example.com/redirect",
-            "connection_id": "conn123",
-        }
+        assert result == ComposioConnectLink(
+            redirect_url="https://example.com/redirect", connection_id="conn123"
+        )
         svc.composio.connected_accounts.link.assert_called_once_with(
             user_id="user1",
             auth_config_id=GMAIL_AC,

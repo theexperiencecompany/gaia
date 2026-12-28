@@ -703,7 +703,6 @@ def test_production_cors_trusts_exactly_gaias_origins(production_profile: None) 
         settings.FRONTEND_URL,
         "https://heygaia.io",
         "https://www.heygaia.io",
-        "https://heygaia.app",
         *_DESKTOP_ORIGINS,
     ]
     assert get_allowed_origin_regex() is None
