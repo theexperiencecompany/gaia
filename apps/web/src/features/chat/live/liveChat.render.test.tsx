@@ -307,6 +307,24 @@ describe("the chat rendered from the server's screen patches", () => {
     expect(screen.queryByTestId("chat-loading-row")).toBeNull();
   });
 
+  it("drops the tail on a preceding GAIA ack bubble while the loading row sits below it", async () => {
+    renderChat();
+    await feed(
+      insertFrame(userItem("m1", 1, "check my inbox")),
+      insertFrame(
+        replyItem("r1", 2, "Checking inbox now.", REPLY_OUTCOME.ANSWERED),
+      ),
+      stateFrame(2, "working"),
+    );
+    const loadingRow = screen.getByTestId("chat-loading-row");
+    expect(loadingRow.className).toContain("mt-1.5");
+    const ackBubble =
+      screenRow("r1").querySelector<HTMLElement>(".imessage-bubble");
+    expect(ackBubble).not.toBeNull();
+    expect(ackBubble?.className).toContain("imessage-grouped-first");
+    expect(ackBubble?.className).not.toContain("imessage-grouped-last");
+  });
+
   it("shows a new conversation's failed first send as not delivered", () => {
     useChatStore.setState({
       activeConversationId: null,

@@ -104,16 +104,30 @@ def _walk_dot_path(payload: object, path: str) -> object:
     return current
 
 
+def _parse_json_output(output: object) -> object:
+    """Decode JSON-encoded tool outputs (Composio tools often return JSON strings)."""
+    if not isinstance(output, str):
+        return output
+    stripped = output.strip()
+    if not stripped or stripped[0] not in "{[":
+        return output
+    try:
+        return json.loads(stripped)
+    except json.JSONDecodeError:
+        return output
+
+
 def _extract_record_list(output: object, records_path: str | None) -> list[JSONRecord] | None:
     """Locate a list of dict records from a tool output or explicit dot-path."""
+    parsed = _parse_json_output(output)
     if records_path is not None:
-        target = _walk_dot_path(output, records_path)
+        target = _walk_dot_path(parsed, records_path)
         return _as_records(target)
-    if isinstance(output, list):
-        return _as_records(output)
-    if isinstance(output, dict):
+    if isinstance(parsed, list):
+        return _as_records(parsed)
+    if isinstance(parsed, dict):
         for key in _ENVELOPE_LIST_KEYS:
-            value = output.get(key)
+            value = parsed.get(key)
             if isinstance(value, list):
                 return _as_records(value)
             if isinstance(value, dict):
@@ -180,16 +194,17 @@ def _trim_record_list(
 
 def _truncate_item_output(output: object, budget: int) -> tuple[object, dict[str, object]]:
     """Shrink one batch item's output to fit ``budget`` while keeping valid JSON structure."""
-    if isinstance(output, list):
-        trimmed = _trim_record_list(output, budget)
+    parsed = _parse_json_output(output)
+    if isinstance(parsed, list):
+        trimmed = _trim_record_list(parsed, budget)
         if trimmed is not None:
             kept, total = trimmed
             return kept, {"truncated": True, "kept_items": len(kept), "total_items": total}
-    if isinstance(output, dict):
+    if isinstance(parsed, dict):
         for key in _ENVELOPE_LIST_KEYS:
-            value = output.get(key)
+            value = parsed.get(key)
             if isinstance(value, list):
-                shell = {k: v for k, v in output.items() if k != key}
+                shell = {k: v for k, v in parsed.items() if k != key}
                 shell_len = len(json.dumps(shell, default=str)) + len(key) + 8
                 trimmed = _trim_record_list(value, max(64, budget - shell_len))
                 if trimmed is not None:
@@ -200,16 +215,16 @@ def _truncate_item_output(output: object, budget: int) -> tuple[object, dict[str
                     )
             elif key == "data" and isinstance(value, dict):
                 nested_data = cast("dict[str, object]", value)
-                outer_shell = {k: v for k, v in output.items() if k != "data"}
+                outer_shell = {k: v for k, v in parsed.items() if k != "data"}
                 outer_len = len(json.dumps(outer_shell, default=str)) + 16
                 inner_out, meta = _truncate_item_output(nested_data, max(128, budget - outer_len))
                 if meta.get("kept_items") is not None:
                     return {**outer_shell, "data": inner_out}, meta
 
-    raw = json.dumps(output, default=str)
+    raw = json.dumps(parsed, default=str)
     preview_cap = max(64, budget - 48)
     if len(raw) <= preview_cap:
-        return output, {}
+        return parsed, {}
     return raw[:preview_cap] + "...[truncated]", {"truncated": True}
 
 

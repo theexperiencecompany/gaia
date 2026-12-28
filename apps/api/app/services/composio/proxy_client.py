@@ -16,8 +16,10 @@ import asyncio
 from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass
+import random
 import re
 import threading
+import time
 from typing import Any, Literal, TypedDict
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -44,6 +46,20 @@ _USER_SEMAPHORE_CAP = 2048
 # Short per-call read timeout so a single stalled Composio proxy socket triggers
 # the SDK's automatic retry in ~12s instead of blocking the entire tool for 120s.
 _PROXY_HTTP_TIMEOUT = httpx.Timeout(connect=5.0, read=12.0, write=12.0, pool=12.0)
+# Composio returns HTTP 200 wrapping provider 429/5xx/rate-limit 403 responses, so
+# the SDK's transport retry never sees them; retry transient provider throttles here.
+_PROVIDER_RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
+_PROVIDER_403_RATE_LIMIT_MARKERS = (
+    "ratelimitexceeded",
+    "userratelimitexceeded",
+    "secondary rate limit",
+    "api rate limit exceeded",
+    "abuse detection",
+    "too many requests",
+)
+_MAX_PROVIDER_RETRIES = 3
+_BASE_RETRY_DELAY_S = 0.5
+_MAX_RETRY_AFTER_S = 5.0
 _user_semaphores_lock = threading.Lock()
 _user_semaphores: OrderedDict[str, threading.BoundedSemaphore] = OrderedDict()
 
@@ -176,11 +192,89 @@ def _proxy_failure(request: ProxyRequest, error: Exception) -> AppError:
     )
 
 
+def _is_retryable_provider_status(status: int, data: object) -> bool:
+    if status in _PROVIDER_RETRYABLE_STATUSES:
+        return True
+    if status != 403 or data is None:
+        return False
+    lowered = str(data).lower()
+    return any(marker in lowered for marker in _PROVIDER_403_RATE_LIMIT_MARKERS)
+
+
+def _retry_delay_seconds(attempt: int, headers: Mapping[str, Any] | None) -> float:
+    if headers:
+        for key, value in headers.items():
+            if str(key).lower() == "retry-after":
+                try:
+                    parsed = float(str(value).strip())
+                except ValueError:
+                    break
+                if parsed > 0:
+                    return min(parsed, _MAX_RETRY_AFTER_S)
+                break
+    backoff = _BASE_RETRY_DELAY_S * float(2**attempt)
+    return float(backoff + random.uniform(0.0, 0.25 * backoff))
+
+
 def _send_proxy(composio: ComposioClient, proxy_kwargs: dict[str, Any]) -> ToolProxyResponse:
     raw_client: object = getattr(composio, "client", None)
     if isinstance(raw_client, composio_client.Composio):
         return raw_client.tools.proxy(**proxy_kwargs, timeout=_PROXY_HTTP_TIMEOUT)
     return composio.tools.proxy(**proxy_kwargs)
+
+
+def _execute_proxy_once(
+    request: ProxyRequest,
+    composio: ComposioClient,
+    proxy_kwargs: dict[str, Any],
+) -> ToolProxyResponse:
+    try:
+        with _user_semaphore(request.user_id):
+            return _send_proxy(composio, proxy_kwargs)
+    except AppError:
+        raise
+    except composio_client.NotFoundError as e:
+        if not is_dead_account_error(e):
+            raise _proxy_failure(request, e) from e
+        raise toolkit_not_connected(
+            request.toolkit,
+            "Composio has no connected account with the id this call ran as",
+            grant_died=True,
+            meta={"cause": str(e)},
+        ) from e
+    except Exception as e:
+        if is_expired_account_error(e):
+            raise toolkit_not_connected(
+                request.toolkit,
+                "The connected account expired and needs reconnecting",
+                grant_died=True,
+                meta={"cause": str(e)},
+            ) from e
+        raise _proxy_failure(request, e) from e
+
+
+def _send_proxy_with_retries(
+    request: ProxyRequest,
+    composio: ComposioClient,
+    proxy_kwargs: dict[str, Any],
+) -> ToolProxyResponse:
+    response = _execute_proxy_once(request, composio, proxy_kwargs)
+    for attempt in range(_MAX_PROVIDER_RETRIES):
+        status = int(response.status)
+        if status < 400 or not _is_retryable_provider_status(status, response.data):
+            return response
+        delay = _retry_delay_seconds(attempt, response.headers)
+        log.warning(
+            f"{LogTag.COMPOSIO} Retrying transient provider error",
+            toolkit=request.toolkit,
+            endpoint=request.loggable_endpoint,
+            provider_status=status,
+            attempt=attempt + 1,
+            delay_s=round(delay, 2),
+        )
+        time.sleep(delay)
+        response = _execute_proxy_once(request, composio, proxy_kwargs)
+    return response
 
 
 def _proxy_call(request: ProxyRequest) -> ProxyResponse:
@@ -211,31 +305,7 @@ def _proxy_call(request: ProxyRequest) -> ProxyResponse:
     elif request.body is not None:
         proxy_kwargs["body"] = request.body
 
-    composio = _get_composio()
-    try:
-        with _user_semaphore(request.user_id):
-            response = _send_proxy(composio, proxy_kwargs)
-    except AppError:
-        raise
-    except composio_client.NotFoundError as e:
-        if not is_dead_account_error(e):
-            raise _proxy_failure(request, e) from e
-        raise toolkit_not_connected(
-            request.toolkit,
-            "Composio has no connected account with the id this call ran as",
-            grant_died=True,
-            meta={"cause": str(e)},
-        ) from e
-    except Exception as e:
-        if is_expired_account_error(e):
-            raise toolkit_not_connected(
-                request.toolkit,
-                "The connected account expired and needs reconnecting",
-                grant_died=True,
-                meta={"cause": str(e)},
-            ) from e
-        raise _proxy_failure(request, e) from e
-
+    response = _send_proxy_with_retries(request, _get_composio(), proxy_kwargs)
     status = int(response.status)
     if status >= 400:
         # A provider 401 means Composio's token was rejected and refresh failed —

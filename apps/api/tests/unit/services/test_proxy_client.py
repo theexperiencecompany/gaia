@@ -321,6 +321,68 @@ class TestProxyRequestSync:
         assert exc.value.public == {"toolkit": "GMAIL", "integration_id": "gmail"}
         assert exc.value.meta == {"cause": str(expired)}
 
+    def test_retries_transient_gmail_403_rate_limit_and_succeeds(self) -> None:
+        rate_limited = MagicMock(
+            status=403,
+            data={"error": {"errors": [{"reason": "userRateLimitExceeded"}]}},
+            headers={},
+        )
+        ok = MagicMock(status=200, data={"messages": [{"id": "m1"}]}, headers={})
+        composio = _make_composio()
+        composio.tools.proxy.side_effect = [rate_limited, ok]
+        with (
+            _patch_primary(),
+            _patch_composio(composio),
+            patch("app.services.composio.proxy_client.time.sleep") as mock_sleep,
+        ):
+            data = proxy_request_sync(
+                ProxyRequest(user_id="u1", toolkit="GMAIL", endpoint="/x", method="GET")
+            )
+        assert data == {"messages": [{"id": "m1"}]}
+        assert composio.tools.proxy.call_count == 2
+        mock_sleep.assert_called_once()
+
+    def test_retries_429_honoring_retry_after_and_503_transient(self) -> None:
+        too_many = MagicMock(
+            status=429, data={"error": "slow down"}, headers={"Retry-After": "1.5"}
+        )
+        unavailable = MagicMock(status=503, data={"error": "backend"}, headers={})
+        ok = MagicMock(status=200, data={"ok": True}, headers={})
+        composio = _make_composio()
+        composio.tools.proxy.side_effect = [too_many, unavailable, ok]
+        with (
+            _patch_primary(),
+            _patch_composio(composio),
+            patch("app.services.composio.proxy_client.time.sleep") as mock_sleep,
+        ):
+            data = proxy_request_sync(
+                ProxyRequest(user_id="u1", toolkit="GITHUB", endpoint="/x", method="GET")
+            )
+        assert data == {"ok": True}
+        assert composio.tools.proxy.call_count == 3
+        assert mock_sleep.call_args_list[0].args == (1.5,)
+
+    def test_permission_403_does_not_retry(self) -> None:
+        forbidden = MagicMock(
+            status=403,
+            data={"error": {"errors": [{"reason": "insufficientPermissions"}]}},
+            headers={},
+        )
+        composio = _make_composio()
+        composio.tools.proxy.return_value = forbidden
+        with (
+            _patch_primary(),
+            _patch_composio(composio),
+            patch("app.services.composio.proxy_client.time.sleep") as mock_sleep,
+        ):
+            with pytest.raises(AppError) as exc:
+                proxy_request_sync(
+                    ProxyRequest(user_id="u1", toolkit="GMAIL", endpoint="/x", method="GET")
+                )
+        assert exc.value.status_code == 403
+        assert composio.tools.proxy.call_count == 1
+        mock_sleep.assert_not_called()
+
     def test_any_other_composio_404_stays_a_loud_502(self) -> None:
         composio = _make_composio()
         not_found = make_composio_not_found(

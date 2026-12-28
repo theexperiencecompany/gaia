@@ -6,13 +6,16 @@ import { useStatusBubble } from "./growing";
 const CHANGE = { duration: 0.18, ease: [0.32, 0.72, 0, 1] } as const;
 
 /** What GAIA does now, said in the bubble that becomes its answer. */
-export function WorkingRow({ text }: Readonly<{ text: string }>) {
+export function WorkingRow({
+  text,
+  groupedWithPrev = false,
+}: Readonly<{ text: string; groupedWithPrev?: boolean }>) {
   const bubble = useStatusBubble();
   return (
     <div
       data-testid="chat-loading-row"
       aria-live="polite"
-      className="mt-2 flex items-end gap-3 first:mt-0"
+      className={`${groupedWithPrev ? "mt-1.5" : "mt-2"} flex items-end gap-3 first:mt-0`}
     >
       <GaiaSlot name="work" />
       <div

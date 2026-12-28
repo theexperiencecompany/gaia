@@ -119,7 +119,7 @@ async def call_executor(
     tool_call_id: Annotated[str, InjectedToolCallId],
     ack: Annotated[
         str,
-        "2-5w plain hand-off ack shown immediately ('On it.'); never claim outcomes or ask Qs; '' only on background banners or with react.",
+        "2-5w plain ack ('On it.'); ONLY here (no text outside tool call); no outcomes/Qs; '' on banners or with react.",
     ],
     task: Annotated[
         str,

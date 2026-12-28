@@ -393,6 +393,13 @@ export default function ChatRenderer({
         // the conversation is busy — finished turns keep their actions.
         const isNewest = index === shownRows.length - 1;
         const suppressForBusy = isNewest && isConversationBusy;
+        // When a GAIA loading bubble sits immediately below a GAIA row (e.g.
+        // "On it." above WorkingRow), group them so the upper bubble drops its
+        // tail/avatar and hands them cleanly to the loading bubble underneath.
+        const hasLoadingBelow = showsLine || (isLoading && compact);
+        const isGroupedWithNext =
+          grouped.isGroupedWithNext ||
+          (isNewest && !isUserSide && hasLoadingBelow);
 
         return (
           // The scroller virtualizes rows (content-visibility) with anchor
@@ -409,7 +416,8 @@ export default function ChatRenderer({
               row={row}
               sends={sends}
               actions={actions}
-              {...grouped}
+              isGroupedWithPrev={grouped.isGroupedWithPrev}
+              isGroupedWithNext={isGroupedWithNext}
               turn={isNewest ? newestTurn : "earlier"}
               suppressForBusy={suppressForBusy}
               compact={compact}
@@ -417,7 +425,14 @@ export default function ChatRenderer({
           </MessageScrollerItem>
         );
       })}
-      {showsLine && <WorkingRow text={loadingText} />}
+      {showsLine && (
+        <WorkingRow
+          text={loadingText}
+          groupedWithPrev={
+            shownRows.length > 0 && !shownRows[shownRows.length - 1].isUserSide
+          }
+        />
+      )}
       {isLoading && compact && (
         <AnimatePresence>
           <LoadingIndicator

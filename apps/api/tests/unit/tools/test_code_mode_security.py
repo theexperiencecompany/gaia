@@ -408,6 +408,59 @@ class TestBatchReadTool:
         }
         assert "truncated" not in mixed_payload["results"][1]
 
+        # Composio tools return JSON-encoded strings with nested data.data.items
+        # (e.g. GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS); batch_read must decode and filter them.
+        gh_json_str = _fake_tool(
+            "GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS",
+            json.dumps(
+                {
+                    "data": {
+                        "data": {
+                            "total_count": 2,
+                            "items": [
+                                {"number": 101, "title": "Fix cache", "body": "huge" * 500},
+                                {"number": 102, "title": "Speed up Gmail", "body": "huge" * 500},
+                            ],
+                        }
+                    }
+                }
+            ),
+        )
+        resolved_gh = ResolvedTool(
+            "GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS",
+            gh_json_str,
+            is_integration=True,
+            declared_effect=ToolEffect.READ,
+        )
+        with (
+            patch(f"{DISPATCH_MOD}.resolve_tool", new=AsyncMock(return_value=resolved_gh)),
+            patch(f"{DISPATCH_MOD}.choose_account", new=AsyncMock(return_value=None)),
+            patch(f"{DISPATCH_MOD}.record_observed_shape", new=AsyncMock()),
+            patch(f"{DISPATCH_MOD}.capture"),
+            patch(f"{POLICY_MOD}.call_policy", new=AsyncMock(return_value="allow")),
+        ):
+            gh_filtered = await tool.ainvoke(
+                make_tool_call(
+                    "batch_read",
+                    {
+                        "calls": [
+                            {
+                                "tool_name": "GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS",
+                                "fields": ["number", "title"],
+                                "limit": 10,
+                            }
+                        ]
+                    },
+                ),
+                config=CONFIG,
+            )
+        gh_body = json.loads(gh_filtered.content)
+        assert gh_body["ok"] is True
+        assert gh_body["results"][0]["output"] == [
+            {"number": 101, "title": "Fix cache"},
+            {"number": 102, "title": "Speed up Gmail"},
+        ]
+
         # Reject unknown/regex filter op (no ReDoS surface).
         rows = _fake_tool("GMAIL_FETCH_EMAILS", [{"subject": "hello"}])
         resolved_rows = ResolvedTool(
