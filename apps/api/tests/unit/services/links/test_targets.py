@@ -52,6 +52,7 @@ from app.services.tracked_todo_service import CANVAS_TEMPLATE
 from app.utils.errors import AppError
 from tests.factories import run_outcome
 from tests.helpers import captured_wide_event
+from tests.workspace_paths import in_workspace
 
 PRIVATE_EMAIL = "ceo@acme-secret.com"
 PRIVATE_THREAD = "thread-18c2f9a"
@@ -407,7 +408,9 @@ def workspace(tmp_path):
     host_file = tmp_path / "q3.html"
     with (
         patch(f"{_FILE_MOD}.stat_artifact", AsyncMock()) as stat,
-        patch(f"{_FILE_MOD}.resolve_session_path", AsyncMock(return_value=host_file)) as resolve,
+        patch(
+            f"{_FILE_MOD}.resolve_session_path", AsyncMock(return_value=in_workspace(host_file))
+        ) as resolve,
     ):
         yield host_file, stat, resolve
 
@@ -486,6 +489,12 @@ class TestWorkspaceFileSource:
 
         assert await _source("owner", _file("q3.html")) is None
         resolve.assert_not_awaited()
+
+    async def test_a_file_that_goes_before_it_is_opened_reads_nothing(self, workspace):
+        _, stat, _ = workspace
+        stat.return_value = _info("q3.html", size=1, content_type="text/html")
+
+        assert await _source("owner", _file("q3.html")) is None
 
     async def test_workspace_storage_offline_is_a_503_not_a_missing_file(self, workspace):
         _, stat, _ = workspace

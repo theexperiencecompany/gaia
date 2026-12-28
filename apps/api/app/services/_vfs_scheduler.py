@@ -20,7 +20,6 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import contextlib
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Generic, TypeVar
 
 from app.services.storage._vfs_common import (
@@ -31,6 +30,7 @@ from app.services.storage._vfs_common import (
 )
 from app.services.storage.juicefs import _is_mounted, user_workspace_path
 from app.services.storage.metrics import fs_timer
+from app.services.storage.workspace_path import WorkspacePath
 from app.utils.background_tasks import IfCut, spawn_background_task
 from shared.py.wide_events import UserContext, log, wide_task
 
@@ -53,9 +53,9 @@ class HashedSyncSpec(Generic[ProjectionT]):
     fs_op: str
     fetch_fn: Callable[[str], Awaitable[list[ProjectionT]]]
     per_doc_sig_fn: Callable[[ProjectionT], str]
-    materialize_fn: Callable[[Path, list[ProjectionT], str], int]
+    materialize_fn: Callable[[WorkspacePath, list[ProjectionT], str], int]
     guide_md: str
-    catalog_marker_path_fn: Callable[[Path], Path]
+    catalog_marker_path_fn: Callable[[WorkspacePath], WorkspacePath]
     log_name: str
     # Fills in what fetch_fn left out (large bodies), for the docs whose files are stale;
     # an area whose fetch already carries everything leaves it None.

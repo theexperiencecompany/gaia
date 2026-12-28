@@ -17,7 +17,6 @@ helpers live in _vfs_common.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TypedDict
 
 from app.services.storage._vfs_common import (
@@ -39,6 +38,7 @@ from app.services.storage._vfs_common import (
     write_rw_body,
     write_rw_if_changed,
 )
+from app.services.storage.workspace_path import WorkspacePath
 
 # --- Path constants ---------------------------------------------------------
 
@@ -84,20 +84,20 @@ def per_doc_signature(doc: UserTodoProjection) -> str:
 # ====================================================================
 
 
-def user_todos_marker_path(user_root: Path) -> Path:
+def user_todos_marker_path(user_root: WorkspacePath) -> WorkspacePath:
     return user_root / USER_TODOS_MARKER
 
 
-def user_todos_per_doc_dir(user_root: Path) -> Path:
+def user_todos_per_doc_dir(user_root: WorkspacePath) -> WorkspacePath:
     return user_root / USER_TODOS_PER_DOC_MARKER_DIR
 
 
-def read_user_todos_marker(user_root: Path) -> str | None:
+def read_user_todos_marker(user_root: WorkspacePath) -> str | None:
     """Catalog marker reader — kept for backwards-compatible imports."""
     return read_marker(user_todos_marker_path(user_root))
 
 
-def write_user_todos_marker(user_root: Path, value: str) -> None:
+def write_user_todos_marker(user_root: WorkspacePath, value: str) -> None:
     """Catalog marker writer — kept for backwards-compatible imports."""
     write_marker(user_todos_marker_path(user_root), value)
 
@@ -150,13 +150,15 @@ def _index_lines(docs: list[UserTodoProjection]) -> str:
 # ====================================================================
 
 
-def materialize_user_todos(user_root: Path, docs: list[UserTodoProjection], guide_md: str) -> int:
+def materialize_user_todos(
+    user_root: WorkspacePath, docs: list[UserTodoProjection], guide_md: str
+) -> int:
     """Idempotently project docs into <user_root>/todos/.
 
     Returns the number of meta bodies rewritten (excluding GUIDE / index).
     """
     todos_root = user_root / USER_TODOS_DIRNAME
-    todos_root.mkdir(parents=True, exist_ok=True)
+    todos_root.mkdir()
     write_rw_if_changed(todos_root / GUIDE_FILENAME, guide_md)
 
     written, expected_folders = _write_changed_docs(user_root, todos_root, docs)
@@ -167,7 +169,7 @@ def materialize_user_todos(user_root: Path, docs: list[UserTodoProjection], guid
 
 
 def _write_changed_docs(
-    user_root: Path, todos_root: Path, docs: list[UserTodoProjection]
+    user_root: WorkspacePath, todos_root: WorkspacePath, docs: list[UserTodoProjection]
 ) -> tuple[int, set[str]]:
     """Write the per-doc bodies that changed; return (count, expected folder names)."""
     expected: set[str] = set()
@@ -182,14 +184,14 @@ def _write_changed_docs(
         if read_marker(marker_path) == sig and folder.is_dir():
             continue
 
-        folder.mkdir(parents=True, exist_ok=True)
+        folder.mkdir()
         write_readonly_body(folder / META_FILENAME, meta_body(doc["meta"]))
         write_marker(marker_path, sig)
         written += 1
     return written, expected
 
 
-def _remove_stale_folders(todos_root: Path, expected: set[str]) -> None:
+def _remove_stale_folders(todos_root: WorkspacePath, expected: set[str]) -> None:
     """Remove subdirectories of todos_root not in expected."""
     for child in todos_root.iterdir():
         if child.is_dir() and child.name not in expected:

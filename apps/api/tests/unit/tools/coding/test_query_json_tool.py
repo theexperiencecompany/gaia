@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from langchain_core.runnables import RunnableConfig
 import pytest
@@ -67,8 +67,13 @@ def _jsonl(tmp_path: Path, records=RECORDS) -> Path:
     return f
 
 
+def _loaded(path: Path) -> tuple[list[JSONRecord], int, bool]:
+    with path.open("rb") as file:
+        return _load_records(file)
+
+
 def _mock_resolve(path: Path):
-    return patch.object(query_json_tool, "resolve_user_file", AsyncMock(return_value=path))
+    return patch.object(query_json_tool, "open_user_file", lambda _user_id, _rel: path.open("rb"))
 
 
 # --- _match_condition -------------------------------------------------------- #
@@ -282,21 +287,21 @@ def test_sort_with_missing_field_does_not_crash() -> None:
 
 
 def test_load_jsonl(tmp_path: Path) -> None:
-    records, dropped, truncated = _load_records(_jsonl(tmp_path))
+    records, dropped, truncated = _loaded(_jsonl(tmp_path))
     assert len(records) == 3 and dropped == 0 and truncated is False
 
 
 def test_load_json_array(tmp_path: Path) -> None:
     f = tmp_path / "arr.json"
     f.write_text(json.dumps(RECORDS))
-    records, dropped, _ = _load_records(f)
+    records, dropped, _ = _loaded(f)
     assert len(records) == 3 and dropped == 0
 
 
 def test_load_skips_malformed_lines(tmp_path: Path) -> None:
     f = tmp_path / "mixed.jsonl"
     f.write_text('{"a":1}\nnot json\n{"b":2}\n42\n')
-    records, dropped, _ = _load_records(f)
+    records, dropped, _ = _loaded(f)
     assert records == [{"a": 1}, {"b": 2}]
     assert dropped == 2  # "not json" + bare 42
 
@@ -308,7 +313,7 @@ def test_load_bounded_read_caps_input(tmp_path: Path, monkeypatch: pytest.Monkey
     # The whole file must NOT be read into memory — only the byte cap.
     monkeypatch.setattr(query_json_tool, "MAX_QUERY_INPUT_BYTES", 30)
     f = _jsonl(tmp_path, [{"n": i} for i in range(100)])
-    records, _, truncated = _load_records(f)
+    records, _, truncated = _loaded(f)
     assert truncated is True
     assert 0 < len(records) < 100  # only the bounded prefix was parsed
 
@@ -322,7 +327,7 @@ def test_a_truncated_input_says_the_results_may_be_incomplete() -> None:
 
 def test_load_caps_jsonl_record_count(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(query_json_tool, "MAX_QUERY_RECORDS", 5)
-    records, _, truncated = _load_records(_jsonl(tmp_path, [{"n": i} for i in range(50)]))
+    records, _, truncated = _loaded(_jsonl(tmp_path, [{"n": i} for i in range(50)]))
     assert len(records) == 5 and truncated is True
 
 
@@ -330,14 +335,14 @@ def test_load_caps_array_record_count(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr(query_json_tool, "MAX_QUERY_RECORDS", 5)
     f = tmp_path / "arr.json"
     f.write_text(json.dumps([{"n": i} for i in range(50)]))
-    records, _, truncated = _load_records(f)
+    records, _, truncated = _loaded(f)
     assert len(records) == 5 and truncated is True
 
 
 def test_load_pathological_line_is_dropped_not_raised(tmp_path: Path) -> None:
     f = tmp_path / "bad.jsonl"
     f.write_text('{"a":1}\n{"broken":\n{"b":2}\n')  # incomplete middle line
-    records, dropped, _ = _load_records(f)
+    records, dropped, _ = _loaded(f)
     assert records == [{"a": 1}, {"b": 2}] and dropped == 1
 
 
@@ -534,9 +539,7 @@ async def test_tool_root_path_rejected() -> None:
 
 
 async def test_tool_file_not_found() -> None:
-    with patch.object(
-        query_json_tool, "resolve_user_file", AsyncMock(side_effect=FileNotFoundError("x"))
-    ):
+    with patch.object(query_json_tool, "open_user_file", side_effect=FileNotFoundError("x")):
         out = await query_json.ainvoke({"path": "x.jsonl"}, config=CONFIG)
     assert out.startswith("Error: file not found")
 
@@ -653,7 +656,7 @@ def test_large_array_truncation_signals_truncated_not_all_dropped(
     monkeypatch.setattr(query_json_tool, "MAX_QUERY_INPUT_BYTES", 40)
     f = tmp_path / "arr.json"
     f.write_text(json.dumps([{"n": i} for i in range(100)]))
-    records, dropped, truncated = _load_records(f)
+    records, dropped, truncated = _loaded(f)
     assert records == [] and truncated is True and dropped == 0
 
 
@@ -702,4 +705,4 @@ async def test_tool_dedupes_by_field(tmp_path: Path) -> None:
 def test_an_array_after_blank_lines_is_read_as_an_array(tmp_path: Path) -> None:
     target = tmp_path / "rows.json"
     target.write_text('\n  [\n  {"a": 1},\n  {"a": 2}\n]')
-    assert _load_records(target) == ([{"a": 1}, {"a": 2}], 0, False)
+    assert _loaded(target) == ([{"a": 1}, {"a": 2}], 0, False)

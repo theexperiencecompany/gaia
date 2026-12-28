@@ -9,6 +9,7 @@ from app.models.files_models import PageWiseSummary
 from app.services.files import sandbox
 from app.services.files.sandbox import UploadMirror, workspace_upload_name
 from app.services.storage import FsOps, JuiceFSUnavailable
+from app.services.storage.workspace_path import WorkspacePath
 
 CONV = "conv-1"
 USER = "user-1"
@@ -24,7 +25,7 @@ class _AsyncContext:
 
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
-    monkeypatch.setattr(sandbox, "session_root", lambda user_id, conv_id: tmp_path)
+    monkeypatch.setattr(sandbox, "session_root", lambda user_id, conv_id: WorkspacePath(tmp_path))
     uploads = tmp_path / "user-uploaded"
     uploads.mkdir()
     return tmp_path, uploads
@@ -279,7 +280,7 @@ class TestDeleteUpload:
         timer = _timer()
 
         with (
-            patch.object(sandbox, "session_root", return_value=root) as session_root,
+            patch.object(sandbox, "session_root", return_value=WorkspacePath(root)) as session_root,
             patch.object(sandbox, "fs_timer", timer),
             patch.object(sandbox, "chmod_path", AsyncMock()) as chmod,
         ):
@@ -288,8 +289,8 @@ class TestDeleteUpload:
         timer.assert_called_once_with(FsOps.UPLOAD_PERSIST_SANDBOX)
         session_root.assert_called_once_with(USER, CONV)
         assert chmod.await_args_list == [
-            call(uploads / "f-1_a.png", 0o644),
-            call(uploads / "f-1_a.png.summary.md", 0o644),
+            call(WorkspacePath(root) / "user-uploaded/f-1_a.png", 0o644),
+            call(WorkspacePath(root) / "user-uploaded/f-1_a.png.summary.md", 0o644),
         ]
         assert not (uploads / "f-1_a.png").exists()
         assert not (uploads / "f-1_a.png.summary.md").exists()

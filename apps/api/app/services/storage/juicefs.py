@@ -1,18 +1,22 @@
-"""Host-side JuiceFS mount primitives + user/skill helpers."""
+"""Host-side JuiceFS mount primitives + user/skill helpers.
+
+Only this module turns a user id into a place on the mount, always as a WorkspacePath.
+"""
 
 from __future__ import annotations
 
 import asyncio
-import os
+import io
 from pathlib import Path
 import re
-import shutil
 import time
+from typing import BinaryIO
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.vfs import SAFE_PATH_ID_PATTERN
 from app.services.storage.metrics import FsOps, add_fs_bytes, fs_timer, record_fs_op
+from app.services.storage.workspace_path import WorkspacePath
 from shared.py.wide_events import log
 
 
@@ -21,6 +25,10 @@ class JuiceFSUnavailable(Exception):
 
 
 _SAFE_ID_RE = re.compile(SAFE_PATH_ID_PATTERN)
+
+# The volume's two per-user trees; a sandbox mounts its own user's folder of each.
+USERS_SUBDIR = "users"
+SKILLS_SUBDIR = "skills"
 
 
 def ensure_safe_path_id(value: str, *, label: str = "id") -> None:
@@ -57,46 +65,37 @@ def _require_mount() -> Path:
     return root
 
 
-def _contained(base: Path, relative_path: str, *, root_label: str = "root") -> Path:
-    """Resolve relative_path under base; raise ValueError if it escapes."""
-    target = (base / relative_path).resolve()
-    base_resolved = base.resolve()
-    try:
-        target.relative_to(base_resolved)
-    except ValueError as e:
-        raise ValueError(f"path {relative_path} escapes the {root_label}") from e
-    return target
+def user_workspace_path(user_id: str) -> WorkspacePath:
+    """Return a user's workspace root; where it is on the host stays inside the WorkspacePath."""
+    ensure_safe_path_id(user_id, label="user_id")
+    return WorkspacePath(_mount_root() / USERS_SUBDIR / user_id)
 
 
-def user_workspace_path(user_id: str) -> Path:
-    """Absolute path on the host for a user's workspace root."""
-    return _mount_root() / "users" / user_id
+def user_skills_path(user_id: str) -> WorkspacePath:
+    """Return a user's skills directory, a subtree of its own on the volume."""
+    ensure_safe_path_id(user_id, label="user_id")
+    return WorkspacePath(_mount_root() / SKILLS_SUBDIR / user_id)
 
 
-def _host_base_and_rel(user_id: str, workspace_rel_path: str) -> tuple[Path, str]:
-    """Map a /workspace-relative path to its host (base_root, rel_under_base).
+def workspace_file(user_id: str, workspace_rel_path: str) -> WorkspacePath:
+    """Return the place a /workspace-relative path names; needs the mount.
 
     /workspace/skills is a SEPARATE JuiceFS subtree (the read-only overlay of
     /skills/<uid>) from everything else, which lives under /users/<uid>. Only
     user-installed skills need a host read here — built-ins are served from
     process memory.
     """
-    mount = _require_mount()
-    if workspace_rel_path == "skills" or workspace_rel_path.startswith("skills/"):
-        rel = workspace_rel_path[len("skills/") :] if workspace_rel_path != "skills" else ""
-        return mount / "skills" / user_id, rel
-    return mount / "users" / user_id, workspace_rel_path
+    _require_mount()
+    top, _, below = workspace_rel_path.partition("/")
+    if top == SKILLS_SUBDIR:
+        return user_skills_path(user_id) / below
+    return user_workspace_path(user_id) / workspace_rel_path
 
 
-def user_skills_path(user_id: str) -> Path:
-    """Absolute path on the host for a user's skills directory."""
-    return _mount_root() / "skills" / user_id
-
-
-def session_root(user_id: str, conversation_id: str) -> Path:
-    """Host path for a conversation's session directory."""
+def session_root(user_id: str, conversation_id: str) -> WorkspacePath:
+    """Return a conversation's session directory."""
     ensure_safe_path_id(conversation_id, label="conversation_id")
-    return _mount_root() / "users" / user_id / "sessions" / conversation_id
+    return user_workspace_path(user_id) / "sessions" / conversation_id
 
 
 def sandbox_session_path(conversation_id: str) -> str:
@@ -111,8 +110,8 @@ def to_workspace_relative_path(path: str) -> str:
     """Strip a leading /workspace/ (or /) so the path is workspace-relative.
 
     Canonical helper for callers holding a sandbox-visible path that must
-    resolve against the workspace root. A bare leading / must go too: base /
-    "/abs" discards the base in pathlib, escaping containment in _contained.
+    resolve against the workspace root. A bare leading / must go too, as a
+    WorkspacePath refuses to join an absolute path.
     """
     stripped = path.strip()  # pragma: no mutate -- defensive whitespace trim
     if stripped.startswith(WORKSPACE_PREFIX):
@@ -120,27 +119,25 @@ def to_workspace_relative_path(path: str) -> str:
     return stripped.lstrip("/")  # pragma: no mutate -- "/"->"XX/XX" is an equivalent strip
 
 
-async def ensure_user_workspace(user_id: str) -> Path:
+async def ensure_user_workspace(user_id: str) -> WorkspacePath:
     """Idempotently create the user's workspace tree on JuiceFS."""
 
-    def _mkdir() -> Path:
-        root = _require_mount()
-        path = root / "users" / user_id
-        gaia_dir = path / ".gaia"
-        path.mkdir(parents=True, exist_ok=True)
-        gaia_dir.mkdir(parents=True, exist_ok=True)
+    def _mkdir() -> WorkspacePath:
+        _require_mount()
+        path = user_workspace_path(user_id)
+        (path / ".gaia").mkdir()
         return path
 
     return await asyncio.to_thread(_mkdir)
 
 
-async def ensure_user_skills_dir(user_id: str) -> Path:
+async def ensure_user_skills_dir(user_id: str) -> WorkspacePath:
     """Create the user's /skills/{user_id}/ directory tree on JuiceFS."""
 
-    def _mkdir() -> Path:
-        root = _require_mount()
-        path = root / "skills" / user_id
-        path.mkdir(parents=True, exist_ok=True)
+    def _mkdir() -> WorkspacePath:
+        _require_mount()
+        path = user_skills_path(user_id)
+        path.mkdir()
         return path
 
     return await asyncio.to_thread(_mkdir)
@@ -150,20 +147,21 @@ def _content_size(content: bytes | str) -> int:
     return len(content) if isinstance(content, bytes) else len(content.encode("utf-8"))
 
 
+def _write_durably(target: WorkspacePath, content: bytes | str) -> None:
+    target.parent.mkdir()
+    data = content.encode("utf-8") if isinstance(content, str) else content
+    target.write_bytes(data, durable=True)
+
+
 async def write_skill_file(
     user_id: str, skill_name: str, relative_path: str, content: bytes | str
-) -> Path:
+) -> WorkspacePath:
     """Write a skill file under the user's skill root. relative_path cannot escape it."""
 
-    def _write() -> Path:
-        skills_root = _require_mount() / "skills" / user_id / skill_name
-        target = _contained(skills_root, relative_path, root_label="skill root")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        data = content.encode("utf-8") if isinstance(content, str) else content
-        with target.open("wb") as f:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
+    def _write() -> WorkspacePath:
+        _require_mount()
+        target = user_skills_path(user_id) / skill_name / relative_path
+        _write_durably(target, content)
         return target
 
     async with fs_timer(FsOps.WRITE_SKILL_FILE):
@@ -177,25 +175,20 @@ def write_session_file_sync(
     conversation_id: str,
     relative_path: str,
     content: bytes | str,
-) -> tuple[Path, str]:
-    """Write a session-scoped file. Returns (host_path, sandbox_path).
+) -> tuple[WorkspacePath, str]:
+    """Write a session-scoped file. Returns (where it is, its path in the sandbox).
 
     Sync core of write_session_file — call it directly only from code
     already off the event loop (e.g. Composio custom tools, which run
     synchronously inside the tool node).
     """
-    ensure_safe_path_id(conversation_id, label="conversation_id")
+    base = session_root(user_id, conversation_id)
     start = time.monotonic()
     error: BaseException | None = None
     try:
-        base = _require_mount() / "users" / user_id / "sessions" / conversation_id
-        target = _contained(base, relative_path, root_label="session root")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        data = content.encode("utf-8") if isinstance(content, str) else content
-        with target.open("wb") as f:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
+        _require_mount()
+        target = base / relative_path
+        _write_durably(target, content)
     except BaseException as exc:
         error = exc
         raise
@@ -214,7 +207,7 @@ async def write_session_file(
     conversation_id: str,
     relative_path: str,
     content: bytes | str,
-) -> tuple[Path, str]:
+) -> tuple[WorkspacePath, str]:
     """Async wrapper over write_session_file_sync for event-loop callers."""
     return await asyncio.to_thread(
         write_session_file_sync, user_id, conversation_id, relative_path, content
@@ -243,17 +236,18 @@ async def read_user_file(
     """Read a workspace file straight from the host JuiceFS mount — no sandbox.
 
     /workspace in the sandbox is a bind-mount of /mnt/jfs/users/<id>, so the
-    same bytes are readable host-side without an E2B spin-up. Resolves under
-    the user's own root via _contained, defeating .. traversal and symlink
-    escape. Returns the 1-indexed [start, start+limit) slice and total count.
+    same bytes are readable host-side without an E2B spin-up. Returns the
+    1-indexed [start, start+limit) slice and total count.
     """
     start, end = page_bounds(offset, limit)
 
     def _read() -> tuple[list[str], int]:
-        target = _resolve_user_file_sync(user_id, workspace_rel_path)
         sliced: list[str] = []
         total = 0
-        with target.open("r", encoding="utf-8", errors="replace") as handle:
+        with (
+            workspace_file(user_id, workspace_rel_path).open() as file,
+            io.TextIOWrapper(file, encoding="utf-8", errors="replace") as handle,
+        ):
             for idx, line in enumerate(handle, start=1):
                 total = idx
                 if start <= idx <= end:
@@ -263,34 +257,13 @@ async def read_user_file(
     return await asyncio.to_thread(_read)
 
 
-def _resolve_user_file_sync(user_id: str, workspace_rel_path: str) -> Path:
-    base, rel = _host_base_and_rel(user_id, workspace_rel_path)
-    target = _contained(base, rel, root_label="workspace root")
-    if not target.is_file():
-        raise FileNotFoundError(workspace_rel_path)
-    return target
+def open_user_file(user_id: str, workspace_rel_path: str) -> BinaryIO:
+    """Open a /workspace-relative file for a caller that wants more than its lines.
 
-
-async def resolve_user_file(user_id: str, workspace_rel_path: str) -> Path:
-    """Resolve a /workspace-relative path to its contained host Path.
-
-    Same containment as read_user_file (../symlink-escape proof). Raises
-    FileNotFoundError if missing/not a regular file and JuiceFSUnavailable
-    if the host mount is absent. Use this when a caller needs the file path itself
-    (e.g. to run grep over it) rather than paged lines.
+    Raises FileNotFoundError if it is missing or not a regular file, ValueError if
+    it lies outside the user's folder, JuiceFSUnavailable without the host mount.
     """
-    return await asyncio.to_thread(_resolve_user_file_sync, user_id, workspace_rel_path)
-
-
-def resolve_user_file_sync(user_id: str, workspace_rel_path: str) -> Path:
-    """Sync form of resolve_user_file for synchronous callers (Composio hooks).
-
-    Same containment and errors as resolve_user_file. Requires the host mount;
-    raises JuiceFSUnavailable if it is absent so the caller fails loudly rather
-    than resolving against a path that happens not to exist.
-    """
-    _require_mount()
-    return _resolve_user_file_sync(user_id, workspace_rel_path)
+    return workspace_file(user_id, workspace_rel_path).open()
 
 
 async def read_user_file_bytes(
@@ -301,20 +274,16 @@ async def read_user_file_bytes(
 ) -> bytes:
     """Read a workspace file's raw bytes — for binary content such as images.
 
-    read_user_file is line-oriented and decodes UTF-8; this is not. Same
-    containment rules as read_user_file. Raises ValueError when the file
-    exceeds max_bytes and FileNotFoundError when it is missing.
+    read_user_file is line-oriented and decodes UTF-8; this is not. Raises
+    ValueError when the file exceeds max_bytes and FileNotFoundError when it
+    is missing.
     """
 
     def _read() -> bytes:
-        base, rel = _host_base_and_rel(user_id, workspace_rel_path)
-        target = _contained(base, rel, root_label="workspace root")
-        if not target.is_file():
-            raise FileNotFoundError(workspace_rel_path)
         # Enforce the cap while reading rather than off a preflight stat(): the
         # file can grow between the two, and read_bytes() would then allocate the
         # whole oversized body past the limit.
-        with target.open("rb") as handle:
+        with open_user_file(user_id, workspace_rel_path) as handle:
             data = handle.read(max_bytes + 1)
         if len(data) > max_bytes:
             raise ValueError(f"file exceeds the {max_bytes}-byte limit")
@@ -336,10 +305,9 @@ async def user_owns_regular_file(user_id: str, workspace_rel_path: str) -> bool:
 
     def _check() -> bool:
         try:
-            base, rel = _host_base_and_rel(user_id, workspace_rel_path)
-            target = base / rel
+            target = workspace_file(user_id, workspace_rel_path)
             return target.is_file() and not target.is_symlink()
-        except (JuiceFSUnavailable, OSError) as e:
+        except (JuiceFSUnavailable, OSError, ValueError) as e:
             log.warning(
                 f"{LogTag.STORAGE} could not check for the user's own file; serving the system copy",
                 user_id=user_id,
@@ -365,7 +333,7 @@ async def delete_user_workspace(user_id: str) -> None:
         _require_mount()
         for path in (user_workspace_path(user_id), user_skills_path(user_id)):
             if path.exists():
-                shutil.rmtree(path)
+                path.remove_tree()
 
     await asyncio.to_thread(_delete)
 
@@ -378,6 +346,6 @@ async def delete_user_skill(user_id: str, skill_name: str) -> None:
             return
         path = user_skills_path(user_id) / skill_name
         if path.exists():
-            shutil.rmtree(path, ignore_errors=True)
+            path.remove_tree(ignore_errors=True)
 
     await asyncio.to_thread(_delete)

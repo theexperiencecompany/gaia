@@ -18,7 +18,6 @@ cleanup_legacy_todos_dir is a one-shot migration removing the prior release's
 from __future__ import annotations
 
 from datetime import datetime
-from pathlib import Path
 from typing import TypedDict
 
 from app.services.storage._vfs_common import (
@@ -46,6 +45,7 @@ from app.services.storage.user_todos_vfs import (
     USER_TODOS_MARKER,
     USER_TODOS_PER_DOC_MARKER_DIR,
 )
+from app.services.storage.workspace_path import WorkspacePath
 
 # --- Path constants ---------------------------------------------------------
 
@@ -102,7 +102,7 @@ def per_doc_signature(doc: GaiaTaskProjection) -> str:
     return hash_body_with_meta(meta=doc["meta"])
 
 
-def stale_task_ids(user_root: Path, docs: list[GaiaTaskProjection]) -> list[str]:
+def stale_task_ids(user_root: WorkspacePath, docs: list[GaiaTaskProjection]) -> list[str]:
     """Return the ids whose folder is missing or written from another version: those needing bodies."""
     tasks_root = user_root / GAIA_TASKS_DIRNAME
     per_doc_dir = gaia_tasks_per_doc_dir(user_root)
@@ -119,20 +119,20 @@ def stale_task_ids(user_root: Path, docs: list[GaiaTaskProjection]) -> list[str]
 # ====================================================================
 
 
-def gaia_tasks_marker_path(user_root: Path) -> Path:
+def gaia_tasks_marker_path(user_root: WorkspacePath) -> WorkspacePath:
     return user_root / GAIA_TASKS_MARKER
 
 
-def gaia_tasks_per_doc_dir(user_root: Path) -> Path:
+def gaia_tasks_per_doc_dir(user_root: WorkspacePath) -> WorkspacePath:
     return user_root / GAIA_TASKS_PER_DOC_MARKER_DIR
 
 
-def read_gaia_tasks_marker(user_root: Path) -> str | None:
+def read_gaia_tasks_marker(user_root: WorkspacePath) -> str | None:
     """Catalog marker reader — kept for backwards-compatible imports."""
     return read_marker(gaia_tasks_marker_path(user_root))
 
 
-def write_gaia_tasks_marker(user_root: Path, value: str) -> None:
+def write_gaia_tasks_marker(user_root: WorkspacePath, value: str) -> None:
     """Catalog marker writer — kept for backwards-compatible imports."""
     write_marker(gaia_tasks_marker_path(user_root), value)
 
@@ -142,7 +142,7 @@ def write_gaia_tasks_marker(user_root: Path, value: str) -> None:
 # ====================================================================
 
 
-def cleanup_legacy_todos_dir(user_root: Path) -> bool:
+def cleanup_legacy_todos_dir(user_root: WorkspacePath) -> bool:
     """Remove the prior release's /todos/ projection if present; idempotent.
 
     Gated on .gaia/todos.v (the legacy marker). /todos/ is the SAME path in
@@ -162,7 +162,7 @@ def cleanup_legacy_todos_dir(user_root: Path) -> bool:
     if not claimed:
         remove_tree(user_root / LEGACY_TODOS_DIRNAME)
     remove_tree(user_root / LEGACY_TODOS_PER_DOC_MARKER_DIR)
-    legacy_marker.unlink(missing_ok=True)
+    legacy_marker.unlink()
     return True
 
 
@@ -208,7 +208,9 @@ def render_index(docs: list[GaiaTaskProjection]) -> str:
 # ====================================================================
 
 
-def materialize_gaia_tasks(user_root: Path, docs: list[GaiaTaskProjection], guide_md: str) -> int:
+def materialize_gaia_tasks(
+    user_root: WorkspacePath, docs: list[GaiaTaskProjection], guide_md: str
+) -> int:
     """Idempotently project docs into <user_root>/gaia-tasks/.
 
     Returns the number of task bodies rewritten (excluding GUIDE / index).
@@ -216,7 +218,7 @@ def materialize_gaia_tasks(user_root: Path, docs: list[GaiaTaskProjection], guid
     cleanup_legacy_todos_dir(user_root)
 
     tasks_root = user_root / GAIA_TASKS_DIRNAME
-    tasks_root.mkdir(parents=True, exist_ok=True)
+    tasks_root.mkdir()
     write_rw_if_changed(tasks_root / GUIDE_FILENAME, guide_md)
 
     written, expected_folders = _write_changed_docs(user_root, tasks_root, docs)
@@ -227,7 +229,7 @@ def materialize_gaia_tasks(user_root: Path, docs: list[GaiaTaskProjection], guid
 
 
 def _write_changed_docs(
-    user_root: Path, tasks_root: Path, docs: list[GaiaTaskProjection]
+    user_root: WorkspacePath, tasks_root: WorkspacePath, docs: list[GaiaTaskProjection]
 ) -> tuple[int, set[str]]:
     """Write the per-doc bodies that changed; return (count, expected folder names)."""
     expected: set[str] = set()
@@ -247,7 +249,7 @@ def _write_changed_docs(
             raise ValueError(
                 f"gaia-task {doc['id']} is stale on disk but its bodies were not loaded"
             )
-        folder.mkdir(parents=True, exist_ok=True)
+        folder.mkdir()
         folder.chmod(RW_DIR_MODE)
         write_readonly_body(folder / CANVAS_FILENAME, bodies["canvas"])
         write_readonly_body(folder / ACTIVITY_FILENAME, bodies["activity"])
@@ -260,7 +262,7 @@ def _write_changed_docs(
     return written, expected
 
 
-def _remove_stale_folders(tasks_root: Path, expected: set[str]) -> None:
+def _remove_stale_folders(tasks_root: WorkspacePath, expected: set[str]) -> None:
     """Remove subdirectories of tasks_root not in expected."""
     for child in tasks_root.iterdir():
         if child.is_dir() and child.name not in expected:

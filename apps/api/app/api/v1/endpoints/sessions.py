@@ -7,7 +7,6 @@ artifact stream missed. All listing is host-side JuiceFS (zero R2 ops).
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -54,21 +53,23 @@ class PinResponse(BaseModel):
     pinned_path: str = Field(..., description="/workspace/... path of the pinned copy")
 
 
-async def _resolve_file(
+async def _serve_file(
     user_id: str,
     conv_id: str,
     role: Literal["artifacts", "uploaded"],
     path: str,
-) -> Path:
+    *,
+    cache_control: str,
+) -> FileResponse:
     try:
-        host_path = await resolve_session_path(user_id, conv_id, role, path)
+        file = await resolve_session_path(user_id, conv_id, role, path)
+        return await sandboxed_file_response(file, cache_control=cache_control)
     except ValueError as e:
         raise HTTPException(status_code=400, detail="Invalid path") from e
     except JuiceFSUnavailable as e:
         raise HTTPException(status_code=503, detail="Workspace storage offline") from e
-    if not host_path.is_file():
-        raise HTTPException(status_code=404, detail="File not found")
-    return host_path
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail="File not found") from e
 
 
 @router.get("/{conv_id}/artifacts")
@@ -110,8 +111,9 @@ async def get_artifact_file(
     user_id = user.user_id
     log.set(user={"id": user_id}, session={"conv": conv_id, "op": "get_artifact"})
     await require_owned_conversation(conv_id, user_id)
-    host_path = await _resolve_file(user_id, conv_id, "artifacts", path)
-    return sandboxed_file_response(host_path, cache_control=_ARTIFACT_CACHE_CONTROL)
+    return await _serve_file(
+        user_id, conv_id, "artifacts", path, cache_control=_ARTIFACT_CACHE_CONTROL
+    )
 
 
 @router.get("/{conv_id}/uploads")
@@ -153,8 +155,9 @@ async def get_upload_file(
     user_id = user.user_id
     log.set(user={"id": user_id}, session={"conv": conv_id, "op": "get_upload"})
     await require_owned_conversation(conv_id, user_id)
-    host_path = await _resolve_file(user_id, conv_id, "uploaded", path)
-    return sandboxed_file_response(host_path, cache_control=_UPLOAD_CACHE_CONTROL)
+    return await _serve_file(
+        user_id, conv_id, "uploaded", path, cache_control=_UPLOAD_CACHE_CONTROL
+    )
 
 
 @router.post(

@@ -27,8 +27,7 @@ from app.db.repositories.users import user_repository
 from app.services._vfs_scheduler import make_scheduler
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.storage import provision_user_workspace
-from app.services.storage.juicefs import _is_mounted
-from app.services.storage.sessions._paths import user_root
+from app.services.storage.juicefs import _is_mounted, user_workspace_path
 from app.services.storage.sessions.skills import read_skills_marker
 from app.services.storage.system_workspace import ensure_system_subtree
 from shared.py.wide_events import log
@@ -84,7 +83,7 @@ async def sync_stale_user_workspaces(
     for user_id in user_ids:
         scanned += 1
         if not force:
-            marker = await asyncio.to_thread(read_skills_marker, user_root(user_id))
+            marker = await asyncio.to_thread(read_skills_marker, user_workspace_path(user_id))
             if marker == expected:
                 skipped += 1
                 continue

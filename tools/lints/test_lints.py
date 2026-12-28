@@ -42,6 +42,7 @@ import table_registry
 import timezone_parse_display_only
 import tool_dump_boundary
 import wide_events_logging
+import workspace_boundary
 
 
 def _write(base: Path, rel: str, src: str) -> Path:
@@ -439,6 +440,58 @@ def test_raw_redis_cache_client_import_is_not_flagged(tmp_path: Path) -> None:
     src = "from app.db.redis import redis_cache\n"
     path = _write(tmp_path, "app/services/brand_new_service.py", src)
     assert repository_boundaries.check([path]) == []
+
+
+# --------------------------------------------------------------------------- #
+# workspace-boundary
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    ("src", "found"),
+    [
+        (
+            "from pathlib import Path\nroot = Path(settings.JUICEFS_HOST_MOUNT_PATH) / 'users'\n",
+            "reader.py:2 names the workspace volume's place (JUICEFS_HOST_MOUNT_PATH)",
+        ),
+        (
+            "from app.services.storage.juicefs import _mount_root as where\n",
+            "reader.py:1 names the workspace volume's place (_mount_root)",
+        ),
+        (
+            "from app.services.storage import juicefs\nroot = juicefs._require_mount()\n",
+            "reader.py:2 names the workspace volume's place (_require_mount)",
+        ),
+        (
+            "from pathlib import Path\nplace = WorkspacePath(Path('/mnt/jfs/users/u'))\n",
+            "reader.py:2 makes a WorkspacePath from a host path",
+        ),
+    ],
+)
+def test_a_host_path_into_the_workspace_is_flagged(tmp_path: Path, src: str, found: str) -> None:
+    path = _write(tmp_path, "app/services/reader.py", src)
+    assert [f"{v.path.name}:{v.line} {v.detail}" for v in workspace_boundary.check([path])] == [
+        found
+    ]
+
+
+@pytest.mark.parametrize(
+    ("rel", "src"),
+    [
+        ("app/services/storage/juicefs.py", "place = WorkspacePath(_mount_root() / 'users')\n"),
+        ("app/services/storage/system_workspace.py", "root = _require_mount() / '_system'\n"),
+        ("app/config/settings.py", "class S:\n    JUICEFS_HOST_MOUNT_PATH: str = '/mnt/jfs'\n"),
+        (
+            "app/services/reader.py",
+            "def read(place: WorkspacePath) -> str:\n    return (place / 'a.txt').read_text()\n",
+        ),
+        ("tests/unit/test_reader.py", "place = WorkspacePath(tmp_path)\n"),
+    ],
+)
+def test_the_volumes_owners_and_a_given_workspace_path_are_not_flagged(
+    tmp_path: Path, rel: str, src: str
+) -> None:
+    assert workspace_boundary.check([_write(tmp_path, rel, src)]) == []
 
 
 # --------------------------------------------------------------------------- #

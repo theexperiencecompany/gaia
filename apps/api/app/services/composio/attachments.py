@@ -16,6 +16,8 @@ fails the whole action loudly instead of proceeding with a file missing.
 """
 
 from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
 
 from composio.core.models._files import FileUploadable
 
@@ -25,7 +27,7 @@ from app.constants.email import (
     EMAIL_ATTACHMENT_FAIL_WHY,
 )
 from app.models.mail_models import AttachmentReference, ComposioAttachment
-from app.services.storage.juicefs import resolve_user_file_sync, to_workspace_relative_path
+from app.services.storage.juicefs import open_user_file, to_workspace_relative_path
 from app.utils.errors import AppError
 from app.utils.url_safety import assert_public_http_url_sync
 from shared.py.wide_events import log
@@ -49,20 +51,22 @@ def upload_file_reference(
 
     client = get_composio_service().composio.client
     if ref.workspace_path:
-        # `resolve_user_file_sync` already contains the path to the user's own
-        # workspace root (defeats ../ and symlink escape), so Composio's generic
-        # denylist/allowlist for untrusted paths is redundant here.
-        host_path: Path = resolve_user_file_sync(
-            user_id, to_workspace_relative_path(ref.workspace_path)
-        )
-        return FileUploadable.from_path(
-            client=client,
-            file=str(host_path),
-            tool=tool,
-            toolkit=toolkit,
-            sensitive_file_upload_protection=False,
-            file_upload_allowlist=None,
-        )
+        rel = to_workspace_relative_path(ref.workspace_path)
+        # Composio opens a file by its name, so it gets a private copy of the one we opened.
+        # That one is in the user's own folder, so Composio's denylist/allowlist for untrusted
+        # paths is redundant.
+        with open_user_file(user_id, rel) as original, TemporaryDirectory() as private:
+            copy = Path(private) / Path(rel).name
+            with copy.open("wb") as handle:
+                shutil.copyfileobj(original, handle)
+            return FileUploadable.from_path(
+                client=client,
+                file=str(copy),
+                tool=tool,
+                toolkit=toolkit,
+                sensitive_file_upload_protection=False,
+                file_upload_allowlist=None,
+            )
     # ``url`` is guaranteed present here by AttachmentReference's validator; the
     # ``or ""`` only satisfies the type checker and is therefore unreachable.
     url = ref.url or ""  # pragma: no mutate

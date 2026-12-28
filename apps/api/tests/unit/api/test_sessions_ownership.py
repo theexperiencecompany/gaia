@@ -8,6 +8,7 @@ import pytest
 
 from tests.conftest import FAKE_USER, FAKE_USER_2
 from tests.helpers import last_await, present
+from tests.workspace_paths import in_workspace
 
 _MODULE = "app.api.v1.endpoints.sessions"
 
@@ -69,7 +70,9 @@ async def test_the_owner_reaches_their_workspace(
         patch(f"{_MODULE}.list_artifacts", new_callable=AsyncMock, return_value=[]) as listed,
         patch(f"{_MODULE}.list_user_uploaded", new_callable=AsyncMock, return_value=[]) as uploads,
         patch(
-            f"{_MODULE}.resolve_session_path", new_callable=AsyncMock, return_value=stored
+            f"{_MODULE}.resolve_session_path",
+            new_callable=AsyncMock,
+            return_value=in_workspace(stored),
         ) as resolve,
     ):
         resp = await client.get(f"/api/v1/sessions/conv-own/{suffix}")

@@ -1,7 +1,7 @@
 """grep tool + shared _filter subprocess execution: behavior + hardening.
 
 Exercises the real subprocess path (python as a generic vehicle, grep for
-grep-specifics) and mocks only the JuiceFS boundary (resolve_user_file). The
+grep-specifics) and mocks only the JuiceFS boundary (open_user_file). The
 hardening tests encode real risks: env exfil, output-cap runaway, child rlimits,
 the stderr-pipe deadlock, and flag injection.
 """
@@ -12,11 +12,12 @@ import asyncio
 from pathlib import Path
 import shutil
 import sys
-from unittest.mock import AsyncMock, patch
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
 import pytest
-from tests.helpers import last_await
+from tests.helpers import last_call
 
 from app.agents.tools.coding import _filter
 from app.agents.tools.coding._filter import FilterSpec, _cap, _resolve_binary, _run, run_file_filter
@@ -30,12 +31,17 @@ CONFIG: RunnableConfig = {"configurable": {"user_id": "u1", "conversation_id": "
 
 
 def _mock_resolve(path: Path):
-    return patch.object(_filter, "resolve_user_file", AsyncMock(return_value=path))
+    return patch.object(_filter, "open_user_file", lambda _user_id, _rel: path.open("rb"))
+
+
+async def _run_on(path: Path, program: str, args: list[str], *spec: Any) -> str:
+    with path.open("rb") as file:
+        return await _run(program, args, file, *spec)
 
 
 async def _py(code: str, tmp_path: Path, ok=(0,), empty="(none)") -> str:
-    # Run a python program via the real _run path; the target file arg is ignored.
-    return await _run(PY, ["-c", code], str(tmp_path / "target"), ok, empty, "py")
+    # Run a python program via the real _run path; the program ignores the file.
+    return await _run_on(_log(tmp_path), PY, ["-c", code], ok, empty, "py")
 
 
 # --- _run behavior + exit codes ---------------------------------------------- #
@@ -64,22 +70,22 @@ def _log(tmp_path: Path) -> Path:
 
 
 async def test_run_grep_match_has_line_numbers(tmp_path: Path) -> None:
-    out = await _run(
-        GREP, ["-n", "-e", "ERROR", "--"], str(_log(tmp_path)), (0, 1), "(no matches)", "grep"
+    out = await _run_on(
+        _log(tmp_path), GREP, ["-n", "-e", "ERROR", "--"], (0, 1), "(no matches)", "grep"
     )
     assert out.strip() == "2:ERROR boom"
 
 
 async def test_run_grep_no_match_is_not_error(tmp_path: Path) -> None:
-    out = await _run(
-        GREP, ["-n", "-e", "zzz", "--"], str(_log(tmp_path)), (0, 1), "(no matches)", "grep"
+    out = await _run_on(
+        _log(tmp_path), GREP, ["-n", "-e", "zzz", "--"], (0, 1), "(no matches)", "grep"
     )
     assert out == "(no matches)"
 
 
 async def test_run_grep_invalid_regex_is_error(tmp_path: Path) -> None:
-    out = await _run(
-        GREP, ["-n", "-e", "[", "--"], str(_log(tmp_path)), (0, 1), "(no matches)", "grep"
+    out = await _run_on(
+        _log(tmp_path), GREP, ["-n", "-e", "[", "--"], (0, 1), "(no matches)", "grep"
     )
     assert out.startswith("grep error:")
 
@@ -87,9 +93,7 @@ async def test_run_grep_invalid_regex_is_error(tmp_path: Path) -> None:
 async def test_run_grep_binary_output_does_not_crash(tmp_path: Path) -> None:
     f = tmp_path / "bin.dat"
     f.write_bytes(b"needle\x00\xff\xfe\x80 here\n")
-    out = await _run(
-        GREP, ["-a", "-n", "-e", "needle", "--"], str(f), (0, 1), "(no matches)", "grep"
-    )
+    out = await _run_on(f, GREP, ["-a", "-n", "-e", "needle", "--"], (0, 1), "(no matches)", "grep")
     assert "needle" in out  # invalid UTF-8 replaced, no UnicodeDecodeError
 
 
@@ -99,7 +103,7 @@ async def test_run_grep_binary_output_does_not_crash(tmp_path: Path) -> None:
 async def test_security_no_shell_metachars(tmp_path: Path) -> None:
     pwn = tmp_path / "pwned"
     # The ";touch" is argv data to python (ignored), never a shell command.
-    await _run(PY, ["-c", "pass", f";touch {pwn}"], str(tmp_path / "t"), (0,), "(none)", "py")
+    await _run_on(_log(tmp_path), PY, ["-c", "pass", f";touch {pwn}"], (0,), "(none)", "py")
     assert not pwn.exists()
 
 
@@ -236,7 +240,7 @@ async def test_run_file_filter_workspace_root_rejected_clearly() -> None:
 
 async def test_run_file_filter_file_not_found_is_error() -> None:
     with patch.object(
-        _filter, "resolve_user_file", AsyncMock(side_effect=FileNotFoundError("g/x.jsonl"))
+        _filter, "open_user_file", MagicMock(side_effect=FileNotFoundError("g/x.jsonl"))
     ):
         out = await run_file_filter(
             config=CONFIG,
@@ -254,7 +258,7 @@ async def test_run_file_filter_file_not_found_is_error() -> None:
 
 async def test_run_file_filter_surfaces_juicefs_unavailable() -> None:
     with patch.object(
-        _filter, "resolve_user_file", AsyncMock(side_effect=JuiceFSUnavailable("no mount"))
+        _filter, "open_user_file", MagicMock(side_effect=JuiceFSUnavailable("no mount"))
     ):
         out = await run_file_filter(
             config=CONFIG,
@@ -288,8 +292,8 @@ async def test_run_file_filter_happy_path(tmp_path: Path) -> None:
 
 async def test_run_file_filter_resolves_relative_paths_against_the_session_dir() -> None:
     """A relative path must join the caller's session root, not /workspace, or every tool reads the wrong file."""
-    mock_resolve = AsyncMock(return_value=Path("/tmp/ignored"))
-    with patch.object(_filter, "resolve_user_file", mock_resolve):
+    mock_resolve = MagicMock(side_effect=FileNotFoundError("ignored"))
+    with patch.object(_filter, "open_user_file", mock_resolve):
         await run_file_filter(
             config=CONFIG,
             args=["-n", "-e", "ERROR", "--"],
@@ -302,7 +306,7 @@ async def test_run_file_filter_resolves_relative_paths_against_the_session_dir()
             ),
         )
 
-    user_arg, rel_arg = last_await(mock_resolve).args
+    user_arg, rel_arg = last_call(mock_resolve).args
     assert user_arg == "u1"
     assert rel_arg == "sessions/c1/run.log"
 
@@ -380,7 +384,7 @@ async def test_a_failed_filter_run_is_logged_under_its_tool(tmp_path: Path) -> N
 async def test_run_file_filter_hands_the_spec_to_the_run(tmp_path: Path) -> None:
     spec = FilterSpec(binary=PY, ok_returncodes=(0,), empty_message="nothing", error_label="py")
 
-    with _mock_resolve(tmp_path / "f"):
+    with _mock_resolve(_log(tmp_path)):
         empty = await run_file_filter(config=CONFIG, args=["-c", "pass"], path="f", spec=spec)
         failed = await run_file_filter(
             config=CONFIG, args=["-c", "raise SystemExit(2)"], path="f", spec=spec

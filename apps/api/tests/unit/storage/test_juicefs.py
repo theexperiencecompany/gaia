@@ -1,11 +1,10 @@
 """Layer 1 — JuiceFS mount primitives: containment, paging arithmetic, mount gating.
 
-Every workspace byte a user or an agent ever writes goes through this module, and
-_contained / ensure_safe_path_id are the only thing standing between one
-user's conversation and another's tree. So the filesystem is NOT mocked here: the
-mount root is a real tmp_path, with real .. segments, real symlinks and
-real files, because string-level path logic that is never resolved against a real
-FS is exactly how traversal bugs survive a green suite.
+Every workspace byte a user or an agent ever writes goes through this module, which
+turns ids into WorkspacePaths. So the filesystem is NOT mocked here: the mount root is
+a real tmp_path, with real .. segments, real symlinks and real files, because
+string-level path logic that is never resolved against a real FS is exactly how
+traversal bugs survive a green suite.
 
 The single genuine mock is _is_mounted() — a FUSE mountpoint cannot be created
 in a unit test. Tests that care about the *absence* of the mount leave it real
@@ -15,6 +14,7 @@ not a mount" regression is pinned.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
@@ -24,28 +24,28 @@ from app.config.settings import settings
 from app.services.storage import juicefs
 from app.services.storage.juicefs import (
     JuiceFSUnavailable,
-    _contained,
-    _host_base_and_rel,
     _is_mounted,
     delete_user_skill,
     delete_user_workspace,
     ensure_safe_path_id,
     ensure_user_skills_dir,
     ensure_user_workspace,
+    open_user_file,
     page_bounds,
     read_user_file,
     read_user_file_bytes,
-    resolve_user_file,
     sandbox_session_path,
     session_root,
     to_workspace_relative_path,
     user_owns_regular_file,
     user_skills_path,
     user_workspace_path,
+    workspace_file,
     write_session_file,
     write_session_file_sync,
     write_skill_file,
 )
+from app.services.storage.workspace_path import WorkspacePath
 
 USER = "user-1"
 OTHER = "user-2"
@@ -155,71 +155,6 @@ def test_the_rejection_message_names_the_field_that_was_bad() -> None:
         ensure_safe_path_id("../x", label="conversation_id")
 
 
-# ── _contained ───────────────────────────────────────────────────────
-
-
-def test_a_parent_directory_traversal_is_refused_rather_than_resolved(mount: Path) -> None:
-    # The canonical attack: `sessions/<conv>/../../<victim>/...`.
-    base = mount / "users" / USER
-    base.mkdir(parents=True)
-    with pytest.raises(ValueError, match="escapes"):
-        _contained(base, f"../{OTHER}/secret.txt")
-
-
-def test_an_absolute_path_is_refused_even_though_join_silently_discards_the_base(
-    mount: Path,
-) -> None:
-    # pathlib's `base / "/etc/passwd"` evaluates to "/etc/passwd" — the base
-    # vanishes. Containment is the only thing that notices.
-    base = mount / "users" / USER
-    base.mkdir(parents=True)
-    with pytest.raises(ValueError, match="escapes"):
-        _contained(base, "/etc/passwd")
-
-
-def test_a_symlink_pointing_out_of_the_root_is_refused(mount: Path, outside: Path) -> None:
-    # An agent can create symlinks inside its own workspace; following one must
-    # not turn into an arbitrary host read.
-    base = mount / "users" / USER
-    base.mkdir(parents=True)
-    (base / "escape").symlink_to(outside, target_is_directory=True)
-    with pytest.raises(ValueError, match="escapes"):
-        _contained(base, "escape/secret.txt")
-
-
-def test_a_sibling_directory_sharing_the_roots_name_prefix_is_refused(mount: Path) -> None:
-    # Kills the "startswith(str(base))" shape of containment: `/users/alice-evil`
-    # is a string-prefix match for `/users/alice` but a different user's tree.
-    users = mount / "users"
-    (users / "alice").mkdir(parents=True)
-    (users / "alice-evil").mkdir(parents=True)
-    with pytest.raises(ValueError, match="escapes"):
-        _contained(users / "alice", "../alice-evil/x.txt")
-
-
-def test_a_nested_path_that_stays_inside_resolves_to_the_real_target(mount: Path) -> None:
-    base = mount / "users" / USER
-    base.mkdir(parents=True)
-    assert _contained(base, "sessions/c1/artifacts/report.md") == (
-        base / "sessions/c1/artifacts/report.md"
-    )
-
-
-def test_interior_dot_dot_segments_that_land_back_inside_are_allowed(mount: Path) -> None:
-    # Normalization, not rejection: `a/../b` is a legitimate (if ugly) in-root
-    # path and must not be treated as an escape.
-    base = mount / "users" / USER
-    base.mkdir(parents=True)
-    assert _contained(base, "sessions/../notes.md") == base / "notes.md"
-
-
-def test_the_error_names_the_root_it_failed_to_stay_inside(mount: Path) -> None:
-    base = mount / "users" / USER
-    base.mkdir(parents=True)
-    with pytest.raises(ValueError, match="skill root"):
-        _contained(base, "../x", root_label="skill root")
-
-
 # ── path builders ────────────────────────────────────────────────────
 
 
@@ -227,12 +162,20 @@ def test_the_skills_tree_is_a_sibling_of_the_users_tree_not_a_child(mount: Path)
     # /skills/<uid> is a separate JuiceFS subtree mounted read-only at
     # /workspace/skills. Nesting it under /users/<uid> would make the sandbox's
     # overlay point at nothing.
-    assert user_skills_path(USER) == mount / "skills" / USER
-    assert user_workspace_path(USER) == mount / "users" / USER
+    assert user_skills_path(USER) == WorkspacePath(mount / "skills" / USER)
+    assert user_workspace_path(USER) == WorkspacePath(mount / "users" / USER)
+
+
+@pytest.mark.parametrize("make", [user_workspace_path, user_skills_path])
+def test_a_traversing_user_id_names_no_folder(
+    mount: Path, make: Callable[[str], WorkspacePath]
+) -> None:
+    with pytest.raises(ValueError, match="user_id"):
+        make(f"../users/{OTHER}")
 
 
 def test_a_session_directory_is_scoped_under_the_owning_user(mount: Path) -> None:
-    assert session_root(USER, CONV) == mount / "users" / USER / "sessions" / CONV
+    assert session_root(USER, CONV) == user_workspace_path(USER) / "sessions" / CONV
 
 
 def test_a_traversal_conversation_id_cannot_produce_a_session_directory(mount: Path) -> None:
@@ -305,8 +248,8 @@ async def test_a_new_workspace_gets_its_internal_gaia_directory(mount: Path) -> 
     # `.gaia` holds the VFS projections (todos, memory, tasks). Without it the
     # first sync writes into a non-existent parent and the whole turn fails.
     path = await ensure_user_workspace(USER)
-    assert path == mount / "users" / USER
-    assert (path / ".gaia").is_dir()
+    assert path == user_workspace_path(USER)
+    assert (mount / "users" / USER / ".gaia").is_dir()
 
 
 async def test_bootstrapping_an_existing_workspace_leaves_its_files_alone(mount: Path) -> None:
@@ -321,8 +264,8 @@ async def test_bootstrapping_an_existing_workspace_leaves_its_files_alone(mount:
 
 async def test_the_skills_directory_is_created_in_the_skills_subtree(mount: Path) -> None:
     path = await ensure_user_skills_dir(USER)
-    assert path == mount / "skills" / USER
-    assert path.is_dir()
+    assert path == user_skills_path(USER)
+    assert (mount / "skills" / USER).is_dir()
     assert not (mount / "users" / USER / "skills").exists()
 
 
@@ -331,8 +274,8 @@ async def test_the_skills_directory_is_created_in_the_skills_subtree(mount: Path
 
 async def test_a_skill_file_lands_under_the_owning_users_skill_directory(mount: Path) -> None:
     path = await write_skill_file(USER, "my-skill", "SKILL.md", "# body")
-    assert path == mount / "skills" / USER / "my-skill" / "SKILL.md"
-    assert path.read_text() == "# body"
+    assert path == user_skills_path(USER) / "my-skill" / "SKILL.md"
+    assert (mount / "skills" / USER / "my-skill" / "SKILL.md").read_text() == "# body"
 
 
 async def test_a_nested_skill_file_creates_its_intermediate_directories(mount: Path) -> None:
@@ -346,7 +289,7 @@ async def test_a_traversing_skill_asset_path_cannot_write_outside_the_skill_root
     # Asset paths come from a third-party GitHub repo listing; `../../` in one
     # entry would let a published skill overwrite another user's files.
     (mount / "skills" / OTHER).mkdir(parents=True)
-    with pytest.raises(ValueError, match="skill root"):
+    with pytest.raises(ValueError, match="workspace root"):
         await write_skill_file(USER, "my-skill", f"../../{OTHER}/pwned.md", "owned")
     assert not (mount / "skills" / OTHER / "pwned.md").exists()
 
@@ -357,7 +300,7 @@ async def test_a_symlinked_skill_asset_path_cannot_write_outside_the_skill_root(
     skill_root = mount / "skills" / USER / "my-skill"
     skill_root.mkdir(parents=True)
     (skill_root / "escape").symlink_to(outside, target_is_directory=True)
-    with pytest.raises(ValueError, match="skill root"):
+    with pytest.raises(ValueError, match="workspace root"):
         await write_skill_file(USER, "my-skill", "escape/pwned.md", "owned")
     assert not (outside / "pwned.md").exists()
 
@@ -387,16 +330,16 @@ async def test_binary_skill_content_is_written_verbatim(mount: Path) -> None:
 
 def test_a_session_write_returns_both_the_host_path_and_the_sandbox_path(mount: Path) -> None:
     host, sandbox = write_session_file_sync(USER, CONV, "user-uploaded/a.txt", "hi")
-    assert host == mount / "users" / USER / "sessions" / CONV / "user-uploaded/a.txt"
+    assert host == session_root(USER, CONV) / "user-uploaded/a.txt"
     assert sandbox == f"/workspace/sessions/{CONV}/user-uploaded/a.txt"
-    assert host.read_text() == "hi"
+    assert (_session_dir(mount) / "user-uploaded/a.txt").read_text() == "hi"
 
 
 def test_a_traversing_upload_path_cannot_write_outside_the_session(mount: Path) -> None:
     # An uploaded filename reaches this as `relative_path`; `../../../.gaia/...`
     # would let a chat attachment overwrite the user's VFS projections.
     _session_dir(mount)
-    with pytest.raises(ValueError, match="session root"):
+    with pytest.raises(ValueError, match="workspace root"):
         write_session_file_sync(USER, CONV, "../../../../etc/pwned", "owned")
 
 
@@ -404,7 +347,7 @@ def test_an_absolute_upload_path_cannot_write_outside_the_session(
     mount: Path, outside: Path
 ) -> None:
     _session_dir(mount)
-    with pytest.raises(ValueError, match="session root"):
+    with pytest.raises(ValueError, match="workspace root"):
         write_session_file_sync(USER, CONV, str(outside / "pwned.txt"), "owned")
     assert not (outside / "pwned.txt").exists()
 
@@ -583,17 +526,13 @@ async def test_a_skills_path_cannot_traverse_back_out_of_the_skills_subtree(
 
 
 def test_the_skills_prefix_maps_to_the_skills_root_with_the_prefix_stripped(mount: Path) -> None:
-    base, rel = _host_base_and_rel(USER, "skills/my-skill/SKILL.md")
-    assert base == mount / "skills" / USER
-    assert rel == "my-skill/SKILL.md"
+    assert workspace_file(USER, "skills/my-skill/SKILL.md") == (
+        user_skills_path(USER) / "my-skill/SKILL.md"
+    )
 
 
 def test_the_bare_skills_path_maps_to_the_skills_root_itself(mount: Path) -> None:
-    # `skills` alone must not slice to "my-skill"-style garbage via the
-    # len("skills/") offset.
-    base, rel = _host_base_and_rel(USER, "skills")
-    assert base == mount / "skills" / USER
-    assert rel == ""
+    assert workspace_file(USER, "skills") == user_skills_path(USER)
 
 
 # ── read_user_file_bytes ─────────────────────────────────────────────
@@ -639,34 +578,35 @@ async def test_a_missing_binary_file_raises_not_found(mount: Path) -> None:
         await read_user_file_bytes(USER, "nope.png", max_bytes=100)
 
 
-# ── resolve_user_file ────────────────────────────────────────────────
+# ── open_user_file ───────────────────────────────────────────────────
 
 
-async def test_resolving_a_real_file_returns_its_host_path(mount: Path) -> None:
-    p = _workspace_file(mount, "sessions/c1/scratch/data.json", "{}")
-    assert await resolve_user_file(USER, "sessions/c1/scratch/data.json") == p
+def test_a_real_file_is_handed_over_open(mount: Path) -> None:
+    _workspace_file(mount, "sessions/c1/scratch/data.json", "{}")
+    with open_user_file(USER, "sessions/c1/scratch/data.json") as file:
+        assert file.read() == b"{}"
 
 
-async def test_resolving_refuses_a_path_that_escapes_the_user_tree(mount: Path) -> None:
-    # This path is handed to grep/jq as a shell argument — an escape here is a
-    # direct host-file read, not just a workspace read.
+def test_opening_refuses_a_path_that_escapes_the_user_tree(mount: Path) -> None:
+    # This file is handed to grep and to Composio — an escape here is a direct
+    # host-file read, not just a workspace read.
     _workspace_file(mount, "secret.json", "{}", user=OTHER)
     with pytest.raises(ValueError, match="workspace root"):
-        await resolve_user_file(USER, f"../{OTHER}/secret.json")
+        open_user_file(USER, f"../{OTHER}/secret.json")
 
 
-async def test_resolving_a_directory_raises_not_found(mount: Path) -> None:
+def test_opening_a_directory_raises_not_found(mount: Path) -> None:
     (mount / "users" / USER / "sessions").mkdir(parents=True)
     with pytest.raises(FileNotFoundError):
-        await resolve_user_file(USER, "sessions")
+        open_user_file(USER, "sessions")
 
 
-async def test_a_symlinked_mount_root_still_resolves_files_inside_it(
+def test_a_symlinked_mount_root_still_opens_files_inside_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Deployments mount JuiceFS behind a symlinked path. `_contained` resolves
-    # the target, so the base must be resolved too or every legitimate read
-    # inside a symlinked root raises "escapes the workspace root".
+    # Deployments mount JuiceFS behind a symlinked path. The target is resolved,
+    # so the user's folder must be resolved too or every legitimate read inside a
+    # symlinked root raises "escapes the workspace root".
     real = tmp_path / "real_mount"
     real.mkdir()
     link = tmp_path / "link_mount"
@@ -677,7 +617,8 @@ async def test_a_symlinked_mount_root_still_resolves_files_inside_it(
     p = real / "users" / USER / "notes.md"
     p.parent.mkdir(parents=True)
     p.write_text("ok")
-    assert await resolve_user_file(USER, "notes.md") == p
+    with open_user_file(USER, "notes.md") as file:
+        assert file.read() == b"ok"
 
 
 # ── user_owns_regular_file ───────────────────────────────────────────
@@ -726,10 +667,10 @@ async def test_without_a_mount_the_override_check_reports_false_instead_of_raisi
 async def test_a_disk_error_falls_back_to_the_system_copy_and_says_why(
     mount: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def broken(_self: Path) -> bool:
+    def broken(_self: WorkspacePath) -> bool:
         raise OSError("Input/output error")
 
-    monkeypatch.setattr(Path, "is_file", broken)
+    monkeypatch.setattr(WorkspacePath, "is_file", broken)
     with patch.object(juicefs, "log") as log:
         assert await user_owns_regular_file(USER, "INDEX.md") is False
     assert log.warning.call_args.kwargs["error"] == "Input/output error"
@@ -784,10 +725,10 @@ async def test_a_file_that_will_not_go_fails_the_deletion(
 ) -> None:
     _workspace_file(mount, "notes.md", "mine")
 
-    def refuse(_path: Path) -> None:
+    def refuse(_path: WorkspacePath) -> None:
         raise PermissionError("busy")
 
-    monkeypatch.setattr("app.services.storage.juicefs.shutil.rmtree", refuse)
+    monkeypatch.setattr(WorkspacePath, "remove_tree", refuse)
 
     with pytest.raises(PermissionError):
         await delete_user_workspace(USER)

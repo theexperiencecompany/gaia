@@ -11,14 +11,17 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-import os
-from pathlib import Path
-import shutil
 
 from app.agents.workspace.skill_loader import library_hash
-from app.services.storage.juicefs import _is_mounted, _mount_root, session_root
+from app.services.storage.juicefs import (
+    USERS_SUBDIR,
+    _is_mounted,
+    _mount_root,
+    session_root,
+    user_workspace_path,
+)
 from app.services.storage.metrics import FsOps, fs_timer
-from app.services.storage.sessions._paths import session_base, user_root
+from app.services.storage.sessions._paths import session_base
 from app.services.storage.sessions.meta import (
     SESSION_META_FILENAME,
     now_iso,
@@ -33,10 +36,11 @@ from app.services.storage.sessions.skills import (
     read_text_or_none,
     write_skills_marker,
 )
+from app.services.storage.workspace_path import WorkspacePath
 
 
 def _materialize_if_stale(
-    u_root: Path,
+    u_root: WorkspacePath,
     expected_hash: str,
     connected: set[str],
     instructions: dict[str, str],
@@ -64,9 +68,9 @@ def _materialize_if_stale(
     materialize_skills(u_root, connected)
     materialize_instructions(u_root, instructions)
     write_skills_marker(u_root, expected_hash)
-    connected_marker_path.parent.mkdir(parents=True, exist_ok=True)
-    connected_marker_path.write_text(connected_signature, encoding="utf-8")
-    instructions_marker_path.write_text(instructions_sig, encoding="utf-8")
+    connected_marker_path.parent.mkdir()
+    connected_marker_path.write_text(connected_signature)
+    instructions_marker_path.write_text(instructions_sig)
 
 
 async def materialize_user_integrations(user_id: str, connected_ids: set[str]) -> None:
@@ -90,7 +94,7 @@ async def materialize_user_integrations(user_id: str, connected_ids: set[str]) -
     def _go() -> None:
         if not _is_mounted():
             return
-        u_root = user_root(user_id)
+        u_root = user_workspace_path(user_id)
         _materialize_if_stale(u_root, expected, connected, instructions, instructions_sig)
 
     async with fs_timer(FsOps.MATERIALIZE_INTEGRATIONS):
@@ -133,7 +137,7 @@ async def delete_session_dir(user_id: str, conv_id: str) -> None:
             return
         if base.is_symlink() or not base.exists():
             return
-        shutil.rmtree(base, ignore_errors=True)
+        base.remove_tree(ignore_errors=True)
 
     async with fs_timer(FsOps.DELETE_SESSION_DIR):
         await asyncio.to_thread(_delete)
@@ -144,7 +148,7 @@ async def touch_session_last_active(user_id: str, conv_id: str) -> None:
 
     def _touch() -> None:
         base = session_base(user_id, conv_id)
-        base.mkdir(parents=True, exist_ok=True)
+        base.mkdir()
         meta = base / SESSION_META_FILENAME
         data = read_session_meta(meta)
         now = now_iso()
@@ -157,72 +161,38 @@ async def touch_session_last_active(user_id: str, conv_id: str) -> None:
         await asyncio.to_thread(_touch)
 
 
-async def chmod_path(host_path: Path, mode: int) -> None:
-    """Off-loop os.chmod."""
-    await asyncio.to_thread(os.chmod, host_path, mode)
+async def chmod_path(path: WorkspacePath, mode: int) -> None:
+    """Off-loop chmod."""
+    await asyncio.to_thread(path.chmod, mode)
 
 
-async def list_session_ids(user_id: str) -> list[str]:
-    """Return conversation ids that have an on-disk session dir for this user."""
-
-    def _scan() -> list[str]:
-        if not _is_mounted():
-            return []
-        sessions_dir = _mount_root() / "users" / user_id / "sessions"
-        if not sessions_dir.is_dir():
-            return []
-        # Directories only. A stray file here (an editor swapfile, a stale
-        # download) was otherwise returned as a conversation id, and the artifact
-        # watcher then rescanned a "session" that has no artifacts dir to stat.
-        return sorted(p.name for p in sessions_dir.iterdir() if p.is_dir())
-
-    async with fs_timer(FsOps.LIST_SESSION_IDS):
-        return await asyncio.to_thread(_scan)
-
-
-async def sessions_root_inode(user_id: str) -> int | None:
-    """Inode of the user's sessions/ dir, or None if unmounted/missing.
-
-    The watcher treats a mutating op on this inode (a session dir created or
-    removed) as "rescan to discover new/gone conversations".
-    """
-
-    def _go() -> int | None:
-        if not _is_mounted():
-            return None
-        try:
-            return (_mount_root() / "users" / user_id / "sessions").stat().st_ino
-        except OSError:
-            return None
-
-    return await asyncio.to_thread(_go)
-
-
-def _stale_in_user_dir(user_dir: Path, cutoff: datetime) -> list[tuple[str, str]]:
-    sessions_dir = user_dir / "sessions"
+def _stale_in_user_dir(user_id: str, cutoff: datetime) -> list[tuple[str, str]]:
+    sessions_dir = user_workspace_path(user_id) / "sessions"
     if not sessions_dir.is_dir():
         return []
     found: list[tuple[str, str]] = []
-    for sess in sorted(sessions_dir.iterdir()):
+    for sess in sorted(sessions_dir.iterdir(), key=lambda session: session.name):
         if not sess.is_dir():
             continue
         last_active = parse_last_active(sess / SESSION_META_FILENAME)
         if last_active is None or last_active >= cutoff:
             continue
-        found.append((user_dir.name, sess.name))
+        found.append((user_id, sess.name))
     return found
 
 
 def _scan_stale_sessions(cutoff_days: int, limit: int | None) -> list[tuple[str, str]]:
     if not _is_mounted():
         return []
-    users_root = _mount_root() / "users"
+    users_root = _mount_root() / USERS_SUBDIR
     if not users_root.is_dir():
         return []
     cutoff = datetime.now(UTC) - timedelta(days=cutoff_days)
     stale: list[tuple[str, str]] = []
     for user_dir in sorted(users_root.iterdir()):
-        stale.extend(_stale_in_user_dir(user_dir, cutoff))
+        if not user_dir.is_dir():
+            continue
+        stale.extend(_stale_in_user_dir(user_dir.name, cutoff))
         if limit is not None and len(stale) >= limit:
             return stale[:limit]
     return stale

@@ -13,8 +13,7 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 import json
-from pathlib import Path
-from typing import Annotated, TypeAliasType, cast
+from typing import Annotated, BinaryIO, TypeAliasType, cast
 
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
@@ -29,7 +28,7 @@ from app.constants.offload import (
     MAX_QUERY_RECORDS,
 )
 from app.decorators import with_doc, with_rate_limiting
-from app.services.storage import FsOps, fs_timer, resolve_user_file
+from app.services.storage import FsOps, fs_timer, open_user_file
 from app.templates.docstrings.coding_tools_docs import QUERY_JSON_TOOL
 from app.utils.concurrency import loop_bound_semaphore
 from shared.py.wide_events import log
@@ -121,8 +120,8 @@ async def query_json(
             loop_bound_semaphore("query_json", MAX_QUERY_CONCURRENCY),
             fs_timer(FsOps.TOOL_QUERY_JSON),
         ):
-            target = await resolve_user_file(user_id, rel)
-            records, dropped, truncated = await asyncio.to_thread(_load_records, target)
+            with await asyncio.to_thread(open_user_file, user_id, rel) as file:
+                records, dropped, truncated = await asyncio.to_thread(_load_records, file)
             requested = set(fields or [])
             requested.update(
                 c.field for c in conditions if isinstance(c.field, str) and c.op != "exists"
@@ -156,14 +155,13 @@ async def query_json(
     return _format_result(result, dropped=dropped, truncated=truncated)
 
 
-def _load_records(target: Path) -> tuple[list[JSONRecord], int, bool]:
+def _load_records(file: BinaryIO) -> tuple[list[JSONRecord], int, bool]:
     """Read a JSON-array or JSONL file into a list of dict records (bounded).
 
     Reads AT MOST ``MAX_QUERY_INPUT_BYTES`` (never the whole file — a multi-GB file
     would OOM the process) and parses AT MOST ``MAX_QUERY_RECORDS`` records.
     """
-    with target.open("rb") as fh:
-        raw = fh.read(MAX_QUERY_INPUT_BYTES + 1)  # cap+1 to detect overflow, no more
+    raw = file.read(MAX_QUERY_INPUT_BYTES + 1)  # cap+1 to detect overflow, no more
     truncated = len(raw) > MAX_QUERY_INPUT_BYTES
     text = raw[:MAX_QUERY_INPUT_BYTES].decode("utf-8", "replace")
 

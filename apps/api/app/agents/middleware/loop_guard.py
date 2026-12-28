@@ -59,7 +59,7 @@ from app.models.agent_models import AgentConfigurable, runtime_configurable
 from app.models.execute_models import ToolEffect
 from app.override.langgraph_bigtool.utils import State
 from app.services.hil.utils import GatedCall, raw_tool_call, unpack_tool_call
-from app.services.storage import resolve_user_file
+from app.services.storage import workspace_file
 from shared.py.wide_events import log
 
 _UNKNOWN_RUN = "unknown"
@@ -486,8 +486,7 @@ class LoopGuardMiddleware(AgentMiddleware):
                 or configurable.get("thread_id")
             )
             _abs, rel = canonical_rel(path, session_id=session_id)
-            target = await resolve_user_file(user_id, rel)
-            stat = await asyncio.to_thread(target.stat)
+            stat = await asyncio.to_thread(lambda: workspace_file(user_id, rel).stat())
         except Exception as exc:
             log.warning(
                 f"{LogTag.AGENT} Could not fingerprint read file",

@@ -45,7 +45,6 @@ from e2b import (
 from e2b.sandbox.filesystem.filesystem import FileType
 
 from app.agents.workspace.paths import SKILLS_DIRNAME
-from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import (
     LOCAL_EPHEMERAL_SANDBOX_CONTAINER_PREFIX,
@@ -68,13 +67,18 @@ from app.constants.sandbox import (
     SELFHOST_WORKSPACE_VOLUME,
 )
 from app.services.storage.juicefs import (
+    SKILLS_SUBDIR,
+    USERS_SUBDIR,
     ensure_safe_path_id,
     ensure_user_skills_dir,
     ensure_user_workspace,
-    user_skills_path,
     user_workspace_path,
 )
-from app.services.storage.system_workspace import SANDBOX_SYSTEM_DIR, SYSTEM_SUBDIR
+from app.services.storage.system_workspace import (
+    SANDBOX_SYSTEM_DIR,
+    SYSTEM_SUBDIR,
+    make_system_dir,
+)
 from shared.py.wide_events import log
 
 __all__ = [
@@ -209,7 +213,7 @@ _MISSING_CONTAINER = _ContainerState(exists=False, running=False)
 class _WorkspaceMount:
     """One subtree of the workspace volume and where the container sees it."""
 
-    source: Path
+    subpath: str
     target: str
     read_only: bool = False
 
@@ -219,32 +223,30 @@ class _WorkspaceMount:
 # files read-only on top. Nothing else on the volume is ever mounted.
 def _workspace_mounts(user_id: str) -> tuple[_WorkspaceMount, ...]:
     return (
-        _WorkspaceMount(user_workspace_path(user_id), LOCAL_SANDBOX_WORKSPACE_MOUNT),
+        _WorkspaceMount(f"{USERS_SUBDIR}/{user_id}", LOCAL_SANDBOX_WORKSPACE_MOUNT),
         _WorkspaceMount(
-            user_skills_path(user_id), f"{LOCAL_SANDBOX_WORKSPACE_MOUNT}/{SKILLS_DIRNAME}", True
+            f"{SKILLS_SUBDIR}/{user_id}", f"{LOCAL_SANDBOX_WORKSPACE_MOUNT}/{SKILLS_DIRNAME}", True
         ),
-        _WorkspaceMount(
-            Path(settings.JUICEFS_HOST_MOUNT_PATH) / SYSTEM_SUBDIR, SANDBOX_SYSTEM_DIR, True
-        ),
+        _WorkspaceMount(SYSTEM_SUBDIR, SANDBOX_SYSTEM_DIR, True),
     )
 
 
 def _mount_arg(mount: _WorkspaceMount) -> str:
-    subpath = mount.source.relative_to(settings.JUICEFS_HOST_MOUNT_PATH).as_posix()
     spec = (
-        f"type=volume,src={SELFHOST_WORKSPACE_VOLUME},dst={mount.target},volume-subpath={subpath}"
+        f"type=volume,src={SELFHOST_WORKSPACE_VOLUME},dst={mount.target},"
+        f"volume-subpath={mount.subpath}"
     )
     return f"{spec},readonly" if mount.read_only else spec
 
 
 def _make_mount_sources(user_id: str) -> None:
-    """Create every mounted subpath and nested mountpoint; the daemon refuses missing ones."""
+    """Create the shared subtree and every nested mountpoint; the daemon refuses missing ones."""
+    make_system_dir()
     user_root = user_workspace_path(user_id)
     for mount in _workspace_mounts(user_id):
-        mount.source.mkdir(exist_ok=True)
         if mount.target != LOCAL_SANDBOX_WORKSPACE_MOUNT:
             nested = posixpath.relpath(mount.target, LOCAL_SANDBOX_WORKSPACE_MOUNT)
-            (user_root / nested).mkdir(exist_ok=True)
+            (user_root / nested).mkdir()
 
 
 def hardened_run_args(
