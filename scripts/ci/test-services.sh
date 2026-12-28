@@ -460,6 +460,8 @@ cmd_up() {
     ci_ok "test services: already healthy — nothing to do"
     return 0
   fi
+  # Before the retries: with no daemon each pull and build fails five times over, 11 minutes on a laptop.
+  docker info >/dev/null 2>&1 || ci_die "the Docker daemon does not answer: start Docker, then run this again"
   if command -v flock >/dev/null 2>&1; then
     # Opened for reading, which another user's lock file allows and writing does not.
     [ -e "$LOCK_FILE" ] || (umask 022 && : >>"$LOCK_FILE") || ci_die "could not create ${LOCK_FILE}"
