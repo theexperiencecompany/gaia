@@ -166,10 +166,7 @@ async def disconnect_pool(client: fakeredis.aioredis.FakeRedis) -> None:
 
 
 def clock_at(moment: datetime) -> type[datetime]:
-    """Build a datetime class whose now() is always moment, for a module that must ask for it in UTC.
-
-    freezegun walks every loaded module to do this, which takes minutes with the app imported.
-    """
+    """Build a datetime class whose now() is always moment, for a module that must ask for it in UTC."""
 
     class _Clock(datetime):
         @classmethod
@@ -1523,3 +1520,18 @@ def subscriptions(*pubsubs: DroppingPubSub) -> Generator[None]:
 
     with patch.object(redis_cache, "redis", Client()):
         yield
+
+
+def composio_webhook_headers(
+    body: bytes, webhook_id: str, secret: str, *, sent_at: datetime | None = None
+) -> dict[str, str]:
+    """Return the headers Composio signs a delivery with, sent now unless sent_at says when."""
+    timestamp = str(int((sent_at or datetime.now(UTC)).timestamp()))
+    signed = f"{webhook_id}.{timestamp}.".encode() + body
+    digest = hmac.new(secret.encode(), signed, hashlib.sha256).digest()
+    return {
+        "content-type": "application/json",
+        "webhook-id": webhook_id,
+        "webhook-timestamp": timestamp,
+        "webhook-signature": f"v1,{base64.b64encode(digest).decode()}",
+    }

@@ -38,6 +38,7 @@ from app.helpers.mcp_helpers import get_frontend_url
 from app.models.mcp_config import (
     McpAuthChallenge,
     MCPConfig,
+    McpGrant,
     OAuthDiscovery,
     OAuthErrorResponse,
     OidcTokenResponse,
@@ -57,6 +58,7 @@ from app.services.mcp.oauth_discovery import discover_oauth_config
 from app.services.oauth.oauth_state_service import is_safe_redirect_path
 from app.utils.mcp_oauth_utils import (
     MCP_PROTOCOL_VERSION,
+    OAuthSecurityError,
     basic_auth_header,
     mcp_http_client,
     oauth_token_expiry,
@@ -477,8 +479,7 @@ def _validate_oidc_nonce(
 async def handle_oauth_callback(
     token_store: MCPTokenStore,
     integration_id: str,
-    code: str,
-    state: str,
+    grant: McpGrant,
     redirect_uri: str,
     connect_after_oauth: Callable[[str], Awaitable[None]],
 ) -> None:
@@ -486,9 +487,10 @@ async def handle_oauth_callback(
 
     Implements RFC 6749 token exchange with PKCE (RFC 7636), resource
     binding (RFC 8707), structured error parsing, response validation,
-    and JWT issuer validation when applicable.
+    and JWT issuer validation when applicable. A redirect that names its
+    issuer (RFC 9207) must name the discovered one.
     """
-    is_valid, code_verifier = await token_store.verify_oauth_state(integration_id, state)
+    is_valid, code_verifier = await token_store.verify_oauth_state(integration_id, grant.state)
     if not is_valid:
         raise ValueError("Invalid OAuth state - possible CSRF attack or expired state")
 
@@ -501,6 +503,15 @@ async def handle_oauth_callback(
 
     # Get OAuth config (should be cached from build_oauth_auth_url)
     oauth_config = await discover_oauth_config(token_store, integration_id, mcp_config)
+    issuer = str(oauth_config.as_metadata.issuer)
+    # A server that borrowed another's sign-in page would be sent that one's code.
+    if grant.iss is not None and (
+        str(AnyHttpUrl(grant.iss)).removesuffix("/") != issuer.removesuffix("/")
+    ):
+        raise OAuthSecurityError(
+            f"Authorization response for {integration_id} came from an issuer the server did not name"
+        )
+
     token_endpoint = str(oauth_config.as_metadata.token_endpoint)
     # The code, the PKCE verifier and any client secret go to it.
     await assert_may_carry_credentials(token_endpoint)
@@ -526,7 +537,7 @@ async def handle_oauth_callback(
         integration_id=integration_id,
         token_endpoint=token_endpoint,
         exchange={
-            "code": code,
+            "code": grant.code,
             "redirect_uri": redirect_uri,
             "resource": resource,
             "client_id": client.client_id,
@@ -538,7 +549,6 @@ async def handle_oauth_callback(
     access_token = token.access_token
 
     # Validate JWT issuer if applicable
-    issuer = str(oauth_config.as_metadata.issuer)
     if not validate_jwt_issuer(access_token, issuer, integration_id):
         log.warning(f"{LogTag.MCP} JWT issuer validation failed for", integration_id=integration_id)
         # Continue anyway - some tokens are opaque, not JWTs

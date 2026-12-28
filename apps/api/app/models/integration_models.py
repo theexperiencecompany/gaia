@@ -217,7 +217,6 @@ class IntegrationUpdate(BaseModel):
 
     name: str | None = None
     description: str | None = None
-    is_public: bool | None = None
     mcp_config: MCPConfig | None = None
 
 
@@ -374,7 +373,6 @@ class CreateCustomIntegrationRequest(BaseModel):
     server_url: str = Field(..., description="MCP server URL")
     requires_auth: bool = Field(default=False)
     auth_type: Literal["none", "oauth", "bearer"] | None = Field(default=None)
-    is_public: bool = Field(default=False)
     bearer_token: str | None = Field(default=None)
 
 
@@ -386,7 +384,6 @@ class UpdateCustomIntegrationRequest(BaseModel):
     server_url: str | None = None
     requires_auth: bool | None = None
     auth_type: Literal["none", "oauth", "bearer"] | None = None
-    is_public: bool | None = None
 
 
 class IntegrationResponse(BaseModel):

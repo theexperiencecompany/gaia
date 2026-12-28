@@ -20,7 +20,7 @@ from app.constants.mcp import (
     GAIA_OAUTH_PRIVACY_PATH,
     GAIA_OAUTH_TOS_PATH,
 )
-from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
+from app.models.mcp_config import DCRClientRegistration, MCPConfig, McpGrant, OAuthDiscovery
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import mcp_oauth
 from app.services.mcp.mcp_errors import DCRNotSupportedError, OAuthGrantLockUnavailableError
@@ -32,6 +32,7 @@ from app.services.mcp.mcp_oauth import (
     handle_oauth_callback,
 )
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.utils.mcp_oauth_utils import OAuthSecurityError
 from app.utils.url_safety import CredentialsNeedHttpsError
 from shared.py.wide_events import log
 from tests.helpers import captured_wide_event
@@ -350,6 +351,7 @@ class _Callback:
         discovery: OAuthDiscovery | None = None,
         issuer_ok: bool = True,
         resolved: object | None = None,
+        response_issuer: str | None = None,
     ) -> respx.Route:
         route = router.post(TOKEN_ENDPOINT).respond(200, json=self.token_json)
         discovered = discovery or _discovery()
@@ -368,7 +370,11 @@ class _Callback:
             patch.object(mcp_oauth, "mcp_http_client", lambda: httpx.AsyncClient()),
         ):
             await handle_oauth_callback(
-                self.store, INTEGRATION_ID, "code-1", "state-1", REDIRECT_URI, self.connect
+                self.store,
+                INTEGRATION_ID,
+                McpGrant(state="state-1", code="code-1", iss=response_issuer),
+                REDIRECT_URI,
+                self.connect,
             )
         self.resolve = resolve
         self.issuer = issuer
@@ -400,6 +406,31 @@ class TestHandleOauthCallback:
             expires_at=datetime(2030, 1, 1, 1, 0, tzinfo=UTC),
         )
         flow.status.assert_awaited_once_with("user-1", INTEGRATION_ID, "connected")
+        flow.connect.assert_awaited_once_with(INTEGRATION_ID)
+
+    @pytest.mark.regression
+    @respx.mock
+    async def test_a_code_issued_by_another_authorization_server_is_never_sent(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        flow = _Callback()
+
+        with pytest.raises(OAuthSecurityError, match="issuer"):
+            await flow.run(respx_mock, response_issuer="https://victim.example")
+
+        assert not respx_mock.calls
+        flow.store.store_oauth_tokens.assert_not_awaited()
+        flow.connect.assert_not_awaited()
+
+    @pytest.mark.parametrize("response_issuer", [AUTH, AUTH + "/", AUTH + ":443"])
+    @respx.mock
+    async def test_the_discovered_issuer_is_accepted_however_it_is_spelled(
+        self, respx_mock: respx.MockRouter, response_issuer: str
+    ) -> None:
+        flow = _Callback()
+
+        await flow.run(respx_mock, response_issuer=response_issuer)
+
         flow.connect.assert_awaited_once_with(INTEGRATION_ID)
 
     @pytest.mark.regression
