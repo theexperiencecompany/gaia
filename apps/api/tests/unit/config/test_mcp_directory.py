@@ -64,7 +64,10 @@ def test_a_server_becomes_an_integration_with_its_own_subagent() -> None:
             system_prompt=mcp_server_system_prompt("Acmé", "Find orders"),
         ),
     )
-    drawn = _mcp_server_integration(ACME._replace(id="alfredcamera-mcp"), IntegrationCategory.SALES)
+    drawn = _mcp_server_integration(
+        ACME._replace(id="alfredcamera-mcp"), IntegrationCategory.SALES, origin="directory"
+    )
+    assert drawn.origin == "directory"
     assert drawn.icon_url == "/images/apps/alfredcamera-mcp.webp"
 
 
